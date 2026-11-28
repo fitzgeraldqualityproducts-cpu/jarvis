@@ -262,7 +262,7 @@ def _score(v):
         return None
 
 
-def critic(ans, last_line=""):
+def critic(ans, last_line="", lines=None):
     """({"hook", "pacing", "cta", "note"}, [problems]) from the fact-check's critic answer. A missing score isn't
     a failure (an older checker answer); a last line that isn't a CTA at all caps "cta" at 4."""
     c = (ans or {}).get("critic") if isinstance(ans, dict) else None
@@ -272,6 +272,7 @@ def critic(ans, last_line=""):
         out["cta"] = min(out["cta"] if out["cta"] is not None else 4.0, 4.0)
     out["note"] = _t(c.get("note"))[:200]
     probs = []
+    pacing = pacing_notes(lines) if lines else []
     if on():
         low = [k for k in CRITIC if out[k] is not None and out[k] < CRITIC_MIN]
         if low:
@@ -280,9 +281,43 @@ def critic(ans, last_line=""):
                          ("; make the hook stop a scroller in its first 7 words" if "hook" in low else "") +
                          ("; tighten the rhythm: every line one new thing, short spoken sentences" if "pacing" in low
                           else "") +
+                         ("; " + "; ".join(pacing) if pacing and ("pacing" in low or "cta" in low) else "") +
                          ("; end on one clear comment challenge, opinion question or series tease" if "cta" in low
                           else ""))
     return out, probs
+
+
+PACE_LINE_MAX = 15                  # words in one spoken line before it drags
+PAYOFF_MAX = 14                     # the punchline answer, said plainly
+
+
+def pacing_notes(lines):
+    """Concrete, line-level pacing fixes the code can see (fed to the rewrite with the critic's own note)."""
+    lines = [ln for ln in lines or [] if isinstance(ln, dict)]
+    out = []
+    seen = set()
+    for i, ln in enumerate(lines, 1):
+        t = _t(ln.get("text"))
+        n = len(t.split())
+        beat = str(ln.get("beat") or "")
+        if beat == "payoff" and n > PAYOFF_MAX:
+            out.append(f"line {i} (the answer) is {n} words: say the answer in {PAYOFF_MAX} or fewer, first")
+        elif n > PACE_LINE_MAX:
+            out.append(f"line {i} is {n} words: split it or cut it to {PACE_LINE_MAX}")
+        stems = {w[:4] for w in re.findall(r"[a-z]{5,}", t.lower())}
+        if 1 < i < len(lines) and beat not in ("rehook",) and not numbers(t) and n <= 9 and \
+                not t.endswith("?") and not (stems - seen):
+            out.append(f"line {i} (\"{t[:60]}\") adds nothing new: cut it")
+        if i < len(lines):
+            seen |= stems
+    if len(lines) > 2:
+        last = _t(lines[-1].get("text"))
+        new = {w for w in re.findall(r"[a-z]{6,}", last.lower()) if w[:4] not in seen} - {
+            "comment", "surprised", "rather", "would", "happens", "number"}
+        if cta_type(last) == "series" and new:
+            out.append(f"the series tease uses a term the viewer never heard ({', '.join(sorted(new)[:2])}): tease a "
+                       "follow-up question in plain words")
+    return out
 
 
 def strong_hook(hooks, ratings, checks_fn):

@@ -611,8 +611,13 @@ def main(argv):
         if len(argv) < 2 or not argv[1].isdigit():
             print("usage: python -m studio pack <video id>")
         else:
-            p = pack.save(int(argv[1]))
-            print(pack.markdown(p))
+            from studio import script as _script
+            if not _script.latest(int(argv[1]), "passed"):
+                print(f"Short {argv[1]} has no passed script, so there's no pack (see: python -m studio story "
+                      f"{argv[1]})")
+            else:
+                p = pack.save(int(argv[1]))
+                print(pack.markdown(p))
     elif cmd == "story":
         from studio import storymemory, story_cli
         if len(argv) > 1 and argv[1].isdigit():

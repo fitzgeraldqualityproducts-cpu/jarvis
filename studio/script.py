@@ -289,9 +289,18 @@ def write(topic, feedback=None, previous=None, only_originality=False, keep_orig
                          "words on why it is fair. To stay in length, shorten or cut a line that explains nothing "
                          "(a teaser, a restatement), never the step that was missing. Say the answer plainly in the "
                          "payoff line. Update \"model\" to match, with every formula input a named quantity with its unit.")
+        critic_fix = ""
+        if any(str(p).startswith("critic: ") for p in feedback):
+            critic_fix = ("\n\nThe CRITIC scored it under 8 (Connor's gate: hook, pacing and CTA must each be 8+). This "
+                          "is a real rewrite of the wording, not a touch-up: cut every line that adds nothing new, "
+                          f"keep each line under {rules.PACE_LINE_MAX} words, say the answer plainly in the payoff "
+                          f"line in {rules.PAYOFF_MAX} words or fewer, and end on ONE clear CTA in plain words the "
+                          "viewer already knows (a comment challenge on a number they can say back, an opinion "
+                          "question, or a series tease with no new term). Do every line-level fix the critic lists. "
+                          "Keep the facts, numbers, calculation and story order.")
         fix = ("\n\nYour previous draft failed review. Fix EVERY problem below and change nothing else that was fine. "
                "Don't add any new claim while fixing:\n"
-               + "\n".join(f"- {p}" for p in feedback) + idea + story_fix + "\n\nPrevious draft:\n"
+               + "\n".join(f"- {p}" for p in feedback) + idea + story_fix + critic_fix + "\n\nPrevious draft:\n"
                + json.dumps(previous)[:6000])
         if keep_original and not tips:            # the previous draft passed originality: don't lose it while fixing
             fix += ("\n\nThe previous draft's everyday image and way of explaining PASSED the originality check. "
@@ -1310,10 +1319,13 @@ def _judged(draft, ans, video_id, rechecked=None, facts=None):
     crit, crit_probs, rule_probs = None, [], []
     if rules.on():                                 # Connor's core rules: the script checks and the critic gate
         last = texts[-1] if texts else ""
-        crit, crit_probs = rules.critic(ans, last)
+        crit_lines = [dict(ln) for ln in draft.get("lines") or [] if isinstance(ln, dict)]
+        if crit_lines:
+            crit_lines[0] = dict(crit_lines[0], text=hook)
+        crit, crit_probs = rules.critic(ans, last, crit_lines)
         if hi is not None and (ratings.get(hi) or {}).get("strength") is not None:
             crit["hook"] = rules._score(ratings[hi]["strength"])      # the chosen hook's own strength
-            crit_probs = rules.critic({"critic": dict(crit)}, last)[1]
+            crit_probs = rules.critic({"critic": dict(crit)}, last, crit_lines)[1]
         if swapped:
             crit["hook_swapped"] = {"from": swapped[0], "to": swapped[1]}
         rule_probs = rules.script_problems(draft.get("lines"), hook, words=False)
@@ -2057,6 +2069,13 @@ def revise_step(topic, video_id=None):
     row = _best_failed(video_id)
     checks = json.loads(row["checks"] or "{}")
     hard = checks.get("hard_problems") or []
+    if any(CRITIC_REWRITE.search(h) for h in hard):
+        # Connor's critic gate (test 40): a narrow line or story repair keeps every other line word for word, so it
+        # can't fix weak pacing or a weak hook. The full rewrite gets every problem, the critic's notes included.
+        orig = checks.get("originality")
+        fixed = write(topic, checks.get("problems") or [], _draft_of(row),
+                      keep_original=isinstance(orig, (int, float)) and orig >= 6)
+        return draft_step(topic, video_id, draft=fixed)
     if hard and all(LINE_PROBLEM.match(h) for h in hard):     # a near-miss: repair just those lines
         old = _draft_of(row)
         fixed = _fix_lines(old, topic, hard)
@@ -2096,6 +2115,7 @@ STORY_LINE = re.compile(r"^narrative: (line \d+ (leans on|relies on|says .* befo
 
 
 LENGTH_PROBLEM = re.compile(r"^\d+ words; it must be")
+CRITIC_REWRITE = re.compile(r"^critic: .*\b(hook|pacing|cta) \d")
 
 
 def _story_repairable(hard):
