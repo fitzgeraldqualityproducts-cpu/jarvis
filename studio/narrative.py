@@ -56,6 +56,10 @@ CIRCLE_WORDS = re.compile(r"\b(circle|circular|semicircle|semi-circle|half-circl
 PRONOUN_START = re.compile(r"^(it|this|that|they|these|those|its|it's)\b", re.I)
 
 
+PARTS = {"half": 0.5, "third": 1 / 3, "quarter": 0.25, "fifth": 0.2, "tenth": 0.1}
+FRACTION = re.compile(r"\b([a-z]+|\d+)\s+and\s+a\s+(half|third|quarter|fifth|tenth)\b")
+
+
 class _Word(float):
     """A number heard as a word ("one", "ten", "percent"): it matches only itself, never a power-of-ten rescale
     (so "fold one" doesn't count as having said 0.1 mm)."""
@@ -79,6 +83,12 @@ def spoken(text):
             out.append(_Word(WORDS[w]))
     if re.search(r"\bpercent\b|%", t, re.I):
         out.append(_Word(100.0))
+    for whole, part in FRACTION.findall(t.lower()):     # "eight and a third" is 8.33, "two and a half" is 2.5
+        w = WORDS.get(whole) if not whole[:1].isdigit() else float(whole)
+        if w is not None:
+            out.append(_Word(w + PARTS[part]))
+    for n, part in re.findall(r"\b(one|two|three|a)[\s-]+(thirds?|quarters?|fifths?|tenths?)\b", t.lower()):
+        out.append(_Word((1 if n == "a" else WORDS[n]) * PARTS[part.rstrip("s")]))   # "two thirds", "a third"
     return out
 
 
@@ -367,6 +377,8 @@ def units_check(lines):
             if not re.fullmatch(r"[\s,(]*(or|is|equals|=|that's|that is|about|roughly|which is|or about)?[\s,(]*",
                                 between):
                 continue                           # two different amounts, not one amount said twice
+            if "or" in between.split() and re.search(r"\?|\bwhich\b|\bor is it\b", t[sb:], re.I):
+                continue                           # "170,000 years or 2.3 seconds: which is it?" offers two answers
             should = a * pa[1] / pb[1]
             if not _close(should, b, 0.05):
                 out.append({"line": i, "said": f"{fmt(a)} {ua} = {fmt(b)} {ub}", "should": f"{fmt(should)} {ub}"})
