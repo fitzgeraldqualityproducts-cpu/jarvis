@@ -230,3 +230,42 @@ def test_pack_markdown_has_every_part():
     for part in ("## Final script", "## Shot list", "Recommended: A", "Alternate: C", "## Thumbnail concept",
                  "## Description", "## Notes on the creative choices", "| 1 | 0.0-2.5 |"):
         assert part in md, part
+
+
+def test_pacing_notes_are_concrete_and_reach_the_critic_problem():
+    from studio import rules
+    lines = [{"text": "Is sunlight really 8 minutes old?", "beat": "hook"},
+             {"text": "Light leaves the Sun's surface and reaches you in 8.3 minutes.", "beat": "setup"},
+             {"text": "But inside the Sun, light bumps around for 170,000 years first.", "beat": "math"},
+             {"text": "Now add the bumping.", "beat": "setup"},
+             {"text": "So the light hitting your face today started its trip inside the Sun about 170,000 years "
+                      "ago, long before any city existed.", "beat": "payoff"},
+             {"text": "Part 2: What happens in the convection zone?", "beat": "loop"}]
+    notes = rules.pacing_notes(lines)
+    assert any(n.startswith("line 5 (the answer)") for n in notes)
+    assert any("line 4" in n and "adds nothing new" in n for n in notes)
+    assert any("never heard" in n and "convection" in n for n in notes)
+    _, probs = rules.critic({"critic": {"hook": 8, "pacing": 6, "cta": 7}}, lines[-1]["text"], lines)
+    assert "line 5 (the answer)" in probs[0] and "convection" in probs[0]
+
+
+def test_critic_problems_get_a_full_rewrite_not_a_narrow_repair(monkeypatch):
+    from studio import script
+    assert script.CRITIC_REWRITE.search("critic: pacing 6/10, cta 7/10 (every score must be 8+)")
+    assert not script.CRITIC_REWRITE.search("line 3 is unsupported: x")
+    row = {"id": 1, "version": 2, "hooks": '["Why?"]', "hook": "Why?",
+           "structure": json.dumps({"lines": [{"text": "Why?", "beat": "hook"}]}),
+           "checks": json.dumps({"hard_problems": ["critic: pacing 6/10 (every score must be 8+)",
+                                                   "narrative: line 3 leans on something never established"],
+                                 "problems": ["critic: pacing 6/10 (every score must be 8+)"], "originality": 7})}
+    monkeypatch.setattr(script, "_best_failed", lambda vid: row)
+    seen = {}
+
+    def fake_write(topic, feedback=None, previous=None, **kw):
+        seen.update(feedback=feedback, kw=kw)
+        return {"hooks": ["Why?"], "lines": [{"text": "Why?"}]}
+    monkeypatch.setattr(script, "write", fake_write)
+    monkeypatch.setattr(script, "_fix_story", lambda *a: (_ for _ in ()).throw(AssertionError("narrow repair")))
+    monkeypatch.setattr(script, "draft_step", lambda topic, vid, draft=None: draft)
+    script.revise_step({"id": 1}, 5)
+    assert seen["feedback"][0].startswith("critic: ") and seen["kw"]["keep_original"] is True
