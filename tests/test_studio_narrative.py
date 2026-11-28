@@ -684,3 +684,13 @@ def test_rewrite_keeps_the_line_plan_and_no_plan_means_no_background_notes():
     assert got["lines"][0]["tells"] == ["all_around"] and "tells" not in got["lines"][1]
     model = {"background": [{"key": "all_around", "fact": "stars surround you"}]}
     assert narrative.background_check(new["lines"], model) == []
+
+
+def test_spoken_fractions_and_either_or_questions():
+    """Test 40: "eight and a third minutes" is 8.33, and "X or Y: which is it?" is two answers, not one amount."""
+    from studio import narrative
+    assert narrative.heard(8.33, narrative.spoken("Sunlight takes eight and a third minutes to reach you."))
+    assert narrative.heard(2.5, narrative.spoken("two and a half days"))
+    assert narrative.heard(0.6667, narrative.spoken("about two thirds of it"))
+    assert narrative.units_check([L("170,000 years or 2.3 seconds: which is it?", "hook")]) == []
+    assert narrative.units_check([L("It falls 0.1 millimeters, or 0.01 meters.", "math")])
