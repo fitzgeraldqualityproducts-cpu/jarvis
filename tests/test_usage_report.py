@@ -42,9 +42,35 @@ def test_report_counts_thrown_away_shorts():
         db.insert("INSERT INTO videos(idem_key, state, created, updated) VALUES(?,?,?,?)",
                   f"k-{state}", state, __import__("time").time(), __import__("time").time())
     report = claude.week_report(7)
-    assert "Shorts started: 3. Kept: 1. Thrown away (tests or failed checks): 2." in report
-    assert "about 3 calls per Short" in report
+    assert "Real Shorts started: 3. Kept: 1. Thrown away by checks: 2. Still being made: 0" in report
+    assert "about 9 Claude calls per kept Short" in report
     assert "script: 9 calls" in report                       # older days without sizes still list counts
+
+
+def test_pass_rate_leaves_out_tests_and_counts_calls_per_short(monkeypatch):
+    import brain
+    from studio import claude, db, timings
+    now = __import__("time").time()
+    ids = {}
+    for key, state, err in (("kept", "published", None), ("bin", "rejected", "critic hook 4"),
+                            ("test", "rejected", "TEST SHORT: sample only, never upload"), ("wip", "scripting", None)):
+        ids[key] = db.insert("INSERT INTO videos(idem_key, state, error, created, updated) VALUES(?,?,?,?,?)",
+                             key, state, err, now, now)
+    monkeypatch.setattr(brain, "find_claude", lambda: "claude")
+    monkeypatch.setattr(brain, "_run_claude", lambda cmd, timeout, cwd=None: _done(json.dumps(
+        {"result": "{}", "is_error": False, "usage": {"input_tokens": 5, "output_tokens": 7}})))
+    for vid, n in ((ids["kept"], 4), (ids["bin"], 2)):
+        with timings.video(vid):
+            for _ in range(n):
+                claude.ask_json("x", purpose="script: t")
+    claude.ask_json("x", purpose="rate topic ideas")         # not inside a Short: counted in the total only
+    pr = claude.pass_rate(7)
+    assert (pr["started"], pr["kept"], pr["binned"], pr["in_progress"], pr["tests"]) == (3, 1, 1, 1, 1)
+    assert pr["calls"] == 7 and pr["per_kept"] == 7 and pr["kept_avg"] == 4 and pr["binned_avg"] == 2
+    assert db.get(f"claude_video:{ids['kept']}")["output"] == 28
+    report = claude.week_report(7)
+    assert "(50% of finished ones passed). Test Shorts: 1." in report
+    assert "a kept Short used 4 calls on average, a thrown-away one used 2 before it stopped" in report
 
 
 def test_budget_keeps_two_weeks(monkeypatch):

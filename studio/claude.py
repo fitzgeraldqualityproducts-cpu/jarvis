@@ -103,6 +103,7 @@ def _note(usage, seconds, purpose):
         job["output"] += int(u.get("output_tokens", 0))
         job["seconds"] = round(job["seconds"] + seconds, 1)
         db.put(key, d)
+        _note_video(u)
         kind = LOCAL_KINDS.get(tag)
         if kind:                                  # so the local brain's "tokens saved" uses real sizes
             local = _local()
@@ -111,6 +112,62 @@ def _note(usage, seconds, purpose):
                     "input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")))
     except Exception:
         pass
+
+
+def _note_video(u):
+    """Adds one call to the Short being worked on (if any), so the report can say what a kept Short cost."""
+    from studio import timings
+    vid = timings.current()
+    if vid is None:
+        return
+    key = f"claude_video:{int(vid)}"
+    v = db.get(key, {}) or {}
+    v["calls"] = v.get("calls", 0) + 1
+    v["input"] = v.get("input", 0) + int(u.get("input_tokens", 0)) + int(u.get("cache_creation_input_tokens", 0))
+    v["output"] = v.get("output", 0) + int(u.get("output_tokens", 0))
+    v["searches"] = v.get("searches", 0) + int((u.get("server_tool_use") or {}).get("web_search_requests", 0))
+    db.put(key, v)
+
+
+KEPT = ("published", "ready", "uploading", "processing", "scheduled")
+
+
+def pass_rate(days=7):
+    """How many real Shorts (test Shorts left out) were kept vs thrown away in the last few days, and what
+    the studio's Claude use works out to per kept Short. Never raises."""
+    import datetime as _dt
+    days = max(1, int(days))
+    out = {"days": days, "started": 0, "kept": 0, "binned": 0, "in_progress": 0, "tests": 0,
+           "calls": 0, "per_kept": None, "kept_avg": None, "binned_avg": None}
+    try:
+        out["calls"] = sum(int(u.get("calls", 0) or 0) for u in usage(days).values())
+        since = time.mktime((_dt.date.today() - _dt.timedelta(days=days - 1)).timetuple())
+        kept_calls, binned_calls = [], []
+        for r in db.q("SELECT id, state, error FROM videos WHERE created>=?", since):
+            if str(r["error"] or "").startswith("TEST SHORT"):
+                out["tests"] += 1
+                continue
+            out["started"] += 1
+            spent = (db.get(f"claude_video:{r['id']}") or {}).get("calls")
+            if r["state"] in KEPT:
+                out["kept"] += 1
+                if spent:
+                    kept_calls.append(spent)
+            elif r["state"] in ("failed", "rejected"):
+                out["binned"] += 1
+                if spent:
+                    binned_calls.append(spent)
+            else:
+                out["in_progress"] += 1
+        if out["kept"]:
+            out["per_kept"] = round(out["calls"] / out["kept"], 1)
+        if kept_calls:
+            out["kept_avg"] = round(sum(kept_calls) / len(kept_calls), 1)
+        if binned_calls:
+            out["binned_avg"] = round(sum(binned_calls) / len(binned_calls), 1)
+    except Exception:
+        pass
+    return out
 
 
 LOCAL_KINDS = {"json repair": "studio_json", "script length": "studio_length", "script": "studio_draft"}
@@ -325,7 +382,6 @@ def usage(days=7):
 def week_report(days=7):
     """Plain-words summary of where the studio's Claude use went, biggest first, plus how many Shorts it
     started and how many were thrown away (test Shorts and ones that failed their checks)."""
-    import datetime as _dt
     days = max(1, int(days))
     totals, jobs = {"calls": 0, "input": 0, "cached": 0, "output": 0}, {}
     for d, u in usage(days).items():
@@ -339,16 +395,27 @@ def week_report(days=7):
                 j["sized"] += int(detail[tag].get("calls", 0))
                 for k in ("input", "cached", "output"):
                     j[k] += int(detail[tag].get(k, 0) or 0)
-    since = time.mktime((_dt.date.today() - _dt.timedelta(days=days - 1)).timetuple())
-    made = {r["state"]: r["n"] for r in db.q("SELECT state, COUNT(*) n FROM videos WHERE created>=? GROUP BY state", since)}
-    started = sum(made.values())
-    kept = sum(made.get(s, 0) for s in ("published", "ready", "uploading", "processing", "scheduled"))
+    pr = pass_rate(days)
     lines = [f"Studio Claude use, last {days} days: {totals['calls']} calls, "
              f"{(totals['input'] + totals['output']) // 1000}k new tokens ({totals['output'] // 1000}k written by Claude) "
              f"and {totals['cached'] // 1000}k re-read cheaply from cache."]
-    if started:
-        lines.append(f"Shorts started: {started}. Kept: {kept}. Thrown away (tests or failed checks): {started - kept}. "
-                     f"That's about {totals['calls'] / started:.0f} calls per Short started.")
+    if pr["started"] or pr["tests"]:
+        done = pr["kept"] + pr["binned"]
+        rate = f" ({round(100 * pr['kept'] / done)}% of finished ones passed)" if done else ""
+        lines.append(f"Real Shorts started: {pr['started']}. Kept: {pr['kept']}. Thrown away by checks: {pr['binned']}. "
+                     f"Still being made: {pr['in_progress']}{rate}. Test Shorts: {pr['tests']}.")
+        if pr["per_kept"]:
+            lines.append(f"That's about {pr['per_kept']:.0f} Claude calls per kept Short, counting the thrown-away "
+                         "and test ones.")
+        else:
+            lines.append("No Short was kept in this time, so every call went to Shorts that were thrown away or tests.")
+        if pr["kept_avg"] or pr["binned_avg"]:
+            parts = []
+            if pr["kept_avg"]:
+                parts.append(f"a kept Short used {pr['kept_avg']:.0f} calls on average")
+            if pr["binned_avg"]:
+                parts.append(f"a thrown-away one used {pr['binned_avg']:.0f} before it stopped")
+            lines.append("Per Short: " + ", ".join(parts) + ".")
     weight = lambda j: (j["input"] + 5 * j["output"]) if j["sized"] else 0
     order = sorted(jobs.items(), key=lambda kv: (weight(kv[1]), kv[1]["calls"]), reverse=True)
     lines.append("Biggest jobs:")
