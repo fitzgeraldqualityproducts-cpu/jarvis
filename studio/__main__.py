@@ -22,9 +22,12 @@
               description and notes (pack <video id>; also saved as pack.md next to the Short)
   approve     lets a Short held for your review (originality 5/10, everything else strong) go out like any
               other (approve --video <id>); without it, a held Short never goes out by itself
-  test        a held test Short in one go: pauses the studio, makes one Short with the new looks (video
-              --new-looks, same options; --topic <id> writes a fresh script for that idea first), holds it as "TEST SHORT: sample only, never upload" and resumes the
-              studio, even if it fails; if this window dies, the studio un-pauses itself within 15 minutes
+  test        a held test Short in one go: waits while a real Short is mid-step (--wait <minutes>, default 30,
+              then gives up without touching anything), pauses the studio, writes a fresh script in a new video
+              of its own (--topic <id> picks the idea) and makes it with the new looks (video --new-looks, same
+              options; --video <id> re-renders only a held test or failed video), holds it as "TEST SHORT:
+              sample only, never upload" and resumes the studio, even if it fails; if this window dies, the
+              studio un-pauses itself within 15 minutes. It never adopts or changes a real Short.
   upload      uploads the newest finished Short as PRIVATE to the business channel, after you confirm
               (--video <id>); then checks YouTube processed it
   dashboard   opens the live dashboard (Jarvis's own page if Jarvis is running, else serves it itself)
@@ -299,12 +302,62 @@ def _upload(argv):
 
 
 TEST_HOLD = "TEST SHORT: sample only, never upload"
+TEST_WAIT_MINUTES = 30     # how long `studio test` waits for a real Short's running stage before giving up
+TEST_REUSE = ("rejected", "failed")   # the only rows `studio test --video N` may re-render (never a live Short)
+
+
+def in_flight(now=None):
+    """Real Shorts the studio worker is working on right now: a stage that is claimed and still beating, or an
+    upload under way. `studio test` waits for these and never touches them (PC, 2026-12-03: a test could have
+    adopted autopilot's own Short)."""
+    from studio import config, db
+    now = now or time.time()
+    stall = 60 * config.general()["stall_minutes"]
+    me = str(os.getpid())
+    return [dict(r) for r in db.q(
+        "SELECT id, state, title FROM videos WHERE (state='uploading' OR (state IN (%s) AND owner IS NOT NULL "
+        "AND owner!=? AND heartbeat>=?)) ORDER BY id" % ",".join("?" * len(db.WORK_STATES)),
+        *db.WORK_STATES, me, now - stall)]
+
+
+def _wait_for_real_shorts(minutes, sleep=time.sleep):
+    """Waits (checking each minute) until no real Short is mid-stage. True when clear, False on giving up."""
+    end = time.time() + 60 * minutes
+    told = None
+    while True:
+        busy = in_flight()
+        if not busy:
+            return True
+        names = ", ".join(f"video {b['id']} ({b['state']})" for b in busy)
+        if names != told:
+            print(f"A real Short is being worked on: {names}. Waiting for it to finish its step before testing...")
+            told = names
+        if time.time() >= end:
+            print(f"Still busy after {minutes} min, so no test was run. Nothing was touched; try again later.")
+            return False
+        sleep(60)
 
 
 def _test(argv):
     import threading
     from studio import db, jobs
     health.startup()
+    rest = [a for a in argv[1:] if a != "--new-looks"]
+    wait = TEST_WAIT_MINUTES
+    if "--wait" in rest:
+        i = rest.index("--wait")
+        wait, rest = float(rest[i + 1]), rest[:i] + rest[i + 2:]
+    reuse = None
+    if "--video" in rest:                         # re-render an old test or failed video, never a live Short
+        i = rest.index("--video")
+        reuse, rest = int(rest[i + 1]), rest[:i] + rest[i + 2:]
+        v = db.video(reuse)
+        if not v or v["state"] not in TEST_REUSE:
+            print(f"Video {reuse} is {v['state'] if v else 'missing'}. A test only re-renders a held test or a "
+                  "failed/rejected video, so it can never change a real Short. Nothing was touched.")
+            return 1
+    if not _wait_for_real_shorts(wait):
+        return 1
     was = jobs.paused()
     last = (db.one("SELECT MAX(id) n FROM videos") or {"n": 0})["n"] or 0
     db.put("test_pause", {"t": time.time(), "beat": time.time(), "was_paused": was, "pid": os.getpid()})
@@ -320,26 +373,26 @@ def _test(argv):
     print("Studio paused for a test Short." + (" (It was already paused and stays paused after.)" if was else ""))
     rc = 1
     try:
-        rest = [a for a in argv[1:] if a != "--new-looks"]
-        if "--topic" in rest:                     # a fresh script for this idea first, inside the same pause
-            i = rest.index("--topic")
-            topic, rest = rest[i + 1], rest[:i] + rest[i + 2:]
-            rc = _script(["script", "--topic", topic, "--fresh"])
+        if reuse is None:
+            # always a brand-new video of its own: never the newest 'rendering' row, which may be a real Short
+            topic = None
+            if "--topic" in rest:
+                i = rest.index("--topic")
+                topic, rest = rest[i + 1], rest[:i] + rest[i + 2:]
+            rc = _script(["script", "--fresh"] + (["--topic", topic] if topic else []))
             if rc != 0:
                 return rc
-            vid = (db.one("SELECT MAX(id) n FROM videos") or {"n": None})["n"]
-            if not vid or vid <= last:
+            r = db.one("SELECT MAX(id) n FROM videos") or {"n": None}
+            if not r["n"] or r["n"] <= last or db.video(r["n"])["state"] != "rendering":
+                print("The test script didn't reach the video step, so nothing was rendered.")
                 return 1
-            if "--video" in rest:
-                j = rest.index("--video")
-                rest = rest[:j] + rest[j + 2:]
-            rest = ["--video", str(vid)] + rest
-        rc = _video(["video", "--new-looks", *rest])
+            reuse = r["n"]
+        rc = _video(["video", "--new-looks", "--video", str(reuse), *rest])
     finally:
         done.set()
         vids = {r["id"] for r in db.q("SELECT id FROM videos WHERE id>?", last)}
-        if "--video" in argv:
-            vids.add(int(argv[argv.index("--video") + 1]))
+        if reuse is not None:
+            vids.add(reuse)
         for vid in sorted(vids):
             if db.video(vid):
                 db.set_video(vid, state="rejected", error=TEST_HOLD, error_kind="permanent", owner=None,

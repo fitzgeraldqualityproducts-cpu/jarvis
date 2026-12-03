@@ -71,11 +71,17 @@ def hour(now=None):
     return best
 
 
+def hour_label(h):
+    """'5 PM' built by hand. The no-leading-zero hour code is Linux/Mac only and raises "Invalid format
+    string" on Windows (PC error, 2026-12-03, from the analytics report)."""
+    return f"{h % 12 or 12} {'AM' if h % 24 < 12 else 'PM'}"
+
+
 def text(now=None):
     res = results(now)
     parts = []
     for h, r in sorted(res.items()):
-        label = datetime.time(h).strftime("%-I %p")
+        label = hour_label(h)
         parts.append(f"{label}: " + (f"{r['avg_views_24h']:,.0f} views at 24 h over {r['measured']} Short(s)"
                                      if r["measured"] else "not tested yet"))
     learned = all(r["measured"] >= MIN_PER_SLOT for r in res.values())
