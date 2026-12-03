@@ -26,6 +26,7 @@ _thread = None
 _light = None
 _stop = threading.Event()
 _running = threading.Event()
+_writing = threading.Event()      # the writing lane is in a stage
 _building = threading.Event()     # the main worker is in a building stage (voice, pictures, render, checks, upload)
 _ident = f"{os.getpid()}"
 
@@ -268,7 +269,15 @@ def busy():
     return _running.is_set()
 
 
+def working():
+    """True while either lane is in the middle of a stage (a restart now would cut it off)."""
+    return _running.is_set() or _writing.is_set()
+
+
 LIGHT = ("researching", "scripting", "fact_checking")   # Claude and web work only: fine while the clipper runs
+NETWORK = ("ready", "uploading", "processing", "scheduled")   # uploads and YouTube checks: no graphics card and
+# little memory, so a scheduled upload isn't held up by the clipper (PC, 2026-12-03: #21 sat in 'uploading' past
+# its 12:00 slot while the clipper edited)
 IDLE = []           # functions run when there's no job (e.g. topic discovery); each must be cheap to skip
 
 
@@ -285,9 +294,9 @@ def tick(busy=lambda: False):
             return None
         if not health.ok_to_work(heavy=False)[0]:
             return None
-        light_only = True                            # clipper busy or memory tight: research, scripts and
-                                                     # fact-checks go on; voice, video and uploads wait
-    v = claim(states=LIGHT if light_only else None)
+        light_only = True                            # clipper busy or memory tight: research, scripts,
+                                                     # fact-checks and uploads go on; voice and video wait
+    v = claim(states=LIGHT + NETWORK if light_only else None)
     if not v:
         for f in IDLE:                               # background chores when no Short is being made
             _chore(f)
@@ -347,7 +356,11 @@ def light_tick(busy=lambda: False):
         if not v:
             return None
     _log(f"Short #{v['id']}: {v['state'].replace('_', ' ')} (writing lane, while another Short is being built)")
-    return run_one(v)
+    _writing.set()
+    try:
+        return run_one(v)
+    finally:
+        _writing.clear()
 
 
 def _light_loop(busy):

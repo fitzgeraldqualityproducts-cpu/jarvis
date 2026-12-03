@@ -1456,12 +1456,12 @@ def speak_up(text):
 def restart_jarvis():
     """Start a fresh copy of Jarvis (to load new code). If the team is in the middle of a project, wait
     for it: restarting would kill their agents and cut the project off."""
-    if not workforce.busy() and not nightschool.busy():
+    if not workforce.busy() and not nightschool.busy() and not background_busy():
         selfedit.restart()
         return
 
     def wait():
-        while workforce.busy() or nightschool.busy() or is_busy():
+        while workforce.busy() or nightschool.busy() or is_busy() or background_busy():
             time.sleep(5)
         selfedit.restart()
     print("(restart waits for the team to finish)")
@@ -1471,11 +1471,30 @@ def restart_jarvis():
 def restart_words():
     if workforce.busy():
         return " I'll restart to load it once the team finishes what they're on."
+    if background_busy():
+        return " I'll restart to load it once the clipper and the studio finish the job they're on."
     return " Restarting now to load it."
 
 
 def is_busy():
     return TALKING.is_set() or TYPING.is_set() or twitch.busy() or voice.speaking()
+
+
+def background_busy():
+    """The clipper or the YouTube studio is in the middle of a job. Updates wait for these before restarting,
+    so an update never cuts off a clip edit, a render or an upload (PC, 2026-12-03). Not part of is_busy():
+    the studio worker itself waits on is_busy()."""
+    try:
+        from clipper import jobs as clip_jobs
+        if clip_jobs.busy():
+            return True
+    except Exception:
+        pass
+    try:
+        from studio import jobs as studio_jobs
+        return studio_jobs.working()
+    except Exception:
+        return False
 
 
 def typed_loop():
@@ -1610,7 +1629,8 @@ def main():
             print(f"(start-up check failed: {e})")
     if "--text" not in sys.argv:
         workforce.recover()                                   # a project cut off by the last restart
-        updater.start(lambda: is_busy() or workforce.busy() or nightschool.busy(), restart_jarvis)
+        updater.start(lambda: is_busy() or workforce.busy() or nightschool.busy() or background_busy(),
+                      restart_jarvis)
         updater.verify_on_start(restart_jarvis, is_busy)      # after an update: check the new version works
         learn.start(is_busy)
         start_clipper()
