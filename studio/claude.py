@@ -96,6 +96,12 @@ def _note(usage, seconds, purpose):
         d["searches"] = d.get("searches", 0) + int((u.get("server_tool_use") or {}).get("web_search_requests", 0))
         tag = (purpose or "other").split(":")[0].strip()[:40] or "other"
         d.setdefault("by", {})[tag] = d.get("by", {}).get(tag, 0) + 1
+        job = d.setdefault("jobs", {}).setdefault(tag, {"calls": 0, "input": 0, "cached": 0, "output": 0, "seconds": 0})
+        job["calls"] += 1                         # per job too, so the heaviest jobs show up by size, not just count
+        job["input"] += int(u.get("input_tokens", 0)) + int(u.get("cache_creation_input_tokens", 0))
+        job["cached"] += int(u.get("cache_read_input_tokens", 0))
+        job["output"] += int(u.get("output_tokens", 0))
+        job["seconds"] = round(job["seconds"] + seconds, 1)
         db.put(key, d)
         kind = LOCAL_KINDS.get(tag)
         if kind:                                  # so the local brain's "tokens saved" uses real sizes
@@ -314,6 +320,52 @@ def usage(days=7):
         if u:
             out[d] = u
     return out
+
+
+def week_report(days=7):
+    """Plain-words summary of where the studio's Claude use went, biggest first, plus how many Shorts it
+    started and how many were thrown away (test Shorts and ones that failed their checks)."""
+    import datetime as _dt
+    days = max(1, int(days))
+    totals, jobs = {"calls": 0, "input": 0, "cached": 0, "output": 0}, {}
+    for d, u in usage(days).items():
+        for k in totals:
+            totals[k] += int(u.get(k, 0) or 0)
+        detail = u.get("jobs") or {}
+        for tag, n in (u.get("by") or {}).items():
+            j = jobs.setdefault(tag, {"calls": 0, "input": 0, "cached": 0, "output": 0, "sized": 0})
+            j["calls"] += int(n)
+            if tag in detail:
+                j["sized"] += int(detail[tag].get("calls", 0))
+                for k in ("input", "cached", "output"):
+                    j[k] += int(detail[tag].get(k, 0) or 0)
+    since = time.mktime((_dt.date.today() - _dt.timedelta(days=days - 1)).timetuple())
+    made = {r["state"]: r["n"] for r in db.q("SELECT state, COUNT(*) n FROM videos WHERE created>=? GROUP BY state", since)}
+    started = sum(made.values())
+    kept = sum(made.get(s, 0) for s in ("published", "ready", "uploading", "processing", "scheduled"))
+    lines = [f"Studio Claude use, last {days} days: {totals['calls']} calls, "
+             f"{(totals['input'] + totals['output']) // 1000}k new tokens ({totals['output'] // 1000}k written by Claude) "
+             f"and {totals['cached'] // 1000}k re-read cheaply from cache."]
+    if started:
+        lines.append(f"Shorts started: {started}. Kept: {kept}. Thrown away (tests or failed checks): {started - kept}. "
+                     f"That's about {totals['calls'] / started:.0f} calls per Short started.")
+    weight = lambda j: (j["input"] + 5 * j["output"]) if j["sized"] else 0
+    order = sorted(jobs.items(), key=lambda kv: (weight(kv[1]), kv[1]["calls"]), reverse=True)
+    lines.append("Biggest jobs:")
+    for tag, j in order[:10]:
+        size = (f", {j['output'] // 1000}k written, {j['input'] // 1000}k read new" if j["sized"] else "")
+        lines.append(f"  {tag}: {j['calls']} calls{size}")
+    try:
+        if str(ROOT) not in sys.path:
+            sys.path.insert(0, str(ROOT))
+        import budget
+        w = budget.week(days)
+        if w["total"]:
+            parts = ", ".join(f"{k} {v}" for k, v in sorted(w["by"].items(), key=lambda kv: -kv[1]))
+            lines.append(f"All of Jarvis's own background calls: {w['total']} ({parts}).")
+    except Exception:
+        pass
+    return "\n".join(lines)
 
 
 def _tomorrow():

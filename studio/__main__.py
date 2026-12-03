@@ -517,7 +517,11 @@ def main(argv):
         print(json.dumps(status.overview(), indent=2, default=str))
     elif cmd == "usage":
         from studio import claude
-        print(json.dumps(claude.usage(int(argv[1]) if len(argv) > 1 else 7), indent=2))
+        days = int(argv[1]) if len(argv) > 1 and argv[1].isdigit() else 7
+        if "--report" in argv:                  # plain words: where the Claude use went, biggest first
+            print(claude.week_report(days))
+        else:
+            print(json.dumps(claude.usage(days), indent=2))
     elif cmd == "check":
         print(json.dumps(health.startup(), indent=2, default=str))
     elif cmd == "toolchain":
