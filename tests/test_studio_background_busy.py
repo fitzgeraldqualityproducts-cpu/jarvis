@@ -60,3 +60,25 @@ def test_updates_wait_for_the_clipper_and_the_studio(monkeypatch):
     assert "is_busy() or background_busy():" in src
     is_busy = src[src.index("def is_busy():"):src.index("def background_busy")]
     assert "background_busy" not in is_busy.split("\n\n")[0]
+
+
+def test_a_command_line_run_sees_the_clipper_from_its_saved_jobs(studio_home, monkeypatch):  # noqa: F811
+    """PC, 2026-12-03: the clipper's in-memory job list is empty in any process but Jarvis itself, so
+    `studio test` read the clipper as idle. Its saved job table tells the truth from anywhere."""
+    import os
+    import time
+    from clipper import db as clip_db, jobs as clip_jobs
+    from studio import __main__ as cli, health
+    monkeypatch.setattr(clip_jobs, "_children", {})            # this process runs no clipper job itself
+    assert not health.clipper_busy() and health.clipper_jobs_running() == []   # no database yet: not created
+    assert not clip_db.path().exists()
+    clip_db.run("INSERT INTO jobs(state, pid, heartbeat, created) VALUES(?,?,?,?)", "editing", os.getpid(),
+                time.time(), time.time())
+    assert health.clipper_busy()
+    assert [b["id"] for b in cli.in_flight()] == ["clip job 1"]
+    monkeypatch.setattr(cli.time, "sleep", lambda s: None)
+    assert cli._test(["test", "--wait", "0"]) == 1              # the test waits for the clipper too
+    clip_db.run("UPDATE jobs SET pid=?", 999999999)            # its process is gone (Jarvis closed mid-job)
+    assert not health.clipper_busy()
+    clip_db.run("UPDATE jobs SET state='done', pid=?", os.getpid())
+    assert not health.clipper_busy()

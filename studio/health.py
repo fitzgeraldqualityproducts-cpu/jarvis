@@ -141,11 +141,59 @@ def resources():
 
 
 def clipper_busy():
+    """The clipper is making clips: its in-memory job list (inside Jarvis) or, from any other process such as
+    `studio test`, its saved job table (PC, 2026-12-03: a command-line run always read the in-memory list as
+    empty)."""
     try:
         from clipper import jobs as clip_jobs
-        return clip_jobs.busy()
+        if clip_jobs.busy():
+            return True
     except Exception:
+        pass
+    return bool(clipper_jobs_running())
+
+
+def _pid_alive(pid):
+    try:
+        pid = int(pid or 0)
+    except (TypeError, ValueError):
+        return None
+    if pid <= 0:
+        return None
+    try:
+        if sys.platform == "win32":
+            import psutil
+            return psutil.pid_exists(pid)
+        os.kill(pid, 0)
+        return True
+    except PermissionError:
+        return True
+    except ProcessLookupError:
         return False
+    except Exception:
+        return None                                 # can't tell: fall back to the heartbeat
+
+
+def clipper_jobs_running(now=None):
+    """Clipper jobs mid-stage according to its database: an active stage whose process is alive (or, if that
+    can't be told, whose heartbeat is within the clipper's own stage time-out). Never creates the database."""
+    try:
+        from clipper import db as clip_db, settings as clip_settings
+        if not clip_db.path().exists():
+            return []
+        now = now or time.time()
+        limit = float(clip_settings.general().get("stage_timeout_minutes", 240)) * 60
+        act = clip_db.ACTIVE_STATES
+        rows = clip_db.q(f"SELECT id, state, pid, heartbeat FROM jobs WHERE state IN ({','.join('?' * len(act))})",
+                         *act)
+    except Exception:
+        return []
+    out = []
+    for r in rows:
+        alive = _pid_alive(r.get("pid"))
+        if alive or (alive is None and now - float(r.get("heartbeat") or 0) < limit):
+            out.append(r)
+    return out
 
 
 def ok_to_work(heavy=True, r=None):
