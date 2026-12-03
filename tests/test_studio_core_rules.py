@@ -269,3 +269,35 @@ def test_critic_problems_get_a_full_rewrite_not_a_narrow_repair(monkeypatch):
     monkeypatch.setattr(script, "draft_step", lambda topic, vid, draft=None: draft)
     script.revise_step({"id": 1}, 5)
     assert seen["feedback"][0].startswith("critic: ") and seen["kw"]["keep_original"] is True
+
+
+def test_critic_prompt_is_calibrated():
+    from studio import rules
+    assert "8 = clean and ready to film" in rules.CRITIC_ASK and "tough" not in rules.CRITIC_ASK
+    assert "quote the exact line" in rules.CRITIC_ASK
+
+
+def test_critic_floor_after_one_rewrite(monkeypatch):
+    from studio import config, rules
+    crit, probs = rules.critic({"critic": {"hook": 8, "pacing": 6, "cta": 7}}, "Comment 14.8 if this surprised you.")
+    assert probs and probs[0].startswith("critic: ")
+    assert rules.critic_soften(crit, probs, 0) == probs                      # first time: rewrite for it
+    soft = rules.critic_soften(crit, probs, 1)                               # after one rewrite: a note
+    assert soft[0].startswith("editor: critic: ") and "let through after 1 rewrite" in soft[0]
+    low, lprobs = rules.critic({"critic": {"hook": 9, "pacing": 5, "cta": 9}}, "Comment 14.8 if this surprised you.")
+    assert rules.critic_soften(low, lprobs, 3) == lprobs                     # under the floor still blocks
+    nocta, nprobs = rules.critic({"critic": {"hook": 9, "pacing": 9, "cta": 9}}, "So that's the answer.")
+    assert rules.critic_soften(nocta, nprobs, 2) == nprobs                   # no CTA at all (capped 4) still blocks
+    monkeypatch.setattr(config, "general", lambda: {"core_rules": "block", "critic_floor": 7})
+    assert rules.critic_soften(crit, probs, 1) == probs                      # Connor can raise the floor
+    monkeypatch.setattr(config, "general", lambda: {"core_rules": "block", "critic_floor": 20})
+    assert rules.critic_floor() == rules.CRITIC_MIN                          # never above the gate itself
+
+
+def test_critic_rewrites_counts_only_critic_failures(monkeypatch):
+    from studio import db, script
+    rows = [{"checks": json.dumps({"hard_problems": ["critic: pacing 6/10 (every score must be 8+)"]})},
+            {"checks": json.dumps({"hard_problems": ["claim 2 unsupported"]})}, {"checks": "not json"}]
+    monkeypatch.setattr(db, "q", lambda sql, *a: rows)
+    assert script._critic_rewrites(7) == 1
+    assert script._critic_rewrites(None) == 0

@@ -1328,6 +1328,7 @@ def _judged(draft, ans, video_id, rechecked=None, facts=None):
             crit_probs = rules.critic({"critic": dict(crit)}, last, crit_lines)[1]
         if swapped:
             crit["hook_swapped"] = {"from": swapped[0], "to": swapped[1]}
+        crit_probs = rules.critic_soften(crit, crit_probs, _critic_rewrites(video_id))
         rule_probs = rules.script_problems(draft.get("lines"), hook, words=False)
         hard_rules = rules.mode() == "block"
         problems += [p if hard_rules or p.startswith("editor: ") else f"editor: {p}" for p in rule_probs + crit_probs]
@@ -1687,6 +1688,20 @@ def _look_up_flagged(topic, video_id, row, draft, st, rev, checks):
     return db.insert("INSERT INTO scripts(video_id, version, hooks, hook, body, structure, checks, status, created) "
                      "VALUES(?,?,?,?,?,?,?,?,?)", video_id, row["version"] + 1, row["hooks"], row["hook"], row["body"],
                      json.dumps(st2), "{}", "draft", time.time())
+
+
+def _critic_rewrites(video_id):
+    """How many of this Short's failed versions were failed by the critic gate (so already rewritten for it)."""
+    if video_id is None:
+        return 0
+    n = 0
+    for r in db.q("SELECT checks FROM scripts WHERE video_id IS ? AND status='failed'", video_id):
+        try:
+            hard = json.loads(r["checks"] or "{}").get("hard_problems") or []
+        except (TypeError, ValueError):
+            continue
+        n += any(str(h).startswith("critic: ") for h in hard)
+    return n
 
 
 def check_step(topic, video_id=None, max_revisions=MAX_REVISIONS):
