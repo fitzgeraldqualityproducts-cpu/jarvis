@@ -246,11 +246,15 @@ def est_seconds(words, pace=None):
 
 # ---------- 2: the critic gate ----------
 
-CRITIC_ASK = """CRITIC (score as a tough short-form editor, 1-10 each, 8+ means ready to film): "critic": {"hook": how hard
+CRITIC_ASK = """CRITIC (1-10 each, against this scale, not against perfection: 9-10 = one of the best Shorts you have
+read, 8 = clean and ready to film (follows the brief, nothing a viewer would trip on), 7 = one small fix you can
+name, 6 = one clear flaw, 5 or less = it doesn't work yet. A script that does what the brief asks is an 8; don't
+mark down for things the brief rules out, like length or a missing second idea): "critic": {"hook": how hard
 the best hook stops a scrolling thumb in its first 5-7 words, "pacing": does every line move on at a spoken
 rhythm with no dead or stiff spot, natural spoken English, "cta": is the LAST line one clear, specific call to
 action of these types only: a comment challenge ("Comment 14.8 if this surprised you"), an opinion question
-("Would you rather...?") or a series tease ("Part 2: ..."), "note": one sentence on the weakest of the three}.
+("Would you rather...?") or a series tease ("Part 2: ..."), "note": for any score under 8, quote the exact line
+and say the fix in one sentence; otherwise ""}.
 Also rate each title option: "titles": {"0": 0-10} (would it make a viewer tap, honestly?)."""
 CRITIC_SHAPE = ', "critic": {"hook": 0, "pacing": 0, "cta": 0, "note": "..."}, "titles": {"0": 0}'
 
@@ -285,6 +289,31 @@ def critic(ans, last_line="", lines=None):
                          ("; end on one clear comment challenge, opinion question or series tease" if "cta" in low
                           else ""))
     return out, probs
+
+
+CRITIC_FLOOR = 6                    # after one critic rewrite, scores this high go ahead as notes (config critic_floor)
+
+
+def critic_floor():
+    try:
+        from studio import config
+        v = float(config.general().get("critic_floor", CRITIC_FLOOR))
+    except Exception:
+        v = CRITIC_FLOOR
+    return max(0.0, min(float(CRITIC_MIN), v))
+
+
+def critic_soften(crit, probs, rewrites):
+    """Test 40 / 2026-12-03: rewrites kept landing on 6-7 and the gate went 0 for 4. After one rewrite for the
+    critic, scores at the floor or above no longer stop the Short: the problem becomes an editor note. A score
+    under the floor (or a last line that isn't a CTA at all, capped at 4) still blocks."""
+    if not probs or rewrites < 1 or not isinstance(crit, dict):
+        return probs
+    scores = [crit.get(k) for k in CRITIC if isinstance(crit.get(k), (int, float))]
+    if scores and min(scores) >= critic_floor():
+        return ["editor: " + p + f" (let through after {rewrites} rewrite{'s' if rewrites > 1 else ''}: every score "
+                f"is {critic_floor():g}+)" if p.startswith("critic: ") else p for p in probs]
+    return probs
 
 
 PACE_LINE_MAX = 15                  # words in one spoken line before it drags
