@@ -216,7 +216,7 @@ def test_story_recheck_asks_the_story_again_without_the_web(fakes, monkeypatch):
 
 # ---------- the stills check ----------
 
-def test_stills_check_is_off_by_default_and_swaps_a_bad_picture(studio_home, monkeypatch, tmp_path):  # noqa: F811
+def test_stills_check_is_on_by_default_can_be_turned_off_and_swaps_a_bad_picture(studio_home, monkeypatch, tmp_path):  # noqa: F811
     from PIL import Image
     from studio import art, claude, config, finalreview, video
     raws = {}
@@ -224,6 +224,8 @@ def test_stills_check_is_off_by_default_and_swaps_a_bad_picture(studio_home, mon
         p = tmp_path / f"raw_{k}.png"
         Image.new("RGB", (64, 112), (200, 100, 50)).save(p)
         raws[k] = p
+    assert finalreview.stills_on()
+    config.set_values(stills_check=False)
     assert finalreview.stills_check(1, raws, ["a", "b", "c"]) is None
     config.set_values(stills_check=True)
     seen = []
