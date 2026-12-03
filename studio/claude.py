@@ -416,6 +416,11 @@ def week_report(days=7):
             if pr["binned_avg"]:
                 parts.append(f"a thrown-away one used {pr['binned_avg']:.0f} before it stopped")
             lines.append("Per Short: " + ", ".join(parts) + ".")
+    oc = db.get("offline_check_counts") or {}
+    if oc.get("offline") or oc.get("web"):
+        lines.append(f"Fact-checks done from pages already read (no web search): {oc.get('offline', 0)}; "
+                     f"with web search: {oc.get('web', 0)}"
+                     + (f" (last reason: {oc['last_why']})." if oc.get("last_why") else "."))
     weight = lambda j: (j["input"] + 5 * j["output"]) if j["sized"] else 0
     order = sorted(jobs.items(), key=lambda kv: (weight(kv[1]), kv[1]["calls"]), reverse=True)
     lines.append("Biggest jobs:")

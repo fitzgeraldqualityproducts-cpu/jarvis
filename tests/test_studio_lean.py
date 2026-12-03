@@ -197,7 +197,8 @@ def test_fact_check_shows_the_checker_the_source_text(monkeypatch):
     draft = {"hooks": ["How far is the Moon?"], "lines": [{"text": "The Moon is 384,400 km away.", "facts": ["F1"]}],
              "calcs": [{"expr": "384400/299792.458", "result": 1.28}]}
     script.review(draft, topic)
-    assert seen["web"] is True                                      # web search stays on for the fact-check
+    assert seen["web"] is False              # every number is in the page text it uses: no web search needed
+    assert "Judge ONLY from that text" in seen["p"]
     assert 'page text: "The Moon is 384,400 km from Earth on average."' in seen["p"]
     assert "couldn't read it here: open the page yourself" in seen["p"]
 
