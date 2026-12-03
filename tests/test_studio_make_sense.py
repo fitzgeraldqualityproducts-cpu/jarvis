@@ -193,6 +193,8 @@ def test_weekly_report_goes_into_the_obsidian_vault(studio_home, monkeypatch, tm
 
 def test_payoff_must_answer_the_hooks_question_and_bare_numbers_get_a_note(studio_home):  # noqa: F811
     from studio import lessons, script
+    from studio import config as _cfg
+    _cfg.set_values(judge_early=False)       # the old order: story judged in the fact-check
     draft = {"hooks": ["How hot does the Moon get?"], "lines": [{"text": "How hot does the Moon get?", "beat": "hook"}],
              "calcs": [{"expr": "2*3", "result": 6, "unit": "x"}]}
     base = {"claims": [{"line": 1, "verdict": "supported", "fact": "F1"}],
@@ -288,6 +290,8 @@ def test_cutting_never_leaves_a_line_hanging(studio_home):  # noqa: F811
 
 def test_clear_storytelling_problems_get_one_polish_rewrite(studio_home, monkeypatch):  # noqa: F811
     from studio import db, script
+    from studio import config as _cfg
+    _cfg.set_values(judge_early=False)       # the old order: story judged in the fact-check
     monkeypatch.setattr(script, "polish_on", lambda: True)
     rev = {"problems": ["editor: no real re-hook halfway (rehook 4/10); add one short line",
                         "editor: line 9 'So the real question is simple:' hangs with no payoff",

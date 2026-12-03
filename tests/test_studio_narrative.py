@@ -260,6 +260,8 @@ def test_screen_drops_a_draft_with_an_unexplained_multiplier():
 
 def test_review_blocks_on_the_checkers_story_answer_and_saves_it(studio_home, monkeypatch):  # noqa: F811
     from studio import claude, db, script, storymemory, topics
+    from studio import config as _cfg
+    _cfg.set_values(judge_early=False)       # the old order: story judged in the fact-check
     db.put("niche_decision", {"niche": "science", "name": "Science explained", "plan": {}})
     tid = db.insert("INSERT INTO topics(title, fingerprint, pillar, kind, score, status, angle) VALUES(?,?,?,?,?,?,?)",
                     "Paper folding", "fold paper", "Run It Yourself", "question", 70, "idea", "fold limit")

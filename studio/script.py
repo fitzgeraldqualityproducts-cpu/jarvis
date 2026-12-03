@@ -291,7 +291,7 @@ def write(topic, feedback=None, previous=None, only_originality=False, keep_orig
                          "payoff line. Update \"model\" to match, with every formula input a named quantity with its unit.")
         critic_fix = ""
         if any(str(p).startswith("critic: ") for p in feedback):
-            critic_fix = ("\n\nThe CRITIC scored it under 8 (Connor's gate: hook, pacing and CTA must each be 8+). This "
+            critic_fix = ("\n\nThe CRITIC scored its hook, pacing or CTA too low. This "
                           "is a real rewrite of the wording, not a touch-up: cut every line that adds nothing new, "
                           f"keep each line under {rules.PACE_LINE_MAX} words, say the answer plainly in the payoff "
                           f"line in {rules.PAYOFF_MAX} words or fewer, and end on ONE clear CTA in plain words the "
@@ -538,6 +538,58 @@ def editor_on():
         return True
 
 
+EARLY_BAR = rules.CRITIC_MIN      # judge_early: a picked draft's hook, pacing or CTA under this gets the one rewrite
+EARLY_ANSWERED_MIN = 6            # ... and so does a payoff that doesn't plainly answer the hook's question
+
+
+def judge_early_on():
+    """Connor's reorder (2026-12-03): all the "is it a good Short" judging (critic hook/pacing/CTA, story, core rules,
+    does the payoff answer the hook) happens in the pick-a-draft call, BEFORE the paid web fact-check, with one
+    rewrite. The fact-check then only hard-blocks on facts and originality (plus the code's own rules: maths that
+    re-runs, a hook that passes, the length); its critic, story and polish findings become notes. Config judge_early."""
+    try:
+        from studio import config
+        return config.general().get("judge_early", True) is not False
+    except Exception:
+        return True
+
+
+def early_bar():
+    try:
+        from studio import config
+        v = float(config.general().get("early_bar", EARLY_BAR))
+        return v if 1 <= v <= 10 else EARLY_BAR
+    except Exception:
+        return EARLY_BAR
+
+
+def early_problems(draft):
+    """judge_early: what the one scoring step found in the picked draft, as problems the rewrite fixes ([] = none).
+    The critic's scores and "answered" come from the pick-a-draft call; Connor's core rules are checked by the
+    code (free)."""
+    if not judge_early_on():
+        return []
+    out = []
+    ed = draft.get("editor") or {}
+    bar = early_bar()
+    low = [k for k in rules.CRITIC if isinstance(ed.get(k), (int, float)) and ed[k] < bar]
+    if low and rules.on():
+        note = str(ed.get("note") or "").strip()
+        pacing = rules.pacing_notes(draft.get("lines")) if ("pacing" in low or "cta" in low) else []
+        out.append("critic: " + ", ".join(f"{k} {ed[k]:g}/10" for k in low) + (f": {note[:200]}" if note else "")
+                   + ("; make the hook stop a scroller in its first 7 words" if "hook" in low else "")
+                   + ("; " + "; ".join(pacing[:4]) if pacing else "")
+                   + ("; end on one clear comment challenge, opinion question or series tease" if "cta" in low else ""))
+    a = ed.get("answered")
+    if isinstance(a, (int, float)) and a < EARLY_ANSWERED_MIN:
+        out.append(f"one question: the payoff doesn't plainly answer the hook's question (answered {a:g}/10); make "
+                   "the payoff answer it and cut what belongs elsewhere")
+    hooks = [h for h in draft.get("hooks") or [] if not hook_checks(h)]
+    out += [p for p in rules.script_problems(draft.get("lines"), hooks[0] if hooks else None, words=False)
+            if p.startswith("rule: ")]
+    return out
+
+
 def read_problems(read):
     """What the local newcomer read couldn't follow, as problem texts ([] when it followed it all)."""
     if not read:
@@ -561,6 +613,15 @@ def editor_penalty(ed):
     p = ed.get("premise")
     if isinstance(p, (int, float)) and p < 5:
         pen += 5 - p
+    if judge_early_on():                          # what would cost the one rewrite counts against a draft too
+        bar = early_bar()
+        for k in rules.CRITIC:
+            v = ed.get(k)
+            if isinstance(v, (int, float)) and v < bar:
+                pen += 0.5 * (bar - v)
+        a = ed.get("answered")
+        if isinstance(a, (int, float)) and a < EARLY_ANSWERED_MIN:
+            pen += 0.5 * (EARLY_ANSWERED_MIN - a)
     return pen
 
 
@@ -593,7 +654,8 @@ def _judge(pool, topic):
         hook = next((h for h in d["hooks"] if not hook_checks(h)), d["lines"][0]["text"])
         body = "\n".join(f"  L{i + 1} [{ln.get('beat')}] {hook if i == 0 else ln['text']}" for i, ln in enumerate(d["lines"]))
         parts.append(f"Draft {letters[k]} (angle: {str(d.get('angle') or '')[:120]}):\n{body}")
-    ed_on = editor_on()
+    ed_on = editor_on() or judge_early_on()
+    early = judge_early_on() and rules.on()
     ed_ask = ed_shape = ""
     if ed_on:
         ed_ask = """
@@ -606,7 +668,18 @@ nothing about this know what physical thing is happening and what question is an
 needs something a newcomer hasn't been told yet (a term, a value, a background fact, a step) or doesn't follow
 from the line before, as {"line": n, "missing": "what was never said"}; [] if none. The last line may end on an
 open question: never list it."""
-        ed_shape = ', "editor": {"A": {"original": 0, "original_fix": "", "premise": 0, "gaps": []}}'
+        ed_shape = ', "editor": {"A": {"original": 0, "original_fix": "", "premise": 0, "gaps": []'
+        if early:                                 # the critic's gate, judged here instead of after the fact-check
+            ed_ask += """
+Also score each draft as the CRITIC, 1-10 each, against this scale, not against perfection: 9-10 = one of the best
+Shorts you have read, 8 = clean and ready to film (follows the brief, nothing a viewer would trip on), 7 = one small
+fix you can name, 6 = one clear flaw, 5 or less = it doesn't work yet. "hook" (the draft's best hook: does it stop a
+scrolling thumb in its first 5-7 words?), "pacing" (every line moves on at a spoken rhythm, no dead or stiff spot,
+natural spoken English), "cta" (the LAST line is one clear call to action: a comment challenge, an opinion question
+or a series tease), "answered" 0-10 (does the payoff answer the hook's question plainly?) and "note": for any score
+under 8, quote the exact line and say the fix in one sentence; otherwise ""."""
+            ed_shape += ', "hook": 0, "pacing": 0, "cta": 0, "answered": 0, "note": ""'
+        ed_shape += '}}'
     ans = claude.ask_json(f"""Judge these drafts of one YouTube Short about "{topic['title']}" as a sharp short-form editor would.
 Facts are checked later, so judge only how well each one would hold a scrolling viewer to the end.
 
@@ -647,8 +720,14 @@ def _editor_verdict(v):
             gaps.append({"line": int(g.get("line")), "missing": " ".join(str(g.get("missing") or "").split())[:160]})
         except (AttributeError, TypeError, ValueError):
             continue
-    return {"original": num(v.get("original")), "original_fix": " ".join(str(v.get("original_fix") or "").split())[:300],
-            "premise": num(v.get("premise")), "gaps": gaps[:6]}
+    out = {"original": num(v.get("original")), "original_fix": " ".join(str(v.get("original_fix") or "").split())[:300],
+           "premise": num(v.get("premise")), "gaps": gaps[:6]}
+    for k in ("hook", "pacing", "cta", "answered"):       # judge_early's critic scores, when the call gave them
+        if num(v.get(k)) is not None:
+            out[k] = num(v.get(k))
+    if str(v.get("note") or "").strip():
+        out["note"] = " ".join(str(v.get("note")).split())[:200]
+    return out
 
 
 def _learn_from_drafts(topic, drafts, good, scores, notes, best):
@@ -750,7 +829,7 @@ def pick_draft(raw, topic):
     if reads and clear and len(clear) < len(pool):
         pool = clear                              # drafts a newcomer could follow go on; the others are dropped
     scores, why, notes, editor = {}, "", {}, {}
-    if len(pool) > 1:
+    if len(pool) > 1 or judge_early_on():       # judge_early: even a lone draft is scored before the paid check
         try:
             scores, why, notes, editor = _judge(pool, topic)
         except Exception as e:
@@ -1259,7 +1338,10 @@ def plain_question(text):
 
 
 def _judged(draft, ans, video_id, rechecked=None, facts=None):
-    """The code's half of the review: the checker's answer plus the hard rules the code checks itself."""
+    """The code's half of the review: the checker's answer plus the hard rules the code checks itself. With
+    judge_early on, the critic, story, core-rules and "answered" findings are notes (they were judged and fixed
+    before this check); only facts, originality and the code's own rules stop the script."""
+    early = judge_early_on()
     problems = []
     claims = [c for c in ans.get("claims") or [] if isinstance(c, dict)]
     texts = [str(ln.get("text") or "") for ln in draft.get("lines") or []]
@@ -1328,10 +1410,14 @@ def _judged(draft, ans, video_id, rechecked=None, facts=None):
             crit_probs = rules.critic({"critic": dict(crit)}, last, crit_lines)[1]
         if swapped:
             crit["hook_swapped"] = {"from": swapped[0], "to": swapped[1]}
-        crit_probs = rules.critic_soften(crit, crit_probs, _critic_rewrites(video_id))
+        # judge_early: the critic already had its say (and its one rewrite) before this check, so only a score under
+        # the floor (5 or less, or a last line that isn't a CTA) still stops it; 6-7 is a note
+        rewrites = _critic_rewrites(video_id)
+        crit_probs = rules.critic_soften(crit, crit_probs, max(1, rewrites) if early else rewrites)
         rule_probs = rules.script_problems(draft.get("lines"), hook, words=False)
         hard_rules = rules.mode() == "block"
-        problems += [p if hard_rules or p.startswith("editor: ") else f"editor: {p}" for p in rule_probs + crit_probs]
+        problems += [p if hard_rules and not early or p.startswith("editor: ") else f"editor: {p}" for p in rule_probs]
+        problems += [p if hard_rules or p.startswith("editor: ") else f"editor: {p}" for p in crit_probs]
         if isinstance(crit.get("cta"), (int, float)):
             loop = crit["cta"]                     # the ending is the CTA now: its clarity stands in for "loop"
     elif isinstance(loop, (int, float)) and loop < 5:
@@ -1342,7 +1428,7 @@ def _judged(draft, ans, video_id, rechecked=None, facts=None):
     answered = ans.get("answered")
     q = " ".join(str(ans.get("question") or "").split())[:200]
     if isinstance(answered, (int, float)) and answered < ANSWERED_MIN:
-        problems.append(f"one question: the payoff doesn't answer the hook's question ({q or 'unclear question'}; "
+        problems.append(("editor: " if early else "") + f"one question: the payoff doesn't answer the hook's question ({q or 'unclear question'}; "
                         f"answered {answered}/10); make the payoff answer it plainly and cut what belongs elsewhere")
     elif isinstance(answered, (int, float)) and answered < 6:
         problems.append(f"editor: the answer to \"{q}\" could be plainer (answered {answered}/10)")
@@ -1369,7 +1455,7 @@ def _judged(draft, ans, video_id, rechecked=None, facts=None):
             print(f"(story check skipped: {str(e)[:120]})")
         if nar:
             nar["story"] = ans.get("story") if isinstance(ans.get("story"), dict) else None
-            if narrative.mode() == "block":
+            if narrative.mode() == "block" and not early:
                 problems += nar["hard"]
             else:
                 problems += [f"editor: {h[len('narrative: '):]}" for h in nar["hard"]]
@@ -1578,9 +1664,16 @@ def _pre_fix(draft, topic):
     is repaired ONCE here, before the paid web fact-check, instead of after it (a fail there used to cost the
     check, a repair and a second check). An originality miss gets the originality-only rewrite; story gaps get the
     targeted story repair. Never more than one Claude call; the draft goes on unchanged when nothing is found."""
-    if not editor_on():
+    if not editor_on() and not judge_early_on():
         return draft
-    probs = editor_problems(draft.get("editor"), draft.get("lines")) + read_problems(draft.get("newcomer_read"))
+    early = early_problems(draft)
+    probs = editor_problems(draft.get("editor"), draft.get("lines")) + read_problems(draft.get("newcomer_read")) + early
+    if early:                                     # the writer learns what the early judge keeps finding
+        try:
+            from studio import lessons
+            lessons.record("draft", [f"early judge: {p[:200]}" for p in early[:3]], topic)
+        except Exception:
+            pass
     if not probs:
         print("[studio] repair before the fact-check: not needed")
         return draft
@@ -1590,6 +1683,12 @@ def _pre_fix(draft, topic):
         if any(p.startswith("originality ") for p in probs):
             fixed = write(topic, probs, draft, only_originality=True)
             kind = "originality"
+        elif early:                               # hook, pacing, CTA or core rules: a real rewrite, same image
+            fixed = write(topic, probs, draft, keep_original=True)
+            kind = "early judge"
+            if fixed and len(_screen(fixed)) > len(_screen(draft)):
+                print("[studio] repair before the fact-check: the rewrite broke a hard rule; keeping the first draft")
+                fixed = None
         else:
             fixed = _fix_story(draft, topic, probs)
             kind = "story"
@@ -1732,7 +1831,7 @@ def check_step(topic, video_id=None, max_revisions=MAX_REVISIONS):
         back = explain_back(topic, draft, rev["hook"], video_id, max_revisions, read=st.get("newcomer_read"))
         if back:
             checks["explain_back"] = back
-            if back.get("unclear"):
+            if back.get("unclear") and not judge_early_on():   # judge_early: a note (every draft was read earlier)
                 rev["ok"] = False
                 rev["hard_problems"] = list(rev.get("hard_problems") or []) + [back["problem"]]
                 rev["problems"] = list(rev.get("problems") or []) + [back["problem"]]
@@ -1768,7 +1867,7 @@ def check_step(topic, video_id=None, max_revisions=MAX_REVISIONS):
         back = explain_back(topic, draft2, rev["hook"], video_id, max_revisions)   # does it still make sense?
         if back:
             checks2["explain_back"] = back
-        if back and back.get("unclear"):
+        if back and back.get("unclear") and not judge_early_on():
             checks2.update(ok=False, hard_problems=[back["problem"]], problems=checks2["problems"] + [back["problem"]])
             db.insert("INSERT INTO scripts(video_id, version, hooks, hook, body, structure, checks, status, created) "
                       "VALUES(?,?,?,?,?,?,?,?,?)", video_id, row["version"] + 1, json.dumps(draft2["hooks"]),
@@ -1835,7 +1934,7 @@ def polish_problems(rev, video_id=None, max_revisions=MAX_REVISIONS):
     (under 6/10), surprising numbers with no comparison, or an editor note that says something is wrong, misleading,
     confusing or left hanging. Never twice for a Short, never on the last allowed try. Returns the problems ("polish: ...")
     or []."""
-    if not polish_on():
+    if not polish_on() or judge_early_on():     # judge_early: story polish happened before the fact-check
         return []
     notes = [p[len("editor: "):] for p in rev.get("problems") or [] if str(p).startswith("editor: ")]
     clear = []
