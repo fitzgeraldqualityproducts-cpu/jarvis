@@ -240,7 +240,7 @@ def state(now=None):
         "cards": cards, "ideas": ideas, "published": pub, "live_count": live_count, "private_count": private_count,
         "next_upload": nxt, "stats": _stats(), "activity": _activity(now),
         "cost_usd": sum(t["cost_usd"] or 0 for t in db.q("SELECT cost_usd FROM tools")),
-        "hardware": _hardware(), "backup": _backup(), "timings": _timings(), "history": _history(now),
+        "hardware": _hardware(), "backup": _backup(), "timings": _timings(), "claude": _claude_use(), "history": _history(now),
     }
 
 
@@ -270,6 +270,16 @@ def _history(now, days=14):
         return out
     except Exception:
         return []
+
+
+def _claude_use():
+    """Last 7 days: real Shorts kept vs thrown away and Claude calls per kept Short (None before any use)."""
+    try:
+        from studio import claude
+        pr = claude.pass_rate(7)
+        return pr if (pr["calls"] or pr["started"]) else None
+    except Exception:
+        return None
 
 
 def _timings():

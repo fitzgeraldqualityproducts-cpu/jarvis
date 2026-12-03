@@ -177,7 +177,8 @@ a{color:inherit}
     <div class="panel"><h3 class="sec">Views and subscribers <em>last 14 days</em></h3>
       <div class="chart" id="c-growth"></div><div class="note" id="growth-note" style="display:none"></div></div>
     <div class="panel"><h3 class="sec">Where the minutes go <em id="time-sum"></em></h3>
-      <div class="chart" id="timings"></div><div class="parts" id="parts"></div><div class="note" id="time-note" style="display:none">This fills in after the first finished Short.</div></div>
+      <div class="chart" id="timings"></div><div class="parts" id="parts"></div><div class="note" id="time-note" style="display:none">This fills in after the first finished Short.</div>
+      <div class="parts" id="claude-use"></div></div>
   </div>
 
   <div class="grid3">
@@ -369,6 +370,17 @@ function renderCharts(d){
         label: {show: true, position: "right", color: COL.muted, fontSize: 12, formatter: p => mins(p.value * 60)}}]});
     charts["timings"] && charts["timings"].resize();
   } else unchart("timings");
+
+  // Claude use per kept Short (last 7 days, test Shorts left out of the counts)
+  const cu = d.claude;
+  let cuText = "";
+  if (cu) {
+    const done = cu.kept + cu.binned;
+    cuText = `Claude, last 7 days: <b>${cu.calls}</b> calls · real Shorts kept <b>${cu.kept}</b> of ${done} finished`
+      + (done ? ` (${Math.round(100 * cu.kept / done)}%)` : "")
+      + (cu.per_kept ? ` · about <b>${Math.round(cu.per_kept)}</b> calls per kept Short` : "");
+  }
+  $("claude-use").innerHTML = cuText;
 }
 
 function render(d){

@@ -1139,7 +1139,7 @@ def _real_photos(video_id, scenes, raws, used):
 
 
 def _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta):
-    """The pictures are judged before anything is drawn on them (config stills_check, off until a held test): a
+    """The pictures are judged before anything is drawn on them (config stills_check, on by default): a
     picture with a major problem becomes a plain background, and its extra AI shots are dropped."""
     from studio import art, finalreview
     try:

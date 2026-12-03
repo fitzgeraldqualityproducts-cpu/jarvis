@@ -1227,6 +1227,50 @@ def similar_script(text, video_id=None):
 
 # ---------- review ----------
 
+def offline_check_on():
+    """config studio.offline_check (default on): the fact-check runs without web search when the free page
+    text Jarvis already read covers every number in the script (see offline_ready)."""
+    try:
+        from studio import config
+        return config.general().get("offline_check", True) is not False
+    except Exception:
+        return True
+
+
+def offline_ready(draft, facts, seen):
+    """(True, "") when the fact-check can be done from the page text Jarvis already read, with no web search:
+    every source a line uses was read here, no line still "needs" a value, and every number the script says
+    (other than small counting words) is in the page text of the sources its line uses, or is worked out by
+    one of the script's own calculations. Otherwise (False, why). Free: no Claude call."""
+    calc_known = set()
+    for c in draft.get("calcs") or []:
+        if isinstance(c, dict):
+            calc_known |= _numbers(c.get("expr", "")) | _numbers(c.get("result", ""))
+            try:
+                v = float(c.get("result"))
+                calc_known |= {f"{v:g}", str(round(v)), f"{v:.1f}", f"{v:.2f}"}
+            except (TypeError, ValueError):
+                pass
+    for i, ln in enumerate(draft.get("lines") or [], 1):
+        tags = [str(t).strip() for t in ln.get("facts") or []]
+        if "needs" in tags:
+            return False, f"line {i} still needs a source"
+        idx = []
+        for t in tags:
+            t = t.upper().lstrip("F")
+            if t.isdigit():
+                idx.append(int(t) - 1)
+        for k in idx:
+            if not (0 <= k < len(facts)) or not (seen[k] if k < len(seen) else ""):
+                return False, f"line {i} uses a page Jarvis couldn't read"
+        page = set().union(*[_numbers(seen[k]) for k in idx]) if idx else set()
+        nums = {n for n in _numbers(ln.get("text", "")) if not (n.isdigit() and int(n) <= SMALL)}
+        loose = nums - page - calc_known
+        if loose:
+            return False, f"line {i}: {sorted(loose)[0]} isn't in its source's page text"
+    return True, ""
+
+
 def review(draft, topic, video_id=None, recheck=None):
     """Independent check. Returns {"ok", "problems", "claims", "hooks", "hook", "calcs", ...}. recheck: after
     "fix lines" changed a few lines of a script that was checked in full, only those lines are checked again (see
@@ -1273,9 +1317,17 @@ def review(draft, topic, video_id=None, recheck=None):
                       + "\nAlso rate each hook \"proven\" 0-10: would it hold a viewer as well as those openings? "
                         "(the same pull, not the same words or topic)")
         proven_key = ', "proven": 0'
+    web, why_web = True, "offline check off"
+    if offline_check_on():
+        ready, why_web = offline_ready(draft, facts, seen)
+        web = not ready
+    _log_check_mode(video_id, web, why_web)
+    how = ("Use it, and open the page or search the web whenever that text doesn't\nclearly settle a claim, or a "
+           "source has none." if web else
+           "Judge ONLY from that text (you can't open pages here). If it doesn't clearly\nsettle a claim, the verdict "
+           "is \"unsupported\" with a note saying what the page text is missing.")
     ans = claude.ask_json(f"""You are a strict fact-checker and editor for a science Shorts channel. Each source below comes with
-text Jarvis just read from that page. Use it, and open the page or search the web whenever that text doesn't
-clearly settle a claim, or a source has none. Do not trust the writer.
+text Jarvis just read from that page. {how} Do not trust the writer.
 
 Sources:
 {fact_list}
@@ -1319,10 +1371,25 @@ published or updated date if it shows one (YYYY-MM-DD), else "". Give "note" onl
 JSON only: {{"claims": [{{"line": 1, "verdict": "supported|standard|unsupported|wrong", "fact": "F1",
 "quote": "...", "confidence": 0.9, "source_date": ""}}, {{"line": 2, "verdict": "unsupported", "note": "..."}}],
 "hooks": {{"0": {{"curiosity": 0, "clarity": 0, "specificity": 0, "honesty": 0, "speed": 0{proven_key}{strength_key}}}}},
-"loop": 0, "rehook": 0, "question": "...", "answered": 0, "bare_numbers": [], "originality": 0, "originality_fix": "...", "inauthentic_risk": "low", "problems": ["..."]{story_shape}{critic_shape}}}""", timeout=900, web=True, purpose=f"fact-check: {topic['title']}")
+"loop": 0, "rehook": 0, "question": "...", "answered": 0, "bare_numbers": [], "originality": 0, "originality_fix": "...", "inauthentic_risk": "low", "problems": ["..."]{story_shape}{critic_shape}}}""", timeout=900, web=web,
+        purpose=f"fact-check: {topic['title']}" if web else f"fact-check (no web): {topic['title']}")
     if not isinstance(ans, dict):
         raise ScriptRejected("the fact-check didn't return a result")
     return _judged(draft, ans, video_id, facts=facts)
+
+
+def _log_check_mode(video_id, web, why):
+    """Remembers how many fact-checks needed web search, and why (shown by `python -m studio usage --report`)."""
+    try:
+        from studio import db
+        d = db.get("offline_check_counts", {}) or {}
+        k = "web" if web else "offline"
+        d[k] = d.get(k, 0) + 1
+        if web:
+            d["last_why"] = str(why)[:160]
+        db.put("offline_check_counts", d)
+    except Exception:
+        pass
 
 
 def plain_question(text):

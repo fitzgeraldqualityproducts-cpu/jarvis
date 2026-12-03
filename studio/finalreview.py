@@ -161,13 +161,15 @@ JSON only: {{"score": 0-10, "first_frame": 0-10, "visual_hook": 0-10,
 # Pipeline order review (2026-11-27): tests 35 and 36 passed the script and then scored 5/10 on pictures (a glitched
 # NASA photo) that were only seen after the full render. Here the scene pictures are looked at on one sheet as
 # soon as they exist; a picture with a major problem is swapped for a plain background before anything is drawn
-# on it, so the after-render review finds less. Config "stills_check": true turns it on (off until a held test).
+# on it, so the after-render review finds less. On by default since 2026-12-03 (Connor picked it in the
+# whole-system plan): a bad picture caught here costs 1 call, one caught after the render can bin the whole Short.
+# Config "stills_check": false turns it off.
 
 def stills_on():
     try:
-        return config.general().get("stills_check", False) is True
+        return config.general().get("stills_check", True) is not False
     except Exception:
-        return False
+        return True
 
 
 def image_sheet(paths, out):
