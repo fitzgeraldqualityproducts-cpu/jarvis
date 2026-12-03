@@ -19,6 +19,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 DEFAULT_PER_DAY = 150
 COOL_DOWN = 3600
+KEEP_DAYS = 14
 LIMIT = re.compile(r"usage limit|rate.?limit|too many requests|limit will reset|limit reached|credit balance", re.I)
 _lock = threading.Lock()
 
@@ -45,7 +46,11 @@ def _load():
     except (OSError, ValueError):
         st = {}
     if st.get("day") != _today():
-        st = {"day": _today(), "used": 0, "by": {}, "paused_until": st.get("paused_until", 0)}
+        hist = dict(st.get("history") or {})
+        if st.get("day") and st.get("used"):          # keep the last two weeks, for "this week's" totals
+            hist[st["day"]] = {"used": st.get("used", 0), "by": st.get("by", {})}
+        hist = {d: hist[d] for d in sorted(hist)[-KEEP_DAYS:]}
+        st = {"day": _today(), "used": 0, "by": {}, "paused_until": st.get("paused_until", 0), "history": hist}
     return st
 
 
@@ -107,6 +112,25 @@ def today():
     """For "how much Claude have you used": {"used": n, "cap": n, "by": {...}}."""
     st = _load()
     return {"used": st.get("used", 0), "cap": per_day(), "by": st.get("by", {})}
+
+
+def week(days=7):
+    """Background Claude calls over the last few days (today included), by part of Jarvis:
+    {"days": {date: n}, "total": n, "by": {"studio": n, ...}}."""
+    import datetime
+    st = _load()
+    hist = dict(st.get("history") or {})
+    hist[st["day"]] = {"used": st.get("used", 0), "by": st.get("by", {})}
+    first = (datetime.date.today() - datetime.timedelta(days=days - 1)).isoformat()
+    out = {"days": {}, "total": 0, "by": {}}
+    for d in sorted(hist):
+        if d < first:
+            continue
+        out["days"][d] = int(hist[d].get("used", 0))
+        out["total"] += int(hist[d].get("used", 0))
+        for who, n in (hist[d].get("by") or {}).items():
+            out["by"][who] = out["by"].get(who, 0) + int(n)
+    return out
 
 
 def refused(cmd, why):
