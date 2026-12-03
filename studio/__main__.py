@@ -314,7 +314,9 @@ def in_flight(now=None):
     now = now or time.time()
     stall = 60 * config.general()["stall_minutes"]
     me = str(os.getpid())
-    return [dict(r) for r in db.q(
+    clips = [{"id": f"clip job {j['id']}", "state": j["state"], "title": "clipper"}
+             for j in health.clipper_jobs_running(now)]      # the graphics card is busy with the clipper too
+    return clips + [dict(r) for r in db.q(
         "SELECT id, state, title FROM videos WHERE (state='uploading' OR (state IN (%s) AND owner IS NOT NULL "
         "AND owner!=? AND heartbeat>=?)) ORDER BY id" % ",".join("?" * len(db.WORK_STATES)),
         *db.WORK_STATES, me, now - stall)]
@@ -328,9 +330,10 @@ def _wait_for_real_shorts(minutes, sleep=time.sleep):
         busy = in_flight()
         if not busy:
             return True
-        names = ", ".join(f"video {b['id']} ({b['state']})" for b in busy)
+        names = ", ".join(f"{b['id'] if isinstance(b['id'], str) else 'video %s' % b['id']} ({b['state']})"
+                          for b in busy)
         if names != told:
-            print(f"A real Short is being worked on: {names}. Waiting for it to finish its step before testing...")
+            print(f"Real work is under way: {names}. Waiting for it to finish its step before testing...")
             told = names
         if time.time() >= end:
             print(f"Still busy after {minutes} min, so no test was run. Nothing was touched; try again later.")
