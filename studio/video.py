@@ -1189,12 +1189,32 @@ def footage_ready():
     return footage.ready()
 
 
+PHOTO_FLOOR = 0.20       # a NASA photo scoring under this (OpenCLIP, vs its scene's planned picture) isn't used: the
+                         # wrong ones scored 0.04-0.20 (a control room for "Dimorphos", an F-15 for "Electron"), the
+                         # right ones 0.22-0.27
+
+
+def _photos_that_fit(scenes, cands):
+    """The NASA photos OpenCLIP says show their scene; all of them when it can't run."""
+    from studio import art
+    if not cands or not art.fit_on():
+        return cands
+    ks = sorted(cands)
+    try:
+        sims = art.clip_scores([cands[k][0] for k in ks], [art.subject(scenes[k], "") or scenes[k]["real"] for k in ks])
+    except Exception:
+        return cands
+    floor = art._cfg_num("photo_fit_floor", PHOTO_FLOOR)
+    return {k: cands[k] for n, k in enumerate(ks) if float(sims[n][n]) >= floor}
+
+
 def _real_photos(video_id, scenes, raws, used):
     """Swaps in a real NASA photo (whole, framed) for every scene whose storyboard names a specific real thing,
-    so an AI picture never stands in for it. {scene: photo info}. Scenes without a photo keep their picture."""
+    so an AI picture never stands in for it. {scene: photo info}. Scenes without a photo that shows the thing keep
+    their picture; a swapped scene's own picture is kept in its info ("painted") in case the photo is thrown out."""
     from studio import art, engines, footage
     folder = engines.outputs_dir("videos", str(video_id), "photos")
-    got, missing, seen = {}, [], set()
+    cands, got, missing, seen = {}, {}, [], set()
     for k, sc in enumerate(scenes):
         name = sc.get("real") if isinstance(sc, dict) else None
         if not name or k not in raws:
@@ -1211,8 +1231,13 @@ def _real_photos(video_id, scenes, raws, used):
         except Exception as e:
             missing.append(name + (f" ({str(e)[:60]})" if isinstance(e, ValueError) else ""))
             continue
+        cands[k] = (out, dict(info, frame=frame))
+    fits = _photos_that_fit(scenes, cands)
+    missing += [f"{scenes[k]['real']} (the photo didn't show it)" for k in cands if k not in fits]
+    for k, (out, info) in fits.items():
+        got[k] = dict(info, painted=raws[k])
         raws[k] = out
-        got[k] = dict(info, frame=frame)
+        sc = scenes[k]
         if isinstance(sc.get("shots"), list) and len(sc["shots"]) > 1:
             sc["shots"] = sc["shots"][:1]              # no AI shots of a real thing: the photo holds the scene
     if got or missing:
@@ -1281,9 +1306,9 @@ def _stills_fit(scenes, got):
 def _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, look="diagram", stock=False,
                   first_light=None):
     """The pictures are judged before anything is drawn on them (config stills_check, on by default). A picture
-    with a major problem is replaced: by a free stock clip's picture (stock: this Short may use footage), else by a
-    repaint, and only then by a plain background (Connor, 2026-12-04: Short 58 had 4 of 7 scenes empty). Its extra
-    AI shots are dropped. No Claude call beyond the check itself."""
+    with a major problem is replaced: by a free stock clip's picture (stock: this Short may use footage), else (for a
+    NASA photo) by the picture painted for the scene before the photo took its place, else by a repaint, and only
+    then by a plain background (Connor, 2026-12-04: Short 58 had 4 of 7 scenes empty). Its extra AI shots are dropped. No Claude call beyond the check itself."""
     from studio import art, finalreview
     try:
         res = finalreview.stills_check(video_id, raws, lines, photos)
@@ -1294,7 +1319,9 @@ def _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, loo
         return
     bad, how = sorted(res["bad"]), {}
     clips = _stock_stills(scenes, bad, folder) if stock and bad else {}
-    left = [k for k in bad if k not in clips and k < len(scenes)]
+    painted = {k: photos[k]["painted"] for k in bad if k not in clips and (photos.get(k) or {}).get("painted")
+               and not Path(photos[k]["painted"]).name.startswith("plain_")}
+    left = [k for k in bad if k not in clips and k not in painted and k < len(scenes)]
     fresh, why = art.repaint(video_id, scenes, lines, left, look, first_light=first_light) if left else ({}, "")
     for k in bad:
         photos.pop(k, None)
@@ -1302,6 +1329,8 @@ def _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, loo
             raws[k], photos[k] = clips[k]
             scenes[k]["footage"] = photos[k]["query"]            # the search that worked, so the scene plays its clip
             how[k] = "stock"
+        elif k in painted:
+            raws[k], how[k] = painted[k], "its painted picture"
         elif k in fresh:
             raws[k], how[k] = fresh[k], "repainted"
         else:
