@@ -317,3 +317,39 @@ def test_a_long_note_in_the_unit_never_pushes_the_number_off_screen():
     assert h[0]["value"] == h[1]["value"] == "1.225 kg per cubic metre" and h[1]["num"] == 1.225
     _, box = video.draw_cinematic(Image.new("RGB", (1080, 1920)), h[1], video.palette(), bold=True)
     assert video.inside_safe_area(box)
+
+
+def test_a_nasa_photo_must_show_the_scene_and_its_painted_picture_is_the_fallback(monkeypatch, tmp_path):
+    """Short 59: control-room photos stood in for "Dimorphos", were thrown out, and scene 2 was empty for 8 seconds."""
+    from PIL import Image
+    from studio import art, finalreview, footage, video
+    raws = {}
+    for k in range(3):
+        raws[k] = tmp_path / f"raw_{k}.png"
+        Image.new("RGB", (64, 112), (200, 100, 50)).save(raws[k])
+    pic = tmp_path / "nasa.jpg"
+    Image.new("RGB", (1200, 2000), (90, 90, 90)).save(pic)
+    n = iter(range(9))
+    monkeypatch.setattr(footage, "photo", lambda name, folder, used=(): (pic, {"id": f"nasa_{next(n)}", "title": name,
+                                                                              "page": "https://images.nasa.gov/x"}))
+    monkeypatch.setattr(art, "CLIP_SCORE", lambda ims, texts: [[0.08 if "framed_01" in str(p) else 0.25] * len(texts)
+                                                               for p in ims])
+    scenes = [{"real": "Dimorphos", "art": "a grey moon", "shots": [{"a": 1}, {"b": 2}]},
+              {"real": "Saturn", "art": "a ringed planet"}, {"art": "a thing"}]
+    used, meta = {}, {}
+    photos = video._real_photos(7, scenes, raws, used)
+    assert list(photos) == [1] and raws[0].name == "raw_0.png" and len(scenes[0]["shots"]) == 2
+    assert "framed_02" in raws[1].name and "didn't show it" in used["photos"]
+    monkeypatch.setattr(finalreview, "stills_check", lambda *a, **k: {"bad": {1: "a blur"}, "problems": [], "sheet": ""})
+    monkeypatch.setattr(art, "repaint", lambda *a, **k: 1 / 0)             # not needed
+    video._stills_check(7, scenes, list("abc"), raws, photos, tmp_path, used, meta, look="hud")
+    assert raws[1].name == "raw_1.png" and not photos and meta["stills_check"]["with"] == {"2": "its painted picture"}
+
+
+def test_repaints_use_the_chosen_picture_model(monkeypatch):
+    from studio import art, engines
+    jobs = []
+    monkeypatch.setattr(art, "model_name", lambda: "realvis")
+    monkeypatch.setattr(engines, "run", lambda engine, worker, job, **kw: jobs.append(job) or {"images": []})
+    art.repaint(7, [{"art": "a jet"}], ["a line"], [0], "hud")
+    assert jobs[0]["model"] == "realvis" and jobs[0]["steps"] == art.MODELS["realvis"]["steps"]

@@ -479,9 +479,8 @@ def repaint(video_id, scenes, lines, which, look="diagram", first_light=None):
                 want.append((i, out, {"prompt": p, "out": str(out), "seed": seed}))
         todo = [w for _, out, w in want if not out.exists()]
         if todo:
-            with engines.heavy("new AI pictures for the ones thrown out (SDXL-Turbo)"):
-                engines.run("sdxl", "sdxl_worker", {"images": todo, "width": gen_size()[0], "height": gen_size()[1],
-                                                    "steps": 4})
+            with engines.heavy(_label("new AI pictures for the ones thrown out")):
+                engines.run("sdxl", "sdxl_worker", _job(todo))             # the chosen model, like every other picture
         takes = [(i, out) for i, out, _ in want if out.exists()]
         if not takes:
             return {}, "no repaint came out"
