@@ -50,7 +50,12 @@ def researching(v, ctx):
 def scripting(v, ctx):
     t = _topic(v)
     if not script.latest(v["id"], "draft"):
-        script.draft_step(t, v["id"])
+        # the arm of a running test is given out here, before the writing, so the draft is written to its own length
+        # (Short 56, 2026-12-04: written at 88 words, then checked against the very short test's 33-43)
+        from studio import experiments
+        experiments.instruction(t)
+        with experiments.applied(t.get("id")):
+            script.draft_step(t, v["id"])
     ctx.beat("draft written")
     return "fact_checking"
 

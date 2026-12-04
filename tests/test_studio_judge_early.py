@@ -146,3 +146,16 @@ def test_no_polish_rewrite_after_the_check(studio_home):  # noqa: F811
     from studio import script
     rev = {"problems": ["editor: no real re-hook halfway (rehook 4/10); add one short line"]}
     assert script.polish_problems(rev, None) == []
+
+
+def test_a_failed_story_check_stops_the_script_before_the_render(studio_home, monkeypatch):  # noqa: F811
+    """Shorts 51 and 55: the story failed here as a note only, the video was made, and the QA gate then rejected it."""
+    from studio import narrative, script
+    bad = {"hard": ["narrative: unclear premise (4/10)"], "advice": [], "score": 49}
+    monkeypatch.setattr(script, "_narrative_on", lambda: True)
+    monkeypatch.setattr(narrative, "evaluate", lambda *a, **k: dict(bad))
+    monkeypatch.setattr(narrative, "mode", lambda: "block")
+    r = script._judged(_rocket_draft(), _answer(), None)
+    assert not r["ok"] and r["hard_problems"] == bad["hard"]
+    monkeypatch.setattr(narrative, "mode", lambda: "advise")
+    assert script._judged(_rocket_draft(), _answer(), None)["ok"]

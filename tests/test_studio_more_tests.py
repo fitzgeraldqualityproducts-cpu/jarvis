@@ -82,3 +82,31 @@ def test_dashboard_shows_the_test_and_its_result():
     assert experiments.summary()["state"] == "stopped"
     page = (dashboard.PAGE).read_text(encoding="utf-8")
     assert 'id="test-panel"' in page and "renderTest(d.test)" in page
+
+
+def test_the_draft_itself_is_written_to_the_arms_length(monkeypatch):
+    """Short 56: the arm was given out during the writing, after the length limits were already set."""
+    from studio import experiments, pipeline, script
+    experiments.start("very_short")
+    seen = []
+    monkeypatch.setattr(pipeline, "_topic", lambda v: {"id": v["topic_id"]})
+    monkeypatch.setattr(script, "latest", lambda *a: None)
+    monkeypatch.setattr(script, "draft_step", lambda t, vid: seen.append(script._wr()))
+
+    class Ctx:
+        def beat(self, *a):
+            pass
+    for tid in (1, 2):
+        with experiments.applied(tid):                # as the worker does, before the arm is known
+            assert pipeline.scripting({"id": tid, "topic_id": tid}, Ctx()) == "fact_checking"
+    assert seen == [(33, 43), (script.WORDS_MIN, script.WORDS_MAX)]
+
+
+def test_a_broken_answer_is_never_read_as_one_of_its_pieces():
+    """Short 53: the outer JSON was broken, so a list inside it was taken for the whole answer."""
+    from clipper import llm
+    for bad in ('{"model": {"assumptions": [{"what": "x"}]}, "drafts": [{"lines": ["a" "b"]}]}',
+                '{"model": {"assumptions": [{"what": "x"}]}, "drafts": [{"lines": ["a"'):
+        with pytest.raises(llm.LLMError):
+            llm.parse_json(bad)
+    assert llm.parse_json('see [note] then {"a": 1}') == {"a": 1}

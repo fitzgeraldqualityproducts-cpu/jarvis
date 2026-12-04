@@ -559,7 +559,9 @@ def judge_early_on():
     """Connor's reorder (2026-12-03): all the "is it a good Short" judging (critic hook/pacing/CTA, story, core rules,
     does the payoff answer the hook) happens in the pick-a-draft call, BEFORE the paid web fact-check, with one
     rewrite. The fact-check then only hard-blocks on facts and originality (plus the code's own rules: maths that
-    re-runs, a hook that passes, the length); its critic, story and polish findings become notes. Config judge_early."""
+    re-runs, a hook that passes, the length); its critic and polish findings become notes.
+    A failed story check still stops it: the QA gate would reject the finished video for the same thing (Shorts 51
+    and 55 were rendered for nothing). Config judge_early."""
     try:
         from studio import config
         return config.general().get("judge_early", True) is not False
@@ -1419,8 +1421,8 @@ def plain_question(text):
 
 def _judged(draft, ans, video_id, rechecked=None, facts=None):
     """The code's half of the review: the checker's answer plus the hard rules the code checks itself. With
-    judge_early on, the critic, story, core-rules and "answered" findings are notes (they were judged and fixed
-    before this check); only facts, originality and the code's own rules stop the script."""
+    judge_early on, the critic, core-rules and "answered" findings are notes (they were judged and fixed before this
+    check); only facts, originality, a failed story check and the code's own rules stop the script."""
     early = judge_early_on()
     problems = []
     claims = [c for c in ans.get("claims") or [] if isinstance(c, dict)]
@@ -1535,7 +1537,7 @@ def _judged(draft, ans, video_id, rechecked=None, facts=None):
             print(f"(story check skipped: {str(e)[:120]})")
         if nar:
             nar["story"] = ans.get("story") if isinstance(ans.get("story"), dict) else None
-            if narrative.mode() == "block" and not early:
+            if narrative.mode() == "block":         # judge_early too: the QA gate rejects the finished video for these
                 problems += nar["hard"]
             else:
                 problems += [f"editor: {h[len('narrative: '):]}" for h in nar["hard"]]
