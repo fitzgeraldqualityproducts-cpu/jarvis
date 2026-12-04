@@ -14,6 +14,17 @@ def clipper_home(tmp_path, monkeypatch):
     monkeypatch.delenv("JARVIS_CLIPPER_PARENT", raising=False)
     monkeypatch.setenv("JARVIS_BUDGET_FILE", str(tmp_path / "claude-budget.json"))
     monkeypatch.setenv("JARVIS_NO_LOCAL_BRAIN", "1")       # never talks to a real Ollama while testing
+    # the studio's data, and its D:\\Jarvis folders on the PC (page cache, pictures, videos, temp), go to this
+    # test's own folder: tests never touch the real studio (a fake "Speed of sound" page once landed in the PC's
+    # real fact-check cache). A test that needs the big drive sets engines._big_drive itself.
+    monkeypatch.setenv("JARVIS_STUDIO_DATA", str(tmp_path / "studio_data"))
+    from studio import db as studio_db, engines
+    studio_db.reset_connections()
+    monkeypatch.setattr(engines, "_big_drive", lambda: None)
+    from studio import config as studio_config
+    scfg = tmp_path / "studio-config.json"
+    scfg.write_text("{}")
+    monkeypatch.setattr(studio_config, "CONFIG", scfg)         # nor the computer's own settings (outputs_dir ...)
     from clipper import db, settings
     db.reset_connections()
     cfg = tmp_path / "config.json"
@@ -58,6 +69,7 @@ def clipper_home(tmp_path, monkeypatch):
     monkeypatch.setattr(script, "HOOK_GRAB_WORDS", 6)
     yield tmp_path
     db.reset_connections()
+    studio_db.reset_connections()
 
 
 @pytest.fixture
