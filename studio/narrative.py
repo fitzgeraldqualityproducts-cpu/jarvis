@@ -17,7 +17,7 @@ checks below read.
 evaluate(draft, review_answer=None, facts=None) -> {"hard": [...], "advice": [...], "score": 0-100, "parts", "issues"}
     hard   : problems that block the script (a number the viewer can't trace, a unit slip, a model that doesn't
              give its own result, a physics model the checker says is wrong, a conclusion that doesn't follow,
-             a step that leans on something never said, a stranger who can't retell the story).
+             3 or more steps that lean on something never said, a stranger who can't retell the story).
     advice : softer notes for the rewrite (a repeated line, an ambiguous "that", one number with two meanings).
     score  : the weighted story score. It never passes a script with a hard problem.
     issues : one dict per problem, with the exact line, what was missing, the root cause and the prevention rule
@@ -815,16 +815,14 @@ def judged(story, lines):
         gaps.append(n)
         out.append({"hard": None, "kind": "continuity", "line": n, "missing": miss,
                     "text": f"line {n} leans on something never established ({miss})" + (f": {why}" if why else "")})
-    # Connor's rule (2026-11-26): one or two small gaps are warnings; a gap stops the script when there are
-    # 3 or more, or when it sits in the opening (first two lines) or the payoff. Wrong facts, maths and a
-    # missing answer stop as before. The loop line (last) may end mid-thought on purpose.
+    # Connor's rule (2026-12-04, loosened for 55-65 word scripts): one or two under-explained steps are notes,
+    # wherever they sit; 3 or more stop the script. An unclear premise, wrong facts, maths or physics and a missing
+    # answer stop as before. The loop line (last) may end mid-thought on purpose.
     real = sorted({g for g in gaps if g != len(lines) or beats[g - 1] == "payoff"})
     many = len(real) >= GAPS_STOP
     for it in out:
         if it["kind"] == "continuity" and it["hard"] is None:
-            n = it["line"]
-            key = n <= 2 or beats[n - 1] == "payoff"
-            it["hard"] = n in real and (many or key)
+            it["hard"] = many and it["line"] in real
     if story.get("continuity") is not None:
         parts["continuity"] = max(0.0, 1 - 0.34 * len(set(gaps)))
     cf = story.get("conclusion_follows")

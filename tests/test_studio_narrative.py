@@ -92,7 +92,7 @@ def test_video_20_is_rejected_for_its_unexplained_multiplier():
                                       "conclusion_follows": False,
                                       "stranger": {"1": "where tissue goes", "2": "", "3": "", "4": "", "5": ""}})
     kinds = {i["kind"] for i in r["issues"] if i["hard"]}
-    assert {"unexplained", "premise", "model", "continuity", "conclusion", "stranger"} <= kinds
+    assert {"unexplained", "premise", "model", "conclusion", "stranger"} <= kinds
 
 
 def test_the_fixed_paper_fold_story_passes():
@@ -170,12 +170,12 @@ def test_deliberate_failure_conclusion_contradicts_premise_or_misses_the_questio
 def test_deliberate_failure_undefined_term_and_correct_equation_wrong_model():
     got = hard(FIXED, dict(GOOD_STORY, continuity=[{"line": 8, "missing": "what 'Gallivan number' means"}],
                            model_valid=False, model_problem="uses a full circle where the bend is a half circle"))
-    assert any("line 8 leans on something never established" in h for h in got)      # payoff gap stops
+    assert not any("leans on something never established" in h for h in got)         # one gap is a note
     assert any("physics model is wrong" in h and "half circle" in h for h in got)
 
 
 def test_small_gaps_warn_big_gaps_stop():
-    """Connor's rule: 1-2 small gaps warn; 3+ gaps, or a gap in the opening or payoff, stop."""
+    """Connor's rule (2026-12-04): 1-2 under-explained steps are notes, wherever they sit; 3 or more stop."""
     from studio import narrative
 
     def ev(*lines):
@@ -184,8 +184,8 @@ def test_small_gaps_warn_big_gaps_stop():
     r = ev(6, 7)                                     # two gaps in the maths steps: warnings only
     assert r["hard"] == [] and sum("leans on" in a for a in r["advice"]) == 2
     assert len([h for h in ev(3, 6, 7)["hard"] if "leans on" in h]) == 3     # three gaps: all stop
-    assert any("line 2" in h for h in ev(2)["hard"])                         # the opening
-    assert any("line 8" in h for h in ev(8)["hard"])                         # the payoff
+    for n in (2, 8):                                                         # the opening, the payoff: notes too
+        assert ev(n)["hard"] == [] and any(f"line {n} leans on" in a for a in ev(n)["advice"])
     assert ev(9)["hard"] == []                                               # the loop line may end open
     assert ev(4, 6, 9)["hard"] == []                 # the loop line doesn't count toward three
 
