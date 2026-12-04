@@ -54,6 +54,7 @@ def clipper_home(tmp_path, monkeypatch):
     monkeypatch.setattr(script, "WORDS_MIN", 60)             # them on): other tests' fake scripts were written for
     monkeypatch.setattr(script, "WORDS_MAX", 105)            # the earlier limits
     monkeypatch.setattr(script, "HOOK_MAX_WORDS", 12)
+    monkeypatch.setattr(script, "HOOK_SPOKEN_MAX", 40)
     monkeypatch.setattr(script, "HOOK_GRAB_WORDS", 6)
     yield tmp_path
     db.reset_connections()

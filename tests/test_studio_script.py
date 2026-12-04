@@ -191,7 +191,7 @@ def test_worker_runs_research_to_narration(fakes, fake_voice):
     v = db.video(vid)
     assert v["topic_id"] == tid and v["title"] == "Why Rockets Throw Parts Away"
     assert db.one("SELECT COUNT(*) n FROM voiceovers WHERE video_id=?", vid)["n"] == 1
-    assert fake_voice["voice"] == "am_michael" and "88 percent" in fake_voice["text"]
+    assert fake_voice["voice"] == "am_michael" and "88 percent" in " ".join(fake_voice["all"])
     assert db.one("SELECT status, video_id FROM topics WHERE id=?", tid)["video_id"] == vid
     assert "rendering" in jobs.STAGES                            # Phase 7 picks it up from here
 

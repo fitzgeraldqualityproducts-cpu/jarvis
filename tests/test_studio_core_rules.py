@@ -17,6 +17,7 @@ def core_rules_on(monkeypatch):
     monkeypatch.setattr(script, "WORDS_MIN", rules.WORDS[0])
     monkeypatch.setattr(script, "WORDS_MAX", rules.WORDS[1])
     monkeypatch.setattr(script, "HOOK_MAX_WORDS", rules.HOOK_MAX_WORDS)
+    monkeypatch.setattr(script, "HOOK_SPOKEN_MAX", rules.HOOK_SPOKEN_MAX)
     monkeypatch.setattr(script, "HOOK_GRAB_WORDS", rules.HOOK_GRAB_WORDS)
 
 
@@ -40,7 +41,9 @@ def test_fix_cta_uses_the_shorts_own_number():
                    {"text": "About 14.8 days of sun, then 14.8 of night.", "beat": "payoff"},
                    {"text": "Night falls on your light, so ask:", "beat": "loop"}]}
     fixed, note = rules.fix_cta(d)
-    assert fixed["lines"][-1]["text"] == "Comment 14.8 if this surprised you."
+    # the gaps review (2026-12-04): two of the Short's own numbers, with their units, as a binary choice
+    assert fixed["lines"][-1]["text"] == "Which one shocked you more, 14.8 days or 29.53 days?"
+    assert rules.cta_type(fixed["lines"][-1]["text"]) == "binary" and not rules.cta_problems(fixed["lines"][-1]["text"])
     assert fixed["lines"][-1]["beat"] == "loop" and "CTA" in note
     same, note2 = rules.fix_cta(fixed)
     assert same is fixed and note2 == ""
@@ -76,7 +79,7 @@ def test_critic_gate_scores():
 
 def test_strong_hook_swap_and_title_order():
     from studio import rules, script
-    hooks = ["What happens to the Moon at night?", "Why is half the Moon dark?"]
+    hooks = ["What hides on the Moon?", "Why is the Moon dark?"]
     ratings = {0: {"strength": 6}, 1: {"strength": 9}}
     assert rules.strong_hook(hooks, ratings, script.hook_checks) == 1
     assert rules.title_order(["A", "B", "C"], {"0": 5, "1": 9, "2": 7}) == ["B", "C", "A"]
@@ -88,7 +91,10 @@ def test_word_and_hook_limits_follow_the_rules():
     assert rules.WORDS == (55, 65)                    # Connor's viral directive (2026-12-04)
     src = open(script.__file__).read()
     assert "WORDS_MIN, WORDS_MAX = rules.WORDS" in src and "HOOK_MAX_WORDS = rules.HOOK_MAX_WORDS" in src
-    assert script.hook_checks("How long is daylight on the Moon?") == []
+    assert script.hook_checks("How long is Moon daylight?") == []
+    assert rules.HOOK_MAX_WORDS == 5                  # 7 words take about 2.9 s at the narrator's pace
+    said = script.hook_checks("Earth spins 1,670 km/h?")        # 4 words written, 10 said out loud
+    assert any("read aloud" in p for p in said)
     assert any("said by 2.5" in p for p in script.hook_checks("How long does daylight last on the Moon's far side?"))
     assert rules.est_seconds(88) == round(88 / rules.PACE, 1)
 
