@@ -299,6 +299,14 @@ def photos_on():
         return False
 
 
+def _names(word, text):
+    """True when this word of a name is in the text as a word of its own ("sr71" also finds "SR-71")."""
+    parts = re.findall(r"[a-z]+|\d+", word)
+    start = r"(?<!\d)" if word[0].isdigit() else r"(?<![a-z0-9])"
+    end = r"(?!\d)" if word[-1].isdigit() else r"s?(?![a-z])"
+    return re.search(start + r"[^a-z0-9]*".join(parts) + end, text) is not None
+
+
 def nasa_photo_candidates(answer, name, used=()):
     """NASA image results that are about this named thing (every word of the name in the title, description or
     keywords), not talks or someone else's material."""
@@ -312,8 +320,8 @@ def nasa_photo_candidates(answer, name, used=()):
         if not nid or f"nasa_{nid}" in used or d.get("media_type") not in (None, "image") or not it.get("href") \
                 or _NASA_SKIP.search(low) or _NASA_PHOTO_SKIP.search(low) or re.search(r"credit[s]?:\s*(?!nasa)", low):
             continue
-        flat = re.sub(r"[^a-z0-9]+", "", low)
-        if not words or not all(re.sub(r"[^a-z0-9]", "", w) in flat for w in words):
+        # whole words only: "Electron" (the rocket) matched "electronic" and brought back an F-15 (Short 54)
+        if not words or not all(_names(w, low) for w in words):
             continue
         out.append({"id": f"nasa_{nid}", "nasa_id": nid, "manifest": it["href"], "title": str(d.get("title") or "")[:120],
                     "page": f"https://images.nasa.gov/details/{urllib.parse.quote(nid)}", "source": "nasa",
@@ -502,12 +510,15 @@ def shade_png(shade, out):
     return Path(out)
 
 
-def pick_scenes(scenes, spans):
-    """Which scenes get footage: those the planner gave a search, not the hook, longest first, at most half."""
+def pick_scenes(scenes, spans, first=()):
+    """Which scenes get footage: those the planner gave a search, not the hook, longest first, at most half. first:
+    scenes whose own picture was thrown out for a stock one; they always get their clip and count toward the half."""
     want = [k for k, sc in enumerate(scenes) if k > 0 and isinstance(sc, dict)
             and str(sc.get("footage") or "").strip() and spans[k] >= 1.2]
     cap = int(len(scenes) * MAX_SHARE)
-    return sorted(sorted(want, key=lambda k: -spans[k])[:cap])
+    must = [k for k in want if k in first]
+    rest = sorted((k for k in want if k not in first), key=lambda k: -spans[k])
+    return sorted(must + rest[:max(0, cap - len(must))])
 
 
 def connect():

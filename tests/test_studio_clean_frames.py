@@ -188,7 +188,7 @@ def test_a_scene_showing_the_main_subject_gets_no_stock_clip(monkeypatch, tmp_pa
     from studio import footage, video
     asked = []
     monkeypatch.setattr(footage, "ready", lambda: True)
-    monkeypatch.setattr(footage, "pick_scenes", lambda scenes, spans: [1, 2])
+    monkeypatch.setattr(footage, "pick_scenes", lambda scenes, spans, first=(): [1, 2])
     monkeypatch.setattr(footage, "fetch", lambda q, need, used=(): (asked.append(q), (None, "no clip"))[1])
     scenes = [{"type": "headline"}, {"footage": "space station", "look": "a boxy silver satellite"},
               {"footage": "ocean waves", "look": ""}]
