@@ -23,18 +23,18 @@ def test_very_short_arm_changes_limits_only_for_its_own_shorts(monkeypatch):
     monkeypatch.setattr(rules, "mode", lambda: "block")
     experiments.start("very_short")
     say = [experiments.instruction({"id": t}) for t in (1, 2)]
-    assert 'arm "very_short"' in say[0] and "40-50 words" in say[0] and say[1] == ""   # standard arm: no line
+    assert 'arm "very_short"' in say[0] and "35-42 words" in say[0] and say[1] == ""   # standard arm: no line
     with experiments.applied(1):
-        assert rules.words() == (40, 50) and rules.seconds() == (15.0, 25.0)
-        assert script._wr() == (40, 50)
-        assert any("40-50" in p for p in rules.script_problems(
+        assert rules.words() == (33, 43) and rules.seconds() == (15.0, 25.0)
+        assert script._wr() == (33, 43)
+        assert any("33-43" in p for p in rules.script_problems(
             [{"text": "word " * 30, "beat": "payoff"}, {"text": "x", "beat": "math"}]))
     with experiments.applied(2):
         assert rules.words() == rules.WORDS and rules.seconds() == rules.SECONDS
     assert rules.words() == rules.WORDS and script._wr() == (script.WORDS_MIN, script.WORDS_MAX)
     experiments.stop()
     with experiments.applied(1):                      # a Short started in the test is finished the same way
-        assert rules.words() == (40, 50)
+        assert rules.words() == (33, 43)
     with experiments.applied(3):                      # a new one isn't
         assert rules.words() == rules.WORDS
 

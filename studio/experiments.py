@@ -35,13 +35,19 @@ CATALOG = {
     },
     # Added 2026-12-04 (Connor picked "more free tests"). A big study of Shorts views found the very short ones
     # (around 13 s) and the long ones did best, so this tests a ~20 s Short against the normal 35-45 s one.
-    # 15 s is the shortest the quality checks allow. Only Shorts in the "very_short" arm get the other limits.
+    # 15 s is the shortest the quality checks allow. The limit (33-43) is a little wider than what the writer is
+    # asked for (35-42): 49 words with long numbers came out at 27 s (Short 51, 2026-12-03).
+    # Only Shorts in the "very_short" arm get the other limits.
     "very_short": {
         "variable": "a very short Short (about 20 s) vs the normal 35-45 s",
-        "arms": {"very_short": {"say": "This is a VERY SHORT Short: 40-50 words in all (about 20 seconds). Keep "
+        "arms": {"very_short": {"say": "This is a VERY SHORT Short: 35-42 words in all (about 20 seconds). Keep "
                                        "the hook, one quick re-hook, the one key calculation, the payoff and a "
-                                       "short CTA; cut every other line.",
-                                "words": (40, 50), "seconds": (15.0, 25.0)},
+                                       "short CTA; cut every other line. Line 1 must say in plain words which real "
+                                       "thing this is about and ask the question, so it makes sense on its own: no "
+                                       "riddle, and no comparison unit nobody has explained yet. Say a big number at "
+                                       "most twice, rounded (\"about 32,000\"), because long numbers are slow to "
+                                       "say. Never ask a question the Short doesn't answer.",
+                                "words": (33, 43), "seconds": (15.0, 25.0)},
                  "standard": ""},
         "per_arm": 6,
     },
