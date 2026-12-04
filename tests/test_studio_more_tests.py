@@ -1,0 +1,66 @@
+"""More free tests (2026-12-04, Connor picked "more free tests"): a ~20 s Short vs the normal one, music vs none,
+a bright vs a dark first frame. Nothing starts until Connor starts it; no test adds a Claude call."""
+import pytest
+
+from test_studio_foundation import studio_home  # noqa: F401
+
+
+@pytest.fixture(autouse=True)
+def home(studio_home):  # noqa: F811
+    return studio_home
+
+
+def test_new_tests_are_listed_and_nothing_runs_by_default():
+    from studio import experiments
+    for name in ("very_short", "music", "first_frame"):
+        assert name in experiments.CATALOG
+    assert experiments.running() is None
+    assert experiments.arm_for(1) is None and experiments.setting(1, "music", True) is True
+
+
+def test_very_short_arm_changes_limits_only_for_its_own_shorts(monkeypatch):
+    from studio import experiments, rules, script
+    monkeypatch.setattr(rules, "mode", lambda: "block")
+    experiments.start("very_short")
+    say = [experiments.instruction({"id": t}) for t in (1, 2)]
+    assert 'arm "very_short"' in say[0] and "40-50 words" in say[0] and say[1] == ""   # standard arm: no line
+    with experiments.applied(1):
+        assert rules.words() == (40, 50) and rules.seconds() == (15.0, 25.0)
+        assert script._wr() == (40, 50)
+        assert any("40-50" in p for p in rules.script_problems(
+            [{"text": "word " * 30, "beat": "payoff"}, {"text": "x", "beat": "math"}]))
+    with experiments.applied(2):
+        assert rules.words() == rules.WORDS and rules.seconds() == rules.SECONDS
+    assert rules.words() == rules.WORDS and script._wr() == (script.WORDS_MIN, script.WORDS_MAX)
+    experiments.stop()
+    with experiments.applied(1):                      # a Short started in the test is finished the same way
+        assert rules.words() == (40, 50)
+    with experiments.applied(3):                      # a new one isn't
+        assert rules.words() == rules.WORDS
+
+
+def test_render_tests_need_their_engine_and_give_arms_at_render(monkeypatch):
+    from studio import engines, experiments
+    monkeypatch.setattr(engines, "settings", lambda override=None: dict(engines.DEFAULTS))
+    with pytest.raises(experiments.ExperimentError):
+        experiments.start("music")                    # music is off: nothing to test
+    monkeypatch.setattr(engines, "settings", lambda override=None: dict(engines.DEFAULTS, music="acestep"))
+    experiments.start("music")
+    assert experiments.instruction({"id": 5}) == ""   # the writer is told nothing
+    vals = [experiments.setting(t, "music", True) for t in range(1, 5)]
+    assert vals.count(False) == 2 and vals.count(True) == 2
+    assert experiments.arm_for(1) is not None         # kept once given
+
+
+def test_writing_test_doesnt_grab_shorts_at_render():
+    from studio import experiments
+    experiments.start("hook_style")
+    assert experiments.arm_for(7, assign=True) is None    # a Short written before the test isn't counted in it
+
+
+def test_first_frame_light_only_on_the_first_picture():
+    from studio import art
+    plain = art.prompt({"art": "a rocket"}, "line", "hud")
+    dark = art.prompt({"art": "a rocket"}, "line", "hud", light="at night, deep shadows")
+    assert "bright natural daylight" in plain
+    assert "at night" in dark and "bright natural daylight" not in dark

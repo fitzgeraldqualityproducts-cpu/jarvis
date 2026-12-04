@@ -10,6 +10,7 @@ Experiments start only when Connor starts one (`python -m studio experiment star
                                  50 = this channel's typical Short), once every arm has enough measured Shorts
 
 Uses the experiments table (variable, arms, status, result). Assignments are stored in the result JSON."""
+import contextlib
 import json
 import math
 import statistics
@@ -27,10 +28,35 @@ CATALOG = {
         "per_arm": 6,
     },
     "length": {
-        "variable": "script length",
-        "arms": {"short": "Aim for the short end of the length range (about 65-75 words).",
-                 "long": "Aim for the long end of the length range (about 90-100 words)."},
+        "variable": "script length (inside Connor's 75-90 words)",
+        "arms": {"short": "Aim for the short end of the length range (about 75-80 words).",
+                 "long": "Aim for the long end of the length range (about 85-90 words)."},
         "per_arm": 6,
+    },
+    # Added 2026-12-04 (Connor picked "more free tests"). A big study of Shorts views found the very short ones
+    # (around 13 s) and the long ones did best, so this tests a ~20 s Short against the normal 35-45 s one.
+    # 15 s is the shortest the quality checks allow. Only Shorts in the "very_short" arm get the other limits.
+    "very_short": {
+        "variable": "a very short Short (about 20 s) vs the normal 35-45 s",
+        "arms": {"very_short": {"say": "This is a VERY SHORT Short: 40-50 words in all (about 20 seconds). Keep "
+                                       "the hook, one quick re-hook, the one key calculation, the payoff and a "
+                                       "short CTA; cut every other line.",
+                                "words": (40, 50), "seconds": (15.0, 25.0)},
+                 "standard": ""},
+        "per_arm": 6,
+    },
+    "music": {
+        "variable": "background music vs none",
+        "arms": {"music": "", "no_music": {"set": {"music": False}}},
+        "per_arm": 6,
+        "needs": ("music", "acestep"),
+    },
+    "first_frame": {
+        "variable": "a bright first frame vs a dark one",
+        "arms": {"bright": {"set": {"first_frame": "brightly lit, high-key light, sunny, light colours"}},
+                 "dark": {"set": {"first_frame": "at night, dark dramatic low-key light, deep shadows"}}},
+        "per_arm": 6,
+        "needs": ("images", "sdxl"),
     },
 }
 CLEAR_GAP = 8.0          # index points between the arms' means
@@ -50,12 +76,33 @@ def running():
     return r
 
 
+def _arm_spec(spec, arm):
+    """An arm as {"say": prompt line, "set": render settings, "words"/"seconds": length limits}."""
+    a = spec["arms"].get(arm)
+    if isinstance(a, dict):
+        return a
+    return {"say": a or ""}
+
+
+def _needs_ok(spec):
+    need = spec.get("needs")
+    if not need:
+        return True
+    try:
+        from studio import engines
+        return engines.settings().get(need[0]) == need[1]
+    except Exception:
+        return False
+
+
 def start(name, now=None):
     if name not in CATALOG:
         raise ExperimentError(f"no experiment called {name!r}; known: {', '.join(CATALOG)}")
     if running():
         raise ExperimentError("an experiment is already running; stop it first (one variable at a time)")
     spec = CATALOG[name]
+    if not _needs_ok(spec):
+        raise ExperimentError(f"the {name} test needs {spec['needs'][0]} = {spec['needs'][1]} switched on first")
     eid = db.insert("INSERT INTO experiments(name, variable, arms, status, result, started) VALUES(?,?,?,?,?,?)",
                     name, spec["variable"], json.dumps(list(spec["arms"])), "running",
                     json.dumps({"assign": {}, "per_arm": spec["per_arm"]}), now or time.time())
@@ -73,6 +120,19 @@ def stop(reason="stopped by Connor", now=None):
     return r["id"]
 
 
+def _assign(r, spec, topic_id):
+    """This topic's arm in the running experiment r, given out once (the arms take turns)."""
+    assign = r["result"].setdefault("assign", {})
+    key = str(topic_id)
+    arm = assign.get(key)
+    if arm not in spec["arms"]:
+        counts = {a: list(assign.values()).count(a) for a in spec["arms"]}
+        arm = min(spec["arms"], key=lambda a: (counts[a], list(spec["arms"]).index(a)))
+        assign[key] = arm
+        db.run("UPDATE experiments SET result=? WHERE id=?", json.dumps(r["result"]), r["id"])
+    return arm
+
+
 def instruction(topic):
     """The writer's extra line for this topic under the running experiment ("" if none). Arms take turns."""
     r = running()
@@ -81,15 +141,54 @@ def instruction(topic):
     spec = CATALOG.get(r["name"])
     if not spec:
         return ""
-    assign = r["result"].setdefault("assign", {})
-    key = str(topic["id"])
-    arm = assign.get(key)
-    if arm not in spec["arms"]:
-        counts = {a: list(assign.values()).count(a) for a in spec["arms"]}
-        arm = min(spec["arms"], key=lambda a: (counts[a], list(spec["arms"]).index(a)))
-        assign[key] = arm
-        db.run("UPDATE experiments SET result=? WHERE id=?", json.dumps(r["result"]), r["id"])
-    return f"EXPERIMENT ({spec['variable']}, arm \"{arm}\"): {spec['arms'][arm]}"
+    arm = _assign(r, spec, topic["id"])
+    say = _arm_spec(spec, arm).get("say") or ""
+    return f"EXPERIMENT ({spec['variable']}, arm \"{arm}\"): {say}" if say else ""
+
+
+def arm_for(topic_id, assign=False):
+    """(experiment name, arm, arm spec) this topic belongs to, or None. A topic already in an experiment keeps its
+    arm after that experiment ends, so a Short started in the test is finished the same way (a ~20 s Short isn't
+    held to 35-45 s halfway through). assign=True (the render) gives a topic an arm in a running test that changes
+    the render (music, first frame); a test of the writing gives arms out only when the script is written."""
+    if topic_id is None:
+        return None
+    key = str(topic_id)
+    try:
+        rows = db.q("SELECT * FROM experiments ORDER BY id DESC LIMIT 20")
+    except Exception:
+        return None
+    for row in rows:
+        spec = CATALOG.get(row["name"])
+        res = json.loads(row["result"] or "{}")
+        arm = (res.get("assign") or {}).get(key)
+        if spec and arm in spec["arms"]:
+            return row["name"], arm, _arm_spec(spec, arm)
+    r = running() if assign else None
+    spec = CATALOG.get(r["name"]) if r else None
+    if not spec or not any(_arm_spec(spec, a).get("set") for a in spec["arms"]):
+        return None
+    arm = _assign(r, spec, topic_id)
+    return r["name"], arm, _arm_spec(spec, arm)
+
+
+def setting(topic_id, key, default=None):
+    """A render setting the topic's experiment arm changes (e.g. "music": False), else default."""
+    a = arm_for(topic_id, assign=True)
+    return (a[2].get("set") or {}).get(key, default) if a else default
+
+
+@contextlib.contextmanager
+def applied(topic_id):
+    """While one stage of a Short runs: its arm's word and length limits (studio/rules.py) are in force."""
+    a = arm_for(topic_id) if topic_id is not None else None
+    over = {k: a[2][k] for k in ("words", "seconds") if a[2].get(k)} if a else {}
+    from studio import rules
+    tok = rules._LENGTH.set(over or None)
+    try:
+        yield a
+    finally:
+        rules._LENGTH.reset(tok)
 
 
 def _welch(a, b):

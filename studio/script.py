@@ -22,6 +22,19 @@ from studio import db, guard, rules
 WORDS_MIN, WORDS_MAX = rules.WORDS      # Connor's core rules (2026-11-27): 75-90 words, about 35-45 s with the end card
 HOOK_MAX_WORDS = rules.HOOK_MAX_WORDS   # said by 3 seconds (Connor's core rules)
 HOOK_GRAB_WORDS = rules.HOOK_GRAB_WORDS # the question or hook in the first 7 words
+
+
+def _wr():
+    """The word limits for the Short being written: Connor's 75-90, or a length test's own while one runs."""
+    o = rules.length_override()
+    return tuple(o["words"]) if o and o.get("words") else (WORDS_MIN, WORDS_MAX)
+
+
+def _secs():
+    lo, hi = rules.seconds()
+    return f"{lo:g}-{hi:g} seconds"
+
+
 CLICKBAIT = ("you won't believe", "you wont believe", "shocking", "insane", "mind-blowing", "mind blowing",
              "nobody is talking about", "they don't want you to know", "100% true", "in this video", "hey guys",
              "make sure to subscribe", "wait for it", "gone wrong")
@@ -336,7 +349,7 @@ FACTS YOU MAY USE (nothing else; never invent numbers, dates, names or quotes):
 {fact_list}{newcomer}
 
 Rules:
-- {WORDS_MIN}-{WORDS_MAX} words in total (aim for {WORDS_MIN + 5}-{WORDS_MAX - 2}; count them before answering),
+- {_wr()[0]}-{_wr()[1]} words in total (aim for {_wr()[0] + 5}-{_wr()[1] - 2}; count them before answering),
   read aloud by one narrator (no stage directions in the text).
 - Structure: hook (the first line, at most {HOOK_MAX_WORDS} words, with the surprising number or the question in its
   first {HOOK_GRAB_WORDS} words, no warm-up like "did you know" or "in this video"), the setup, the calculation step by
@@ -440,7 +453,7 @@ Also write 5 different hooks (each could replace line 1) and 3 title options (un
     ans = fill_needs(ans, topic)
     for _ in range(2):                            # wrong length: fix it here, before a costly fact-check
         n = len(text_of(ans, ans["hooks"][0] if ans["hooks"] else None).split())
-        if WORDS_MIN <= n <= WORDS_MAX:
+        if _wr()[0] <= n <= _wr()[1]:
             break
         ans = _kept_story(ans, _fit_length(ans, n))
     return ans
@@ -503,8 +516,8 @@ def _screen(d):
         problems.append("no calculation")
     problems += [c["problem"] for c in calcs if not c["ok"]]
     n = len(text_of(d, hooks[0] if hooks else None).split()) if d.get("lines") else 0
-    if not WORDS_MIN - 20 <= n <= WORDS_MAX + 25:          # a little over or under is fixed later; far off isn't
-        problems.append(f"{n} words; it must be {WORDS_MIN}-{WORDS_MAX}: " + ("cut" if n > WORDS_MAX else "add"))
+    if not _wr()[0] - 20 <= n <= _wr()[1] + 25:          # a little over or under is fixed later; far off isn't
+        problems.append(f"{n} words; it must be {_wr()[0]}-{_wr()[1]}: " + ("cut" if n > _wr()[1] else "add"))
     low = " ".join(str(ln["text"]).lower() for ln in d.get("lines") or [])
     problems += [f"stock phrase \"{p}\"" for p in STOCK_REHOOKS if p in low]
     if rules.on():
@@ -989,12 +1002,12 @@ def fill_needs(draft, topic):
 def _fit_length(draft, n):
     """Asks Claude to shorten (or lengthen) the lines to fit, keeping every fact id, number and calc."""
     from studio import claude
-    goal = "Cut" if n > WORDS_MAX else "Add"
-    target = f"{WORDS_MAX - 10}-{WORDS_MAX - 3}" if n > WORDS_MAX else f"{WORDS_MIN + 5}-{WORDS_MAX - 5}"
+    goal = "Cut" if n > _wr()[1] else "Add"
+    target = f"{_wr()[1] - 10}-{_wr()[1] - 3}" if n > _wr()[1] else f"{_wr()[0] + 5}-{_wr()[1] - 5}"
     fitted = _local_fit(draft, n, goal, target)        # on this computer first, checked before it's used
     if fitted:
         return fitted
-    ans = claude.ask_json(f"""This Short script is {n} words with its first hook as line 1; it must be {WORDS_MIN}-{WORDS_MAX}.
+    ans = claude.ask_json(f"""This Short script is {n} words with its first hook as line 1; it must be {_wr()[0]}-{_wr()[1]}.
 {goal} words so the whole thing is {target} words. Keep every number, fact id and the calculation; keep the
 meaning and the closing line. Never cut a step of the explanation or the line that introduces a number before
 it is used: cut words, not steps. Change nothing else. Each hook must stay under {HOOK_MAX_WORDS} words.
@@ -1158,7 +1171,7 @@ JSON only: {{"hooks": ["..."], "lines": ["line 1 text", "line 2 text", ...]}} wi
     if hooks:
         out["hooks"] = hooks
     words = len(text_of(out, out["hooks"][0] if out.get("hooks") else None).split())
-    if not WORDS_MIN <= words <= WORDS_MAX:
+    if not _wr()[0] <= words <= _wr()[1]:
         return None
     local.saved("studio_length")
     print(f"(local brain fitted the script to {words} words)")
@@ -1440,9 +1453,9 @@ def _judged(draft, ans, video_id, rechecked=None, facts=None):
     if hi is None:
         problems.append("no hook passes the rules: " + "; ".join(f"\"{h}\": {', '.join(hook_checks(h))}"
                                                               for h in draft["hooks"][:3]))
-    if hi is not None and not WORDS_MIN <= len(text_of(draft, draft["hooks"][hi]).split()) <= WORDS_MAX:
+    if hi is not None and not _wr()[0] <= len(text_of(draft, draft["hooks"][hi]).split()) <= _wr()[1]:
         fits = [(hook_score(ratings.get(i) or {}), i) for i, h in enumerate(draft["hooks"])
-                if not hook_checks(h) and WORDS_MIN <= len(text_of(draft, h).split()) <= WORDS_MAX]
+                if not hook_checks(h) and _wr()[0] <= len(text_of(draft, h).split()) <= _wr()[1]]
         if fits:                                  # a slightly lower-rated hook that keeps it in length
             hs, hi = max(fits)
     swapped = None
@@ -1450,7 +1463,7 @@ def _judged(draft, ans, video_id, rechecked=None, facts=None):
         s_hi = rules._score((ratings.get(hi) or {}).get("strength"))
         si = rules.strong_hook(draft["hooks"], ratings, hook_checks)
         if s_hi is not None and s_hi < rules.CRITIC_MIN and si is not None and si != hi and \
-                WORDS_MIN <= len(text_of(draft, draft["hooks"][si]).split()) <= WORDS_MAX:
+                _wr()[0] <= len(text_of(draft, draft["hooks"][si]).split()) <= _wr()[1]:
             swapped = (hi, si)
             hi, hs = si, hook_score(ratings.get(si) or {})
     hook = draft["hooks"][hi] if hi is not None else (draft["lines"][0]["text"] if draft["lines"] else "")
@@ -1460,10 +1473,10 @@ def _judged(draft, ans, video_id, rechecked=None, facts=None):
                         f"{proven}/10); open with the same kind of pull")
     body = text_of(draft, hook)
     words = len(body.split())
-    if not WORDS_MIN <= words <= WORDS_MAX:
-        problems.append(f"{words} words; it must be {WORDS_MIN}-{WORDS_MAX} (35-45 seconds): "
-                        + ("cut about " + str(words - WORDS_MAX + 8) if words > WORDS_MAX else
-                           "add about " + str(WORDS_MIN - words + 8)) + " words")
+    if not _wr()[0] <= words <= _wr()[1]:
+        problems.append(f"{words} words; it must be {_wr()[0]}-{_wr()[1]} ({_secs()}): "
+                        + ("cut about " + str(words - _wr()[1] + 8) if words > _wr()[1] else
+                           "add about " + str(_wr()[0] - words + 8)) + " words")
     loop = ans.get("loop")
     crit, crit_probs, rule_probs = None, [], []
     if rules.on():                                 # Connor's core rules: the script checks and the critic gate
@@ -2152,7 +2165,7 @@ def _prune(draft, rev):
         return None                         # the Short can't end mid-thought
     out = dict(draft, lines=[lines[i - 1] for i in keep])
     words = len(text_of(out, rev.get("hook")).split())
-    if not WORDS_MIN <= words <= WORDS_MAX:
+    if not _wr()[0] <= words <= _wr()[1]:
         return None
     if _narrative_on():                     # a cut line may have been a step of the explanation
         from studio import narrative
@@ -2238,7 +2251,7 @@ JSON only: {"lines": [{"line": 1, "text": "...", "delete": false}]} listing just
         return None
     fixed = dict(draft, lines=out)
     n = len(text_of(fixed, fixed["hooks"][0] if fixed.get("hooks") else None).split())
-    if not WORDS_MIN <= n <= WORDS_MAX:
+    if not _wr()[0] <= n <= _wr()[1]:
         fitted = _fit_length(fixed, n)
         if fitted:
             fixed, mapping = fitted, None          # the length fix may touch any line: check it all again
@@ -2468,8 +2481,8 @@ flagged line so it no longer needs it (plain words instead of jargon like a band
 line the fact-checker marked wrong is reworded to its correction. If the conclusion doesn't follow, reword the
 payoff line (the line before the last) so it answers the opening question plainly from the lines before it. A
 value you add must come from the facts below; never a new number. Every other line stays exactly as it is,
-word for word. The script is {n} words; when you are done it must be {WORDS_MIN + 5}-{WORDS_MAX - 3} words
-(count them, the hook included: a script over {WORDS_MAX} is stopped). If an added line would push it over,
+word for word. The script is {n} words; when you are done it must be {_wr()[0] + 5}-{_wr()[1] - 3} words
+(count them, the hook included: a script over {_wr()[1]} is stopped). If an added line would push it over,
 shorten or delete a line that explains nothing (a teaser or a restatement), never a step of the explanation,
 the payoff or the last line.
 
@@ -2509,7 +2522,7 @@ JSON only: {"edits": [{"op": "insert_before|replace|delete", "line": 5, "text": 
             out.append(keep)
     fixed = _clean(dict(draft, lines=out))
     words = len(text_of(fixed, fixed["hooks"][0] if fixed.get("hooks") else None).split())
-    if not WORDS_MIN <= words <= WORDS_MAX:
+    if not _wr()[0] <= words <= _wr()[1]:
         fixed = _kept_story(fixed, _fit_length(fixed, words))
     if _story_hard(fixed) > _story_hard(draft):
         return None                                    # the repair broke something the code can see

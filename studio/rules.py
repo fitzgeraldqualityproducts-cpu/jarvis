@@ -47,6 +47,26 @@ MOVING_SHARE = 0.6                  # most shots move
 PACE = 2.44                         # words a second (test 36: 101 words in 41.4 s)
 END_CARD = (1.2, 3.0)               # the end card's time on screen: at least, at most
 
+# A test Connor starts (studio/experiments.py, "very_short") may use another length for its Shorts. The jobs
+# worker sets it around each stage of such a Short; every other Short keeps WORDS and SECONDS.
+import contextvars
+_LENGTH = contextvars.ContextVar("studio_length", default=None)
+
+
+def length_override():
+    """{"words": (lo, hi), "seconds": (lo, hi)} while a length test's Short is being made, else None."""
+    return _LENGTH.get()
+
+
+def words():
+    o = _LENGTH.get()
+    return tuple(o["words"]) if o and o.get("words") else WORDS
+
+
+def seconds():
+    o = _LENGTH.get()
+    return tuple(o["seconds"]) if o and o.get("seconds") else SECONDS
+
 CATEGORIES = ("wide surface", "close detail", "orbital/diagram", "scale reference", "lighting change", "starfield")
 CTA_TYPES = {"comment": "comment challenge", "opinion": "opinion question", "series": "series tease"}
 
@@ -213,8 +233,9 @@ def script_problems(lines, hook=None, words=True):
         return []
     probs = []
     n = sum(len(_t(ln.get("text")).split()) for ln in lines)
-    if words and not WORDS[0] <= n <= WORDS[1]:
-        probs.append(f"rule: {n} words; Connor's limit is {WORDS[0]}-{WORDS[1]}")
+    lo, hi = globals()["words"]()
+    if words and not lo <= n <= hi:
+        probs.append(f"rule: {n} words; Connor's limit is {lo}-{hi}")
     beats = [str(ln.get("beat") or "") for ln in lines]
     if "payoff" not in beats:
         probs.append("rule: no punchline answer (a payoff line that answers the hook)")
@@ -489,7 +510,7 @@ def end_card(lines, speech_end):
     cta = _t(lines[-1].get("text"))
     if not cta:
         return None
-    seconds = max(END_CARD[0], min(END_CARD[1], SECONDS[0] - speech_end))
+    seconds = max(END_CARD[0], min(END_CARD[1], globals()["seconds"]()[0] - speech_end))
     return {"text": cta[:90], "sub": num or "", "start": round(speech_end, 3), "seconds": round(seconds, 2)}
 
 
@@ -570,8 +591,9 @@ def timing(words, lines, starts, duration, cues=None):
     at = next((c["t"] for c in beats if INTERRUPT[0] <= c["t"] <= INTERRUPT[1]), None)
     if duration >= INTERRUPT[1] and at is None:
         probs.append(f"no pattern interrupt between {INTERRUPT[0]:g} and {INTERRUPT[1]:g} s")
-    if not SECONDS[0] <= duration <= SECONDS[1]:
-        probs.append(f"{duration:.1f} s long (target {SECONDS[0]:g}-{SECONDS[1]:g} s)")
+    lo, hi = seconds()
+    if not lo <= duration <= hi:
+        probs.append(f"{duration:.1f} s long (target {lo:g}-{hi:g} s)")
     return {"hook_end": None if hook_end is None else round(hook_end, 2), "interrupt": at,
             "duration": round(duration, 2), "problems": probs}
 

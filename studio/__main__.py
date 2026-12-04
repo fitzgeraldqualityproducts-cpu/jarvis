@@ -647,7 +647,11 @@ def main(argv):
         from studio import experiments
         sub = argv[1] if len(argv) > 1 else "status"
         if sub == "start" and len(argv) > 2:
-            experiments.start(argv[2])
+            try:
+                experiments.start(argv[2])
+            except experiments.ExperimentError as e:
+                print(f"Not started: {e}")
+                return 1
         elif sub == "stop":
             experiments.stop()
         elif sub != "status":

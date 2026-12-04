@@ -343,8 +343,9 @@ def phone_gate(checks, fr, row, duration):
     cta = rules.cta_problems(texts[-1] if len(texts) > 2 else "")
     if phone.get("cta_clear") is False or cta:
         found.append("the CTA isn't clear and specific" + (f" ({cta[0]})" if cta else ""))
-    if not rules.SECONDS[0] <= duration <= rules.SECONDS[1]:
-        found.append(f"{duration:.1f} s, outside {rules.SECONDS[0]:g}-{rules.SECONDS[1]:g} s")
+    lo, hi = rules.seconds()
+    if not lo <= duration <= hi:
+        found.append(f"{duration:.1f} s, outside {lo:g}-{hi:g} s")
     seen = "checked by eye and by the code" if phone else "checked by the code (no final-cut review answer)"
     _add(checks, "phone check (quality gate)", not found or m != "block",
          ("; ".join(found) + ("" if m == "block" else " (advice only)")) if found else

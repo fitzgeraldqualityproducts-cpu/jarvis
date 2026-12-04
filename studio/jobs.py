@@ -166,8 +166,10 @@ def run_one(v):
     try:
         if not handler:
             raise Permanent(f"no handler for {stage}")
-        from studio import timings
-        with timings.video(v["id"]), timings.step(STAGE_NAMES.get(stage, stage.replace("_", " ")), "stage"):
+        from studio import experiments, timings
+        tid = v["topic_id"] if "topic_id" in v.keys() else None
+        with timings.video(v["id"]), timings.step(STAGE_NAMES.get(stage, stage.replace("_", " ")), "stage"), \
+                experiments.applied(tid):      # a length test's Short keeps its own word and time limits
             nxt = handler(v, Context(v["id"]))
         if nxt not in db.STATES:
             raise Permanent(f"stage {stage} returned an unknown state {nxt!r}")
