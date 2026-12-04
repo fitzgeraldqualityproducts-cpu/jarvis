@@ -386,10 +386,11 @@ def start(busy=lambda: False):
         return False
     report = health.startup()
     recover()
-    from studio import analytics, autopilot, backup, drive, eligibility, experiments, pipeline, playlists, policy, topics
+    from studio import (analytics, autopilot, backup, drive, eligibility, experiments, pipeline, playlists, policy,
+                        rollcall, topics)
     pipeline.register()
     for f in (backup.maybe_run, policy.maybe_check, experiments.maybe_evaluate, topics.expire, topics.maybe_discover, analytics.maybe_run, eligibility.maybe_check, drive.maybe_run,
-              autopilot.maybe_make, playlists.maybe_sync):
+              rollcall.maybe_run, autopilot.maybe_make, playlists.maybe_sync):
         if f not in IDLE:
             IDLE.append(f)
     _stop.clear()

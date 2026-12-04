@@ -29,7 +29,40 @@ def home():
     return Path(os.environ.get("JARVIS_STUDIO_DATA") or ROOT / "studio_data")
 
 
+def videos_base():
+    """Where NEW Shorts' folders go: D:\\Jarvis\\studio\\videos on a Windows PC with a D: drive (Connor's rule:
+    big files on D:), or config "studio.outputs_dir"/videos; None means studio_data/videos (the Mac, the tests)."""
+    if os.environ.get("JARVIS_STUDIO_DATA"):
+        return None
+    try:
+        from studio import config
+        base = config.general().get("outputs_dir")
+    except Exception:
+        base = None
+    if not base and os.name == "nt" and Path("D:/").exists():
+        base = "D:/Jarvis/studio"
+    return Path(base) / "videos" if base else None
+
+
+def video_folder(video_id, make=True):
+    """One Short's folder. A folder already in studio_data/videos stays there (saved paths point at it);
+    new Shorts go to videos_base() so renders never fill the small C: drive."""
+    old = home() / "videos" / str(video_id)
+    big = videos_base()
+    p = old if (old.exists() or big is None) else big / str(video_id)
+    if make:
+        try:
+            p.mkdir(parents=True, exist_ok=True)
+        except OSError:                          # D: unplugged or full: fall back to the studio folder
+            p = old
+            p.mkdir(parents=True, exist_ok=True)
+    return p
+
+
 def data_dir(*parts):
-    p = home().joinpath(*parts)
+    if len(parts) >= 2 and parts[0] == "videos":
+        p = video_folder(parts[1]).joinpath(*parts[2:])
+    else:
+        p = home().joinpath(*parts)
     p.mkdir(parents=True, exist_ok=True)
     return p

@@ -196,6 +196,77 @@ def clipper_jobs_running(now=None):
     return out
 
 
+STREAM_APPS = ("obs64.exe", "obs32.exe", "obs.exe", "streamlabs obs.exe", "streamlabs desktop.exe",
+               "xsplit.core.exe", "twitch studio.exe")
+GAME_CHECK = None         # tests swap this: () -> "" or why Connor's using the computer for a game or a stream
+_game_cache = {}
+
+
+def _running_apps():
+    """Lower-case names of the programs running now (Windows: tasklist), or set() when it can't tell."""
+    try:
+        kw = {"creationflags": 0x08000000} if sys.platform == "win32" else {}
+        out = subprocess.run(["tasklist", "/fo", "csv", "/nh"], capture_output=True, text=True, encoding="utf-8",
+                             errors="replace", timeout=10, **kw).stdout
+        return {line.split('","')[0].strip('"').lower() for line in out.splitlines() if line.startswith('"')}
+    except Exception:
+        return set()
+
+
+def _fullscreen_app():
+    """The foreground program when it covers its whole screen (a game, or a video full screen), else ""."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        user32 = ctypes.windll.user32
+        hwnd = user32.GetForegroundWindow()
+        if not hwnd:
+            return ""
+        cls = ctypes.create_unicode_buffer(256)
+        user32.GetClassNameW(hwnd, cls, 256)
+        if cls.value in ("Progman", "WorkerW", "Shell_TrayWnd", "ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS"):
+            return ""                                          # the desktop, the taskbar or Jarvis's own window
+        rect = wintypes.RECT()
+        user32.GetWindowRect(hwnd, ctypes.byref(rect))
+
+        class MONITORINFO(ctypes.Structure):
+            _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT), ("rcWork", wintypes.RECT),
+                        ("dwFlags", wintypes.DWORD)]
+        mi = MONITORINFO()
+        mi.cbSize = ctypes.sizeof(MONITORINFO)
+        if not user32.GetMonitorInfoW(user32.MonitorFromWindow(hwnd, 2), ctypes.byref(mi)):
+            return ""
+        m = mi.rcMonitor
+        if (rect.left, rect.top, rect.right, rect.bottom) != (m.left, m.top, m.right, m.bottom):
+            return ""
+        title = ctypes.create_unicode_buffer(256)
+        user32.GetWindowTextW(hwnd, title, 256)
+        return title.value or cls.value or "a full-screen program"
+    except Exception:
+        return ""
+
+
+def gaming(max_age=30):
+    """Why the PC's graphics card is wanted by Connor right now ("" if it isn't): a streaming app (OBS ...) is
+    open, or a program fills the screen (a game). Windows only; config "studio.step_aside": false turns it off.
+    Heavy studio work (voice, pictures, renders) waits while this says so; writing and uploads go on."""
+    if GAME_CHECK:
+        return GAME_CHECK()
+    if sys.platform != "win32" or config.general().get("step_aside", True) is False:
+        return ""
+    hit = _game_cache.get("v")
+    if hit and time.time() - hit[0] < max_age:
+        return hit[1]
+    apps = _running_apps()
+    extra = [str(a).lower() for a in (config.general().get("step_aside_apps") or [])]
+    stream = next((a for a in list(STREAM_APPS) + extra if a in apps), "")
+    full = "" if stream else _fullscreen_app()
+    why = (f"{stream.removesuffix('.exe')} is open" if stream else
+           f"{full[:60]} is running full screen" if full else "")
+    _game_cache["v"] = (time.time(), why)
+    return why
+
+
 def ok_to_work(heavy=True, r=None):
     """(ok, reason). Heavy work waits for disk, memory and the clipper."""
     g = config.general()
@@ -208,6 +279,10 @@ def ok_to_work(heavy=True, r=None):
         return False, f"memory is {int(r['memory'] * 100)}% used"
     if heavy and clipper_busy():
         return False, "the clipper is making clips right now"
+    if heavy:
+        game = gaming()
+        if game:
+            return False, f"you're using the graphics card ({game}), so voice and video work waits"
     return True, ""
 
 

@@ -350,6 +350,7 @@ def _free_local_brain():
 @contextmanager
 def heavy(what, wait=900):
     """One heavy job at a time (Chatterbox, whisperX, Manim, Remotion, a render): waits for the lock."""
+    _wait_for_games(what)
     path = data_dir() / "heavy.lock"
     f = open(path, "a+")
     t0 = time.time()
@@ -372,6 +373,30 @@ def heavy(what, wait=900):
     finally:
         _unlock(f)
         f.close()
+
+
+GAME_WAIT = 4 * 3600        # longest a heavy step waits for a game or stream to end before going ahead anyway
+
+
+def _wait_for_games(what):
+    """Steps aside between the heavy steps of a Short while Connor games or streams (health.gaming), so his game
+    or stream doesn't stutter. Never falls back to a plainer tool for it: it only waits."""
+    from studio import health
+    t0 = time.time()
+    why = health.gaming()
+    if not why:
+        return 0.0
+    print(f"[studio] waiting before {what}: {why}")
+    while why and time.time() - t0 < GAME_WAIT:
+        time.sleep(15)
+        why = health.gaming()
+    waited = time.time() - t0
+    try:
+        from studio import timings
+        timings.add(timings.current(), "waiting while you game or stream", waited, "wait")
+    except Exception:
+        pass
+    return waited
 
 
 def _try_lock(f):

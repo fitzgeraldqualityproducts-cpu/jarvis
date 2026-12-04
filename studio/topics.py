@@ -973,8 +973,10 @@ def with_twist(angle, famous, twist):
     return f"{twist} (Our own angle: don't retell {famous}.) {angle}".strip()
 
 
-def discover(pillar_names=None, per_pillar=6, measure_top=4, progress=print):
+def discover(pillar_names=None, per_pillar=6, measure_top=4, progress=print, free=False):
     """One discovery run over the given pillars (default: the 2 with the fewest ready ideas).
+    free=True: ideas come from free sources written by the local brain (studio/freeideas.py) instead of a Claude
+    web search; only the rating call goes to Claude, and ideas with too few sources are dropped, not searched for.
     Returns {"added": [...], "duplicates": n, "rejected": [...]}."""
     if not niche():
         raise RuntimeError("no niche has been chosen yet")
@@ -987,17 +989,24 @@ def discover(pillar_names=None, per_pillar=6, measure_top=4, progress=print):
             if t["pillar"] in ready:
                 ready[t["pillar"]] += 1
         pillar_names = sorted(ready, key=lambda n: (ready[n], n))[:2]
-    summary = {"added": [], "duplicates": 0, "rejected": [], "revived": retry_rejected(progress)}
+    summary = {"added": [], "duplicates": 0, "rejected": [], "revived": [] if free else retry_rejected(progress)}
     for name in pillar_names:
         p = all_p.get(name)
         if not p:
             continue
         t0, searches, calls = time.time(), 0, 2
-        comp = gaps(p["name"])
-        searches += 1 if comp else 0
-        progress(f"{name}: asking for ideas" + (f" ({len(comp)} top Shorts as gaps)" if comp else ""))
+        if free:
+            from studio import freeideas
+            comp, calls = (), 0
+            progress(f"{name}: finding free ideas (Wikipedia, launches, local brain)")
+            proposed = freeideas.propose(p, per_pillar, progress)
+        else:
+            comp = gaps(p["name"])
+            searches += 1 if comp else 0
+            progress(f"{name}: asking for ideas" + (f" ({len(comp)} top Shorts as gaps)" if comp else ""))
+            proposed = propose(p, per_pillar, comp)
         cands, dups = [], 0
-        for c in propose(p, per_pillar, comp):
+        for c in proposed:
             c["kind"] = c.get("kind") if c.get("kind") in KINDS else "evergreen"
             dup, _ = is_duplicate(c["title"], c.get("angle", ""))
             if dup or any(_overlap(c["title"], k["title"]) >= DUPLICATE_AT + 0.2 for k in cands) or \
@@ -1017,11 +1026,14 @@ def discover(pillar_names=None, per_pillar=6, measure_top=4, progress=print):
             from studio.jobs import Transient            # offline: keep nothing rather than reject good ideas
             raise Transient("couldn't reach any source website to check the facts (is the Mac offline?)")
         thin = [c for c in cands if len(_working(c["_checked"])) < 2]
-        if thin:
+        if thin and free:                                # no paid search for free ideas: drop the thin ones
+            cands = [c for c in cands if c not in thin]
+        elif thin:
             progress(f"{name}: finding more sources for {len(thin)} ideas")
             more_sources(thin)
             calls += 1
         ratings = rate(cands) if cands else {}
+        calls += 1 if (free and cands) else 0
         scored = []
         for i, c in enumerate(cands):
             r = ratings.get(i) or {}
@@ -1060,7 +1072,8 @@ def discover(pillar_names=None, per_pillar=6, measure_top=4, progress=print):
                 str(c["title"])[:200], fingerprint(c["title"]),
                 name, c["kind"], json.dumps([s["url"] for s in c["_checked"]]), overall, json.dumps(scores), status, now, now,
                 with_twist(str(c.get("angle", "")), famous, twist)[:600], str(c.get("hook", ""))[:300], str(c.get("why", ""))[:600],
-                json.dumps([str(k) for k in c.get("keywords") or []][:8]), "claude+web" + ("+youtube" if comp else ""),
+                json.dumps([str(k) for k in c.get("keywords") or []][:8]),
+                "free+wiki+local" if free else "claude+web" + ("+youtube" if comp else ""),
                 now + TRENDING_DAYS * 86400 if c["kind"] == "trending" else None, "; ".join(why) or None)
             for s in c["_checked"]:
                 db.insert("INSERT INTO sources(topic_id, claim, url, title, retrieved, verdict, note, domain, tier, http_status) "
@@ -1096,6 +1109,14 @@ def maybe_discover(now=None):
     if now - float(db.get("topics_last_discovery", 0) or 0) < DISCOVER_EVERY_HOURS * 3600:
         return None
     db.put("topics_last_discovery", now)              # even if it fails, don't retry every tick
+    from studio import freeideas
+    if freeideas.ready():                             # free first: only the rating call goes to Claude
+        try:
+            got = discover(progress=lambda s: None, free=True)
+            if got["added"]:
+                return got
+        except Exception as e:
+            print(f"[studio] free ideas failed, using the usual search: {type(e).__name__}: {str(e)[:150]}")
     return discover(progress=lambda s: None)
 
 

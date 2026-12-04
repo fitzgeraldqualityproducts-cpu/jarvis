@@ -219,8 +219,74 @@ def storyboard_on():
         return True
 
 
-def plan(script_row):
-    """One scene per line: [{"type", ...}] (Claude picks the template and fills it from the line)."""
+LOCAL_PLAN = None          # tests swap this: prompt -> the local brain's JSON answer (dict) or None
+
+
+def local_plan_on():
+    """Config "studio.local_plan" (OFF until Connor approves a sample): the local brain drafts the visual plan."""
+    try:
+        return config.general().get("local_plan", False) is True
+    except Exception:
+        return False
+
+
+def local_plan(prompt):
+    """The local brain's (Ollama) answer to the visual-plan prompt, or None when it isn't ready or fails."""
+    if LOCAL_PLAN:
+        return LOCAL_PLAN(prompt)
+    from studio import claude
+    lb = claude._local()
+    if not lb:
+        return None
+    try:
+        ok, _ = lb.ready()
+        if not ok:
+            return None
+        return lb.chat_json([{"role": "system", "content": "You plan the visuals of a science Short. Answer JSON only, "
+                                                           "exactly in the shape asked."},
+                             {"role": "user", "content": prompt}],
+                            max_tokens=2000, timeout=300.0, first_timeout=90.0, num_ctx=8192, temperature=0.3)
+    except Exception:
+        return None
+
+
+def _scene_numbers(sc):
+    vals = []
+    for k in ("value", "left", "right"):
+        if sc.get(k) is not None:
+            vals.append(str(sc[k]))
+    for it in sc.get("items") or []:
+        if isinstance(it, dict) and it.get("value") is not None:
+            vals.append(str(it["value"]))
+    return {n.replace(",", "") for v in vals for n in re.findall(r"\d[\d,]*(?:\.\d+)?", v)
+            if len(n.replace(",", "")) >= 2}
+
+
+def plan_ok(ans, lines, calcs=""):
+    """(ok, why) for a drafted plan: one complete scene per line, a picture idea for each, a main subject, and
+    no number on screen that isn't in the narration or its checked calculations."""
+    if not isinstance(ans, dict) or not isinstance(ans.get("scenes"), list):
+        return False, "no plan came back"
+    scenes = ans["scenes"]
+    if len(scenes) != len(lines):
+        return False, f"{len(scenes)} scenes for {len(lines)} lines"
+    if not str(ans.get("subject") or "").strip():
+        return False, "no main subject"
+    allowed = {n.replace(",", "") for n in re.findall(r"\d[\d,]*(?:\.\d+)?", " ".join(lines) + " " + str(calcs))}
+    for i, sc in enumerate(scenes):
+        if not _valid(sc):
+            return False, f"scene {i + 1} isn't a complete {sc.get('type') if isinstance(sc, dict) else 'scene'}"
+        if not str(sc.get("art") or "").strip():
+            return False, f"scene {i + 1} has no picture idea"
+        extra = _scene_numbers(sc) - allowed
+        if extra:
+            return False, f"scene {i + 1} shows {', '.join(sorted(extra))}, which the narration never says"
+    return True, ""
+
+
+def plan(script_row, local=None):
+    """One scene per line: [{"type", ...}] (Claude picks the template and fills it from the line).
+    local=True: the local brain's draft only (a sample for Connor; raises if it fails the checks, never asks Claude)."""
     from studio import claude
     from studio.jobs import QuotaWait
     st = json.loads(script_row["structure"])
@@ -320,12 +386,21 @@ Lines:
          '"shows": "..."}], "transition": "cut", "sfx": "none"}]}' if story else
          '\n\nJSON array with exactly one object per line, in order, e.g. [{"type": "headline", "text": "..."}]')
     scenes, ans = [], None
+    if (local_plan_on() if local is None else local) and story:   # local brain drafts; Claude only if it fails
+        got = local_plan(prompt)
+        ok, why = plan_ok(got, lines, calcs)
+        print(f"[studio] visual plan by the local brain: {'used' if ok else 'not used, ' + why}")
+        if ok:
+            ans, scenes = got, got["scenes"]
+        elif local:
+            raise RuntimeError(f"the local brain's plan didn't pass the checks: {why}")
     try:
-        ans = claude.ask_json(prompt, timeout=300, web=False, purpose="visual plan")
-        if isinstance(ans, dict):
-            scenes = ans.get("scenes") if isinstance(ans.get("scenes"), list) else []
-        else:
-            scenes = ans if isinstance(ans, list) else []
+        if not scenes:
+            ans = claude.ask_json(prompt, timeout=300, web=False, purpose="visual plan")
+            if isinstance(ans, dict):
+                scenes = ans.get("scenes") if isinstance(ans.get("scenes"), list) else []
+            else:
+                scenes = ans if isinstance(ans, list) else []
     except QuotaWait:
         # out of today's Claude calls: wait for the reset rather than render a plain, diagram-free Short
         # (Short 20 was made from the fallback plan after the daily cap ran out mid-run)
@@ -1400,7 +1475,7 @@ def _footage_moves(video_id, scenes, starts, folder, used, record, first=()):
 
 
 def render(video_id, progress=lambda s: None, engines_override=None, out_name="short.mp4", record=True,
-           voice_path=None, footage_terms=False):
+           voice_path=None, footage_terms=False, scenes=None):
     """Makes studio_data/videos/<id>/<out_name> from the passed script and narration. Returns a report.
     The upgraded tools (whisperX, Manim, Remotion; see studio/engines.py) are used when switched on and
     working; each falls back to the classic way on its own. record=False (a sample) changes nothing in
@@ -1431,6 +1506,8 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
     src_voice = voice_path or voice["path"]
     folder = data_dir("videos", str(video_id))
     meta = json.loads(db.video(video_id)["meta"] or "{}")
+    if scenes is not None and not record:          # a sample with another plan (e.g. the local brain's)
+        meta["scenes"] = scenes
     st = json.loads(row["structure"])
     lines = [ln["text"] for ln in st["lines"]]
     lines[0] = row["hook"]

@@ -191,6 +191,8 @@ def _check(manual):
     _untrack_data()                              # databases are never part of an update
     old = _out("rev-parse", "HEAD")
     before = _selftest(None)                     # how well everything works now, to compare with
+    if not state.get("render_ok"):               # first time only: can this version build a Short at all?
+        _render_test(state, baseline=True)
     news = _summary(old, new)
     print(f"(update: installing {new[:8]}: {'; '.join(news)})")
     msg = "Update: " + ("; ".join(news) or new[:8])
@@ -221,6 +223,8 @@ def _check(manual):
     after = None
     if not problem and before is not None:
         after, problem = _selftest(before, fix=True)
+    if not problem:
+        problem = _render_test(state)
     if problem:
         print(f"(update broke something, undoing it: {problem})")
         _git("reset", "-q", "--hard", old)
@@ -275,6 +279,30 @@ def _selftest(before, fix=False):
     except Exception as e:
         print(f"(self-check couldn't run: {e})")
         return None if before is None else (None, None)
+
+
+def _render_test(state, baseline=False):
+    """After an update: rebuild the latest finished Short with the classic tools, no Claude. Returns a problem
+    (the update is then undone) only when this test passed on an earlier version and fails on this one."""
+    if not _cfg().get("render_test", True):
+        return None
+    try:
+        import importlib
+        import selftest
+        importlib.reload(selftest)
+        res = selftest.render_test()
+    except Exception as e:
+        print(f"(render test couldn't run: {e})")
+        return None
+    ok = res.get("ok")
+    print(f"(render test: {'ok' if ok else 'skipped' if ok is None else 'PROBLEM'}, {res.get('detail')}, "
+          f"{res.get('seconds')}s)")
+    if ok:
+        state["render_ok"] = time.time()
+        return None
+    if ok is None or baseline or not state.get("render_ok"):
+        return None                              # never passed here, so it can't tell us the update broke it
+    return f"self-check: render ({str(res.get('detail'))[:160]})"
 
 
 def verify_on_start(restart, is_busy=lambda: False, delay=25):
