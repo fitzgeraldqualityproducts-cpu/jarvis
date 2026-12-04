@@ -107,9 +107,30 @@ def tidy(samples, rate, max_pause=0.45, edge=0.12):
     return np.concatenate([pad, body, pad])
 
 
-def _loudnorm(src, out):
+# Tighter voice (Connor's pick 5, 2026-12-04; config "voice_tighten", OFF until he approves a sample): pauses over
+# TIGHT_PAUSE are shortened (the old limit was 0.45 s) and the voice is sped up a little with ffmpeg's atempo, which
+# keeps the pitch. The jet sample ran 34 s for ~60 words; together these bring that close to 28 s, same words.
+TIGHT_PAUSE = 0.28
+TIGHT_TEMPO = 1.08
+
+
+def tighten():
+    """(max pause in s, tempo) for the voice track: the tighter pair when config "voice_tighten" is on.
+    "voice_tempo" (1.0-1.15) sets the speed-up on its own."""
+    g = config.general()
+    if g.get("voice_tighten", False) is not True:
+        return 0.45, 1.0
+    try:
+        tempo = float(g.get("voice_tempo") or TIGHT_TEMPO)
+    except (TypeError, ValueError):
+        tempo = TIGHT_TEMPO
+    return TIGHT_PAUSE, max(1.0, min(1.15, tempo))
+
+
+def _loudnorm(src, out, tempo=1.0):
     from clipper import media
-    media.run(["-y", "-i", src, "-af", f"loudnorm=I={TARGET_LUFS}:TP=-1.5:LRA=11,aresample={RATE}",
+    speed = f"atempo={tempo:.3f}," if abs(tempo - 1.0) > 1e-3 else ""
+    media.run(["-y", "-i", src, "-af", f"{speed}loudnorm=I={TARGET_LUFS}:TP=-1.5:LRA=11,aresample={RATE}",
                "-ar", RATE, "-ac", 1, out])
 
 
@@ -337,9 +358,10 @@ def narrate(text, out, video_id=None, engine=None, record=True):
 def _finish(samples, rate, out, text, video_id, s, engine, version, t0):
     from clipper import media
     raw = Path(out).with_suffix(".raw.wav")
-    media.write_wav(raw, tidy(_resample(np.asarray(samples).reshape(-1), rate), RATE), RATE)
+    pause, tempo = tighten()
+    media.write_wav(raw, tidy(_resample(np.asarray(samples).reshape(-1), rate), RATE, max_pause=pause), RATE)
     try:
-        _loudnorm(raw, out)
+        _loudnorm(raw, out, tempo)
     finally:
         try:
             os.remove(raw)
@@ -348,7 +370,8 @@ def _finish(samples, rate, out, text, video_id, s, engine, version, t0):
     checks = validate(out, text)
     return {"video_id": video_id, "path": str(out), "engine": engine, "voice": s["voice"], "speed": s["speed"],
             "model_version": version, "seconds": checks["seconds"], "loudness": checks["lufs"],
-            "checks": checks, "render_seconds": round(time.time() - t0, 1)}
+            "checks": checks, "render_seconds": round(time.time() - t0, 1),
+            **({"tightened": {"max_pause": pause, "tempo": tempo}} if tempo != 1.0 or pause != 0.45 else {})}
 
 
 def _save(rec, record=True):

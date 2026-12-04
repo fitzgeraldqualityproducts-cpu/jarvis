@@ -4,6 +4,7 @@ and word on top, so nothing the viewer reads comes from the image model. The pic
 so the numbers stay easy to read, and the raw pictures are kept (on D:\\Jarvis on the PC) so a re-render
 doesn't make them again."""
 import hashlib
+import re
 from pathlib import Path
 
 import numpy as np
@@ -18,6 +19,63 @@ GEN_W, GEN_H = 512, 896          # SDXL-Turbo's sweet spot, portrait; scaled up 
 HD_W, HD_H = 768, 1344           # config art_size "hd" (OFF until Connor OKs a PC sample): 1.5x more detail per side
 DIM = 0.45                       # brightness kept: the numbers on top must stay the brightest thing
 LICENCE = "AI illustration made with SDXL-Turbo (Stability AI Community License; commercial use allowed under $1M revenue)"
+LICENCES = {"turbo": LICENCE,
+            "realvis": "AI illustration made with RealVisXL V5.0 Lightning (CreativeML Open RAIL++-M; commercial use allowed)"}
+# Picture models (config "art_model"). "realvis" draws objects and machines far more cleanly than SDXL-Turbo at about
+# the same speed (5 steps), but stays OFF until Connor approves a sample (CLAUDE.md habit). ~7 GB, downloaded once to D:.
+MODELS = {"turbo": {"label": "SDXL-Turbo", "steps": 4}, "realvis": {"label": "RealVisXL Lightning", "steps": 5}}
+
+
+def model_name():
+    """The picture model in use: "turbo" (default) or "realvis" (config "art_model")."""
+    try:
+        from studio import config
+        m = str(config.general().get("art_model") or "turbo").lower()
+    except Exception:
+        m = "turbo"
+    return m if m in MODELS else "turbo"
+
+
+def licence():
+    return LICENCES[model_name()]
+
+
+def _job(images):
+    """The sdxl_worker job for these pictures with the chosen model, size and steps."""
+    m = model_name()
+    w, h = gen_size()
+    return {"images": images, "width": w, "height": h, "steps": MODELS[m]["steps"], "model": m}
+
+
+def _label(what="AI pictures"):
+    return f"{what} ({MODELS[model_name()]['label']})"
+
+
+# ---------- "can we draw it?" ----------
+# Picture models break machines, vehicles, hands and gadgets (the jet Short, 2026-12-04: half its scenes went blank
+# because the planes came out broken). These subjects are asked for as a small, clean, distant silhouette, get a
+# "broken object" check (OpenCLIP, see broken()) and one more take; at the idea stage topics.rate scores drawability.
+HARD = re.compile(r"\b(jets?|planes?|aircraft|airliners?|airplanes?|helicopters?|drones?|cars?|trucks?|buses|bus|"
+                  r"trains?|locomotives?|bicycles?|bikes?|motorcycles?|ships?|boats?|submarines?|rockets?|"
+                  r"rovers?|shuttles?|engines?|turbines?|machines?|"
+                  r"robots?|gadgets?|phones?|smartphones?|computers?|laptops?|keyboards?|clocks?|watches|"
+                  r"cameras?|telescopes?|microscopes?|guns?|hands?|fingers?|faces?|people|person|crowds?|"
+                  r"instruments?|guitars?|pianos?|tools?|wheels?|gears?)\b", re.I)
+HARD_TAIL = "seen whole and far away as a small, clean, simple silhouette, uncluttered"
+
+
+def hard_subject(text):
+    """The hard-to-draw thing a picture asks for (e.g. "jet"), or ""."""
+    m = HARD.search(str(text or ""))
+    return m.group(1).lower() if m else ""
+
+
+def drawability_on():
+    try:
+        from studio import config
+        return config.general().get("drawability", True) is not False
+    except Exception:
+        return True
 
 
 def subject(scene, line):
@@ -39,6 +97,8 @@ def prompt(scene, line, look="diagram", light=None):
     """light: lighting words for this picture only (the first-frame test, studio/experiments.py), said before the
     look's own style; the style's own lighting words are dropped so the two never fight."""
     tail = f", {NO_PEOPLE}" if isinstance(scene, dict) and scene.get("look") is not None else ""
+    if drawability_on() and hard_subject(_with_look(subject(scene, line), scene)):
+        tail = f", {HARD_TAIL}" + tail
     style = STYLE.get(look, STYLE['diagram'])
     if light:
         style = style.replace("bright natural daylight, ", "").replace("soft lighting, ", "")
@@ -61,7 +121,8 @@ def gen_size():
 
 def _key(p, seed):
     w, h = gen_size()
-    return hashlib.sha1(f"{p}|{seed}|{w}x{h}".encode()).hexdigest()[:12]
+    m = model_name()
+    return hashlib.sha1((f"{p}|{seed}|{w}x{h}" + ("" if m == "turbo" else f"|{m}")).encode()).hexdigest()[:12]
 
 
 def raw_pictures(video_id, scenes, lines, look="diagram", first_light=None):
@@ -78,9 +139,8 @@ def raw_pictures(video_id, scenes, lines, look="diagram", first_light=None):
         else:
             want.append((i, {"prompt": p, "out": str(out), "seed": seed}))
     if want:
-        with engines.heavy("AI pictures (SDXL-Turbo)"):
-            ans = engines.run("sdxl", "sdxl_worker", {"images": [w for _, w in want], "width": gen_size()[0],
-                                                      "height": gen_size()[1], "steps": 4})
+        with engines.heavy(_label()):
+            ans = engines.run("sdxl", "sdxl_worker", _job([w for _, w in want]))
         errors = []
         for (i, w), r in zip(want, ans.get("images") or []):
             if r.get("ok") and Path(w["out"]).exists():
@@ -88,7 +148,7 @@ def raw_pictures(video_id, scenes, lines, look="diagram", first_light=None):
             elif r.get("error"):
                 errors.append(r["error"])
         if not have and errors:                    # say why, so the report shows the real reason
-            raise engines.EngineError(f"SDXL-Turbo made no pictures: {errors[0][:240]}")
+            raise engines.EngineError(f"{MODELS[model_name()]['label']} made no pictures: {errors[0][:240]}")
     return have
 
 
@@ -205,8 +265,10 @@ def shot_pictures(video_id, scenes, look="diagram"):
     want, have = [], {}
     for i, sc in enumerate(scenes):
         for j, sh in enumerate((sc.get("shots") or [])[1:3] if isinstance(sc, dict) else [], 1):
-            p = (f"{_with_look(' '.join(str(sh.get('art') or '').split())[:160], sc)}, "
-                 f"{STYLE.get(look, STYLE['diagram'])}" + (f", {NO_PEOPLE}" if sc.get("look") is not None else ""))
+            what = _with_look(' '.join(str(sh.get('art') or '').split())[:160], sc)
+            p = (f"{what}, {STYLE.get(look, STYLE['diagram'])}"
+                 + (f", {HARD_TAIL}" if drawability_on() and hard_subject(what) else "")
+                 + (f", {NO_PEOPLE}" if sc.get("look") is not None else ""))
             seed = int(video_id) * 100 + i + 5000 * j
             out = folder / f"shot_{i + 1:02d}_{j + 1}_{_key(p, seed)}.png"
             if out.exists():
@@ -215,9 +277,8 @@ def shot_pictures(video_id, scenes, look="diagram"):
                 want.append(((i, j), {"prompt": p, "out": str(out), "seed": seed}))
     if want:
         try:
-            with engines.heavy("more AI pictures for the shots (SDXL-Turbo)"):
-                engines.run("sdxl", "sdxl_worker", {"images": [w for _, w in want], "width": gen_size()[0], "height": gen_size()[1],
-                                                    "steps": 4})
+            with engines.heavy(_label("more AI pictures for the shots")):
+                engines.run("sdxl", "sdxl_worker", _job([w for _, w in want]))
         except Exception:
             pass
         for key, w in want:
@@ -294,41 +355,102 @@ def plain(out, W=GEN_W, H=GEN_H):
     return Path(out)
 
 
+BROKEN_MARGIN = 0.0     # "a deformed X" beating "a clean X" by more than this (OpenCLIP) counts as a broken picture
+
+
+def broken_on():
+    try:
+        from studio import config
+        return config.general().get("picture_broken", True) is not False
+    except Exception:
+        return True
+
+
+def broken(images, things):
+    """[(is broken, margin)] for each picture of a hard-to-draw thing: OpenCLIP compares it with "a clean, realistic
+    picture of a jet" and "a deformed, broken jet with melted, twisted, missing parts". Pictures of other things
+    (thing "") are never called broken. Free: runs on this computer."""
+    keys = [k for k, t in enumerate(things) if t]
+    out = [(False, 0.0)] * len(images)
+    if not keys:
+        return out
+    texts = []
+    for k in keys:
+        texts += [f"a clean, realistic, well-made picture of a {things[k]}",
+                  f"a deformed, broken, distorted {things[k]} with melted, twisted and missing parts"]
+    sims = clip_scores([images[k] for k in keys], texts)
+    lim = _cfg_num("broken_margin", BROKEN_MARGIN)
+    for n, k in enumerate(keys):
+        m = float(sims[n][2 * n + 1]) - float(sims[n][2 * n])
+        out[k] = (m > lim, round(m, 4))
+    return out
+
+
+def _things(scenes, lines, order):
+    if not (drawability_on() and broken_on()):
+        return ["" for _ in order]
+    return [hard_subject(_with_look(subject(scenes[i], lines[i] if i < len(lines) else ""), scenes[i])) for i in order]
+
+
 def fit(video_id, scenes, lines, raws, look="diagram", first_light=None):
     """Checks every picture against its line; weak ones get TAKES more tries and the best fit is kept; one that
-    still doesn't fit becomes a plain background. Returns (raws, report {"scores", "retaken", "plain"})."""
+    still doesn't fit becomes a plain background. A picture of a hard-to-draw thing (a jet, a car) that OpenCLIP
+    finds broken is retaken the same way, and a take only wins when it isn't broken. Returns (raws, report
+    {"scores", "retaken", "plain", "broken"?})."""
     order = sorted(raws)
     texts = [line_text(scenes[i], lines[i] if i < len(lines) else "") for i in order]
     sims = clip_scores([raws[i] for i in order], texts)
     score = {i: float(sims[k][k]) for k, i in enumerate(order)}
     lo, floor = _cfg_num("picture_fit_min", FIT_MIN), _cfg_num("picture_fit_floor", FIT_FLOOR)
-    weak = [i for i in order if score[i] < lo]
+    thing = dict(zip(order, _things(scenes, lines, order)))
+    bad = {}
+    if any(thing.values()):
+        try:
+            for i, (b, m) in zip(order, broken([raws[i] for i in order], [thing[i] for i in order])):
+                if b:
+                    bad[i] = m
+        except Exception:
+            bad = {}
+    weak = [i for i in order if score[i] < lo or i in bad]
     rep = {"scores": {i + 1: round(score[i], 3) for i in order}, "retaken": [], "plain": []}
+    if bad:
+        rep["broken"] = {i + 1: m for i, m in bad.items()}
     if weak:
         folder = engines.outputs_dir("videos", str(video_id), "art")
         want = []
         for i in weak:
             p = prompt(scenes[i], lines[i] if i < len(lines) else "", look, light=first_light if i == 0 else None)
-            for t in range(1, TAKES + 1):
+            for t in range(1, TAKES + 1 + (1 if i in bad else 0)):
                 seed = int(video_id) * 100 + i + 1000 * t
                 out = folder / f"art_{i + 1:02d}_{_key(p, seed)}.png"
                 want.append((i, out, {"prompt": p, "out": str(out), "seed": seed}))
         todo = [w for _, out, w in want if not out.exists()]
         if todo:
-            with engines.heavy("more AI pictures (SDXL-Turbo)"):
-                engines.run("sdxl", "sdxl_worker", {"images": todo, "width": gen_size()[0], "height": gen_size()[1], "steps": 4})
+            with engines.heavy(_label("more AI pictures")):
+                engines.run("sdxl", "sdxl_worker", _job(todo))
         takes = [(i, out) for i, out, _ in want if out.exists()]
         if takes:
             s2 = clip_scores([o for _, o in takes], [texts[order.index(i)] for i, _ in takes])
+            b2 = [(False, 0.0)] * len(takes)
+            if any(thing[i] for i, _ in takes):
+                try:
+                    b2 = broken([o for _, o in takes], [thing[i] for i, _ in takes])
+                except Exception:
+                    pass
             for k, (i, out) in enumerate(takes):
-                if float(s2[k][k]) > score[i]:
+                if b2[k][0]:
+                    continue                        # a broken take never replaces anything
+                if float(s2[k][k]) > score[i] or (i in bad and float(s2[k][k]) >= lo):
                     score[i], raws[i] = float(s2[k][k]), out
+                    bad.pop(i, None)
                     if i + 1 not in rep["retaken"]:
                         rep["retaken"].append(i + 1)
         for i in weak:
             if score[i] < floor and i > 0:          # the hook keeps a picture: its first frame must look finished
                 raws[i] = plain(folder / f"plain_{i + 1:02d}.png")
                 rep["plain"].append(i + 1)
+        if bad:
+            rep["still_broken"] = sorted(i + 1 for i in bad if i + 1 not in rep["plain"])
         rep["scores"] = {i + 1: round(score[i], 3) for i in order}
     return raws, rep
 

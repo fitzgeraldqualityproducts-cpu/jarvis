@@ -92,6 +92,11 @@ a{color:inherit}
   border:1px solid rgba(255,255,255,.12);border-radius:14px;animation:pop .5s ease}
 .sc.now{border-color:rgba(92,225,255,.6);box-shadow:0 8px 30px rgba(92,225,255,.2)}
 .sc.fail{border-color:var(--bad);background:rgba(251,113,133,.08)}
+.vote{display:flex;gap:6px;margin-top:5px}
+.vote button{flex:1;cursor:pointer;font:600 13px var(--bfont,system-ui);padding:3px 0;border-radius:6px;color:var(--soft);
+  background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14)}
+.vote button.on.up{background:rgba(74,222,128,.22);border-color:#4ade80;color:#fff}
+.vote button.on.down{background:rgba(251,113,133,.22);border-color:var(--bad);color:#fff}
 .sc.wait{border-color:var(--warn)}
 @keyframes pop{from{transform:translateY(8px) scale(.96);opacity:0}}
 .th{height:82px;border-radius:10px;margin-bottom:7px;display:flex;align-items:flex-end;padding:6px;font-weight:700;font-size:13px;color:#fff;line-height:1.2;
@@ -312,7 +317,9 @@ function cardHtml(c, now, focus){
           c.state === "ready" ? `Waiting ${ago(c.since, now)}` : `For ${ago(c.since, now)}`;
   if (c.attempts > 0 && !c.failed) t += ` · try ${c.attempts + 1}`;
   const pk = c.pack ? `<div class="t"><a class="l" href="/studio/pack/${c.id}" target="_blank" rel="noopener">Script, shots &amp; notes</a></div>` : "";
-  return `<div class="${cls}"><div class="th" style="${th}"><span>${esc(c.title)}</span></div><b>${esc(c.doing)}</b>${bar}${t ? `<div class="t">${t}</div>` : ""}${why}${pk}</div>`;
+  // Connor's thumbs on finished Shorts (studio/taste.py): Jarvis learns which kinds he keeps
+  const vt = c.pack ? `<div class="vote" title="Do you like this Short? Jarvis learns your taste from these."><button class="up${c.vote === 1 ? " on" : ""}" onclick="vote(${c.id},'up')">&#128077;</button><button class="down${c.vote === -1 ? " on" : ""}" onclick="vote(${c.id},'down')">&#128078;</button></div>` : "";
+  return `<div class="${cls}"><div class="th" style="${th}"><span>${esc(c.title)}</span></div><b>${esc(c.doing)}</b>${bar}${t ? `<div class="t">${t}</div>` : ""}${why}${pk}${vt}</div>`;
 }
 
 function emptyReason(d){
@@ -516,6 +523,11 @@ function render(d){
 
   try { renderCharts(d); } catch (e) { console.warn("charts:", e); }      // a chart problem never blanks the page
   $("upd").textContent = "Live · updated " + clock(now);
+}
+
+async function vote(id, which){
+  try { await fetch(`/studio/vote/${id}/${which}`, {cache: "no-store"}); } catch (e) {}
+  tick();
 }
 
 async function tick(){

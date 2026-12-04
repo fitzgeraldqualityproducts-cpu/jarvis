@@ -30,6 +30,11 @@ TOOLS = {
                    "Stability AI Community License (free under $1M a year in revenue)",
                    "https://huggingface.co/stabilityai/sdxl-turbo", True, False, "NVIDIA card, 3 GB free memory",
                    "code-drawn scenes", "images"),
+    "realvisxl-lightning": ("diffusers 0.32.2, SG161222/RealVisXL_V5.0_Lightning (fp16, ~7 GB)",
+                            "cleaner AI pictures of objects and machines (config art_model \"realvis\", off until "
+                            "Connor approves a sample)", "CreativeML Open RAIL++-M (commercial use allowed)",
+                            "https://huggingface.co/SG161222/RealVisXL_V5.0_Lightning", True, False,
+                            "NVIDIA card, 3 GB free memory (runs in the sdxl environment)", "sdxl-turbo", None),
     "ace-step": (f"ACE-Step 1.5 @ {engines.ACESTEP_COMMIT[:10]}", "background music", "MIT (output usable commercially)",
                  "https://github.com/ACE-Step/ACE-Step-1.5", True, False, "NVIDIA card, 4 GB free memory, 8 GB commit",
                  "no music", "music"),
