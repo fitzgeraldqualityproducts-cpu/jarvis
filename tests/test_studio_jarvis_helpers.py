@@ -326,3 +326,54 @@ def test_plan_asks_claude_when_the_local_draft_fails(studio_home, monkeypatch):
     assert asked == [1]
     with pytest.raises(RuntimeError, match="didn't pass"):
         video.plan(_row(), local=True)                                   # a sample never falls back to Claude
+
+
+# ---------- game changer 2: ideas from what people type into YouTube search ----------
+
+SUGGEST = {"how long would it take to": ["how long would it take to walk to the moon", "how long would it take to fly to mars",
+                                         "how long would it take to read the bible"],
+           "what if": ["what if minecraft was real", "what if i told you"]}
+
+
+def test_real_searches_keep_answerable_questions(studio_home, monkeypatch):
+    from studio import searches
+    monkeypatch.setattr(searches, "GET", lambda q: SUGGEST.get(q, []))
+    found = searches.for_pillar({"name": "Real Space Data", "description": "space"})
+    assert found[:2] == ["how long would it take to walk to the moon", "how long would it take to fly to mars"]
+    assert "what if minecraft was real" not in found                     # games, songs, films are skipped
+    assert "walk to the moon" in searches.hint({"name": "Real Space Data", "description": ""})
+
+
+def test_real_searches_are_cached_and_can_be_turned_off(studio_home, monkeypatch):
+    from studio import config, searches
+    n = []
+    monkeypatch.setattr(searches, "GET", lambda q: n.append(q) or ["how far is the moon from earth"])
+    searches.suggestions("how far")
+    searches.suggestions("how far")
+    assert n == ["how far"]
+    config.set_values(yt_searches=False)
+    assert searches.suggestions("new one") == [] and searches.hint({"name": "x"}) == ""
+
+
+def test_real_search_parsing():
+    from studio import searches, topics
+    old = topics.API
+    try:
+        topics.API = lambda url: '["how far",["how far is the moon",["how far is mars", 0]]]'
+        assert searches._fetch("how far") == ["how far is the moon", "how far is mars"]
+    finally:
+        topics.API = old
+
+
+def test_free_ideas_start_from_a_real_search(free, monkeypatch):
+    from studio import freeideas, searches, topics
+    monkeypatch.setattr(searches, "GET", lambda q: ["how long does a signal from voyager take"] if q == "how many" else [])
+    prompts = []
+
+    def local(messages):
+        prompts.append(messages[-1]["content"])
+        return fake_local(messages)
+    monkeypatch.setattr(freeideas, "LOCAL", local)
+    ideas = freeideas.propose(topics.pillars()[0], 1)
+    assert ideas[0]["kind"] == "question" and "how long does a signal from voyager take" in ideas[0]["why"]
+    assert any("must answer this real YouTube search" in p for p in prompts)
