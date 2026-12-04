@@ -133,6 +133,14 @@ a{color:inherit}
 .gauges>div{height:128px}
 .gauges:empty{display:none}
 .parts{margin-top:4px;font-size:13px;color:var(--muted)}
+/* the Shorts test panel */
+.tests{display:flex;flex-wrap:wrap;gap:16px;align-items:stretch}
+.tests .side{flex:1 1 200px;min-width:0;padding:10px 14px;border-radius:14px;background:rgba(92,225,255,.06);border:1px solid var(--line)}
+.tests .side.win{border-color:rgba(94,234,212,.5);box-shadow:0 0 18px rgba(94,234,212,.18)}
+.tests .side small{display:block;color:var(--muted);font-size:12px;letter-spacing:.12em;text-transform:uppercase}
+.tests .side b{font:700 22px var(--hfont);color:var(--text)}
+.tests .bar{height:6px;border-radius:3px;background:var(--line);margin-top:8px;overflow:hidden}
+.tests .bar>span{display:block;height:100%;background:linear-gradient(90deg,var(--c),var(--v))}
 .parts b{color:var(--soft);font-weight:600}
 
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
@@ -180,6 +188,9 @@ a{color:inherit}
       <div class="chart" id="timings"></div><div class="parts" id="parts"></div><div class="note" id="time-note" style="display:none">This fills in after the first finished Short.</div>
       <div class="parts" id="claude-use"></div></div>
   </div>
+
+  <div class="panel" id="test-panel" style="display:none;margin-bottom:16px"><h3 class="sec">Shorts test <em id="test-sum"></em></h3>
+    <div class="tests" id="tests"></div><div class="parts" id="test-note"></div></div>
 
   <div class="grid3">
     <div class="panel"><h3 class="sec">Recently published</h3><div id="pub"></div></div>
@@ -383,7 +394,24 @@ function renderCharts(d){
   $("claude-use").innerHTML = cuText;
 }
 
+function renderTest(t){
+  const box = $("test-panel");
+  if (!t) { box.style.display = "none"; return; }
+  box.style.display = "";
+  const st = {running: "running", done: "finished", stopped: "stopped"}[t.state] || t.state;
+  $("test-sum").textContent = `${t.label} · ${st}`;
+  $("tests").innerHTML = t.sides.map(s => {
+    const pct = Math.min(100, Math.round(100 * (s.measured || 0) / (t.need || 1)));
+    const score = s.mean == null ? "" : ` · score <b>${esc(String(s.mean))}</b>`;
+    return `<div class="side${t.winner === s.arm ? " win" : ""}"><small>${esc(s.label)}</small>` +
+      `<b>${s.shorts}</b> Shorts started · ${s.measured} of ${t.need} measured${score}` +
+      `<div class="bar"><span style="width:${pct}%"></span></div></div>`;
+  }).join("");
+  $("test-note").textContent = t.text || "";
+}
+
 function render(d){
+  renderTest(d.test);
   if (page !== null && d.page && d.page !== page) { location.reload(); return; }
   page = d.page;
   if (!built) buildStations(d.stations);
