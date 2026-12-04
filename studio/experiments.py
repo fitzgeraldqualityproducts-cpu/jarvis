@@ -28,9 +28,9 @@ CATALOG = {
         "per_arm": 6,
     },
     "length": {
-        "variable": "script length (inside Connor's 75-90 words)",
-        "arms": {"short": "Aim for the short end of the length range (about 75-80 words).",
-                 "long": "Aim for the long end of the length range (about 85-90 words)."},
+        "variable": "script length (inside Connor's 55-65 words)",
+        "arms": {"short": "Aim for the short end of the length range (about 55-59 words).",
+                 "long": "Aim for the long end of the length range (about 61-65 words)."},
         "per_arm": 6,
     },
     # Added 2026-12-04 (Connor picked "more free tests"). A big study of Shorts views found the very short ones
@@ -39,7 +39,7 @@ CATALOG = {
     # asked for (35-42): 49 words with long numbers came out at 27 s (Short 51, 2026-12-03).
     # Only Shorts in the "very_short" arm get the other limits.
     "very_short": {
-        "variable": "a very short Short (about 20 s) vs the normal 35-45 s",
+        "variable": "a very short Short (about 20 s) vs the normal one (35-45 s until 2026-12-04, 23-31 s since)",
         "arms": {"very_short": {"say": "This is a VERY SHORT Short: 35-42 words in all (about 20 seconds). Keep "
                                        "the hook, one quick re-hook, the one key calculation, the payoff and a "
                                        "short CTA; cut every other line. Line 1 must say in plain words which real "
@@ -262,11 +262,11 @@ def status_text():
         f"{a} {list(assign.values()).count(a)} Shorts" for a in r["arms"])
 
 
-LABELS = {"hook_style": "Hook: question vs number", "length": "Length: 75-80 vs 85-90 words",
+LABELS = {"hook_style": "Hook: question vs number", "length": "Length: 55-59 vs 61-65 words",
           "very_short": "Very short (about 20 s) vs normal", "music": "Music vs no music",
           "first_frame": "Bright vs dark first frame"}
 ARM_LABELS = {"very_short": "about 20 s", "standard": "normal", "music": "with music", "no_music": "no music",
-              "question": "question", "number": "number", "short": "75-80 words", "long": "85-90 words",
+              "question": "question", "number": "number", "short": "55-59 words", "long": "61-65 words",
               "bright": "bright", "dark": "dark"}
 SHOW_DONE_FOR = 30 * 86400          # a finished test stays on the dashboard this long
 

@@ -1,29 +1,31 @@
-"""Connor's core rules for every Short (2026-11-27, "Core Rules (Never Break These)"), in one place.
+"""Connor's rules for every Short, in one place: the core rules (2026-11-27) as updated by his viral Shorts
+directive (2026-12-04, "stop the scroll, 'wait... what?', watch time and comments").
 
 Most of them are plain Python checks on what the studio already makes, so they cost no Claude calls. The few that
-need judgement (the critic scores, the phone check) ride inside calls that already happen: the fact-check and
-the final-cut review.
+need judgement (the critic scores, the virality gate, the phone check) ride inside calls that already happen: the
+pick-a-draft call (judge early), the fact-check and the final-cut review.
 
-1 Script      75-90 words; the hook's grab in its first 7 words; hook -> setup -> key insight or calculation ->
-              punchline answer -> CTA; one primary big number; the last line is a CTA of exactly one of three
-              types (comment challenge, opinion question, series tease); no stiff or robotic phrasing.
-2 Critic      hook strength, pacing and CTA clarity, each 1-10, scored by the fact-check; under 8 = rewrite.
-              A weak hook is first swapped for a stronger checked one and a weak CTA for a comment challenge on
-              the Short's own number (both free); only pacing needs a real rewrite.
-3 Visuals     every shot gets an asset category (wide surface, close detail, orbital/diagram, scale reference,
-              lighting change, starfield); never two wide surface shots in a row; the key diagram early; big
-              numbers held 2-3 s; camera movement on most shots; a clean end card readable on pause.
-4 Audio       expressive voice with short pauses (Chatterbox, already); a low ambient bed that ducks under the
-              voice (ACE-Step, or a soft pad made here when it's off); only 1-2 subtle sound effects, at the
-              diagram reveal, the big number or the final answer.
-5 Timing      hook said by 3 s; a pattern interrupt between 12 and 18 s; captions on screen slightly before the
-              words; no long still holds; 35-45 s long.
-6 Metadata    3 titles, the strongest picked; the cover shows the big number and a short question; the
+1 Hook        said in the first 1.5 s: its grab (the number or the question) in the first 4 words, the whole line
+              (at most 7 words) said by 2.5 s and on screen from the first frame. Only three shapes: a shock claim
+              plus a question, a direct challenge question, or an impossible-sounding number. A pure statement
+              (no question, no number) is banned.
+2 Script      55-65 words (see WORDS for why not 65-85); hook -> quick setup -> one "mind-blown" moment or
+              calculation -> punchline / big number reveal -> CTA; one primary big number; punchy spoken English.
+3 Mind-blown  at least one "no way" moment: an extreme scale comparison, a counter-intuitive reveal, or a
+              surprisingly huge or tiny number. It must still be true and sourced: accuracy is never traded away.
+4 CTA         the last line is one of four types only: comment the number/answer, "over or under?", a series
+              tease ("Part 2 works out..."), or a binary choice ("A or B?"). Soft or vague endings are banned.
+5 Visuals     strong motion in the opening shot; scale shown where possible; big numbers large and held 2-2.5 s;
+              never two similar shots in a row; camera movement on most shots; a clean end card readable on pause.
+6 Audio       expressive voice; a light ambient bed that ducks under the voice; only 1-2 subtle sound effects.
+7 Timing      18-28 s is the target, 35 s the hard maximum; a pattern interrupt between 8 and 14 s; no dead air.
+8 Virality    five yes/no questions, asked inside the pick-a-draft call (no extra call): would a stranger stop in
+  gate        1.5 s? is there a clear "holy shit" moment? does the ending push comments? can the idea be retold
+              in one sentence? is there a reason to rewatch? Any "no" sends the draft back for its one rewrite.
+9 Metadata    3 titles, the strongest picked; the cover shows the big number and a short question; the
               description has a one-sentence hook, the key fact and a comment prompt.
-7 Phone check before finishing: the first 3 s would stop a scroller, no awkward AI phrasing, a clear CTA, the
-              runtime in target (studio/finalreview.py asks; the runtime is measured here).
-8 Feedback    after a Short is measured: average view duration, retention and engagement are kept with the
-              hook style, the CTA type and the structure, and the writer is told which ones did best.
+10 Feedback   after a Short is measured: average view duration and engagement (comments counted) are kept with the
+              hook shape, the CTA type and the structure, and the writer is told which did best.
 
 Config "core_rules": "block" (default: a broken rule stops or fixes the Short), "advise" (notes only) or "off".
 The rendering changes (sound effects cut to 1-2, the end card, number hold, caption lead, shot variety) follow
@@ -31,20 +33,27 @@ the new looks (--new-looks / "shots" on), like every other new style, until Conn
 "core_rules_look": true switches them on for every Short."""
 import re
 
-WORDS = (75, 90)
-HOOK_GRAB_WORDS = 7                 # the question or hook in the first 7 words
-HOOK_MAX_WORDS = 8                  # ... and fully said by 3 seconds (about 2.4 words a second)
-HOOK_BY = 3.0
-SECONDS = (35.0, 45.0)
-INTERRUPT = (12.0, 18.0)
+# Connor's viral directive (2026-12-04) asks for 65-85 words AND 18-28 s (hard max 35 s). Both can't be true at this
+# narrator's pace: measured 2.44 words a second (test 36: 101 words in 41.4 s), nearer 2.0 when long numbers are
+# said (Short 51: 49 words in 27 s), plus the end card (1.2 s+). 85 words is 36-44 s: over the hard maximum.
+# The time is what the viewer feels, so it wins: 55-65 words is about 23-31 s with the end card, never past 35 s.
+WORDS = (55, 65)
+HOOK_GRAB_WORDS = 4                 # the number or the question in the first 4 words: heard by about 1.5 s
+HOOK_MAX_WORDS = 7                  # the whole hook line, said by 2.5 s (it is on screen from the first frame)
+HOOK_GRAB_BY = 1.5
+HOOK_BY = 2.5
+SECONDS = (18.0, 35.0)              # outside this the Short is held: 35 s is the directive's hard maximum
+TARGET = (18.0, 28.0)               # the directive's target: past 28 s is a note, not a block
+INTERRUPT = (8.0, 14.0)
 CRITIC_MIN = 8
 CRITIC = ("hook", "pacing", "cta")
-NUMBER_HOLD = (2.0, 3.0)
+NUMBER_HOLD = (2.0, 2.5)
 CAPTION_LEAD = 0.12                 # captions appear this much before the word is said
 SFX_MAX = 2
 STILL_MAX = 3.5                     # no still hold longer than this
 MOVING_SHARE = 0.6                  # most shots move
 PACE = 2.44                         # words a second (test 36: 101 words in 41.4 s)
+NUMBERS_MAX = 4                     # one primary big number; the rest only the inputs and comparison it needs
 END_CARD = (1.2, 3.0)               # the end card's time on screen: at least, at most
 
 # A test Connor starts (studio/experiments.py, "very_short") may use another length for its Shorts. The jobs
@@ -68,7 +77,9 @@ def seconds():
     return tuple(o["seconds"]) if o and o.get("seconds") else SECONDS
 
 CATEGORIES = ("wide surface", "close detail", "orbital/diagram", "scale reference", "lighting change", "starfield")
-CTA_TYPES = {"comment": "comment challenge", "opinion": "opinion question", "series": "series tease"}
+CTA_TYPES = {"comment": "comment the number or answer", "overunder": "\"over or under?\" question",
+             "series": "series tease", "binary": "binary choice question",
+             "opinion": "opinion question"}       # "opinion": older Shorts only (the directive allows a binary choice)
 
 ROBOTIC = ("delve", "fascinating", "in conclusion", "it's important to note", "it is important to note",
            "it's worth noting", "it is worth noting", "let's explore", "let's dive", "dive into", "embark",
@@ -129,6 +140,43 @@ def numbers(text):
     return out
 
 
+# ---------- 1: the hook ----------
+
+HOOK_SHAPES = {"shock": "shock claim + question", "challenge": "direct challenge question",
+               "number": "impossible-sounding number"}
+
+
+def hook_shape(hook):
+    """"shock", "challenge", "number" or None (a pure statement, which the directive bans)."""
+    h = _t(hook)
+    first = " ".join(h.split()[:HOOK_GRAB_WORDS])
+    if "?" in h:
+        before = h[:h.index("?")]
+        return "shock" if re.search(r"[.!:;,]\s+\S", before) or re.search(r"\d", before.split()[0] if before.split()
+                                                                           else "") else "challenge"
+    if re.search(r"\d", first) or re.search(r"\b(million|billion|trillion|thousand|hundred)\b", first.lower()):
+        return "number"
+    return None
+
+
+def hook_shape_problems(hook):
+    """[] when the hook is one of the directive's three shapes and its grab comes in the first 4 words."""
+    if not on():
+        return []
+    h = _t(hook)
+    kind = hook_shape(h)
+    if not kind:
+        return ["a pure statement (the hook must be a shock claim + question, a challenge question or an "
+                "impossible-sounding number)"]
+    first = " ".join(h.split()[:HOOK_GRAB_WORDS]).lower()
+    if kind == "challenge" and len(h.split()) > HOOK_GRAB_WORDS and not (
+            re.search(r"\d", first) or re.search(r"\b(how|why|what|which|could|can|would|guess|is|are|do|does|"
+                                                 r"did|will|you|your)\b", first)):
+        return [f"the question starts too late (it must be clear in the first {HOOK_GRAB_WORDS} words, by "
+                f"{HOOK_GRAB_BY:g} s)"]
+    return []
+
+
 # ---------- 1: the script ----------
 
 def cta_type(text):
@@ -140,12 +188,14 @@ def cta_type(text):
     if re.search(r"\bpart\s*(2|two|ii|3|three)\b|\bnext (short|time|episode|up)\b|\bcoming next\b|\bin the next one\b",
                  low):
         return "series"
+    if re.search(r"\bover or under\b|\bhigher or lower\b|\bmore or less\b", low):
+        return "overunder"
     if re.match(r"(comment|type|drop)\b", low) or re.search(r"\bin the comments\b|\bcomment (your|a|the|if|below|\d)",
                                                             low):
         return "comment"
-    if t.endswith("?") and re.search(r"\b(would you|which would|do you|what would you|could you|will you|"
-                                     r"are you|which one|you rather|your pick|you'd)\b", low):
-        return "opinion"
+    if t.endswith("?") and re.search(r"\b(would you|which would|do you|could you|will you|are you|which one|"
+                                     r"you rather|your pick|you'd)\b", low) and re.search(r"\bor\b", low):
+        return "binary"
     return None
 
 
@@ -156,8 +206,10 @@ def cta_problems(text):
     probs = [f"generic call to action \"{g}\"" for g in GENERIC_CTA if g in low]
     kind = cta_type(t)
     if not kind:
-        probs.append("the last line must be a CTA: a comment challenge (\"Comment 14.8 if this surprised you\"), "
-                     "an opinion question (\"Would you rather...?\") or a series tease (\"Part 2: ...\")")
+        probs.append("the last line must be a CTA of one of four types: comment the number (\"Comment 14.8 if this "
+                     "surprised you\"), over or under (\"Over or under 1,000? Comment below\"), a series tease "
+                     "(\"Part 2 works out ...\") or a binary choice (\"Would you rather A or B?\"); a soft or open "
+                     "question is banned")
     elif kind == "comment" and not (re.search(r"\d", t) or re.search(r"[\"“'‘][^\"”'’]+[\"”'’]", t) or
                                     re.search(r"\b(if|your guess|yes or no|which)\b", low)):
         probs.append("the comment challenge must say exactly what to comment (a number, a word, or \"if...\")")
@@ -249,7 +301,7 @@ def script_problems(lines, hook=None, words=True):
         for n in numbers(ln.get("text")):
             if n not in nums:
                 nums.append(n)
-    if len(nums) > 4:
+    if len(nums) > NUMBERS_MAX:
         probs.append(f"rule: {len(nums)} different numbers ({', '.join(nums[:6])}); keep ONE primary big number "
                      "and only the inputs it needs")
     rob = robotic(" ".join(ln.get("text", "") for ln in lines))
@@ -265,6 +317,55 @@ def est_seconds(words, pace=None):
     return round(words / (pace or PACE), 1)
 
 
+# ---------- 8: the virality gate ----------
+
+VIRAL = ("stops", "wow", "comments", "one_line", "rewatch")
+VIRAL_LABELS = {"stops": "a stranger stops scrolling in the first 1.5 s", "wow": "a clear \"holy shit\" moment",
+                "comments": "the ending strongly pushes comments", "one_line": "the idea retold in one simple sentence",
+                "rewatch": "a reason to rewatch"}
+VIRAL_FIX = {"stops": "open on the most shocking true number or a direct question to the viewer, in 4 words",
+             "wow": "build to one extreme scale comparison, counter-intuitive reveal or huge/tiny number (true, "
+                    "from the facts)",
+             "comments": "end on comment-the-number, over or under, a binary choice or a Part 2 tease",
+             "one_line": "cut everything that isn't the one idea",
+             "rewatch": "plant a detail early that the reveal pays off, so a second watch rewards it"}
+VIRAL_ASK = """VIRALITY GATE (yes or no each, honestly, as a stranger scrolling past): "stops": would a stranger stop
+scrolling in the first 1.5 seconds? "wow": is there a clear "holy shit" moment (an extreme scale comparison, a
+counter-intuitive reveal, a surprisingly huge or tiny number)? "comments": does the ending strongly push comments
+or follows? "one_line": can the core idea be retold in one simple sentence? "rewatch": does it give a reason to
+rewatch? Also "idea": that one sentence, "wow_line": the line number of the holy-shit moment (0 if none),
+"mechanism": one short sentence on why it would spread (the viral mechanism)."""
+VIRAL_SHAPE = ('"viral": {"stops": true, "wow": true, "comments": true, "one_line": true, "rewatch": true, '
+               '"idea": "...", "wow_line": 0, "mechanism": "..."}')
+
+
+def viral(v):
+    """({five yes/no + idea, wow_line, mechanism}, [problems]) from a "viral" answer. A missing answer isn't a
+    failure (an older answer); any "no" is a problem the one rewrite fixes."""
+    v = v if isinstance(v, dict) else {}
+    out = {}
+    for k in VIRAL:
+        x = v.get(k)
+        if isinstance(x, str):
+            x = {"yes": True, "true": True, "no": False, "false": False}.get(x.strip().lower())
+        if isinstance(x, bool):
+            out[k] = x
+    for k in ("idea", "mechanism"):
+        if _t(v.get(k)):
+            out[k] = _t(v.get(k))[:200]
+    try:
+        if int(v.get("wow_line") or 0) > 0:
+            out["wow_line"] = int(v["wow_line"])
+    except (TypeError, ValueError):
+        pass
+    no = [k for k in VIRAL if out.get(k) is False]
+    probs = []
+    if no and on():
+        probs.append("critic: virality gate failed: no " + "; no ".join(VIRAL_LABELS[k] for k in no) + ". Fix: "
+                     + "; ".join(VIRAL_FIX[k] for k in no))
+    return out, probs
+
+
 # ---------- 2: the critic gate ----------
 
 CRITIC_ASK = """CRITIC (1-10 each, against this scale, not against perfection: 9-10 = one of the best Shorts you have
@@ -276,8 +377,9 @@ rhythm with no dead or stiff spot, natural spoken English, "cta": is the LAST li
 action of these types only: a comment challenge ("Comment 14.8 if this surprised you"), an opinion question
 ("Would you rather...?") or a series tease ("Part 2: ..."), "note": for any score under 8, quote the exact line
 and say the fix in one sentence; otherwise ""}.
-Also rate each title option: "titles": {"0": 0-10} (would it make a viewer tap, honestly?)."""
-CRITIC_SHAPE = ', "critic": {"hook": 0, "pacing": 0, "cta": 0, "note": "..."}, "titles": {"0": 0}'
+Also rate each title option: "titles": {"0": 0-10} (would it make a viewer tap, honestly?).
+""" + VIRAL_ASK
+CRITIC_SHAPE = ', "critic": {"hook": 0, "pacing": 0, "cta": 0, "note": "..."}, "titles": {"0": 0}, ' + VIRAL_SHAPE
 
 
 def _score(v):
@@ -296,6 +398,9 @@ def critic(ans, last_line="", lines=None):
     if cta_problems(last_line):
         out["cta"] = min(out["cta"] if out["cta"] is not None else 4.0, 4.0)
     out["note"] = _t(c.get("note"))[:200]
+    vr, vprobs = viral((ans.get("viral") if isinstance(ans, dict) else None) or c.get("viral"))
+    if vr:
+        out["viral"] = vr
     probs = []
     pacing = pacing_notes(lines) if lines else []
     if on():
@@ -307,9 +412,9 @@ def critic(ans, last_line="", lines=None):
                          ("; tighten the rhythm: every line one new thing, short spoken sentences" if "pacing" in low
                           else "") +
                          ("; " + "; ".join(pacing) if pacing and ("pacing" in low or "cta" in low) else "") +
-                         ("; end on one clear comment challenge, opinion question or series tease" if "cta" in low
-                          else ""))
-    return out, probs
+                         ("; end on comment-the-number, over or under, a binary choice or a series tease" if "cta"
+                          in low else ""))
+    return out, probs + vprobs
 
 
 CRITIC_FLOOR = 6                    # after one critic rewrite, scores this high go ahead as notes (config critic_floor)
@@ -330,10 +435,13 @@ def critic_soften(crit, probs, rewrites):
     under the floor (or a last line that isn't a CTA at all, capped at 4) still blocks."""
     if not probs or rewrites < 1 or not isinstance(crit, dict):
         return probs
+    after = f"after {rewrites} rewrite{'s' if rewrites > 1 else ''}"
+    # the virality gate had its rewrite: a "no" left after it is a note for Connor, never a binned Short
+    probs = ["editor: " + p + f" (let through {after})" if p.startswith("critic: virality gate") else p for p in probs]
     scores = [crit.get(k) for k in CRITIC if isinstance(crit.get(k), (int, float))]
     if scores and min(scores) >= critic_floor():
-        return ["editor: " + p + f" (let through after {rewrites} rewrite{'s' if rewrites > 1 else ''}: every score "
-                f"is {critic_floor():g}+)" if p.startswith("critic: ") else p for p in probs]
+        return ["editor: " + p + f" (let through {after}: every score is {critic_floor():g}+)"
+                if p.startswith("critic: ") else p for p in probs]
     return probs
 
 
@@ -496,7 +604,7 @@ def visual_problems(scenes, moves=None):
 
 
 def hud_hold(hud_list):
-    """Big numbers on screen 2-3 s: each number gets "holdFor" (it fades after 3 s; Short.tsx)."""
+    """Big numbers on screen 2-2.5 s: each number gets "holdFor" (it fades after 2.5 s; Short.tsx)."""
     return [dict(h, holdFor=NUMBER_HOLD[1]) if isinstance(h, dict) and h.get("value") else h for h in hud_list or []]
 
 
@@ -547,8 +655,9 @@ SFX_LEVELS = {"whoosh": 0.08, "tick": 0.0, "pop": 0.08, "riser": 0.0, "hit": 0.1
 # ---------- 5: timing ----------
 
 def interrupt_cue(starts, beats, words=None):
-    """A visual pattern interrupt between 12 and 18 s: the re-hook's flash when the re-hook starts in that window,
-    else one at the scene cut (or word) nearest 15 s. Returns a cue or None (the re-hook already does it)."""
+    """A visual pattern interrupt between 8 and 14 s: the re-hook's flash when the re-hook starts in that window,
+    else one at the scene cut (or word) nearest 11 s. Returns a cue or None (the re-hook already does it)."""
+    mid = (INTERRUPT[0] + INTERRUPT[1]) / 2
     n = len(starts) - 1
     for k in range(n):
         if beats[k] == "rehook" and INTERRUPT[0] <= starts[k] <= INTERRUPT[1]:
@@ -556,12 +665,12 @@ def interrupt_cue(starts, beats, words=None):
     end = starts[-1] if starts else 0
     if end < INTERRUPT[0] + 1:
         return None
-    cuts = [(abs(starts[k] - 15.0), k, starts[k]) for k in range(1, n) if INTERRUPT[0] <= starts[k] <= INTERRUPT[1]]
+    cuts = [(abs(starts[k] - mid), k, starts[k]) for k in range(1, n) if INTERRUPT[0] <= starts[k] <= INTERRUPT[1]]
     if cuts:
         _, k, t = min(cuts)
         return {"t": round(t, 3), "kind": "rehook", "scene": k, "interrupt": True}
     ws = [float(w["s"]) for w in words or [] if INTERRUPT[0] <= float(w.get("s") or 0) <= INTERRUPT[1]]
-    t = min(ws, key=lambda x: abs(x - 15.0)) if ws else 15.0
+    t = min(ws, key=lambda x: abs(x - mid)) if ws else mid
     k = max([i for i in range(n) if starts[i] <= t] or [0])
     return {"t": round(t, 3), "kind": "rehook", "scene": k, "interrupt": True}
 
@@ -587,15 +696,24 @@ def timing(words, lines, starts, duration, cues=None):
     hook_end = float(words[n_hook - 1]["e"]) if words and 0 < n_hook <= len(words) else None
     if hook_end is not None and hook_end > HOOK_BY + 0.05:
         probs.append(f"the hook ends at {hook_end:.1f} s (it must be said by {HOOK_BY:g} s)")
+    n_grab = min(HOOK_GRAB_WORDS, n_hook)
+    grab_end = float(words[n_grab - 1]["e"]) if words and 0 < n_grab <= len(words) else None
+    if grab_end is not None and grab_end > HOOK_GRAB_BY + 0.25:
+        probs.append(f"the hook's first {n_grab} words end at {grab_end:.1f} s (the grab must land by "
+                     f"{HOOK_GRAB_BY:g} s)")
     beats = [c for c in cues or [] if c.get("kind") == "rehook"]
     at = next((c["t"] for c in beats if INTERRUPT[0] <= c["t"] <= INTERRUPT[1]), None)
     if duration >= INTERRUPT[1] and at is None:
         probs.append(f"no pattern interrupt between {INTERRUPT[0]:g} and {INTERRUPT[1]:g} s")
     lo, hi = seconds()
+    notes = []
     if not lo <= duration <= hi:
-        probs.append(f"{duration:.1f} s long (target {lo:g}-{hi:g} s)")
+        probs.append(f"{duration:.1f} s long (it must be {lo:g}-{hi:g} s)")
+    elif length_override() is None and duration > TARGET[1]:
+        notes.append(f"{duration:.1f} s long: over the {TARGET[0]:g}-{TARGET[1]:g} s target (fine up to {hi:g} s)")
     return {"hook_end": None if hook_end is None else round(hook_end, 2), "interrupt": at,
-            "duration": round(duration, 2), "problems": probs}
+            "grab_end": None if grab_end is None else round(grab_end, 2),
+            "duration": round(duration, 2), "problems": probs, "notes": notes}
 
 
 # ---------- 6: metadata ----------
@@ -655,7 +773,7 @@ def structure_of(lines):
     """The shape of a script, as kept for learning: hook style, CTA type and the beat order."""
     lines = [ln for ln in lines or [] if isinstance(ln, dict)]
     hook = _t(lines[0].get("text")) if lines else ""
-    style = "question" if "?" in hook else ("number" if re.search(r"\d", hook) else "statement")
+    style = {"shock": "question", "challenge": "question"}.get(hook_shape(hook), hook_shape(hook) or "statement")
     beats = []
     for ln in lines:
         b = str(ln.get("beat") or "")
