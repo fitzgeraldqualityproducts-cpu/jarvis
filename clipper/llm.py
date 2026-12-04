@@ -65,10 +65,13 @@ def parse_json(text):
     if blocks:
         text = blocks[0].strip()
     pairs = sorted((("[", "]"), ("{", "}")), key=lambda p: text.find(p[0]) if text.find(p[0]) >= 0 else len(text))
+    tried = None                        # where the first bracket's broken piece ended
     for opener, closer in pairs:
         a = text.find(opener)
         if a < 0:
             continue
+        if tried is not None and a < tried:
+            break                       # inside the broken answer: a fragment of it isn't the answer (Short 53)
         depth, instr, esc = 0, False, False
         for i in range(a, len(text)):
             ch = text[i]
@@ -89,7 +92,10 @@ def parse_json(text):
                     try:
                         return json.loads(text[a:i + 1])
                     except ValueError:
+                        tried = i + 1
                         break
+        else:
+            tried = len(text)           # never closed: cut off part-way
     raise LLMError("no valid JSON in Claude's answer")
 
 
