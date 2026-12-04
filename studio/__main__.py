@@ -48,7 +48,8 @@
               its voice and video next to the current ones; changes nothing and uploads nothing.
               --footage: a Short planned before stock footage existed gets footage searches (one Claude call)
   --new-looks (video, sample): this run only, with the looks that wait for Connor's OK (storyboard shots, the
-              wave/ruler/demonstration diagrams, bold captions, 768x1344 pictures); the saved settings are not changed"""
+              wave/ruler/demonstration diagrams, bold captions, 768x1344 pictures); the saved settings are not changed
+  --picks (video, sample, test): this run only, the cleaner RealVisXL picture model and the tighter voice"""
 import json
 import os
 import sys
@@ -106,8 +107,23 @@ def _engines(argv):
     return 0
 
 
+def _picks(argv):
+    """--picks: the 2026-12-04 quality picks that wait for Connor's OK (the cleaner RealVisXL picture model and the
+    tighter voice) on for this run only (config untouched)."""
+    if "--picks" not in argv:
+        return False
+    from studio import art, narration
+    art.model_name = lambda: "realvis"
+    narration.tighten = lambda: (narration.TIGHT_PAUSE, narration.TIGHT_TEMPO)
+    print("Quality picks on for this run only: RealVisXL Lightning pictures (downloads ~7 GB to D: the first time) "
+          "and the tighter voice (shorter pauses, 8% faster).")
+    return True
+
+
 def _new_looks(argv):
-    """--new-looks: switches the looks that wait for Connor's OK on for this run only (config untouched)."""
+    """--new-looks: switches the looks that wait for Connor's OK on for this run only (config untouched).
+    --picks (see _picks) works on its own or together with it."""
+    _picks(argv)
     if "--new-looks" not in argv:
         return False
     from studio import art, footage, video

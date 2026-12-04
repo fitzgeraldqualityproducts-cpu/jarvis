@@ -360,6 +360,13 @@ def write(topic, feedback=None, previous=None, only_originality=False, keep_orig
             feedback_tips = ""
     if feedback_tips:
         learned += "\n\n" + feedback_tips
+    try:
+        from studio import taste
+        liked = taste.advice("script")
+    except Exception:
+        liked = ""
+    if liked:
+        learned += "\n\n" + liked
     newcomer = newcomer_text(topic, facts)
     prompt = f"""Write a YouTube Short script. Channel: {d.get('name', '')}. Positioning: {plan.get('positioning', '')}.
 Audience: {plan.get('audience', 'curious US adults')}. Style: {plan.get('style', 'calm, clear, conversational')}.
@@ -1977,6 +1984,8 @@ def check_step(topic, video_id=None, max_revisions=MAX_REVISIONS):
             rev["hard_problems"] = list(rev.get("hard_problems") or []) + polish
             checks.update(ok=False, hard_problems=rev["hard_problems"])
     if rev["ok"]:
+        _opening_test(topic, draft, rev, checks)
+    if rev["ok"]:
         back = explain_back(topic, draft, rev["hook"], video_id, max_revisions, read=st.get("newcomer_read"))
         if back:
             checks["explain_back"] = back
@@ -2099,6 +2108,31 @@ def polish_problems(rev, video_id=None, max_revisions=MAX_REVISIONS):
     if done or tries >= max_revisions:
         return []
     return clear[:5]
+
+
+def _opening_test(topic, draft, rev, checks):
+    """The first-3-seconds test (studio/opening.py, local brain, no Claude call): a hook a viewer can't place from its
+    first words is swapped for another fact-checked hook that reads clearly; else an editor note. Changes rev and
+    checks in place. Never raises, never fails a script."""
+    try:
+        from studio import opening
+        lo, hi = _wr()
+        new, rep = opening.check(topic, draft, rev, hook_checks, hook_score,
+                                 lambda h: lo <= len(text_of(draft, h).split()) <= hi)
+    except Exception:
+        return
+    if not rep:
+        return
+    checks["opening"] = rep
+    if new is not None:
+        rev["hook_index"], rev["hook"] = new, draft["hooks"][new]
+        rev["hook_score"] = hook_score((rev.get("hook_ratings") or {}).get(new) or {})
+        rev["body"] = text_of(draft, rev["hook"])
+        rev["words"] = len(rev["body"].split())
+        checks.update(hook_index=rev["hook_index"], hook_score=rev["hook_score"], words=rev["words"])
+    elif rep.get("note"):
+        rev["problems"] = list(rev.get("problems") or []) + [rep["note"]]
+        checks["problems"] = rev["problems"]
 
 
 def explain_on():

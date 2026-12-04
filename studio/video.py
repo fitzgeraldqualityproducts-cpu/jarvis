@@ -1563,7 +1563,7 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                           _fm.LICENCES["nasa"], f"Photo: NASA ({ph['title'][:80]})", _sha(bp), time.time())
                 continue
             db.insert("INSERT INTO assets(video_id, kind, path, origin, source_url, license, attribution, sha256, created) "
-                      "VALUES(?,?,?,?,?,?,?,?,?)", video_id, "art:scene", str(bp), "generated", None, art.LICENCE,
+                      "VALUES(?,?,?,?,?,?,?,?,?)", video_id, "art:scene", str(bp), "generated", None, art.licence(),
                       art.prompt(scenes[k], lines[k] if k < len(lines) else "", look)[:300], _sha(bp), time.time())
     for i, sc in enumerate(scenes):
         if look == "hud":

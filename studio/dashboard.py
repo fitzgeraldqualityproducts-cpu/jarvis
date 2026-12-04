@@ -225,6 +225,15 @@ def state(now=None):
         except Exception:
             nxt = {"t": None, "text": "Not scheduled yet"}
 
+    try:
+        from studio import taste
+        voted = taste.votes()
+        kept = {"up": sum(1 for x in voted.values() if x["v"] == 1),
+                "down": sum(1 for x in voted.values() if x["v"] == -1)}
+    except Exception:
+        voted, kept = {}, {"up": 0, "down": 0}
+    for c in cards:
+        c["vote"] = (voted.get(str(c["id"])) or {}).get("v", 0)
     counts = {k: 0 for k, _, _, _ in STATIONS}
     for c in cards:
         counts[STATIONS[c["station"]][0]] += 1
@@ -241,7 +250,7 @@ def state(now=None):
         "next_upload": nxt, "stats": _stats(), "activity": _activity(now),
         "cost_usd": sum(t["cost_usd"] or 0 for t in db.q("SELECT cost_usd FROM tools")),
         "hardware": _hardware(), "backup": _backup(), "timings": _timings(), "claude": _claude_use(), "history": _history(now),
-        "test": _test(now), "lesson": _lesson(),
+        "test": _test(now), "votes": kept, "lesson": _lesson(),
     }
 
 
@@ -390,6 +399,11 @@ def handle(path):
             if ctype and "/" not in name and "\\" not in name and not name.startswith(".") and f.is_file():
                 return 200, f.read_bytes(), ctype
             return 404, b"not found", "text/plain"
+        m = re.fullmatch(r"/studio/vote/(\d+)/(up|down|clear)", path)
+        if m:                                       # Connor's thumbs (studio/taste.py)
+            from studio import taste
+            return 200, json.dumps({"id": int(m.group(1)), "vote": taste.vote(int(m.group(1)), m.group(2))}).encode(), \
+                "application/json"
         if path.startswith("/studio/pack/") and path[13:].isdigit():
             body = pack_page(int(path[13:]))
             return (200, body, "text/html; charset=utf-8") if body else (404, b"no pack yet", "text/plain")

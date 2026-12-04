@@ -735,6 +735,13 @@ def propose(pillar, n=6, competitor=()):
         comp += "\n" + mistakes
     from studio import trends
     comp += trends.hint()
+    try:
+        from studio import taste
+        liked = taste.advice("ideas")
+    except Exception:
+        liked = ""
+    if liked:
+        comp += "\n" + liked
     prompt = f"""You find topics for a YouTube Shorts channel (18-28 s, US English, narrated, original graphics).
 Niche: {d.get('name', '')}. Positioning: {plan.get('positioning', '')}. Audience: {plan.get('audience', '')}.
 Pillar: {pillar['name']}: {pillar.get('description', '')}
@@ -788,6 +795,10 @@ NEWCOMER FACTS: "newcomer" lists the plain background facts (not numbers) a curi
 before the answer makes sense, each one short sentence a reference page would state ("the Moon always shows Earth
 the same face", "sound is air vibrating"); [] when nothing is needed beyond everyday knowledge. At most 4: if the
 answer needs more set-up than that, list them all anyway (the idea is dropped: 40 s can't teach it).
+DRAWABLE: "drawable" 0-10, how cleanly a picture AI can draw what the Short is about. Picture AIs draw places,
+skies, planets, weather, water, rocks, plants and simple shapes well (8-10); they break machines, vehicles, gadgets,
+hands, faces and anything with many precise parts (a jet, a car engine, a phone: 1-3) unless the idea can show it
+as a distant silhouette or as a diagram. "draw_subject": the main thing the pictures would have to show, 1-3 words.
 STEPS: "steps" is how many worked-out numbers the answer needs in a chain (each calculated from the facts or from
 an earlier result): 1 for "384,400 km at 100 km/h is 160 days", 3 for speed, then force, then the grip it needs.
 
@@ -795,7 +806,7 @@ an earlier result): 1 for "384,400 km at 100 km/h is 160 days", 3 for speed, the
 
 JSON object keyed by the number: {{"0": {{"relevance":..,"interest":..,"novelty":..,"curiosity":..,"value":..,
 "story":..,"feasibility":..,"originality":..,"copyright_risk":..,"avoid":false,"note":"..","famous":"",
-"twist":"","jargon":[],"newcomer":[],"steps":1}}, ...}}"""
+"twist":"","jargon":[],"newcomer":[],"steps":1,"drawable":8,"draw_subject":".."}}, ...}}"""
     ans = claude.ask_json(prompt, timeout=300, web=False, purpose="rate topic ideas")
     out = {}
     if isinstance(ans, dict):
@@ -879,10 +890,31 @@ def gate(c, r, src_reliability, factors):
     if steps is not None and steps >= STEPS_MAX:
         # Connor's choice (2026-11-26): after 32 tests, multi-step physics was what the writer couldn't fit in 40 s
         why.append(f"the answer needs a chain of {steps} worked-out numbers (one step fits a Short)")
+    draw = drawable_of(r)
+    if draw is not None and draw <= DRAWABLE_MIN:
+        # the jet Short (2026-12-04): the picture AI broke every plane, so half the Short was blank backgrounds;
+        # an idea whose main subject can't be drawn is dropped before any script is written (Connor's pick 1)
+        why.append(f"the pictures can't show its main subject cleanly ({r.get('draw_subject') or 'machines'}: "
+                   f"drawable {draw:g}/10)")
     good = _working(c.get("_checked", []))
     if len(good) < 2:
         why.append(f"only {len(good)} working source{'s' if len(good) != 1 else ''}")
     return why
+
+
+DRAWABLE_MIN = 3               # an idea rated this drawable or less is dropped before writing (config "drawability")
+
+
+def drawable_of(r):
+    """0-10: how cleanly the picture AI can draw an idea's main subject, from its rating; None when absent or the
+    check is switched off (config "drawability": false)."""
+    try:
+        from studio import config
+        if config.general().get("drawability", True) is False:
+            return None
+    except Exception:
+        pass
+    return _num(r.get("drawable"))
 
 
 STEPS_MAX = 3                  # an idea whose answer chains this many worked-out numbers is dropped before writing
