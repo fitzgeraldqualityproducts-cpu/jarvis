@@ -1331,6 +1331,19 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
     guard.allow("media.local", f"render video {video_id}", record=False)
     eng = engines.settings(engines_override)
     used = {}
+    test_set = {}                     # a test Connor started (studio/experiments.py) may change one thing here
+    if record:
+        try:
+            from studio import experiments
+            vr = db.video(video_id)
+            a = experiments.arm_for(vr["topic_id"] if vr else None, assign=True)
+            if a and a[2].get("set"):
+                test_set = dict(a[2]["set"])
+                used["experiment"] = f"{a[0]}: {a[1]}"
+        except Exception:
+            test_set = {}
+    if test_set.get("music") is False and eng.get("music") != "none":
+        eng = dict(eng, music="none")
     row = script.latest(video_id, "passed")
     voice = db.one("SELECT * FROM voiceovers WHERE video_id=? ORDER BY id DESC LIMIT 1", video_id)
     if not row or not (voice or voice_path):
@@ -1387,11 +1400,11 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
         progress("Painting a picture for every scene (SDXL-Turbo)")
         try:
             from studio import art
-            raws = art.raw_pictures(video_id, scenes, lines, look)
+            raws = art.raw_pictures(video_id, scenes, lines, look, first_light=test_set.get("first_frame"))
             if raws and art.fit_on():
                 progress("Checking every picture fits its line (OpenCLIP)")
                 try:
-                    raws, fitrep = art.fit(video_id, scenes, lines, raws, look)
+                    raws, fitrep = art.fit(video_id, scenes, lines, raws, look, first_light=test_set.get("first_frame"))
                     used["fit"] = (f"OpenCLIP: lowest {min(fitrep['scores'].values()):.2f}, "
                                    f"retaken {fitrep['retaken'] or 'none'}, plain {fitrep['plain'] or 'none'}")
                     used["fit_scores"] = ", ".join(f"scene {k} {v:.2f}" for k, v in sorted(fitrep["scores"].items()))

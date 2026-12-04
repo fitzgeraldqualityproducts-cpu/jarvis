@@ -35,9 +35,15 @@ def _with_look(art, scene):
     return f"{art}, {lk}" if lk else art
 
 
-def prompt(scene, line, look="diagram"):
+def prompt(scene, line, look="diagram", light=None):
+    """light: lighting words for this picture only (the first-frame test, studio/experiments.py), said before the
+    look's own style; the style's own lighting words are dropped so the two never fight."""
     tail = f", {NO_PEOPLE}" if isinstance(scene, dict) and scene.get("look") is not None else ""
-    return f"{_with_look(subject(scene, line), scene)}, {STYLE.get(look, STYLE['diagram'])}{tail}"
+    style = STYLE.get(look, STYLE['diagram'])
+    if light:
+        style = style.replace("bright natural daylight, ", "").replace("soft lighting, ", "")
+        return f"{_with_look(subject(scene, line), scene)}, {light}, {style}{tail}"
+    return f"{_with_look(subject(scene, line), scene)}, {style}{tail}"
 
 
 def gen_size():
@@ -58,12 +64,13 @@ def _key(p, seed):
     return hashlib.sha1(f"{p}|{seed}|{w}x{h}".encode()).hexdigest()[:12]
 
 
-def raw_pictures(video_id, scenes, lines, look="diagram"):
-    """{scene index: raw picture path}, making the ones not made before in one SDXL-Turbo job."""
+def raw_pictures(video_id, scenes, lines, look="diagram", first_light=None):
+    """{scene index: raw picture path}, making the ones not made before in one SDXL-Turbo job. first_light: the
+    first scene's lighting under the first-frame test (None: the look's own)."""
     folder = engines.outputs_dir("videos", str(video_id), "art")
     want, have = [], {}
     for i, sc in enumerate(scenes):
-        p = prompt(sc, lines[i] if i < len(lines) else "", look)
+        p = prompt(sc, lines[i] if i < len(lines) else "", look, light=first_light if i == 0 else None)
         seed = int(video_id) * 100 + i
         out = folder / f"art_{i + 1:02d}_{_key(p, seed)}.png"
         if out.exists():
@@ -287,7 +294,7 @@ def plain(out, W=GEN_W, H=GEN_H):
     return Path(out)
 
 
-def fit(video_id, scenes, lines, raws, look="diagram"):
+def fit(video_id, scenes, lines, raws, look="diagram", first_light=None):
     """Checks every picture against its line; weak ones get TAKES more tries and the best fit is kept; one that
     still doesn't fit becomes a plain background. Returns (raws, report {"scores", "retaken", "plain"})."""
     order = sorted(raws)
@@ -301,7 +308,7 @@ def fit(video_id, scenes, lines, raws, look="diagram"):
         folder = engines.outputs_dir("videos", str(video_id), "art")
         want = []
         for i in weak:
-            p = prompt(scenes[i], lines[i] if i < len(lines) else "", look)
+            p = prompt(scenes[i], lines[i] if i < len(lines) else "", look, light=first_light if i == 0 else None)
             for t in range(1, TAKES + 1):
                 seed = int(video_id) * 100 + i + 1000 * t
                 out = folder / f"art_{i + 1:02d}_{_key(p, seed)}.png"
