@@ -68,8 +68,8 @@ def _thumb(vid):
 
 
 def _folder(vid):
-    from studio import home
-    return home() / "videos" / str(int(vid))
+    from studio import video_folder
+    return video_folder(int(vid), make=False)
 
 
 def thumb_file(vid):

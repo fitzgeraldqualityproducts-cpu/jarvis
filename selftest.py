@@ -25,7 +25,8 @@ HERE = Path(__file__).resolve().parent
 SKIP = {"mac", "menubar", "inbox"} if sys.platform == "win32" else {"win", "menubar_win", "wincal"}
 NAMES = {"code": "my code", "parts": "some of my parts", "voice": "my voice", "brain": "my brain",
          "mic": "the microphone", "speaker": "the speaker", "display": "my display",
-         "clipper": "my Shorts clipper", "studio": "my YouTube business module"}
+         "clipper": "my Shorts clipper", "studio": "my YouTube business module",
+         "render": "my Short builder"}
 
 
 def _py(code, timeout):
@@ -153,6 +154,18 @@ def _studio():
                      "except Exception as e:\n"
                      "    print('@@' + json.dumps([False, f'{type(e).__name__}: {e}'[:200]]))", 60)
     return ok, detail, []
+
+
+def render_test(timeout=1500):
+    """Rebuilds the latest finished Short with the classic tools, no Claude (studio/smoketest.py).
+    {"ok": True/False/None, "detail", "seconds"}; ok None = couldn't be tested here (studio off, no Short yet).
+    Not one of CHECKS: it takes minutes, so updater.py runs it once after installing an update."""
+    try:
+        return _py("from studio import smoketest\nsmoketest.cli()", timeout)
+    except subprocess.TimeoutExpired:
+        return {"ok": None, "detail": "took too long (the computer may be busy)", "seconds": timeout}
+    except Exception as e:
+        return {"ok": False, "detail": str(e)[-300:], "seconds": 0}
 
 
 CHECKS = {"code": _code, "parts": _parts, "voice": _voice, "brain": _brain, "mic": _mic, "speaker": _speaker, "display": _display, "clipper": _clipper, "studio": _studio}

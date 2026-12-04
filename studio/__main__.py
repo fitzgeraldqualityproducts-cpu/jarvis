@@ -12,7 +12,11 @@
   verify      checks the connection: right channel, upload and analytics permission (changes nothing)
   protect     adds a channel (@handle or UC id) that the studio must never publish to
   ideas       finds new Short topics for the 2 pillars with the fewest ideas, scores them, lists the best
+              (--free: from Wikipedia + upcoming launches via the local brain; only the rating uses Claude)
               (--all every pillar; --list only lists; --pillar "<name>")
+  rollcall    checks every video tool the studio is set to use, holds autopilot if one stays broken
+  plan-sample the local brain plans a finished Short's visuals (no Claude), next to Claude's (--render builds it: ~1 call, the picture check)
+  smoke       rebuilds the latest finished Short with the classic tools (no Claude) to prove rendering works
   next        shows the idea Jarvis would make next (--take marks it as picked)
   script      makes one real script for the next idea: hooks, fact-check, narration (never uploads)
               (--topic <id> picks the idea; --no-voice skips narration)
@@ -169,6 +173,37 @@ def _sample(argv):
           f"{diff if diff is None else round(diff, 1)}, {rep['caption_words_shown']} of {rep['words']} words captioned.")
     print(f"Compare them in {out}: short_current.mp4 vs short_upgraded.mp4")
     _reveal(str(out))
+    return 0
+
+
+def _plan_sample(argv):
+    """The local brain plans the visuals of a finished Short (no Claude); --render builds that version next to it."""
+    from studio import data_dir, db, engines, script, smoketest, video
+    health.startup()
+    vid = int(argv[argv.index("--video") + 1]) if "--video" in argv else smoketest.candidate()
+    if vid is None:
+        print("No finished Short yet to make a sample from.")
+        return 1
+    row = script.latest(vid, "passed")
+    print(f"Local-brain visual plan for Short {vid}: {db.video(vid)['title'] or ''}")
+    try:
+        scenes = video.plan(row, local=True)
+    except RuntimeError as e:
+        print(f"Not good enough: {e}. (The live studio would have asked Claude instead.)")
+        return 1
+    old = json.loads(db.video(vid)["meta"] or "{}").get("scenes") or []
+    out = data_dir("videos", str(vid), "sample")
+    (out / "plan_local.json").write_text(json.dumps({"local": scenes, "claude": old}, indent=2))
+    for i, sc in enumerate(scenes):
+        was = old[i] if i < len(old) and isinstance(old[i], dict) else {}
+        print(f"  {i + 1}. local: {sc.get('type')} | {str(sc.get('art') or '')[:70]}")
+        print(f"     Claude: {was.get('type')} | {str(was.get('art') or '')[:70]}")
+    if "--render" in argv:
+        print("Building the sample with the studio's current tools ...")
+        rep = video.render(vid, progress=lambda m: print("    " + m), engines_override=engines.settings(),
+                           out_name="sample/short_local_plan.mp4", record=False, scenes=scenes)
+        print(f"Done: {rep['path']}  (compare with the published short.mp4)")
+    print(f"Both plans: {out / 'plan_local.json'}")
     return 0
 
 
@@ -578,6 +613,25 @@ def main(argv):
             print(claude.week_report(days))
         else:
             print(json.dumps(claude.usage(days), indent=2))
+    elif cmd == "plan-sample":
+        return _plan_sample(argv)
+    elif cmd == "rollcall":
+        from studio import rollcall
+        health.startup()
+        print("Checking the video tools the studio is set to use:")
+        res = rollcall.run(say=print)
+        if not rollcall.in_use():
+            print("  (none: the studio uses the classic tools)")
+        did = rollcall.act(res)
+        print({"held": "Held autopilot until they work.", "released": "Everything works again: autopilot released."}
+              .get(did, "Broken: " + ", ".join(res["broken"]) if res["broken"] else "All good.")
+              + (f" Local brain: {res['local_brain']}." if res["local_brain"] else ""))
+        return 1 if res["broken"] else 0
+    elif cmd == "smoke":
+        from studio import smoketest
+        res = smoketest.run(progress=lambda m: print("  " + m))
+        print({True: "OK: ", False: "PROBLEM: ", None: "Skipped: "}[res["ok"]] + res["detail"] + f" ({res['seconds']} s)")
+        return 0 if res["ok"] is not False else 1
     elif cmd == "check":
         print(json.dumps(health.startup(), indent=2, default=str))
     elif cmd == "toolchain":
@@ -616,7 +670,7 @@ def main(argv):
             elif "--pillar" in argv:
                 names = [argv[argv.index("--pillar") + 1]]
             topics.expire()
-            res = topics.discover(names)
+            res = topics.discover(names, free="--free" in argv)
             print(f"\nKept {len(res['added'])} new ideas, rejected {len(res['rejected'])}, dropped {res['duplicates']} repeats.")
             if res.get("revived"):
                 print(f"Brought back {len(res['revived'])} earlier ideas that now have enough sources.")

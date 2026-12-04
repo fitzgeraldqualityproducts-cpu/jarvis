@@ -8,6 +8,8 @@ import time
 import numpy as np
 import pytest
 
+from test_studio_foundation import studio_home  # noqa: F401
+
 from studio import rules as _rules
 
 REAL_MODE = _rules.mode
@@ -92,7 +94,7 @@ def test_kokoro_reads_a_long_hook_faster(monkeypatch, tmp_path):
 
 # ---------- 2: the final review on every test Short ----------
 
-def test_testing_is_only_the_test_process():
+def test_testing_is_only_the_test_process(studio_home):  # noqa: F811  (its own studio_data, not the real one)
     from studio import db, qa
     assert not qa.testing()
     db.put("test_pause", {"t": time.time(), "pid": os.getpid() + 1})
