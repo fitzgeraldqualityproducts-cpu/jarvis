@@ -390,6 +390,12 @@ Rules:
 - ONE QUESTION: the whole Short answers one clear question that the hook raises (asked out loud or plainly
   implied). Every line moves toward the answer, and the payoff answers it in plain words, so a viewer can say the
   answer back after one watch. Nothing that belongs to a different question.
+- ONE LISTEN (Connor, 2026-12-04: "the story isnt very easy to follow"): the viewer hears this once, scrolling, and
+  can't rewind. At most two names they won't already know (a mission, a small moon, an agency); say the others as
+  plain words ("a space probe", "a small moon"). A technical idea is said as what it means, not as its label ("each
+  dot in the photo covers 2.7 meters", not "2.7 meters per pixel"). One new idea per line, at most 15 words. Leave
+  out any true side fact the answer doesn't need. The question you answer is the Topic's own question or its plain
+  simpler version, never a neighbouring one with the topic's subject left as a side mention.
 - EVERY LINE EARNS ITS PLACE: each line adds one new thing (a fact, a step, a twist); never restate a line, never
   spend two lines on simple arithmetic. Explain the mechanism in plain words, building step by step, so a viewer
   with no background follows it. Write for the screen: each line names something a viewer could SEE (an object, a
@@ -419,8 +425,10 @@ Rules:
   reveal); mark it "payoff".
 - Original: your own explanation and wording, not a summary of a known video. Make it yours with ONE concrete,
   unusual image or everyday example of your own (a specific object, place or moment, like a kitchen, a car,
-  a stadium, a phone) that carries the calculation from the hook to the last line, and say the result in a way a
-  textbook wouldn't. Not the standard textbook analogy or diagram for this topic: that scores 5/10. Avoid stock explainer lines ("here's the thing", "it turns out",
+  a stadium, a phone) that makes the answer EASIER to picture, and say the result in a way a
+  textbook wouldn't. The image compares or sets the scene; it never renames the real unit ("call each pixel one
+  cross-stitch", then an answer in stitches) and never needs a line of its own to explain it. If the subject is
+  clearer without it, let the viewer's own angle or wording be what's original. Not the standard textbook analogy or diagram for this topic: that scores 5/10. Avoid stock explainer lines ("here's the thing", "it turns out",
   "scientists say", "mind-blowing").
 - If this question already has a famous explainer (a Space.com, NASA or Wikipedia page, a popular video), don't
   retell that page's answer in its order with its example: the reviewer marks that "reads like the standard

@@ -746,6 +746,71 @@ def confusion(lines):
     return out
 
 
+# One listen (Connor, 2026-12-04, the Dimorphos sample: "the story isnt very easy to follow"). It scored 97 with five
+# unfamiliar names in two lines and its answer told in a made-up unit ("call each pixel one cross-stitch").
+NAMES_NOTE = 2           # more new names than this is a note
+NAMES_STOP = 3           # more than this stops the script (passed scripts that were easy to follow had 0-2)
+KNOWN_NAMES = set("""nasa earth moon sun mercury venus mars jupiter saturn uranus neptune pluto milky way solar system
+i i'm i'd i'll i've us usa uk eu america american americans europe european africa asia australia antarctica arctic
+atlantic pacific ocean new york california texas florida hawaii hawaiian london paris everest mount mt january february march
+april may june july august september october november december monday tuesday wednesday thursday friday saturday
+sunday comment celsius fahrenheit km mph kph einstein newton einstein's iss dna tv led gps ai ufo space station
+international university olympic olympics north south east west pole eiffel tower statue liberty empire state
+building great pyramid hubble webb telescope apollo google iphone youtube ok no yes""".split())
+STAND_IN = re.compile(r"\b(?:call|make|treat|count|let|say|think of|imagine|picture)\s+(?:each|every|one|a)\b[^.?!,]{0,40}?"
+                      r"\b(?:one|as an?|as|is an?|is|an?|be an?|be)\s+([a-z]+(?:-[a-z]+)?)", re.I)
+
+
+def new_names(lines):
+    """{name: the line that first says it}: names and abbreviations most viewers wouldn't know."""
+    out = {}
+    for i, t in enumerate(_texts(lines), 1):
+        for sent in re.split(r"(?<=[.!?:])\s+", t):
+            before = None                            # "North Pole", "Olympus Mons": one name, not two
+            for j, w in enumerate(re.findall(r"[A-Za-z0-9][A-Za-z0-9'\u2019.-]*", sent)):
+                b = re.sub(r"['\u2019]s$", "", w.strip(".'\u2019-"))
+                is_name = len(b) > 1 and b[0].isalpha() and (b.isupper() or (j > 0 and b[0].isupper()))
+                low = b.lower()
+                known = low in KNOWN_NAMES or low.rstrip("s") in KNOWN_NAMES or low.split("-")[0] in KNOWN_NAMES
+                if is_name and not known and not (before and not b.isupper()):
+                    out.setdefault(b.lower(), i)
+                before = is_name and not known and not b.isupper()
+    return out
+
+
+def stand_in(lines):
+    """(line, word, answer line) when the script renames its real unit ("call each pixel one cross-stitch") and then
+    counts the answer in the made-up one ("about 56 stitches"), or None."""
+    texts = _texts(lines)
+    for i, t in enumerate(texts):
+        m = STAND_IN.search(t)
+        if not m:
+            continue
+        stem = re.sub(r"(?:es|s)$", "", m.group(1).lower().split("-")[-1])
+        if len(stem) < 3:
+            continue
+        for j in range(i + 1, len(texts)):
+            if re.search(r"\d[\d,.]*\s+(?:[a-z]+[ -])?" + re.escape(stem) + r"(?:s|es)?\b", texts[j], re.I):
+                return i + 1, m.group(1).lower(), j + 1
+    return None
+
+
+def one_listen(lines):
+    """What makes a Short hard to follow when it's heard once, by rules (no model)."""
+    out = []
+    names = new_names(lines)
+    if len(names) > NAMES_NOTE:
+        out.append({"hard": len(names) > NAMES_STOP, "kind": "names", "line": max(names.values()),
+                    "text": f"{len(names)} names a viewer won't know ({', '.join(list(names)[:6])}); keep the one or two "
+                            "the story needs and say the others as plain words (\"a space probe\", \"a small moon\")"})
+    s = stand_in(lines)
+    if s:
+        out.append({"hard": True, "kind": "stand_in", "line": s[0],
+                    "text": f"line {s[0]} renames the real unit as \"{s[1]}\" and line {s[2]} gives the answer in it, so the "
+                            "viewer has to translate twice; count in the real unit and keep the picture as a comparison"})
+    return out
+
+
 # ---------- the checker's judgement (asked inside the fact-check call) ----------
 
 REVIEW_ASK = """
@@ -768,9 +833,17 @@ STORY CHECK (judge the whole narration as one story, read by someone who knows n
 - "stranger": answer these five from the narration alone, as you'd explain it to a stranger, "" when the
   narration doesn't let you: {"1": "what are we trying to understand?", "2": "what do we need to know first?",
   "3": "how do we get from the starting point to the answer?", "4": "why is the answer surprising?",
-  "5": "what did the viewer learn?"}"""
+  "5": "what did the viewer learn?"}
+- "one_listen" 0-10: could someone scrolling on a phone, who hears this ONCE at full speed and can't rewind, retell
+  it? You have read it several times, so don't judge by whether YOU follow it. Start at 10 and take off: 1 for each
+  name or abbreviation most people don't know beyond the first two; 2 for each technical idea used without saying
+  what it means in plain words ("2.7 meters per pixel" without "each dot in the photo covers 2.7 meters"); 2 for a
+  made-up unit or image the viewer must translate back; 2 for a side fact the answer doesn't need; 1 for each line
+  carrying more than one new idea. "one_listen_fix": the single change that would help most, "" at 9 or 10."""
 REVIEW_SHAPE = (', "story": {"premise_clear": 0, "model_valid": true, "model_problem": "", "continuity": [], '
-                '"conclusion_follows": true, "stranger": {"1": "", "2": "", "3": "", "4": "", "5": ""}}')
+                '"conclusion_follows": true, "stranger": {"1": "", "2": "", "3": "", "4": "", "5": ""}, "one_listen": 0, '
+                '"one_listen_fix": ""}')
+LISTEN_MIN = 6           # one-listen clarity under this blocks; under 8 is a note
 PREMISE_MIN = 5          # premise clarity under this blocks; under 7 is a note
 STRANGER = ("what we're trying to understand", "what we need to know first", "how we get from the start to the answer",
             "why the answer is surprising", "what the viewer learned")
@@ -792,6 +865,13 @@ def judged(story, lines):
         elif pc < 7:
             out.append({"hard": False, "kind": "premise", "line": 1,
                         "text": f"the premise could be plainer ({pc:g}/10)"})
+    ol = _num(story.get("one_listen"))
+    if ol is not None:
+        parts["listen"] = max(0.0, min(1.0, ol / 10))
+        if ol < 8:
+            tip = " ".join(str(story.get("one_listen_fix") or "").split())[:240]
+            out.append({"hard": ol < LISTEN_MIN, "kind": "listen", "line": None,
+                        "text": f"hard to follow in one listen ({ol:g}/10)" + (f": {tip}" if tip else "")})
     mv = story.get("model_valid")
     if mv is False or str(mv).lower() == "false":
         parts["model"] = 0.0
@@ -869,6 +949,12 @@ ROOT = {   # kind -> (root cause, prevention rule) for the failure memory
                 "open with the object, what is done to it and the one question"),
     "stranger": ("the story couldn't be retold to a newcomer",
                  "check the five stranger questions before writing the hook"),
+    "names": ("too many unfamiliar names for one listen",
+              "name at most two things a viewer doesn't know; say the rest in plain words"),
+    "stand_in": ("the answer was counted in a made-up unit the viewer had to translate back",
+                 "count in the real unit; an everyday image may compare the answer, never replace its unit"),
+    "listen": ("a first-time viewer couldn't follow it in one listen",
+               "one new idea per line, few new names, every technical idea said in plain words, no side facts"),
     "origin": ("a number on screen had no traceable source or calculation",
                "every number must come from a fact, a labelled example or a shown calculation"),
 }
@@ -925,7 +1011,7 @@ def origins(lines, calcs, facts=None, model=None):
 GAPS_STOP = 3            # this many small story gaps in one script stop it (fewer are warnings)
 
 WEIGHTS = {"trace": 0.25, "units": 0.1, "model": 0.15, "continuity": 0.15, "premise": 0.1, "conclusion": 0.1,
-           "stranger": 0.1, "clarity": 0.05}
+           "listen": 0.25, "stranger": 0.1, "clarity": 0.05}
 
 
 def evaluate(draft, story=None, facts=None):
@@ -960,6 +1046,7 @@ def evaluate(draft, story=None, facts=None):
     issues += storyboard_check(lines, model)
     issues += background_check(lines, model)
     issues += confusion(lines)
+    issues += one_listen(lines)
     issues += origins(lines, draft.get("calcs"), facts, model)
     from studio import demo
     issues += demo.check(lines, model)            # a hands-on model shows the real science (Short 35)

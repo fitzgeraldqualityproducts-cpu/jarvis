@@ -305,10 +305,14 @@ def plan(script_row, local=None):
         story = """
 Plan it as ONE story, not line by line. First pick the Short's through-line: one real, filmable main subject
 (e.g. "the Moon", "a falling raindrop") that the narration itself is about and names (never a building, vehicle
-or prop the lines don't mention), that every scene's "art" keeps showing, and decide how each scene moves
-the story on from the one before (closer, further, before/after, inside/outside, a different angle on the
-same subject). A scene's picture must show what its own line is about, using the main subject wherever the line
-allows. Never a loose mood picture (a sunset for a line about the Moon's temperature)."""
+or prop the lines don't mention) that ties the pictures together, and decide how each scene moves
+the story on from the one before (closer, further, before/after, inside/outside, a different angle).
+THE LINE COMES FIRST (Connor, 2026-12-04: "the visuals were off": eight scenes, eight near-identical grey moons):
+with the sound off, a viewer should be able to guess what each line says from its picture. Show the line's own
+action or thing: a line about a crash shows the spacecraft about to hit and the dust flying, a line about a probe
+taking photos shows the probe, a line about size shows the subject beside something of a known size. Use the main
+subject when the line is about it, and then in a clearly different view each time. Never the same picture idea
+twice, and never a loose mood picture (a sunset for a line about the Moon's temperature)."""
     board = ""
     if storyboard_on():
         board = """
@@ -356,7 +360,8 @@ Use only numbers from the line or these checked calculations:
 Keep text short (labels under 6 words, headline under 9). Every scene must explain or show its line, not
 decorate it: a number gets number (it lands as itself with its unit and holds; it never counts through
 in-between values); a calculation gets equation (it builds term by term); two or
-more quantities compared get compare (side by side, same unit); sizes far apart get scale; a process gets steps;
+more quantities compared get compare (side by side, same unit); sizes far apart get scale; a process of three or more real stages gets steps (never a list that
+only restates the line's words: that card just covers the picture);
 when offered, a temperature gets temperature, a distance or spacing gets measure, a wave gets wave. headline only
 when nothing is measurable. A value that depends on an assumption (the standard atmosphere, an average, sea level)
 is labelled as such ("≈", "standard atmosphere"). Two different numbers for the same kind of thing (two
@@ -380,8 +385,8 @@ seen whole and from a distance, never a close-up of its surface. And "footage": 
 Lines:
 """ + "\n".join(f"{i + 1}. {t}  (note: {st['lines'][i].get('visual', '')})" for i, t in enumerate(lines)) + \
         ('\n\nJSON object: {"subject": "the main subject", "look": "how the main subject looks, 10-20 words, '
-         'fixed for every picture: shape, colour, main parts (e.g. a boxy silver satellite with one long dark '
-         'solar-panel wing)", "story": "what the viewer sees from start to finish, in two sentences", "scenes": [exactly one object per line, in order, e.g. {"type": "headline", "text": "...", '
+         'fixed for every picture of it: only its own shape, colour and main parts, nothing beside or behind it (e.g. '
+         'a boxy silver satellite with one long dark solar-panel wing)", "story": "what the viewer sees from start to finish, in two sentences", "scenes": [exactly one object per line, in order, e.g. {"type": "headline", "text": "...", '
          '"art": "...", "footage": "...", "real": "", "purpose": "...", "shots": [{"art": "...", "camera": "push-in", '
          '"shows": "..."}], "transition": "cut", "sfx": "none"}]}' if story else
          '\n\nJSON array with exactly one object per line, in order, e.g. [{"type": "headline", "text": "..."}]')
@@ -401,6 +406,14 @@ Lines:
                 scenes = ans.get("scenes") if isinstance(ans.get("scenes"), list) else []
             else:
                 scenes = ans if isinstance(ans, list) else []
+            same = alike(scenes) if story else []
+            if len(same) >= max(3, ALIKE_REDO * len(scenes)):                # mostly one picture over and over: asked once more, never twice
+                print(f"[studio] visual plan: scenes {', '.join(str(i + 1) for i in same)} repeat an earlier picture; "
+                      "asking once for different ones")
+                try:
+                    ans, scenes = _replan(claude, prompt, ans, scenes, same)
+                except Exception as e:                 # the first plan still works (out of calls, a bad answer)
+                    print(f"(second visual plan skipped: {str(e)[:120]})")
     except QuotaWait:
         # out of today's Claude calls: wait for the reset rather than render a plain, diagram-free Short
         # (Short 20 was made from the fallback plan after the daily cap ran out mid-run)
@@ -434,19 +447,71 @@ Lines:
     return out
 
 
+ALIKE = 0.6                    # this share of the same picture words (of the shorter idea) is the same picture
+ALIKE_REDO = 0.5               # this share of repeated pictures in one Short sends the plan back once
+_ART_FILLER = set("""a an the of in on at and with to from by its it is against near beside above below under over into
+across one small tiny large big huge whole single dark bright black white grey gray lit light side upper lower part
+frame space sky seen faint hard soft long edge stars starry shadows star shadow subject top third covered strewn rocky oval round shaped much larger smaller very
+tiny wide close view scattered alone among empty""".split())
+
+
+def _art_words(sc):
+    words = re.findall(r"[a-z]{3,}", str((sc or {}).get("art") or "").lower() if isinstance(sc, dict) else "")
+    return {w[:-1] if w.endswith("s") and not w.endswith("ss") else w for w in words if w not in _ART_FILLER}
+
+
+def alike(scenes):
+    """Scenes (0-based) whose picture idea repeats an earlier scene's: the same things, only worded differently."""
+    out, seen = [], []
+    for i, sc in enumerate(scenes or []):
+        w = _art_words(sc)
+        if not w:
+            continue
+        if any(len(w & p) / min(len(w), len(p)) >= ALIKE for p in seen):
+            out.append(i)
+        else:
+            seen.append(w)
+    return out
+
+
+def _replan(claude, prompt, ans, scenes, same):
+    """One more try at a plan whose pictures repeat: (answer, scenes), whichever plan repeats less."""
+    again = claude.ask_json(
+        prompt + "\n\nYour last plan showed nearly the same picture for scenes "
+        + ", ".join(str(i + 1) for i in same) + ":\n"
+        + "\n".join(f"{i + 1}. {str(sc.get('art') or '')[:160]}" for i, sc in enumerate(scenes) if isinstance(sc, dict))
+        + "\nPlan it again. Give each of those scenes the action or thing its own line is about, so no two look alike.",
+        timeout=300, web=False, purpose="visual plan")
+    new = again.get("scenes") if isinstance(again, dict) else None
+    if isinstance(new, list) and len(new) == len(scenes) and all(_valid(x) for x in new) and len(alike(new)) < len(same):
+        return again, new
+    return ans, scenes
+
+
+_BESIDE = re.compile(r",?\s+\b(?:beside|next to|near|alongside|in front of|behind|orbiting|surrounded by)\b.*$", re.I)
+
+
 def _hero(ans):
     """(main subject words, its fixed look) from the storyboard plan, or None."""
     subj = " ".join(str(ans.get("subject") or "").split())[:60]
-    look = " ".join(str(ans.get("look") or "").split())[:140]
+    look = _BESIDE.sub("", " ".join(str(ans.get("look") or "").split()))[:140]     # only the subject itself: "beside
+    #                              a larger asteroid" painted two rocks into every picture (the Dimorphos sample)
     words = {w for w in re.findall(r"[a-z0-9]{4,}", subj.lower())} - {"with", "from", "that", "this", "your"}
+    words = words - _ART_FILLER or words               # "small" in "a small moon" isn't what the picture is of
     return (words, look) if words else None
 
 
+_BACKDROP = re.compile(r"\b(?:near|beside|above|over|toward|towards|behind|in front of|next to|approaching|orbiting|"
+                       r"passing|heading for|about to hit|hitting|against|with)\b")
+
+
 def _shows(sc, words):
-    """Does this scene's picture show the main subject (its art or a shot names it)?"""
-    text = " ".join([str(sc.get("art") or "")] + [str(sh.get("art") or "") for sh in sc.get("shots") or []
-                                                   if isinstance(sh, dict)]).lower()
-    return any(w in text for w in words)
+    """Is the main subject what this scene's picture is OF? A picture of something else with the subject in the
+    background ("a probe drifting near the moon") isn't, so the probe isn't painted with the moon's looks."""
+    arts = [str(sc.get("art") or "")]
+    if not arts[0].strip():
+        arts = [str(sh.get("art") or "") for sh in sc.get("shots") or [] if isinstance(sh, dict)]
+    return any(w in _BACKDROP.split(a.lower())[0] for a in arts for w in words)
 
 
 MEMORY_SHORT = re.compile(r"GB of (free |Windows )?memory|out of memory|MemoryError|CUDA out of memory", re.I)
