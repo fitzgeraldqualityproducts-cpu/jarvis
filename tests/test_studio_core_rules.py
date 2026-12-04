@@ -23,7 +23,7 @@ def core_rules_on(monkeypatch):
 def test_cta_types():
     from studio import rules
     assert rules.cta_type("Comment 14.8 if this surprised you.") == "comment"
-    assert rules.cta_type("Would you rather live through 15 days of sun or 15 days of night?") == "opinion"
+    assert rules.cta_type("Would you rather live through 15 days of sun or 15 days of night?") == "binary"
     assert rules.cta_type("Part 2: What happens at the lunar poles?") == "series"
     assert rules.cta_type("Night falls on your light, so ask:") is None          # test 36's loop ending
     assert rules.cta_type("So how long is a day there?") is None                  # a loop question, not a CTA
@@ -85,11 +85,11 @@ def test_strong_hook_swap_and_title_order():
 
 def test_word_and_hook_limits_follow_the_rules():
     from studio import rules, script
-    assert rules.WORDS == (75, 90)
+    assert rules.WORDS == (55, 65)                    # Connor's viral directive (2026-12-04)
     src = open(script.__file__).read()
     assert "WORDS_MIN, WORDS_MAX = rules.WORDS" in src and "HOOK_MAX_WORDS = rules.HOOK_MAX_WORDS" in src
     assert script.hook_checks("How long is daylight on the Moon?") == []
-    assert any("said by 3" in p for p in script.hook_checks("How long does daylight last on the Moon's far side?"))
+    assert any("said by 2.5" in p for p in script.hook_checks("How long does daylight last on the Moon's far side?"))
     assert rules.est_seconds(88) == round(88 / rules.PACE, 1)
 
 
@@ -127,13 +127,13 @@ def test_only_one_or_two_subtle_sound_effects():
     assert buf is not None and float(np.max(np.abs(buf))) <= 0.2
 
 
-def test_pattern_interrupt_between_12_and_18_seconds():
+def test_pattern_interrupt_between_8_and_14_seconds():
     from studio import rules
-    starts = [0, 3, 8, 13.5, 20, 30]
+    starts = [0, 3, 6, 10.5, 16, 26]
     beats = ["hook", "setup", "math", "setup", "rehook"]
     ic = rules.interrupt_cue(starts, beats)
-    assert ic and ic["kind"] == "rehook" and 12 <= ic["t"] <= 18 and ic["interrupt"]
-    assert rules.interrupt_cue([0, 3, 8, 15, 20, 30], ["hook", "setup", "math", "rehook", "payoff"]) is None
+    assert ic and ic["kind"] == "rehook" and 8 <= ic["t"] <= 14 and ic["interrupt"] and ic["t"] == 10.5
+    assert rules.interrupt_cue([0, 3, 6, 11, 16, 26], ["hook", "setup", "math", "rehook", "payoff"]) is None
 
 
 def test_captions_lead_and_timing_report():
@@ -142,12 +142,17 @@ def test_captions_lead_and_timing_report():
     led = rules.lead_pages(pages)
     assert led[1]["s"] == round(2.0 - rules.CAPTION_LEAD, 3) and led[0]["e"] == led[1]["s"]
     assert led[2]["s"] < 4.0
-    words = [{"w": w, "s": i * 0.4, "e": i * 0.4 + 0.35} for i, w in enumerate("How long is daylight on the Moon?".split())]
-    tm = rules.timing(words, ["How long is daylight on the Moon?"], [0, 30, 40], 40.0,
-                      [{"t": 15.0, "kind": "rehook"}])
-    assert tm["problems"] == [] and tm["hook_end"] <= 3.0 and tm["interrupt"] == 15.0
-    tm = rules.timing(words, ["How long is daylight on the Moon?"], [0, 30], 30.0, [])
-    assert any("30.0 s long" in p for p in tm["problems"]) and any("interrupt" in p for p in tm["problems"])
+    words = [{"w": w, "s": i * 0.33, "e": i * 0.33 + 0.3} for i, w in enumerate("How long is daylight there?".split())]
+    tm = rules.timing(words, ["How long is daylight there?"], [0, 20, 26], 26.0, [{"t": 11.0, "kind": "rehook"}])
+    assert tm["problems"] == [] and tm["notes"] == [] and tm["hook_end"] <= 2.5 and tm["grab_end"] <= 1.5
+    assert tm["interrupt"] == 11.0
+    tm = rules.timing(words, ["How long is daylight there?"], [0, 30], 31.0, [])
+    assert tm["problems"] == ["no pattern interrupt between 8 and 14 s"] and "over the 18-28 s target" in tm["notes"][0]
+    tm = rules.timing(words, ["How long is daylight there?"], [0, 30], 36.0, [{"t": 11.0, "kind": "rehook"}])
+    assert any("36.0 s long" in p for p in tm["problems"])
+    slow = [{"w": w, "s": i * 0.6, "e": i * 0.6 + 0.5} for i, w in enumerate("How long is daylight there?".split())]
+    tm = rules.timing(slow, ["How long is daylight there?"], [0, 30], 26.0, [{"t": 11.0, "kind": "rehook"}])
+    assert any("grab must land by 1.5" in p for p in tm["problems"]) and any("2.5 s" in p for p in tm["problems"])
 
 
 def test_end_card_and_number_hold():
@@ -156,7 +161,8 @@ def test_end_card_and_number_hold():
              {"text": "About 14.8 days of sun.", "beat": "payoff"},
              {"text": "Comment 14.8 if this surprised you.", "beat": "loop"}]
     card = rules.end_card(lines, 33.0)
-    assert card["sub"] == "14.8" and card["text"].startswith("Comment") and card["seconds"] == 2.0
+    assert card["sub"] == "14.8" and card["text"].startswith("Comment") and card["seconds"] == rules.END_CARD[0]
+    assert rules.end_card(lines, 16.0)["seconds"] == 2.0
     assert rules.end_card(lines, 40.0)["seconds"] == rules.END_CARD[0]
     huds = rules.hud_hold([{"value": "14.8 days"}, None])
     assert huds[0]["holdFor"] == rules.NUMBER_HOLD[1] and huds[1] is None
@@ -183,7 +189,7 @@ def test_feedback_advice_needs_real_evidence():
     groups = {"cta": {"comment": {"n": 3, "mean": 64}, "series": {"n": 2, "mean": 41}},
               "hook": {"question": {"n": 1, "mean": 90}, "number": {"n": 1, "mean": 10}}}
     adv = rules.feedback_advice(groups)
-    assert "prefer comment challenge" in adv and "avoid series tease" in adv and "hook styles" not in adv
+    assert "prefer comment the number or answer" in adv and "avoid series tease" in adv and "hook styles" not in adv
     s = rules.structure_of([{"text": "Why?", "beat": "hook"}, {"text": "x", "beat": "setup"},
                             {"text": "y", "beat": "setup"}, {"text": "Comment 3.5 if this surprised you.",
                                                              "beat": "loop"}])

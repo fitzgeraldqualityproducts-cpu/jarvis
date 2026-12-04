@@ -127,7 +127,7 @@ const HudBox: React.FC<{hud: Hud; span: number; fps: number; bold?: boolean}> = 
     value = k >= 1 ? hud.value : `${fmt(x, hud.dec || 0)}${hud.unit ? ' ' + hud.unit : ''}`;
   }
   const land = spring({frame, fps, config: {damping: 16, stiffness: 200}, durationInFrames: 8});
-  // Connor's core rules: a big number is held 2-3 seconds, then steps aside (holdFor = 3 s after it lands)
+  // Connor's core rules: a big number is held 2-2.5 seconds, then steps aside (holdFor after it lands)
   const counts = hud.num !== undefined && hud.from !== undefined && hud.from !== hud.num && span - countFor >= 1.5;
   const shownFor = hud.holdFor ? hud.holdFor + (counts ? countFor : 0) : 0;
   const gone = shownFor && span > shownFor + 0.4

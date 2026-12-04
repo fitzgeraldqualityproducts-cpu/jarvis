@@ -272,7 +272,8 @@ reference, lighting change, starfield. Never two wide surface shots in a row (fo
 lighting change or a diagram). The opening shot (the first 2.5 s) has strong motion or high contrast (a bright
 subject on a dark sky, a hard light edge), never a flat grey or empty frame. Bring the KEY diagram in as early as
 the narration allows (the first line that sets up the maths gets it, not the payoff). Most shots move: push-in,
-pull-out or a pan."""
+pull-out or a pan. Show SCALE whenever the line allows it: a person for reference, a known landmark, an extreme
+wide shot (Connor's viral directive)."""
     demo_note = ""
     dm = (st.get("model") or {}).get("demo") if isinstance(st.get("model"), dict) else None
     if isinstance(dm, dict) and "orbit" in tmpl:
@@ -1459,7 +1460,7 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
     if hud_list and eng["edit"] == "lively" and _art_mod().shots_on():
         hud_list = no_double_numbers(hud_list, edit.overlays(scenes, look))
     if hud_list and core_look:
-        hud_list = rules.hud_hold(hud_list)                 # big numbers held 2-3 s, then they step aside
+        hud_list = rules.hud_hold(hud_list)                 # big numbers held 2-2.5 s, then they step aside
     progress("Drawing the scenes")
     imgs, boxes, stills = [], [], []
     if record:
@@ -1584,7 +1585,7 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
             used["music"] = f"{used.get('music', 'none')}; the ambient bed failed too: {str(e)[:120]}"
     beats = edit.beats_of(st["lines"], len(scenes))
     cue_list = edit.cues(starts, beats, hud_list, words)
-    if core_look:                                  # a pattern interrupt between 12 and 18 s
+    if core_look:                                  # a pattern interrupt between 8 and 14 s
         ic = rules.interrupt_cue(starts, beats, words)
         if ic:
             cue_list = sorted(cue_list + [ic], key=lambda c: c["t"])

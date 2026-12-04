@@ -6,6 +6,8 @@
     Recommended title + 2 others the strongest-rated title first
     Thumbnail concept            the cover's short question, its big number and the look
     Description                  the upload description (one-sentence hook, key fact, comment prompt, sources)
+    Viral mechanism              the hook's shape, the "holy shit" moment, the CTA type, the idea in one sentence,
+                                 the virality gate's five answers and why it should spread (Connor's viral directive)
     Notes                        why the creative choices were made: the critic scores, the CTA type, any free
                                  fixes (a swapped hook, a replaced CTA, a varied shot), the timing measured
     Performance                  after it is published and measured: average view duration, retention, engagement
@@ -94,11 +96,29 @@ def build(video_id):
         out["description"] = "\n".join(x for x in (h, fact, "", ask) if x is not None)
     else:
         out["description"] = ""
+    out["viral"] = mechanism(checks, lines)
     out["notes"] = notes(checks, st, rep, meta)
     perf = meta.get("performance")
     if perf:
         out["performance"] = perf
     return out
+
+
+def mechanism(checks, lines):
+    """The viral mechanism in plain words: the hook's shape, the holy-shit line, the CTA, the gate's answers."""
+    crit = checks.get("critic") or {}
+    vr = crit.get("viral") if isinstance(crit.get("viral"), dict) else {}
+    hook = str(lines[0].get("text") or "") if lines else ""
+    shape = rules.hook_shape(hook)
+    kind = rules.cta_type(lines[-1].get("text")) if lines else None
+    wow = vr.get("wow_line")
+    if not wow:
+        wow = next((i for i, ln in enumerate(lines, 1) if str(ln.get("beat") or "") == "payoff"), None)
+    return {"hook_shape": rules.HOOK_SHAPES.get(shape) if shape else "a statement (not one of the three shapes)",
+            "wow_line": wow, "wow_text": str(lines[wow - 1].get("text") or "") if wow and wow <= len(lines) else "",
+            "cta_type": rules.CTA_TYPES.get(kind) if kind else None,
+            "idea": vr.get("idea") or "", "mechanism": vr.get("mechanism") or "",
+            "gate": {k: vr[k] for k in rules.VIRAL if isinstance(vr.get(k), bool)}}
 
 
 def notes(checks, st, rep, meta):
@@ -132,6 +152,8 @@ def notes(checks, st, rep, meta):
         n.append(f"Timing: hook said by {cr.get('hook_end')} s, pattern interrupt at {cr.get('interrupt')} s, "
                  f"{cr.get('duration')} s long" + (f"; still to fix: {'; '.join(cr['problems'])}" if cr.get("problems")
                                                     else "") + ".")
+        for x in cr.get("notes") or []:
+            n.append("Timing note: " + x + ".")
         if cr.get("sfx"):
             n.append(f"Sound: {cr['sfx']}.")
         for p in (cr.get("visual") or [])[:3]:
@@ -166,6 +188,20 @@ def markdown(p):
     out += ["", "## Thumbnail concept", f"Question: {th['question']}",
             f"Big number: {th['big_number'] or '(none: the question carries it)'}", f"Look: {th['look']}"]
     out += ["", "## Description", p["description"] or "(not made yet)"]
+    v = p.get("viral") or {}
+    if v:
+        out += ["", "## Viral mechanism", f"Hook: {v.get('hook_shape')}."]
+        if v.get("wow_text"):
+            out.append(f"Holy-shit moment (line {v['wow_line']}): {v['wow_text']}")
+        if v.get("cta_type"):
+            out.append(f"CTA: {v['cta_type']}.")
+        if v.get("idea"):
+            out.append(f"The idea in one sentence: {v['idea']}")
+        if v.get("mechanism"):
+            out.append(f"Why it should spread: {v['mechanism']}")
+        if v.get("gate"):
+            out.append("Virality gate: " + ", ".join(f"{rules.VIRAL_LABELS[k]}: {'yes' if ok else 'NO'}"
+                                                      for k, ok in v["gate"].items()) + ".")
     out += ["", "## Notes on the creative choices"] + [f"- {x}" for x in p["notes"] or ["(none)"]]
     if p.get("performance"):
         pf = p["performance"]

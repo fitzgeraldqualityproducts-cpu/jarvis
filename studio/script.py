@@ -1,6 +1,6 @@
 """Scripts (Phase 6): write, pick a hook, fact-check, revise.
 
-write(topic)         Claude (no web) writes 5 hooks and a 25-45 s script from the topic's CHECKED
+write(topic)         Claude (no web) writes 5 hooks and an 18-28 s script from the topic's CHECKED
                      sources only. Every line says which facts it uses; every number that's worked
                      out is given as a calculation (an expression we can re-run here).
 hook_checks(hook)    the hard rules for an opening line (short, concrete, honest, no clickbait).
@@ -19,13 +19,13 @@ import time
 
 from studio import db, guard, rules
 
-WORDS_MIN, WORDS_MAX = rules.WORDS      # Connor's core rules (2026-11-27): 75-90 words, about 35-45 s with the end card
-HOOK_MAX_WORDS = rules.HOOK_MAX_WORDS   # said by 3 seconds (Connor's core rules)
-HOOK_GRAB_WORDS = rules.HOOK_GRAB_WORDS # the question or hook in the first 7 words
+WORDS_MIN, WORDS_MAX = rules.WORDS      # Connor's viral directive (2026-12-04): 55-65 words, about 23-31 s with the end card
+HOOK_MAX_WORDS = rules.HOOK_MAX_WORDS   # said by 2.5 seconds (Connor's viral directive)
+HOOK_GRAB_WORDS = rules.HOOK_GRAB_WORDS # the question or number in the first 4 words (by 1.5 s)
 
 
 def _wr():
-    """The word limits for the Short being written: Connor's 75-90, or a length test's own while one runs."""
+    """The word limits for the Short being written: Connor's 55-65, or a length test's own while one runs."""
     o = rules.length_override()
     return tuple(o["words"]) if o and o.get("words") else (WORDS_MIN, WORDS_MAX)
 
@@ -122,13 +122,17 @@ def hook_checks(hook):
     for c in CLICKBAIT:
         if c in low:
             problems.append(f"clickbait phrase \"{c}\"")
-    if not (re.search(r"\d", h) or "?" in h or re.search(r"\b(why|how|what|which|if)\b", low)):
+    big = r"\b(hundred|thousand|million|billion|trillion)s?\b"     # "a billion tons" is a number too
+    if not (re.search(r"\d", h) or "?" in h or re.search(r"\b(why|how|what|which|if)\b", low) or re.search(big, low)):
         problems.append("no concrete number or question")
     if low.startswith(("so,", "so ", "hi", "hello", "today", "in this video", "have you ever", "let's", "did you know")):
         problems.append("slow start")
+    if not problems:                               # Connor's viral directive: three hook shapes, no pure statements
+        problems += rules.hook_shape_problems(h)
     first = " ".join(h.split()[:HOOK_GRAB_WORDS])
-    if not problems and not (re.search(r"\d", first) or "?" in first and len(h.split()) <= HOOK_GRAB_WORDS or
-                             re.search(r"\b(why|how|what|which|if|never|only|every|no)\b", first.lower())):
+    if not problems and not (re.search(r"\d", first) or re.search(big, first.lower()) or "?" in first and len(h.split()) <= HOOK_GRAB_WORDS or
+                             re.search(r"\b(why|how|what|which|if|never|only|every|no)\b", first.lower()) or
+                             "?" in h and re.match(r"(could|can|would|will|is|are|do|does|did|guess|you)\b", low)):
         problems.append(f"the grabbing part comes too late (put the number or the question in the first {HOOK_GRAB_WORDS} words)")
     return problems
 
@@ -187,12 +191,13 @@ LOOP_ENDING = """and a LOOP ending: the last line must lead straight back into t
   so when the Short repeats it plays as one continuous thought (for example the last line sets up the hook's
   question again, or ends mid-thought that the hook completes). No outro, no "like and subscribe"."""
 # Connor's core rules (2026-11-27): hook -> setup -> key insight or calculation -> punchline answer -> CTA.
-CTA_ENDING = """and a CTA as the last line. The CTA is ONE of these three types only, short (under 14 words) and
-  specific: a comment challenge on the Short's own number ("Comment 14.8 if this surprised you"), an opinion
-  question that grows out of the answer ("Would you rather live through 15 days of sun or 15 days of night?") or a
-  series tease for the follow-up question this answer really raises ("Part 2: What happens at the lunar poles?").
-  Never "like and subscribe", "follow for more" or a generic "let me know". ONE primary big number: the payoff's;
-  other numbers only as the inputs it needs.
+CTA_ENDING = """and a CTA as the last line. The CTA is ONE of these four types only, short (under 14 words) and
+  specific: comment the number or answer ("Comment 14.8 if this surprised you"), over or under ("Over or under
+  1,000? Comment your guess"), a series tease for the follow-up this answer really raises ("Part 2 works out what
+  happens at the lunar poles"), or a binary choice that grows out of the answer ("Would you rather live through 15
+  days of sun or 15 days of night?"). Never a soft or open ending ("what do you think?", "let me know"), never "like
+  and subscribe" or "follow for more". ONE primary big number: the payoff's; other numbers only as the inputs it
+  needs.
 - Natural spoken English: contractions (it's, you're, don't), short sentences, the way a friend explains it out
   loud. Never stiff or robotic phrasing ("delve", "fascinating", "it's important to note", "furthermore",
   "embark", "testament to", "ever wondered")."""
@@ -308,8 +313,8 @@ def write(topic, feedback=None, previous=None, only_originality=False, keep_orig
                           "is a real rewrite of the wording, not a touch-up: cut every line that adds nothing new, "
                           f"keep each line under {rules.PACE_LINE_MAX} words, say the answer plainly in the payoff "
                           f"line in {rules.PAYOFF_MAX} words or fewer, and end on ONE clear CTA in plain words the "
-                          "viewer already knows (a comment challenge on a number they can say back, an opinion "
-                          "question, or a series tease with no new term). Do every line-level fix the critic lists. "
+                          "viewer already knows (comment a number they can say back, over or under, a binary choice "
+                          "\"A or B?\", or a series tease with no new term). Do every line-level fix the critic lists. "
                           "Keep the facts, numbers, calculation and story order.")
         fix = ("\n\nYour previous draft failed review. Fix EVERY problem below and change nothing else that was fine. "
                "Don't add any new claim while fixing:\n"
@@ -352,11 +357,11 @@ Rules:
 - {_wr()[0]}-{_wr()[1]} words in total (aim for {_wr()[0] + 5}-{_wr()[1] - 2}; count them before answering),
   read aloud by one narrator (no stage directions in the text).
 - Structure: hook (the first line, at most {HOOK_MAX_WORDS} words, with the surprising number or the question in its
-  first {HOOK_GRAB_WORDS} words, no warm-up like "did you know" or "in this video"), the setup, the calculation step by
-  step with real numbers, the payoff, {ending}
+  first {HOOK_GRAB_WORDS} words, no warm-up like "did you know" or "in this video"), a quick setup, the one mind-blown moment or
+  calculation with real numbers, the punchline / big number reveal (the payoff), {ending}
 - ONE STEP (Connor, 2026-11-26): one surprising number and at most ONE calculation from numbers the viewer has
   just heard (one multiply or divide, then what it means). Never a chain where a worked-out number feeds the next
-  calculation: in 40 seconds a viewer can't follow it. If the angle needs more, keep only its most surprising step.
+  calculation: in 25 seconds a viewer can't follow it. If the angle needs more, keep only its most surprising step.
 - ONE QUESTION: the whole Short answers one clear question that the hook raises (asked out loud or plainly
   implied). Every line moves toward the answer, and the payoff answers it in plain words, so a viewer can say the
   answer back after one watch. Nothing that belongs to a different question.
@@ -376,6 +381,17 @@ Rules:
   facts don't say (like "the forecast could change" or "this is an average"). A transition is a question or a plain
   link with no claim in it.
 - Plain words, short sentences, US spelling and units with metric where useful. No hype words, no clickbait.
+- VIRAL FIRST (Connor's directive, 2026-12-04): the goal is a "wait... what?" reaction, watch time and comments.
+  Emotional impact beats completeness: ONE powerful idea, delivered perfectly. Punchy, energetic, spoken (never
+  stiff or formal); cut any line a viewer could skip. Every number is still true and from the facts: impact never
+  comes from exaggeration.
+- HOOK SHAPES (the hooks and line 1): only (a) a shock claim + question ("The Moon is drifting away. How
+  fast?"), (b) a direct challenge question to the viewer ("Could you outrun a raindrop?") or (c) an
+  impossible-sounding number up front ("A billion tons in one teaspoon."). A pure statement with no question
+  and no number is banned. The number or question comes in the first {HOOK_GRAB_WORDS} words (said by 1.5 s).
+- MIND-BLOWN MOMENT: build to one moment that makes the viewer think "no way": an extreme scale comparison, a
+  counter-intuitive reveal, or a surprisingly huge or tiny number. That is usually the payoff (the big number
+  reveal); mark it "payoff".
 - Original: your own explanation and wording, not a summary of a known video. Make it yours with ONE concrete,
   unusual image or everyday example of your own (a specific object, place or moment, like a kitchen, a car,
   a stadium, a phone) that carries the calculation from the hook to the last line, and say the result in a way a
@@ -592,9 +608,10 @@ def early_problems(draft):
         note = str(ed.get("note") or "").strip()
         pacing = rules.pacing_notes(draft.get("lines")) if ("pacing" in low or "cta" in low) else []
         out.append("critic: " + ", ".join(f"{k} {ed[k]:g}/10" for k in low) + (f": {note[:200]}" if note else "")
-                   + ("; make the hook stop a scroller in its first 7 words" if "hook" in low else "")
+                   + ("; make the hook stop a scroller in its first 4 words" if "hook" in low else "")
                    + ("; " + "; ".join(pacing[:4]) if pacing else "")
-                   + ("; end on one clear comment challenge, opinion question or series tease" if "cta" in low else ""))
+                   + ("; end on comment-the-number, over or under, a binary choice or a series tease" if "cta" in low else ""))
+    out += rules.viral(ed.get("viral"))[1]           # Connor's virality gate: any "no" -> the one rewrite
     a = ed.get("answered")
     if isinstance(a, (int, float)) and a < EARLY_ANSWERED_MIN:
         out.append(f"one question: the payoff doesn't plainly answer the hook's question (answered {a:g}/10); make "
@@ -637,6 +654,7 @@ def editor_penalty(ed):
         a = ed.get("answered")
         if isinstance(a, (int, float)) and a < EARLY_ANSWERED_MIN:
             pen += 0.5 * (EARLY_ANSWERED_MIN - a)
+        pen += 0.5 * sum(1 for k in rules.VIRAL if (ed.get("viral") or {}).get(k) is False)
     return pen
 
 
@@ -690,10 +708,11 @@ Also score each draft as the CRITIC, 1-10 each, against this scale, not against 
 Shorts you have read, 8 = clean and ready to film (follows the brief, nothing a viewer would trip on), 7 = one small
 fix you can name, 6 = one clear flaw, 5 or less = it doesn't work yet. "hook" (the draft's best hook: does it stop a
 scrolling thumb in its first 5-7 words?), "pacing" (every line moves on at a spoken rhythm, no dead or stiff spot,
-natural spoken English), "cta" (the LAST line is one clear call to action: a comment challenge, an opinion question
-or a series tease), "answered" 0-10 (does the payoff answer the hook's question plainly?) and "note": for any score
-under 8, quote the exact line and say the fix in one sentence; otherwise ""."""
-            ed_shape += ', "hook": 0, "pacing": 0, "cta": 0, "answered": 0, "note": ""'
+natural spoken English), "cta" (the LAST line is one clear call to action: comment the number, over or under, a
+binary choice or a series tease; a soft or open question scores 4), "answered" 0-10 (does the payoff answer the hook's question plainly?) and "note": for any score
+under 8, quote the exact line and say the fix in one sentence; otherwise "".
+Also, for each draft, the """ + rules.VIRAL_ASK
+            ed_shape += ', "hook": 0, "pacing": 0, "cta": 0, "answered": 0, "note": "", ' + rules.VIRAL_SHAPE
         ed_shape += '}}'
     ans = claude.ask_json(f"""Judge these drafts of one YouTube Short about "{topic['title']}" as a sharp short-form editor would.
 Facts are checked later, so judge only how well each one would hold a scrolling viewer to the end.
@@ -742,6 +761,9 @@ def _editor_verdict(v):
             out[k] = num(v.get(k))
     if str(v.get("note") or "").strip():
         out["note"] = " ".join(str(v.get("note")).split())[:200]
+    vr = rules.viral(v.get("viral"))[0]
+    if vr:
+        out["viral"] = vr
     return out
 
 
