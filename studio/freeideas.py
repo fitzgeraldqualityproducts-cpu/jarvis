@@ -3,6 +3,8 @@
 Where the ideas come from (all free, no keys):
   * what people are reading: the most-read English Wikipedia articles yesterday (trends.reading_now)
   * what's about to happen in space: upcoming launches from Launch Library 2 (thespacedevs.com, cached a day)
+  * what people search: YouTube's own search suggestions for question openings (studio/searches.py), each
+    matched to its Wikipedia article, so the idea answers a question people really type
   * the pillar itself: a Wikipedia search on the pillar's name, a different page of results each run
 
 For each seed the code reads the Wikipedia article and keeps sentences that state numbers, and adds one or two
@@ -22,6 +24,7 @@ from studio import config, db
 
 LAUNCH_API = "https://ll.thespacedevs.com/2.2.0/launch/upcoming/?limit=12"
 MAX_SEEDS = 14            # articles read per run (each is one or two free Wikipedia requests)
+SEARCHED = "people search YouTube for "
 LOCAL = None              # tests swap this: messages -> dict (the local brain's JSON answer) or None
 
 
@@ -127,9 +130,15 @@ def _search(query, n=5, offset=0):
 
 
 def seeds(pillar, today=None):
-    """[(article title, kind, why)] for one pillar: trending reads, upcoming launches, then evergreen pages."""
-    from studio import trends
+    """[(article title, kind, why)] for one pillar: real YouTube searches, trending reads, upcoming launches, then
+    evergreen pages."""
+    from studio import searches, trends
     out = []
+    asked = _pick_relevant(searches.for_pillar(pillar, today=today), pillar) if searches.on() else []
+    for q in asked[:5]:
+        hit = _search(q, n=1)
+        if hit:
+            out.append((hit[0], "question", f'{SEARCHED}"{q}"'))
     reading = _pick_relevant(trends.reading_now(120, today=today), pillar)
     out += [(t, "trending", "one of the most-read Wikipedia articles yesterday") for t in reading[:5]]
     for ln in launches(today)[:6]:
@@ -199,10 +208,12 @@ def facts_for(title, pillar):
 def _idea(title, kind, why, facts, pillar):
     from studio import topics
     taken = "; ".join(topics._existing_titles(40))
+    asked = why[len(SEARCHED):] if why.startswith(SEARCHED) else ""
+    ask = (f"The Short must answer this real YouTube search, using the facts: {asked}\n" if asked else "")
     lines = "\n".join(f"- {f['claim']}" for f in facts)
     ans = _ask([{"role": "system", "content": "You pitch YouTube Shorts ideas for a science channel. Answer JSON only."},
                 {"role": "user", "content": f"Pillar: {pillar['name']}. Article: {title}.\nFacts (use ONLY these):\n{lines}\n\n"
-                 "Pitch ONE 20-second Short built on the single most surprising number above, with at most one easy "
+                 + ask + "Pitch ONE 20-second Short built on the single most surprising number above, with at most one easy "
                  "calculation a viewer can follow. Not a famous textbook example. Not one of these: " + taken + "\n"
                  "JSON: {\"title\": \"short working title\", \"angle\": \"the claim or calculation the Short shows\", "
                  "\"hook\": \"first spoken line, at most 7 words, a shock claim with a question or an impossible number\", "

@@ -733,8 +733,9 @@ def propose(pillar, n=6, competitor=()):
     mistakes = lessons.advice("ideas")
     if mistakes:
         comp += "\n" + mistakes
-    from studio import trends
+    from studio import searches, trends
     comp += trends.hint()
+    comp += searches.hint(pillar)                 # real YouTube searches: no extra call, proven demand
     try:
         from studio import taste
         liked = taste.advice("ideas")
