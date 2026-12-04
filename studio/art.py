@@ -4,6 +4,7 @@ and word on top, so nothing the viewer reads comes from the image model. The pic
 so the numbers stay easy to read, and the raw pictures are kept (on D:\\Jarvis on the PC) so a re-render
 doesn't make them again."""
 import hashlib
+import re
 from pathlib import Path
 
 import numpy as np
@@ -331,6 +332,51 @@ def fit(video_id, scenes, lines, raws, look="diagram", first_light=None):
                 rep["plain"].append(i + 1)
         rep["scores"] = {i + 1: round(score[i], 3) for i in order}
     return raws, rep
+
+
+REPAINTS = 3            # new pictures tried for a scene whose picture the stills check threw out
+
+
+def repaint(video_id, scenes, lines, which, look="diagram", first_light=None):
+    """({scene: new picture}, why not) for scenes whose picture was thrown out: a simpler picture, one thing seen
+    from far away, which SDXL-Turbo breaks less often (Short 58: 9 of 9 planes came out whole, after 4 broken ones).
+    OpenCLIP keeps the take that shows its line best; a scene with no take good enough is left out. No Claude call.
+    Never raises."""
+    try:
+        folder = engines.outputs_dir("videos", str(video_id), "art")
+        want = []
+        for i in which:
+            line = lines[i] if i < len(lines) else ""
+            light = first_light if i == 0 else None
+            far = dict(scenes[i] if isinstance(scenes[i], dict) else {})
+            what = re.sub(r"^(an?|the|one) ", "", subject(far, line), flags=re.I)
+            far["art"] = f"distant view of one small {what}, vast empty background"
+            for t in range(1, REPAINTS + 1):
+                p = prompt(far, line, look, light=light)
+                seed = int(video_id) * 100 + i + 20000 + 1000 * t          # seeds no other picture uses
+                out = folder / f"art_{i + 1:02d}_{_key(p, seed)}.png"
+                want.append((i, out, {"prompt": p, "out": str(out), "seed": seed}))
+        todo = [w for _, out, w in want if not out.exists()]
+        if todo:
+            with engines.heavy("new AI pictures for the ones thrown out (SDXL-Turbo)"):
+                engines.run("sdxl", "sdxl_worker", {"images": todo, "width": gen_size()[0], "height": gen_size()[1],
+                                                    "steps": 4})
+        takes = [(i, out) for i, out, _ in want if out.exists()]
+        if not takes:
+            return {}, "no repaint came out"
+        try:
+            sims = clip_scores([o for _, o in takes],
+                               [line_text(scenes[i], lines[i] if i < len(lines) else "") for i, _ in takes])
+            score = [float(sims[n][n]) for n in range(len(takes))]
+        except Exception:                              # not scored: the last take is used
+            score = [1.0 + n for n in range(len(takes))]
+        best = {}
+        for (i, out), sc in zip(takes, score):
+            if sc >= _cfg_num("picture_fit_min", FIT_MIN) and sc > best.get(i, (0, None))[0]:
+                best[i] = (sc, out)
+        return {i: out for i, (_, out) in best.items()}, ""
+    except Exception as e:
+        return {}, f"no repaints: {str(e)[:120]}"
 
 
 ENHANCE_LICENCE = ("sharpened with Real-ESRGAN x4plus (BSD-3-Clause); depth from Depth Anything V2 Small "

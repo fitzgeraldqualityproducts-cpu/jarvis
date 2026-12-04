@@ -930,6 +930,8 @@ def huds(scenes):
             top = max(sc["items"], key=lambda i: _num(i["value"]))
             h = {"label": str(top.get("label") or ""), "value": f"{top['value']} {sc.get('unit') or ''}".strip()}
         if h:
+            # "kg per cubic metre (standard atmosphere)" ran off the screen beside its number (Short 58)
+            h["value"] = re.sub(r"\s*\([^)]*\)", "", h["value"]).strip() or h["value"]
             h["label"] = " ".join(str(h["label"]).split()[:6]).upper()
             h["sub"] = " ".join(str(h.get("sub") or "").split()[:6]).upper()
             parts = _split_num(h["value"])
@@ -1107,6 +1109,11 @@ def footage_mod_photos_on():
     return footage.photos_on()
 
 
+def footage_ready():
+    from studio import footage
+    return footage.ready()
+
+
 def _real_photos(video_id, scenes, raws, used):
     """Swaps in a real NASA photo (whole, framed) for every scene whose storyboard names a specific real thing,
     so an AI picture never stands in for it. {scene: photo info}. Scenes without a photo keep their picture."""
@@ -1139,9 +1146,69 @@ def _real_photos(video_id, scenes, raws, used):
     return got
 
 
-def _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta):
-    """The pictures are judged before anything is drawn on them (config stills_check, on by default): a
-    picture with a major problem becomes a plain background, and its extra AI shots are dropped."""
+def _stock_stills(scenes, which, folder):
+    """{scene: (picture, info)}: a frame of a free stock clip for scenes whose picture was thrown out, cropped to
+    fill the screen and kept only when OpenCLIP says it shows the scene. A scene about the Short's own main subject
+    (a fixed "look") is left out: a similar thing would be the wrong thing (Short 19). Never raises."""
+    import cv2
+    from PIL import Image, ImageOps
+    from studio import footage
+    got, seen = [], {}
+    for k in which:
+        sc = scenes[k] if k < len(scenes) and isinstance(scenes[k], dict) else {}
+        query = str(sc.get("footage") or "").strip()
+        if not query or sc.get("look"):
+            continue
+        try:
+            src, info = footage.fetch(query, STOCK_SECONDS, used=set(seen))
+            if not src and " " in query:                 # "airplane climbing" finds nothing, "airplane" does; the
+                query = query.rsplit(" ", 1)[0]          # picture check below still has to say it shows the scene
+                src, info = footage.fetch(query, STOCK_SECONDS, used=set(seen))
+            if not src:
+                continue
+            n = seen[info["id"]] = seen.get(info["id"], 0) + 1      # the same clip again: a later moment of it
+            at = min(float(info.get("skip") or 0) + 1.5 * n, max(0.0, float(info.get("duration") or 0) - 0.5))
+            cap = cv2.VideoCapture(str(src))
+            cap.set(cv2.CAP_PROP_POS_MSEC, at * 1000)
+            ok, fr = cap.read()
+            cap.release()
+            if not ok:
+                continue
+            im = Image.fromarray(cv2.cvtColor(fr, cv2.COLOR_BGR2RGB))
+            out = Path(folder) / f"stock_{k + 1:02d}_hd.png"
+            ImageOps.fit(im, (W, H), Image.LANCZOS).save(out)
+            keep = round(min(1.0, (W / H) / (im.width / im.height)), 3)
+            got.append((k, out, dict(info, still=True, title=query, query=query,
+                                     frame={"kind": "picture", "size": [im.width, im.height], "fill": 1.0,
+                                            "kept": keep})))
+        except Exception:
+            continue
+    return {k: (p, info) for k, p, info in _stills_fit(scenes, got)}
+
+
+STOCK_SECONDS = 4.0      # a stock clip at least this long is looked for, so the scene can play it too
+
+
+def _stills_fit(scenes, got):
+    """The stock pictures OpenCLIP says show their scene (the same bar as the moving clips, FOOTAGE_FLOOR)."""
+    from studio import art
+    if not got or not art.fit_on():
+        return got
+    try:
+        sims = art.clip_scores([p for _, p, _ in got],
+                               [f"{scenes[k].get('footage')}. {art.subject(scenes[k], '')}"[:300] for k, _, _ in got])
+    except Exception:
+        return got
+    floor = art._cfg_num("footage_fit_floor", FOOTAGE_FLOOR)
+    return [g for n, g in enumerate(got) if float(sims[n][n]) >= floor]
+
+
+def _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, look="diagram", stock=False,
+                  first_light=None):
+    """The pictures are judged before anything is drawn on them (config stills_check, on by default). A picture
+    with a major problem is replaced: by a free stock clip's picture (stock: this Short may use footage), else by a
+    repaint, and only then by a plain background (Connor, 2026-12-04: Short 58 had 4 of 7 scenes empty). Its extra
+    AI shots are dropped. No Claude call beyond the check itself."""
     from studio import art, finalreview
     try:
         res = finalreview.stills_check(video_id, raws, lines, photos)
@@ -1150,14 +1217,26 @@ def _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta):
         return
     if res is None:
         return
-    for k, why in sorted(res["bad"].items()):
-        raws[k] = art.plain(folder / f"plain_{k + 1:02d}.png")
+    bad, how = sorted(res["bad"]), {}
+    clips = _stock_stills(scenes, bad, folder) if stock and bad else {}
+    left = [k for k in bad if k not in clips and k < len(scenes)]
+    fresh, why = art.repaint(video_id, scenes, lines, left, look, first_light=first_light) if left else ({}, "")
+    for k in bad:
         photos.pop(k, None)
+        if k in clips:
+            raws[k], photos[k] = clips[k]
+            scenes[k]["footage"] = photos[k]["query"]            # the search that worked, so the scene plays its clip
+            how[k] = "stock"
+        elif k in fresh:
+            raws[k], how[k] = fresh[k], "repainted"
+        else:
+            raws[k], how[k] = art.plain(folder / f"plain_{k + 1:02d}.png"), "plain"
         if k < len(scenes) and isinstance(scenes[k], dict) and isinstance(scenes[k].get("shots"), list):
             scenes[k]["shots"] = scenes[k]["shots"][:1]
-    meta["stills_check"] = {"problems": res["problems"], "replaced": sorted(k + 1 for k in res["bad"])}
-    used["stills"] = ("stills check: " + (f"replaced scene(s) {', '.join(str(k + 1) for k in sorted(res['bad']))}"
-                                          if res["bad"] else "no major problems") +
+    meta["stills_check"] = {"problems": res["problems"], "replaced": [k + 1 for k in bad],
+                            "with": {str(k + 1): how[k] for k in bad}}
+    used["stills"] = ("stills check: " + ("replaced scene(s) " + ", ".join(f"{k + 1} ({how[k]})" for k in bad)
+                                          if res["bad"] else "no major problems") + (f" ({why})" if why else "") +
                       (f", {len(res['problems'])} note(s)" if res["problems"] else ""))
 
 
@@ -1268,9 +1347,9 @@ def _footage_fits(scenes, got, folder, report=None):
     return keep, [g[0] + 1 for i, g in enumerate(got) if float(sims[i][i]) < floor]
 
 
-def _footage_moves(video_id, scenes, starts, folder, used, record):
+def _footage_moves(video_id, scenes, starts, folder, used, record, first=()):
     """{scene: {"video", "kind"}}: real stock clips (Pexels, Pixabay or NASA) for the scenes the planner gave a
-    footage search."""
+    footage search. first: scenes already showing a stock picture, which play their clip whatever the share."""
     from studio import art, footage
     if not footage.ready():
         used["footage"] = "none (no footage library: run Connect Stock Footage)"
@@ -1278,7 +1357,7 @@ def _footage_moves(video_id, scenes, starts, folder, used, record):
     spans = [starts[k + 1] - starts[k] for k in range(len(scenes))]
     out, why, seen, libs, got = {}, [], {}, [], []
     shade = None
-    for k in footage.pick_scenes(scenes, spans):
+    for k in footage.pick_scenes(scenes, spans, first=first):
         if scenes[k].get("look"):
             # this scene shows the Short's own main subject (one fixed look): a stock clip of something
             # similar would show the wrong thing (Short 19: the space station while the line was about Terra)
@@ -1414,7 +1493,9 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
             if raws and footage_mod_photos_on():
                 photos = _real_photos(video_id, scenes, raws, used)
             if raws:
-                _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta)
+                _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, look=look,
+                              stock=look == "hud" and eng["footage"] == "pexels" and footage_ready(),
+                              first_light=test_set.get("first_frame"))
             sharpen, depth = eng["sharpen"] == "esrgan", eng["motion"] == "depth" and look == "hud"
             if raws and depth and art.shots_on() and any(isinstance(sc, dict) and len(sc.get("shots") or []) > 1
                                                          for sc in scenes):
@@ -1464,11 +1545,19 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
     progress("Drawing the scenes")
     imgs, boxes, stills = [], [], []
     if record:
-        db.run("DELETE FROM assets WHERE video_id=? AND (origin='generated' OR kind='photo:scene')", video_id)
+        db.run("DELETE FROM assets WHERE video_id=? AND (origin='generated' OR kind IN "
+               "('photo:scene', 'footage:still'))", video_id)
         from studio import art, footage as _fm
         for k, bp in bg_paths.items():
             if k in photos:
                 ph = photos[k]
+                if ph.get("still"):                          # a frame of a stock clip: its own library's licence
+                    site = ph.get("source") or "pexels"
+                    db.insert("INSERT INTO assets(video_id, kind, path, origin, source_url, license, attribution, sha256, "
+                              "created) VALUES(?,?,?,?,?,?,?,?,?)", video_id, "footage:still", str(bp), "stock",
+                              ph.get("page") or None, _fm.LICENCES[site],
+                              ph.get("credit") or f"Video from {_fm.NAMES[site]}", _sha(bp), time.time())
+                    continue
                 db.insert("INSERT INTO assets(video_id, kind, path, origin, source_url, license, attribution, sha256, "
                           "created) VALUES(?,?,?,?,?,?,?,?,?)", video_id, "photo:scene", str(bp), "stock", ph["page"],
                           _fm.LICENCES["nasa"], f"Photo: NASA ({ph['title'][:80]})", _sha(bp), time.time())
@@ -1533,7 +1622,8 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
             db.close_thread()                      # this helper thread's own database connection
     moves = {}                                               # scene -> {"video", "kind"} for the cinematic look
     if look == "hud" and eng["compose"] == "remotion" and eng["footage"] == "pexels":
-        moves.update(_footage_moves(video_id, scenes, starts, folder, used, record))
+        moves.update(_footage_moves(video_id, scenes, starts, folder, used, record,
+                                    first=[k for k, ph in photos.items() if ph.get("still")]))
     worker = None
     if eng["music"] == "acestep":
         progress("Making the background music (ACE-Step)")
@@ -1809,10 +1899,13 @@ def metadata(video_id):
     from studio import footage
     libs = str(eng_used.get("footage", "")).split(":", 1)[0].split(" + ")
     libs = [n for n in libs if n in footage.NAMES.values()]
+    stills = db.q("SELECT DISTINCT license FROM assets WHERE video_id=? AND kind='footage:still'", video_id)
+    libs += [footage.NAMES[s] for s, lic in footage.LICENCES.items()
+             if footage.NAMES[s] not in libs and any(r["license"] == lic for r in stills)]
     stock = bool(libs)
     if stock:
         credits = [r["attribution"] for r in db.q("SELECT DISTINCT attribution FROM assets WHERE video_id=? AND "
-                                                  "kind='footage:scene'", video_id) if r["attribution"]]
+                                                  "kind IN ('footage:scene', 'footage:still')", video_id) if r["attribution"]]
         where = " and ".join(libs)
         stock_line = f"Some scenes are stock footage from {where}" + (" (" + "; ".join(credits[:4]) + ")" if credits else "") + "."
         if "NASA" in libs:

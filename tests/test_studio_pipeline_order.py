@@ -243,3 +243,77 @@ def test_stills_check_is_on_by_default_can_be_turned_off_and_swaps_a_bad_picture
     assert raws[0].name == "raw_0.png" and meta["stills_check"]["replaced"] == [2]
     assert "replaced scene(s) 2" in used["stills"]
     assert art.plain is not None
+
+
+def test_a_thrown_out_picture_gets_stock_then_a_repaint_then_plain(studio_home, monkeypatch, tmp_path):  # noqa: F811
+    """Short 58 had 4 of 7 scenes on empty backgrounds: those are the last resort now."""
+    import cv2
+    import numpy as np
+    from PIL import Image
+    from studio import art, claude, engines, footage, video
+    clip = tmp_path / "clip.mp4"
+    w = cv2.VideoWriter(str(clip), cv2.VideoWriter_fourcc(*"mp4v"), 10, (320, 180))
+    for _ in range(60):
+        w.write(np.full((180, 320, 3), 120, dtype="uint8"))
+    w.release()
+    raws = {}
+    for k in range(5):
+        raws[k] = tmp_path / f"raw_{k}.png"
+        Image.new("RGB", (64, 112), (200, 100, 50)).save(raws[k])
+    calls, fetched, painted = [], [], []
+    monkeypatch.setattr(claude, "RUNNER", lambda p, t, web, **kw: calls.append(1) or json.dumps(
+        {"problems": [{"scene": n, "issue": "melted wings", "severity": "major"} for n in (2, 3, 4, 5)]}))
+
+    def fetch(query, seconds, used=()):
+        fetched.append(query)
+        return clip, {"id": f"pixabay_{query}", "source": "pixabay", "page": "https://pixabay.com/x", "duration": 6.0,
+                      "credit": "Video by A on Pixabay", "skip": 0.0}
+    monkeypatch.setattr(footage, "fetch", fetch)
+
+    def run(engine, worker, job, **kw):
+        painted.extend(w["prompt"] for w in job["images"])
+        for w in job["images"]:
+            Image.new("RGB", (64, 112), (10, 200, 10)).save(w["out"])
+        return {"images": [{"ok": True}] * len(job["images"])}
+    monkeypatch.setattr(engines, "run", run)
+    # the stock still of scene 3 and every repaint of scene 5 don't show their line
+    monkeypatch.setattr(art, "CLIP_SCORE", lambda ims, texts: [
+        [0.1 if ("stock_03" in str(p) or "art_05" in str(p)) else 0.3] * len(texts) for p in ims])
+    scenes = [{}, {"footage": "airplane wing", "art": "a white jet"}, {"footage": "airplane", "art": "a white jet"},
+              {"footage": "rocket", "look": "a slim black rocket", "art": "a rocket"}, {"art": "a thing"}]
+    photos, used, meta = {}, {}, {}
+    video._stills_check(7, scenes, list("abcde"), raws, photos, tmp_path, used, meta, look="hud", stock=True)
+    assert meta["stills_check"]["with"] == {"2": "stock", "3": "repainted", "4": "repainted", "5": "plain"}
+    assert fetched == ["airplane wing", "airplane"]          # never stock for the Short's own main subject
+    assert len(calls) == 1 and photos[1]["still"] and photos[1]["source"] == "pixabay" and list(photos) == [1]
+    assert Image.open(raws[1]).size == (1080, 1920) and raws[4].name == "plain_05.png"
+    assert len(painted) == 9 and all("distant view of one small" in p for p in painted)
+
+
+def test_scenes_rescued_with_stock_always_play_their_clip():
+    from studio import footage
+    sc = [{"footage": "a"}] * 6
+    assert footage.pick_scenes(sc, [3] * 6, first=[2, 3, 4, 5]) == [2, 3, 4, 5]
+    assert footage.pick_scenes(sc, [3, 3, 1, 4, 3, 3], first=[5]) == [1, 3, 5]
+
+
+def test_a_nasa_photo_must_name_the_thing_as_a_whole_word():
+    from studio import footage
+
+    def found(title, name):
+        return bool(footage.nasa_photo_candidates({"collection": {"items": [
+            {"href": "https://x/c.json", "data": [{"nasa_id": "n1", "title": title, "media_type": "image"}]}]}}, name))
+    assert not found("F-15B with electronic flight controls", "Electron")
+    assert found("Rocket Lab Electron launch", "Electron") and found("Saturn's rings", "Saturn")
+    assert found("SR-71 in flight", "SR71") and found("The F-16XL", "F-16") and not found("Apollo 17", "Apollo 1")
+
+
+def test_a_long_note_in_the_unit_never_pushes_the_number_off_screen():
+    from PIL import Image
+    from studio import video
+    h = video.huds([{"type": "compare", "unit": "kg per cubic metre (standard atmosphere)",
+                     "items": [{"label": "Sea level", "value": "1.225"}, {"label": "11,000 m", "value": "0.365"}]},
+                    {"type": "headline", "text": "Climb forever?"}])
+    assert h[0]["value"] == h[1]["value"] == "1.225 kg per cubic metre" and h[1]["num"] == 1.225
+    _, box = video.draw_cinematic(Image.new("RGB", (1080, 1920)), h[1], video.palette(), bold=True)
+    assert video.inside_safe_area(box)
