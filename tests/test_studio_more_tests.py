@@ -64,3 +64,21 @@ def test_first_frame_light_only_on_the_first_picture():
     dark = art.prompt({"art": "a rocket"}, "line", "hud", light="at night, deep shadows")
     assert "bright natural daylight" in plain
     assert "at night" in dark and "bright natural daylight" not in dark
+
+
+def test_dashboard_shows_the_test_and_its_result():
+    from studio import dashboard, experiments
+    assert experiments.summary() is None
+    experiments.start("very_short")
+    for t in range(1, 4):
+        experiments.instruction({"id": t})
+    s = experiments.summary(index={"yt1": {"topic_id": 1, "index": 60}})
+    assert s["state"] == "running" and s["label"].startswith("Very short")
+    sides = {x["arm"]: x for x in s["sides"]}
+    assert sides["very_short"]["shorts"] == 2 and sides["standard"]["shorts"] == 1
+    assert sides["very_short"]["measured"] == 1 and s["need"] == 6
+    assert dashboard._test(None)["name"] == "very_short"
+    experiments.stop()
+    assert experiments.summary()["state"] == "stopped"
+    page = (dashboard.PAGE).read_text(encoding="utf-8")
+    assert 'id="test-panel"' in page and "renderTest(d.test)" in page

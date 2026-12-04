@@ -254,3 +254,55 @@ def status_text():
     assign = r["result"].get("assign") or {}
     return f"Running {r['name']} ({CATALOG[r['name']]['variable']}): " + ", ".join(
         f"{a} {list(assign.values()).count(a)} Shorts" for a in r["arms"])
+
+
+LABELS = {"hook_style": "Hook: question vs number", "length": "Length: 75-80 vs 85-90 words",
+          "very_short": "Very short (about 20 s) vs normal", "music": "Music vs no music",
+          "first_frame": "Bright vs dark first frame"}
+ARM_LABELS = {"very_short": "about 20 s", "standard": "normal", "music": "with music", "no_music": "no music",
+              "question": "question", "number": "number", "short": "75-80 words", "long": "85-90 words",
+              "bright": "bright", "dark": "dark"}
+SHOW_DONE_FOR = 30 * 86400          # a finished test stays on the dashboard this long
+
+
+def summary(now=None, index=None):
+    """The test for the dashboard, from the database only (no Claude): the running one with each side's Shorts
+    (given and measured so far), else the last one finished in the past 30 days with its result. None if neither."""
+    now = now or time.time()
+    r = running()
+    row = r
+    if not r:
+        last = db.one("SELECT * FROM experiments ORDER BY id DESC LIMIT 1")
+        if not last or (last["ended"] or 0) < now - SHOW_DONE_FOR:
+            return None
+        row = dict(last)
+        row["arms"], row["result"] = json.loads(row["arms"] or "[]"), json.loads(row["result"] or "{}")
+    res = row["result"] or {}
+    assign = res.get("assign") or {}
+    need = res.get("per_arm") or (CATALOG.get(row["name"]) or {}).get("per_arm") or 6
+    measured = res.get("measured") or {}
+    if r and not measured:
+        try:
+            from studio import analytics
+            idx = index if index is not None else analytics.index_all(now)
+            have = {str(v.get("topic_id")) for v in idx.values() if v.get("index") is not None}
+            measured = {a: sum(1 for t, x in assign.items() if x == a and t in have) for a in row["arms"]}
+        except Exception:
+            measured = {}
+    means = res.get("means") or {}
+    sides = [{"arm": a, "label": ARM_LABELS.get(a, a.replace("_", " ")),
+              "shorts": list(assign.values()).count(a), "measured": measured.get(a, 0), "mean": means.get(a)}
+             for a in row["arms"]]
+    state = "running" if r else row["status"]
+    winner = res.get("winner")
+    if state == "done":
+        text = (f"{ARM_LABELS.get(winner, winner)} did better. Only a suggestion: nothing changed by itself."
+                if winner else "No clear difference. Nothing changes.")
+    elif state == "stopped":
+        text = "Stopped before it finished."
+    else:
+        text = f"Waiting for {need} measured Shorts on each side (YouTube's numbers come in 1-3 days after upload)."
+    return {"name": row["name"], "label": LABELS.get(row["name"], row["name"].replace("_", " ")), "state": state,
+            "need": need, "sides": sides, "winner": winner, "text": text,
+            "started": row.get("started"), "ended": row.get("ended")}
+

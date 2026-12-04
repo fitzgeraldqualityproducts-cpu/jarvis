@@ -241,6 +241,7 @@ def state(now=None):
         "next_upload": nxt, "stats": _stats(), "activity": _activity(now),
         "cost_usd": sum(t["cost_usd"] or 0 for t in db.q("SELECT cost_usd FROM tools")),
         "hardware": _hardware(), "backup": _backup(), "timings": _timings(), "claude": _claude_use(), "history": _history(now),
+        "test": _test(now),
     }
 
 
@@ -270,6 +271,15 @@ def _history(now, days=14):
         return out
     except Exception:
         return []
+
+
+def _test(now):
+    """The Shorts test (studio/experiments.py): running, or the last result. None when there is none. Never raises."""
+    try:
+        from studio import experiments
+        return experiments.summary(now)
+    except Exception:
+        return None
 
 
 def _claude_use():
