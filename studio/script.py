@@ -22,6 +22,7 @@ from studio import db, guard, rules
 WORDS_MIN, WORDS_MAX = rules.WORDS      # Connor's viral directive (2026-12-04): 55-65 words, about 23-31 s with the end card
 HOOK_MAX_WORDS = rules.HOOK_MAX_WORDS   # said by 2.5 seconds (Connor's viral directive)
 HOOK_GRAB_WORDS = rules.HOOK_GRAB_WORDS # the question or number in the first 4 words (by 1.5 s)
+HOOK_SPOKEN_MAX = rules.HOOK_SPOKEN_MAX # words once numbers and units are read out ("1,670 km" is 6)
 
 
 def _wr():
@@ -119,6 +120,12 @@ def hook_checks(hook):
         return ["empty"]
     if words > HOOK_MAX_WORDS:
         problems.append(f"{words} words (max {HOOK_MAX_WORDS}, said by {rules.HOOK_BY:g} seconds)")
+    else:
+        said = hook_spoken_words(h)
+        if said > HOOK_SPOKEN_MAX:
+            problems.append(f"{said} words when read aloud (numbers and units said out, max {HOOK_SPOKEN_MAX}), about "
+                            f"{said / rules.PACE:.1f} s: it must be said by {rules.HOOK_BY:g} seconds, so use a rounder "
+                            f"number or fewer words")
     for c in CLICKBAIT:
         if c in low:
             problems.append(f"clickbait phrase \"{c}\"")
@@ -135,6 +142,16 @@ def hook_checks(hook):
                              "?" in h and re.match(r"(could|can|would|will|is|are|do|does|did|guess|you)\b", low)):
         problems.append(f"the grabbing part comes too late (put the number or the question in the first {HOOK_GRAB_WORDS} words)")
     return problems
+
+
+def hook_spoken_words(hook):
+    """How many words the narrator actually says for this hook ("1,670 km" -> "one thousand six hundred seventy
+    kilometers"), which is what decides whether it is said by 2.5 s."""
+    from studio import voicecheck
+    try:
+        return len(voicecheck.tokens(voicecheck.spoken(hook)))
+    except Exception:
+        return len(str(hook).split())
 
 
 def hook_score(rating):
@@ -356,7 +373,8 @@ FACTS YOU MAY USE (nothing else; never invent numbers, dates, names or quotes):
 Rules:
 - {_wr()[0]}-{_wr()[1]} words in total (aim for {_wr()[0] + 5}-{_wr()[1] - 2}; count them before answering),
   read aloud by one narrator (no stage directions in the text).
-- Structure: hook (the first line, at most {HOOK_MAX_WORDS} words, with the surprising number or the question in its
+- Structure: hook (the first line, at most {HOOK_MAX_WORDS} words, said in under {rules.HOOK_BY:g} seconds, so a round
+  number like "a billion" rather than "1,670 km/h"; the surprising number or the question in its
   first {HOOK_GRAB_WORDS} words, no warm-up like "did you know" or "in this video"), a quick setup, the one mind-blown moment or
   calculation with real numbers, the punchline / big number reveal (the payoff), {ending}
 - ONE STEP (Connor, 2026-11-26): one surprising number and at most ONE calculation from numbers the viewer has
@@ -707,7 +725,7 @@ open question: never list it."""
 Also score each draft as the CRITIC, 1-10 each, against this scale, not against perfection: 9-10 = one of the best
 Shorts you have read, 8 = clean and ready to film (follows the brief, nothing a viewer would trip on), 7 = one small
 fix you can name, 6 = one clear flaw, 5 or less = it doesn't work yet. "hook" (the draft's best hook: does it stop a
-scrolling thumb in its first 5-7 words?), "pacing" (every line moves on at a spoken rhythm, no dead or stiff spot,
+scrolling thumb in its first 5 words?), "pacing" (every line moves on at a spoken rhythm, no dead or stiff spot,
 natural spoken English), "cta" (the LAST line is one clear call to action: comment the number, over or under, a
 binary choice or a series tease; a soft or open question scores 4), "answered" 0-10 (does the payoff answer the hook's question plainly?) and "note": for any score
 under 8, quote the exact line and say the fix in one sentence; otherwise "".
@@ -1342,7 +1360,7 @@ def review(draft, topic, video_id=None, recheck=None):
                     'knows exactly what to do?)')
         titles = "\n".join(f"T{i}. {t}" for i, t in enumerate((draft.get("titles") or [])[:3]))
         critic_ask = "\n" + rules.CRITIC_ASK + ("\nTitle options:\n" + titles if titles else "") + \
-            '\nAlso rate each hook "strength" 0-10 (would it stop a scrolling thumb in its first 5-7 words?).'
+            '\nAlso rate each hook "strength" 0-10 (would it stop a scrolling thumb in its first 5 words?).'
         critic_shape = rules.CRITIC_SHAPE
         strength_key = ', "strength": 0'
     from studio import packaging
@@ -1763,6 +1781,32 @@ def draft_step(topic, video_id=None, feedback=None, previous=None, draft=None):
                      "{}", "draft", time.time())
 
 
+def _code_cta(draft):
+    """A weak ending (the early judge's cta score under its bar) is swapped by the code for a specific one built
+    from the Short's own numbers (rules.build_cta), so a weak CTA alone no longer costs a rewrite call (gaps review
+    2026-12-04). The judge's old score is kept as "cta_was"; the new line is checked by the same CTA rules."""
+    ed = draft.get("editor") if isinstance(draft.get("editor"), dict) else None
+    lines = draft.get("lines") or []
+    if not ed or not rules.on() or not judge_early_on() or len(lines) < 3:
+        return draft
+    score = ed.get("cta")
+    if not isinstance(score, (int, float)) or score >= early_bar():
+        return draft
+    new = rules.build_cta(lines)
+    old = " ".join(str(lines[-1].get("text") or "").split())
+    if not new or new == old or rules.cta_problems(new):
+        return draft
+    d = rules.swap_cta(draft, new)
+    n = len(text_of(d, d["hooks"][0] if d.get("hooks") else None).split())
+    if not _wr()[0] <= n <= _wr()[1]:             # the swap must not break the length the writer just met
+        return draft
+    d["editor"] = dict(ed, cta=early_bar(), cta_was=score)
+    d["rules_fixed"] = list(draft.get("rules_fixed") or []) + [f"weak ending (judge {score:g}/10) \"{old[:80]}\": "
+                                                                f"now \"{new}\""]
+    print(f"[studio] weak ending swapped by the code: \"{new}\"")
+    return d
+
+
 def _pre_fix(draft, topic):
     """Pipeline order review (2026-11-27): what the editor and the newcomer read found in the picked first draft
     is repaired ONCE here, before the paid web fact-check, instead of after it (a fail there used to cost the
@@ -1770,6 +1814,7 @@ def _pre_fix(draft, topic):
     targeted story repair. Never more than one Claude call; the draft goes on unchanged when nothing is found."""
     if not editor_on() and not judge_early_on():
         return draft
+    draft = _code_cta(draft)
     early = early_problems(draft)
     probs = editor_problems(draft.get("editor"), draft.get("lines")) + read_problems(draft.get("newcomer_read")) + early
     if early:                                     # the writer learns what the early judge keeps finding

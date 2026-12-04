@@ -15,6 +15,7 @@ def core_rules_on(monkeypatch):
     monkeypatch.setattr(script, "WORDS_MIN", rules.WORDS[0])
     monkeypatch.setattr(script, "WORDS_MAX", rules.WORDS[1])
     monkeypatch.setattr(script, "HOOK_MAX_WORDS", rules.HOOK_MAX_WORDS)
+    monkeypatch.setattr(script, "HOOK_SPOKEN_MAX", rules.HOOK_SPOKEN_MAX)
     monkeypatch.setattr(script, "HOOK_GRAB_WORDS", rules.HOOK_GRAB_WORDS)
 
 
@@ -35,9 +36,9 @@ def test_hook_shapes_and_pure_statements_are_banned():
     assert rules.hook_shape("A billion tons in one teaspoon.") == "number"
     assert rules.hook_shape("Neutron stars are very dense.") is None
     assert script.hook_checks("Neutron stars are very dense.")                    # (no number or question)
-    assert any("pure statement" in p for p in script.hook_checks("This is why the sky is blue."))
+    assert any("pure statement" in p for p in script.hook_checks("This is why skies glow."))
     assert script.hook_checks("Could you outrun a raindrop?") == []
-    assert script.hook_checks("A billion tons in one teaspoon.") == []
+    assert script.hook_checks("A billion tons per teaspoon.") == []
     assert any("starts too late" in p for p in rules.hook_shape_problems("The big round Sun is how hot?"))
 
 

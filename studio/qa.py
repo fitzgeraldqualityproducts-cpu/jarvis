@@ -592,7 +592,9 @@ def check(video_id):
     fr = None
     # the editor's look, only for a Short that passed everything else, or failed only a check that doesn't change
     # what the editor would see (test 39 failed the loop alone and got no review)
-    if all(c["passed"] or c["name"] in REVIEW_ANYWAY for c in checks):
+    # A test Short always gets the review (gaps review 2026-12-04): a test is run to hear the editor's verdict, and
+    # the hook timing alone used to skip it. 1 call per test; real Shorts are unchanged.
+    if testing() or all(c["passed"] or c["name"] in REVIEW_ANYWAY for c in checks):
         from studio import finalreview
         try:
             fr = finalreview.review(video_id)
@@ -625,6 +627,15 @@ def check(video_id):
 # The weighted quality score sits NEXT TO the hard checks: it never passes a Short that failed one, and never
 # stops one that passed them all. It shows how good a passing Short is, so results can be compared over time.
 REVIEW_ANYWAY = ("seamless loop", "core rules: description")
+
+
+def testing():
+    """True inside `python -m studio test` (this process holds the test pause), so its Short is a held test."""
+    try:
+        t = db.get("test_pause")
+        return isinstance(t, dict) and str(t.get("pid")) == str(os.getpid())
+    except Exception:
+        return False
 
 
 QUALITY_WEIGHTS = {"loudness": 0.10, "loop": 0.15, "timing": 0.15, "start": 0.10, "hook": 0.20, "originality": 0.20,

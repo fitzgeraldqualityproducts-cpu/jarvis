@@ -28,6 +28,7 @@ def fake_voice(monkeypatch):
 
     def synth(text, voice, speed):
         seen.update(text=text, voice=voice, speed=speed)
+        seen.setdefault("all", []).append(text)       # a long hook is read on its own (narration.fit_hook)
         return _speechy(len(text.split()) / 2.6, gap_at=2.0, gap=2.0)     # ~156 words a minute
     monkeypatch.setattr(narration, "SYNTH", synth)
     return seen

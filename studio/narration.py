@@ -221,6 +221,11 @@ def _chatterbox(text, s, out, video_id=None):
                 os.remove(raw)
             except OSError:
                 pass
+    if segs and fit_on():                  # the hook is segment 0: said by 2.5 s, or sped up a little
+        k = sum(1 for p in info.get("parts") or [] if isinstance(p, dict) and int(p.get("seg", -1)) == 0)
+        if k:
+            x, info["hook_fit"] = fit_hook(x, rate, _part_end(info["parts"], info.pop("_take_lengths", {}), k - 1))
+    info.pop("_take_lengths", None)
     vc = info.get("voice_check") or {}
     if vc.get("worst", 0) >= voicecheck.GARBLED_AT:
         raise engines.EngineError(f"Chatterbox garbled a sentence even after {vc.get('rounds', 0)} retakes "
@@ -281,11 +286,129 @@ def _retakes(x, rate, info, job, raw):
     takes = {i: b[1] for i, b in best.items() if b[1] is not None}
     if takes:
         x = voicecheck.splice(x, parts, takes)
+        info["_take_lengths"] = {i: len(t) for i, t in takes.items()}   # so the hook's end can be found again
     final = [best[i][0] if i in best else e for i, e in enumerate(errs)]
     worst = max(range(len(final)), key=lambda i: final[i])
     return x, {"sentences": len(parts), "unclear": len(first), "retaken": sorted(takes), "rounds": rounds,
                "still_unclear": [i for i in first if best[i][0] >= voicecheck.UNCLEAR_AT],
                "worst": final[worst], "worst_text": parts[worst]["text"]}
+
+
+# ---------- the hook said by 2.5 s (Connor's viral directive; gaps review 2026-12-04) ----------
+# The hook used to be measured only on the finished video, after a 10-minute render, and a hook that ran long failed
+# the whole Short. Now its length is measured as soon as the voice exists; a hook that runs long is said up to 25%
+# faster (pitch kept), on its own, before anything is rendered. Config "fit_hook": false turns it off.
+
+HOOK_FIT = 2.25          # seconds from the start of the audio to the hook's last sound (2.5 s rule, minus a margin)
+HOOK_SPEEDUP_MAX = 1.25  # faster than this sounds rushed
+EDGE = 0.12              # the silence tidy() keeps in front of the first word
+STRETCH = None           # tests swap this for a fake: (samples, rate, factor) -> samples
+
+
+def fit_on():
+    try:
+        return config.general().get("fit_hook", True) is not False
+    except Exception:
+        return True
+
+
+def _voiced(x, rate):
+    """(first, last) sample of the sound in x (the same loudness test tidy() uses), or None if it's silent."""
+    x = np.asarray(x, dtype=np.float32).reshape(-1)
+    hop = max(1, int(rate * 0.02))
+    k = len(x) // hop
+    if k < 1:
+        return None
+    rms = np.sqrt(np.mean(x[:k * hop].reshape(k, hop) ** 2, axis=1) + 1e-12)
+    loud = rms > max(rms.max() * 0.03, 1e-4)
+    if not loud.any():
+        return None
+    return int(np.argmax(loud)) * hop, (k - int(np.argmax(loud[::-1]))) * hop
+
+
+def _part_end(parts, take_lengths, i):
+    """Where part i ends in the recording after some parts were swapped for retakes of another length."""
+    shift = 0
+    for j in range(i + 1):
+        p = parts[j]
+        if j in take_lengths:
+            shift += take_lengths[j] - (p["end"] - p["start"])
+    return parts[i]["end"] + shift
+
+
+def _stretch(x, rate, factor):
+    """x said `factor` times faster with the same pitch (ffmpeg's atempo)."""
+    if STRETCH:
+        return STRETCH(x, rate, factor)
+    import tempfile
+    from clipper import media
+    with tempfile.TemporaryDirectory() as d:
+        src, dst = Path(d) / "hook.wav", Path(d) / "hook_fast.wav"
+        media.write_wav(src, np.asarray(x, dtype=np.float32), rate)
+        media.run(["-y", "-v", "error", "-i", str(src), "-af", f"atempo={factor:.4f}",
+                   "-ar", str(int(rate)), "-ac", "1", str(dst)], timeout=120)
+        y, r2 = read_any_wav(dst)
+    y = y.mean(axis=1) if y.ndim > 1 else y
+    return _resample(y, r2, rate) if r2 != rate else y.astype(np.float32)
+
+
+def fit_hook(x, rate, hook_end):
+    """(samples, report): the hook (x[:hook_end]) sped up when it would end after HOOK_FIT s."""
+    x = np.asarray(x, dtype=np.float32).reshape(-1)
+    span = _voiced(x[:hook_end], rate)
+    if not span:
+        return x, None
+    first, last = span
+    took = (last - first) / rate + EDGE
+    rep = {"hook_seconds": round(took, 2)}
+    if took <= HOOK_FIT:
+        return x, rep
+    factor = min(HOOK_SPEEDUP_MAX, took / HOOK_FIT)
+    try:
+        fast = _stretch(x[first:last], rate, factor)
+    except Exception as e:
+        return x, dict(rep, problem=f"couldn't speed the hook up: {str(e)[:120]}")
+    y = np.concatenate([x[:first], np.asarray(fast, dtype=np.float32).reshape(-1), x[last:]])
+    return y, dict(rep, speedup=round(factor, 3), after=round(len(fast) / rate + EDGE, 2))
+
+
+def _hook_text(text, video_id):
+    """The passed script's hook when the narration starts with it (and has more after it), else None."""
+    if video_id is None:
+        return None
+    try:
+        from studio import script
+        row = script.latest(video_id, "passed")
+        hook = " ".join(str(row["hook"] if row else "").split())
+    except Exception:
+        return None
+    return hook if hook and text.startswith(hook) and len(text) > len(hook) + 1 else None
+
+
+def _kokoro_fitted(text, s, video_id):
+    """(samples, rate, hook report) from Kokoro. When the hook alone runs past HOOK_FIT, it is read again at a
+    faster speed and joined to the rest; otherwise the whole text is read in one go, exactly as before."""
+    from studio import voicecheck
+    hook = _hook_text(text, video_id) if fit_on() else None
+    if hook:
+        h, rate = _synth(voicecheck.spoken(hook), s["voice"], s["speed"])
+        span = _voiced(h, rate)
+        took = (span[1] - span[0]) / rate + EDGE if span else 0.0
+        if took > HOOK_FIT:
+            factor = min(HOOK_SPEEDUP_MAX, took / HOOK_FIT)
+            fast, rate = _synth(voicecheck.spoken(hook), s["voice"], s["speed"] * factor)
+            rest, r2 = _synth(voicecheck.spoken(text[len(hook):].strip()), s["voice"], s["speed"])
+            fast = np.asarray(fast, dtype=np.float32).reshape(-1)
+            rest = _resample(np.asarray(rest, dtype=np.float32).reshape(-1), r2, rate)
+            sp = _voiced(fast, rate)
+            fast = fast[sp[0]:sp[1]] if sp else fast
+            joined = np.concatenate([fast, np.zeros(int(rate * GAP), dtype=np.float32), rest])
+            return joined, rate, {"hook_seconds": round(took, 2), "speedup": round(factor, 3),
+                                  "after": round(len(fast) / rate + EDGE, 2)}
+        samples, rate = _synth(voicecheck.spoken(text), s["voice"], s["speed"])
+        return samples, rate, {"hook_seconds": round(took, 2)}
+    samples, rate = _synth(voicecheck.spoken(text), s["voice"], s["speed"])
+    return samples, rate, None
 
 
 def narrate(text, out, video_id=None, engine=None, record=True):
@@ -312,21 +435,25 @@ def narrate(text, out, video_id=None, engine=None, record=True):
             samples, rate, info = _chatterbox(text, s, out, video_id)
             rec = _finish(samples, rate, out, text, video_id, s, "chatterbox", "chatterbox-tts==0.1.7 (channel voice "
                           f"{s['voice']})", t0)
-            rec["engine_info"] = {k: info.get(k) for k in ("device", "sentences", "took", "delivery", "voice_check")}
+            rec["engine_info"] = {k: info.get(k) for k in ("device", "sentences", "took", "delivery", "voice_check",
+                                                           "hook_fit")}
             if rec["checks"]["ok"]:
                 return _save(rec, record)
             fallback = "Chatterbox's audio failed its checks: " + "; ".join(rec["checks"]["problems"])
         except Exception as e:
             fallback = str(e)[:300]
     t0 = time.time()
+    hook_fit = None
     try:
         from studio import voicecheck
-        samples, rate = _synth(voicecheck.spoken(text), s["voice"], s["speed"])
+        samples, rate, hook_fit = _kokoro_fitted(text, s, video_id)
     except Exception as e:
         guard.tool_result("kokoro", False, str(e))
         raise NarrationError(f"Kokoro couldn't read the script: {e}")
     guard.tool_result("kokoro", True)
     rec = _finish(samples, rate, out, text, video_id, s, "kokoro", model_version(), t0)
+    if hook_fit:
+        rec["hook_fit"] = hook_fit
     if fallback:
         rec["fallback"] = f"used Kokoro because {fallback}"
     if not rec["checks"]["ok"]:

@@ -189,6 +189,9 @@ a{color:inherit}
       <div class="parts" id="claude-use"></div></div>
   </div>
 
+  <div class="panel" id="lesson-panel" style="display:none;margin-bottom:16px"><h3 class="sec">Jarvis learned something overnight</h3>
+    <div class="parts" id="lesson-text"></div></div>
+
   <div class="panel" id="test-panel" style="display:none;margin-bottom:16px"><h3 class="sec">Shorts test <em id="test-sum"></em></h3>
     <div class="tests" id="tests"></div><div class="parts" id="test-note"></div></div>
 
@@ -410,8 +413,18 @@ function renderTest(t){
   $("test-note").textContent = t.text || "";
 }
 
+function renderLesson(l){
+  const box = $("lesson-panel");
+  if (!l || !l.learned) { box.style.display = "none"; return; }
+  box.style.display = "";
+  $("lesson-text").textContent = `He taught himself to ${l.learned}. Nothing changes until you say so: ` +
+    `say or type "what did you learn last night" to Jarvis, then "yes" to keep it or "no" to throw it out.` +
+    (l.try_it ? ` To try it after: "${l.try_it}".` : "");
+}
+
 function render(d){
   renderTest(d.test);
+  renderLesson(d.lesson);
   if (page !== null && d.page && d.page !== page) { location.reload(); return; }
   page = d.page;
   if (!built) buildStations(d.stations);

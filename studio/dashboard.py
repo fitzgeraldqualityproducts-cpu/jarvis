@@ -241,8 +241,17 @@ def state(now=None):
         "next_upload": nxt, "stats": _stats(), "activity": _activity(now),
         "cost_usd": sum(t["cost_usd"] or 0 for t in db.q("SELECT cost_usd FROM tools")),
         "hardware": _hardware(), "backup": _backup(), "timings": _timings(), "claude": _claude_use(), "history": _history(now),
-        "test": _test(now),
+        "test": _test(now), "lesson": _lesson(),
     }
+
+
+def _lesson():
+    """What Jarvis taught himself overnight and is waiting to ask Connor about (nightschool.py), or None."""
+    try:
+        import nightschool
+        return nightschool.summary()
+    except Exception:
+        return None
 
 
 def _history(now, days=14):

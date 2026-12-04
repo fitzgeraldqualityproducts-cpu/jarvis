@@ -6,7 +6,7 @@ need judgement (the critic scores, the virality gate, the phone check) ride insi
 pick-a-draft call (judge early), the fact-check and the final-cut review.
 
 1 Hook        said in the first 1.5 s: its grab (the number or the question) in the first 4 words, the whole line
-              (at most 7 words) said by 2.5 s and on screen from the first frame. Only three shapes: a shock claim
+              (at most 5 words, 7 when numbers are read out) said by 2.5 s and on screen from the first frame. Only three shapes: a shock claim
               plus a question, a direct challenge question, or an impossible-sounding number. A pure statement
               (no question, no number) is banned.
 2 Script      55-65 words (see WORDS for why not 65-85); hook -> quick setup -> one "mind-blown" moment or
@@ -39,7 +39,11 @@ import re
 # The time is what the viewer feels, so it wins: 55-65 words is about 23-31 s with the end card, never past 35 s.
 WORDS = (55, 65)
 HOOK_GRAB_WORDS = 4                 # the number or the question in the first 4 words: heard by about 1.5 s
-HOOK_MAX_WORDS = 7                  # the whole hook line, said by 2.5 s (it is on screen from the first frame)
+# The whole hook line, said by 2.5 s (it is on screen from the first frame). 7 words was the directive's number, but
+# at the narrator's 2.44 words a second 7 words take about 2.9 s (gaps review 2026-12-04): 5 written words, and at
+# most 7 once numbers are read out ("1,670" is five spoken words). narration.fit_hook speeds a long hook up a little.
+HOOK_MAX_WORDS = 5
+HOOK_SPOKEN_MAX = 7
 HOOK_GRAB_BY = 1.5
 HOOK_BY = 2.5
 SECONDS = (18.0, 35.0)              # outside this the Short is held: 35 s is the directive's hard maximum
@@ -244,13 +248,56 @@ def fix_cta(draft):
     last = lines[-1]
     if not cta_problems(last.get("text")):
         return draft, ""
-    num = primary_number(lines)
-    if not num:
+    new = build_cta(lines)
+    if not new:
         return draft, ""
-    new = comment_challenge(_fmt_num(num))
-    d = dict(draft, lines=[dict(ln) for ln in lines])
-    d["lines"][-1] = dict(last, text=new, facts=["general"], beat="loop", visual="end card: the answer and the CTA")
-    return d, f"the last line \"{_t(last.get('text'))[:80]}\" wasn't one of the three CTA types: now \"{new}\""
+    return swap_cta(draft, new), (f"the last line \"{_t(last.get('text'))[:80]}\" wasn't one of the CTA types: "
+                                  f"now \"{new}\"")
+
+
+def swap_cta(draft, new):
+    """The draft with its last line replaced by the CTA `new`."""
+    d = dict(draft, lines=[dict(ln) for ln in draft.get("lines") or []])
+    d["lines"][-1] = dict(d["lines"][-1], text=new, facts=["general"], beat="loop",
+                          visual="end card: the answer and the CTA")
+    return d
+
+
+# A specific ending made by the code from the Short's own numbers (gaps review 2026-12-04: the judge kept scoring
+# endings 6/10 as "generic", and "Comment 14.8 if this surprised you" was the generic one). Two of the Short's own
+# numbers, with their units, become a binary choice; one number becomes a comment challenge with a stake.
+NOT_UNIT = {"and", "or", "of", "the", "a", "an", "to", "is", "are", "was", "were", "in", "on", "at", "for", "it",
+            "that", "which", "so", "but", "if", "than", "as", "by", "from", "with", "you", "your", "this"}
+
+
+def number_phrase(text, num):
+    """"1,670 km" for num "1670" in "Earth spins 1,670 km an hour": the number as written plus its unit word."""
+    for m in re.finditer(r"(\d[\d,]*(?:\.\d+)?)(\s*%|\s+[A-Za-z][\w/-]*)?", str(text or "")):
+        if m[1].replace(",", "") != str(num):
+            continue
+        unit = (m[2] or "").strip()
+        if unit.lower().strip(".,?!") in NOT_UNIT:
+            unit = ""
+        shown = _fmt_num(m[1].replace(",", ""))
+        return (shown + ("%" if unit == "%" else " " + unit.strip(".,?!;:") if unit else "")).strip()
+    return _fmt_num(num)
+
+
+def build_cta(lines):
+    """A specific CTA line from the Short's own numbers, or None when it has no number to build on."""
+    lines = [ln for ln in lines or [] if isinstance(ln, dict)]
+    body = lines[:-1] if len(lines) > 1 else lines
+    main = primary_number(lines)
+    if not main:
+        return None
+    a = next((number_phrase(ln.get("text"), main) for ln in body if main in numbers(ln.get("text"))), _fmt_num(main))
+    order = sorted(body, key=lambda ln: {"hook": 0, "payoff": 1}.get(str(ln.get("beat") or ""), 2))
+    for ln in order:
+        for n in numbers(ln.get("text")):
+            b = number_phrase(ln.get("text"), n)
+            if n != main and b.split()[0] != a.split()[0] and len((a + b).split()) <= 6:
+                return f"Which one shocked you more, {a} or {b}?"
+    return f"Comment {_fmt_num(main)} if you'd have guessed way lower."
 
 
 def _fmt_num(s):
@@ -372,7 +419,7 @@ CRITIC_ASK = """CRITIC (1-10 each, against this scale, not against perfection: 9
 read, 8 = clean and ready to film (follows the brief, nothing a viewer would trip on), 7 = one small fix you can
 name, 6 = one clear flaw, 5 or less = it doesn't work yet. A script that does what the brief asks is an 8; don't
 mark down for things the brief rules out, like length or a missing second idea): "critic": {"hook": how hard
-the best hook stops a scrolling thumb in its first 5-7 words, "pacing": does every line move on at a spoken
+the best hook stops a scrolling thumb in its first 5 words, "pacing": does every line move on at a spoken
 rhythm with no dead or stiff spot, natural spoken English, "cta": is the LAST line one clear, specific call to
 action of these types only: a comment challenge ("Comment 14.8 if this surprised you"), an opinion question
 ("Would you rather...?") or a series tease ("Part 2: ..."), "note": for any score under 8, quote the exact line
@@ -408,7 +455,7 @@ def critic(ans, last_line="", lines=None):
         if low:
             probs.append("critic: " + ", ".join(f"{k} {out[k]:g}/10" for k in low) + f" (every score must be "
                          f"{CRITIC_MIN}+)" + (f": {out['note']}" if out["note"] else "") +
-                         ("; make the hook stop a scroller in its first 7 words" if "hook" in low else "") +
+                         ("; make the hook stop a scroller in its first 5 words" if "hook" in low else "") +
                          ("; tighten the rhythm: every line one new thing, short spoken sentences" if "pacing" in low
                           else "") +
                          ("; " + "; ".join(pacing) if pacing and ("pacing" in low or "cta" in low) else "") +
