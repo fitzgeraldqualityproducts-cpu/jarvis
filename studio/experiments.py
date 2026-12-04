@@ -36,7 +36,8 @@ CATALOG = {
     # Added 2026-12-04 (Connor picked "more free tests"). A big study of Shorts views found the very short ones
     # (around 13 s) and the long ones did best, so this tests a ~20 s Short against the normal 35-45 s one.
     # 15 s is the shortest the quality checks allow. The limit (33-43) is a little wider than what the writer is
-    # asked for (35-42): 49 words with long numbers came out at 27 s (Short 51, 2026-12-03). Only Shorts in the "very_short" arm get the other limits.
+    # asked for (35-42): 49 words with long numbers came out at 27 s (Short 51, 2026-12-03).
+    # Only Shorts in the "very_short" arm get the other limits.
     "very_short": {
         "variable": "a very short Short (about 20 s) vs the normal 35-45 s",
         "arms": {"very_short": {"say": "This is a VERY SHORT Short: 35-42 words in all (about 20 seconds). Keep "
