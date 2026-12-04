@@ -602,7 +602,7 @@ const Cinematic: React.FC<ShortProps> = (p) => {
   const frame = useCurrentFrame();
   const t = frame / p.fps;
   const fadeFrames = Math.round(p.fade * p.fps);
-  const loopA = p.scenes.length > 1 ? interpolate(t, [p.duration - p.loopBlend, p.duration - 1.5 / p.fps], [0, 1],
+  const loopA = p.scenes.length > 1 && p.loopBlend > 2 / p.fps ? interpolate(t, [p.duration - p.loopBlend, p.duration - 1.5 / p.fps], [0, 1],
     {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'}) : 0;
   const cam = cueLook(p.fx || [], p.scenes, t);
   const cam0 = cueLook(p.fx || [], p.scenes, 0);
@@ -652,7 +652,7 @@ export const Short: React.FC<ShortProps> = (p) => {
   const frame = useCurrentFrame();
   const t = frame / p.fps;
   const fadeFrames = Math.round(p.fade * p.fps);
-  const loopA = p.scenes.length > 1 ? interpolate(t, [p.duration - p.loopBlend, p.duration - 1.5 / p.fps], [0, 1],
+  const loopA = p.scenes.length > 1 && p.loopBlend > 2 / p.fps ? interpolate(t, [p.duration - p.loopBlend, p.duration - 1.5 / p.fps], [0, 1],
     {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'}) : 0;
   return (
     <AbsoluteFill style={{backgroundColor: p.palette.background}}>

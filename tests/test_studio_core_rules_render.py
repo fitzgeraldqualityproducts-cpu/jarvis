@@ -44,3 +44,12 @@ def test_a_whole_short_with_the_core_look(three, fake_voice, monkeypatch, tmp_pa
                  "## Notes on the creative choices"):
         assert part in md, part
     assert json.loads(db.video(vid)["meta"])["pack"]["shots"][-1]["scene"] == "end card"
+
+
+def test_no_loop_blend_never_reaches_interpolate():
+    """Short 51: an end card sets loopBlend to 0, and Remotion then crashed on a backwards range, so the Short fell
+    back to the plain look and lost every animated diagram."""
+    from pathlib import Path
+    src = (Path(__file__).resolve().parent.parent / "studio/remotion/src/Short.tsx").read_text(encoding="utf-8")
+    uses = [ln for ln in src.splitlines() if "const loopA" in ln]
+    assert len(uses) == 2 and all("p.loopBlend > 2 / p.fps" in ln for ln in uses)
