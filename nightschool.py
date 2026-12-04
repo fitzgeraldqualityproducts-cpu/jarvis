@@ -6,8 +6,8 @@ you haven't heard yet. He picks the one a code change would fix best and builds 
 separate copy of himself (a git worktree in .night/), with the same Claude Code login as his brain.
 Then he checks the copy still works.
 
-Nothing he learns overnight is used until you say so. The next time you talk to him he says what
-he learned ("Overnight I taught myself to control OBS. Want to keep it?"):
+Nothing he learns overnight is used until you say so. It shows on the YouTube dashboard, and the next
+time you talk to him he says what he learned ("Overnight I taught myself to control OBS. Want to keep it?"):
   yes   he adds it to himself, checks himself again and restarts. "Undo that" still takes it out.
   no    he throws it away.
 If it broke anything, or didn't work out, he throws it away himself and doesn't mention it.
@@ -133,7 +133,21 @@ def _gather():
     night = _load()
     declined = [h.get("about", "") for h in night.get("history", []) if h.get("result") == "declined"]
     declined += [i.get("about", "") for i in data.get("ideas", []) if i.get("status") == "declined"]
+    # a lesson he already built that went unanswered isn't built again (the PC built "shut down by voice" twice,
+    # 2026-11-27 and 2026-12-04, and never got to offer it): it counts as turned down, and its idea is dropped
+    done = [h for h in night.get("history", []) if h.get("result") in ("expired", "declined")
+            and h.get("t", 0) > time.time() - REBUILD_AFTER]
+    declined += [h.get("about", "") for h in done if h.get("result") == "expired"]
+    ideas = [i for i in ideas if not any(_same(i.get("request"), h.get("request")) for h in done)]
     return misses, _log_errors(), ideas[-5:], declined[-12:]
+
+
+REBUILD_AFTER = 30 * 86400      # an unanswered or turned-down lesson isn't built again for this long
+
+
+def _same(a, b):
+    import difflib
+    return bool(a and b) and difflib.SequenceMatcher(None, str(a).lower(), str(b).lower()).ratio() > 0.45
 
 
 def _pick(misses, errors, ideas, declined):
@@ -306,10 +320,25 @@ def study():
 
 def pending():
     p = _load().get("pending")
-    if p and time.time() - p.get("t", 0) > 4 * 86400:      # never answered: let it go
+    # asked but never answered: let it go after 4 days. One he never got to ask about waits (up to 14 days), so
+    # night school doesn't build the same lesson again in the meantime; it's on the YouTube dashboard too.
+    age = time.time() - p.get("t", 0) if p else 0
+    if p and (age > 14 * 86400 or (p.get("offered") and age > 4 * 86400)):
         discard(p["id"], "expired")
         return None
     return p
+
+
+def summary():
+    """The lesson waiting for Connor, for the dashboard: {"learned", "try_it", "since", "asked"} or None."""
+    try:
+        p = pending()
+    except Exception:
+        return None
+    if not p:
+        return None
+    return {"learned": p.get("learned", ""), "try_it": p.get("try_it", ""), "since": p.get("t"),
+            "asked": int(p.get("offered") or 0)}
 
 
 def morning_offer():
