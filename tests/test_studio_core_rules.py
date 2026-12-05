@@ -42,8 +42,8 @@ def test_fix_cta_uses_the_shorts_own_number():
                    {"text": "Night falls on your light, so ask:", "beat": "loop"}]}
     fixed, note = rules.fix_cta(d)
     # the gaps review (2026-12-04): two of the Short's own numbers, with their units, as a binary choice
-    assert fixed["lines"][-1]["text"] == "Which one shocked you more, 14.8 days or 29.53 days?"
-    assert rules.cta_type(fixed["lines"][-1]["text"]) == "binary" and not rules.cta_problems(fixed["lines"][-1]["text"])
+    assert fixed["lines"][-1]["text"] == "Did you guess higher or lower than 14.8 days? Comment which."
+    assert rules.cta_type(fixed["lines"][-1]["text"]) == "overunder" and not rules.cta_problems(fixed["lines"][-1]["text"])
     assert fixed["lines"][-1]["beat"] == "loop" and "CTA" in note
     same, note2 = rules.fix_cta(fixed)
     assert same is fixed and note2 == ""

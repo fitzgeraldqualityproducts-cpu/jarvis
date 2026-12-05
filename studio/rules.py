@@ -291,13 +291,9 @@ def build_cta(lines):
     if not main:
         return None
     a = next((number_phrase(ln.get("text"), main) for ln in body if main in numbers(ln.get("text"))), _fmt_num(main))
-    order = sorted(body, key=lambda ln: {"hook": 0, "payoff": 1}.get(str(ln.get("beat") or ""), 2))
-    for ln in order:
-        for n in numbers(ln.get("text")):
-            b = number_phrase(ln.get("text"), n)
-            if n != main and b.split()[0] != a.split()[0] and len((a + b).split()) <= 6:
-                return f"Which one shocked you more, {a} or {b}?"
-    return f"Comment {_fmt_num(main)} if you'd have guessed way lower."
+    # Not "Which one shocked you more, A or B?": the critic scored it 4-5/10 ("vague") on every Short that got it
+    # (2026-12-05: 3 of the 5 Shorts after the gaps review), so it cost the rewrite it was meant to save.
+    return f"Did you guess higher or lower than {a}? Comment which."
 
 
 def _fmt_num(s):
