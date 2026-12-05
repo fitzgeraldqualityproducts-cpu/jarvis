@@ -212,7 +212,7 @@ CTA_ENDING = """and a CTA as the last line. The CTA is ONE of these four types o
   specific: comment the number or answer ("Comment 14.8 if this surprised you"), over or under ("Over or under
   1,000? Comment your guess"), a series tease for the follow-up this answer really raises ("Part 2 works out what
   happens at the lunar poles"), or a binary choice that grows out of the answer ("Would you rather live through 15
-  days of sun or 15 days of night?"). Never a soft or open ending ("what do you think?", "let me know"), never "like
+  days of sun or 15 days of night?"). Never "which one shocked you more, A or B" (it reads as vague). Never a soft or open ending ("what do you think?", "let me know"), never "like
   and subscribe" or "follow for more". ONE primary big number: the payoff's; other numbers only as the inputs it
   needs.
 - Natural spoken English: contractions (it's, you're, don't), short sentences, the way a friend explains it out
@@ -384,6 +384,9 @@ Rules:
   number like "a billion" rather than "1,670 km/h"; the surprising number or the question in its
   first {HOOK_GRAB_WORDS} words, no warm-up like "did you know" or "in this video"), a quick setup, the one mind-blown moment or
   calculation with real numbers, the punchline / big number reveal (the payoff), {ending}
+- THE HOOK IS COUNTED AS SPOKEN: at most {HOOK_SPOKEN_MAX} words once every number and unit is said out loud
+  ("354 hours" is five words: three hundred fifty-four hours; "500 km/h" is five too). So use a round, short number
+  ("two weeks of dark", "a billion tons") or put the exact number in a later line. Each of the 5 hooks must pass.
 - ONE STEP (Connor, 2026-11-26): one surprising number and at most ONE calculation from numbers the viewer has
   just heard (one multiply or divide, then what it means). Never a chain where a worked-out number feeds the next
   calculation: in 25 seconds a viewer can't follow it. If the angle needs more, keep only its most surprising step.

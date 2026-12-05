@@ -711,6 +711,9 @@ def storyboard_check(lines, model):
                 continue
             if any(heard(val, s) for s in said[:i]):
                 continue
+            named = _constant_words(q)              # "gravity's pull gives 140 m/s" names g: its digits are optional
+            if named and any(re.search(named, t, re.I) for t in texts[:i]):
+                continue
             first = next((k for k, s in enumerate(said, 1) if heard(val, s)), None)
             teaser = (i == 1 or beat == "hook") and first is not None and first <= 3   # the hook may tease it
             out.append({"hard": not teaser, "kind": "too_late", "line": i,
