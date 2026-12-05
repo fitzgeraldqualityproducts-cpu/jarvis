@@ -1,0 +1,105 @@
+"""Connor, 2026-12-04, on the Dimorphos sample: "the story isnt very easy to follow and the visuals were off"."""
+import json
+
+from studio import narrative, script, video
+
+DIMORPHOS = ["A moon 56 pixels wide?",
+             "NASA's DART spacecraft crashed into Dimorphos, a small moon of Didymos, on purpose in 2022, leaving a crater.",
+             "ESA's Hera probe photographed them: 2.7 meters per pixel.", "Call each pixel one cross-stitch.",
+             "How many stitches make a moon?", "Dimorphos is 151 meters wide. Divide by 2.7.",
+             "About 56 stitches, crater included.", "Comment 56 if you'd stitch this moon."]
+PLAIN = ["This moon is only 56 dots wide. Why?", "A space probe photographed a moon called Dimorphos.",
+         "Each dot in the photo covers 2.7 meters.", "The moon is just 151 meters across.", "So how many dots is that?",
+         "Divide 151 by 2.7.", "About 56 dots: a whole moon, smaller than an app icon.", "Comment how many you guessed."]
+
+
+def L(texts):
+    return [{"text": t} for t in texts]
+
+
+def test_too_many_new_names_and_a_made_up_unit_stop_the_script():
+    got = {i["kind"]: i for i in narrative.one_listen(L(DIMORPHOS))}
+    assert got["names"]["hard"] and set(narrative.new_names(L(DIMORPHOS))) == {"dart", "dimorphos", "didymos", "esa", "hera"}
+    assert got["stand_in"]["hard"] and got["stand_in"]["line"] == 4
+    hard = narrative.evaluate({"lines": L(DIMORPHOS)})["hard"]
+    assert any("names a viewer won't know" in h for h in hard) and any("renames the real unit" in h for h in hard)
+
+
+def test_a_plain_telling_of_the_same_story_passes():
+    assert narrative.one_listen(L(PLAIN)) == []
+    assert narrative.one_listen(L(["The Moon is drifting from Earth.", "Mount Everest is 8.8 km tall.",
+                                   "Say the car is 4.5 m long.", "Make each one a rung you climb."])) == []
+
+
+def test_three_names_are_only_a_note():
+    out = narrative.one_listen(L(["Meet Hera and Dimorphos.", "They fly with Juventas now."]))
+    assert [i["hard"] for i in out] == [False]
+
+
+def test_the_checker_rates_one_listen():
+    assert "one_listen" in narrative.REVIEW_ASK and "one_listen" in narrative.REVIEW_SHAPE
+    lines = L(PLAIN)
+    bad, parts = narrative.judged({"one_listen": 4, "one_listen_fix": "Drop the second moon."}, lines)
+    assert bad[0]["hard"] and "Drop the second moon." in bad[0]["text"] and parts["listen"] == 0.4
+    assert [i["hard"] for i in narrative.judged({"one_listen": 7}, lines)[0]] == [False]
+    assert narrative.judged({"one_listen": 9}, lines)[0] == [] and narrative.judged({}, lines) == ([], {})
+
+
+MOONS = ["a small grey boulder-covered moon, bright on one side, hard light edge against black sky",
+         "a small grey moon beside a larger grey asteroid in dark space",
+         "a small boxy white spacecraft with two dark solar wings drifting near two grey asteroids",
+         "a grey boulder-strewn moon surface lit from the side with long shadows",
+         "a whole small grey oval moon lit on one side in dark space",
+         "a small grey moon beside a much larger grey asteroid, dark space below",
+         "a whole small grey moon with a bowl-shaped crater on its lit side",
+         "a small grey rocky moon bright on one side against black starry sky"]
+VARIED = ["a small grey moon, hard light edge", "a boxy spacecraft about to hit a rocky surface, dust flying",
+          "a white probe with two solar wings", "close boulders seen straight down", "a football stadium seen from above",
+          "a crater rim with fallen rocks", "a stone pyramid in a desert", "a tiny speck among stars"]
+
+
+def scenes(arts):
+    return [{"type": "headline", "text": "Hello there", "art": a} for a in arts]
+
+
+def test_repeated_pictures_are_spotted():
+    assert len(video.alike(scenes(MOONS))) >= 4 and video.alike(scenes(VARIED)) == []
+
+
+def _plan(monkeypatch, answers):
+    from studio import claude
+    asked = []
+
+    def ask(prompt, **kw):
+        asked.append(prompt)
+        a = answers[min(len(asked), len(answers)) - 1]
+        if isinstance(a, Exception):
+            raise a
+        return {"subject": "a small moon", "look": "a grey rubble moon beside a larger asteroid", "scenes": scenes(a)}
+
+    monkeypatch.setattr(claude, "ask_json", ask)
+    monkeypatch.setattr(video, "storyboard_on", lambda: True)
+    monkeypatch.setattr(video, "local_plan_on", lambda: False)
+    row = {"structure": json.dumps({"lines": L(PLAIN)}), "hook": PLAIN[0]}
+    return video.plan(row), asked
+
+
+def test_a_plan_of_one_picture_over_and_over_is_asked_for_once_more(monkeypatch):
+    out, asked = _plan(monkeypatch, [MOONS, VARIED])
+    assert len(asked) == 2 and "dust flying" in out[1]["art"]
+    assert len(_plan(monkeypatch, [MOONS, MOONS])[1]) == 2          # never a third time
+    assert len(_plan(monkeypatch, [VARIED])[1]) == 1                # a good plan costs nothing extra
+
+
+def test_the_first_plan_stays_when_the_second_fails(monkeypatch):
+    from studio.jobs import QuotaWait
+    out, asked = _plan(monkeypatch, [MOONS, QuotaWait("out of calls", 0)])
+    assert len(asked) == 2 and "asteroid" in out[1]["art"]
+
+
+def test_the_fixed_look_is_only_the_subject_and_only_where_it_is_the_subject():
+    words, look = video._hero({"subject": "Dimorphos, a small moon",
+                               "look": "a grey rubble-pile moon covered in boulders, beside a larger grey asteroid"})
+    assert look == "a grey rubble-pile moon covered in boulders" and "small" not in words
+    assert video._shows({"art": MOONS[0]}, words)
+    assert not video._shows({"art": "a small boxy spacecraft drifting near a grey moon"}, words)
