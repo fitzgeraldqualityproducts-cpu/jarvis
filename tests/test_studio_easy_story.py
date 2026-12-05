@@ -103,3 +103,21 @@ def test_the_fixed_look_is_only_the_subject_and_only_where_it_is_the_subject():
     assert look == "a grey rubble-pile moon covered in boulders" and "small" not in words
     assert video._shows({"art": MOONS[0]}, words)
     assert not video._shows({"art": "a small boxy spacecraft drifting near a grey moon"}, words)
+
+
+def test_gravity_named_in_words_counts_as_said():
+    model = {"quantities": [{"name": "g", "means": "standard acceleration of gravity", "value": 9.807, "unit": "m/s^2",
+                             "from": "standard"}]}
+    lines = [{"text": "Why is rain so slow?", "beat": "hook"},
+             {"text": "No air: gravity's pull gives 140 meters per second.", "beat": "math", "uses": ["g"]}]
+    assert not [i for i in narrative.storyboard_check(lines, model) if i["kind"] == "too_late"]
+    lines[1] = dict(lines[1], text="No air: it would hit at 140 meters per second.")
+    assert [i for i in narrative.storyboard_check(lines, model) if i["kind"] == "too_late"]
+
+
+def test_the_code_built_ending_is_higher_or_lower_not_which_shocked_you():
+    from studio import rules
+    c = rules.build_cta([{"text": "Earth spins 1,670 km an hour?", "beat": "hook"},
+                         {"text": "That's 40,000 km every day.", "beat": "payoff"}, {"text": "x", "beat": "loop"}])
+    assert "shocked" not in c and rules.cta_type(c) == "overunder" and rules.cta_problems(c) == []
+    assert "\"354 hours\" is five words" in open(script.__file__, encoding="utf-8").read()
