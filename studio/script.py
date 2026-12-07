@@ -181,7 +181,8 @@ WELL_KNOWN = (   # everyday references a comparison may use without a source of 
     "the Eiffel Tower is 330 m tall", "the Empire State Building is 443 m tall to its tip",
     "a US football field is 100 yards (91 m) long", "a school bus is about 12 m (40 ft) long",
     "a cruising airliner flies about 11 km (36,000 ft) up", "the Moon is 384,400 km away on average",
-    "Earth is 12,742 km wide", "a marathon is 42.2 km (26.2 miles)", "modern humans have existed for about 300,000 years")
+    "Earth is 12,742 km wide", "a marathon is 42.2 km (26.2 miles)", "modern humans have existed for about 300,000 years",
+    "the oldest verified person, Jeanne Calment, lived to 122", "the pyramids of Giza are about 4,500 years old")
 WELL_KNOWN_TXT = "; ".join(WELL_KNOWN)
 
 

@@ -204,6 +204,7 @@ def test_a_sourced_answer_needs_no_inputs_said_aloud():
 
 def test_comparisons_may_use_well_known_references():
     assert any("Burj Khalifa" in w for w in script.WELL_KNOWN)
+    assert any("122" in w for w in script.WELL_KNOWN)                  # "longer than anyone has ever lived"
     src = open(script.__file__, encoding="utf-8").read()
     assert src.count("{WELL_KNOWN_TXT}") == 3 and "SAY THE SOURCED ANSWER" in src
 
