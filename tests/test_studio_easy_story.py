@@ -222,3 +222,19 @@ def test_a_well_known_reference_in_the_working_needs_no_number_said():
     lines = [{"text": "One brick holds 950 pounds.", "uses": []},
              {"text": "So the stack could reach as tall as ten Eiffel Towers.", "uses": ["h_eiffel"]}]
     assert not [p for p in narrative.model_check(model, lines) if p["hard"] and "Eiffel" in p["text"]]
+
+
+def test_gravity_used_only_to_turn_a_sourced_force_into_a_weight_needs_no_number_said():
+    """LEGO-tower test 2 (2026-12-07): 4,240 N / 9.81 = 432 kg stopped the script because 9.81 was never said."""
+    from studio import narrative
+    g = {"name": "g", "means": "gravity", "value": 9.81, "unit": "m/s^2", "from": "standard"}
+    force = {"name": "F", "means": "brick crush load", "value": 4240, "unit": "N", "from": "F2"}
+    mass = {"name": "m", "means": "brick weight", "value": 1.152, "unit": "g", "from": "F1"}
+    assert narrative.weight_conversion(g, [g, force, mass])
+    assert not narrative.weight_conversion(g, [g, mass])                   # a fall or a jump: gravity is a step
+    model = {"question": "q", "premise": "p", "answer": "a", "quantities": [g, force, mass],
+             "formula": {"expr": "F/g/(m/1000)"}}
+    lines = [{"text": "One brick can hold 432 kilograms before it cracks.", "uses": ["F", "g"]},
+             {"text": "That's a stack 3.5 kilometers tall.", "uses": ["m"]}]
+    assert not [p for p in narrative.model_check(model, lines) if p["hard"] and "gravity" in p["text"]]
+    assert not [p for p in narrative.storyboard_check(lines, model) if p["hard"] and "gravity" in p["text"]]

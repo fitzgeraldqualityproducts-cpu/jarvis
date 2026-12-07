@@ -560,6 +560,21 @@ def well_known_input(q):
     return False
 
 
+FORCE_UNIT = re.compile(r"^\s*(n|kn|newtons?|kilonewtons?|lbf|pounds?[- ]force)\s*$", re.I)
+
+
+def weight_conversion(q, quantities):
+    """Gravity's 9.8 used only to turn a force from a source (4,240 N) into the weight a viewer knows (432 kg).
+    That is a change of unit, like N into pounds, not a step of its own (LEGO-tower test, 2026-12-07: stopped
+    because 9.81 was never said), so the narrator needn't say it. Gravity in any other formula still must be."""
+    v = _num(q.get("value"))
+    if v is None or not 9.7 <= abs(v) <= 9.9:
+        return False
+    if not re.search(r"grav|\bg\b|accel", f"{q.get('name')} {q.get('means')}", re.I):
+        return False
+    return any(FORCE_UNIT.match(str(o.get("unit") or "")) for o in quantities if isinstance(o, dict) and o is not q)
+
+
 def model_check(model, lines):
     """Hard and soft problems with the writer's model: [{"hard", "kind", "text", "line"}]."""
     out = []
@@ -587,7 +602,7 @@ def model_check(model, lines):
         env[name] = (val * pu[1], pu[0])
         src = str(q.get("from") or "").lower()
         if src.startswith("calc") or src.startswith("result") or is_conversion(q) or sourced_input(q) \
-                or well_known_input(q):
+                or well_known_input(q) or weight_conversion(q, qs):
             continue
         named = _constant_words(q)
         if named and any(re.search(named, t, re.I) for t in texts):
@@ -741,7 +756,8 @@ def storyboard_check(lines, model):
             val = _num(q.get("value"))
             if val is None or float(val).is_integer() and abs(val) <= SMALL:
                 continue
-            if str(q.get("from") or "").lower().startswith(("calc", "result")) or is_conversion(q):
+            if str(q.get("from") or "").lower().startswith(("calc", "result")) or is_conversion(q) or \
+                    weight_conversion(q, qs.values()):
                 continue
             if any(heard(val, s) for s in said[:i]):
                 continue
