@@ -535,6 +535,31 @@ def sourced_input(q):
     return bool(re.fullmatch(r"\s*f\d+(\s*[,;/|]\s*f\d+)*\s*", str(q.get("from") or ""), re.I))
 
 
+WELL_KNOWN_NAMES = {"burj": 828, "khalifa": 828, "tallest building": 828, "everest": 8849, "eiffel": 330,
+                    "empire state": 443, "football field": 91, "school bus": 12, "airliner": 11000, "moon": 384400,
+                    "earth": 12742, "marathon": 42.2}
+
+
+def well_known_input(q):
+    """A well-known reference used in the working (the Eiffel Tower's 330 m behind "as tall as 10 Eiffel Towers").
+    Like a sourced input, its number is on screen with the working, so the narrator may name the thing without
+    saying the number (LEGO-tower test, 2026-12-07: stopped for never saying 330 m). The value must match the
+    reference (in m, km, ft or its own unit) within 3%."""
+    words = " ".join(str(q.get(k) or "") for k in ("name", "means", "from")).lower()
+    try:
+        val = float(q.get("value"))
+    except (TypeError, ValueError):
+        return False
+    if not val:
+        return False
+    for name, ref in WELL_KNOWN_NAMES.items():
+        if name in words:
+            for scale in (1, 1000, 0.001, 3.28084, 1 / 3.28084, 1.09361):
+                if abs(val - ref * scale) <= 0.03 * ref * scale:
+                    return True
+    return False
+
+
 def model_check(model, lines):
     """Hard and soft problems with the writer's model: [{"hard", "kind", "text", "line"}]."""
     out = []
@@ -561,7 +586,8 @@ def model_check(model, lines):
             pu = ({"?" + str(q.get("unit")): 1}, 1.0)
         env[name] = (val * pu[1], pu[0])
         src = str(q.get("from") or "").lower()
-        if src.startswith("calc") or src.startswith("result") or is_conversion(q) or sourced_input(q):
+        if src.startswith("calc") or src.startswith("result") or is_conversion(q) or sourced_input(q) \
+                or well_known_input(q):
             continue
         named = _constant_words(q)
         if named and any(re.search(named, t, re.I) for t in texts):
@@ -719,7 +745,7 @@ def storyboard_check(lines, model):
                 continue
             if any(heard(val, s) for s in said[:i]):
                 continue
-            if sourced_input(q) and not any(heard(val, s) for s in said):
+            if (sourced_input(q) or well_known_input(q)) and not any(heard(val, s) for s in said):
                 continue                         # never said: it's on screen with the working (a sourced answer)
             named = _constant_words(q)              # "gravity's pull gives 140 m/s" names g: its digits are optional
             if named and any(re.search(named, t, re.I) for t in texts[:i]):

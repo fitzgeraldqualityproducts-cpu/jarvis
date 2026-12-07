@@ -206,3 +206,19 @@ def test_comparisons_may_use_well_known_references():
     assert any("Burj Khalifa" in w for w in script.WELL_KNOWN)
     src = open(script.__file__, encoding="utf-8").read()
     assert src.count("{WELL_KNOWN_TXT}") == 3 and "SAY THE SOURCED ANSWER" in src
+
+
+def test_a_well_known_reference_in_the_working_needs_no_number_said():
+    """LEGO-tower test (2026-12-07): "as tall as 10 Eiffel Towers" was stopped because 330 m was never said."""
+    from studio import narrative
+    eiffel = {"name": "h_eiffel", "means": "Eiffel Tower height", "value": 330, "unit": "m", "from": "standard"}
+    assert narrative.well_known_input(eiffel)
+    assert narrative.well_known_input(dict(eiffel, value=1083, unit="ft"))
+    assert not narrative.well_known_input(dict(eiffel, value=250))                 # not the real height
+    assert not narrative.well_known_input({"name": "brick", "means": "brick height", "value": 330, "unit": "m"})
+    model = {"question": "q", "premise": "p", "answer": "a",
+             "quantities": [eiffel, {"name": "stack", "means": "stack height", "value": 3500, "unit": "m",
+                                     "from": "F1"}]}
+    lines = [{"text": "One brick holds 950 pounds.", "uses": []},
+             {"text": "So the stack could reach as tall as ten Eiffel Towers.", "uses": ["h_eiffel"]}]
+    assert not [p for p in narrative.model_check(model, lines) if p["hard"] and "Eiffel" in p["text"]]
