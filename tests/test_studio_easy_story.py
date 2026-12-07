@@ -183,3 +183,26 @@ def test_a_really_fun_idea_may_be_a_familiar_question():
     assert any("too ordinary" in w for w in why(originality=5, fun=7))
     assert any("too ordinary" in w for w in why(originality=4, fun=10))
     assert topics.original_bar(None) == topics.ORIGINAL_AT
+
+
+def test_a_sourced_answer_needs_no_inputs_said_aloud():
+    """Connor, 2026-12-07: "yes" to saying the sourced answer, with the working on screen."""
+    model = {"quantities": [{"name": "load", "means": "crushing load of one brick", "value": 4240, "unit": "N",
+                             "from": "F2"},
+                            {"name": "m", "means": "one brick's mass", "value": 1.152, "unit": "g", "from": "F3"},
+                            {"name": "ceiling", "means": "a ceiling's height", "value": 2.5, "unit": "m",
+                             "from": "example"}]}
+    lines = [{"text": "How tall can a LEGO tower get?", "beat": "hook"},
+             {"text": "Engineers crushed one brick: a tower 3.5 km high would do it.", "beat": "payoff",
+              "uses": ["load", "m"]}]
+    issues = narrative.storyboard_check(lines, model) + narrative.model_check(model, lines)
+    assert not [i for i in issues if i["kind"] in ("too_late", "assumption") and "brick" in i["text"]]
+    assert [i for i in narrative.model_check(model, lines) if i["kind"] == "assumption" and "ceiling" in i["text"]]
+    assert narrative.sourced_input({"from": "F2, F3"}) and not narrative.sourced_input({"from": "example"})
+    assert "sourced finding" in narrative.REVIEW_ASK
+
+
+def test_comparisons_may_use_well_known_references():
+    assert any("Burj Khalifa" in w for w in script.WELL_KNOWN)
+    src = open(script.__file__, encoding="utf-8").read()
+    assert src.count("{WELL_KNOWN_TXT}") == 3 and "SAY THE SOURCED ANSWER" in src

@@ -527,6 +527,14 @@ def _constant_words(q):
     return None
 
 
+def sourced_input(q):
+    """An input that comes straight from a source (a fact id like "F2"). Since Connor's "yes" (2026-12-07) the
+    narrator may say a sourced answer ("one brick takes 950 pounds: a tower 2 miles high") and the working, with its
+    sourced inputs, is shown on screen, so such an input needn't be said aloud. Assumed, example and textbook values
+    still must be."""
+    return bool(re.fullmatch(r"\s*f\d+(\s*[,;/|]\s*f\d+)*\s*", str(q.get("from") or ""), re.I))
+
+
 def model_check(model, lines):
     """Hard and soft problems with the writer's model: [{"hard", "kind", "text", "line"}]."""
     out = []
@@ -553,7 +561,7 @@ def model_check(model, lines):
             pu = ({"?" + str(q.get("unit")): 1}, 1.0)
         env[name] = (val * pu[1], pu[0])
         src = str(q.get("from") or "").lower()
-        if src.startswith("calc") or src.startswith("result") or is_conversion(q):
+        if src.startswith("calc") or src.startswith("result") or is_conversion(q) or sourced_input(q):
             continue
         named = _constant_words(q)
         if named and any(re.search(named, t, re.I) for t in texts):
@@ -711,6 +719,8 @@ def storyboard_check(lines, model):
                 continue
             if any(heard(val, s) for s in said[:i]):
                 continue
+            if sourced_input(q) and not any(heard(val, s) for s in said):
+                continue                         # never said: it's on screen with the working (a sourced answer)
             named = _constant_words(q)              # "gravity's pull gives 140 m/s" names g: its digits are optional
             if named and any(re.search(named, t, re.I) for t in texts[:i]):
                 continue
@@ -853,7 +863,9 @@ STORY CHECK (judge the whole narration as one story, read by someone who knows n
 - "continuity": for every line that needs something the viewer hasn't been told yet (a number, a term, a
   multiplier, an assumption) or that doesn't follow from the line before, {"line": n, "missing": "what was
   never established", "why": "what the viewer can't work out"}. Ask of each line: could an intelligent viewer
-  understand why this sentence follows from the previous one? Most good scripts have none; [] if none.
+  understand why this sentence follows from the previous one? Most good scripts have none; [] if none. A result the
+  narration states as a sourced finding ("engineers crushed one brick: it took 950 pounds, so a tower 2 miles
+  high") needs no inputs said aloud: its working is shown on screen. Don't list that.
 - "conclusion_follows": true/false. Can the final answer (said in the PAYOFF line) be worked out from the lines
   before it, and does it answer the opening question (not a different one)? The last line is a loop line that
   leads back into the first line when the Short repeats, so it may be unfinished on purpose: never judge the

@@ -176,6 +176,15 @@ def best_hook(hooks, ratings):
 
 # ---------- writing ----------
 
+WELL_KNOWN = (   # everyday references a comparison may use without a source of its own (Connor, 2026-12-07)
+    "the tallest building, the Burj Khalifa, is 828 m (2,717 ft) tall", "Mount Everest is 8,849 m (29,032 ft) high",
+    "the Eiffel Tower is 330 m tall", "the Empire State Building is 443 m tall to its tip",
+    "a US football field is 100 yards (91 m) long", "a school bus is about 12 m (40 ft) long",
+    "a cruising airliner flies about 11 km (36,000 ft) up", "the Moon is 384,400 km away on average",
+    "Earth is 12,742 km wide", "a marathon is 42.2 km (26.2 miles)", "modern humans have existed for about 300,000 years")
+WELL_KNOWN_TXT = "; ".join(WELL_KNOWN)
+
+
 def _facts(topic):
     return [s for s in topic["sources"] if s.get("verdict") == "reachable"]
 
@@ -427,9 +436,13 @@ Rules:
   out any true side fact the answer doesn't need. The question you answer is the Topic's own question or its plain
   simpler version, never a neighbouring one with the topic's subject left as a side mention.
 - AT MOST THREE NUMBERS SAID OUT LOUD: the inputs and the answer, nothing else. A unit
-  change (seconds into years, cubic km into cubic m) is done in "calcs" and shown on screen, never said. The answer
-  gets ONE everyday comparison a viewer feels ("longer than humans have existed", "taller than 3 Everests"), from
-  the facts or everyday knowledge. Full sentences with verbs, never note-style fragments ("Ocean over flow: ...").
+  change (seconds into years, cubic km into cubic m) is done in "calcs" and shown on screen, never said.
+- SAY THE SOURCED ANSWER: when a fact gives the answer, or its inputs do, the narrator may just say it as a finding
+  ("Engineers crushed one LEGO brick. It took 950 pounds. That's a tower 2 miles high."). The working still goes
+  in "calcs" (the screen shows it); it isn't worked out aloud.
+- The answer gets ONE everyday comparison a viewer feels ("longer than humans have existed", "4 times the tallest
+  building"), from the facts or from these well-known references (mark that line's facts ["general"]):
+  {WELL_KNOWN_TXT}. Full sentences with verbs, never note-style fragments ("Ocean over flow: ...").
 - EVERY LINE EARNS ITS PLACE: each line adds one new thing (a fact, a step, a twist); never restate a line, never
   spend two lines on simple arithmetic. Explain the mechanism in plain words, building step by step, so a viewer
   with no background follows it. Write for the screen: each line names something a viewer could SEE (an object, a
@@ -437,7 +450,7 @@ Rules:
 - PLAIN COMPARISONS: every surprising number gets a comparison to something familiar the moment it appears
   ("127 C, hotter than boiling water", "as heavy as 3 cars"). The comparison must follow from the facts or be
   everyday knowledge (water boils at 100 C), never a new number about this topic. Never compare to an animal's or
-  object's speed, size or weight unless a fact states it (a fact-checker rejects "slower than a snail" when no
+  object's speed, size or weight unless a fact or one of the well-known references below states it (a fact-checker rejects "slower than a snail" when no
   source says how fast a snail is); instead put the number in a unit a viewer can picture, worked out in "calcs"
   ("2 micrometres a second is about 7 millimetres an hour").
 - Every factual line lists the fact ids it relies on. Every number you work out must appear in "calcs"
@@ -1445,7 +1458,8 @@ Hooks:
 For EVERY script line that states a fact or number, give a verdict: "supported" (a source says it, or it follows by
 arithmetic from sourced numbers), "unsupported" (no source backs it) or "wrong" (a source contradicts it; give the
 correct statement and the URL). A line that only states standard textbook science (a named law or formula, or a
-well-known physical constant, stated correctly in its usual form) gets "standard" without needing a source; any
+well-known physical constant, stated correctly in its usual form) gets "standard" without needing a source, and so
+does a correct comparison with one of these well-known references: {WELL_KNOWN_TXT}; any
 number specific to this topic never counts as standard. A value the line plainly presents as the narrator's own
 chosen example ("say the car is 4.5 m long", "picture a 10 m circle") is "standard" when it is realistic and only
 used to work the example; stated as a fact, as "typical", or equal to a result it is "unsupported". Leave opinion and transition lines out (no entry).
@@ -1762,7 +1776,8 @@ Script lines:
 For each of {ask} that states a fact or number, give a verdict: "supported" (a source says it, or it follows by
 arithmetic from sourced numbers), "unsupported" (no source backs it) or "wrong" (a source contradicts it; give the
 correct statement and the URL). A line that only states standard textbook science (a named law or formula, or a
-well-known physical constant, stated correctly in its usual form) gets "standard"; any number specific to this topic
+well-known physical constant, stated correctly in its usual form) gets "standard", and so does a correct comparison
+with one of these well-known references: {WELL_KNOWN_TXT}; any number specific to this topic
 never counts as standard. A value the line plainly presents as the narrator's own chosen example ("say the car is
 4.5 m long") is "standard" when realistic and only used to work the example; stated as a fact it is "unsupported". Leave opinion and transition lines out. For "supported" or "wrong" give "quote" (the
 source's own words, at most 25 words, copied exactly), "confidence" 0.0-1.0 and "source_date" (YYYY-MM-DD or "").

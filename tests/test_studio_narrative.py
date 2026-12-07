@@ -321,10 +321,13 @@ def test_short_21_false_alarms_are_gone_and_fair_ones_stay():
     assert not [p for p in narrative.model_check(model, lines) if p["hard"]]
     model["result"] = {"value": 88, "unit": "s"}
     assert any(p["hard"] and p["kind"] == "units" for p in narrative.model_check(model, lines))
-    # a real starting value the viewer never hears still stops it
+    # an assumed starting value the viewer never hears still stops it; a sourced one may stay on screen
+    # (Connor, 2026-12-07: the narrator may say the sourced answer, the working is shown)
     model["result"] = {"value": 88, "unit": "nm"}
-    assert any(p["kind"] == "assumption" and "chip area" in p["text"]
-               for p in narrative.model_check(model, [L("104 billion switches on one chip.")]))
+    short = [L("104 billion switches on one chip.")]
+    assert not any(p["kind"] == "assumption" and "chip area" in p["text"] for p in narrative.model_check(model, short))
+    model["quantities"][2]["from"] = "example"
+    assert any(p["kind"] == "assumption" and "chip area" in p["text"] for p in narrative.model_check(model, short))
 
 
 def test_a_rewrite_is_told_how_to_fix_story_problems(studio_home, monkeypatch):  # noqa: F811
