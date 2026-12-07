@@ -175,7 +175,7 @@ def hook_shape_problems(hook):
     first = " ".join(h.split()[:HOOK_GRAB_WORDS]).lower()
     if kind == "challenge" and len(h.split()) > HOOK_GRAB_WORDS and not (
             re.search(r"\d", first) or re.search(r"\b(how|why|what|which|could|can|would|guess|is|are|do|does|"
-                                                 r"did|will|you|your)\b", first)):
+                                                 r"did|will|you|your|rank|survive)\b", first)):
         return [f"the question starts too late (it must be clear in the first {HOOK_GRAB_WORDS} words, by "
                 f"{HOOK_GRAB_BY:g} s)"]
     return []
