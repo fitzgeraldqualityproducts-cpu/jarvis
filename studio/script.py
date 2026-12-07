@@ -45,6 +45,7 @@ ANSWERED_MIN = 4                        # the payoff must answer the hook's ques
 PROVEN_WEAK = 5                         # a chosen hook rated under this against the best openings gets an editor note
 CALC_TOLERANCE = 0.03                   # a stated result may be rounded by up to 3%
 MAX_REVISIONS = 2                       # a draft and up to two rewrites with the reviewer's notes
+WORD_SLACK = 4                          # words outside the limit that are a note, not a stop (rules diet, 2026-12-07)
 SIMILAR_SCRIPT = 0.6                    # word overlap with an earlier script that counts as a remake
 
 
@@ -242,10 +243,9 @@ explanation afterwards):
    "Ks", an abbreviation, a term of art) unless a line before says in plain words what it is; plain words are
    better. Two different quantities (a sheet's length and a street's, material used and material
    left) never share a number or a word. The last line's answer follows from the lines before it and answers the
-   opening question, not a different one. Say the answer plainly in the PAYOFF line (the line before the last);
-   the last line is then free to loop back into the hook.
+   opening question, not a different one. Say the answer plainly in the PAYOFF line (the line before the last).
 5. A hands-on model (a ball, a lamp, a sticky note, a torch...) is a demonstration, and it must show the real
-   science (Connor's Video 35 audit): put "demo" in the model with what each object stands for, what the viewer
+   science: put "demo" in the model with what each object stands for, what the viewer
    (observer) stands for, the marker or reference point (what it stands for and exactly where it sits), what
    moves, what rotates and how much ("once per circle, so the same side always faces you"; or "nothing"), what
    stays fixed, what it proves and its limits. The narration says where the marker sits relative to the viewer
@@ -256,8 +256,7 @@ explanation afterwards):
    month), which is also sunrise to sunrise at any spot on the Moon (its solar day): never call 29.53 days a lap
    or a turn. Use the technical name only when it helps (never in the hook); plain words come first. When the
    answer depends on place (latitude, the poles, terrain), say in a few words where it holds ("near the equator").
-7. Plan what a newcomer must already know (Connor, 2026-11-27: most stopped scripts left out a background fact,
-   like "the Moon always shows us the same face" or "the Sun lights half the Moon at all times"). Before writing
+7. Plan what a newcomer must already know (like "the Moon always shows us the same face"). Before writing
    lines, list in the model's "background" every plain fact (not a number) the answer depends on that a curious
    14-year-old might not know. Each must be said in a line before (or in) the first line that relies on it; if
    it can't fit, pick a simpler question. A fraction or share you work out is said as the calculation it comes
@@ -268,6 +267,22 @@ explanation afterwards):
 Write the model ONCE as "model" (before the drafts), and for every line say "learn" (what the viewer learns there,
 under 12 words), "uses" (the model quantity names that line relies on), "tells" (the background keys that line
 states) and "needs" (the background keys it relies on: each must be in "tells" of that line or an earlier one)."""
+MOON_CYCLES = (" For the Moon: 27.3 days is one\n   turn (or one lap) measured against the stars (sidereal); 29.53 days is New Moon to New Moon (the synodic\n"
+               "   month), which is also sunrise to sunrise at any spot on the Moon (its solar day): never call 29.53 days a lap\n"
+               "   or a turn.")
+MOON_WORDS = ("moon", "lunar", "month", "synodic", "sidereal")
+
+
+def _story_first(topic, facts=()):
+    """STORY_FIRST for this topic. Rules diet (Connor's pick 2, 2026-12-07): the Moon's cycle names only go to a Short
+    that is about the Moon or a month; every other Short gets the general rule without them."""
+    text = " ".join([str((topic or {}).get(k) or "") for k in ("title", "angle", "hook")]
+                    + [str(f.get("claim") or "") for f in facts or [] if isinstance(f, dict)]).lower()
+    if any(w in text for w in MOON_WORDS):
+        return STORY_FIRST
+    return STORY_FIRST.replace(MOON_CYCLES, "")
+
+
 MODEL_SHAPE = ('"model": {"question": "...", "premise": "what physically happens, to what", "assumptions": [{"what": '
                '"...", "why": "..."}], "quantities": [{"name": "t", "means": "tissue thickness", "value": 0.1, "unit": '
                '"mm", "from": "F2|example|standard|calc"}], "background": [{"key": "one_face", "fact": "the Moon always '
@@ -350,7 +365,7 @@ def write(topic, feedback=None, previous=None, only_originality=False, keep_orig
                    + (" Build it on the reviewer's own suggestion: " + tips[-1] if tips else "")
                    + "\nThe review said:\n" + "\n".join(f"- {p}" for p in feedback)
                    + "\n\nPrevious draft:\n" + json.dumps(previous)[:6000])
-    story_first = STORY_FIRST if _narrative_on() else ""
+    story_first = _story_first(topic, facts) if _narrative_on() else ""
     ending = CTA_ENDING if rules.on() else LOOP_ENDING
     feedback_tips = ""
     if rules.on():
@@ -367,6 +382,19 @@ def write(topic, feedback=None, previous=None, only_originality=False, keep_orig
         liked = ""
     if liked:
         learned += "\n\n" + liked
+    try:
+        from studio import formats
+        told_as = formats.instruction(topic)       # Connor's pick 3 (2026-12-07): a fun format, off until he OKs one
+    except Exception:
+        told_as = ""
+    if told_as:
+        learned += "\n\n" + told_as
+    if not feedback and not previous:              # Connor's pick 1 (2026-12-07): the channel's own winners, first drafts only
+        try:
+            from studio import examples
+            learned += examples.prompt_text(topic, _wr()[1])
+        except Exception:
+            pass
     newcomer = newcomer_text(topic, facts)
     prompt = f"""Write a YouTube Short script. Channel: {d.get('name', '')}. Positioning: {plan.get('positioning', '')}.
 Audience: {plan.get('audience', 'curious US adults')}. Style: {plan.get('style', 'calm, clear, conversational')}.
@@ -380,20 +408,19 @@ FACTS YOU MAY USE (nothing else; never invent numbers, dates, names or quotes):
 Rules:
 - {_wr()[0]}-{_wr()[1]} words in total (aim for {_wr()[0] + 5}-{_wr()[1] - 2}; count them before answering),
   read aloud by one narrator (no stage directions in the text).
-- Structure: hook (the first line, at most {HOOK_MAX_WORDS} words, said in under {rules.HOOK_BY:g} seconds, so a round
-  number like "a billion" rather than "1,670 km/h"; the surprising number or the question in its
-  first {HOOK_GRAB_WORDS} words, no warm-up like "did you know" or "in this video"), a quick setup, the one mind-blown moment or
+- Structure: hook (line 1, at most {HOOK_MAX_WORDS} words, said in under {rules.HOOK_BY:g} seconds; no warm-up like
+  "did you know" or "in this video"), a quick setup, the one mind-blown moment or
   calculation with real numbers, the punchline / big number reveal (the payoff), {ending}
 - THE HOOK IS COUNTED AS SPOKEN: at most {HOOK_SPOKEN_MAX} words once every number and unit is said out loud
   ("354 hours" is five words: three hundred fifty-four hours; "500 km/h" is five too). So use a round, short number
   ("two weeks of dark", "a billion tons") or put the exact number in a later line. Each of the 5 hooks must pass.
-- ONE STEP (Connor, 2026-11-26): one surprising number and at most ONE calculation from numbers the viewer has
+- ONE STEP: one surprising number and at most ONE calculation from numbers the viewer has
   just heard (one multiply or divide, then what it means). Never a chain where a worked-out number feeds the next
   calculation: in 25 seconds a viewer can't follow it. If the angle needs more, keep only its most surprising step.
 - ONE QUESTION: the whole Short answers one clear question that the hook raises (asked out loud or plainly
   implied). Every line moves toward the answer, and the payoff answers it in plain words, so a viewer can say the
   answer back after one watch. Nothing that belongs to a different question.
-- ONE LISTEN (Connor, 2026-12-04: "the story isnt very easy to follow"): the viewer hears this once, scrolling, and
+- ONE LISTEN: the viewer hears this once, scrolling, and
   can't rewind. At most two names they won't already know (a mission, a small moon, an agency); say the others as
   plain words ("a space probe", "a small moon"). A technical idea is said as what it means, not as its label ("each
   dot in the photo covers 2.7 meters", not "2.7 meters per pixel"). One new idea per line, at most 15 words. Leave
@@ -414,8 +441,8 @@ Rules:
 - No made-up caveats or framing: never add a hedge, caveat or "honest uncertainty" line that claims anything the
   facts don't say (like "the forecast could change" or "this is an average"). A transition is a question or a plain
   link with no claim in it.
-- Plain words, short sentences, US spelling and units with metric where useful. No hype words, no clickbait.
-- VIRAL FIRST (Connor's directive, 2026-12-04): the goal is a "wait... what?" reaction, watch time and comments.
+- US spelling, and units with metric where useful. No hype words, no clickbait.
+- VIRAL FIRST: the goal is a "wait... what?" reaction, watch time and comments.
   Emotional impact beats completeness: ONE powerful idea, delivered perfectly. Punchy, energetic, spoken (never
   stiff or formal); cut any line a viewer could skip. Every number is still true and from the facts: impact never
   comes from exaggeration.
@@ -1534,7 +1561,11 @@ def _judged(draft, ans, video_id, rechecked=None, facts=None):
     body = text_of(draft, hook)
     words = len(body.split())
     if not _wr()[0] <= words <= _wr()[1]:
-        problems.append(f"{words} words; it must be {_wr()[0]}-{_wr()[1]} ({_secs()}): "
+        off = _wr()[0] - words if words < _wr()[0] else words - _wr()[1]
+        # Rules diet (Connor's pick 2, 2026-12-07): a few words either side is a note, not a binned Short; the
+        # finished video's length in seconds is still checked before it can go out
+        problems.append(("editor: " if off <= WORD_SLACK else "")
+                        + f"{words} words; it must be {_wr()[0]}-{_wr()[1]} ({_secs()}): "
                         + ("cut about " + str(words - _wr()[1] + 8) if words > _wr()[1] else
                            "add about " + str(_wr()[0] - words + 8)) + " words")
     loop = ans.get("loop")

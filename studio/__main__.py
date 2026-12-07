@@ -53,7 +53,9 @@
               --footage: a Short planned before stock footage existed gets footage searches (one Claude call)
   --new-looks (video, sample): this run only, with the looks that wait for Connor's OK (storyboard shots, the
               wave/ruler/demonstration diagrams, bold captions, 768x1344 pictures); the saved settings are not changed
-  --picks (video, sample, test): this run only, the cleaner RealVisXL picture model and the tighter voice"""
+  --picks (video, sample, test): this run only, the cleaner RealVisXL picture model and the tighter voice
+  --format guess|survive|rank (script, test): this run only, the new script is told in that fun format
+              (studio/formats.py; config "fun_formats" stays as it is)"""
 import json
 import os
 import sys
@@ -618,7 +620,22 @@ def _dashboard(argv):
     return 0
 
 
+def _format(argv):
+    """--format NAME: this run's new script is told in that fun format (a sample for Connor). Returns argv without it."""
+    if "--format" not in argv:
+        return argv
+    from studio import formats
+    i = argv.index("--format")
+    name = argv[i + 1] if i + 1 < len(argv) else ""
+    if name not in formats.FORMATS:
+        raise SystemExit(f"--format must be one of: {', '.join(formats.FORMATS)}")
+    formats.force = name
+    print(f"Fun format for this run only: {formats.FORMATS[name]['name']}.")
+    return argv[:i] + argv[i + 2:]
+
+
 def main(argv):
+    argv = _format(list(argv))
     cmd = argv[0] if argv else "status"
     if cmd == "status":
         print(json.dumps(status.overview(), indent=2, default=str))
