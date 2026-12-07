@@ -798,9 +798,35 @@ def stand_in(lines):
     return None
 
 
+SPOKEN_NUMBERS_MAX = 3   # Connor, 2026-12-06 ("yes", after the Amazon sample said 5): what goes in and the answer
+
+
+def spoken_numbers(lines):
+    """The different numbers the narrator says (not the CTA line, not small counts or years), as written."""
+    from studio import rules
+    body = [ln for ln in lines if isinstance(ln, dict)]
+    if len(body) > 1 and str(body[-1].get("beat") or "loop") == "loop":
+        body = body[:-1]
+    out = []
+    for t in _texts(body):
+        for n in rules.numbers(t):
+            v = float(n)
+            if v.is_integer() and 1500 <= v <= 2100:
+                continue                             # a year is a date, not a number to hold in your head
+            if n not in out:
+                out.append(n)
+    return out
+
+
 def one_listen(lines):
     """What makes a Short hard to follow when it's heard once, by rules (no model)."""
     out = []
+    nums = spoken_numbers(lines)
+    if len(nums) > SPOKEN_NUMBERS_MAX:
+        out.append({"hard": True, "kind": "numbers", "line": None,
+                    "text": f"{len(nums)} numbers said out loud ({', '.join(nums[:6])}); say at most "
+                            f"{SPOKEN_NUMBERS_MAX}: what goes in and the answer. Unit changes (seconds into years) go on "
+                            "screen only"})
     names = new_names(lines)
     if len(names) > NAMES_NOTE:
         out.append({"hard": len(names) > NAMES_STOP, "kind": "names", "line": max(names.values()),
@@ -846,7 +872,7 @@ STORY CHECK (judge the whole narration as one story, read by someone who knows n
 REVIEW_SHAPE = (', "story": {"premise_clear": 0, "model_valid": true, "model_problem": "", "continuity": [], '
                 '"conclusion_follows": true, "stranger": {"1": "", "2": "", "3": "", "4": "", "5": ""}, "one_listen": 0, '
                 '"one_listen_fix": ""}')
-LISTEN_MIN = 6           # one-listen clarity under this blocks; under 8 is a note
+LISTEN_MIN = 8           # one-listen clarity under this blocks (Connor, 2026-12-06: it was 6, and a 6 wasn't easy)
 PREMISE_MIN = 5          # premise clarity under this blocks; under 7 is a note
 STRANGER = ("what we're trying to understand", "what we need to know first", "how we get from the start to the answer",
             "why the answer is surprising", "what the viewer learned")
@@ -871,7 +897,7 @@ def judged(story, lines):
     ol = _num(story.get("one_listen"))
     if ol is not None:
         parts["listen"] = max(0.0, min(1.0, ol / 10))
-        if ol < 8:
+        if ol < 9:
             tip = " ".join(str(story.get("one_listen_fix") or "").split())[:240]
             out.append({"hard": ol < LISTEN_MIN, "kind": "listen", "line": None,
                         "text": f"hard to follow in one listen ({ol:g}/10)" + (f": {tip}" if tip else "")})
@@ -956,6 +982,8 @@ ROOT = {   # kind -> (root cause, prevention rule) for the failure memory
               "name at most two things a viewer doesn't know; say the rest in plain words"),
     "stand_in": ("the answer was counted in a made-up unit the viewer had to translate back",
                  "count in the real unit; an everyday image may compare the answer, never replace its unit"),
+    "numbers": ("too many numbers said out loud for one listen",
+                "say at most three numbers: what goes in and the answer; show unit changes on screen only"),
     "listen": ("a first-time viewer couldn't follow it in one listen",
                "one new idea per line, few new names, every technical idea said in plain words, no side facts"),
     "origin": ("a number on screen had no traceable source or calculation",
@@ -1011,7 +1039,7 @@ def origins(lines, calcs, facts=None, model=None):
     return out
 
 
-GAPS_STOP = 3            # this many small story gaps in one script stop it (fewer are warnings)
+GAPS_STOP = 1            # any line a newcomer can't follow stops the script (Connor, 2026-12-06; it was 3)
 
 WEIGHTS = {"trace": 0.25, "units": 0.1, "model": 0.15, "continuity": 0.15, "premise": 0.1, "conclusion": 0.1,
            "listen": 0.25, "stranger": 0.1, "clarity": 0.05}

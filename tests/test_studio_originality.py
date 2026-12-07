@@ -197,7 +197,8 @@ def test_ideas_needing_a_chain_of_steps_are_dropped_and_the_writer_keeps_to_one(
     chain = _rating(steps=3)
     _, f = topics.score_one(chain, 8)
     assert any("chain of 3 worked-out numbers" in w for w in topics.gate(c, chain, 8, f))
-    for ok in (_rating(steps=1), _rating(steps=2), _rating(steps="n/a"), _rating()):
+    assert any("chain of 2 worked-out numbers" in w for w in topics.gate(c, _rating(steps=2), 8, f))   # Connor, 2026-12-06
+    for ok in (_rating(steps=1), _rating(steps="n/a"), _rating()):
         assert not any("worked-out" in w for w in topics.gate(c, ok, 8, f))
     seen = []
     real = claude.RUNNER

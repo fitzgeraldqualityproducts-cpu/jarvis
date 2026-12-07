@@ -426,6 +426,10 @@ Rules:
   dot in the photo covers 2.7 meters", not "2.7 meters per pixel"). One new idea per line, at most 15 words. Leave
   out any true side fact the answer doesn't need. The question you answer is the Topic's own question or its plain
   simpler version, never a neighbouring one with the topic's subject left as a side mention.
+- AT MOST THREE NUMBERS SAID OUT LOUD (Connor, 2026-12-06): the inputs and the answer, nothing else. A unit
+  change (seconds into years, cubic km into cubic m) is done in "calcs" and shown on screen, never said. The answer
+  gets ONE everyday comparison a viewer feels ("longer than humans have existed", "taller than 3 Everests"), from
+  the facts or everyday knowledge. Full sentences with verbs, never note-style fragments ("Ocean over flow: ...").
 - EVERY LINE EARNS ITS PLACE: each line adds one new thing (a fact, a step, a twist); never restate a line, never
   spend two lines on simple arithmetic. Explain the mechanism in plain words, building step by step, so a viewer
   with no background follows it. Write for the screen: each line names something a viewer could SEE (an object, a

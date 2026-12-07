@@ -11,7 +11,7 @@ BODY = [
     "Why do rockets throw away 88 percent of themselves?",
     "A rocket's fuel is most of its weight. The Saturn V weighed about 2,970 tonnes on the pad.",
     "Its first stage alone was about 2,290 tonnes, and almost all of that was propellant.",
-    "Divide one by the other: 2290 over 2970 is about 0.77, so three quarters of the rocket burns in under three minutes.",
+    "Divide one by the other: about three quarters of the rocket burns in under three minutes.",
     "An empty tank is dead weight.",
     "So engineers drop the empty stage and the next one starts lighter, going faster on less fuel.",
     "Every rocket is really a stack of smaller rockets.",

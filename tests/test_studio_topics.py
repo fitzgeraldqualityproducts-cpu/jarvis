@@ -91,11 +91,11 @@ def test_discovery_keeps_good_ideas_with_checked_sources(setup):
 def test_scoring_is_deterministic():
     from studio import topics
     r = {"relevance": 10, "interest": 10, "curiosity": 10, "value": 10, "novelty": 10, "feasibility": 10,
-         "story": 10, "originality": 10, "copyright_risk": 0}
+         "story": 10, "originality": 10, "fun": 10, "copyright_risk": 0}
     assert topics.score_one(r, 10.0)[0] == 100.0
     assert topics.score_one(dict(r, interest=4), 10.0, measured=8)[1]["interest"] == {"score": 6.0, "basis": "estimate + measured"}
     low, f = topics.score_one({"relevance": 5}, 0.0)
-    assert f["interest"]["score"] is None and low == round(10 * (0.14 * 5) / (0.14 + 0.10), 1)
+    assert f["interest"]["score"] is None and low == round(10 * (0.12 * 5) / (0.12 + 0.10), 1)
     assert sum(topics.WEIGHTS.values()) == pytest.approx(1.0)
     assert topics.reliability([{"url": "a", "tier": 3, "http_status": 200}, {"url": "b", "tier": 2, "http_status": 403},
                                {"url": "c", "tier": 3, "http_status": 404}]) == round(10 * 5 / 6, 1)

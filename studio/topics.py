@@ -24,13 +24,13 @@ import urllib.request
 from studio import config, db, guard
 
 SCORING_VERSION = 1
-WEIGHTS = {"relevance": 0.14, "interest": 0.14, "curiosity": 0.12, "value": 0.12, "novelty": 0.10,
-           "feasibility": 0.10, "source_reliability": 0.10, "story": 0.08, "originality": 0.06,
-           "copyright_safety": 0.04}
+WEIGHTS = {"relevance": 0.12, "interest": 0.12, "curiosity": 0.12, "value": 0.08, "novelty": 0.08,
+           "feasibility": 0.08, "source_reliability": 0.10, "story": 0.06, "originality": 0.06,
+           "copyright_safety": 0.04, "fun": 0.14}     # "fun": Connor, 2026-12-06 ("ideas should be simple and more fun")
 LABELS = {"relevance": "Relevance to the niche", "interest": "Audience interest", "curiosity": "Viewer curiosity",
           "value": "Educational value", "novelty": "Novelty", "feasibility": "Free production feasibility",
           "source_reliability": "Source reliability", "story": "Storytelling potential",
-          "originality": "Originality", "copyright_safety": "Copyright safety"}
+          "originality": "Originality", "copyright_safety": "Copyright safety", "fun": "Simple and fun"}
 KINDS = ("evergreen", "trending", "question")
 TRENDING_DAYS = 10            # a trending idea is only used while it's fresh
 MIN_POOL = 12                 # ideas ready before background discovery stops
@@ -121,8 +121,19 @@ def pillars():
 def pool(now=None):
     """Ideas ready to make: kept, not used, and still fresh if trending."""
     now = now or time.time()
-    return [dict(r) for r in db.q("SELECT * FROM topics WHERE status='idea' AND (fresh_until IS NULL OR fresh_until>?) "
+    rows = [dict(r) for r in db.q("SELECT * FROM topics WHERE status='idea' AND (fresh_until IS NULL OR fresh_until>?) "
                                   "ORDER BY score DESC", now)]
+    return [r for r in rows if not _too_many_steps(r)]
+
+
+def _too_many_steps(r):
+    """An idea rated before the simpler bar (Connor, 2026-12-06) whose answer chains too many worked-out numbers:
+    it stays in the list of ideas but isn't picked."""
+    try:
+        n = (json.loads(r.get("scores") or "{}") or {}).get("steps")
+        return n is not None and int(n) >= STEPS_MAX
+    except (TypeError, ValueError, AttributeError):
+        return False
 
 
 def topic(tid):
@@ -753,7 +764,10 @@ discovery from the last 30 days, with its date) and at least 1 "question" (somet
 search suggestions, forums, Q&A sites; say where). Each must work with diagrams, charts, maps or simple
 animation made in code, and must have a concrete number or calculation to show. Prefer ONE surprising number and
 at most one calculation step (one multiply or divide a viewer can follow in 40 s); never an answer that needs a
-chain of worked-out numbers.{comp}
+chain of worked-out numbers.
+SIMPLE AND FUN (Connor, 2026-12-06): playful questions a 14-year-old would send a friend: a "what if", an everyday
+thing at a crazy scale, a myth checked with one number (how heavy is a cloud, how far away is thunder). Plain
+words in the title, no formulas or symbols, no unit conversions as the point, nothing a viewer needs a lesson for.{comp}
 
 Already covered (do NOT repeat or rephrase these):
 {taken}
@@ -780,7 +794,9 @@ over-covered), curiosity (does the title/hook make you need the answer), value (
 story (a clear setup, tension, payoff in 40 s), feasibility (doable with code-made graphics, no footage),
 originality (our own angle, not a remake of a known video: the usual textbook example or analogy for this
 fact is a 5, and the script's fact-checker rejects anything under 6; a surprising everyday comparison or a
-calculation few would think to do is an 8+), copyright_risk (0 = none, 10 = needs others' footage/music/characters).
+calculation few would think to do is an 8+), fun (simple and fun: would a 14-year-old send it to a friend? a
+playful "what if" or everyday thing at a crazy scale with one easy number is 8+; a formula, a unit conversion or a
+space-mission detail is 4 or less), copyright_risk (0 = none, 10 = needs others' footage/music/characters).
 Also "avoid": true if it touches medical/financial advice, partisan politics or the niche's banned areas, and
 "note": one sentence on the main strength or problem.
 FAMOUS EXPLAINER: if this idea's answer is already a well-known explainer (a Space.com, NASA, Wikipedia or popular
@@ -806,7 +822,7 @@ an earlier result): 1 for "384,400 km at 100 km/h is 160 days", 3 for speed, the
 {lines}
 
 JSON object keyed by the number: {{"0": {{"relevance":..,"interest":..,"novelty":..,"curiosity":..,"value":..,
-"story":..,"feasibility":..,"originality":..,"copyright_risk":..,"avoid":false,"note":"..","famous":"",
+"story":..,"feasibility":..,"originality":..,"fun":..,"copyright_risk":..,"avoid":false,"note":"..","famous":"",
 "twist":"","jargon":[],"newcomer":[],"steps":1,"drawable":8,"draw_subject":".."}}, ...}}"""
     ans = claude.ask_json(prompt, timeout=300, web=False, purpose="rate topic ideas")
     out = {}
@@ -844,7 +860,7 @@ def measured_interest(keywords):
 def score_one(r, src_reliability, measured=None):
     """Deterministic overall score (0-100) from Claude's ratings, checked sources and measured views."""
     f = {}
-    for k in ("relevance", "interest", "curiosity", "value", "novelty", "feasibility", "story", "originality"):
+    for k in ("relevance", "interest", "curiosity", "value", "novelty", "feasibility", "story", "originality", "fun"):
         f[k] = {"score": _num(r.get(k)), "basis": "estimate"}
     risk = _num(r.get("copyright_risk"))
     f["copyright_safety"] = {"score": None if risk is None else 10 - risk, "basis": "estimate"}
@@ -872,6 +888,9 @@ def gate(c, r, src_reliability, factors):
     if orig is not None and orig < ORIGINAL_AT:
         # the script review rejects an ordinary angle after spending 4-8 Claude calls on it; drop it here for free
         why.append(f"angle too ordinary (originality {orig:g}/10)")
+    fun = factors.get("fun", {}).get("score")
+    if fun is not None and fun < FUN_MIN:
+        why.append(f"not simple or fun enough (fun {fun:g}/10)")    # Connor, 2026-12-06
     famous, twist = famous_of(r)
     if famous and not twist:
         # Connor's choice (2026-11-26): 22 scripts failed at originality 4-5 as "reads like the standard explainer";
@@ -918,7 +937,9 @@ def drawable_of(r):
     return _num(r.get("drawable"))
 
 
-STEPS_MAX = 3                  # an idea whose answer chains this many worked-out numbers is dropped before writing
+STEPS_MAX = 2                  # an idea whose answer chains this many worked-out numbers is dropped before writing
+#                                (Connor, 2026-12-06: "ideas should be simple"; it was 3)
+FUN_MIN = 6                    # an idea rated less fun than this is dropped before writing
 
 
 def steps_of(r):
