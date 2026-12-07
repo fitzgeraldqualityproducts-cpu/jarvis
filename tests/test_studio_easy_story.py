@@ -159,3 +159,27 @@ def test_ideas_must_be_simple_and_fun(studio_home):  # noqa: F811
                   title, title, "idea", 70, json.dumps({} if steps is None else {"steps": steps}), now, now)
     assert {t["title"] for t in topics.pool(now)} >= {"One-step idea", "Unrated idea"}
     assert "Two-step idea" not in {t["title"] for t in topics.pool(now)}
+
+
+def test_a_unit_change_is_not_a_calculation_step(monkeypatch):
+    from studio import claude, topics
+    seen = []
+    monkeypatch.setattr(claude, "RUNNER", lambda p, timeout, web: (seen.append(p), "{}")[1])
+    topics.rate([{"title": "x", "angle": "y", "facts": []}])
+    assert "A unit change" in seen[-1] and "is NOT a step" in seen[-1]
+
+
+def test_a_really_fun_idea_may_be_a_familiar_question():
+    from studio import topics
+    c = {"_checked": [{"url": "https://a.gov/x", "tier": 3, "http_status": 200},
+                      {"url": "https://b.gov/y", "tier": 3, "http_status": 200}]}
+    base = {"relevance": 8, "interest": 8, "curiosity": 8, "value": 8, "novelty": 8, "feasibility": 8, "story": 8,
+            "copyright_risk": 0, "steps": 1}
+
+    def why(**r):
+        r = dict(base, **r)
+        return topics.gate(c, r, 10.0, topics.score_one(r, 10.0)[1])
+    assert why(originality=5, fun=8) == []
+    assert any("too ordinary" in w for w in why(originality=5, fun=7))
+    assert any("too ordinary" in w for w in why(originality=4, fun=10))
+    assert topics.original_bar(None) == topics.ORIGINAL_AT

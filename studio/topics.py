@@ -818,6 +818,8 @@ hands, faces and anything with many precise parts (a jet, a car engine, a phone:
 as a distant silhouette or as a diagram. "draw_subject": the main thing the pictures would have to show, 1-3 words.
 STEPS: "steps" is how many worked-out numbers the answer needs in a chain (each calculated from the facts or from
 an earlier result): 1 for "384,400 km at 100 km/h is 160 days", 3 for speed, then force, then the grip it needs.
+A unit change (seconds into days or years, km into miles, a fraction into a percent) is NOT a step: it's shown on
+screen, not worked out aloud. "A billion seconds is about 32 years" is 1 step.
 
 {lines}
 
@@ -885,10 +887,10 @@ def gate(c, r, src_reliability, factors):
     if (factors["feasibility"]["score"] or 0) < 4:
         why.append("can't be made with code-made graphics")
     orig = factors["originality"]["score"]
-    if orig is not None and orig < ORIGINAL_AT:
+    fun = factors.get("fun", {}).get("score")
+    if orig is not None and orig < original_bar(fun):
         # the script review rejects an ordinary angle after spending 4-8 Claude calls on it; drop it here for free
         why.append(f"angle too ordinary (originality {orig:g}/10)")
-    fun = factors.get("fun", {}).get("score")
     if fun is not None and fun < FUN_MIN:
         why.append(f"not simple or fun enough (fun {fun:g}/10)")    # Connor, 2026-12-06
     famous, twist = famous_of(r)
@@ -940,6 +942,20 @@ def drawable_of(r):
 STEPS_MAX = 2                  # an idea whose answer chains this many worked-out numbers is dropped before writing
 #                                (Connor, 2026-12-06: "ideas should be simple"; it was 3)
 FUN_MIN = 6                    # an idea rated less fun than this is dropped before writing
+FUN_FAMILIAR = 8               # an idea this fun may be a familiar question (originality 5): Connor, 2026-12-07
+
+
+def original_bar(fun):
+    """The originality an idea needs: ORIGINAL_AT, or one less for a really fun idea ("how long to count to a
+    billion?" is well known, and fun because it is; Connor: "yes, allow the fun ones")."""
+    return ORIGINAL_AT - 1 if fun is not None and fun >= FUN_FAMILIAR else ORIGINAL_AT
+
+
+def _fun(t):
+    try:
+        return _num(((json.loads(t.get("scores") or "{}") or {}).get("factors") or {}).get("fun", {}).get("score"))
+    except (TypeError, ValueError, AttributeError):
+        return None
 
 
 def steps_of(r):
@@ -1158,7 +1174,7 @@ def pick_next(now=None, mark=True):
     ideas = []
     for t in pool(now):
         orig = _originality(t)
-        if orig is not None and orig < ORIGINAL_AT:              # kept from before the topic-stage check
+        if orig is not None and orig < original_bar(_fun(t)):   # kept from before the topic-stage check
             if mark:
                 set_status(t["id"], "rejected", reject_reason=f"angle too ordinary (originality {orig:g}/10)")
             continue
