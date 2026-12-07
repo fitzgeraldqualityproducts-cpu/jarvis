@@ -2,6 +2,7 @@
 import json
 
 from studio import narrative, script, video
+from test_studio_foundation import studio_home  # noqa: F401
 
 DIMORPHOS = ["A moon 56 pixels wide?",
              "NASA's DART spacecraft crashed into Dimorphos, a small moon of Didymos, on purpose in 2022, leaving a crater.",
@@ -41,7 +42,8 @@ def test_the_checker_rates_one_listen():
     lines = L(PLAIN)
     bad, parts = narrative.judged({"one_listen": 4, "one_listen_fix": "Drop the second moon."}, lines)
     assert bad[0]["hard"] and "Drop the second moon." in bad[0]["text"] and parts["listen"] == 0.4
-    assert [i["hard"] for i in narrative.judged({"one_listen": 7}, lines)[0]] == [False]
+    assert [i["hard"] for i in narrative.judged({"one_listen": 7}, lines)[0]] == [True]
+    assert [i["hard"] for i in narrative.judged({"one_listen": 8}, lines)[0]] == [False]
     assert narrative.judged({"one_listen": 9}, lines)[0] == [] and narrative.judged({}, lines) == ([], {})
 
 
@@ -121,3 +123,39 @@ def test_the_code_built_ending_is_higher_or_lower_not_which_shocked_you():
                          {"text": "That's 40,000 km every day.", "beat": "payoff"}, {"text": "x", "beat": "loop"}])
     assert "shocked" not in c and rules.cta_type(c) == "overunder" and rules.cta_problems(c) == []
     assert "\"354 hours\" is five words" in open(script.__file__, encoding="utf-8").read()
+
+
+AMAZON = ["Ocean drain: how long?", "Run the Amazon backwards: it pulls water out.",
+          "It moves roughly 200,000 cubic meters a second: over ten Mississippis.",
+          "Ocean: 1.335 billion cubic kilometers, or 1.335 quintillion cubic meters.", "Now divide.",
+          "Ocean over flow: 6.7 trillion seconds. Each year is 31.5 million.", "About 210,000 years, give or take.",
+          "Part 2: Amazons per year?"]
+
+
+def test_more_than_three_spoken_numbers_stop_the_script():
+    """Connor, 2026-12-06, on the Amazon sample: "not easy to follow" (5 numbers said out loud)."""
+    lines = [{"text": t, "beat": "loop" if i == len(AMAZON) - 1 else "setup"} for i, t in enumerate(AMAZON)]
+    assert narrative.spoken_numbers(lines) == ["200000", "1.335", "6.7", "31.5", "210000"]
+    assert any("5 numbers said out loud" in h for h in narrative.evaluate({"lines": lines})["hard"])
+    ok = [{"text": t} for t in ("How heavy is a cloud?", "In 2015 we measured one: 500 tonnes.", "That's 100 elephants.",
+                                "Comment 500 if you guessed less.")]
+    assert len(narrative.spoken_numbers(ok)) == 2             # the year and the CTA line don't count
+
+
+def test_ideas_must_be_simple_and_fun(studio_home):  # noqa: F811
+    from studio import db, topics
+    r = {"relevance": 8, "interest": 8, "curiosity": 8, "value": 8, "novelty": 8, "feasibility": 8, "story": 8,
+         "originality": 8, "copyright_risk": 0, "fun": 3, "steps": 1}
+    c = {"_checked": [{"url": "https://a.gov/x", "tier": 3, "http_status": 200},
+                      {"url": "https://b.gov/y", "tier": 3, "http_status": 200}]}
+    f = topics.score_one(r, 10.0)[1]
+    assert any("not simple or fun" in w for w in topics.gate(c, r, 10.0, f))
+    r2 = dict(r, fun=8, steps=2)
+    assert any("chain of 2" in w for w in topics.gate(c, r2, 10.0, topics.score_one(r2, 10.0)[1]))
+    assert topics.gate(c, dict(r2, steps=1), 10.0, topics.score_one(dict(r2, steps=1), 10.0)[1]) == []
+    now = 1.8e9
+    for title, steps in (("Two-step idea", 2), ("One-step idea", 1), ("Unrated idea", None)):
+        db.insert("INSERT INTO topics(title, fingerprint, status, score, scores, discovered, updated) VALUES(?,?,?,?,?,?,?)",
+                  title, title, "idea", 70, json.dumps({} if steps is None else {"steps": steps}), now, now)
+    assert {t["title"] for t in topics.pool(now)} >= {"One-step idea", "Unrated idea"}
+    assert "Two-step idea" not in {t["title"] for t in topics.pool(now)}

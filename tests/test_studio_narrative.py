@@ -45,6 +45,14 @@ PAPER_FOLD_MODEL = {
                 "applies_because": "it adds up every half-circle bend of every layer"},
     "result": {"value": 879, "unit": "m"},
     "answer": "twelve folds need at least 879 m of 0.1 mm tissue, so her 1,219 m roll was just enough"}
+
+@pytest.fixture(autouse=True)
+def _many_numbers_allowed(monkeypatch):
+    """These stories are about other checks; the three-number limit is tested in test_studio_easy_story.py."""
+    from studio import narrative
+    monkeypatch.setattr(narrative, "SPOKEN_NUMBERS_MAX", 99)
+
+
 FIXED = {
     "hooks": ["Why did twelve folds need 1,219 meters of tissue?"],
     "model": PAPER_FOLD_MODEL,
@@ -170,25 +178,21 @@ def test_deliberate_failure_conclusion_contradicts_premise_or_misses_the_questio
 def test_deliberate_failure_undefined_term_and_correct_equation_wrong_model():
     got = hard(FIXED, dict(GOOD_STORY, continuity=[{"line": 8, "missing": "what 'Gallivan number' means"}],
                            model_valid=False, model_problem="uses a full circle where the bend is a half circle"))
-    assert not any("leans on something never established" in h for h in got)         # one gap is a note
+    assert any("leans on something never established" in h for h in got)     # any gap stops (Connor, 2026-12-06)
     assert any("physics model is wrong" in h and "half circle" in h for h in got)
 
 
-def test_small_gaps_warn_big_gaps_stop():
-    """Connor's rule (2026-12-04): 1-2 under-explained steps are notes, wherever they sit; 3 or more stop."""
+def test_any_gap_stops_but_the_loop_line_may_end_open():
+    """Connor's rule (2026-12-06, after the Amazon sample): any line a newcomer can't follow stops the script."""
     from studio import narrative
 
     def ev(*lines):
         return narrative.evaluate(FIXED, dict(GOOD_STORY, continuity=[{"line": n, "missing": f"thing {n}"}
                                                                       for n in lines]))
-    r = ev(6, 7)                                     # two gaps in the maths steps: warnings only
-    assert r["hard"] == [] and sum("leans on" in a for a in r["advice"]) == 2
-    assert len([h for h in ev(3, 6, 7)["hard"] if "leans on" in h]) == 3     # three gaps: all stop
-    for n in (2, 8):                                                         # the opening, the payoff: notes too
-        assert ev(n)["hard"] == [] and any(f"line {n} leans on" in a for a in ev(n)["advice"])
+    for n in (2, 6, 8):
+        assert any(f"line {n} leans on" in h for h in ev(n)["hard"])
+    assert len([h for h in ev(3, 6, 7)["hard"] if "leans on" in h]) == 3
     assert ev(9)["hard"] == []                                               # the loop line may end open
-    assert ev(4, 6, 9)["hard"] == []                 # the loop line doesn't count toward three
-
 
 def test_pi_needs_a_circle_first_and_storyboard_order():
     d = {"hooks": ["How much paper does one fold use?"],
