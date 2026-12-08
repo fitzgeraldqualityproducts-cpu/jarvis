@@ -180,9 +180,9 @@ def test_a_really_fun_idea_may_be_a_familiar_question():
         r = dict(base, **r)
         return topics.gate(c, r, 10.0, topics.score_one(r, 10.0)[1])
     assert why(originality=5, fun=8) == []
-    assert any("too ordinary" in w for w in why(originality=5, fun=7))
+    assert why(originality=5, fun=7) == []                  # 5 is the bar for every idea now (2026-12-08)
     assert any("too ordinary" in w for w in why(originality=4, fun=10))
-    assert topics.original_bar(None) == topics.ORIGINAL_AT
+    assert topics.original_bar(None) == topics.ORIGINAL_AT == 5 and topics.original_bar(10) == 5
 
 
 def test_a_sourced_answer_needs_no_inputs_said_aloud():

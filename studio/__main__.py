@@ -462,23 +462,16 @@ def _test(argv):
 
 
 def _approve(argv):
-    from studio import db, guard, script
+    from studio import script
     if "--video" not in argv:
-        held = [r["id"] for r in db.q("SELECT id FROM videos WHERE state NOT IN ('published','failed','rejected')")
-                if script.held_for_review(r["id"])]
+        held = [i for i, _ in script.held_videos()]
         print("Held for your review: " + (", ".join(f"video {i}" for i in held) if held else "none")
               + ("\nApprove one with: studio approve --video <id>" if held else ""))
         return 0
     vid = int(argv[argv.index("--video") + 1])
-    why = script.held_for_review(vid)
-    if not why:
+    if not script.approve(vid):
         print(f"Video {vid} isn't held for review.")
         return 0
-    v = db.video(vid)
-    meta = json.loads(v.get("meta") or "{}")
-    meta["review_ok"] = {"t": time.time()}
-    db.set_video(vid, meta=json.dumps(meta))
-    guard.audit("script.review_ok", True, {"video": vid})
     print(f"Video {vid} approved: it goes out like any other finished Short.")
     return 0
 
