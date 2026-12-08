@@ -321,7 +321,9 @@ For every scene also give the storyboard: "purpose" (what this moment does for t
 change what the viewer sees about every 1.5-2 seconds of narration (a line of under 6 words gets 1 shot, 6-11
 words 2, longer 3), each {"art": 5-12 words for the picture, "camera": one of push-in, pull-out, pan-left,
 pan-right, close-up, tilt-up, "shows": what it shows, under 8 words}. Shots in one scene are the same moment from
-a new angle or closer, never a different subject. "transition" into the scene: cut, fade or zoom. "sfx": whoosh,
+a new angle or closer, never a different subject. When the line has two or more sentences, give one shot per
+sentence, in order, each showing ITS sentence, and keep the line's own place (a line about "your desk" stays on
+a desk, never a desert or a city); the picture changes only where a sentence ends. "transition" into the scene: cut, fade or zoom. "sfx": whoosh,
 pop, tick, rise or none (only where it marks something: a reveal, a number landing, a new idea). "real": when
 the line is about one specific, named real thing a camera has photographed (an aircraft like "X-59", a
 spacecraft, a telescope, a planet, a landmark), its exact name, so a real photo can be used; else "".
@@ -355,6 +357,8 @@ wide shot (Connor's viral directive)."""
     prompt = f"""Plan the on-screen visual for each narrated line of a science Short.{story}{board}{demo_note}
 One scene per line, chosen from:
 {tmpl}
+An on-screen number uses the same number and unit the narrator says in that line (a line saying "about two
+miles" shows "2 miles", never "3,600 m"), and big numbers are written with commas ("375,000").
 Use only numbers from the line or these checked calculations:
 {calcs or '- (none)'}
 Keep text short (labels under 6 words, headline under 9). Every scene must explain or show its line, not
@@ -441,10 +445,37 @@ Lines:
         fq = " ".join(re.sub(r"[^A-Za-z0-9 '-]", " ", str(src.get("footage") or "")).split()[:4])
         if fq and not sc.get("footage"):
             out[i] = sc = dict(sc, footage=fq[:40])
-        out[i] = board_fields(out[i], src, lines[i])
+        out[i] = screen_commas(board_fields(out[i], src, lines[i]))
         if hero is not None:
             out[i] = dict(out[i], look=hero[1] if _shows(out[i], hero[0]) else "")
     return out
+
+
+SCREEN_FIELDS = ("value", "right", "left", "text", "from", "to", "count_from")
+
+
+def screen_commas(sc):
+    """A scene with thousands separators in every number it puts on screen ("3600" -> "3,600"; years kept as they
+    are). The LEGO sample (2026-12-08) showed "3600 m" and "375000"."""
+    from studio import rules
+    if not isinstance(sc, dict):
+        return sc
+    sc = dict(sc)
+    label = str(sc.get("label") or "")
+    for f in SCREEN_FIELDS:
+        if isinstance(sc.get(f), (str, int)) and not isinstance(sc.get(f), bool):
+            new = rules.commas(sc[f], label)
+            if new != str(sc[f]):
+                sc[f] = new
+    if sc.get("label"):
+        sc["label"] = rules.commas(sc["label"], label)
+    items = sc.get("items")
+    if isinstance(items, list):
+        sc["items"] = [dict(it, **{k: rules.commas(it[k], str(it.get("label") or "")) for k in ("value", "label")
+                                   if isinstance(it.get(k), (str, int)) and not isinstance(it.get(k), bool)
+                                   and rules.commas(it[k], str(it.get("label") or "")) != str(it[k])})
+                       if isinstance(it, dict) else rules.commas(it) if isinstance(it, str) else it for it in items]
+    return sc
 
 
 ALIKE = 0.6                    # this share of the same picture words (of the shorter idea) is the same picture
@@ -528,6 +559,37 @@ def shots_for(line):
     return max(1, min(3, int(math.ceil(n / WORDS_PER_SHOT)) if n >= 6 else 1))
 
 
+_SENT_END = re.compile(r"[.!?:;]+[\"'”’)]*$")
+
+
+def sentences(line):
+    """The sentences of one narrated line ("Build a tower on your desk. The bottom brick carries..." is two)."""
+    out, cur = [], []
+    for w in str(line or "").split():
+        cur.append(w)
+        if _SENT_END.search(w):
+            out.append(" ".join(cur))
+            cur = []
+    if cur:
+        out.append(" ".join(cur))
+    return [x for x in out if len(x.split()) >= 2] or ([str(line).strip()] if str(line or "").strip() else [])
+
+
+def sentence_marks(lines, words, starts):
+    """{scene: [seconds into the scene where each later sentence of its line starts]}: a storyboard shot changes
+    there, so a picture never changes subject in the middle of a sentence (the LEGO sample, 2026-12-08: "Build a
+    tower on your desk" cut to towers in a desert halfway through)."""
+    out = {}
+    for k in range(1, len(lines)):
+        if k + 1 >= len(starts):
+            break
+        s0, s1 = starts[k], starts[k + 1]
+        idx = [i for i, w in enumerate(words) if s0 <= float(w["s"] or 0) < s1]
+        out[k] = [round(float(words[j]["s"]) - s0, 3) for a, j in zip(idx, idx[1:])
+                  if _SENT_END.search(str(words[a].get("w") or ""))]
+    return out
+
+
 def _rules_categories():
     from studio import rules
     return rules.CATEGORIES
@@ -554,6 +616,9 @@ def board_fields(sc, src, line):
                           **({"category": str(sh["category"]).lower()} if str(sh.get("category") or "").lower()
                              in _rules_categories() else {})})
     want = shots_for(line)
+    n_sent = len(sentences(line))
+    if n_sent >= 2:
+        want = min(want, n_sent)                 # one picture per sentence, so none changes mid-sentence
     if shots:
         shots = shots[:max(1, want)]
         if sc.get("art"):
@@ -1059,16 +1124,19 @@ def huds(scenes):
     is a number. "from" equals "num" (the number appears as itself) unless the scene names an earlier, already
     shown number to count on from ("count_from"). A scene without a number keeps the last counter, like the
     reference."""
+    from studio import rules
     out, last, held, heard_before = [], None, 0, []
     for sc in scenes:
         t, h = sc.get("type"), None
         if t == "number":
             h = {"label": sc.get("label") or "", "value": f"{sc['value']} {sc.get('unit') or ''}".strip()}
+            h["value"] = rules.commas(h["value"], h["label"])
         elif t == "equation":
-            h = {"label": sc.get("left") or "", "value": str(sc["right"]), "sub": sc.get("label") or ""}
+            h = {"label": sc.get("left") or "", "value": rules.commas(sc["right"]), "sub": sc.get("label") or ""}
         elif t in ("compare", "scale") and sc.get("items"):
             top = max(sc["items"], key=lambda i: _num(i["value"]))
             h = {"label": str(top.get("label") or ""), "value": f"{top['value']} {sc.get('unit') or ''}".strip()}
+            h["value"] = rules.commas(h["value"], h["label"])
         if h:
             # "kg per cubic metre (standard atmosphere)" ran off the screen beside its number (Short 58)
             h["value"] = re.sub(r"\s*\([^)]*\)", "", h["value"]).strip() or h["value"]
@@ -1412,9 +1480,23 @@ def _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, loo
 SNAP = 0.8               # a shot cut moves up to this far to land where the caption phrase changes
 
 
-def shot_times(span, n, marks=None):
+def shot_times(span, n, marks=None, sentences=None):
     """Where each of n shots starts inside a scene of span seconds: equal parts (the first at 0), each cut moved to
-    the nearest caption phrase start within SNAP seconds (marks), keeping every shot at least 1 s long."""
+    the nearest caption phrase start within SNAP seconds (marks), keeping every shot at least 1 s long.
+    sentences: where each later sentence of the line starts; when there are enough of them, the shots change
+    exactly there (one picture per sentence, never a new subject mid-sentence)."""
+    ok = [m for m in sentences or [] if m >= 1.0 and span - m >= 1.0]
+    if n > 1 and len(ok) >= n - 1:
+        at, prev = [0.0], 0.0
+        for j in range(1, n):
+            left = n - 1 - j                       # cuts still needed after this one
+            pick = [m for m in ok if m - prev >= 1.0 and len([x for x in ok if x > m]) >= left]
+            if not pick:
+                break
+            prev = min(pick, key=lambda m: abs(m - span * j / n))
+            at.append(round(prev, 3))
+        if len(at) == n:
+            return at
     at = [round(span * j / n, 3) for j in range(n)]
     for j in range(1, n):
         near = [m for m in marks or [] if abs(m - at[j]) <= SNAP and m - at[j - 1] >= 1.0 and
@@ -1424,7 +1506,8 @@ def shot_times(span, n, marks=None):
     return at
 
 
-def _depth_moves(raws, enh, starts, folder, pal, used, scenes=None, shot_raws=None, shot_enh=None, marks=None):
+def _depth_moves(raws, enh, starts, folder, pal, used, scenes=None, shot_raws=None, shot_enh=None, marks=None,
+                 sents=None):
     """{scene: {"video", "kind", "shots"?}}: a camera move through each picture that has a depth map
     (studio/motion.py). A scene with extra storyboard shots gets a move per shot, each over its part of the scene,
     with the storyboard's camera; "shots" lists [{"at", "video"}] for the 2nd and 3rd."""
@@ -1440,7 +1523,7 @@ def _depth_moves(raws, enh, starts, folder, pal, used, scenes=None, shot_raws=No
         extra = [j for j in range(1, len(shots)) if (k, j) in shot_raws and shot_enh.get((k, j), {}).get("depth")]
         span = starts[k + 1] - starts[k]
         n = 1 + len(extra)
-        at = shot_times(span, n, (marks or {}).get(k))
+        at = shot_times(span, n, (marks or {}).get(k), (sents or {}).get(k))
         cams = [shots[0].get("camera") if shots else None] + [shots[j].get("camera") for j in extra]
         parts = [(0, rp, enh[k], cams[0])] + [(j, shot_raws[(k, j)], shot_enh[(k, j)], cams[m + 1])
                                               for m, j in enumerate(extra)]
@@ -1804,7 +1887,9 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
         if look == "hud" and eng["compose"] == "remotion" and eng["motion"] == "depth":
             with timings.step("camera moves (depth)"):
                 moves.update({k: v for k, v in _depth_moves(raws, enh, starts, folder, pal, used, scenes, shot_raws,
-                                                            shot_enh, phrase_marks(lines, words, starts)).items() if k not in moves})
+                                                            shot_enh, phrase_marks(lines, words, starts),
+                                                            sentence_marks(lines, words, starts)).items()
+                             if k not in moves})
     finally:
         if worker:
             worker.join()
@@ -2014,7 +2099,12 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
            "line_starts": [round(float(x), 3) for x in starts], **rep}
     if rules.on():                                # Connor's timing and visual rules, measured on this edit
         cr = rules.timing(words, lines, starts, end, cue_list)
-        cr["visual"] = rules.visual_problems(scenes, moves if look == "hud" else None)
+        cr["visual"] = rules.visual_problems(scenes, moves if look == "hud" else None) + [
+            f"scene {k + 1}: {m}" for k, (ln, sc) in enumerate(zip(lines, scenes))
+            for m in [rules.screen_unit_mismatch(ln, sc)] if m] + [
+            f"numbers without commas on screen: {', '.join(bad[:3])}"
+            for bad in [rules.no_comma_numbers([sc.get(f) for sc in scenes if isinstance(sc, dict)
+                                                for f in SCREEN_FIELDS] + [(card or {}).get("sub")])] if bad]
         cr["end_card"] = card
         cr["sfx"] = used.get("sfx")
         cr["look"] = core_look

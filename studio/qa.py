@@ -303,6 +303,10 @@ def core_checks(checks, path, rep, row, up, first, last):
              ("; ".join(probs) + ("" if hard else " (advice only)")) if probs else
              f"hook said by {cr.get('hook_end')} s, interrupt at {cr.get('interrupt')} s, {cr.get('duration')} s long")
         vis = list(cr.get("visual") or [])
+        bad = [v for v in vis if v.startswith("numbers without commas")]
+        vis = [v for v in vis if v not in bad]
+        _add(checks, "core rules: numbers with commas", not bad or not hard,
+             "; ".join(bad) if bad else "every big number on screen has its commas")
         _add(checks, "core rules: visuals", True, "; ".join(vis) + " (advice)" if vis else
              "shot variety, early diagram and camera moves as planned")
     con, mot = opening_punch(path)

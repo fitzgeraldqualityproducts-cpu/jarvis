@@ -315,12 +315,13 @@ def _retakes(x, rate, info, job, raw):
                "worst": final[worst], "worst_text": parts[worst]["text"]}
 
 
-# ---------- the hook said by 2.5 s (Connor's viral directive; gaps review 2026-12-04) ----------
+# ---------- the hook said in time (Connor's viral directives; gaps review 2026-12-04) ----------
 # The hook used to be measured only on the finished video, after a 10-minute render, and a hook that ran long failed
 # the whole Short. Now its length is measured as soon as the voice exists; a hook that runs long is said up to 25%
 # faster (pitch kept), on its own, before anything is rendered. Config "fit_hook": false turns it off.
 
-HOOK_FIT = 2.25          # seconds from the start of the audio to the hook's last sound (2.5 s rule, minus a margin)
+HOOK_FIT = 4.25          # seconds from the start of the audio to the hook's last sound (rules.HOOK_BY minus a margin;
+                         # 2.25 while the spoken hook had to end by 2.5 s, before Connor's 2026-12-08 directive)
 HOOK_SPEEDUP_MAX = 1.25  # faster than this sounds rushed
 EDGE = 0.12              # the silence tidy() keeps in front of the first word
 STRETCH = None           # tests swap this for a fake: (samples, rate, factor) -> samples
