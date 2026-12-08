@@ -634,7 +634,9 @@ def judge_score(scores):
     return round(sum(JUDGE_WEIGHTS[k] * v for k, v in have.items()) / w, 2) if w else 0.0
 
 
-EDITOR_ORIGINAL_MIN = 6           # the fact-check rejects under this, so the editor's pick is held to it too
+ORIGINAL_MIN = 5                  # originality under this stops a script (Connor, 2026-12-08: "require less
+                                  # originality?"; it was 6)
+EDITOR_ORIGINAL_MIN = ORIGINAL_MIN  # the fact-check rejects under this, so the editor's pick is held to it too
 EDITOR_GAPS_MAX = 2               # more story gaps than this (or one in the hook/payoff) gets the repair first
 
 
@@ -776,7 +778,7 @@ def _judge(pool, topic):
 Also judge each draft the way the fact-checker will, so the one you pick passes it:
 "original" uses the fact-checker's scale: own explanation and wording vs a generic or copied explainer; the
 standard textbook explainer or analogy of this question (the one a Space.com, NASA or Wikipedia page gives) is 5,
-and anything under 6 is rejected. "original_fix": for a draft under 7, one sentence naming what reads generic and a
+and anything under 5 is rejected. "original_fix": for a draft under 7, one sentence naming what reads generic and a
 concrete idea to make it the channel's own. "premise" 0-10: after the first two lines, does a viewer who knows
 nothing about this know what physical thing is happening and what question is answered? "gaps": every line that
 needs something a newcomer hasn't been told yet (a term, a value, a background fact, a step) or doesn't follow
@@ -1627,7 +1629,7 @@ def _judged(draft, ans, video_id, rechecked=None, facts=None):
         problems.append("editor: give these numbers a plain comparison a viewer can picture (from the facts' own "
                         "numbers or a unit they can picture, never an unsourced object or animal): " + ", ".join(bare))
     orig = ans.get("originality")
-    if isinstance(orig, (int, float)) and orig < 6:
+    if isinstance(orig, (int, float)) and orig < ORIGINAL_MIN:
         tip = str(ans.get("originality_fix") or "").strip()
         problems.append(f"originality {orig}/10: needs its own explanation" + (f" ({tip[:300]})" if tip else ""))
     if str(ans.get("inauthentic_risk", "")).lower() == "high":
@@ -1651,14 +1653,9 @@ def _judged(draft, ans, video_id, rechecked=None, facts=None):
                 problems += [f"editor: {h[len('narrative: '):]}" for h in nar["hard"]]
             problems += [f"editor: story: {a}" for a in nar["advice"][:3]]
     hard = [p for p in problems if not p.startswith("editor: ")]
-    hold = originality_hold(orig, hard, loop, rehook, answered, nar, video_id)
-    if hold:                                      # an originality 5 that is otherwise excellent: Connor decides
-        problems = [f"editor: held for Connor's review: {p}" if p.startswith("originality ") else p for p in problems]
-        hard = [p for p in hard if not p.startswith("originality ")]
     return {"ok": not hard, "problems": problems, "hard_problems": hard, "claims": claims, "hook_ratings": ratings,
             "hook_index": hi, "hook_score": hs, "hook": hook, "body": body, "words": words, "calcs": calcs, "loop": loop, "rehook": rehook,
             "originality": orig, "inauthentic_risk": ans.get("inauthentic_risk"), "similar": [sim, sim_vid],
-            **({"originality_hold": hold} if hold else {}),
             "question": q or None, "answered": answered,
             **({"narrative": nar} if nar else {}),
             **({"critic": crit, "rules": rule_probs} if crit is not None else {}),
@@ -2112,6 +2109,9 @@ def check_step(topic, video_id=None, max_revisions=MAX_REVISIONS):
     if again == "originality" and _originality_due(video_id, rev["hard_problems"]):
         again = None                              # one originality-only rewrite with the checker's own idea first
     if again:                                     # the same kind of problem twice in a row: move on to the next idea
+        held = hold_near_miss(topic, video_id, max_revisions)
+        if held:                                  # only a point or two short: it waits for Connor's thumbs up
+            return "passed", held
         _trial_outcome(topic, video_id, False)
         topics.set_status(topic["id"], script_status="failed")
         guard.audit("script.failed", True, {"topic": topic["id"], "video": video_id, "repeated": again,
@@ -2121,6 +2121,9 @@ def check_step(topic, video_id=None, max_revisions=MAX_REVISIONS):
                              + "; ".join(rev["hard_problems"][:3]))
     if tries > max_revisions and not (_story_repairable(rev["hard_problems"]) and not _story_fix_tried(video_id)) \
             and not _originality_due(video_id, rev["hard_problems"]):
+        held = hold_near_miss(topic, video_id, max_revisions)
+        if held:
+            return "passed", held
         _trial_outcome(topic, video_id, False)
         topics.set_status(topic["id"], script_status="failed")
         guard.audit("script.failed", True, {"topic": topic["id"], "video": video_id, "problems": rev["hard_problems"][:5]})
@@ -2433,7 +2436,7 @@ def revise_step(topic, video_id=None):
         # can't fix weak pacing or a weak hook. The full rewrite gets every problem, the critic's notes included.
         orig = checks.get("originality")
         fixed = write(topic, checks.get("problems") or [], _draft_of(row),
-                      keep_original=isinstance(orig, (int, float)) and orig >= 6)
+                      keep_original=isinstance(orig, (int, float)) and orig >= ORIGINAL_MIN)
         return draft_step(topic, video_id, draft=fixed)
     if hard and all(LINE_PROBLEM.match(h) for h in hard):     # a near-miss: repair just those lines
         old = _draft_of(row)
@@ -2459,7 +2462,7 @@ def revise_step(topic, video_id=None):
                                     "kept": {str(k): v for k, v in plan["kept"].items()}, "story": True}
             return draft_step(topic, video_id, draft=fixed)
     orig = checks.get("originality")
-    if isinstance(orig, (int, float)) and orig >= 6:   # a full rewrite for other problems keeps the original image
+    if isinstance(orig, (int, float)) and orig >= ORIGINAL_MIN:   # a full rewrite for other problems keeps the original image
         fixed = write(topic, checks.get("problems") or [], _draft_of(row), keep_original=True)
         return draft_step(topic, video_id, draft=fixed)
     return draft_step(topic, video_id, checks.get("problems") or [], _draft_of(row))
@@ -2497,43 +2500,121 @@ def _originality_due(video_id, hard):
                for r in rows) >= 2
 
 
-HOLD_ORIGINALITY = 5           # the one originality score under the bar that may pass, held for Connor's review
-HOLD_STORY_MIN = 80            # story grade (0-100) it needs
-HOLD_SCORES_MIN = {"loop": 6, "rehook": 6, "answered": 7}
+HOLD_MAX = 3                   # Shorts waiting for Connor's thumbs up at once; past this a near miss fails as before
+HOLD_GAPS = 1                  # "leans on something never established" lines a held script may still have
+HOLD_LISTEN_SHORT = 2          # how far under the one-listen bar a held script may be
+HOLD_SHORT = 1                 # how far under the critic floor / originality bar a held script may be
 
 
-def originality_hold_on():
+def review_hold_on():
     try:
         from studio import config
-        return config.general().get("originality_hold", True) is not False
+        g = config.general()
+        return g.get("review_hold", g.get("originality_hold", True)) is not False
     except Exception:
         return True
 
 
-def originality_hold(orig, hard, loop, rehook, answered, nar, video_id=None):
-    """Connor's middle ground (2026-11-26): an originality 5 passes only when it is the ONE thing wrong and
-    everything else scores high (clean fact-check, story grade 80+, loop, re-hook and payoff strong), and then the
-    Short is held for Connor's review and never goes out by itself. At most one Short is held at a time. 6 stays the
-    normal bar. Returns {"originality", "story", "why"} or None."""
-    if not originality_hold_on() or not isinstance(orig, (int, float)) or not HOLD_ORIGINALITY <= orig < 6:
+originality_hold_on = review_hold_on
+
+
+def _num(pattern, text):
+    m = re.search(pattern, text)
+    return float(m.group(1)) if m else None
+
+
+def near_misses(hard, crit=None):
+    """The thumbs up (Connor, 2026-12-08: "yes a thumbs up would work"): the hard problems of a script that is only
+    a point or two short on judgment scores, or None when any problem is something else (a fact, a number, the
+    maths, a rule) or misses by more. Near misses: the critic's scores at most one under its floor, originality one
+    under the bar, one-listen clarity two under its bar, and at most one line that leans on something unsaid."""
+    if not hard:
         return None
-    if [p for p in hard if not p.startswith("originality ")] or not nar or nar.get("hard"):
-        return None
-    story = nar.get("score")
-    if not isinstance(story, (int, float)) or story < HOLD_STORY_MIN:
-        return None
-    for k, v in (("loop", loop), ("rehook", rehook), ("answered", answered)):
-        if not isinstance(v, (int, float)) or v < HOLD_SCORES_MIN[k]:
+    from studio import narrative, rules
+    gaps = 0
+    for p in hard:
+        p = str(p)
+        if p.startswith("originality "):
+            o = _num(r"^originality (\d+(?:\.\d+)?)/10", p)
+            if o is None or o < ORIGINAL_MIN - HOLD_SHORT:
+                return None
+        elif p.startswith("critic: ") and not p.startswith("critic: virality gate"):
+            scores = [(crit or {}).get(k) for k in rules.CRITIC]
+            scores = [v for v in scores if isinstance(v, (int, float))]
+            if not scores or min(scores) < rules.critic_floor() - HOLD_SHORT:
+                return None
+        elif p.startswith("narrative: hard to follow in one listen"):
+            o = _num(r"in one listen \((\d+(?:\.\d+)?)/10\)", p)
+            if o is None or o < narrative.LISTEN_MIN - HOLD_LISTEN_SHORT:
+                return None
+        elif re.match(r"narrative: line \d+ leans on something never established", p):
+            gaps += 1
+            if gaps > HOLD_GAPS:
+                return None
+        else:
             return None
-    if any(held_for_review(r["id"]) for r in db.q("SELECT id FROM videos WHERE id IS NOT ? AND state NOT IN "
-                                                   "('published','failed','rejected')", video_id)):
-        return None                              # one waits for Connor already
-    why = next((p for p in hard if p.startswith("originality ")), "")
-    return {"originality": orig, "story": story, "why": why[:300]}
+    return [str(p) for p in hard]
+
+
+def held_count(video_id=None):
+    return sum(1 for r in db.q("SELECT id FROM videos WHERE id IS NOT ? AND state NOT IN ('published','failed','rejected')",
+                               video_id) if held_for_review(r["id"]))
+
+
+def _hold_summary(items):
+    out = []
+    for p in items:
+        p = re.sub(r"^narrative: ", "", str(p))
+        out.append(re.split(r" \(fix: |: (?=[A-Z'\"])|; ", p, 1)[0][:140])
+    return "; ".join(out)
+
+
+def hold_near_miss(topic, video_id, max_revisions=MAX_REVISIONS):
+    """When a script runs out of rewrites only a point or two short, its best near-miss version waits for Connor's
+    thumbs up instead of being thrown away. Returns the passed (held) row, or None."""
+    if not review_hold_on() or video_id is None or held_count(video_id) >= HOLD_MAX:
+        return None
+    best = None
+    for r in db.q("SELECT * FROM scripts WHERE video_id IS ? AND status='failed' ORDER BY version DESC", video_id):
+        ck = json.loads(r["checks"] or "{}")
+        if ck.get("polish") or ck.get("explain_back", {}).get("unclear") and not judge_early_on():
+            continue
+        items = near_misses(ck.get("hard_problems"), ck.get("critic"))
+        if items and (best is None or len(items) < len(best[1])):
+            best = (r, items, ck)
+    if not best:
+        return None
+    r, items, ck = best
+    nar = ck.get("narrative")
+    if isinstance(nar, dict):
+        nar = dict(nar, hard=[h for h in nar.get("hard") or [] if h not in items], held=[h for h in items
+                                                                                         if h.startswith("narrative: ")])
+    why = _hold_summary(items)
+    hold = {"originality": ck.get("originality"), "story": (nar or {}).get("score"), "items": items, "why": why[:600],
+            "version": r["version"]}
+    checks = dict(ck, ok=True, hard_problems=[], originality_hold=hold,
+                  problems=[f"editor: held for Connor's review: {p}" if p in items else p for p in ck.get("problems") or []],
+                  **({"narrative": nar} if nar is not None else {}))
+    db.run("UPDATE scripts SET checks=?, status='passed' WHERE id=?", json.dumps(checks), r["id"])
+    row = dict(db.one("SELECT * FROM scripts WHERE id=?", r["id"]))
+    from studio import topics
+    _trial_outcome(topic, video_id, True)
+    _record_claims(topic, video_id, checks, json.loads(row["structure"] or "{}").get("lines"))
+    topics.set_status(topic["id"], script_status="passed")
+    guard.audit("script.held", True, {"topic": topic["id"], "video": video_id, "version": row["version"],
+                                      "items": items[:5]})
+    try:
+        from studio import health
+        health.notify(f"held_{video_id}", f"A YouTube Short about {topic.get('title') or 'a new idea'} is a point or two "
+                      f"short ({why[:200]}). It's finished and waiting for your thumbs up; say \"approve the held "
+                      f"Short\" to let it go out, or leave it and it never goes out by itself.", "info")
+    except Exception:
+        pass
+    return row
 
 
 def held_for_review(video_id):
-    """Why this Short is held for Connor (an originality-5 pass he hasn't approved yet), or None."""
+    """Why this Short is held for Connor (a near miss he hasn't given a thumbs up yet), or None."""
     row = latest(video_id, "passed")
     hold = json.loads(row["checks"] or "{}").get("originality_hold") if row else None
     if not hold:
@@ -2541,8 +2622,27 @@ def held_for_review(video_id):
     v = db.video(video_id) or {}
     if json.loads(v.get("meta") or "{}").get("review_ok"):
         return None
-    return (f"held for Connor's review: originality {hold.get('originality')}/10 (story {hold.get('story')}), "
-            f"so it never goes out by itself; approve with: studio approve --video {video_id}")
+    why = hold.get("why") or f"originality {hold.get('originality')}/10"
+    return (f"held for Connor's review: {why}, so it never goes out by itself; "
+            f"approve with: studio approve --video {video_id}")
+
+
+def held_videos():
+    """[(video id, why)] of Shorts waiting for Connor's thumbs up, oldest first."""
+    return [(r["id"], why) for r in db.q("SELECT id FROM videos WHERE state NOT IN ('published','failed','rejected') "
+                                          "ORDER BY id") for why in [held_for_review(r["id"])] if why]
+
+
+def approve(video_id):
+    """Connor's thumbs up for a held Short: it goes out like any other finished Short. True if it was held."""
+    if not held_for_review(video_id):
+        return False
+    v = db.video(video_id)
+    meta = json.loads(v.get("meta") or "{}")
+    meta["review_ok"] = {"t": time.time()}
+    db.set_video(video_id, meta=json.dumps(meta))
+    guard.audit("script.review_ok", True, {"video": video_id})
+    return True
 
 
 def _story_fix_tried(video_id):

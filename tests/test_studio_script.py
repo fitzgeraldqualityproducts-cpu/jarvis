@@ -228,7 +228,7 @@ def test_two_rewrites_before_giving_up(fakes):
     from studio import jobs, script, topics
     fc, tid = fakes
     fc.bad_reviews = 1                     # v1 has a wrong line, v2 reads generic (a different problem), v3 passes
-    fc.orig_on = {2: 5}
+    fc.orig_on = {2: 4}
     vid = jobs.create(tid)
     row = script.make(topics.topic(tid), vid, progress=lambda s: None)
     assert fc.writes + fc.line_fixes == 3 and row["version"] == 3 and row["status"] == "passed"
@@ -258,9 +258,9 @@ def test_textbook_law_is_fine_but_verifies_nothing_alone(fakes):
 def test_originality_fail_says_how_to_fix_it(fakes):
     from studio import script, topics
     fc, tid = fakes
-    fc.orig = 5
+    fc.orig = 4
     rev = script.review(script.write(topics.topic(tid)), topics.topic(tid))
-    p = [x for x in rev["hard_problems"] if x.startswith("originality 5/10")]
+    p = [x for x in rev["hard_problems"] if x.startswith("originality 4/10")]
     assert p and "hiker" in p[0]
 
 
@@ -277,7 +277,7 @@ def test_writer_is_told_about_general_science_and_own_example(fakes, monkeypatch
 def test_a_rewrite_starts_from_the_best_version_and_uses_the_reviewers_idea(fakes, monkeypatch):
     from studio import claude, jobs, script, topics
     fc, tid = fakes
-    fc.orig_first, fc.orig = 7, 5          # v1 original but one wrong line; later versions generic
+    fc.orig_first, fc.orig = 7, 4          # v1 original but one wrong line; later versions generic
     fc.bad_reviews = 3
     prompts = []
     real = claude.RUNNER

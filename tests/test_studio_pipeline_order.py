@@ -100,8 +100,8 @@ def test_editor_problems_follow_the_fact_checks_rules():
     from studio import script
     lines = [{"beat": b} for b in BEATS]
     assert script.editor_problems({"original": 7, "gaps": [{"line": 4, "missing": "x"}]}, lines) == []
-    p = script.editor_problems({"original": 5, "original_fix": "use a fridge", "gaps": []}, lines)
-    assert p and p[0].startswith("originality 5/10") and "fridge" in p[0]
+    p = script.editor_problems({"original": 4, "original_fix": "use a fridge", "gaps": []}, lines)
+    assert p and p[0].startswith("originality 4/10") and "fridge" in p[0]
     p = script.editor_problems({"original": 8, "gaps": [{"line": 2, "missing": "what a stage is"}]}, lines)
     assert p == ["narrative: line 2 leans on something never established (what a stage is)"]
     assert script.STORY_LINE.match(p[0])
@@ -148,7 +148,7 @@ def test_one_repair_before_the_fact_check(fakes, monkeypatch):  # noqa: F811
     t = topics.topic(tid)
     asked = []
     weak = dict(script._clean(_draft("x", "Why do rockets throw away 88 percent of themselves?")),
-                editor={"original": 5, "original_fix": "use a fridge", "premise": 8, "gaps": []})
+                editor={"original": 4, "original_fix": "use a fridge", "premise": 8, "gaps": []})
     better = script._clean(_draft("y", "What does a rocket do with 2,290 tonnes?"))
 
     def fake_write(topic, feedback=None, previous=None, only_originality=False, keep_original=False):
@@ -156,8 +156,8 @@ def test_one_repair_before_the_fact_check(fakes, monkeypatch):  # noqa: F811
         return dict(better)
     monkeypatch.setattr(script, "write", fake_write)
     out = script._pre_fix(weak, t)
-    assert asked and asked[0][1] is True and asked[0][0][0].startswith("originality 5/10")
-    assert out["pre_fix"]["kind"] == "originality" and out["editor"]["original"] == 5
+    assert asked and asked[0][1] is True and asked[0][0][0].startswith("originality 4/10")
+    assert out["pre_fix"]["kind"] == "originality" and out["editor"]["original"] == 4
     assert out["hooks"] == better["hooks"]
     asked.clear()
     fine = dict(weak, editor={"original": 8, "premise": 8, "gaps": []})

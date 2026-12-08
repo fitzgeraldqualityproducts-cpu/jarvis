@@ -701,6 +701,8 @@ def handle(text, _part=False):
         return True
     if studio_dashboard_command(t):
         return True
+    if studio_held_command(t):
+        return True
     if clipper_command(t, text):
         return True
     if ideas_command(t) or team_command(t) or predict_command(t):
@@ -1222,6 +1224,46 @@ def studio_dashboard_command(t):
         return False
     display.open_page("/studio")
     voice.say("Here's the channel's production line. Every Short moves along it live, from idea to YouTube.")
+    return True
+
+
+HELD_APPROVE = re.compile(r"\b(?:approve|thumbs? up|okay|ok|green ?light|let (?:it|them) go out)\b.{0,30}?"
+                          r"\b(?:held|waiting|near.miss)\b.{0,20}?\b(?:shorts?|videos?)\b|"
+                          r"\b(?:give|gave) the (?:held |waiting )(?:shorts?|videos?) a thumbs? up\b")
+HELD_LIST = re.compile(r"\b(?:what|which|any) (?:shorts?|videos?) (?:are |is )?(?:held|waiting for (?:me|my "
+                       r"(?:ok|thumbs? up|approval)))\b|\bheld shorts?\b")
+
+
+def studio_held_command(t):
+    """"Approve the held Short" / "thumbs up the held Short": a near-miss Short that waits for Connor goes out
+    like any other. "Which Shorts are held?" lists them. True if handled."""
+    approve = HELD_APPROVE.search(t)
+    if not approve and not HELD_LIST.search(t):
+        return False
+    try:
+        from studio import db as studio_db, script as studio_script
+        held = studio_script.held_videos()
+    except Exception as e:
+        voice.say(f"I couldn't check the held Shorts: {str(e)[:120]}")
+        return True
+    if not held:
+        voice.say("No Shorts are waiting for your thumbs up right now.")
+        return True
+
+    def name(vid):
+        v = studio_db.video(vid) or {}
+        return v.get("title") or f"video {vid}"
+    if not approve:
+        voice.say(f"{len(held)} Short{'s are' if len(held) > 1 else ' is'} waiting for your thumbs up: "
+                  + "; ".join(f"{name(v)}, {why.split(':', 1)[-1].split(', so it never')[0].strip()}" for v, why in held)
+                  + ". Say approve the held Short to let the oldest one go out.")
+        return True
+    every = re.search(r"\b(?:all|every|both)\b|\bshorts\b|\bvideos\b", t)
+    picks = held if every else held[:1]
+    done = [vid for vid, _ in picks if studio_script.approve(vid)]
+    left = len(held) - len(done)
+    voice.say("Thumbs up given: " + "; ".join(name(v) for v in done) + " will go out like any other finished Short."
+              + (f" {left} more {'is' if left == 1 else 'are'} still waiting." if left else ""))
     return True
 
 

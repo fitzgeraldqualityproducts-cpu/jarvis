@@ -37,7 +37,8 @@ MIN_POOL = 12                 # ideas ready before background discovery stops
 DISCOVER_EVERY_HOURS = 6
 TRENDING_SHARE = 0.3          # at most this share of recent picks may be trending
 DUPLICATE_AT = 0.5            # word overlap at which two topics count as the same
-ORIGINAL_AT = 6               # an idea rated under this for originality is dropped before any script is written
+ORIGINAL_AT = 5               # an idea rated under this for originality is dropped before any script is written
+                              # (Connor, 2026-12-08: "require less originality?"; it was 6)
 
 TIER3 = ("nasa.gov", "esa.int", "noaa.gov", "nist.gov", "nih.gov", "usgs.gov", "cern.ch", "nature.com",
          "science.org", "arxiv.org", "aps.org", "iop.org", "royalsocietypublishing.org", "pnas.org", "cell.com",
@@ -943,12 +944,13 @@ STEPS_MAX = 2                  # an idea whose answer chains this many worked-ou
 #                                (Connor, 2026-12-06: "ideas should be simple"; it was 3)
 FUN_MIN = 6                    # an idea rated less fun than this is dropped before writing
 FUN_FAMILIAR = 8               # an idea this fun may be a familiar question (originality 5): Connor, 2026-12-07
+ORIGINAL_FLOOR = 5             # no idea goes under this, however fun
 
 
 def original_bar(fun):
     """The originality an idea needs: ORIGINAL_AT, or one less for a really fun idea ("how long to count to a
     billion?" is well known, and fun because it is; Connor: "yes, allow the fun ones")."""
-    return ORIGINAL_AT - 1 if fun is not None and fun >= FUN_FAMILIAR else ORIGINAL_AT
+    return max(ORIGINAL_FLOOR, ORIGINAL_AT - 1) if fun is not None and fun >= FUN_FAMILIAR else ORIGINAL_AT
 
 
 def _fun(t):
