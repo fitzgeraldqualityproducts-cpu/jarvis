@@ -145,8 +145,15 @@ def _eval(node):
     raise ValueError("not plain arithmetic")
 
 
+def last_step(expr):
+    """A formula written in steps ("f_below = rho_s / rho_w; f_above = 1 - f_below", Saturn test, 2026-12-09) is
+    judged by its last step: that is the one that gives the answer. Earlier steps are quantities in the model."""
+    parts = [p.strip() for p in re.split(r";|\n", str(expr)) if p.strip()]
+    return parts[-1] if parts else str(expr).strip()
+
+
 def _parse(expr):
-    expr = str(expr)
+    expr = last_step(expr)
     if re.search(r"(?<![=<>!])=(?!=)", expr):            # "m = M + 5*log10(d/10)": the right-hand side is the formula
         expr = re.split(r"(?<![=<>!])=(?!=)", expr)[-1].strip()
     expr = expr.replace("^", "**").replace("×", "*").replace("÷", "/")
@@ -626,7 +633,8 @@ def model_check(model, lines):
     f = model.get("formula") if isinstance(model.get("formula"), dict) else {"expr": model.get("formula")}
     expr = str((f or {}).get("expr") or "").strip()
     res = model.get("result") if isinstance(model.get("result"), dict) else {}
-    lhs = re.split(r"(?<![=<>!])=(?!=)", expr)[0].strip() if re.search(r"(?<![=<>!])=(?!=)", expr) else ""
+    step = last_step(expr)
+    lhs = re.split(r"(?<![=<>!])=(?!=)", step)[0].strip() if re.search(r"(?<![=<>!])=(?!=)", step) else ""
     if lhs:                  # "mu = g*r/v**2": the formula gives mu; the model's answer may be another quantity (a speed)
         named = [q for q in qs if re.sub(r"\W", "_", str(q["name"]).strip()) == re.sub(r"\W", "_", lhs)]
         if named:

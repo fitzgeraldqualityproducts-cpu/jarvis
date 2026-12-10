@@ -239,3 +239,27 @@ def test_gravity_used_only_to_turn_a_sourced_force_into_a_weight_needs_no_number
              {"text": "That's a stack 3.5 kilometers tall.", "uses": ["m"]}]
     assert not [p for p in narrative.model_check(model, lines) if p["hard"] and "gravity" in p["text"]]
     assert not [p for p in narrative.storyboard_check(lines, model) if p["hard"] and "gravity" in p["text"]]
+
+
+def test_a_formula_in_two_steps_is_judged_by_its_last_step():
+    """Saturn test (2026-12-09): "f_below = rho_s / rho_w; f_above = 1 - f_below" was compared with f_below's
+    0.687 instead of the answer, 31 percent above water, and stopped a correct script three times."""
+    from studio import narrative
+    model = {"question": "Would Saturn float?", "premise": "a solid ball of Saturn's density in water",
+             "answer": "yes, about a third above water",
+             "quantities": [{"name": "rho_s", "means": "Saturn's mean density", "value": 687, "unit": "kg/m³", "from": "F1"},
+                            {"name": "rho_w", "means": "density of water", "value": 1000, "unit": "kg/m³", "from": "F2"},
+                            {"name": "f_below", "means": "share under water", "value": 0.687, "unit": "fraction",
+                             "from": "calc"},
+                            {"name": "f_above", "means": "share above water", "value": 0.313, "unit": "fraction",
+                             "from": "calc"}],
+             "formula": {"expr": "f_below = rho_s / rho_w; f_above = 1 - f_below"},
+             "result": {"value": 31, "unit": "percent of its volume above the water line"}}
+    lines = [{"text": "Would Saturn float in your bathtub?", "beat": "hook"},
+             {"text": "Saturn is 687 kilograms per cubic meter. Water is 1,000.", "beat": "setup"},
+             {"text": "It floats, with 31 percent above the water.", "beat": "payoff"}]
+    out = narrative.model_check(model, lines)
+    assert not [o for o in out if o["kind"] == "model_result"], out
+    assert narrative.last_step("a = b * 2;\n c = a + 1") == "c = a + 1"
+    wrong = dict(model, quantities=model["quantities"][:3] + [dict(model["quantities"][3], value=0.5)])
+    assert any(o["kind"] == "model_result" for o in narrative.model_check(wrong, lines))
