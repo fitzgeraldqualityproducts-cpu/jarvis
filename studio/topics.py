@@ -755,7 +755,7 @@ def propose(pillar, n=6, competitor=()):
         liked = ""
     if liked:
         comp += "\n" + liked
-    prompt = f"""You find topics for a YouTube Shorts channel (18-28 s, US English, narrated, original graphics).
+    prompt = f"""You find topics for a YouTube Shorts channel (18-27 s, US English, narrated, original graphics).
 Niche: {d.get('name', '')}. Positioning: {plan.get('positioning', '')}. Audience: {plan.get('audience', '')}.
 Pillar: {pillar['name']}: {pillar.get('description', '')}
 Never: {avoid or 'medical or financial advice'}; anything that needs film footage, celebrities or copyrighted clips.

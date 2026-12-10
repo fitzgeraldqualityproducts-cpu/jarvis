@@ -70,6 +70,24 @@ ROUND = re.compile(r"\b(earth|planet|moon|sun|globe|jupiter|saturn|mars|venus|me
 ROUND_TAIL = "one single perfectly round sphere, whole and centered, not stretched"
 
 
+# Famous things drawn the way everyone knows them (the Saturn sample, 2026-12-10, drew a plain gold ball with no
+# rings, so nobody could tell it was Saturn). (name, a word that shows the feature is already asked for, the feature)
+FAMOUS = (("saturn", "ring", "the planet Saturn with its wide, flat, bright rings around it, pale gold with soft bands"),
+          ("jupiter", "band", "the planet Jupiter with orange and cream bands and its Great Red Spot"),
+          ("mars", "red", "the rusty red planet Mars"),
+          ("moon", "crater", "the grey cratered Moon"),
+          ("earth", "ocean", "Earth with blue oceans, white clouds and green-brown continents"))
+
+
+def famous(text):
+    """The best-known look of a famous thing the picture asks for, when the words don't already give it, or ""."""
+    low = str(text or "").lower()
+    for name, has, look in FAMOUS:
+        if re.search(r"\b" + name + r"\b", low) and has not in low:
+            return look
+    return ""
+
+
 def hard_subject(text):
     """The hard-to-draw thing a picture asks for (e.g. "jet", or a round "earth"), or ""."""
     m = HARD.search(str(text or ""))
@@ -110,9 +128,14 @@ def prompt(scene, line, look="diagram", light=None):
     """light: lighting words for this picture only (the first-frame test, studio/experiments.py), said before the
     look's own style; the style's own lighting words are dropped so the two never fight."""
     tail = f", {NO_PEOPLE}" if isinstance(scene, dict) and scene.get("look") is not None else ""
-    thing = hard_subject(_with_look(subject(scene, line), scene)) if drawability_on() else ""
+    words = _with_look(subject(scene, line), scene)
+    thing = hard_subject(words) if drawability_on() else ""
     if thing:
         tail = f", {ROUND_TAIL if is_round(thing) else HARD_TAIL}" + tail
+    known = famous(words)
+    if known:                                       # "perfectly round sphere" would wipe Saturn's rings off
+        tail = f", {known}" + (tail.replace(ROUND_TAIL, "one single whole planet, centered, not stretched")
+                               if "ring" in known else tail)
     style = STYLE.get(look, STYLE['diagram'])
     if light:
         style = style.replace("bright natural daylight, ", "").replace("soft lighting, ", "")

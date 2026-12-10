@@ -358,6 +358,9 @@ dramatic picture, never a repeat of an earlier one."""
                      "the marker shows where it sits, the line about turning shows one whole circle (to 'cycle'), and a "
                      "line saying the spot is lit or dark ends with the ball where that is true. Its labels say what "
                      "each object stands for.")
+    peak = peak_line(script_row, st)
+    if story and peak is not None and 0 < peak < len(lines):
+        demo_note += "\n" + peak_note(peak, lines[peak])
     prompt = f"""Plan the on-screen visual for each narrated line of a science Short.{story}{board}{demo_note}
 One scene per line, chosen from:
 {tmpl}
@@ -393,7 +396,8 @@ seen whole and from a distance, never a close-up of its surface. And "footage": 
 Lines:
 """ + "\n".join(f"{i + 1}. {t}  (note: {st['lines'][i].get('visual', '')})" for i, t in enumerate(lines)) + \
         ('\n\nJSON object: {"subject": "the main subject", "look": "how the main subject looks, 10-20 words, '
-         'fixed for every picture of it: only its own shape, colour and main parts, nothing beside or behind it (e.g. '
+         'fixed for every picture of it: only its own shape, colour and main parts, nothing beside or behind it; a famous '
+         'thing always with the feature everyone knows it by, e.g. Saturn with its wide bright rings (e.g. '
          'a boxy silver satellite with one long dark solar-panel wing)", "story": "what the viewer sees from start to finish, in two sentences", "scenes": [exactly one object per line, in order, e.g. {"type": "headline", "text": "...", '
          '"art": "...", "footage": "...", "real": "", "purpose": "...", "shots": [{"art": "...", "camera": "push-in", '
          '"shows": "..."}], "transition": "cut", "sfx": "none"}]}' if story else
@@ -435,6 +439,8 @@ Lines:
     from studio import rules as _rules
     if out:
         out[0] = hook_scene(lines[0], out[0])
+        if story and isinstance(ans, dict):
+            out[0] = name_subject(out[0], lines[0], ans.get("subject"))
     hero = None                                    # one fixed look for the main subject: new looks only
     if story and _art.shots_on():
         hero = _hero(ans if isinstance(ans, dict) else {})
@@ -454,6 +460,31 @@ Lines:
         if hero is not None:
             out[i] = dict(out[i], look=hero[1] if _shows(out[i], hero[0]) else "")
     return out
+
+
+def peak_line(script_row, st=None):
+    """The 0-based index of the Short's peak line (the critic's "wait... what?" line, else the payoff), or None."""
+    try:
+        checks = json.loads(script_row["checks"] or "{}")
+    except Exception:
+        checks = {}
+    st = st if isinstance(st, dict) else {}
+    lines = [ln for ln in st.get("lines") or [] if isinstance(ln, dict)]
+    vr = ((checks.get("critic") or {}).get("viral") or {}) if isinstance(checks, dict) else {}
+    wow = vr.get("wow_line") if isinstance(vr, dict) else None
+    if isinstance(wow, int) and 1 <= wow <= len(lines):
+        return wow - 1
+    return next((i for i, ln in enumerate(lines) if str(ln.get("beat") or "") == "payoff"), None)
+
+
+def peak_note(i, line):
+    """The planner's brief for the peak line: show the absurdity (Connor's fourth directive, 2026-12-10). The
+    Saturn sample said "How much pokes out?" over a planet hovering ABOVE the water, not in it."""
+    return (f"PEAK LINE {i + 1} (\"{str(line)[:120]}\") is the emotional peak: SHOW THE ABSURDITY. Its picture is the "
+            "most literal, striking image of exactly what the line says, with the thing physically touching or "
+            "inside the everyday object it is compared with (a whole planet sitting IN a giant bathtub, part of it "
+            "sticking up out of the water; never hovering above it or beside it), seen whole, at its true size "
+            "against that object. Make it the most dramatic picture of the Short, never a repeat of an earlier one.")
 
 
 SCREEN_FIELDS = ("value", "right", "left", "text", "from", "to", "count_from")
@@ -660,6 +691,26 @@ def hook_scene(hook, planned=None):
             str(planned.get("value", "")).replace(",", "") in hook.replace(",", ""):
         return planned
     return _fallback(hook)
+
+
+def name_subject(scene, hook, subject):
+    """The first frame names the Short's subject when the hook doesn't (the Saturn sample, 2026-12-10: "Is there a
+    planet lighter than your bathwater?" didn't say Saturn until 5 s in). A short subject ("Saturn", "the Moon")
+    goes in front of the first frame's headline or number label; a long description is left out."""
+    subj = " ".join(re.sub(r"[^A-Za-z0-9 '-]", " ", str(subject or "")).split())
+    subj = re.sub(r"^(the|a|an)\s+", "", subj, flags=re.I)
+    if not subj or len(subj.split()) > 3 or not isinstance(scene, dict):
+        return scene
+    low = str(hook or "").lower()
+    if any(w in low for w in re.findall(r"[a-z0-9]{3,}", subj.lower())):
+        return scene
+    name = subj[0].upper() + subj[1:]
+    if scene.get("type") == "headline" and scene.get("text"):
+        return dict(scene, text=f"{name}: {scene['text']}")
+    if scene.get("type") == "number":
+        lab = str(scene.get("label") or "").strip()
+        return dict(scene, label=f"{name}: {lab}" if lab else name)
+    return scene
 
 
 # ---------- drawing ----------

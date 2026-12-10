@@ -138,14 +138,14 @@ def test_only_connors_three_ending_types():
     assert "opinion question" not in rules.CRITIC_ASK and "would you" in rules.CRITIC_ASK
 
 
-# ---------- the 32 s cap ----------
+# ---------- the hard maximum (27 s since the fourth directive, 2026-12-10) ----------
 
-def test_hard_maximum_is_28_seconds():
+def test_hard_maximum_is_27_seconds():
     from studio import rules
-    assert rules.SECONDS == (18.0, 28.0) and rules.TARGET == (18.0, 26.0) and rules.WORDS == (50, 60)
+    assert rules.SECONDS == (18.0, 27.0) and rules.TARGET == (18.0, 25.0) and rules.WORDS == (55, 65)
     words = [{"w": w, "s": i * 0.3, "e": i * 0.3 + 0.25} for i, w in enumerate("How tall is it?".split())]
     tm = rules.timing(words, ["How tall is it?"], [0, 30], 33.0, [{"t": 11.0, "kind": "rehook"}])
-    assert any("33.0 s long" in p and "18-28 s" in p for p in tm["problems"])
+    assert any("33.0 s long" in p and "18-27 s" in p for p in tm["problems"])
 
 
 # ---------- 2026-12-10: the Earth sample's two bugs ----------

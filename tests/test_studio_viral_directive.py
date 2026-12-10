@@ -22,10 +22,12 @@ def core_rules_on(monkeypatch):
 def test_length_fits_the_time_limits():
     from studio import rules
     lo, hi = rules.WORDS
-    # at the measured pace (and a slower pace with numbers) plus the shortest end card, never past 28 s
-    assert hi / 2.3 + rules.END_CARD[0] <= rules.SECONDS[1]
-    assert (lo + hi) / 2 / rules.PACE + rules.END_CARD[0] <= rules.TARGET[1]
-    assert rules.SECONDS == (18.0, 28.0) and rules.TARGET == (18.0, 26.0) and rules.INTERRUPT == (8.0, 14.0)
+    # Connor's choice (fourth directive, 2026-12-10): 55-65 words with a 27 s maximum. At the measured pace with the
+    # length fit's speed-up (narration.fit_length, up to 5%) plus the shortest end card, the top end fits 27 s
+    from studio import narration
+    assert hi / (rules.PACE * narration.FIT_SPEEDUP_MAX) + rules.END_CARD[0] <= rules.SECONDS[1]
+    assert lo / rules.PACE + rules.END_CARD[0] <= rules.TARGET[1]
+    assert rules.SECONDS == (18.0, 27.0) and rules.TARGET == (18.0, 25.0) and rules.INTERRUPT == (8.0, 14.0)
     assert rules.NUMBER_HOLD == (2.0, 2.5)
 
 
@@ -51,7 +53,7 @@ def test_four_cta_types_only():
     assert rules.cta_type("Comment 14.8 if this surprised you.") == "comment"
     assert rules.cta_type("What would you do?") is None                       # a soft, open question is banned
     assert rules.cta_problems("Over or under 1,000? Comment your guess.") == []
-    assert any("three types" in p for p in rules.cta_problems("What do you think?"))
+    assert any("four types" in p for p in rules.cta_problems("What do you think?"))
     assert rules.cta_problems("Would you rather have 15 days of sun or 15 days of night?")   # out since 2026-12-10
 
 
