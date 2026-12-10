@@ -92,10 +92,12 @@ def test_word_and_hook_limits_follow_the_rules():
     src = open(script.__file__).read()
     assert "WORDS_MIN, WORDS_MAX = rules.WORDS" in src and "HOOK_MAX_WORDS = rules.HOOK_MAX_WORDS" in src
     assert script.hook_checks("How long is Moon daylight?") == []
-    assert rules.HOOK_MAX_WORDS == 5                  # 7 words take about 2.9 s at the narrator's pace
-    said = script.hook_checks("Earth spins 1,670 km/h?")        # 4 words written, 10 said out loud
+    assert rules.HOOK_MAX_WORDS == 10                  # Connor's 2026-12-08 directive: natural hooks, its examples 9-11 words
+    said = script.hook_checks("Earth spins 1,670 km/h, 3,600 m a second?")   # 7 words written, many more said
     assert any("read aloud" in p for p in said)
-    assert any("said by 2.5" in p for p in script.hook_checks("How long does daylight last on the Moon's far side?"))
+    assert script.hook_checks("How high can you actually stack LEGO before it crushes?") == []
+    assert any("max 10" in p for p in script.hook_checks(
+        "How long does daylight really last out on the Moon's far side today?"))
     assert rules.est_seconds(88) == round(88 / rules.PACE, 1)
 
 
@@ -158,7 +160,10 @@ def test_captions_lead_and_timing_report():
     assert any("36.0 s long" in p for p in tm["problems"])
     slow = [{"w": w, "s": i * 0.6, "e": i * 0.6 + 0.5} for i, w in enumerate("How long is daylight there?".split())]
     tm = rules.timing(slow, ["How long is daylight there?"], [0, 30], 26.0, [{"t": 11.0, "kind": "rehook"}])
-    assert any("grab must land by 1.5" in p for p in tm["problems"]) and any("2.5 s" in p for p in tm["problems"])
+    assert any("grab must land by 1.5" in p for p in tm["problems"]) and not any("said by" in p for p in tm["problems"])
+    slower = [{"w": w, "s": i * 1.0, "e": i * 1.0 + 0.9} for i, w in enumerate("How long is daylight there?".split())]
+    tm = rules.timing(slower, ["How long is daylight there?"], [0, 30], 26.0, [{"t": 11.0, "kind": "rehook"}])
+    assert any("said by 4.5 s" in p for p in tm["problems"])
 
 
 def test_end_card_and_number_hold():
@@ -167,7 +172,7 @@ def test_end_card_and_number_hold():
              {"text": "About 14.8 days of sun.", "beat": "payoff"},
              {"text": "Comment 14.8 if this surprised you.", "beat": "loop"}]
     card = rules.end_card(lines, 33.0)
-    assert card["sub"] == "14.8" and card["text"].startswith("Comment") and card["seconds"] == rules.END_CARD[0]
+    assert card["sub"] == "14.8 days" and card["text"].startswith("Comment") and card["seconds"] == rules.END_CARD[0]
     assert rules.end_card(lines, 16.0)["seconds"] == 2.0
     assert rules.end_card(lines, 40.0)["seconds"] == rules.END_CARD[0]
     huds = rules.hud_hold([{"value": "14.8 days"}, None])

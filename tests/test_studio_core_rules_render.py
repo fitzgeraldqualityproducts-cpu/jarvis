@@ -32,7 +32,7 @@ def test_a_whole_short_with_the_core_look(three, fake_voice, monkeypatch, tmp_pa
     assert 1 <= n_fx <= rules.SFX_MAX
     assert all(p["e"] <= card["start"] + 1e-6 for p in got["pages"])
     huds = [s["hud"] for s in got["scenes"] if s.get("hud")]
-    assert huds and all(h.get("holdFor") == 3.0 for h in huds)
+    assert huds and all(h.get("holdFor") == rules.NUMBER_HOLD[1] for h in huds)   # held 2-2.5 s (viral directive)
     names = {c["check_name"]: c for c in db.q("SELECT * FROM qa_checks WHERE video_id=?", vid)}
     assert "core rules: timing" in names and "phone check (quality gate)" in names
     assert "core rules: description" in names and "seamless loop" not in names

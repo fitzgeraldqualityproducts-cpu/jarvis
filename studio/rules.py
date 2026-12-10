@@ -5,23 +5,27 @@ Most of them are plain Python checks on what the studio already makes, so they c
 need judgement (the critic scores, the virality gate, the phone check) ride inside calls that already happen: the
 pick-a-draft call (judge early), the fact-check and the final-cut review.
 
-1 Hook        said in the first 1.5 s: its grab (the number or the question) in the first 4 words, the whole line
-              (at most 5 words, 7 when numbers are read out) said by 2.5 s and on screen from the first frame. Only three shapes: a shock claim
-              plus a question, a direct challenge question, or an impossible-sounding number. A pure statement
-              (no question, no number) is banned.
+1 Hook        delivered by 1.5 s: the whole question is on screen from the first frame (read in about a second)
+              and its spoken grab (the number or the question word) comes in the first 4 words. The spoken line
+              stays natural and conversational: at most 10 words (11 when numbers are read out), said by 4.5 s.
+              Only three shapes: a shock claim plus a question, a direct challenge question, or an
+              impossible-sounding number. A pure statement (no question, no number) is banned.
 2 Script      55-65 words (see WORDS for why not 65-85); hook -> quick setup -> one "mind-blown" moment or
               calculation -> punchline / big number reveal -> CTA; one primary big number; punchy spoken English.
 3 Mind-blown  at least one "no way" moment: an extreme scale comparison, a counter-intuitive reveal, or a
               surprisingly huge or tiny number. It must still be true and sourced: accuracy is never traded away.
-4 CTA         the last line is one of four types only: comment the number/answer, "over or under?", a series
-              tease ("Part 2 works out..."), or a binary choice ("A or B?"). Soft or vague endings are banned.
+4 CTA         the last line is one of five types only: comment the number/answer, "over or under?", a binary
+              choice ("A or B?"), a challenge question ("Bet you can't guess..."), or a Part 2 tease that also asks
+              for a comment ("Part 2 explains why it collapses first: guess the reason"). A tease alone, or any
+              soft or vague ending, is banned (Connor's directive, 2026-12-08).
 5 Visuals     strong motion in the opening shot; scale shown where possible; big numbers large and held 2-2.5 s;
               never two similar shots in a row; camera movement on most shots; a clean end card readable on pause.
 6 Audio       expressive voice; a light ambient bed that ducks under the voice; only 1-2 subtle sound effects.
-7 Timing      18-28 s is the target, 35 s the hard maximum; a pattern interrupt between 8 and 14 s; no dead air.
-8 Virality    five yes/no questions, asked inside the pick-a-draft call (no extra call): would a stranger stop in
-  gate        1.5 s? is there a clear "holy shit" moment? does the ending push comments? can the idea be retold
-              in one sentence? is there a reason to rewatch? Any "no" sends the draft back for its one rewrite.
+7 Timing      18-28 s is the target, 32 s the hard maximum; a pattern interrupt between 8 and 14 s; no dead air.
+8 Virality    six yes/no questions, asked inside the pick-a-draft call (no extra call): would a stranger stop in
+  gate        1.5 s? is the hook clean and natural? is there a clear "holy shit" moment? does the ending push
+              comments? can the idea be retold in one sentence? is there a reason to rewatch? Any "no" sends the
+              draft back for its one rewrite.
 9 Metadata    3 titles, the strongest picked; the cover shows the big number and a short question; the
               description has a one-sentence hook, the key fact and a comment prompt.
 10 Feedback   after a Short is measured: average view duration and engagement (comments counted) are kept with the
@@ -36,17 +40,22 @@ import re
 # Connor's viral directive (2026-12-04) asks for 65-85 words AND 18-28 s (hard max 35 s). Both can't be true at this
 # narrator's pace: measured 2.44 words a second (test 36: 101 words in 41.4 s), nearer 2.0 when long numbers are
 # said (Short 51: 49 words in 27 s), plus the end card (1.2 s+). 85 words is 36-44 s: over the hard maximum.
-# The time is what the viewer feels, so it wins: 55-65 words is about 23-31 s with the end card, never past 35 s.
+# The time is what the viewer feels, so it wins: 55-65 words is about 23-31 s with the end card. Connor's second
+# directive (2026-12-08) asked for 65-85 words again and a 32 s hard maximum; he chose to keep 55-65 words.
 WORDS = (55, 65)
 HOOK_GRAB_WORDS = 4                 # the number or the question in the first 4 words: heard by about 1.5 s
-# The whole hook line, said by 2.5 s (it is on screen from the first frame). 7 words was the directive's number, but
-# at the narrator's 2.44 words a second 7 words take about 2.9 s (gaps review 2026-12-04): 5 written words, and at
-# most 7 once numbers are read out ("1,670" is five spoken words). narration.fit_hook speeds a long hook up a little.
-HOOK_MAX_WORDS = 5
-HOOK_SPOKEN_MAX = 7
+# The whole hook line. Connor's 2026-12-08 directive: "hook fully delivered by 1.5 s", but also "clean, natural,
+# conversational, not stiff", and its own example hooks are 9-11 words ("How high can you actually stack LEGO before
+# it crushes?" is about 4 s said aloud). The 5-word cap (2026-12-04) forced stiff hooks ("How high can LEGO
+# stack?", the LEGO sample's hook scored a point short). So the hook is delivered by 1.5 s ON SCREEN (the whole
+# question is the title from the first frame) and by its spoken grab (first 4 words); the spoken line may run to 10
+# written words (11 once numbers are read out, "1,670" is five spoken words), said by 4.5 s. narration.fit_hook
+# speeds a long hook up a little.
+HOOK_MAX_WORDS = 10
+HOOK_SPOKEN_MAX = 11
 HOOK_GRAB_BY = 1.5
-HOOK_BY = 2.5
-SECONDS = (18.0, 35.0)              # outside this the Short is held: 35 s is the directive's hard maximum
+HOOK_BY = 4.5
+SECONDS = (18.0, 32.0)              # outside this the Short is held: 32 s is the directive's hard maximum (2026-12-08)
 TARGET = (18.0, 28.0)               # the directive's target: past 28 s is a note, not a block
 INTERRUPT = (8.0, 14.0)
 CRITIC_MIN = 8
@@ -82,7 +91,8 @@ def seconds():
 
 CATEGORIES = ("wide surface", "close detail", "orbital/diagram", "scale reference", "lighting change", "starfield")
 CTA_TYPES = {"comment": "comment the number or answer", "overunder": "\"over or under?\" question",
-             "series": "series tease", "binary": "binary choice question",
+             "series": "series tease (with a comment ask)", "binary": "binary choice question",
+             "challenge": "challenge question",
              "opinion": "opinion question"}       # "opinion": older Shorts only (the directive allows a binary choice)
 
 ROBOTIC = ("delve", "fascinating", "in conclusion", "it's important to note", "it is important to note",
@@ -183,8 +193,21 @@ def hook_shape_problems(hook):
 
 # ---------- 1: the script ----------
 
+# A series tease must also ask for a comment (Connor, 2026-12-08: "soft series teases alone are no longer enough";
+# his example: "Part 2 explains why it would actually collapse first, guess the reason").
+ASKS = re.compile(r"\b(comment|comments|guess|guessed|tell me|vote|type|drop|below|predict|bet)\b", re.I)
+CHALLENGE = re.compile(r"^(i )?bet you\b|^try (to|and)\b|^think you can\b|^can you (guess|name|beat|figure|spot|work)\b|"
+                       r"^could you (guess|name|beat|figure|spot|work)\b|^guess (how|what|which|why|who|where|when)\b|"
+                       r"^name (one|a|the|any)\b|^first (one|person) to\b", re.I)
+
+
+def tease_asks(text):
+    """True when a series tease also asks the viewer to comment or guess."""
+    return bool(ASKS.search(_t(text)))
+
+
 def cta_type(text):
-    """"comment", "opinion", "series" or None for a last line."""
+    """"comment", "overunder", "series", "binary", "challenge" or None for a last line."""
     t = _t(text)
     low = t.lower()
     if not t:
@@ -194,6 +217,8 @@ def cta_type(text):
         return "series"
     if re.search(r"\bover or under\b|\bhigher or lower\b|\bmore or less\b", low):
         return "overunder"
+    if CHALLENGE.search(t):
+        return "challenge"
     if re.match(r"(comment|type|drop)\b", low) or re.search(r"\bin the comments\b|\bcomment (your|a|the|if|below|\d)",
                                                             low):
         return "comment"
@@ -204,16 +229,20 @@ def cta_type(text):
 
 
 def cta_problems(text):
-    """Problems with the CTA line: [] when it is one of Connor's three types, specific and short."""
+    """Problems with the CTA line: [] when it is one of Connor's five types, specific and short."""
     t = _t(text)
     low = t.lower()
     probs = [f"generic call to action \"{g}\"" for g in GENERIC_CTA if g in low]
     kind = cta_type(t)
     if not kind:
-        probs.append("the last line must be a CTA of one of four types: comment the number (\"Comment 14.8 if this "
-                     "surprised you\"), over or under (\"Over or under 1,000? Comment below\"), a series tease "
-                     "(\"Part 2 works out ...\") or a binary choice (\"Would you rather A or B?\"); a soft or open "
-                     "question is banned")
+        probs.append("the last line must be a CTA of one of five types: comment the number (\"Comment 14.8 if this "
+                     "surprised you\"), over or under (\"Over or under 1,000? Comment below\"), a binary choice "
+                     "(\"Would you rather A or B?\"), a challenge question (\"Bet you can't guess which breaks "
+                     "first\") or a Part 2 tease with a comment ask (\"Part 2 explains why it collapses first: guess "
+                     "the reason\"); a soft or open question is banned")
+    elif kind == "series" and not tease_asks(t):
+        probs.append("a Part 2 tease alone isn't enough: it must also ask for a comment (\"...guess the reason "
+                     "below\")")
     elif kind == "comment" and not (re.search(r"\d", t) or re.search(r"[\"“'‘][^\"”'’]+[\"”'’]", t) or
                                     re.search(r"\b(if|your guess|yes or no|which)\b", low)):
         probs.append("the comment challenge must say exactly what to comment (a number, a word, or \"if...\")")
@@ -248,6 +277,11 @@ def fix_cta(draft):
     last = lines[-1]
     if not cta_problems(last.get("text")):
         return draft, ""
+    text = _t(last.get("text"))
+    if cta_type(text) == "series" and not tease_asks(text):
+        new = text.rstrip(" .!") + ". Guess why in the comments."
+        if not cta_problems(new):
+            return swap_cta(draft, new), (f"the Part 2 tease \"{text[:80]}\" didn't ask for a comment: now \"{new}\"")
     new = build_cta(lines)
     if not new:
         return draft, ""
@@ -294,6 +328,87 @@ def build_cta(lines):
     # Not "Which one shocked you more, A or B?": the critic scored it 4-5/10 ("vague") on every Short that got it
     # (2026-12-05: 3 of the 5 Shorts after the gaps review), so it cost the rewrite it was meant to save.
     return f"Did you guess higher or lower than {a}? Comment which."
+
+
+YEAR_WORDS = ("ad", "ce", "bc", "bce")
+
+
+def commas(text, label=""):
+    """On-screen text with thousands separators: "375000" -> "375,000", "3600 m" -> "3,600 m" (the LEGO sample,
+    2026-12-08). A year stays as it is ("1969", "in 2023"): a whole number from 1000 to 2100 with no unit, a year
+    word after it, or "year" in its label."""
+    s = str(text if text is not None else "")
+
+    def one(m):
+        n, after = m.group(1), s[m.end():]
+        if "." in n:
+            whole, dec = n.split(".", 1)
+        else:
+            whole, dec = n, ""
+        if len(whole) < 4:
+            return n
+        unit = re.match(r"\s*([A-Za-z%°]+)", after)
+        unit = unit.group(1).lower() if unit else ""
+        if len(whole) == 4 and not dec and 1000 <= int(whole) <= 2100 and (
+                not unit or unit in YEAR_WORDS or "year" in str(label).lower()):
+            return n
+        return f"{int(whole):,}" + (("." + dec) if dec else "")
+    return re.sub(r"(?<![\d,.])(\d+(?:\.\d+)?)(?![\d,])", one, s)
+
+
+def no_comma_numbers(texts):
+    """[text] of on-screen numbers still missing their commas (a backstop check after commas())."""
+    out = []
+    for t in texts or []:
+        for x in re.findall(r"(?<![\d,.])\d{4,}(?![\d,])", str(t or "")):
+            if commas(x) != x and commas(str(t)) != str(t):
+                out.append(x)
+    return out
+
+
+# The kind of unit a number on screen is in, so the screen can be checked against the narration ("about two
+# miles" was said while "3,600 m" was shown in the LEGO sample).
+UNIT_KINDS = {"length": r"m|meters?|metres?|km|kilometers?|kilometres?|miles?|mi|ft|feet|foot|inch(?:es)?|in|cm|mm|yards?|yd",
+              "mass": r"kg|kilograms?|g|grams?|lbs?|pounds?|tons?|tonnes?|ounces?|oz",
+              "speed": r"km/h|kph|mph|m/s"}
+
+
+UNIT_SAME = {"lbs": "lb", "pound": "lb", "pounds": "lb", "meter": "m", "meters": "m", "metre": "m", "metres": "m",
+             "kilometer": "km", "kilometers": "km", "kilometre": "km", "kilometres": "km", "mile": "mi",
+             "miles": "mi", "feet": "ft", "foot": "ft", "inch": "in", "inches": "in", "yard": "yd", "yards": "yd",
+             "kilogram": "kg", "kilograms": "kg", "gram": "g", "grams": "g", "ounce": "oz", "ounces": "oz",
+             "tons": "ton", "tonne": "ton", "tonnes": "ton", "kph": "km/h"}
+
+
+def _unit_name(u):
+    u = _t(u).lower().strip(".,")
+    return UNIT_SAME.get(u, u)
+
+
+def _unit_kind(u):
+    u = _t(u).lower().strip(".,")
+    for kind, pat in UNIT_KINDS.items():
+        if re.fullmatch(pat, u):
+            return kind
+    return None
+
+
+def screen_unit_mismatch(line, scene):
+    """A note when a scene's number is in a different unit from the one its line says out loud (same kind of
+    thing: "two miles" said, "3,600 m" shown), else ""."""
+    if not isinstance(scene, dict):
+        return ""
+    shown = _t(scene.get("unit"))
+    if not shown:
+        m = re.search(r"\d[\d,.]*\s*([A-Za-z/]+)", _t(scene.get("value")))
+        shown = m.group(1) if m else ""
+    kind = _unit_kind(shown)
+    if not kind:
+        return ""
+    said = [w for w in re.findall(r"[A-Za-z/]+", _t(line)) if _unit_kind(w) == kind]
+    if said and not any(_unit_name(w) == _unit_name(shown) for w in said):
+        return f"the screen shows {shown} but the narration says {said[0]}: show the number the viewer hears"
+    return ""
 
 
 def _fmt_num(s):
@@ -362,28 +477,34 @@ def est_seconds(words, pace=None):
 
 # ---------- 8: the virality gate ----------
 
-VIRAL = ("stops", "wow", "comments", "one_line", "rewatch")
-VIRAL_LABELS = {"stops": "a stranger stops scrolling in the first 1.5 s", "wow": "a clear \"holy shit\" moment",
+VIRAL = ("stops", "natural", "wow", "comments", "one_line", "rewatch")
+VIRAL_LABELS = {"stops": "a stranger stops scrolling in the first 1.5 s",
+                "natural": "a clean, natural hook (easy to say out loud, not awkward)",
+                "wow": "a clear \"holy shit\" moment",
                 "comments": "the ending strongly pushes comments", "one_line": "the idea retold in one simple sentence",
                 "rewatch": "a reason to rewatch"}
 VIRAL_FIX = {"stops": "open on the most shocking true number or a direct question to the viewer, in 4 words",
+             "natural": "say the hook the way a friend would ask it out loud (\"How high can you actually stack LEGO "
+                        "before it crushes?\"): one plain question or shock claim, no stacked clauses",
              "wow": "build to one extreme scale comparison, counter-intuitive reveal or huge/tiny number (true, "
                     "from the facts)",
-             "comments": "end on comment-the-number, over or under, a binary choice or a Part 2 tease",
+             "comments": "end on comment-the-number, over or under, a binary choice, a challenge question or a "
+                         "Part 2 tease that asks for a guess",
              "one_line": "cut everything that isn't the one idea",
              "rewatch": "plant a detail early that the reveal pays off, so a second watch rewards it"}
 VIRAL_ASK = """VIRALITY GATE (yes or no each, honestly, as a stranger scrolling past): "stops": would a stranger stop
-scrolling in the first 1.5 seconds? "wow": is there a clear "holy shit" moment (an extreme scale comparison, a
+scrolling in the first 1.5 seconds? "natural": is the hook clean and natural (easy to say out loud, conversational,
+not awkward, stiff or wordy)? "wow": is there a clear "holy shit" moment (an extreme scale comparison, a
 counter-intuitive reveal, a surprisingly huge or tiny number)? "comments": does the ending strongly push comments
 or follows? "one_line": can the core idea be retold in one simple sentence? "rewatch": does it give a reason to
 rewatch? Also "idea": that one sentence, "wow_line": the line number of the holy-shit moment (0 if none),
 "mechanism": one short sentence on why it would spread (the viral mechanism)."""
-VIRAL_SHAPE = ('"viral": {"stops": true, "wow": true, "comments": true, "one_line": true, "rewatch": true, '
+VIRAL_SHAPE = ('"viral": {"stops": true, "natural": true, "wow": true, "comments": true, "one_line": true, "rewatch": true, '
                '"idea": "...", "wow_line": 0, "mechanism": "..."}')
 
 
 def viral(v):
-    """({five yes/no + idea, wow_line, mechanism}, [problems]) from a "viral" answer. A missing answer isn't a
+    """({six yes/no + idea, wow_line, mechanism}, [problems]) from a "viral" answer. A missing answer isn't a
     failure (an older answer); any "no" is a problem the one rewrite fixes."""
     v = v if isinstance(v, dict) else {}
     out = {}
@@ -417,8 +538,9 @@ name, 6 = one clear flaw, 5 or less = it doesn't work yet. A script that does wh
 mark down for things the brief rules out, like length or a missing second idea): "critic": {"hook": how hard
 the best hook stops a scrolling thumb in its first 5 words, "pacing": does every line move on at a spoken
 rhythm with no dead or stiff spot, natural spoken English, "cta": is the LAST line one clear, specific call to
-action of these types only: a comment challenge ("Comment 14.8 if this surprised you"), an opinion question
-("Would you rather...?") or a series tease ("Part 2: ..."), "note": for any score under 8, quote the exact line
+action of these types only: a comment challenge ("Comment 14.8 if this surprised you"), over or under, a binary
+choice ("Would you rather A or B?"), a challenge question ("Bet you can't guess...") or a Part 2 tease that also
+asks for a guess ("Part 2 explains why: guess the reason"); a tease alone is a 6, "note": for any score under 8, quote the exact line
 and say the fix in one sentence; otherwise ""}.
 Also rate each title option: "titles": {"0": 0-10} (would it make a viewer tap, honestly?).
 """ + VIRAL_ASK
@@ -455,7 +577,8 @@ def critic(ans, last_line="", lines=None):
                          ("; tighten the rhythm: every line one new thing, short spoken sentences" if "pacing" in low
                           else "") +
                          ("; " + "; ".join(pacing) if pacing and ("pacing" in low or "cta" in low) else "") +
-                         ("; end on comment-the-number, over or under, a binary choice or a series tease" if "cta"
+                         ("; end on comment-the-number, over or under, a binary choice, a challenge question or a "
+                          "Part 2 tease that asks for a guess" if "cta"
                           in low else ""))
     return out, probs + vprobs
 
@@ -653,7 +776,7 @@ def hud_hold(hud_list):
 
 def end_card(lines, speech_end):
     """The final frame (clean and readable on pause): the answer's number and the CTA, on its own backing.
-    {"text", "sub", "start", "seconds"}: on screen after the last word, long enough to reach 35 s (1.2-3 s)."""
+    {"text", "sub", "start", "seconds"}: on screen after the last word, long enough to reach 18 s (1.2-3 s)."""
     lines = [ln for ln in lines or [] if isinstance(ln, dict)]
     if not lines:
         return None
@@ -661,8 +784,15 @@ def end_card(lines, speech_end):
     cta = _t(lines[-1].get("text"))
     if not cta:
         return None
+    # the payoff's number with its unit and commas ("375,000 bricks"), never the bare "375000" (LEGO sample)
+    sub = ""
+    if num:
+        body = lines[:-1] if len(lines) > 1 else lines
+        src = next((ln for ln in reversed(body) if num in numbers(ln.get("text"))), None)
+        sub = number_phrase(src.get("text"), num) if src else _fmt_num(num)
+        sub = " ".join(sub.split()[:3])
     seconds = max(END_CARD[0], min(END_CARD[1], globals()["seconds"]()[0] - speech_end))
-    return {"text": cta[:90], "sub": num or "", "start": round(speech_end, 3), "seconds": round(seconds, 2)}
+    return {"text": cta[:90], "sub": sub, "start": round(speech_end, 3), "seconds": round(seconds, 2)}
 
 
 # ---------- 4: audio ----------
@@ -772,13 +902,13 @@ def description_parts(hook, lines):
         pay = _t(lines[-2].get("text"))
     last = _t(lines[-1].get("text")) if lines else ""
     kind = cta_type(last)
-    if kind in ("comment", "opinion"):
+    if kind in ("comment", "opinion", "challenge") or (kind == "series" and tease_asks(last)):
         prompt = last
     else:
         num = primary_number(lines)
         prompt = (f"Comment {_fmt_num(num)} if this surprised you." if num else
                   "Comment the one thing that surprised you most.")
-        if kind == "series":
+        if kind == "series":           # a tease without its own ask (older Shorts)
             prompt += " " + last
     return h, pay, prompt
 

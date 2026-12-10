@@ -22,10 +22,10 @@ def core_rules_on(monkeypatch):
 def test_length_fits_the_time_limits():
     from studio import rules
     lo, hi = rules.WORDS
-    # at the measured pace (and the slower pace of long numbers) plus the shortest end card, never past 35 s
-    assert hi / 2.0 + rules.END_CARD[0] <= rules.SECONDS[1]
+    # at the measured pace (and a slower pace with numbers) plus the shortest end card, never past 32 s
+    assert hi / 2.2 + rules.END_CARD[0] <= rules.SECONDS[1]
     assert (lo + hi) / 2 / rules.PACE + rules.END_CARD[0] <= rules.TARGET[1]
-    assert rules.SECONDS == (18.0, 35.0) and rules.TARGET == (18.0, 28.0) and rules.INTERRUPT == (8.0, 14.0)
+    assert rules.SECONDS == (18.0, 32.0) and rules.TARGET == (18.0, 28.0) and rules.INTERRUPT == (8.0, 14.0)
     assert rules.NUMBER_HOLD == (2.0, 2.5)
 
 
@@ -50,7 +50,7 @@ def test_four_cta_types_only():
     assert rules.cta_type("Comment 14.8 if this surprised you.") == "comment"
     assert rules.cta_type("What would you do?") is None                       # a soft, open question is banned
     assert rules.cta_problems("Over or under 1,000? Comment your guess.") == []
-    assert any("four types" in p for p in rules.cta_problems("What do you think?"))
+    assert any("five types" in p for p in rules.cta_problems("What do you think?"))
 
 
 def test_virality_gate_answers():

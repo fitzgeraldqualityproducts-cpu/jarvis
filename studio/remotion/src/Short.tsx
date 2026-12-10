@@ -291,7 +291,9 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
   }
   if (ov.kind === 'equation') {
     const terms = ov.terms || [];
-    const step = Math.min(0.22, Math.max(0.1, (span * 0.45) / Math.max(1, terms.length + 1)));
+    // the whole sum is up within about a second, so a short shot never shows a half-empty card (the LEGO
+    // sample's "crush load ÷" box, 2026-12-08): every term by 0.9 s, the answer right after
+    const step = Math.min(0.12, Math.max(0.05, Math.min(span * 0.3, 0.6) / Math.max(1, terms.length)));
     const rightAt = 0.3 + step * terms.length;
     const pop = spring({frame: frame - Math.round(rightAt * fps), fps, config: {damping: 10, stiffness: 160},
       durationInFrames: 14});

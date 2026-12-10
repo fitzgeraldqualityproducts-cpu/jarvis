@@ -219,11 +219,13 @@ LOOP_ENDING = """and a LOOP ending: the last line must lead straight back into t
   so when the Short repeats it plays as one continuous thought (for example the last line sets up the hook's
   question again, or ends mid-thought that the hook completes). No outro, no "like and subscribe"."""
 # Connor's core rules (2026-11-27): hook -> setup -> key insight or calculation -> punchline answer -> CTA.
-CTA_ENDING = """and a CTA as the last line. The CTA is ONE of these four types only, short (under 14 words) and
-  specific: comment the number or answer ("Comment 14.8 if this surprised you"), over or under ("Over or under
-  1,000? Comment your guess"), a series tease for the follow-up this answer really raises ("Part 2 works out what
-  happens at the lunar poles"), or a binary choice that grows out of the answer ("Would you rather live through 15
-  days of sun or 15 days of night?"). Never "which one shocked you more, A or B" (it reads as vague). Never a soft or open ending ("what do you think?", "let me know"), never "like
+CTA_ENDING = """and a CTA as the last line. The CTA is ONE of these five types only, short (under 14 words) and
+  specific, and it must clearly push the viewer to comment: comment the number or answer ("Comment how many you
+  guessed"), over or under ("Over or under 1,000? Comment your guess"), a binary choice that grows out of the
+  answer ("Would you rather live through 15 days of sun or 15 days of night?"), a challenge question ("Bet you
+  can't guess which brick cracks first"), or a Part 2 curiosity gap for the follow-up this answer really raises
+  that ALSO asks for a guess ("Part 2 explains why it would collapse first. Guess the reason"). A Part 2 tease on
+  its own is not enough. Never "which one shocked you more, A or B" (it reads as vague). Never a soft or open ending ("what do you think?", "let me know"), never "like
   and subscribe" or "follow for more". ONE primary big number: the payoff's; other numbers only as the inputs it
   needs.
 - Natural spoken English: contractions (it's, you're, don't), short sentences, the way a friend explains it out
@@ -418,8 +420,12 @@ FACTS YOU MAY USE (nothing else; never invent numbers, dates, names or quotes):
 Rules:
 - {_wr()[0]}-{_wr()[1]} words in total (aim for {_wr()[0] + 5}-{_wr()[1] - 2}; count them before answering),
   read aloud by one narrator (no stage directions in the text).
-- Structure: hook (line 1, at most {HOOK_MAX_WORDS} words, said in under {rules.HOOK_BY:g} seconds; no warm-up like
-  "did you know" or "in this video"), a quick setup, the one mind-blown moment or
+- Structure: hook (line 1, at most {HOOK_MAX_WORDS} words, said in under {rules.HOOK_BY:g} seconds, its question
+  word or number in the first {HOOK_GRAB_WORDS} words; no warm-up like "did you know" or "in this video"). The hook
+  is a clean, natural question or shock claim that is easy to say out loud, the way a friend would ask it, never
+  stiff, clipped or wordy. Shapes like these (shapes only, never copy the topic): "How high can you actually stack
+  LEGO before it crushes?", "One LEGO brick can hold 375,000 others... how tall is that?", "What's the tallest
+  tower you could theoretically build?". Then a quick setup, the one mind-blown moment or
   calculation with real numbers, the punchline / big number reveal (the payoff), {ending}
 - THE HOOK IS COUNTED AS SPOKEN: at most {HOOK_SPOKEN_MAX} words once every number and unit is said out loud
   ("354 hours" is five words: three hundred fifty-four hours; "500 km/h" is five too). So use a round, short number
