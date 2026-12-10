@@ -92,11 +92,11 @@ def test_word_and_hook_limits_follow_the_rules():
     src = open(script.__file__).read()
     assert "WORDS_MIN, WORDS_MAX = rules.WORDS" in src and "HOOK_MAX_WORDS = rules.HOOK_MAX_WORDS" in src
     assert script.hook_checks("How long is Moon daylight?") == []
-    assert rules.HOOK_MAX_WORDS == 10                  # Connor's 2026-12-08 directive: natural hooks, its examples 9-11 words
+    assert rules.HOOK_MAX_WORDS == 12                  # Connor's 2026-12-08 directive: natural hooks, its examples 9-11 words
     said = script.hook_checks("Earth spins 1,670 km/h, 3,600 m a second?")   # 7 words written, many more said
     assert any("read aloud" in p for p in said)
     assert script.hook_checks("How high can you actually stack LEGO before it crushes?") == []
-    assert any("max 10" in p for p in script.hook_checks(
+    assert any("max 12" in p for p in script.hook_checks(
         "How long does daylight really last out on the Moon's far side today?"))
     assert rules.est_seconds(88) == round(88 / rules.PACE, 1)
 
@@ -161,9 +161,9 @@ def test_captions_lead_and_timing_report():
     slow = [{"w": w, "s": i * 0.6, "e": i * 0.6 + 0.5} for i, w in enumerate("How long is daylight there?".split())]
     tm = rules.timing(slow, ["How long is daylight there?"], [0, 30], 26.0, [{"t": 11.0, "kind": "rehook"}])
     assert any("grab must land by 1.5" in p for p in tm["problems"]) and not any("said by" in p for p in tm["problems"])
-    slower = [{"w": w, "s": i * 1.0, "e": i * 1.0 + 0.9} for i, w in enumerate("How long is daylight there?".split())]
+    slower = [{"w": w, "s": i * 1.3, "e": i * 1.3 + 0.9} for i, w in enumerate("How long is daylight there?".split())]
     tm = rules.timing(slower, ["How long is daylight there?"], [0, 30], 26.0, [{"t": 11.0, "kind": "rehook"}])
-    assert any("said by 4.5 s" in p for p in tm["problems"])
+    assert any("said by 5 s" in p for p in tm["problems"])
 
 
 def test_end_card_and_number_hold():

@@ -64,10 +64,23 @@ HARD = re.compile(r"\b(jets?|planes?|aircraft|airliners?|airplanes?|helicopters?
 HARD_TAIL = "seen whole and far away as a small, clean, simple silhouette, uncluttered"
 
 
+# Round things SDXL-Turbo squashes into eggs or draws twice in a tall frame (the Earth sample, 2026-12-10).
+ROUND = re.compile(r"\b(earth|planet|moon|sun|globe|jupiter|saturn|mars|venus|mercury|neptune|uranus|pluto|"
+                   r"asteroid|ball|sphere|marble|orange)s?\b", re.I)
+ROUND_TAIL = "one single perfectly round sphere, whole and centered, not stretched"
+
+
 def hard_subject(text):
-    """The hard-to-draw thing a picture asks for (e.g. "jet"), or ""."""
+    """The hard-to-draw thing a picture asks for (e.g. "jet", or a round "earth"), or ""."""
     m = HARD.search(str(text or ""))
-    return m.group(1).lower() if m else ""
+    if m:
+        return m.group(1).lower()
+    r = ROUND.search(str(text or ""))
+    return r.group(1).lower() if r else ""
+
+
+def is_round(thing):
+    return bool(ROUND.fullmatch(str(thing or "")))
 
 
 def drawability_on():
@@ -97,8 +110,9 @@ def prompt(scene, line, look="diagram", light=None):
     """light: lighting words for this picture only (the first-frame test, studio/experiments.py), said before the
     look's own style; the style's own lighting words are dropped so the two never fight."""
     tail = f", {NO_PEOPLE}" if isinstance(scene, dict) and scene.get("look") is not None else ""
-    if drawability_on() and hard_subject(_with_look(subject(scene, line), scene)):
-        tail = f", {HARD_TAIL}" + tail
+    thing = hard_subject(_with_look(subject(scene, line), scene)) if drawability_on() else ""
+    if thing:
+        tail = f", {ROUND_TAIL if is_round(thing) else HARD_TAIL}" + tail
     style = STYLE.get(look, STYLE['diagram'])
     if light:
         style = style.replace("bright natural daylight, ", "").replace("soft lighting, ", "")
@@ -301,9 +315,16 @@ def fit_shots(scenes, lines, shots):
         return shots, {}
     lo = _cfg_num("picture_fit_min", FIT_MIN)
     score = {k: float(sims[n][n]) for n, k in enumerate(keys)}
-    kept = {k: v for k, v in shots.items() if score[k] >= lo}
+    bad = set()
+    if drawability_on() and broken_on():          # an egg-shaped or doubled planet, a melted jet: dropped too
+        things = [hard_subject(_with_look(scenes[i]['shots'][j].get('art') or "", scenes[i])) for i, j in keys]
+        try:
+            bad = {k for k, (b, _m) in zip(keys, broken([shots[k] for k in keys], things)) if b}
+        except Exception:
+            bad = set()
+    kept = {k: v for k, v in shots.items() if score[k] >= lo and k not in bad}
     return kept, {"scores": {f"{i + 1}.{j + 1}": round(v, 3) for (i, j), v in score.items()},
-                  "dropped": [f"{i + 1}.{j + 1}" for (i, j) in keys if score[(i, j)] < lo]}
+                  "dropped": [f"{i + 1}.{j + 1}" for (i, j) in keys if score[(i, j)] < lo or (i, j) in bad]}
 
 
 # ---------- does each picture fit its line? (OpenCLIP, see workers/clip_worker.py) ----------
@@ -376,8 +397,12 @@ def broken(images, things):
         return out
     texts = []
     for k in keys:
-        texts += [f"a clean, realistic, well-made picture of a {things[k]}",
-                  f"a deformed, broken, distorted {things[k]} with melted, twisted and missing parts"]
+        if is_round(things[k]):                    # squashed into an egg, or two of them (the Earth sample)
+            texts += [f"one single perfectly round {things[k]}",
+                      f"an oval, egg-shaped, stretched {things[k]}, or two {things[k]}s"]
+        else:
+            texts += [f"a clean, realistic, well-made picture of a {things[k]}",
+                      f"a deformed, broken, distorted {things[k]} with melted, twisted and missing parts"]
     sims = clip_scores([images[k] for k in keys], texts)
     lim = _cfg_num("broken_margin", BROKEN_MARGIN)
     for n, k in enumerate(keys):

@@ -219,13 +219,12 @@ LOOP_ENDING = """and a LOOP ending: the last line must lead straight back into t
   so when the Short repeats it plays as one continuous thought (for example the last line sets up the hook's
   question again, or ends mid-thought that the hook completes). No outro, no "like and subscribe"."""
 # Connor's core rules (2026-11-27): hook -> setup -> key insight or calculation -> punchline answer -> CTA.
-CTA_ENDING = """and a CTA as the last line. The CTA is ONE of these five types only, short (under 14 words) and
-  specific, and it must clearly push the viewer to comment: comment the number or answer ("Comment how many you
-  guessed"), over or under ("Over or under 1,000? Comment your guess"), a binary choice that grows out of the
-  answer ("Would you rather live through 15 days of sun or 15 days of night?"), a challenge question ("Bet you
-  can't guess which brick cracks first"), or a Part 2 curiosity gap for the follow-up this answer really raises
-  that ALSO asks for a guess ("Part 2 explains why it would collapse first. Guess the reason"). A Part 2 tease on
-  its own is not enough. Never "which one shocked you more, A or B" (it reads as vague). Never a soft or open ending ("what do you think?", "let me know"), never "like
+CTA_ENDING = """and a CTA as the last line. The CTA is ONE of these three types only, short (under 14 words),
+  specific and said the way a person talks, and it must clearly push the viewer to comment: a direct guess or
+  comment ask ("How many did you guess? Comment it"), over or under ("Over or under 1,000? Comment your guess"), or
+  a Part 2 curiosity gap for the follow-up this answer really raises that ALSO invites a guess in real words ("Part
+  2 explains why it would collapse first. Comment your guess"). A Part 2 tease on its own, or with a lone "Guess."
+  tacked on, is not enough; no "would you rather" or "bet you can't". Never "which one shocked you more, A or B" (it reads as vague). Never a soft or open ending ("what do you think?", "let me know"), never "like
   and subscribe" or "follow for more". ONE primary big number: the payoff's; other numbers only as the inputs it
   needs.
 - Natural spoken English: contractions (it's, you're, don't), short sentences, the way a friend explains it out
@@ -422,14 +421,19 @@ Rules:
   read aloud by one narrator (no stage directions in the text).
 - Structure: hook (line 1, at most {HOOK_MAX_WORDS} words, said in under {rules.HOOK_BY:g} seconds, its question
   word or number in the first {HOOK_GRAB_WORDS} words; no warm-up like "did you know" or "in this video"). The hook
-  is a clean, natural question or shock claim that is easy to say out loud, the way a friend would ask it, never
-  stiff, clipped or wordy. Shapes like these (shapes only, never copy the topic): "How high can you actually stack
-  LEGO before it crushes?", "One LEGO brick can hold 375,000 others... how tall is that?", "What's the tallest
-  tower you could theoretically build?". Then a quick setup, the one mind-blown moment or
+  is a clean, natural QUESTION or curiosity gap that is easy to say out loud, the way a friend would ask it, never
+  a flat factual statement, never stiff, clipped or wordy. A surprising number gets its question in the same line.
+  Shapes like these (shapes only, never copy the topic): "How far do you actually travel through space during a
+  coffee break?", "Moving 30 km a second... how long to cross Earth?",
+  "One LEGO brick can hold 375,000 others... how tall is that?". Then a quick setup, the one mind-blown moment or
   calculation with real numbers, the punchline / big number reveal (the payoff), {ending}
 - THE HOOK IS COUNTED AS SPOKEN: at most {HOOK_SPOKEN_MAX} words once every number and unit is said out loud
   ("354 hours" is five words: three hundred fifty-four hours; "500 km/h" is five too). So use a round, short number
   ("two weeks of dark", "a billion tons") or put the exact number in a later line. Each of the 5 hooks must pass.
+- PEAK EARLY, MIDDLE TIGHT: the "wait... what?" moment (an extreme scale comparison, a counter-intuitive result,
+  a relatable but extreme analogy) is the emotional high point and lands by about the middle of the Short, not
+  in the last line before the CTA. Cut any line that only explains. Never say the working out loud ("distance
+  divided by speed", "12,756 over 30"): the screen shows the sum, the voice says only the answer.
 - ONE STEP: one surprising number and at most ONE calculation from numbers the viewer has
   just heard (one multiply or divide, then what it means). Never a chain where a worked-out number feeds the next
   calculation: in 25 seconds a viewer can't follow it. If the angle needs more, keep only its most surprising step.
@@ -699,8 +703,9 @@ def early_problems(draft):
         out.append("critic: " + ", ".join(f"{k} {ed[k]:g}/10" for k in low) + (f": {note[:200]}" if note else "")
                    + ("; make the hook stop a scroller in its first 4 words" if "hook" in low else "")
                    + ("; " + "; ".join(pacing[:4]) if pacing else "")
-                   + ("; end on comment-the-number, over or under, a binary choice or a series tease" if "cta" in low else ""))
-    out += rules.viral(ed.get("viral"))[1]           # Connor's virality gate: any "no" -> the one rewrite
+                   + ("; end on a direct guess or comment ask, over or under, or a Part 2 gap that asks for a guess"
+                      if "cta" in low else ""))
+    out += rules.viral(ed.get("viral"), len(draft.get("lines") or []))[1]   # the virality gate: any "no" -> the one rewrite
     a = ed.get("answered")
     if isinstance(a, (int, float)) and a < EARLY_ANSWERED_MIN:
         out.append(f"one question: the payoff doesn't plainly answer the hook's question (answered {a:g}/10); make "
