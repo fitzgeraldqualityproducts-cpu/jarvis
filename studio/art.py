@@ -15,6 +15,28 @@ STYLE = {"diagram": ("stylised digital illustration, clean shapes, soft lighting
                      "cinematic, uncluttered, vertical composition, no text"),
          "hud": ("stylised 3D render, simple low-poly shapes, first-person view, bright natural daylight, soft "
                  "shadows, vivid sky, wide angle, vertical composition, no text")}
+# Grok's eighth directive (2026-12-10): one visual language. The Sun/pyramid sample put real photos next to
+# "low-poly 3D" paintings. With photo-real on, the paintings match the photos (with the RealVisXL model, which
+# draws real things far more cleanly). OFF until Connor approves a sample; on for --new-looks test Shorts.
+STYLE["real"] = ("photorealistic photograph, natural light, real textures, sharp focus, documentary style, wide "
+                 "angle, vertical composition, no text")
+
+
+def photo_real_on():
+    """Config "photo_real" (OFF until Connor approves a sample): paint in the photo-real style."""
+    try:
+        from studio import config
+        return config.general().get("photo_real", False) is True
+    except Exception:
+        return False
+
+
+def style_for(look):
+    if look == "hud" and photo_real_on():
+        return STYLE["real"]
+    return STYLE.get(look, STYLE["diagram"])
+
+
 GEN_W, GEN_H = 512, 896          # SDXL-Turbo's sweet spot, portrait; scaled up to 1080x1920
 HD_W, HD_H = 768, 1344           # config art_size "hd" (OFF until Connor OKs a PC sample): 1.5x more detail per side
 DIM = 0.45                       # brightness kept: the numbers on top must stay the brightest thing
@@ -152,7 +174,7 @@ def prompt(scene, line, look="diagram", light=None):
     look's own style; the style's own lighting words are dropped so the two never fight."""
     place = setting_of(scene)
     if place:                                       # the real machine's photo goes on top if found; never a fake one
-        style = STYLE.get(look, STYLE['diagram'])
+        style = style_for(look)
         if light:
             style = style.replace("bright natural daylight, ", "").replace("soft lighting, ", "")
             return f"{place}, {light}, {style}, {NO_PEOPLE}"
@@ -169,7 +191,7 @@ def prompt(scene, line, look="diagram", light=None):
     if known:                                       # "perfectly round sphere" would wipe Saturn's rings off
         tail = f", {known}" + (tail.replace(ROUND_TAIL, "one single whole planet, centered, not stretched")
                                if "ring" in known else tail)
-    style = STYLE.get(look, STYLE['diagram'])
+    style = style_for(look)
     if light:
         style = style.replace("bright natural daylight, ", "").replace("soft lighting, ", "")
         return f"{_with_look(subject(scene, line), scene)}, {light}, {style}{tail}"
@@ -279,12 +301,19 @@ def photo_blocks(g):
     return max(share, 2 * DROPOUT_MAX) if found >= BLOCKS_MAX else share
 
 
-def framed_photo(src, out, W=PHOTO_W, H=PHOTO_H, info=None):
-    """A real photo for a portrait scene at full 1080x1920 (no shrinking and re-enlarging). It fills the frame
-    when cropping keeps most of it; a wide photo is fitted to the width at the top and blends softly into a
-    brighter blurred copy of itself below, so there is no hard edge and no empty black half (Video 35's opening).
+def _space_edges(im, share=0.6):
+    """True when the photo's left and right edges are mostly black space (a whole planet or Sun seen from far off,
+    which a crop would cut in half), not a surface close-up (the Sun/pyramid sample's flaring Sun)."""
+    g = np.asarray(im.convert("L").resize((96, 96)), dtype=np.float32)
+    edges = np.concatenate([g[:, :10].ravel(), g[:, -10:].ravel()])
+    return float((edges < 25).mean()) >= share
+
+
+def framed_photo(src, out, W=PHOTO_W, H=PHOTO_H, info=None, whole=False):
+    """A real photo for a portrait scene at full 1080x1920 (no shrinking and re-enlarging), cropped to fill the
+    frame; a whole planet, moon or Sun (whole=True) that a crop would cut in half is shown whole on black space.
     Raises ValueError for a photo with missing-data lines. info (a dict) gets what was done. Returns out."""
-    from PIL import Image, ImageFilter, ImageEnhance
+    from PIL import Image
     im = Image.open(src).convert("RGB")
     drop = photo_dropouts(im)
     if drop > DROPOUT_MAX:
@@ -294,20 +323,16 @@ def framed_photo(src, out, W=PHOTO_W, H=PHOTO_H, info=None):
     bg = im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS)
     bg = bg.crop(((bg.width - W) // 2, (bg.height - H) // 2, (bg.width - W) // 2 + W, (bg.height - H) // 2 + H))
     fill = 1.0
-    if keep < COVER_KEEP:                          # too much would be cut off: show it whole, blended in
-        bg = ImageEnhance.Brightness(bg.filter(ImageFilter.GaussianBlur(36))).enhance(0.8)
+    # Grok's eighth directive (2026-12-10): the Sun/pyramid sample showed wide photos at the top over a big blurred
+    # copy of themselves. Now a photo fills the screen; only a whole planet, moon or Sun (whole=True), which a crop
+    # would cut in half, is shown whole on black space, as it would look out there.
+    if whole and keep < COVER_KEEP and _space_edges(im):     # a disk on black space, not a surface close-up
+        bg = Image.new("RGB", (W, H), (0, 0, 0))
         f = W / im.width
         fg = im.resize((W, max(1, round(im.height * f))), Image.LANCZOS)
         if fg.height > H:
             fg = fg.crop((0, (fg.height - H) // 2, W, (fg.height - H) // 2 + H))
-        y = max(0, int(H * 0.08))
-        fade = 90                                  # the photo's top and bottom edges melt into the blur
-        a = np.ones((fg.height, 1), dtype=np.float32)
-        r = np.linspace(0, 1, min(fade, fg.height // 3))
-        a[:len(r), 0] = r
-        a[fg.height - len(r):, 0] = r[::-1]
-        mask = Image.fromarray((np.repeat(a, W, 1) * 255).astype("uint8"), "L")
-        bg.paste(fg, (0, y), mask)
+        bg.paste(fg, (0, max(0, int(H * 0.30 - fg.height / 2))))
         fill = round(min(1.0, fg.height / H), 3)
     else:
         keep = round(keep, 3)
@@ -337,7 +362,7 @@ def shot_pictures(video_id, scenes, look="diagram"):
         for j, sh in enumerate((sc.get("shots") or [])[1:3] if isinstance(sc, dict) else [], 1):
             what = setting_of(sc) or _with_look(' '.join(str(sh.get('art') or '').split())[:160], sc)
             crowd = is_crowd(sh.get("art"))
-            p = (f"{what}, {STYLE.get(look, STYLE['diagram'])}"
+            p = (f"{what}, {style_for(look)}"
                  + (f", {CROWD_TAIL}" if crowd else
                     (f", {HARD_TAIL}" if drawability_on() and hard_subject(what) else "")
                     + (f", {NO_PEOPLE}" if sc.get("look") is not None else "")))
@@ -510,6 +535,9 @@ def _things(scenes, lines, order):
     return out
 
 
+DRAMA = ["an epic, dramatic, awe-inspiring scene at enormous scale",
+         "a quiet, small, ordinary, dull scene"]
+DRAMA_WEIGHT = 2.0      # OpenCLIP's drama margin counts this much against the line fit when picking the peak take
 PEAK_TAKES = 2          # extra pictures always tried for the peak scene; the clearest unbroken one wins
 
 
@@ -562,9 +590,29 @@ def fit(video_id, scenes, lines, raws, look="diagram", first_light=None):
                     b2 = broken([o for _, o in takes], [thing[i] for i, _ in takes])
                 except Exception:
                     pass
+            # the peak's picture: the most DRAMATIC unbroken take that still shows its line wins, not just the
+            # closest fit (Grok's eighth directive: the Sun/pyramid payoff was a quiet pile of rubble)
+            drama = {}
+            if peak:
+                try:
+                    pk = [(n, o) for n, (i, o) in enumerate(takes) if i in peak and not b2[n][0]] + \
+                         [(None, raws[i]) for i in peak]
+                    ds = clip_scores([o for _, o in pk], DRAMA)
+                    drama = {str(o): float(d[0]) - float(d[1]) for (_, o), d in zip(pk, ds)}
+                except Exception:
+                    drama = {}
             for k, (i, out) in enumerate(takes):
                 if b2[k][0]:
                     continue                        # a broken take never replaces anything
+                if i in peak and drama and float(s2[k][k]) >= lo:
+                    now = score[i] + DRAMA_WEIGHT * drama.get(str(raws[i]), 0.0)
+                    new = float(s2[k][k]) + DRAMA_WEIGHT * drama.get(str(out), 0.0)
+                    if new > now or i in bad:
+                        score[i], raws[i] = float(s2[k][k]), out
+                        bad.pop(i, None)
+                        if i + 1 not in rep["retaken"]:
+                            rep["retaken"].append(i + 1)
+                    continue
                 if float(s2[k][k]) > score[i] or (i in bad and float(s2[k][k]) >= lo):
                     score[i], raws[i] = float(s2[k][k]), out
                     bad.pop(i, None)
@@ -691,13 +739,67 @@ def enhance(raws, sharpen=True, depth=True):
     return out
 
 
+# ---------- one colour grade for the whole Short (Grok's eighth directive, 2026-12-10) ----------
+# The Sun/pyramid sample cut between a real photo, orange Sun close-ups and beige painted pyramids, each with its
+# own colours. Every picture of a Short (scene pictures, extra shots, real photos) is nudged GRADE_STRENGTH of the
+# way to the Short's middle colour balance and contrast, so the shots look like one film. Free, local, numpy only.
+# OFF until Connor approves a sample (config "shared_grade"); on for --new-looks test Shorts.
+GRADE_STRENGTH = 0.6
+_grade_target = None
+
+
+def grade_on():
+    try:
+        from studio import config
+        return shots_on() or config.general().get("shared_grade", False) is True
+    except Exception:
+        return False
+
+
+def _stats(path):
+    from PIL import Image
+    with Image.open(path) as im:
+        a = np.asarray(im.convert("RGB").resize((128, 224)), dtype=np.float32)
+    return a.reshape(-1, 3).mean(0), a.reshape(-1, 3).std(0) + 1e-3
+
+
+def set_grade(paths):
+    """Works out the Short's shared colour balance from all its pictures (None turns grading off). Returns the
+    target (means, stds) or None."""
+    global _grade_target
+    _grade_target = None
+    stats = []
+    for p in paths or []:
+        try:
+            stats.append(_stats(p))
+        except Exception:
+            continue
+    if len(stats) >= 2 and grade_on():
+        _grade_target = (np.median([m for m, _ in stats], 0), np.median([s for _, s in stats], 0))
+    return _grade_target
+
+
+def grade(img, target=None, strength=GRADE_STRENGTH):
+    """The PIL picture moved `strength` of the way to the shared colour balance and contrast (unchanged when no
+    target is set)."""
+    from PIL import Image
+    target = target if target is not None else _grade_target
+    if target is None:
+        return img
+    a = np.asarray(img.convert("RGB"), dtype=np.float32)
+    m, s = a.reshape(-1, 3).mean(0), a.reshape(-1, 3).std(0) + 1e-3
+    moved = (a - m) / s * target[1] + target[0]
+    out = a + strength * (moved - a)
+    return Image.fromarray(np.clip(out, 0, 255).astype("uint8"), "RGB")
+
+
 def prepare(raw, pal, look="diagram", W=1080, H=1920, hd=None, parts=False):
     """The raw picture as a scene background: covers the frame, softened, dimmed, darker at the top and
     bottom (where the handle and captions sit). In the cinematic look ("hud") the picture stays bright and
     only a soft shade sits behind the counter and the caption. Returns a PIL RGB image."""
     from PIL import Image, ImageFilter
     img = Image.open(hd if hd and Path(hd).exists() else raw).convert("RGB")
-    img = cover(img, W, H)
+    img = grade(cover(img, W, H))
     # the sharpened picture needs no softening; the plain 512 px one is softened a little so it isn't blocky
     sharp = hd and Path(hd).exists()
     img = img.filter(ImageFilter.GaussianBlur(0.0 if sharp else 0.6 if look == "hud" else 1.5))

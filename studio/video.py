@@ -1479,7 +1479,9 @@ def _real_photos(video_id, scenes, raws, used):
         out = folder / f"framed_{k + 1:02d}_{info['id']}_hd.png"
         frame = {}
         try:
-            art.framed_photo(path, out, info=frame)     # full 1080x1920, refused when it has missing-data lines
+            # full 1080x1920, refused when it has missing-data lines; a whole planet or Sun is shown whole on black
+            # space, except on the first frame, which must never open on an empty dark half (Video 35)
+            art.framed_photo(path, out, info=frame, whole=bool(k > 0 and art.ROUND.search(str(name))))
         except Exception as e:
             missing.append(name + (f" ({str(e)[:60]})" if isinstance(e, ValueError) else ""))
             continue
@@ -1891,6 +1893,8 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                               (f"; {n_native} real photo(s) at full 1080x1920" if n_native else "") +
                               "; text, captions and diagrams drawn natively at 1080x1920")
             used["picture_size"] = [art.gen_size()[0], art.gen_size()[1]]
+            if art.set_grade(list(raws.values()) + list((shot_raws or {}).values())) is not None:
+                used["grade"] = "one shared colour grade across every picture"
             for k, rp in sorted(raws.items()):
                 bgs[k] = art.prepare(rp, pal, look, hd=enh.get(k, {}).get("hd"))
                 bg_paths[k] = folder / f"bg_{k + 1:02d}.png"
