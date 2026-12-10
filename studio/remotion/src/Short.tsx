@@ -10,7 +10,7 @@ import {
 
 type Hud = {label: string; value: string; sub?: string; num?: number; from?: number; dec?: number; unit?: string;
   holdFor?: number};
-type EndCard = {text: string; sub?: string; start: number; seconds: number};
+type EndCard = {text: string; sub?: string; start: number; seconds: number; bg?: string};
 type Bar = {label: string; v: number; frac: number; text: string; top: boolean};
 type Overlay = {kind: 'bars' | 'equation' | 'steps' | 'wave' | 'measure' | 'thermo' | 'orbit'; x: number; y: number; w: number; h: number;
   a0?: number; a1?: number; marker?: 'far' | 'near' | 'none'; split?: boolean;
@@ -540,11 +540,15 @@ const EndCardBox: React.FC<{card: EndCard; p: ShortProps}> = ({card, p}) => {
   const pop = spring({frame, fps: p.fps, config: {damping: 15, stiffness: 180}, durationInFrames: 10});
   return (
     <AbsoluteFill style={{opacity: a}}>
-      <AbsoluteFill style={{background: 'linear-gradient(180deg, rgba(4,7,16,0.72), rgba(4,7,16,0.9))'}} />
+      {/* the fifth directive (Rhode Island sample, 2026-12-10): no fade to near black. The peak's picture stays
+          on screen behind the answer, still moving a little, under a light see-through backing. */}
+      {card.bg ? <AbsoluteFill style={{transform: `scale(${1.06 + 0.04 * Math.min(1, t / Math.max(0.5, card.seconds))})`}}>
+        <Img src={staticFile(card.bg)} /></AbsoluteFill> : null}
+      <AbsoluteFill style={{background: 'linear-gradient(180deg, rgba(4,7,16,0.12), rgba(4,7,16,0.42) 30%, rgba(4,7,16,0.5) 60%, rgba(4,7,16,0.2))'}} />
       <div style={{position: 'absolute', left: 90, width: 900, top: 560, textAlign: 'center', color: 'white',
-        transform: `scale(${0.9 + 0.1 * pop})`}}>
-        {card.sub ? <div style={{...big(true), fontSize: 150, lineHeight: 1, color: p.palette.amber,
-          fontVariantNumeric: 'tabular-nums'}}>{card.sub}</div> : null}
+        textShadow: SHADOW, transform: `scale(${0.9 + 0.1 * pop})`}}>
+        {card.sub ? <div style={{...big(true), fontSize: String(card.sub).length > 9 ? 104 : 150, lineHeight: 1,
+          color: p.palette.amber, fontVariantNumeric: 'tabular-nums'}}>{card.sub}</div> : null}
         <div style={{...big(p.type === 'bold'), fontSize: 66, lineHeight: 1.18, marginTop: card.sub ? 50 : 0,
           textWrap: 'balance'} as React.CSSProperties}>{card.text}</div>
       </div>

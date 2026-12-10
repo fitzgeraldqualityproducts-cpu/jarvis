@@ -116,6 +116,18 @@ def subject(scene, line):
 
 NO_PEOPLE = "empty of people"          # SDXL-Turbo ignores negative prompts, so this is said in the prompt itself
 
+# A picture that is ABOUT a crowd (the Rhode Island sample, 2026-12-10: "packed tight" came out as a few people
+# dotted on empty grass, because crowds counted as hard to draw, got "small, distant, uncluttered" and the main
+# subject's "empty of people" on top). A crowd is drawn packed from above, where nobody needs a face or hands.
+CROWD = re.compile(r"\b(crowds?|people|humanity|everyone|population|packed|shoulder[- ]to[- ]shoulder|"
+                   r"mobs?|audiences?|throngs?|masses)\b", re.I)
+CROWD_TAIL = ("a dense crowd of tiny people packed shoulder to shoulder, filling the whole frame edge to edge with "
+              "no empty ground, seen from high above")
+
+
+def is_crowd(text):
+    return bool(CROWD.search(str(text or "")))
+
 
 def _with_look(art, scene):
     """The scene's picture words plus the Short's one fixed description of its main subject (scene "look"), so
@@ -129,7 +141,10 @@ def prompt(scene, line, look="diagram", light=None):
     look's own style; the style's own lighting words are dropped so the two never fight."""
     tail = f", {NO_PEOPLE}" if isinstance(scene, dict) and scene.get("look") is not None else ""
     words = _with_look(subject(scene, line), scene)
-    thing = hard_subject(words) if drawability_on() else ""
+    crowd = is_crowd(subject(scene, line))
+    thing = hard_subject(words) if drawability_on() and not crowd else ""
+    if crowd:
+        tail = f", {CROWD_TAIL}"
     if thing:
         tail = f", {ROUND_TAIL if is_round(thing) else HARD_TAIL}" + tail
     known = famous(words)
@@ -303,9 +318,11 @@ def shot_pictures(video_id, scenes, look="diagram"):
     for i, sc in enumerate(scenes):
         for j, sh in enumerate((sc.get("shots") or [])[1:3] if isinstance(sc, dict) else [], 1):
             what = _with_look(' '.join(str(sh.get('art') or '').split())[:160], sc)
+            crowd = is_crowd(sh.get("art"))
             p = (f"{what}, {STYLE.get(look, STYLE['diagram'])}"
-                 + (f", {HARD_TAIL}" if drawability_on() and hard_subject(what) else "")
-                 + (f", {NO_PEOPLE}" if sc.get("look") is not None else ""))
+                 + (f", {CROWD_TAIL}" if crowd else
+                    (f", {HARD_TAIL}" if drawability_on() and hard_subject(what) else "")
+                    + (f", {NO_PEOPLE}" if sc.get("look") is not None else "")))
             seed = int(video_id) * 100 + i + 5000 * j
             out = folder / f"shot_{i + 1:02d}_{j + 1}_{_key(p, seed)}.png"
             if out.exists():

@@ -188,6 +188,9 @@ def read_any_wav(path):
 DELIVERY = {"hook": {"exaggeration": 0.1, "pause_before": 0.0},
             "rehook": {"exaggeration": 0.12, "cfg": -0.1, "pause_before": 0.3},
             "payoff": {"exaggeration": 0.22, "cfg": -0.15, "pause_before": 0.42}}
+# the peak line (the judge's "wait... what?" line, studio/video.peak_line) gets the payoff's energy and pause even
+# when its beat is something else (fifth directive, 2026-12-10: "deliver the peak with energy and emphasis")
+DELIVERY["peak"] = DELIVERY["payoff"]
 GAP = 0.18
 
 
@@ -206,9 +209,16 @@ def segments(text, video_id=None, base_ex=0.5, base_cfg=0.5):
             texts[0] = " ".join(str(row["hook"]).split())
         if not texts or " ".join(texts) != " ".join(str(text).split()):
             return None
+        try:
+            from studio import video as _video
+            peak = _video.peak_line(row, {"lines": lines})
+        except Exception:
+            peak = None
         out = []
-        for ln, t in zip(lines, texts):
+        for i, (ln, t) in enumerate(zip(lines, texts)):
             d = DELIVERY.get(str(ln.get("beat") or ""), {})
+            if i == peak and i > 0 and i < len(lines) - 1:
+                d = DELIVERY["peak"]
             out.append({"text": t, "beat": ln.get("beat") or "",
                         "exaggeration": round(min(0.9, base_ex + d.get("exaggeration", 0.0)), 2),
                         "cfg_weight": round(max(0.2, base_cfg + d.get("cfg", 0.0)), 2),
