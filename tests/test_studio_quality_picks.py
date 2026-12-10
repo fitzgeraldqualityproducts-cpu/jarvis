@@ -18,10 +18,12 @@ def _png(path, shade):
 def test_hard_subjects_are_asked_for_as_a_distant_silhouette(studio_home):  # noqa: F811
     from studio import art, config
     assert art.hard_subject("a long needle-nosed white jet over the desert") == "jet"
-    assert art.hard_subject("the full Moon over a calm sea") == ""
+    assert art.hard_subject("the full Moon over a calm sea") == "moon"           # round: drawn whole, never an egg
+    assert art.hard_subject("a calm sea at dusk") == ""
     p = art.prompt({"art": "a white jet climbing"}, "Jets fly high")
     assert art.HARD_TAIL in p
     assert art.HARD_TAIL not in art.prompt({"art": "the Moon over the sea"}, "The Moon")
+    assert art.ROUND_TAIL in art.prompt({"art": "the Moon over the sea"}, "The Moon")
     config.set_values(drawability=False)
     assert art.HARD_TAIL not in art.prompt({"art": "a white jet climbing"}, "Jets fly high")
 

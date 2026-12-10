@@ -22,10 +22,10 @@ def core_rules_on(monkeypatch):
 def test_length_fits_the_time_limits():
     from studio import rules
     lo, hi = rules.WORDS
-    # at the measured pace (and a slower pace with numbers) plus the shortest end card, never past 32 s
-    assert hi / 2.2 + rules.END_CARD[0] <= rules.SECONDS[1]
+    # at the measured pace (and a slower pace with numbers) plus the shortest end card, never past 28 s
+    assert hi / 2.3 + rules.END_CARD[0] <= rules.SECONDS[1]
     assert (lo + hi) / 2 / rules.PACE + rules.END_CARD[0] <= rules.TARGET[1]
-    assert rules.SECONDS == (18.0, 32.0) and rules.TARGET == (18.0, 28.0) and rules.INTERRUPT == (8.0, 14.0)
+    assert rules.SECONDS == (18.0, 28.0) and rules.TARGET == (18.0, 26.0) and rules.INTERRUPT == (8.0, 14.0)
     assert rules.NUMBER_HOLD == (2.0, 2.5)
 
 
@@ -38,7 +38,8 @@ def test_hook_shapes_and_pure_statements_are_banned():
     assert script.hook_checks("Neutron stars are very dense.")                    # (no number or question)
     assert any("pure statement" in p for p in script.hook_checks("This is why skies glow."))
     assert script.hook_checks("Could you outrun a raindrop?") == []
-    assert script.hook_checks("A billion tons per teaspoon.") == []
+    assert any("bare number statement" in p for p in script.hook_checks("A billion tons per teaspoon."))  # 2026-12-10
+    assert script.hook_checks("A billion tons per teaspoon... how?") == []
     assert any("starts too late" in p for p in rules.hook_shape_problems("The big round Sun is how hot?"))
 
 
@@ -50,7 +51,8 @@ def test_four_cta_types_only():
     assert rules.cta_type("Comment 14.8 if this surprised you.") == "comment"
     assert rules.cta_type("What would you do?") is None                       # a soft, open question is banned
     assert rules.cta_problems("Over or under 1,000? Comment your guess.") == []
-    assert any("five types" in p for p in rules.cta_problems("What do you think?"))
+    assert any("three types" in p for p in rules.cta_problems("What do you think?"))
+    assert rules.cta_problems("Would you rather have 15 days of sun or 15 days of night?")   # out since 2026-12-10
 
 
 def test_virality_gate_answers():

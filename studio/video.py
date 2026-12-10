@@ -326,7 +326,9 @@ sentence, in order, each showing ITS sentence, and keep the line's own place (a 
 a desk, never a desert or a city); the picture changes only where a sentence ends. "transition" into the scene: cut, fade or zoom. "sfx": whoosh,
 pop, tick, rise or none (only where it marks something: a reveal, a number landing, a new idea). "real": when
 the line is about one specific, named real thing a camera has photographed (an aircraft like "X-59", a
-spacecraft, a telescope, a planet, a landmark), its exact name, so a real photo can be used; else "".
+spacecraft, a telescope, a planet, a landmark), its exact name, so a real photo can be used; else "". The Earth,
+the Moon, the Sun and the planets seen whole from space are always "real" (e.g. "Earth"): an AI picture squashes
+them into eggs or draws two (the Earth sample, 2026-12-10).
 When the scene type draws a diagram (compare, scale, equation, steps, wave, measure), the card sits in the
 middle of the screen: keep the picture's subject in the top third, with open sky, ground or water below it.
 Honesty: AI pictures show places and objects. Never a staged "experiment result", a measurement reading, a
@@ -345,7 +347,9 @@ lighting change or a diagram). The opening shot (the first 2.5 s) has strong mot
 subject on a dark sky, a hard light edge), never a flat grey or empty frame. Bring the KEY diagram in as early as
 the narration allows (the first line that sets up the maths gets it, not the payoff). Most shots move: push-in,
 pull-out or a pan. Show SCALE whenever the line allows it: a person for reference, a known landmark, an extreme
-wide shot (Connor's viral directive)."""
+wide shot (Connor's viral directive). The PEAK line (the "wait... what?" moment) gets the strongest visual of the
+Short: the biggest scale comparison (compare or scale against a famous landmark or an everyday object) or the most
+dramatic picture, never a repeat of an earlier one."""
     demo_note = ""
     dm = (st.get("model") or {}).get("demo") if isinstance(st.get("model"), dict) else None
     if isinstance(dm, dict) and "orbit" in tmpl:
@@ -428,6 +432,7 @@ Lines:
     for i, line in enumerate(lines):
         s = scenes[i] if i < len(scenes) else None
         out.append(s if _valid(s) else _fallback(line))
+    from studio import rules as _rules
     if out:
         out[0] = hook_scene(lines[0], out[0])
     hero = None                                    # one fixed look for the main subject: new looks only
@@ -445,7 +450,7 @@ Lines:
         fq = " ".join(re.sub(r"[^A-Za-z0-9 '-]", " ", str(src.get("footage") or "")).split()[:4])
         if fq and not sc.get("footage"):
             out[i] = sc = dict(sc, footage=fq[:40])
-        out[i] = screen_commas(board_fields(out[i], src, lines[i]))
+        out[i] = screen_commas(_rules.said_number(lines[i], board_fields(out[i], src, lines[i]))[0])
         if hero is not None:
             out[i] = dict(out[i], look=hero[1] if _shows(out[i], hero[0]) else "")
     return out
@@ -595,13 +600,28 @@ def _rules_categories():
     return rules.CATEGORIES
 
 
+WHOLE_BODY = re.compile(r"\b(?:the )?(earth|moon|sun|mars|jupiter|saturn|venus|mercury|neptune|uranus)\b[^.,;]{0,25}"
+                        r"\b(?:from|in) (?:space|orbit)\b|\b(?:planet|whole|full) (earth|moon|mars|jupiter|saturn)\b"
+                        r"|\b(earth|moon) as a (?:ball|sphere|globe)\b", re.I)
+
+
+def whole_body(art):
+    """"Earth" for a picture idea of a whole planet or moon seen from space ("Earth seen from space"), else "":
+    a real NASA photo of it beats an AI one, which squashes it into an egg or draws two (the Earth sample)."""
+    m = WHOLE_BODY.search(str(art or ""))
+    if not m:
+        return ""
+    name = next(g for g in m.groups() if g)
+    return name.capitalize()
+
+
 def board_fields(sc, src, line):
     """The storyboard fields of one scene, checked: purpose, 1-3 shots (art, camera, shows), transition, sfx.
     Missing or odd values get a safe default, so an older plan still renders exactly as before."""
     src = src if isinstance(src, dict) else {}
     sc = dict(sc)
     sc["purpose"] = " ".join(str(src.get("purpose") or sc.get("purpose") or "").split())[:80]
-    real = " ".join(str(src.get("real") or sc.get("real") or "").split())[:40]
+    real = " ".join(str(src.get("real") or sc.get("real") or "").split())[:40] or whole_body(sc.get("art"))
     if real:
         sc["real"] = real                    # a specific real thing: a real photo is looked for (footage.photo)
     else:
@@ -1849,7 +1869,7 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
     end = min(dur, max(last_word, speech_end) + 0.2) + 0.12   # no long silent tail: the replay starts right away
     card = None
     if core_look:                                 # the final frame: the answer and the CTA, clean on pause
-        card = rules.end_card([dict(st["lines"][0], text=lines[0])] + st["lines"][1:], end)
+        card = rules.end_card([dict(st["lines"][0], text=lines[0])] + st["lines"][1:], end, hud_list)
         if card:
             end = round(end + card["seconds"], 3)
     starts = line_starts(lines, words) + [end]

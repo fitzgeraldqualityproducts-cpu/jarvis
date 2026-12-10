@@ -320,7 +320,7 @@ def _retakes(x, rate, info, job, raw):
 # the whole Short. Now its length is measured as soon as the voice exists; a hook that runs long is said up to 25%
 # faster (pitch kept), on its own, before anything is rendered. Config "fit_hook": false turns it off.
 
-HOOK_FIT = 4.25          # seconds from the start of the audio to the hook's last sound (rules.HOOK_BY minus a margin;
+HOOK_FIT = 4.75          # seconds from the start of the audio to the hook's last sound (rules.HOOK_BY minus a margin;
                          # 2.25 while the spoken hook had to end by 2.5 s, before Connor's 2026-12-08 directive)
 HOOK_SPEEDUP_MAX = 1.25  # faster than this sounds rushed
 EDGE = 0.12              # the silence tidy() keeps in front of the first word
@@ -483,10 +483,51 @@ def narrate(text, out, video_id=None, engine=None, record=True):
     return _save(rec, record)
 
 
+# Trim instead of bin (Connor's pick 6, 2026-12-10): a voice that would push the Short a second or two past the hard
+# maximum gets shorter pauses and up to 5% more speed (pitch kept), instead of failing after a full render. The Earth
+# sample ran 28.07 s against a 28 s maximum. Config "fit_length": false turns it off.
+FIT_SPEEDUP_MAX = 1.05
+FIT_TAIL = 0.45            # what the video adds after the last word (video.render: +0.2 + 0.12, rounded up)
+
+
+def fit_on_length():
+    try:
+        return config.general().get("fit_length", True) is not False
+    except Exception:
+        return True
+
+
+def length_budget():
+    """Seconds the voice may last so the Short (voice + end card) stays inside the hard maximum."""
+    from studio import rules
+    return rules.seconds()[1] - rules.END_CARD[0] - FIT_TAIL
+
+
+def fit_length(seconds, pause, tempo, budget):
+    """(pause, tempo, note) for a voice of `seconds` (already at `tempo`): unchanged when it fits; else the tight
+    pauses, then up to FIT_SPEEDUP_MAX more speed. The note says what was done, or "" when nothing was."""
+    if seconds / tempo <= budget:
+        return pause, tempo, ""
+    new_pause = min(pause, TIGHT_PAUSE)
+    want = seconds / budget
+    new_tempo = round(min(max(tempo, want), tempo * FIT_SPEEDUP_MAX, 1.15), 4)
+    return new_pause, new_tempo, (f"voice {seconds / tempo:.1f} s over the {budget:.1f} s budget: pauses "
+                                  f"{new_pause:g} s, speed x{new_tempo:g}")
+
+
 def _finish(samples, rate, out, text, video_id, s, engine, version, t0):
     from clipper import media
     raw = Path(out).with_suffix(".raw.wav")
     pause, tempo = tighten()
+    fitted = ""
+    if fit_on_length():
+        x = _resample(np.asarray(samples).reshape(-1), rate)
+        budget = length_budget()
+        secs = len(tidy(x, RATE, max_pause=pause)) / RATE
+        if secs / tempo > budget:                      # first the tighter pauses, then measured again
+            secs = len(tidy(x, RATE, max_pause=min(pause, TIGHT_PAUSE))) / RATE
+            pause, tempo, fitted = fit_length(secs, min(pause, TIGHT_PAUSE), tempo, budget)
+            fitted = fitted or f"pauses shortened to {pause:g} s to fit the {budget:.1f} s budget"
     media.write_wav(raw, tidy(_resample(np.asarray(samples).reshape(-1), rate), RATE, max_pause=pause), RATE)
     try:
         _loudnorm(raw, out, tempo)
@@ -499,7 +540,8 @@ def _finish(samples, rate, out, text, video_id, s, engine, version, t0):
     return {"video_id": video_id, "path": str(out), "engine": engine, "voice": s["voice"], "speed": s["speed"],
             "model_version": version, "seconds": checks["seconds"], "loudness": checks["lufs"],
             "checks": checks, "render_seconds": round(time.time() - t0, 1),
-            **({"tightened": {"max_pause": pause, "tempo": tempo}} if tempo != 1.0 or pause != 0.45 else {})}
+            **({"tightened": {"max_pause": pause, "tempo": tempo}} if tempo != 1.0 or pause != 0.45 else {}),
+            **({"fit_length": fitted} if fitted else {})}
 
 
 def _save(rec, record=True):

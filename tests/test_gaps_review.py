@@ -24,9 +24,9 @@ def _tone(seconds, rate=24000):
 
 def test_hook_limits_fit_the_narrators_pace():
     from studio import rules
-    assert rules.HOOK_MAX_WORDS / rules.PACE < rules.HOOK_BY       # 9 words at 2.44 a second: about 3.7 s
+    assert rules.HOOK_MAX_WORDS / rules.PACE < rules.HOOK_BY       # 12 words at 2.44 a second: about 4.9 s
     assert rules.HOOK_GRAB_WORDS / rules.PACE < rules.HOOK_GRAB_BY + 0.25   # the grab still lands by about 1.5 s
-    assert 12 / rules.PACE > rules.HOOK_BY                        # a 12-word hook still couldn't fit
+    assert 14 / rules.PACE > rules.HOOK_BY                        # a 14-word hook still couldn't fit
 
 
 def test_spoken_words_count_numbers_read_out():
@@ -48,15 +48,15 @@ def test_fit_hook_speeds_up_only_a_long_hook(monkeypatch):
     short = np.concatenate([_tone(1.8), gap, _tone(3.0)])
     y, rep = narration.fit_hook(short, rate, len(_tone(1.8)) + len(gap))
     assert calls == [] and len(y) == len(short) and rep["hook_seconds"] <= narration.HOOK_FIT
-    hook = _tone(4.2)
+    hook = _tone(5.6)
     long = np.concatenate([hook, gap, _tone(3.0)])
     y, rep = narration.fit_hook(long, rate, len(hook) + len(gap))
     assert calls and 1.0 < calls[0] <= narration.HOOK_SPEEDUP_MAX
     assert rep["speedup"] == round(calls[0], 3) and rep["after"] <= narration.HOOK_FIT + 0.05
     assert len(y) < len(long) and np.allclose(y[-len(_tone(3.0)):], _tone(3.0))   # the rest is untouched
-    very = np.concatenate([_tone(6.0), gap, _tone(1.0)])
+    very = np.concatenate([_tone(7.5), gap, _tone(1.0)])
     calls.clear()
-    narration.fit_hook(very, rate, len(_tone(6.0)) + len(gap))
+    narration.fit_hook(very, rate, len(_tone(7.5)) + len(gap))
     assert calls == [narration.HOOK_SPEEDUP_MAX]                  # never faster than that
 
 
@@ -77,7 +77,7 @@ def test_kokoro_reads_a_long_hook_faster(monkeypatch, tmp_path):
         words = len(text.split())
         return _tone(words / (2.0 * speed)), 24000                  # 2 words a second at speed 1
     monkeypatch.setattr(narration, "_synth", synth)
-    long_hook = "Could you really outrun a falling sneeze if you tried hard?"      # 11 words: about 5.5 s
+    long_hook = "Could you really outrun a falling sneeze if you tried very very hard?"   # 13 words: 6.5 s
     monkeypatch.setattr(narration, "_hook_text", lambda text, vid: long_hook)
     s = {"voice": "am_michael", "speed": 1.0}
     text = long_hook + " It flies at 160 km an hour. Comment 160 if you guessed lower."
