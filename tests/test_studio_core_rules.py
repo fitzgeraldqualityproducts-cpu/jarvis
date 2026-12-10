@@ -89,7 +89,7 @@ def test_strong_hook_swap_and_title_order():
 
 def test_word_and_hook_limits_follow_the_rules():
     from studio import rules, script
-    assert rules.WORDS == (55, 60)                    # Connor's choice (seventh directive, 2026-12-10)
+    assert rules.WORDS == (52, 57)                    # Connor's choice (ninth directive, 2026-12-10)
     src = open(script.__file__).read()
     assert "WORDS_MIN, WORDS_MAX = rules.WORDS" in src and "HOOK_MAX_WORDS = rules.HOOK_MAX_WORDS" in src
     assert script.hook_checks("How long is Moon daylight?") == []
@@ -155,7 +155,7 @@ def test_captions_lead_and_timing_report():
     tm = rules.timing(words, ["How long is daylight there?"], [0, 20, 24], 24.0, [{"t": 11.0, "kind": "rehook"}])
     assert tm["problems"] == [] and tm["notes"] == [] and tm["hook_end"] <= 2.5 and tm["grab_end"] <= 1.5
     assert tm["interrupt"] == 11.0
-    tm = rules.timing(words, ["How long is daylight there?"], [0, 25], 25.5, [])
+    tm = rules.timing(words, ["How long is daylight there?"], [0, 24], 24.5, [])
     assert tm["problems"] == ["no pattern interrupt between 8 and 14 s"] and "over the 18-24 s target" in tm["notes"][0]
     tm = rules.timing(words, ["How long is daylight there?"], [0, 30], 36.0, [{"t": 11.0, "kind": "rehook"}])
     assert any("36.0 s long" in p for p in tm["problems"])

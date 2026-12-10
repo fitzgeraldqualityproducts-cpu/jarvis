@@ -168,6 +168,8 @@ def notes(checks, st, rep, meta):
                  + (f" ({ph['why']})" if ph.get("why") else "") + ".")
     if fr.get("peak_visual") is not None:
         n.append(f"Peak picture: {fr['peak_visual']:g}/10" + (f" ({fr['peak_why']})" if fr.get("peak_why") else "") + ".")
+    if fr.get("realistic") is False:
+        n.append("Realism: the final review saw something that doesn't look real (see its problems).")
     return n
 
 

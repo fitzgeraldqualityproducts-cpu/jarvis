@@ -681,13 +681,35 @@ def whole_body(art):
     return name.capitalize()
 
 
+# Grok's ninth directive (2026-12-10): the Europa Clipper sample said "Europa Clipper passed Earth" over a picture of
+# Jupiter. When a line names one planet or moon and its picture shows a different one, the picture shows the one said.
+BODIES = re.compile(r"\b(earth|moon|sun|mars|jupiter|saturn|venus|mercury|neptune|uranus|pluto|europa|io|titan|"
+                    r"ganymede|callisto|enceladus)\b", re.I)
+
+
+def said_place(art, line):
+    """The picture words with their planet or moon swapped for the one the line names, when the line names exactly
+    one and the picture shows only others ("Jupiter from space" over "passed Earth" -> "Earth from space")."""
+    art = str(art or "")
+    said = {m.group(1).lower() for m in BODIES.finditer(str(line or ""))
+            if not re.match(r"\s+[A-Z][a-z]", str(line)[m.end():])}       # "Europa Clipper" is a probe's name
+    shown = [m for m in BODIES.findall(art)]
+    if len(said) != 1 or not shown or said & {m.lower() for m in shown}:
+        return art
+    name = next(iter(said))
+    return BODIES.sub(lambda m: name.capitalize() if m.group(0)[:1].isupper() else name, art)
+
+
 def board_fields(sc, src, line):
     """The storyboard fields of one scene, checked: purpose, 1-3 shots (art, camera, shows), transition, sfx.
     Missing or odd values get a safe default, so an older plan still renders exactly as before."""
     src = src if isinstance(src, dict) else {}
     sc = dict(sc)
     sc["purpose"] = " ".join(str(src.get("purpose") or sc.get("purpose") or "").split())[:80]
+    if sc.get("art"):
+        sc["art"] = said_place(sc["art"], line)
     real = " ".join(str(src.get("real") or sc.get("real") or "").split())[:40] or whole_body(sc.get("art"))
+    real = said_place(real, line) if real and BODIES.fullmatch(real.strip()) else real
     if real:
         sc["real"] = real                    # a specific real thing: a real photo is looked for (footage.photo)
         setting = " ".join(str(src.get("setting") or sc.get("setting") or "").split())[:120]
@@ -700,7 +722,7 @@ def board_fields(sc, src, line):
     for sh in (src.get("shots") or sc.get("shots") or [])[:3]:
         if isinstance(sh, dict) and str(sh.get("art") or "").strip():
             cam = str(sh.get("camera") or "").lower()
-            shots.append({"art": " ".join(str(sh["art"]).split())[:160],
+            shots.append({"art": said_place(" ".join(str(sh["art"]).split())[:160], line),
                           "camera": cam if cam in CAMERAS else CAMERAS[len(shots) % 2],
                           "shows": " ".join(str(sh.get("shows") or "").split())[:60],
                           **({"category": str(sh["category"]).lower()} if str(sh.get("category") or "").lower()
@@ -1460,7 +1482,39 @@ def _photos_that_fit(scenes, cands):
     return {k: cands[k] for n, k in enumerate(ks) if float(sims[n][n]) >= floor}
 
 
-def _real_photos(video_id, scenes, raws, used):
+def _same_craft(scene, name):
+    """True when a scene's picture shows the real machine another scene has a photo of: its name, or a spacecraft
+    word ("probe", "spacecraft") when the name is a spacecraft's."""
+    from studio import art
+    words = " ".join(str(scene.get(f) or "") for f in ("art", "look")) if isinstance(scene, dict) else ""
+    if not words or art.ROUND.search(str(name)):
+        return False
+    if str(name).lower() in words.lower():
+        return True
+    return bool(art.CRAFT.search(words))
+
+
+def reuse_photos(scenes, raws, got, broken):
+    """Grok's ninth directive (2026-12-10): the Europa Clipper sample opened on NASA's real photo of the probe, then
+    painted it as a winged, bird-like blob at the peak. A scene whose painted machine is still broken after every
+    take gets the real photo another scene already found for that machine. Returns the scenes changed."""
+    done = []
+    for k in sorted(broken or ()):
+        if k in got or k not in raws or not isinstance(scenes[k], dict):
+            continue
+        for j, info in sorted(got.items()):
+            name = scenes[j].get("real") if isinstance(scenes[j], dict) else ""
+            if name and _same_craft(scenes[k], name):
+                got[k] = dict(info, painted=raws[k], reused_from=j + 1)
+                raws[k] = raws[j]
+                if isinstance(scenes[k].get("shots"), list) and len(scenes[k]["shots"]) > 1:
+                    scenes[k]["shots"] = scenes[k]["shots"][:1]
+                done.append(k + 1)
+                break
+    return done
+
+
+def _real_photos(video_id, scenes, raws, used, broken=None):
     """Swaps in a real NASA photo (whole, framed) for every scene whose storyboard names a specific real thing,
     so an AI picture never stands in for it. {scene: photo info}. Scenes without a photo that shows the thing keep
     their picture; a swapped scene's own picture is kept in its info ("painted") in case the photo is thrown out."""
@@ -1494,8 +1548,10 @@ def _real_photos(video_id, scenes, raws, used):
         sc = scenes[k]
         if isinstance(sc.get("shots"), list) and len(sc["shots"]) > 1:
             sc["shots"] = sc["shots"][:1]              # no AI shots of a real thing: the photo holds the scene
+    again = reuse_photos(scenes, raws, got, broken)
     if got or missing:
         used["photos"] = (f"NASA photos: {len(got)} scene(s)" if got else "NASA photos: none") + \
+            (f" (reused for broken scene(s) {again})" if again else "") + \
             (f"; none found for {', '.join(sorted(set(missing)))[:120]}" if missing else "")
     return got
 
@@ -1853,6 +1909,7 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
     shot_raws, shot_enh = {}, {}                             # (scene, shot) -> extra storyboard shots
     if eng["images"] == "sdxl" or look == "hud":
         progress("Painting a picture for every scene (SDXL-Turbo)")
+        still_broken = set()
         try:
             from studio import art
             raws = art.raw_pictures(video_id, scenes, lines, look, first_light=test_set.get("first_frame"))
@@ -1860,13 +1917,14 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                 progress("Checking every picture fits its line (OpenCLIP)")
                 try:
                     raws, fitrep = art.fit(video_id, scenes, lines, raws, look, first_light=test_set.get("first_frame"))
+                    still_broken = {k - 1 for k in fitrep.get("still_broken") or []}
                     used["fit"] = (f"OpenCLIP: lowest {min(fitrep['scores'].values()):.2f}, "
                                    f"retaken {fitrep['retaken'] or 'none'}, plain {fitrep['plain'] or 'none'}")
                     used["fit_scores"] = ", ".join(f"scene {k} {v:.2f}" for k, v in sorted(fitrep["scores"].items()))
                 except Exception as e:
                     used["fit"] = f"not checked ({str(e)[:160]})"
             if raws and footage_mod_photos_on():
-                photos = _real_photos(video_id, scenes, raws, used)
+                photos = _real_photos(video_id, scenes, raws, used, broken=still_broken)
             if raws:
                 _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, look=look,
                               stock=look == "hud" and eng["footage"] == "pexels" and footage_ready(),

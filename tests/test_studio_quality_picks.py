@@ -68,7 +68,7 @@ def test_broken_compares_clean_and_deformed_only_for_hard_things(studio_home, mo
     monkeypatch.setattr(art, "CLIP_SCORE", clip)
     got = art.broken(["a.png", "b.png"], ["jet", ""])
     assert got[0][0] is True and got[0][1] == 0.05 and got[1] == (False, 0.0)
-    assert len(seen[0]) == 2 and "deformed" in seen[0][1] and "jet" in seen[0][0]
+    assert len(seen[0]) == 4 and "deformed" in seen[0][1] and "jet" in seen[0][0]
     assert art.broken(["a.png"], [""]) == [(False, 0.0)]
 
 

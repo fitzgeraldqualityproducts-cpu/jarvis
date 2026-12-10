@@ -91,7 +91,7 @@ def test_an_ending_that_asks_for_a_given_number_is_swapped():
 
 def test_runtime_is_26_seconds_with_55_to_60_words():
     from studio import narration, rules
-    assert rules.WORDS == (55, 60) and rules.SECONDS == (18.0, 26.0) and rules.TARGET == (18.0, 24.0)
+    assert rules.WORDS == (52, 57) and rules.SECONDS == (18.0, 25.0) and rules.TARGET == (18.0, 24.0)  # ninth
     assert rules.WORDS[1] / (rules.PACE * narration.FIT_SPEEDUP_MAX) + rules.END_CARD[0] <= rules.SECONDS[1]
 
 
