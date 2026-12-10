@@ -309,8 +309,8 @@ def _names(word, text):
 
 
 def nasa_photo_candidates(answer, name, used=()):
-    """NASA image results that are about this named thing (every word of the name in the title, description or
-    keywords), not talks or someone else's material."""
+    """NASA image results of this named thing (every word of the name in the title), not talks or someone else's
+    material, closest titles first."""
     out = []
     words = [w for w in re.findall(r"[a-z0-9]+", str(name).lower()) if len(w) > 1 or w.isdigit()]
     for it in ((answer or {}).get("collection") or {}).get("items") or []:
@@ -321,13 +321,25 @@ def nasa_photo_candidates(answer, name, used=()):
         if not nid or f"nasa_{nid}" in used or d.get("media_type") not in (None, "image") or not it.get("href") \
                 or _NASA_SKIP.search(low) or _NASA_PHOTO_SKIP.search(low) or re.search(r"credit[s]?:\s*(?!nasa)", low):
             continue
-        # whole words only: "Electron" (the rocket) matched "electronic" and brought back an F-15 (Short 54)
-        if not words or not all(_names(w, low) for w in words):
+        # whole words only: "Electron" (the rocket) matched "electronic" and brought back an F-15 (Short 54).
+        # In the TITLE (Grok's eighth directive, 2026-12-10): a photo that only mentions "Great Pyramid" in its
+        # description can be of the pyramid next door (the Sun/pyramid sample showed Khafre's).
+        ttl = f" {str(d.get('title') or '')} ".lower()
+        if not words or not all(_names(w, ttl) for w in words):
             continue
         out.append({"id": f"nasa_{nid}", "nasa_id": nid, "manifest": it["href"], "title": str(d.get("title") or "")[:120],
                     "page": f"https://images.nasa.gov/details/{urllib.parse.quote(nid)}", "source": "nasa",
                     "credit": "Photo: NASA"})
-    return out
+    return closest_first(out, name)
+
+
+def closest_first(cands, name):
+    """Candidates whose title says the least besides the name first ("Great Pyramid of Giza" before "Pyramid of
+    Khafre with the Great Pyramid behind"), keeping the library's order otherwise."""
+    words = set(re.findall(r"[a-z0-9]+", str(name).lower()))
+    extra = lambda c: len([w for w in re.findall(r"[a-z]{3,}", re.sub(r"\.\w+$", "", c.get("title", "")).lower())  # noqa: E731
+                           if w not in words and w not in _FILLER and w not in ("jpg", "photo", "file")])
+    return sorted(cands, key=extra)
 
 
 def photo_problem(path):
@@ -393,8 +405,8 @@ def commons_licence_ok(short):
 
 
 def commons_candidates(answer, name, used=()):
-    """Commons search results that are a real photo of this named thing (every word of the name in the file name
-    or description), with a free licence, big enough, and not a render, drawing or model."""
+    """Commons search results that are a real photo of this named thing (every word of the name in the file name),
+    closest titles first, with a free licence, big enough, and not a render, drawing or model."""
     out = []
     words = [w for w in re.findall(r"[a-z0-9]+", str(name).lower()) if len(w) > 1 or w.isdigit()]
     pages = ((answer or {}).get("query") or {}).get("pages") or {}
@@ -413,14 +425,16 @@ def commons_candidates(answer, name, used=()):
             continue
         if min(int(info.get("width") or 0), int(info.get("height") or 0)) < 700:
             continue
-        if not words or not all(_names(w, low) for w in words):
+        # every word of the name in the file's TITLE (Grok's eighth directive: a photo only mentioning the Great
+        # Pyramid in its description can be of the pyramid next door)
+        if not words or not all(_names(w, f" {title} {val('ObjectName')} ".lower()) for w in words):
             continue
         artist = val("Artist")[:60] or "unknown author"
         out.append({"id": cid, "url": url, "title": title.replace("File:", "")[:120],
                     "page": info.get("descriptionurl") or "https://commons.wikimedia.org/wiki/" + urllib.parse.quote(title),
                     "source": "commons", "licence": val("LicenseShortName")[:40],
                     "credit": f"Photo: {artist}, {val('LicenseShortName')[:40]}, via Wikimedia Commons"})
-    return out
+    return closest_first(out, name)
 
 
 def commons_photo(name, folder, used=()):

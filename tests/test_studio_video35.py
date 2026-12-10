@@ -342,7 +342,19 @@ def test_a_real_photo_is_framed_at_full_size_without_an_empty_dark_half(tmp_path
     Image.fromarray(_moon(1800, 600)).save(wide)
     info = {}
     art.framed_photo(wide, tmp_path / "wide_out.png", info=info)
-    assert info["fill"] < 1 and qa.dark_share(cv2.imread(str(tmp_path / "wide_out.png"))) < qa.OPEN_DARK_MAX
+    # since Grok's eighth directive (2026-12-10) a wide photo fills the screen: no blurred copy of itself below
+    assert info["fill"] == 1.0 and qa.dark_share(cv2.imread(str(tmp_path / "wide_out.png"))) < qa.OPEN_DARK_MAX
+    # a whole planet on black space is shown whole (whole=True), not cut in half; a surface close-up still fills
+    disk = np.zeros((600, 1800), dtype=np.uint8)
+    yy, xx = np.ogrid[:600, :1800]
+    disk[(yy - 300) ** 2 + (xx - 900) ** 2 < 280 ** 2] = 160
+    Image.fromarray(disk).save(tmp_path / "disk.png")
+    info = {}
+    art.framed_photo(tmp_path / "disk.png", tmp_path / "disk_out.png", info=info, whole=True)
+    assert info["fill"] < 1
+    info = {}
+    art.framed_photo(wide, tmp_path / "wide2.png", info=info, whole=True)
+    assert info["fill"] == 1.0
 
 
 def test_full_size_pictures_are_not_enlarged_again(studio_home, tmp_path, monkeypatch):  # noqa: F811

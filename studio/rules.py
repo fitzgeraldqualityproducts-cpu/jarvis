@@ -898,7 +898,7 @@ def est_seconds(words, pace=None):
 
 # ---------- 8: the virality gate ----------
 
-VIRAL = ("stops", "question", "natural", "wow", "scale", "tight", "comments", "one_line", "rewatch")
+VIRAL = ("stops", "question", "natural", "wow", "scale", "physical", "tight", "comments", "one_line", "rewatch")
 PEAK_BY = 0.6                       # the peak line comes by this share of the lines before the CTA (about halfway)
 VIRAL_LABELS = {"stops": "a stranger stops scrolling in the first 1.5 s",
                 "question": "a hook that is a question or a strong curiosity gap (not a flat statement)",
@@ -906,12 +906,15 @@ VIRAL_LABELS = {"stops": "a stranger stops scrolling in the first 1.5 s",
                 "tight": "a tight middle with no dry explanation",
                 "wow": "a clear \"holy shit\" moment",
                 "scale": "a distance, size or space number the viewer can FEEL (an extreme everyday comparison)",
+                "physical": "a peak the viewer can feel or do (a bodily action or a real-world comparison)",
                 "comments": "the ending strongly pushes comments", "one_line": "the idea retold in one simple sentence",
                 "rewatch": "a reason to rewatch"}
 VIRAL_FIX = {"stops": "open on the most shocking true number or a direct question to the viewer, in 4 words",
              "question": "turn the hook into a question or a curiosity gap (\"Moving 30 km a second... "
                          "how long to cross Earth?\")",
              "tight": "cut any line that explains how the sum works; the voice says only the answer",
+             "physical": "turn the peak into something the viewer can do or feel (\"tap your desk every 1.6 seconds: "
+                         "each tap, another Great Pyramid gone\") or a real-world comparison they can picture",
              "scale": "make the peak an extreme everyday comparison that makes the distance or size feel absurd "
                       "(\"driving nonstop for 8 months\", \"40 Earths side by side\"), from the facts, not just the "
                       "number",
@@ -931,11 +934,13 @@ not awkward, stiff or wordy)? "tight": is the middle tight, with no line that on
 read out)? "wow": is there a clear "holy shit" moment (an extreme scale comparison, a
 counter-intuitive reveal, a surprisingly huge or tiny number)? "scale": for a distance, size, speed or space
 topic, is the peak an extreme everyday comparison a viewer can FEEL ("driving nonstop for 8 months"), not just a big
-number or a count of laps (true for other topics)? "comments": does the ending strongly push comments
+number or a count of laps (true for other topics)? "physical": is the peak something the viewer can feel or do (a
+bodily action like "tap your desk every 1.6 seconds", or a real-world comparison they can picture), not a purely
+numerical reveal? "comments": does the ending strongly push comments
 or follows? "one_line": can the core idea be retold in one simple sentence? "rewatch": does it give a reason to
 rewatch? Also "idea": that one sentence, "wow_line": the line number of the holy-shit moment (0 if none),
 "mechanism": one short sentence on why it would spread (the viral mechanism)."""
-VIRAL_SHAPE = ('"viral": {"stops": true, "question": true, "natural": true, "wow": true, "scale": true, "tight": true, "comments": true, "one_line": true, "rewatch": true, '
+VIRAL_SHAPE = ('"viral": {"stops": true, "question": true, "natural": true, "wow": true, "scale": true, "physical": true, "tight": true, "comments": true, "one_line": true, "rewatch": true, '
                '"idea": "...", "wow_line": 0, "mechanism": "..."}')
 
 

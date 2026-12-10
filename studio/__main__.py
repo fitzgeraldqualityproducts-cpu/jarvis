@@ -137,8 +137,12 @@ def _new_looks(argv):
     video.type_style = lambda: "bold"
     footage.photos_on = lambda: True
     art.gen_size = lambda: (art.HD_W, art.HD_H)       # Video 35 audit: more real detail per picture (768x1344)
+    # Grok's eighth directive (2026-12-10): one visual language with the real photos, so the paintings are
+    # photo-real, by RealVisXL (downloads ~7 GB to D: the first time), with one colour grade (art.grade_on)
+    art.photo_real_on = lambda: True
+    art.model_name = lambda: "realvis"
     print("New looks on for this run only: storyboard shots, wave/ruler/demonstration diagrams, bold captions, real "
-          "NASA photos of named things, pictures painted at 768x1344.")
+          "photos of named things, photo-real pictures (RealVisXL) at 768x1344, one colour grade.")
     return True
 
 

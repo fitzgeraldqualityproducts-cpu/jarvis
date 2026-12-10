@@ -472,7 +472,8 @@ Rules:
 - The answer gets ONE everyday comparison a viewer feels ("longer than humans have existed", "4 times the tallest
   building"). For a distance, size, speed or space topic the PEAK is that comparison, made extreme so the viewer
   feels how absurdly big or far it is ("like driving nonstop for 8 months"), never just the number or a count of
-  laps, from the facts or from these well-known references (mark that line's facts ["general"]):
+  laps, and the peak is best something the viewer can DO or FEEL right now ("tap your desk every 1.6
+  seconds: each tap, the Sun burns off another Great Pyramid"), from the facts or from these well-known references (mark that line's facts ["general"]):
   {WELL_KNOWN_TXT}. Full sentences with verbs, never note-style fragments ("Ocean over flow: ...").
 - EVERY LINE EARNS ITS PLACE: each line adds one new thing (a fact, a step, a twist); never restate a line, never
   spend two lines on simple arithmetic. Explain the mechanism in plain words, building step by step, so a viewer

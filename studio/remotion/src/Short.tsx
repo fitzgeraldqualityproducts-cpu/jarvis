@@ -544,7 +544,10 @@ const EndCardBox: React.FC<{card: EndCard; p: ShortProps}> = ({card, p}) => {
           on screen behind the answer, still moving a little, under a light see-through backing. */}
       {card.bg ? <AbsoluteFill style={{transform: `scale(${1.06 + 0.04 * Math.min(1, t / Math.max(0.5, card.seconds))})`}}>
         <Img src={staticFile(card.bg)} /></AbsoluteFill> : null}
-      <AbsoluteFill style={{background: 'linear-gradient(180deg, rgba(4,7,16,0.12), rgba(4,7,16,0.42) 30%, rgba(4,7,16,0.5) 60%, rgba(4,7,16,0.2))'}} />
+      {/* Grok's eighth directive (2026-12-10): the whole-frame wash made the last frame look faded. The picture keeps
+          its full contrast; only a soft dark band sits behind the answer and the CTA. */}
+      <div style={{position: 'absolute', left: 0, right: 0, top: 430, height: 800,
+        background: 'linear-gradient(180deg, rgba(4,7,16,0), rgba(4,7,16,0.62) 22%, rgba(4,7,16,0.62) 78%, rgba(4,7,16,0))'}} />
       <div style={{position: 'absolute', left: 90, width: 900, top: 560, textAlign: 'center', color: 'white',
         textShadow: SHADOW, transform: `scale(${0.9 + 0.1 * pop})`}}>
         {card.sub ? <div style={{...big(true), fontSize: String(card.sub).length > 9 ? 104 : 150, lineHeight: 1,
