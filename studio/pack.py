@@ -166,6 +166,8 @@ def notes(checks, st, rep, meta):
         n.append("Phone check: " + ("would stop a scroller" if ph.get("stops_scroll") else
                                     "might not stop a scroller" if ph.get("stops_scroll") is False else "not judged")
                  + (f" ({ph['why']})" if ph.get("why") else "") + ".")
+    if fr.get("peak_visual") is not None:
+        n.append(f"Peak picture: {fr['peak_visual']:g}/10" + (f" ({fr['peak_why']})" if fr.get("peak_why") else "") + ".")
     return n
 
 

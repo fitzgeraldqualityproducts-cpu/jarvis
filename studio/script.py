@@ -235,7 +235,9 @@ CTA_ENDING = """and a CTA as the last line. The CTA is ONE of these four types o
   float, with nearly a third poking out"). Never a choppy run of tiny clipped sentences ("Less dense floats.
   Saturn is 687. Water is 1,000."): join them. Never stiff or robotic phrasing ("delve", "fascinating", "it's important to note", "furthermore",
   "embark", "testament to", "ever wondered"). The excitement is in the words, not the punctuation: at most ONE
-  exclamation mark in the whole Short, on the payoff (the big reveal), and none elsewhere."""
+  exclamation mark in the whole Short, on the payoff (the big reveal), and none elsewhere. Questions only in the
+  hook and the ending: never a little rhetorical question in the middle ("Is it dead by morning?"); say it as a
+  statement that keeps the tension."""
 
 DRAFTS = 3                              # first drafts written side by side; the strongest goes on (config studio.drafts)
 BEATS = ("hook", "setup", "math", "rehook", "payoff", "loop")

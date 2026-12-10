@@ -402,7 +402,12 @@ def clip_scores(images, texts):
 
 
 def line_text(scene, line):
-    """What a scene's picture should show: its line and its planned subject."""
+    """What a scene's picture should show: its line and its planned subject. The opening picture is checked
+    against the hook's dramatic moment ("a lightning bolt striking a table lamp"), so a calm still of the everyday
+    object (the lightning sample, 2026-12-10) gets more takes."""
+    op = " ".join(str(scene.get("opening") or "").split())[:120] if isinstance(scene, dict) else ""
+    if op:
+        return f"{op}. {' '.join(str(line).split())[:160]}"[:300]
     return f"{' '.join(str(line).split())[:200]}. {subject(scene, line)}"[:300]
 
 
@@ -442,7 +447,8 @@ def broken(images, things):
                       f"an oval, egg-shaped, stretched {things[k]}, or two {things[k]}s"]
         else:
             texts += [f"a clean, realistic, well-made picture of a {things[k]}",
-                      f"a deformed, broken, distorted {things[k]} with melted, twisted and missing parts"]
+                      f"a deformed, broken, distorted {things[k]} with melted, twisted, doubled, floating or "
+                      "missing parts"]
     sims = clip_scores([images[k] for k in keys], texts)
     lim = _cfg_num("broken_margin", BROKEN_MARGIN)
     for n, k in enumerate(keys):
@@ -451,10 +457,42 @@ def broken(images, things):
     return out
 
 
+def main_thing(text):
+    """The picture's main thing in a few words ("a table lamp on a bedside table" -> "table lamp on a bedside"),
+    for the glitch check of pictures that aren't on the hard-to-draw list."""
+    words = re.sub(r"[^A-Za-z '-]", " ", str(text or "")).split()
+    while words and words[0].lower() in ("a", "an", "the", "one", "close-up", "closeup", "view", "of"):
+        words = words[1:]
+    return " ".join(words[:5])
+
+
+def glitch_all_on():
+    """Grok's sixth directive (2026-12-10): every picture gets the glitch check, not only jets, cars and planets
+    (the lightning sample's stacked lampshades and floating bulb). Config "picture_glitch_all": false = old way."""
+    try:
+        from studio import config
+        return config.general().get("picture_glitch_all", True) is not False
+    except Exception:
+        return True
+
+
 def _things(scenes, lines, order):
     if not (drawability_on() and broken_on()):
         return ["" for _ in order]
-    return [hard_subject(_with_look(subject(scenes[i], lines[i] if i < len(lines) else ""), scenes[i])) for i in order]
+    out = []
+    for i in order:
+        words = _with_look(subject(scenes[i], lines[i] if i < len(lines) else ""), scenes[i])
+        if is_crowd(words):
+            out.append("")                          # a packed crowd is meant to be busy: no glitch check
+            continue
+        t = hard_subject(words)
+        if not t and glitch_all_on():
+            t = main_thing(subject(scenes[i], lines[i] if i < len(lines) else ""))
+        out.append(t)
+    return out
+
+
+PEAK_TAKES = 2          # extra pictures always tried for the peak scene; the clearest unbroken one wins
 
 
 def fit(video_id, scenes, lines, raws, look="diagram", first_light=None):
@@ -477,6 +515,10 @@ def fit(video_id, scenes, lines, raws, look="diagram", first_light=None):
         except Exception:
             bad = {}
     weak = [i for i in order if score[i] < lo or i in bad]
+    # the peak's picture always gets PEAK_TAKES more tries (Grok's sixth directive: the strongest, cleanest picture
+    # for the peak); a take only wins when it shows the line better and isn't broken
+    peak = [i for i in order if isinstance(scenes[i], dict) and scenes[i].get("peak") and i not in weak]
+    weak += peak
     rep = {"scores": {i + 1: round(score[i], 3) for i in order}, "retaken": [], "plain": []}
     if bad:
         rep["broken"] = {i + 1: m for i, m in bad.items()}
@@ -485,7 +527,7 @@ def fit(video_id, scenes, lines, raws, look="diagram", first_light=None):
         want = []
         for i in weak:
             p = prompt(scenes[i], lines[i] if i < len(lines) else "", look, light=first_light if i == 0 else None)
-            for t in range(1, TAKES + 1 + (1 if i in bad else 0)):
+            for t in range(1, max(TAKES, PEAK_TAKES if i in peak else 0) + 1 + (1 if i in bad else 0)):
                 seed = int(video_id) * 100 + i + 1000 * t
                 out = folder / f"art_{i + 1:02d}_{_key(p, seed)}.png"
                 want.append((i, out, {"prompt": p, "out": str(out), "seed": seed}))
@@ -511,6 +553,8 @@ def fit(video_id, scenes, lines, raws, look="diagram", first_light=None):
                     if i + 1 not in rep["retaken"]:
                         rep["retaken"].append(i + 1)
         for i in weak:
+            if i in peak and i not in bad and score[i] >= lo:
+                continue                            # a peak take that wasn't needed: never a plain background
             if score[i] < floor and i > 0:          # the hook keeps a picture: its first frame must look finished
                 raws[i] = plain(folder / f"plain_{i + 1:02d}.png")
                 rep["plain"].append(i + 1)

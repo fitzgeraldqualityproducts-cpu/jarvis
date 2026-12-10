@@ -361,6 +361,8 @@ dramatic picture, never a repeat of an earlier one."""
     peak = peak_line(script_row, st)
     if story and peak is not None and 0 < peak < len(lines):
         demo_note += "\n" + peak_note(peak, lines[peak])
+    if story:
+        demo_note += "\n" + OPENING_NOTE
     prompt = f"""Plan the on-screen visual for each narrated line of a science Short.{story}{board}{demo_note}
 One scene per line, chosen from:
 {tmpl}
@@ -396,7 +398,8 @@ seen whole and from a distance, never a close-up of its surface. And "footage": 
 
 Lines:
 """ + "\n".join(f"{i + 1}. {t}  (note: {st['lines'][i].get('visual', '')})" for i, t in enumerate(lines)) + \
-        ('\n\nJSON object: {"subject": "the main subject", "look": "how the main subject looks, 10-20 words, '
+        ('\n\nJSON object: {"subject": "the main subject", "opening": "the hook\'s most dramatic thing, happening, '
+         '5-12 words", "look": "how the main subject looks, 10-20 words, '
          'fixed for every picture of it: only its own shape, colour and main parts, nothing beside or behind it; a famous '
          'thing always with the feature everyone knows it by, e.g. Saturn with its wide bright rings (e.g. '
          'a boxy silver satellite with one long dark solar-panel wing)", "story": "what the viewer sees from start to finish, in two sentences", "scenes": [exactly one object per line, in order, e.g. {"type": "headline", "text": "...", '
@@ -442,6 +445,9 @@ Lines:
         out[0] = hook_scene(lines[0], out[0])
         if story and isinstance(ans, dict):
             out[0] = name_subject(out[0], lines[0], ans.get("subject"))
+            out[0] = opening_scene(out[0], ans.get("opening"))
+    if story and peak is not None and 0 < peak < len(out) and isinstance(out[peak], dict):
+        out[peak] = dict(out[peak], peak=True)     # its picture gets extra takes (art.PEAK_TAKES)
     hero = None                                    # one fixed look for the main subject: new looks only
     if story and _art.shots_on():
         hero = _hero(ans if isinstance(ans, dict) else {})
@@ -490,6 +496,26 @@ def peak_note(i, line):
             "inside the everyday object it is compared with (a whole planet sitting IN a giant bathtub, part of it "
             "sticking up out of the water; never hovering above it or beside it), seen whole, at its true size "
             "against that object. Make it the most dramatic picture of the Short, never a repeat of an earlier one.")
+
+
+OPENING_NOTE = ("OPENING (scene 1): the first picture is the most dramatic thing the hook names, HAPPENING, with "
+                "strong contrast and motion (a hook about lightning and a lamp opens on a lightning bolt striking "
+                "the lamp, never a calm still of the lamp). Say it in \"opening\" and make it scene 1's \"art\".")
+
+
+def opening_scene(scene, opening):
+    """Scene 1 with the hook's dramatic moment as its picture (Grok's sixth directive, 2026-12-10: the lightning
+    sample opened on a calm lamp, 4/10). "opening" is also what art.fit checks the picture against, so a picture
+    that leaves the dramatic thing out gets more takes."""
+    op = " ".join(re.sub(r"[^A-Za-z0-9 ,'-]", " ", str(opening or "")).split())[:120]
+    if not op or not isinstance(scene, dict):
+        return scene
+    art = str(scene.get("art") or "")
+    keys = [w for w in re.findall(r"[a-z]{4,}", op.lower()) if w not in ("with", "that", "from", "into", "over")]
+    new = dict(scene, opening=op)
+    if not art or sum(w in art.lower() for w in keys) < max(1, -(-3 * len(keys) // 5)):    # most of it, else redone
+        new["art"] = op[:160]
+    return new
 
 
 SCREEN_FIELDS = ("value", "right", "left", "text", "from", "to", "count_from")
@@ -1196,7 +1222,7 @@ def no_double_numbers(hud_list, ovs):
     return out
 
 
-def huds(scenes):
+def huds(scenes, lines=None):
     """The counter for every scene: {"label", "value", "sub"} plus "num"/"from"/"dec"/"unit" when the value
     is a number. "from" equals "num" (the number appears as itself) unless the scene names an earlier, already
     shown number to count on from ("count_from"). A scene without a number keeps the last counter, like the
@@ -1236,10 +1262,17 @@ def huds(scenes):
             out.append(dict(h))
             held = 0
             continue
-        # a scene without a number keeps the last counter for one scene, standing still; after that it's stale
+        # a scene without a number keeps the last counter for one scene, standing still; after that it's stale.
+        # Never over a line that says a different number (the lightning sample, 2026-12-10: "100 joules" stayed
+        # up while the voice said "a billion joules"), nor over a scene whose own number was taken off.
         held += 1
+        k = len(out)
+        other = False
+        if lines is not None and k < len(lines) and last and "num" in last:
+            said = rules.heard(lines[k])
+            other = bool(said) and not rules.is_heard(last["num"], said)
         out.append(dict(last, **({"from": last["num"]} if "num" in last else {}), carried=True)
-                   if last and held <= CARRY_SCENES else None)
+                   if last and held <= CARRY_SCENES and not other and not sc.get("no_carry") else None)
     if out and out[0]:
         out[0]["from"] = out[0].get("num", 0.0)          # the first frame already shows the hook's number
     return out
@@ -1869,7 +1902,7 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
         used["look"] = "cinematic (the reference style)" if look == "hud" else "diagram"
     opening = {"kind": "photo", **photos[0].get("frame", {})} if 0 in photos else \
         {"kind": "picture" if 0 in bgs else "drawn", "size": list(art_size()) if 0 in bgs else [W, H]}
-    hud_list = huds(scenes) if look == "hud" else None
+    hud_list = huds(scenes, lines) if look == "hud" else None
     if hud_list and eng["edit"] == "lively" and _art_mod().shots_on():
         hud_list = no_double_numbers(hud_list, edit.overlays(scenes, look))
     if hud_list and core_look:
