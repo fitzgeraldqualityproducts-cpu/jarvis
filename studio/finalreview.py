@@ -107,6 +107,18 @@ def review(video_id):
                      "\"awkward\" (any narration line that still sounds stiff or AI-written, quoted; [] if none), "
                      "\"cta_clear\" true/false (is the last line one clear, specific call to action?).\n")
         phone_shape = ', "phone": {"stops_scroll": true, "why": "...", "awkward": [], "cta_clear": true}'
+        # Grok's sixth directive (2026-12-10): "is the peak supported by a powerful, clean visual?" A note only
+        k_peak = next((i for i, b in enumerate(beats) if b == "payoff"), None)
+        try:
+            from studio import video as _video
+            k_peak = _video.peak_line(row, {"lines": struct}) if row else k_peak
+        except Exception:
+            pass
+        if k_peak is not None and k_peak < len(lines):
+            phone_ask += (f"PEAK PICTURE: the peak line is \"{lines[k_peak][:120]}\". \"peak_visual\": 0-10, how "
+                          "powerfully and cleanly its picture SHOWS the absurdity (not just illustrates the number), "
+                          "and \"peak_why\" (one short reason).\n")
+            phone_shape += ', "peak_visual": 0, "peak_why": "..."'
     ans = claude.ask_json(
         f"""You are the final editor of a science YouTube Short, checking it before upload. The picture is a contact
 sheet of {len(when)} frames from the finished 1080x1920 video, numbered in order with their times.
@@ -120,7 +132,9 @@ mid-sentence is normal; judge whether it is readable and matches what is being s
 Check every frame for:
 - captions: readable, spelled right, not cut off at the screen edge, not covering the thing being explained
 - the picture fits what is being said (wrong object, wrong number on screen, unrelated scene)
-- broken AI artwork: garbled text or symbols inside the picture, melted hands or faces, obvious glitches
+- broken AI artwork: garbled text or symbols inside the picture, melted hands or faces, obvious glitches,
+  doubled or stacked parts (two lampshades on one lamp), floating or disconnected objects (a bulb hanging in the
+  air with no lamp), lighting or shadows that don't match
 - anything misleading, or that looks like someone else's logo or brand
 - frame 1 must make sense on its own and make a viewer want to stay
 "visual_hook" scores only what frame 1 SHOWS (the picture and on-screen text, ignoring the narration): would it
@@ -145,6 +159,8 @@ JSON only: {{"score": 0-10, "first_frame": 0-10, "visual_hook": 0-10,
                          "awkward": [str(a)[:120] for a in ph.get("awkward") or [] if str(a).strip()][:4],
                          "cta_clear": ph.get("cta_clear") if isinstance(ph.get("cta_clear"), bool) else None}}
               if ph else {}),
+           **({"peak_visual": _num(ans, "peak_visual"), "peak_why": str(ans.get("peak_why") or "")[:160]}
+              if isinstance(ans, dict) and ans.get("peak_visual") is not None else {}),
            "visual_hook": _num(ans, "visual_hook"), "retention_guess": _sections(ans), "problems": probs[:12],
            "major": sum(p["severity"] == "major" for p in probs), "mode": m, "frames": len(when)}
     res["ok"] = not (m == "block" and res["major"])
@@ -219,7 +235,9 @@ judge only the picture itself.
 {said}
 
 For each scene, look for: a picture that doesn't show what the line is about (wrong object, unrelated scene),
-broken AI artwork (garbled text or symbols, melted shapes, obvious glitches), a damaged photo (black blocks,
+broken AI artwork (garbled text or symbols, melted, warped or distorted shapes, doubled or stacked parts such as
+two lampshades on one lamp, floating or disconnected objects such as a bulb hanging in the air with no lamp,
+lighting or shadows that don't match, a cheap or overly abstract look), a damaged photo (black blocks,
 stripes of missing data, a scan seam), or a logo or brand. "major" means a viewer would notice and it hurts trust or
 understanding; small style preferences are "minor". If everything is fine, give no problems.
 

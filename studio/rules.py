@@ -605,15 +605,20 @@ def heard(text):
             out.append((v * SCALE_WORDS[m.group(2).lower()], ""))
         if m.group(3):
             out.append((v / 100, ""))
+    # "a billion joules", "a million years", "one thousand": the lightning sample (2026-12-10) said "a billion
+    # joules", which wasn't heard, so the billion came off the screen and the last counter stayed up
+    for m in re.finditer(r"\b(a|an|one)\s+(hundred|thousand|million|billion|trillion)\b", t, re.I):
+        w = m.group(2).lower()
+        out.append((SCALE_WORDS.get(w, 100.0), ""))
     for m in HEARD_WORD.finditer(t):
         w = m.group(2).lower()
         if w in MULTIPLE:
             v, phrase = MULTIPLE[w], " ".join(x for x in (m.group(1), m.group(2)) if x)
         else:
             v, phrase = WORD_NUM[w], (f"{m.group(1)} {m.group(2)}" if m.group(1) else "")
-            nxt = re.match(r"\s*(thousand|million|billion|trillion)\b", t[m.end():], re.I)
+            nxt = re.match(r"\s*(hundred|thousand|million|billion|trillion)\b", t[m.end():], re.I)
             if nxt:
-                out.append((v * SCALE_WORDS[nxt.group(1).lower()], ""))
+                out.append((v * SCALE_WORDS.get(nxt.group(1).lower(), 100.0), ""))
         out.append((float(v), phrase))
         if w == "half":
             out.append((50.0, ""))                  # "half" stands for 50% as well
@@ -680,7 +685,8 @@ def heard_only(line, scene, before=""):
         notes.append(f"took {what} off the screen: the voice never says it")
         new = {k: v for k, v in sc.items() if k not in ("value", "unit", "left", "right", "items", "label",
                                                        "from", "to", "count_from")}
-        new.update(type="headline", text=" ".join(_t(line).split()[:9]) or "…")   # the line's own words: all said
+        new.update(type="headline", text=" ".join(_t(line).split()[:9]) or "…",   # the line's own words: all said
+                   no_carry=True)            # and no earlier counter stays up over it (the lightning sample)
         return new
 
     if t == "number":
@@ -777,8 +783,12 @@ def script_problems(lines, hook=None, words=True):
                      "and only the inputs it needs")
     said = spoken_working(body)
     if said:
-        probs.append(f"rule: the working is said out loud (\"{said[0]}\"): show the sum on screen and say only the "
-                     "answer (Connor's directive: no dry explanation in the middle)")
+        probs.append(f"rule: the working is said out loud (\"{said[0]}\"): say only the answer (Connor's directive: "
+                     "no dry explanation in the middle)")
+    asks = mid_questions(lines)
+    if asks:
+        probs.append(f"rule: a little question in the middle (\"{asks[0]}\") sounds AI-written: questions go only in "
+                     "the hook and the ending; say it as a statement that keeps the tension (Grok's sixth directive)")
     chop = choppy(lines)
     if chop:
         probs.append(f"rule: choppy, robotic run of tiny sentences (\"{chop[0]}\"): join them into one flowing "
@@ -790,6 +800,22 @@ def script_problems(lines, hook=None, words=True):
     if len(hard) < len(rob):
         probs.append("editor: rule: " + rob[-1])
     return probs
+
+
+MID_QUESTION_WORDS = 10             # a question this short in the middle is a rhetorical filler
+
+
+def mid_questions(lines):
+    """Short rhetorical questions in the middle of the script, between the hook and the CTA: [question]. The
+    lightning sample (2026-12-10) asked "Is it dead by morning?" mid-way, which the reviewer called AI-sounding."""
+    out = []
+    body = [ln for ln in lines or [] if isinstance(ln, dict)]
+    for ln in body[1:-1]:
+        for q in re.findall(r"[^.!?]*\?", _t(ln.get("text"))):
+            q = q.strip(" ,;:-")
+            if q and len(q.split()) <= MID_QUESTION_WORDS:
+                out.append(q)
+    return out
 
 
 # Connor's fourth directive (2026-12-10, after the Saturn sample): "natural, flowing language, avoid choppy, robotic,
