@@ -28,9 +28,9 @@ CATALOG = {
         "per_arm": 6,
     },
     "length": {
-        "variable": "script length (inside Connor's 55-65 words)",
-        "arms": {"short": "Aim for the short end of the length range (about 55-59 words).",
-                 "long": "Aim for the long end of the length range (about 61-65 words)."},
+        "variable": "script length (inside Connor's 55-60 words)",
+        "arms": {"short": "Aim for the short end of the length range (about 55-57 words).",
+                 "long": "Aim for the long end of the length range (about 58-60 words)."},
         "per_arm": 6,
     },
     # Added 2026-12-04 (Connor picked "more free tests"). A big study of Shorts views found the very short ones

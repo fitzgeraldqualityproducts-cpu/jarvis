@@ -14,6 +14,8 @@ def clipper_home(tmp_path, monkeypatch):
     monkeypatch.delenv("JARVIS_CLIPPER_PARENT", raising=False)
     monkeypatch.setenv("JARVIS_BUDGET_FILE", str(tmp_path / "claude-budget.json"))
     monkeypatch.setenv("JARVIS_NO_LOCAL_BRAIN", "1")       # never talks to a real Ollama while testing
+    from studio import footage as _footage                  # nor to Wikimedia Commons (empty search results)
+    monkeypatch.setattr(_footage, "COMMONS_GET", lambda url: {})
     # the studio's data, and its D:\\Jarvis folders on the PC (page cache, pictures, videos, temp), go to this
     # test's own folder: tests never touch the real studio (a fake "Speed of sound" page once landed in the PC's
     # real fact-check cache). A test that needs the big drive sets engines._big_drive itself.

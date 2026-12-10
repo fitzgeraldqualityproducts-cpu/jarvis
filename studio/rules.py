@@ -10,7 +10,7 @@ pick-a-draft call (judge early), the fact-check and the final-cut review.
               stays natural and conversational: at most 12 words (13 when numbers are read out), said by 5 s.
               Only three shapes: a shock claim plus a question, a direct challenge question, or an
               impossible-sounding number. A pure statement (no question, no number) is banned.
-2 Script      55-65 words (see WORDS for why not 65-85); hook -> quick setup -> one "mind-blown" moment or
+2 Script      55-60 words (see WORDS for why not 65-85); hook -> quick setup -> one "mind-blown" moment or
               calculation -> punchline / big number reveal -> CTA; one primary big number; punchy spoken English.
 3 Mind-blown  at least one "no way" moment: an extreme scale comparison, a counter-intuitive reveal, or a
               surprisingly huge or tiny number. It must still be true and sourced: accuracy is never traded away.
@@ -45,8 +45,10 @@ import re
 # (2026-12-10, "sharper hooks + stronger peaks") asks 18-26 s with a 28 s hard maximum: Connor chose 50-60 words
 # (about 22-26 s with the end card at the measured pace). The fourth (2026-12-10, "maximum virality + strong
 # emotional peaks", after the Saturn sample) asks 65-85 words, 18-25 s ideal and a 27 s hard maximum: Connor chose
-# 55-65 words with the 27 s maximum (narration.fit_length trims pauses and speeds up a little to fit).
-WORDS = (55, 65)
+# 55-65 words with the 27 s maximum (narration.fit_length trims pauses and speeds up a little to fit). The seventh
+# (2026-12-10, after the Starship sample: 65 words, 27 s) asks 18-24 s ideal with a 26 s hard maximum: 65 words is
+# about 26.6 s of speech alone, so Connor chose 55-60 words (about 22.5-24.6 s + the end card).
+WORDS = (55, 60)
 HOOK_GRAB_WORDS = 4                 # the number or the question in the first 4 words: heard by about 1.5 s
 # The whole hook line. Connor's 2026-12-08 directive: "hook fully delivered by 1.5 s", but also "clean, natural,
 # conversational, not stiff", and its own example hooks are 9-11 words ("How high can you actually stack LEGO before
@@ -59,8 +61,8 @@ HOOK_MAX_WORDS = 12                 # the third directive's own examples run 12 
 HOOK_SPOKEN_MAX = 13                # travel through space during a coffee break?"), 2026-12-10
 HOOK_GRAB_BY = 1.5
 HOOK_BY = 5.0
-SECONDS = (18.0, 27.0)              # outside this the Short is held: 27 s is the directive's hard maximum (2026-12-10)
-TARGET = (18.0, 25.0)               # the directive's ideal: past 25 s is a note, not a block
+SECONDS = (18.0, 26.0)              # outside this the Short is held: 26 s is the seventh directive's hard maximum
+TARGET = (18.0, 24.0)               # the directive's ideal: past 24 s is a note, not a block
 INTERRUPT = (8.0, 14.0)
 CRITIC_MIN = 8
 CRITIC = ("hook", "pacing", "cta")
@@ -296,6 +298,26 @@ def primary_number(lines):
     return None
 
 
+GUESS_ASK = re.compile(r"\bguess(es|ed)?\b|\bhigher or lower\b|\bover or under\b|\bhow (many|much|far|long|big)\b", re.I)
+
+
+def asks_given(lines):
+    """The number the last line asks viewers to guess when the Short already said it ("Did you guess higher or lower
+    than 560,000 km?" after "That's about 560,000 km"), else ""."""
+    lines = [ln for ln in lines or [] if isinstance(ln, dict)]
+    if len(lines) < 2:
+        return ""
+    last = _t(lines[-1].get("text"))
+    if not GUESS_ASK.search(last):
+        return ""
+    said = " ".join(_t(ln.get("text")) for ln in lines[:-1])
+    heard_before = heard(said)
+    for v, shown in _screen_values(last):
+        if (v > SMALL or "." in shown) and is_heard(v, heard_before):
+            return shown
+    return ""
+
+
 def fix_cta(draft):
     """A draft whose last line isn't a clear CTA gets a comment challenge on its own big number (free). Returns
     (draft, note or "")."""
@@ -303,6 +325,12 @@ def fix_cta(draft):
     if not on() or len(lines) < 3:
         return draft, ""
     last = lines[-1]
+    given = asks_given(lines)
+    if given:
+        new = build_cta(lines)
+        if new and not cta_problems(new):
+            return swap_cta(draft, new), (f"the ending \"{_t(last.get('text'))[:80]}\" asked viewers to guess {given}, "
+                                          f"which the Short already said: now \"{new}\"")
     if not cta_problems(last.get("text")):
         return draft, ""
     text = _t(last.get("text"))
@@ -396,8 +424,10 @@ def build_cta(lines):
         return None
     a = next((number_phrase(ln.get("text"), main) for ln in body if main in numbers(ln.get("text"))), _fmt_num(main))
     # Not "Which one shocked you more, A or B?": the critic scored it 4-5/10 ("vague") on every Short that got it
-    # (2026-12-05: 3 of the 5 Shorts after the gaps review), so it cost the rewrite it was meant to save.
-    return f"Did you guess higher or lower than {a}? Comment which."
+    # (2026-12-05: 3 of the 5 Shorts after the gaps review), so it cost the rewrite it was meant to save. Not "Did
+    # you guess higher or lower than 560,000 km?" either: the Starship sample (2026-12-10) asked viewers to guess a
+    # number it had just given away. An A-or-B reaction to the answer itself (Grok's seventh directive).
+    return f"{a[:1].upper() + a[1:]}: no way, or knew it? Comment which."
 
 
 YEAR_WORDS = ("ad", "ce", "bc", "bce")
@@ -868,20 +898,23 @@ def est_seconds(words, pace=None):
 
 # ---------- 8: the virality gate ----------
 
-VIRAL = ("stops", "question", "natural", "wow", "tight", "comments", "one_line", "rewatch")
+VIRAL = ("stops", "question", "natural", "wow", "scale", "tight", "comments", "one_line", "rewatch")
 PEAK_BY = 0.6                       # the peak line comes by this share of the lines before the CTA (about halfway)
 VIRAL_LABELS = {"stops": "a stranger stops scrolling in the first 1.5 s",
                 "question": "a hook that is a question or a strong curiosity gap (not a flat statement)",
                 "natural": "a clean, natural hook (easy to say out loud, not awkward)",
                 "tight": "a tight middle with no dry explanation",
                 "wow": "a clear \"holy shit\" moment",
+                "scale": "a distance, size or space number the viewer can FEEL (an extreme everyday comparison)",
                 "comments": "the ending strongly pushes comments", "one_line": "the idea retold in one simple sentence",
                 "rewatch": "a reason to rewatch"}
 VIRAL_FIX = {"stops": "open on the most shocking true number or a direct question to the viewer, in 4 words",
              "question": "turn the hook into a question or a curiosity gap (\"Moving 30 km a second... "
                          "how long to cross Earth?\")",
-             "tight": "cut any line that explains how the sum works; the screen shows the working, the voice says "
-                      "the answer",
+             "tight": "cut any line that explains how the sum works; the voice says only the answer",
+             "scale": "make the peak an extreme everyday comparison that makes the distance or size feel absurd "
+                      "(\"driving nonstop for 8 months\", \"40 Earths side by side\"), from the facts, not just the "
+                      "number",
              "natural": "say the hook the way a friend would ask it out loud (\"How high can you actually stack LEGO "
                         "before it crushes?\"): one plain question or shock claim, no stacked clauses",
              "wow": "build to one extreme scale comparison, counter-intuitive reveal or huge/tiny number (true, "
@@ -896,11 +929,13 @@ scrolling in the first 1.5 seconds? "question": is the hook a question or a stro
 statement? "natural": is the hook clean and natural (easy to say out loud, conversational,
 not awkward, stiff or wordy)? "tight": is the middle tight, with no line that only explains (no working of a sum
 read out)? "wow": is there a clear "holy shit" moment (an extreme scale comparison, a
-counter-intuitive reveal, a surprisingly huge or tiny number)? "comments": does the ending strongly push comments
+counter-intuitive reveal, a surprisingly huge or tiny number)? "scale": for a distance, size, speed or space
+topic, is the peak an extreme everyday comparison a viewer can FEEL ("driving nonstop for 8 months"), not just a big
+number or a count of laps (true for other topics)? "comments": does the ending strongly push comments
 or follows? "one_line": can the core idea be retold in one simple sentence? "rewatch": does it give a reason to
 rewatch? Also "idea": that one sentence, "wow_line": the line number of the holy-shit moment (0 if none),
 "mechanism": one short sentence on why it would spread (the viral mechanism)."""
-VIRAL_SHAPE = ('"viral": {"stops": true, "question": true, "natural": true, "wow": true, "tight": true, "comments": true, "one_line": true, "rewatch": true, '
+VIRAL_SHAPE = ('"viral": {"stops": true, "question": true, "natural": true, "wow": true, "scale": true, "tight": true, "comments": true, "one_line": true, "rewatch": true, '
                '"idea": "...", "wow_line": 0, "mechanism": "..."}')
 
 

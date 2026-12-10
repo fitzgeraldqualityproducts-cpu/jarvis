@@ -19,14 +19,14 @@ import time
 
 from studio import db, guard, rules
 
-WORDS_MIN, WORDS_MAX = rules.WORDS      # Connor's choice (2026-12-10): 55-65 words with a 27 s maximum (fourth directive)
+WORDS_MIN, WORDS_MAX = rules.WORDS      # Connor's choice (2026-12-10): 55-60 words with a 26 s maximum (seventh directive)
 HOOK_MAX_WORDS = rules.HOOK_MAX_WORDS   # said by 2.5 seconds (Connor's viral directive)
 HOOK_GRAB_WORDS = rules.HOOK_GRAB_WORDS # the question or number in the first 4 words (by 1.5 s)
 HOOK_SPOKEN_MAX = rules.HOOK_SPOKEN_MAX # words once numbers and units are read out ("1,670 km" is 6)
 
 
 def _wr():
-    """The word limits for the Short being written: Connor's 55-65, or a length test's own while one runs."""
+    """The word limits for the Short being written: Connor's 55-60, or a length test's own while one runs."""
     o = rules.length_override()
     return tuple(o["words"]) if o and o.get("words") else (WORDS_MIN, WORDS_MAX)
 
@@ -238,6 +238,15 @@ CTA_ENDING = """and a CTA as the last line. The CTA is ONE of these four types o
   exclamation mark in the whole Short, on the payoff (the big reveal), and none elsewhere. Questions only in the
   hook and the ending: never a little rhetorical question in the middle ("Is it dead by morning?"); say it as a
   statement that keeps the tension."""
+
+# Grok's seventh directive (2026-12-10): the Starship sample said Starship "circled Earth about 14 times" and "the
+# launch tower caught" it; the flights were suborbital and only the booster was caught, yet the fact-check passed
+# it, because it checked the numbers. Every claim about WHAT HAPPENED is checked too (rides in the same call).
+EVENT_CHECK = """Check every claim about WHAT HAPPENED, word by word, as strictly as the numbers: the verb (orbited vs
+went part-way round on a suborbital path, landed vs was caught vs splashed down, launched vs was tested), WHICH
+part or vehicle did it (a booster vs the ship on top, a lander vs the orbiter), and who did it. A line whose
+numbers are right but whose event is wrong ("it circled Earth 14 times" when it flew suborbital laps of a test
+path; "the tower caught the ship" when it caught the booster) is "wrong", with the correct statement."""
 
 DRAFTS = 3                              # first drafts written side by side; the strongest goes on (config studio.drafts)
 BEATS = ("hook", "setup", "math", "rehook", "payoff", "loop")
@@ -461,7 +470,9 @@ Rules:
   ("Engineers crushed one LEGO brick. It took 950 pounds. That's a tower 2 miles high."). The working still goes
   in "calcs"; it isn't worked out aloud or shown.
 - The answer gets ONE everyday comparison a viewer feels ("longer than humans have existed", "4 times the tallest
-  building"), from the facts or from these well-known references (mark that line's facts ["general"]):
+  building"). For a distance, size, speed or space topic the PEAK is that comparison, made extreme so the viewer
+  feels how absurdly big or far it is ("like driving nonstop for 8 months"), never just the number or a count of
+  laps, from the facts or from these well-known references (mark that line's facts ["general"]):
   {WELL_KNOWN_TXT}. Full sentences with verbs, never note-style fragments ("Ocean over flow: ...").
 - EVERY LINE EARNS ITS PLACE: each line adds one new thing (a fact, a step, a twist); never restate a line, never
   spend two lines on simple arithmetic. Explain the mechanism in plain words, building step by step, so a viewer
@@ -1494,6 +1505,7 @@ relationship is wrong (for example calling the gap between two hot spots the dis
 spot, mixing up a wavelength and half of it, or a cause that isn't the real cause) is "wrong", with the correct
 statement. Any calculation in the narration must follow from the line before it. When a claim is uncertain or
 debated, the line must say so plainly; a guess stated as a fact is "unsupported".
+{EVENT_CHECK}
 Rate each hook 0-10 on curiosity, clarity, specificity, honesty (10 = fully delivered by the script, no bait) and
 speed (gets to the point at once).{proven_txt}
 Also: {loop_ask}, "rehook" 0-10 (is there an honest line about halfway
@@ -1794,6 +1806,7 @@ Sources:
 Script lines:
 {lines}
 
+{EVENT_CHECK}
 For each of {ask} that states a fact or number, give a verdict: "supported" (a source says it, or it follows by
 arithmetic from sourced numbers), "unsupported" (no source backs it) or "wrong" (a source contradicts it; give the
 correct statement and the URL). A line that only states standard textbook science (a named law or formula, or a

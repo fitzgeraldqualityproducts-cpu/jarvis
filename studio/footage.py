@@ -30,8 +30,9 @@ NASA_API = "https://images-api.nasa.gov/search"
 LICENCE = "Pexels License (free to use in videos, commercial use allowed, no attribution required)"
 LICENCES = {"pexels": LICENCE,
             "pixabay": "Pixabay Content License (free to use in videos, commercial use allowed, no attribution required)",
-            "nasa": "NASA media (generally not copyrighted in the US; used without implying NASA endorsement)"}
-NAMES = {"pexels": "Pexels", "pixabay": "Pixabay", "nasa": "NASA"}
+            "nasa": "NASA media (generally not copyrighted in the US; used without implying NASA endorsement)",
+            "commons": "Wikimedia Commons photo (public domain, CC0 or CC BY; author and licence credited)"}
+NAMES = {"pexels": "Pexels", "pixabay": "Pixabay", "nasa": "NASA", "commons": "Wikimedia Commons"}
 MAX_SHARE = 0.5           # at most this share of a Short's scenes use footage
 MIN_HEIGHT = 1280         # the smallest file that still looks sharp scaled to 1920 tall
 COVER_WIDE = 1440         # a landscape clip at least this tall can still be cropped to fill the screen sharply
@@ -353,9 +354,111 @@ def photo_problem(path):
         return f"unreadable ({str(e)[:60]})"
 
 
+# ---------- Wikimedia Commons: real photos of named things NASA doesn't have (Grok's seventh directive) ----------
+# The Starship sample (2026-12-10) painted made-up ships: NASA's library has few Starship photos it may show (most
+# credit SpaceX, which NASA_SKIP rightly refuses). Commons has free photos of most named machines and places, no
+# key needed. Only public domain, CC0 and CC BY photos are used (no share-alike, which could reach the whole
+# video); the author and licence go in the Short's credits.
+COMMONS_API = "https://commons.wikimedia.org/w/api.php"
+COMMONS_GET = None        # tests swap this: url -> JSON
+COMMONS_AGENT = "JarvisStudio/1.0 (personal science Shorts tool; free photos with credit)"
+COMMONS_SKIP = re.compile(r"\b(render(ing)?|artist'?s? (concept|impression|rendering)|illustration|diagram|logo|"
+                          r"map|drawing|painting|model|toy|lego|replica|mock-?up|cgi|3d|animation|poster|stamp|"
+                          r"patch|insignia|chart|graph|screenshot)\b", re.I)
+
+
+def commons_on():
+    try:
+        return config.general().get("photos_commons", True) is not False
+    except Exception:
+        return True
+
+
+def _commons_get(url):
+    if COMMONS_GET:
+        return COMMONS_GET(url)
+    return _get_json(url, {"User-Agent": COMMONS_AGENT})
+
+
+def _plain(html):
+    return " ".join(re.sub(r"<[^>]+>", " ", str(html or "")).split())
+
+
+def commons_licence_ok(short):
+    """True for public domain, CC0 and CC BY (any version); never share-alike or non-commercial."""
+    s = str(short or "").strip().lower()
+    if not s or "sa" in re.findall(r"[a-z]+", s) or "nc" in re.findall(r"[a-z]+", s) or "nd" in re.findall(r"[a-z]+", s):
+        return False
+    return s.startswith(("public domain", "pd", "cc0", "cc-zero", "cc by ", "cc-by-", "cc by-")) or s == "cc by"
+
+
+def commons_candidates(answer, name, used=()):
+    """Commons search results that are a real photo of this named thing (every word of the name in the file name
+    or description), with a free licence, big enough, and not a render, drawing or model."""
+    out = []
+    words = [w for w in re.findall(r"[a-z0-9]+", str(name).lower()) if len(w) > 1 or w.isdigit()]
+    pages = ((answer or {}).get("query") or {}).get("pages") or {}
+    pages = sorted(pages.values(), key=lambda p: p.get("index", 0)) if isinstance(pages, dict) else list(pages)
+    for pg in pages:
+        info = ((pg or {}).get("imageinfo") or [{}])[0] or {}
+        meta = info.get("extmetadata") or {}
+        val = lambda k: _plain((meta.get(k) or {}).get("value"))     # noqa: E731
+        title = str(pg.get("title") or "")
+        cid = "commons_" + re.sub(r"[^A-Za-z0-9]+", "_", title)[:80]
+        low = f" {title} {val('ImageDescription')} {val('ObjectName')} ".lower()
+        url = info.get("thumburl") or info.get("url")
+        if cid in used or not url or not str(info.get("mime") or "image/jpeg").startswith("image/jpeg"):
+            continue
+        if not commons_licence_ok(val("LicenseShortName")) or COMMONS_SKIP.search(low):
+            continue
+        if min(int(info.get("width") or 0), int(info.get("height") or 0)) < 700:
+            continue
+        if not words or not all(_names(w, low) for w in words):
+            continue
+        artist = val("Artist")[:60] or "unknown author"
+        out.append({"id": cid, "url": url, "title": title.replace("File:", "")[:120],
+                    "page": info.get("descriptionurl") or "https://commons.wikimedia.org/wiki/" + urllib.parse.quote(title),
+                    "source": "commons", "licence": val("LicenseShortName")[:40],
+                    "credit": f"Photo: {artist}, {val('LicenseShortName')[:40]}, via Wikimedia Commons"})
+    return out
+
+
+def commons_photo(name, folder, used=()):
+    """(path, info) of a free Wikimedia Commons photo of this named thing, or (None, why). Never raises."""
+    try:
+        q = urllib.parse.urlencode({"action": "query", "format": "json", "generator": "search",
+                                    "gsrsearch": f"{str(name)[:80]} filetype:bitmap", "gsrnamespace": 6,
+                                    "gsrlimit": 15, "prop": "imageinfo", "iiprop": "url|size|mime|extmetadata",
+                                    "iiurlwidth": 1600})
+        ans = _commons_get(COMMONS_API + "?" + q)
+        for c in commons_candidates(ans, name, used)[:4]:
+            out = Path(folder) / f"{c['id']}.jpg"
+            if not out.exists():
+                try:
+                    _download(c["url"], out)
+                except Exception:
+                    continue
+            bad = photo_problem(out)
+            if not bad:
+                return out, c
+            out.unlink(missing_ok=True)
+        return None, f"Commons: no free photo of \"{name}\""
+    except Exception as e:
+        return None, f"Commons photo search failed: {str(e)[:100]}"
+
+
 def photo(name, folder, used=()):
-    """(path, info) of a real NASA photo of this named thing (an aircraft, spacecraft, telescope, planet...),
-    or (None, why). Never raises."""
+    """(path, info) of a real photo of this named thing (an aircraft, spacecraft, telescope, planet...): NASA's
+    library first, then Wikimedia Commons (config "photos_commons": false leaves it out); or (None, why). Never
+    raises."""
+    got, why = _nasa_photo(name, folder, used)
+    if got or not commons_on():
+        return got, why
+    got2, why2 = commons_photo(name, folder, used)
+    return (got2, why2) if got2 else (None, f"{why}; {why2}")
+
+
+def _nasa_photo(name, folder, used=()):
     try:
         folder = Path(folder)
         folder.mkdir(parents=True, exist_ok=True)
