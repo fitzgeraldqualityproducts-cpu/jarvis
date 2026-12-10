@@ -129,6 +129,17 @@ def is_crowd(text):
     return bool(CROWD.search(str(text or "")))
 
 
+def setting_of(scene):
+    """The place to paint instead of a named real machine ("the curve of the Earth from orbit") when the scene
+    names one ("real") and its photo may not be found: an AI version of a real machine is always wrong (the
+    Starship sample, 2026-12-10). Planets and moons keep their own picture (ROUND_TAIL draws them well). "" else."""
+    if not isinstance(scene, dict) or not scene.get("real") or not scene.get("setting"):
+        return ""
+    if ROUND.search(str(scene.get("real"))):
+        return ""
+    return " ".join(str(scene["setting"]).split())[:160]
+
+
 def _with_look(art, scene):
     """The scene's picture words plus the Short's one fixed description of its main subject (scene "look"), so
     the same satellite or jet looks the same in every picture (Short 19's Terra changed shape every scene)."""
@@ -139,6 +150,13 @@ def _with_look(art, scene):
 def prompt(scene, line, look="diagram", light=None):
     """light: lighting words for this picture only (the first-frame test, studio/experiments.py), said before the
     look's own style; the style's own lighting words are dropped so the two never fight."""
+    place = setting_of(scene)
+    if place:                                       # the real machine's photo goes on top if found; never a fake one
+        style = STYLE.get(look, STYLE['diagram'])
+        if light:
+            style = style.replace("bright natural daylight, ", "").replace("soft lighting, ", "")
+            return f"{place}, {light}, {style}, {NO_PEOPLE}"
+        return f"{place}, {style}, {NO_PEOPLE}"
     tail = f", {NO_PEOPLE}" if isinstance(scene, dict) and scene.get("look") is not None else ""
     words = _with_look(subject(scene, line), scene)
     crowd = is_crowd(subject(scene, line))
@@ -317,7 +335,7 @@ def shot_pictures(video_id, scenes, look="diagram"):
     want, have = [], {}
     for i, sc in enumerate(scenes):
         for j, sh in enumerate((sc.get("shots") or [])[1:3] if isinstance(sc, dict) else [], 1):
-            what = _with_look(' '.join(str(sh.get('art') or '').split())[:160], sc)
+            what = setting_of(sc) or _with_look(' '.join(str(sh.get('art') or '').split())[:160], sc)
             crowd = is_crowd(sh.get("art"))
             p = (f"{what}, {STYLE.get(look, STYLE['diagram'])}"
                  + (f", {CROWD_TAIL}" if crowd else

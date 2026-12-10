@@ -121,7 +121,7 @@ def test_the_code_built_ending_is_higher_or_lower_not_which_shocked_you():
     from studio import rules
     c = rules.build_cta([{"text": "Earth spins 1,670 km an hour?", "beat": "hook"},
                          {"text": "That's 40,000 km every day.", "beat": "payoff"}, {"text": "x", "beat": "loop"}])
-    assert "shocked" not in c and rules.cta_type(c) == "overunder" and rules.cta_problems(c) == []
+    assert "shocked" not in c and rules.cta_type(c) == "binary" and rules.cta_problems(c) == []   # 7th directive
     assert "\"354 hours\" is five words" in open(script.__file__, encoding="utf-8").read()
 
 

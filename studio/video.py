@@ -328,7 +328,11 @@ pop, tick, rise or none (only where it marks something: a reveal, a number landi
 the line is about one specific, named real thing a camera has photographed (an aircraft like "X-59", a
 spacecraft, a telescope, a planet, a landmark), its exact name, so a real photo can be used; else "". The Earth,
 the Moon, the Sun and the planets seen whole from space are always "real" (e.g. "Earth"): an AI picture squashes
-them into eggs or draws two (the Earth sample, 2026-12-10).
+them into eggs or draws two (the Earth sample, 2026-12-10). When "real" names a machine, vehicle or building
+(not a planet or moon), also give "setting": 4-10 words for the place around it WITHOUT the thing itself (e.g.
+"the curve of the Earth from orbit, black space", "a flat Texas launch site at dawn"): if no real photo of it is
+found, the setting is painted instead, so a made-up version never stands in for a real machine (the Starship
+sample, 2026-12-10, showed invented ships).
 When the scene type draws a diagram (compare, scale, equation, steps, wave, measure), the card sits in the
 middle of the screen: keep the picture's subject in the top third, with open sky, ground or water below it.
 Honesty: AI pictures show places and objects. Never a staged "experiment result", a measurement reading, a
@@ -403,7 +407,7 @@ Lines:
          'fixed for every picture of it: only its own shape, colour and main parts, nothing beside or behind it; a famous '
          'thing always with the feature everyone knows it by, e.g. Saturn with its wide bright rings (e.g. '
          'a boxy silver satellite with one long dark solar-panel wing)", "story": "what the viewer sees from start to finish, in two sentences", "scenes": [exactly one object per line, in order, e.g. {"type": "headline", "text": "...", '
-         '"art": "...", "footage": "...", "real": "", "purpose": "...", "shots": [{"art": "...", "camera": "push-in", '
+         '"art": "...", "footage": "...", "real": "", "setting": "", "purpose": "...", "shots": [{"art": "...", "camera": "push-in", '
          '"shows": "..."}], "transition": "cut", "sfx": "none"}]}' if story else
          '\n\nJSON array with exactly one object per line, in order, e.g. [{"type": "headline", "text": "..."}]')
     scenes, ans = [], None
@@ -686,8 +690,12 @@ def board_fields(sc, src, line):
     real = " ".join(str(src.get("real") or sc.get("real") or "").split())[:40] or whole_body(sc.get("art"))
     if real:
         sc["real"] = real                    # a specific real thing: a real photo is looked for (footage.photo)
+        setting = " ".join(str(src.get("setting") or sc.get("setting") or "").split())[:120]
+        if setting:
+            sc["setting"] = setting          # painted instead of a made-up version when no photo is found
     else:
         sc.pop("real", None)
+        sc.pop("setting", None)
     shots = []
     for sh in (src.get("shots") or sc.get("shots") or [])[:3]:
         if isinstance(sh, dict) and str(sh.get("art") or "").strip():
@@ -1923,9 +1931,12 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                               ph.get("page") or None, _fm.LICENCES[site],
                               ph.get("credit") or f"Video from {_fm.NAMES[site]}", _sha(bp), time.time())
                     continue
+                commons = ph.get("source") == "commons"
                 db.insert("INSERT INTO assets(video_id, kind, path, origin, source_url, license, attribution, sha256, "
                           "created) VALUES(?,?,?,?,?,?,?,?,?)", video_id, "photo:scene", str(bp), "stock", ph["page"],
-                          _fm.LICENCES["nasa"], f"Photo: NASA ({ph['title'][:80]})", _sha(bp), time.time())
+                          (f"{ph.get('licence') or 'free licence'} (Wikimedia Commons)" if commons
+                           else _fm.LICENCES["nasa"]),
+                          (ph.get("credit") if commons else f"Photo: NASA ({ph['title'][:80]})"), _sha(bp), time.time())
                 continue
             db.insert("INSERT INTO assets(video_id, kind, path, origin, source_url, license, attribution, sha256, created) "
                       "VALUES(?,?,?,?,?,?,?,?,?)", video_id, "art:scene", str(bp), "generated", None, art.licence(),
@@ -2289,8 +2300,12 @@ def metadata(video_id):
             stock_line += " NASA does not endorse this channel."
     photo_credits = [r["attribution"] for r in db.q("SELECT DISTINCT attribution FROM assets WHERE video_id=? AND "
                                                     "kind='photo:scene'", video_id) if r["attribution"]]
-    photo_line = ("Some pictures are real NASA photos (" + "; ".join(photo_credits[:3]) + "). NASA does not endorse "
-                  "this channel.") if photo_credits else ""
+    nasa_c = [c for c in photo_credits if c.startswith("Photo: NASA")]
+    other_c = [c for c in photo_credits if not c.startswith("Photo: NASA")]     # Wikimedia Commons: author + licence
+    photo_line = " ".join(x for x in (
+        ("Some pictures are real NASA photos (" + "; ".join(nasa_c[:3]) + "). NASA does not endorse this channel.")
+        if nasa_c else "",
+        ("Real photos: " + "; ".join(other_c[:4]) + ".") if other_c else "") if x)
     if photo_line and stock:
         stock_line += " " + photo_line
     elif photo_line:

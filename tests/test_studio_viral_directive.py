@@ -27,7 +27,8 @@ def test_length_fits_the_time_limits():
     from studio import narration
     assert hi / (rules.PACE * narration.FIT_SPEEDUP_MAX) + rules.END_CARD[0] <= rules.SECONDS[1]
     assert lo / rules.PACE + rules.END_CARD[0] <= rules.TARGET[1]
-    assert rules.SECONDS == (18.0, 27.0) and rules.TARGET == (18.0, 25.0) and rules.INTERRUPT == (8.0, 14.0)
+    # seventh directive (2026-12-10): 55-60 words, 26 s maximum, 24 s ideal
+    assert rules.SECONDS == (18.0, 26.0) and rules.TARGET == (18.0, 24.0) and rules.INTERRUPT == (8.0, 14.0)
     assert rules.NUMBER_HOLD == (2.0, 2.5)
 
 

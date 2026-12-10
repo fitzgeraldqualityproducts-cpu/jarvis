@@ -42,8 +42,9 @@ def test_fix_cta_uses_the_shorts_own_number():
                    {"text": "Night falls on your light, so ask:", "beat": "loop"}]}
     fixed, note = rules.fix_cta(d)
     # the gaps review (2026-12-04): two of the Short's own numbers, with their units, as a binary choice
-    assert fixed["lines"][-1]["text"] == "Did you guess higher or lower than 14.8 days? Comment which."
-    assert rules.cta_type(fixed["lines"][-1]["text"]) == "overunder" and not rules.cta_problems(fixed["lines"][-1]["text"])
+    # an A-or-B reaction since the seventh directive (2026-12-10), never a guess at a number already given
+    assert fixed["lines"][-1]["text"] == "14.8 days: no way, or knew it? Comment which."
+    assert rules.cta_type(fixed["lines"][-1]["text"]) == "binary" and not rules.cta_problems(fixed["lines"][-1]["text"])
     assert fixed["lines"][-1]["beat"] == "loop" and "CTA" in note
     same, note2 = rules.fix_cta(fixed)
     assert same is fixed and note2 == ""
@@ -88,7 +89,7 @@ def test_strong_hook_swap_and_title_order():
 
 def test_word_and_hook_limits_follow_the_rules():
     from studio import rules, script
-    assert rules.WORDS == (55, 65)                    # Connor's choice (fourth directive, 2026-12-10)
+    assert rules.WORDS == (55, 60)                    # Connor's choice (seventh directive, 2026-12-10)
     src = open(script.__file__).read()
     assert "WORDS_MIN, WORDS_MAX = rules.WORDS" in src and "HOOK_MAX_WORDS = rules.HOOK_MAX_WORDS" in src
     assert script.hook_checks("How long is Moon daylight?") == []
@@ -151,15 +152,15 @@ def test_captions_lead_and_timing_report():
     assert led[1]["s"] == round(2.0 - rules.CAPTION_LEAD, 3) and led[0]["e"] == led[1]["s"]
     assert led[2]["s"] < 4.0
     words = [{"w": w, "s": i * 0.33, "e": i * 0.33 + 0.3} for i, w in enumerate("How long is daylight there?".split())]
-    tm = rules.timing(words, ["How long is daylight there?"], [0, 20, 25], 25.0, [{"t": 11.0, "kind": "rehook"}])
+    tm = rules.timing(words, ["How long is daylight there?"], [0, 20, 24], 24.0, [{"t": 11.0, "kind": "rehook"}])
     assert tm["problems"] == [] and tm["notes"] == [] and tm["hook_end"] <= 2.5 and tm["grab_end"] <= 1.5
     assert tm["interrupt"] == 11.0
-    tm = rules.timing(words, ["How long is daylight there?"], [0, 26], 26.5, [])
-    assert tm["problems"] == ["no pattern interrupt between 8 and 14 s"] and "over the 18-25 s target" in tm["notes"][0]
+    tm = rules.timing(words, ["How long is daylight there?"], [0, 25], 25.5, [])
+    assert tm["problems"] == ["no pattern interrupt between 8 and 14 s"] and "over the 18-24 s target" in tm["notes"][0]
     tm = rules.timing(words, ["How long is daylight there?"], [0, 30], 36.0, [{"t": 11.0, "kind": "rehook"}])
     assert any("36.0 s long" in p for p in tm["problems"])
     slow = [{"w": w, "s": i * 0.6, "e": i * 0.6 + 0.5} for i, w in enumerate("How long is daylight there?".split())]
-    tm = rules.timing(slow, ["How long is daylight there?"], [0, 30], 26.0, [{"t": 11.0, "kind": "rehook"}])
+    tm = rules.timing(slow, ["How long is daylight there?"], [0, 30], 25.0, [{"t": 11.0, "kind": "rehook"}])
     assert any("grab must land by 1.5" in p for p in tm["problems"]) and not any("said by" in p for p in tm["problems"])
     slower = [{"w": w, "s": i * 1.3, "e": i * 1.3 + 0.9} for i, w in enumerate("How long is daylight there?".split())]
     tm = rules.timing(slower, ["How long is daylight there?"], [0, 30], 26.0, [{"t": 11.0, "kind": "rehook"}])

@@ -123,12 +123,13 @@ def test_build_cta_from_the_shorts_numbers():
     two = [{"text": "Earth spins 1,670 km an hour?", "beat": "hook"},
            {"text": "That's 40,000 km every day.", "beat": "payoff"}, {"text": "Comment below.", "beat": "loop"}]
     c = rules.build_cta(two)
-    assert c == "Did you guess higher or lower than 40,000 km? Comment which."
-    assert rules.cta_type(c) == "overunder" and rules.cta_problems(c) == []
+    # an A-or-B reaction since the seventh directive (2026-12-10): never a guess at a number already given
+    assert c == "40,000 km: no way, or knew it? Comment which."
+    assert rules.cta_type(c) == "binary" and rules.cta_problems(c) == []
     one = [{"text": "Why is the sky blue?", "beat": "hook"},
            {"text": "Blue light scatters 16 times more.", "beat": "payoff"}, {"text": "x", "beat": "loop"}]
     c = rules.build_cta(one)
-    assert "16 times" in c and rules.cta_type(c) == "overunder" and rules.cta_problems(c) == []
+    assert "16 times" in c and rules.cta_type(c) == "binary" and rules.cta_problems(c) == []
     assert rules.build_cta([{"text": "No numbers here?"}, {"text": "None."}, {"text": "x"}]) is None
 
 
@@ -145,7 +146,7 @@ def test_weak_ending_is_swapped_without_a_rewrite(rules_on, monkeypatch):
     from studio import script
     monkeypatch.setattr(script, "judge_early_on", lambda: True)
     d = script._code_cta(_draft(6))
-    assert d["lines"][-1]["text"] == "Did you guess higher or lower than 40,000 km? Comment which."
+    assert d["lines"][-1]["text"] == "40,000 km: no way, or knew it? Comment which."
     assert d["editor"]["cta"] >= script.early_bar() and d["editor"]["cta_was"] == 6
     assert "weak ending" in d["rules_fixed"][-1]
     assert not any("cta" in p for p in script.early_problems(d))
