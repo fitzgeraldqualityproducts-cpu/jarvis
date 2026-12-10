@@ -135,8 +135,13 @@ Check every frame for:
 - broken AI artwork: garbled text or symbols inside the picture, melted hands or faces, obvious glitches,
   doubled or stacked parts (two lampshades on one lamp), floating or disconnected objects (a bulb hanging in the
   air with no lamp), lighting or shadows that don't match
+- realism (Grok's ninth directive): every object must look like the real thing. A machine that looks like an animal
+  (a spacecraft with bird wings), a hybrid of two things, the same thing shown twice (two Moons in one frame), the
+  wrong kind of thing (a soccer pitch for an American football field) or a picture in a clashing style is "major"
 - anything misleading, or that looks like someone else's logo or brand
 - frame 1 must make sense on its own and make a viewer want to stay
+"realistic": true only when every object in every frame looks like the real thing (Grok's ninth directive's gate
+question "do all objects look realistic?").
 "visual_hook" scores only what frame 1 SHOWS (the picture and on-screen text, ignoring the narration): would it
 stop a thumb? Then, for each part of the video ({", ".join(SECTIONS)}), give one short guess at whether viewers
 would stay through it and why, from what you see; these are guesses, not measurements.
@@ -144,7 +149,7 @@ would stay through it and why, from what you see; these are guesses, not measure
 small style preferences are "minor". If everything is fine, give no problems.
 
 JSON only: {{"score": 0-10, "first_frame": 0-10, "visual_hook": 0-10,
-"sections": {{"hook": "likely holds: ...", "...": "..."}}, "problems": [{{"frame": 3, "issue": "what is wrong, briefly",
+"realistic": true, "sections": {{"hook": "likely holds: ...", "...": "..."}}, "problems": [{{"frame": 3, "issue": "what is wrong, briefly",
 "severity": "minor|major"}}]{phone_shape}}}""", timeout=300, purpose=f"final-cut review: video {video_id}", images=[out])
     probs = []
     for p in (ans.get("problems") if isinstance(ans, dict) else None) or []:
@@ -161,6 +166,8 @@ JSON only: {{"score": 0-10, "first_frame": 0-10, "visual_hook": 0-10,
               if ph else {}),
            **({"peak_visual": _num(ans, "peak_visual"), "peak_why": str(ans.get("peak_why") or "")[:160]}
               if isinstance(ans, dict) and ans.get("peak_visual") is not None else {}),
+           **({"realistic": ans["realistic"]} if isinstance(ans, dict) and isinstance(ans.get("realistic"), bool)
+              else {}),
            "visual_hook": _num(ans, "visual_hook"), "retention_guess": _sections(ans), "problems": probs[:12],
            "major": sum(p["severity"] == "major" for p in probs), "mode": m, "frames": len(when)}
     res["ok"] = not (m == "block" and res["major"])
@@ -237,7 +244,9 @@ judge only the picture itself.
 For each scene, look for: a picture that doesn't show what the line is about (wrong object, unrelated scene),
 broken AI artwork (garbled text or symbols, melted, warped or distorted shapes, doubled or stacked parts such as
 two lampshades on one lamp, floating or disconnected objects such as a bulb hanging in the air with no lamp,
-lighting or shadows that don't match, a cheap or overly abstract look), a damaged photo (black blocks,
+lighting or shadows that don't match, a cheap or overly abstract look), an object that doesn't look real (a
+spacecraft with bird wings or any hybrid of two things, the same thing shown twice such as two Moons, the wrong kind
+of thing such as a soccer pitch for an American football field: always "major"), a damaged photo (black blocks,
 stripes of missing data, a scan seam), or a logo or brand. "major" means a viewer would notice and it hurts trust or
 understanding; small style preferences are "minor". If everything is fine, give no problems.
 

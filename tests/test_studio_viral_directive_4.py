@@ -22,8 +22,8 @@ SATURN = [{"text": "Is there a planet lighter than your bathwater?", "beat": "ho
 
 def test_length_is_55_to_65_words_with_a_27_second_maximum():
     from studio import rules
-    # since the seventh directive (2026-12-10): 55-60 words, 26 s maximum, 24 s ideal
-    assert rules.WORDS == (55, 60) and rules.SECONDS[1] == 26.0 and rules.TARGET[1] == 24.0
+    # since the ninth directive (2026-12-10): 52-57 words, 25 s maximum, 24 s ideal
+    assert rules.WORDS == (52, 57) and rules.SECONDS[1] == 25.0 and rules.TARGET[1] == 24.0
 
 
 # ---------- 1: the screen shows what the voice says ----------

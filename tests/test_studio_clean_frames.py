@@ -174,7 +174,7 @@ def test_the_main_subject_keeps_one_look_and_pictures_stay_empty_of_people():
     assert video._shows(sc, hero[0]) and not video._shows({"art": "a phone alarm on a desk"}, hero[0])
     p = art.prompt(dict(sc, look=hero[1]), "line", "hud")
     assert "one long dark solar wing" in p and p.endswith(art.NO_PEOPLE)
-    assert art.prompt(sc, "line", "hud") == f"Terra satellite above the clouds, {art.STYLE['hud']}"   # old Shorts unchanged
+    assert art.prompt(sc, "line", "hud") == f"Terra satellite above the clouds, {art.STYLE['hud']}, {art.HARD_TAIL}"   # a satellite is hard to draw (ninth directive)
 
 
 def test_no_counter_repeats_the_number_on_its_card():

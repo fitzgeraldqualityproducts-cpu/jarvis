@@ -142,10 +142,10 @@ def test_only_connors_three_ending_types():
 
 def test_hard_maximum_is_27_seconds():
     from studio import rules
-    assert rules.SECONDS == (18.0, 26.0) and rules.TARGET == (18.0, 24.0) and rules.WORDS == (55, 60)
+    assert rules.SECONDS == (18.0, 25.0) and rules.TARGET == (18.0, 24.0) and rules.WORDS == (52, 57)
     words = [{"w": w, "s": i * 0.3, "e": i * 0.3 + 0.25} for i, w in enumerate("How tall is it?".split())]
     tm = rules.timing(words, ["How tall is it?"], [0, 30], 33.0, [{"t": 11.0, "kind": "rehook"}])
-    assert any("33.0 s long" in p and "18-26 s" in p for p in tm["problems"])
+    assert any("33.0 s long" in p and "18-25 s" in p for p in tm["problems"])
 
 
 # ---------- 2026-12-10: the Earth sample's two bugs ----------

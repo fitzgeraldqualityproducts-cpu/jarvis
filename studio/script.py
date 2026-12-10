@@ -19,14 +19,14 @@ import time
 
 from studio import db, guard, rules
 
-WORDS_MIN, WORDS_MAX = rules.WORDS      # Connor's choice (2026-12-10): 55-60 words with a 26 s maximum (seventh directive)
+WORDS_MIN, WORDS_MAX = rules.WORDS      # Connor's choice (2026-12-10): 52-57 words with a 25 s maximum (ninth directive)
 HOOK_MAX_WORDS = rules.HOOK_MAX_WORDS   # said by 2.5 seconds (Connor's viral directive)
 HOOK_GRAB_WORDS = rules.HOOK_GRAB_WORDS # the question or number in the first 4 words (by 1.5 s)
 HOOK_SPOKEN_MAX = rules.HOOK_SPOKEN_MAX # words once numbers and units are read out ("1,670 km" is 6)
 
 
 def _wr():
-    """The word limits for the Short being written: Connor's 55-60, or a length test's own while one runs."""
+    """The word limits for the Short being written: Connor's 52-57, or a length test's own while one runs."""
     o = rules.length_override()
     return tuple(o["words"]) if o and o.get("words") else (WORDS_MIN, WORDS_MAX)
 
@@ -237,7 +237,9 @@ CTA_ENDING = """and a CTA as the last line. The CTA is ONE of these four types o
   "embark", "testament to", "ever wondered"). The excitement is in the words, not the punctuation: at most ONE
   exclamation mark in the whole Short, on the payoff (the big reveal), and none elsewhere. Questions only in the
   hook and the ending: never a little rhetorical question in the middle ("Is it dead by morning?"); say it as a
-  statement that keeps the tension."""
+  statement that keeps the tension. Every line is a normal spoken sentence, never notes: no colons or semicolons
+  ("Moon: 384,400 kilometers off; Clipper's plan: within 3,450" -> "The Moon is 384,400 kilometers away, and
+  Clipper flew within 3,450.")."""
 
 # Grok's seventh directive (2026-12-10): the Starship sample said Starship "circled Earth about 14 times" and "the
 # launch tower caught" it; the flights were suborbital and only the booster was caught, yet the fact-check passed

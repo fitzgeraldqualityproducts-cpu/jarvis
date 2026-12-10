@@ -80,16 +80,34 @@ def _label(what="AI pictures"):
 HARD = re.compile(r"\b(jets?|planes?|aircraft|airliners?|airplanes?|helicopters?|drones?|cars?|trucks?|buses|bus|"
                   r"trains?|locomotives?|bicycles?|bikes?|motorcycles?|ships?|boats?|submarines?|rockets?|"
                   r"rovers?|shuttles?|engines?|turbines?|machines?|"
+                  r"probes?|spacecraft|space ?ships?|satellites?|landers?|orbiters?|capsules?|"
                   r"robots?|gadgets?|phones?|smartphones?|computers?|laptops?|keyboards?|clocks?|watches|"
                   r"cameras?|telescopes?|microscopes?|guns?|hands?|fingers?|faces?|people|person|crowds?|"
                   r"instruments?|guitars?|pianos?|tools?|wheels?|gears?)\b", re.I)
 HARD_TAIL = "seen whole and far away as a small, clean, simple silhouette, uncluttered"
 
+# Grok's ninth directive (2026-12-10): the Europa Clipper sample's peak drew the probe as a winged, bird-like blob.
+# A spacecraft is checked for that look too (broken()), and its real photo stands in when every take is broken
+# (video._real_photos).
+CRAFT = re.compile(r"\b(probes?|spacecraft|space ?ships?|satellites?|landers?|orbiters?|capsules?|rovers?|"
+                   r"shuttles?|rockets?|telescopes?)\b", re.I)
+
+# The same sample drew "a 100-yard football field" as a soccer pitch. The studio's football field is always the
+# American one (script.py's well-known references: "a US football field is 100 yards").
+FOOTBALL = re.compile(r"\b(?<!american )(?<!soccer )(?<!us )football (field|pitch|stadium)\b", re.I)
+FOOTBALL_LOOK = ("American football field with white yard lines every 10 yards, numbered yard markers, "
+                 "end zones and tall yellow goalposts")
+
+
+def american_football(text):
+    """The picture words with any "football field" made an American football field (not a soccer pitch)."""
+    return FOOTBALL.sub(FOOTBALL_LOOK, str(text or ""), count=1)
+
 
 # Round things SDXL-Turbo squashes into eggs or draws twice in a tall frame (the Earth sample, 2026-12-10).
 ROUND = re.compile(r"\b(earth|planet|moon|sun|globe|jupiter|saturn|mars|venus|mercury|neptune|uranus|pluto|"
                    r"asteroid|ball|sphere|marble|orange)s?\b", re.I)
-ROUND_TAIL = "one single perfectly round sphere, whole and centered, not stretched"
+ROUND_TAIL = "one single perfectly round sphere, whole and centered, not stretched, the only one in the sky"
 
 
 # Famous things drawn the way everyone knows them (the Saturn sample, 2026-12-10, drew a plain gold ball with no
@@ -192,10 +210,11 @@ def prompt(scene, line, look="diagram", light=None):
         tail = f", {known}" + (tail.replace(ROUND_TAIL, "one single whole planet, centered, not stretched")
                                if "ring" in known else tail)
     style = style_for(look)
+    words = american_football(_with_look(subject(scene, line), scene))
     if light:
         style = style.replace("bright natural daylight, ", "").replace("soft lighting, ", "")
-        return f"{_with_look(subject(scene, line), scene)}, {light}, {style}{tail}"
-    return f"{_with_look(subject(scene, line), scene)}, {style}{tail}"
+        return f"{words}, {light}, {style}{tail}"
+    return f"{words}, {style}{tail}"
 
 
 def gen_size():
@@ -488,16 +507,42 @@ def broken(images, things):
         if is_round(things[k]):                    # squashed into an egg, or two of them (the Earth sample)
             texts += [f"one single perfectly round {things[k]}",
                       f"an oval, egg-shaped, stretched {things[k]}, or two {things[k]}s"]
+        elif CRAFT.search(things[k]):               # a winged, bird-like probe (the Europa Clipper sample)
+            texts += [f"a clean, realistic, well-made picture of a {things[k]}, a real machine",
+                      f"a deformed, broken, distorted {things[k]} with melted, twisted, doubled, floating or "
+                      "missing parts, or shaped like a bird or animal with wings or feathers"]
         else:
             texts += [f"a clean, realistic, well-made picture of a {things[k]}",
                       f"a deformed, broken, distorted {things[k]} with melted, twisted, doubled, floating or "
                       "missing parts"]
+    pairs = len(keys)
+    if doubles_on():                                # the same thing twice in one picture (two Moons, 2026-12-10)
+        for k in keys:
+            texts += [f"exactly one {things[k]} in the picture",
+                      f"two {_plural(things[k])} in the same picture, the same {things[k]} shown twice"]
     sims = clip_scores([images[k] for k in keys], texts)
     lim = _cfg_num("broken_margin", BROKEN_MARGIN)
     for n, k in enumerate(keys):
         m = float(sims[n][2 * n + 1]) - float(sims[n][2 * n])
+        if len(texts) > 2 * pairs and len(sims[n]) > 2 * (pairs + n) + 1:
+            m = max(m, float(sims[n][2 * (pairs + n) + 1]) - float(sims[n][2 * (pairs + n)]))
         out[k] = (m > lim, round(m, 4))
     return out
+
+
+def _plural(thing):
+    t = str(thing or "").strip()
+    return t if t.endswith("s") else t + "s"
+
+
+def doubles_on():
+    """Grok's ninth directive (2026-12-10): the Europa Clipper sample showed the Moon twice in one picture. Every
+    checked picture is also asked "one, or the same thing twice?". Config "picture_doubles": false = old way."""
+    try:
+        from studio import config
+        return config.general().get("picture_doubles", True) is not False
+    except Exception:
+        return True
 
 
 def main_thing(text):

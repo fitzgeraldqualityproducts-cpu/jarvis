@@ -10,7 +10,7 @@ pick-a-draft call (judge early), the fact-check and the final-cut review.
               stays natural and conversational: at most 12 words (13 when numbers are read out), said by 5 s.
               Only three shapes: a shock claim plus a question, a direct challenge question, or an
               impossible-sounding number. A pure statement (no question, no number) is banned.
-2 Script      55-60 words (see WORDS for why not 65-85); hook -> quick setup -> one "mind-blown" moment or
+2 Script      52-57 words (see WORDS for why not 65-85); hook -> quick setup -> one "mind-blown" moment or
               calculation -> punchline / big number reveal -> CTA; one primary big number; punchy spoken English.
 3 Mind-blown  at least one "no way" moment: an extreme scale comparison, a counter-intuitive reveal, or a
               surprisingly huge or tiny number. It must still be true and sourced: accuracy is never traded away.
@@ -47,8 +47,10 @@ import re
 # emotional peaks", after the Saturn sample) asks 65-85 words, 18-25 s ideal and a 27 s hard maximum: Connor chose
 # 55-65 words with the 27 s maximum (narration.fit_length trims pauses and speeds up a little to fit). The seventh
 # (2026-12-10, after the Starship sample: 65 words, 27 s) asks 18-24 s ideal with a 26 s hard maximum: 65 words is
-# about 26.6 s of speech alone, so Connor chose 55-60 words (about 22.5-24.6 s + the end card).
-WORDS = (55, 60)
+# about 26.6 s of speech alone, so Connor chose 55-60 words (about 22.5-24.6 s + the end card). The ninth
+# (2026-12-10, after the Europa Clipper sample) asks 65-85 words with a 25 s hard maximum: 60 words is already about
+# 25.8 s with the end card, so Connor chose 52-57 words (about 21.3-23.4 s + the end card) and the 25 s maximum.
+WORDS = (52, 57)
 HOOK_GRAB_WORDS = 4                 # the number or the question in the first 4 words: heard by about 1.5 s
 # The whole hook line. Connor's 2026-12-08 directive: "hook fully delivered by 1.5 s", but also "clean, natural,
 # conversational, not stiff", and its own example hooks are 9-11 words ("How high can you actually stack LEGO before
@@ -61,7 +63,7 @@ HOOK_MAX_WORDS = 12                 # the third directive's own examples run 12 
 HOOK_SPOKEN_MAX = 13                # travel through space during a coffee break?"), 2026-12-10
 HOOK_GRAB_BY = 1.5
 HOOK_BY = 5.0
-SECONDS = (18.0, 26.0)              # outside this the Short is held: 26 s is the seventh directive's hard maximum
+SECONDS = (18.0, 25.0)              # outside this the Short is held: 25 s is the ninth directive's hard maximum
 TARGET = (18.0, 24.0)               # the directive's ideal: past 24 s is a note, not a block
 INTERRUPT = (8.0, 14.0)
 CRITIC_MIN = 8
@@ -819,6 +821,10 @@ def script_problems(lines, hook=None, words=True):
     if asks:
         probs.append(f"rule: a little question in the middle (\"{asks[0]}\") sounds AI-written: questions go only in "
                      "the hook and the ending; say it as a statement that keeps the tension (Grok's sixth directive)")
+    notes = note_lines(lines)
+    if notes:
+        probs.append(f"rule: a line written like a note (\"{notes[0]}\") sounds robotic: say it as one normal "
+                     "spoken sentence, no colons or semicolons (Grok's ninth directive)")
     chop = choppy(lines)
     if chop:
         probs.append(f"rule: choppy, robotic run of tiny sentences (\"{chop[0]}\"): join them into one flowing "
@@ -830,6 +836,19 @@ def script_problems(lines, hook=None, words=True):
     if len(hard) < len(rob):
         probs.append("editor: rule: " + rob[-1])
     return probs
+
+
+# Grok's ninth directive (2026-12-10, the Europa Clipper sample): "Moon: 384,400 kilometers off; Clipper's plan:
+# within 3,450" reads like notes, not speech: two or more colons or semicolons in one spoken line between the hook and
+# the CTA. One colon before an answer ("Divide one by the other: about three quarters") is normal speech.
+NOTE_MARK = re.compile(r"[A-Za-z0-9'\u2019)]\s*[:;]\s+\S")
+
+
+def note_lines(lines):
+    """[line text] for each line between the hook and the CTA written like a note ("Moon: 384,400 km off;
+    Clipper's plan: within 3,450"): two or more colons or semicolons in one line. Times like 9:30 don't count."""
+    body = [ln for ln in lines or [] if isinstance(ln, dict)]
+    return [_t(ln.get("text")) for ln in body[1:-1] if len(NOTE_MARK.findall(_t(ln.get("text")))) >= 2]
 
 
 MID_QUESTION_WORDS = 10             # a question this short in the middle is a rhetorical filler
