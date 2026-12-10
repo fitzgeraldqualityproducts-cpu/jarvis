@@ -221,7 +221,7 @@ LOOP_ENDING = """and a LOOP ending: the last line must lead straight back into t
 # Connor's core rules (2026-11-27): hook -> setup -> key insight or calculation -> punchline answer -> CTA.
 CTA_ENDING = """and a CTA as the last line. The CTA is ONE of these four types only, short (under 14 words),
   specific and said the way a person talks, and it must clearly push the viewer to comment. Best: a binary choice
-  with two short picks to type back ("Comment HOLD or FALL APART"). Also allowed: a direct guess or comment ask
+  with two short picks to type back ("Comment HOLD or FALL APART"), both already set up by the script (never picks it never mentioned). Also allowed: a direct guess or comment ask
   ("How many did you guess? Comment it"), over or under ("Over or under 1,000? Comment your guess"), or
   a Part 2 curiosity gap for the follow-up this answer really raises that ALSO invites a guess in real words ("Part
   2 explains why it would collapse first. Comment your guess"). A Part 2 tease on its own, or with a lone "Guess."

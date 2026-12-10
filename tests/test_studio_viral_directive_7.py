@@ -83,7 +83,7 @@ def test_an_ending_that_asks_for_a_given_number_is_swapped():
     fixed, note = rules.fix_cta({"lines": lines})
     assert fixed["lines"][-1]["text"] == "560,000 kilometers: no way, or knew it? Comment which."
     assert "already said" in note and rules.cta_type(fixed["lines"][-1]["text"]) == "binary"
-    ok = lines[:2] + [{"text": "Comment HOLD or FALL APART.", "beat": "loop"}]
+    ok = lines[:2] + [{"text": "Comment SPACESHIP or MOON.", "beat": "loop"}]
     assert rules.asks_given(ok) == "" and rules.fix_cta({"lines": ok})[1] == ""
 
 

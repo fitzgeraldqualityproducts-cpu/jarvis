@@ -406,8 +406,12 @@ Lines:
          '5-12 words", "look": "how the main subject looks, 10-20 words, '
          'fixed for every picture of it: only its own shape, colour and main parts, nothing beside or behind it; a famous '
          'thing always with the feature everyone knows it by, e.g. Saturn with its wide bright rings (e.g. '
-         'a boxy silver satellite with one long dark solar-panel wing)", "story": "what the viewer sees from start to finish, in two sentences", "scenes": [exactly one object per line, in order, e.g. {"type": "headline", "text": "...", '
-         '"art": "...", "footage": "...", "real": "", "setting": "", "purpose": "...", "shots": [{"art": "...", "camera": "push-in", '
+         'a boxy silver satellite with one long dark solar-panel wing)", "objects": [up to 3 OTHER things that '
+         'appear in two or more pictures, each {"name": "one plain word, e.g. car", "look": "one exact model, 8-16 '
+         'words, the same in every picture, e.g. a red 1970s two-door muscle car with black racing stripes"}], '
+         '"world": "the one place where every picture happens when the whole story stays there, 4-10 words, e.g. '
+         'deep outer space, black starry sky, no ground; else empty", "story": "what the viewer sees from start to finish, in two sentences", "scenes": [exactly one object per line, in order, e.g. {"type": "headline", "text": "...", '
+         '"art": "...", "footage": "...", "real": "", "setting": "", "away": false, "purpose": "...", "shots": [{"art": "...", "camera": "push-in", '
          '"shows": "..."}], "transition": "cut", "sfx": "none"}]}' if story else
          '\n\nJSON array with exactly one object per line, in order, e.g. [{"type": "headline", "text": "..."}]')
     scenes, ans = [], None
@@ -453,8 +457,11 @@ Lines:
     if story and peak is not None and 0 < peak < len(out) and isinstance(out[peak], dict):
         out[peak] = dict(out[peak], peak=True)     # its picture gets extra takes (art.PEAK_TAKES)
     hero = None                                    # one fixed look for the main subject: new looks only
+    things, world = [], ""
     if story and _art.shots_on():
         hero = _hero(ans if isinstance(ans, dict) else {})
+        things = _objects(ans if isinstance(ans, dict) else {})
+        world = _world(ans if isinstance(ans, dict) else {})
         said = " ".join(lines).lower()
         if hero and not any(w in said or w.rstrip("s") in said for w in hero[0]):
             hero = None                            # a subject the narration never names (test 39's observatory
@@ -472,9 +479,49 @@ Lines:
         for n in heard_notes:
             print(f"[studio] scene {i + 1}: {n}")
         out[i] = screen_commas(sc_i)
-        if hero is not None:
-            out[i] = dict(out[i], look=hero[1] if _shows(out[i], hero[0]) else "")
+        looks = [hero[1]] if hero is not None and _shows(out[i], hero[0]) and hero[1] else []
+        looks += [lk for words, lk in things if _mentions(out[i], words) and lk not in looks]
+        if hero is not None or things:
+            out[i] = dict(out[i], look=", ".join(looks))
+        if looks:
+            out[i]["things"] = looks             # checked for the same model in every picture (art.harden)
+        if world:
+            if src.get("away") is True:
+                out[i]["away"] = True            # a comparison somewhere else (a football field on Earth)
+            else:
+                out[i]["world"] = world
+        if (out[i].get("peak") or re.search(r"\bempty\b", lines[i], re.I)) and _art.EMPTY.search(lines[i]):
+            out[i]["empty"] = True               # tiny subject, vast empty space (tenth directive)
     return out
+
+
+def _objects(ans):
+    """[(name words, fixed look)] for the plan's other returning things (Grok's tenth directive, 2026-12-10: the
+    asteroid sample's car was a different model in five shots, because only the main subject had a fixed look)."""
+    out = []
+    for ob in (ans.get("objects") or [])[:3] if isinstance(ans, dict) and isinstance(ans.get("objects"), list) else []:
+        if not isinstance(ob, dict):
+            continue
+        name = " ".join(re.findall(r"[a-z0-9]+", str(ob.get("name") or "").lower()))[:30]
+        look = _BESIDE.sub("", " ".join(str(ob.get("look") or "").split()))[:140]
+        words = {w for w in name.split() if len(w) >= 3} - _ART_FILLER
+        if words and look:
+            out.append((words, look))
+    return out
+
+
+def _mentions(sc, words):
+    """Does any picture of this scene (its art or its shots) show one of these things?"""
+    arts = [str(sc.get("art") or "")] + [str(sh.get("art") or "") for sh in sc.get("shots") or []
+                                         if isinstance(sh, dict)]
+    low = " ".join(arts).lower()
+    return any(re.search(r"\b" + re.escape(w) + r"s?\b", low) for w in words)
+
+
+def _world(ans):
+    """The one place every picture happens ("deep outer space, black starry sky, no ground"), or ""."""
+    w = " ".join(str(ans.get("world") or "").split())[:100] if isinstance(ans, dict) else ""
+    return "" if w.lower() in ("", "none", "empty", "n/a") else w
 
 
 def peak_line(script_row, st=None):
@@ -1918,6 +1965,12 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                 try:
                     raws, fitrep = art.fit(video_id, scenes, lines, raws, look, first_light=test_set.get("first_frame"))
                     still_broken = {k - 1 for k in fitrep.get("still_broken") or []}
+                    if art.harden_on():
+                        progress("Checking the pictures match each other and look sharp (OpenCLIP)")
+                        raws, hard = art.harden(video_id, scenes, lines, raws, look)
+                        used["harden"] = (f"retaken {hard['retaken'] or 'none'}"
+                                          + (f", still off {hard['still']}" if hard.get("still") else "")
+                                          + (f" ({hard['error']})" if hard.get("error") else ""))
                     used["fit"] = (f"OpenCLIP: lowest {min(fitrep['scores'].values()):.2f}, "
                                    f"retaken {fitrep['retaken'] or 'none'}, plain {fitrep['plain'] or 'none'}")
                     used["fit_scores"] = ", ".join(f"scene {k} {v:.2f}" for k, v in sorted(fitrep["scores"].items()))

@@ -154,6 +154,14 @@ def subject(scene, line):
     return s or " ".join(str(line).split())[:160]
 
 
+# Grok's tenth directive (2026-12-10): "when showing vast scale or emptiness, make the emptiness feel extreme (tiny
+# subject, massive empty space)". The asteroid sample's "mostly empty space" peak was a close-up of the car.
+EMPTY_TAIL = ("tiny and alone in the middle of a vast, empty, black void, far away, most of the frame empty "
+              "darkness")
+EMPTY = re.compile(r"\b(empty|emptiness|nothing|void|alone|apart|vast|lonely|nobody|no one)\b", re.I)
+EMPTY_DRAMA = ["a tiny lone object in a vast empty black void, almost all empty space",
+               "a big close-up object filling the frame"]
+
 NO_PEOPLE = "empty of people"          # SDXL-Turbo ignores negative prompts, so this is said in the prompt itself
 
 # A picture that is ABOUT a crowd (the Rhode Island sample, 2026-12-10: "packed tight" came out as a few people
@@ -183,8 +191,10 @@ def setting_of(scene):
 def _with_look(art, scene):
     """The scene's picture words plus the Short's one fixed description of its main subject (scene "look"), so
     the same satellite or jet looks the same in every picture (Short 19's Terra changed shape every scene)."""
-    lk = " ".join(str(scene.get("look") or "").split())[:140] if isinstance(scene, dict) else ""
-    return f"{art}, {lk}" if lk else art
+    lk = " ".join(str(scene.get("look") or "").split())[:220] if isinstance(scene, dict) else ""
+    out = f"{art}, {lk}" if lk else art
+    world = " ".join(str(scene.get("world") or "").split())[:100] if isinstance(scene, dict) else ""
+    return f"{out}, {world}" if world else out          # one world for every picture (tenth directive)
 
 
 def prompt(scene, line, look="diagram", light=None):
@@ -205,6 +215,8 @@ def prompt(scene, line, look="diagram", light=None):
         tail = f", {CROWD_TAIL}"
     if thing:
         tail = f", {ROUND_TAIL if is_round(thing) else HARD_TAIL}" + tail
+    if isinstance(scene, dict) and scene.get("empty"):
+        tail = f", {EMPTY_TAIL}" + tail.replace(f", {HARD_TAIL}", "")
     known = famous(words)
     if known:                                       # "perfectly round sphere" would wipe Saturn's rings off
         tail = f", {known}" + (tail.replace(ROUND_TAIL, "one single whole planet, centered, not stretched")
@@ -642,7 +654,8 @@ def fit(video_id, scenes, lines, raws, look="diagram", first_light=None):
                 try:
                     pk = [(n, o) for n, (i, o) in enumerate(takes) if i in peak and not b2[n][0]] + \
                          [(None, raws[i]) for i in peak]
-                    ds = clip_scores([o for _, o in pk], DRAMA)
+                    ds = clip_scores([o for _, o in pk],
+                                     EMPTY_DRAMA if any(scenes[i].get("empty") for i in peak) else DRAMA)
                     drama = {str(o): float(d[0]) - float(d[1]) for (_, o), d in zip(pk, ds)}
                 except Exception:
                     drama = {}
@@ -672,6 +685,115 @@ def fit(video_id, scenes, lines, raws, look="diagram", first_light=None):
         if bad:
             rep["still_broken"] = sorted(i + 1 for i in bad if i + 1 not in rep["plain"])
         rep["scores"] = {i + 1: round(score[i], 3) for i in order}
+    return raws, rep
+
+
+# ---------- Grok's tenth directive (2026-12-10): object consistency, one world, sharp pictures ----------
+# The asteroid sample's car was a different model in five shots, its asteroids sat on Earth desert, and the
+# pictures looked soft and painted. After the fit check, every picture is checked (OpenCLIP, free):
+# - a thing that comes back (scene "things": its fixed looks) must match its look about as well as its best picture;
+# - a Short set in space (scene "world") must not show ground, a road or a desert;
+# - a picture must look sharp, not soft and painterly.
+# A picture that fails gets HARDEN_TAKES new tries; the take with the fewest failures (still showing its line) wins.
+SAME_GAP = 0.03         # a picture of a returning thing scoring this much under its best picture is another model
+SOFT_MARGIN = 0.02      # "soft, painterly" beating "sharp, detailed" by more than this
+HARDEN_TAKES = 2
+SHARP_TEXTS = ["a sharp, crisp, highly detailed photograph", "a soft, blurry, painterly, smudged low-detail painting"]
+GROUND_TEXT = "rocky desert ground, a road or a landscape on Earth under a sky"
+SPACE_WORLD = re.compile(r"\b(space|orbit|void|starry|stars|cosmos|galaxy|asteroid belt)\b", re.I)
+
+
+def harden_on():
+    try:
+        from studio import config
+        return config.general().get("picture_harden", True) is not False
+    except Exception:
+        return True
+
+
+def _harden_fails(scenes, idx, sims, cols, best):
+    """[what fails] for scene idx's picture, from its row of OpenCLIP scores."""
+    sc = scenes[idx] if isinstance(scenes[idx], dict) else {}
+    out = []
+    for th in sc.get("things") or []:
+        c = cols.get(("thing", th))
+        if c is not None and best.get(th) is not None and float(sims[c]) < best[th] - _cfg_num("same_gap", SAME_GAP):
+            out.append("a different " + th.split(",")[0][:40])
+    c = None if sc.get("away") else cols.get(("world", str(sc.get("world") or "")))
+    if c is not None and float(sims[c + 1]) > float(sims[c]):
+        out.append("on the ground, not in space")
+    c = cols.get(("sharp",))
+    if c is not None and float(sims[c + 1]) - float(sims[c]) > _cfg_num("soft_margin", SOFT_MARGIN):
+        out.append("soft and painterly")
+    return out
+
+
+def _harden_texts(scenes, order):
+    texts, cols = [], {}
+    for i in order:
+        sc = scenes[i] if isinstance(scenes[i], dict) else {}
+        for th in sc.get("things") or []:
+            if ("thing", th) not in cols:
+                cols[("thing", th)] = len(texts)
+                texts.append(str(th)[:200])
+        w = str(sc.get("world") or "")
+        if w and SPACE_WORLD.search(w) and not sc.get("away") and ("world", w) not in cols:
+            cols[("world", w)] = len(texts)
+            texts += [w[:200], GROUND_TEXT]
+    cols[("sharp",)] = len(texts)
+    texts += SHARP_TEXTS
+    return texts, cols
+
+
+def harden(video_id, scenes, lines, raws, look="diagram"):
+    """(raws, report {"failed": {scene: [..]}, "retaken": [...], "still": {...}}) after the checks above. Real
+    photos and plain backgrounds are left alone. Never raises: on any error the pictures come back unchanged."""
+    rep = {"failed": {}, "retaken": [], "still": {}}
+    try:
+        order = [i for i in sorted(raws) if not Path(str(raws[i])).name.startswith("plain_")]
+        if not order:
+            return raws, rep
+        texts, cols = _harden_texts(scenes, order)
+        sims = clip_scores([raws[i] for i in order], texts)
+        row = {i: sims[n] for n, i in enumerate(order)}
+        best = {}
+        for (kind, *rest), c in cols.items():
+            if kind == "thing":
+                got = [float(row[i][c]) for i in order if rest[0] in (scenes[i].get("things") or [])]
+                if len(got) >= 2:
+                    best[rest[0]] = max(got)
+        fails = {i: _harden_fails(scenes, i, row[i], cols, best) for i in order}
+        bad = [i for i in order if fails[i]]
+        rep["failed"] = {i + 1: fails[i] for i in bad}
+        if not bad:
+            return raws, rep
+        folder = engines.outputs_dir("videos", str(video_id), "art")
+        want = []
+        for i in bad:
+            p = prompt(scenes[i], lines[i] if i < len(lines) else "", look)
+            for t in range(1, HARDEN_TAKES + 1):
+                seed = int(video_id) * 100 + i + 30000 + 1000 * t          # seeds no other picture uses
+                out = folder / f"art_{i + 1:02d}_{_key(p, seed)}.png"
+                want.append((i, out, {"prompt": p, "out": str(out), "seed": seed}))
+        todo = [w for _, out, w in want if not out.exists()]
+        if todo:
+            with engines.heavy(_label("new AI pictures that match the rest")):
+                engines.run("sdxl", "sdxl_worker", _job(todo))
+        takes = [(i, out) for i, out, _ in want if out.exists()]
+        if takes:
+            s2 = clip_scores([o for _, o in takes], texts)
+            fit2 = clip_scores([o for _, o in takes], [line_text(scenes[i], lines[i] if i < len(lines) else "")
+                                                       for i, _ in takes])
+            lo = _cfg_num("picture_fit_min", FIT_MIN)
+            for n, (i, out) in enumerate(takes):
+                f2 = _harden_fails(scenes, i, s2[n], cols, best)
+                if float(fit2[n][n]) >= lo and len(f2) < len(fails[i]):
+                    raws[i], fails[i] = out, f2
+                    if i + 1 not in rep["retaken"]:
+                        rep["retaken"].append(i + 1)
+        rep["still"] = {i + 1: fails[i] for i in bad if fails[i]}
+    except Exception as e:
+        rep["error"] = str(e)[:160]
     return raws, rep
 
 

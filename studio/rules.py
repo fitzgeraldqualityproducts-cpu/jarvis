@@ -225,6 +225,35 @@ CHALLENGE = re.compile(r"^(i )?bet you\b|^try (to|and)\b|^think you can\b|^can y
                        r"^name (one|a|the|any)\b|^first (one|person) to\b", re.I)
 
 
+def binary_picks(text):
+    """The two picks of a "Comment HOLD or FALL APART." ending (["HOLD", "FALL APART"]), or []."""
+    t = _t(text)
+    m = re.match(r"^(?:comment|vote|type|drop)\s+(.+?)\s+or\s+(.+?)[.!?]*$", t, re.I)
+    if not m or not BINARY_ASK.match(t):
+        return []
+    return [" ".join(m.group(1).split()), " ".join(m.group(2).split())]
+
+
+def _stem(w):
+    return re.sub(r"(ing|ed|es|s)$", "", w.lower())[:5]
+
+
+def picks_unset(lines):
+    """The picks of a binary ending that nothing before it sets up (Grok's tenth directive, 2026-12-10: the asteroid
+    sample ended "Comment NAP or WATCH." though the script never talked about napping or watching). A pick is set up
+    when one of its words (4+ letters, or any short word) was said earlier."""
+    lines = [ln for ln in lines or [] if isinstance(ln, dict)]
+    if len(lines) < 2:
+        return []
+    said = {_stem(w) for w in re.findall(r"[A-Za-z']+", " ".join(_t(ln.get("text")) for ln in lines[:-1]))}
+    out = []
+    for pick in binary_picks(lines[-1].get("text")):
+        words = [w for w in re.findall(r"[A-Za-z']+", pick) if len(w) >= 3] or re.findall(r"[A-Za-z']+", pick)
+        if words and not any(_stem(w) in said for w in words):
+            out.append(pick)
+    return out
+
+
 def tease_asks(text):
     """True when a series tease also asks the viewer to comment or guess, in real words (not a lone "Guess.")."""
     t = _t(text)
@@ -333,6 +362,12 @@ def fix_cta(draft):
         if new and not cta_problems(new):
             return swap_cta(draft, new), (f"the ending \"{_t(last.get('text'))[:80]}\" asked viewers to guess {given}, "
                                           f"which the Short already said: now \"{new}\"")
+    unset = picks_unset(lines)
+    if unset:
+        new = build_cta(lines)
+        if new and not cta_problems(new):
+            return swap_cta(draft, new), (f"the ending \"{_t(last.get('text'))[:80]}\" offered "
+                                          f"{' and '.join(unset)}, which the Short never set up: now \"{new}\"")
     if not cta_problems(last.get("text")):
         return draft, ""
     text = _t(last.get("text"))

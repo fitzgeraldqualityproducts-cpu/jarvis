@@ -58,10 +58,26 @@ def _table():
     return t
 
 
+# Spelled-out letters on purpose: left in capitals. Every other word in capitals is said as a word (Connor,
+# 2026-12-10: the asteroid sample's "Comment NAP or WATCH." was read "N-A-P").
+SPELLED = {"USA", "UK", "EU", "UN", "UFO", "CEO", "ATM", "IQ", "AI", "OK", "ID", "AM", "PM", "AC", "DC", "EV", "UV"}
+
+
+def say_caps(text, keep=()):
+    """"Comment NAP or WATCH." -> "Comment nap or watch.": a word in capitals with a vowel is a word, not letters.
+    Acronyms in PRONOUNCE are handled before this; ones with no vowel (TV, GPS) and SPELLED stay as they are."""
+    def one(m):
+        w = m.group(0)
+        if w in SPELLED or w in keep or not re.search(r"[AEIOUY]", w):
+            return w
+        return w.lower()
+    return re.sub(r"(?<![\w'])[A-Z]{2,}(?![\w'])", one, str(text))
+
+
 def spoken(text):
     """The text as it should be read aloud (see PRONOUNCE)."""
-    s = " ".join(str(text).split())
     table = _table()
+    s = say_caps(" ".join(str(text).split()), keep=table)   # before the table: its own capitals mark stress (KY-per)
     for k in sorted(table, key=len, reverse=True):
         v = table[k]
         if re.match(r"\w", k):
