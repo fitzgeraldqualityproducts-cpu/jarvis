@@ -139,9 +139,33 @@ def test_challenge_questions_are_an_ending_type():
 
 # ---------- the 32 s cap ----------
 
-def test_hard_maximum_is_32_seconds():
+def test_hard_maximum_is_28_seconds():
     from studio import rules
-    assert rules.SECONDS == (18.0, 32.0) and rules.WORDS == (55, 65)
+    assert rules.SECONDS == (18.0, 28.0) and rules.TARGET == (18.0, 26.0) and rules.WORDS == (50, 60)
     words = [{"w": w, "s": i * 0.3, "e": i * 0.3 + 0.25} for i, w in enumerate("How tall is it?".split())]
     tm = rules.timing(words, ["How tall is it?"], [0, 30], 33.0, [{"t": 11.0, "kind": "rehook"}])
-    assert any("33.0 s long" in p and "18-32 s" in p for p in tm["problems"])
+    assert any("33.0 s long" in p and "18-28 s" in p for p in tm["problems"])
+
+
+# ---------- 2026-12-10: the Earth sample's two bugs ----------
+
+def test_end_card_shows_the_answer_not_the_hooks_number():
+    from studio import rules
+    lines = [{"text": "You're moving 30 kilometers every second.", "beat": "hook"},
+             {"text": "Earth's 12,756 kilometers wide.", "beat": "setup"},
+             {"text": "Seven minutes, about one coffee break.", "beat": "payoff"},
+             {"text": "How many Earth-widths in an hour? Comment your guess.", "beat": "loop"}]
+    huds = [{"value": "30 km/s"}, {"value": "12,756 km"}, {"value": "≈ 7 min"}, None]
+    assert rules.end_card(lines, 24.0, huds)["sub"] == "≈ 7 min"
+    assert rules.end_card(lines, 24.0)["sub"] == ""            # said in words and nothing on screen: no stray "30"
+
+
+def test_a_tease_ending_still_gets_a_comment_prompt_in_the_description():
+    from studio import rules
+    lines = [{"text": "How far do you travel in a coffee break?", "beat": "hook"},
+             {"text": "Seven minutes, about one Earth-width.", "beat": "payoff"},
+             {"text": "Part 2 answers how many Earth-widths you cover in an hour. Guess.", "beat": "loop"}]
+    h, fact, ask = rules.description_parts(lines[0]["text"], lines)
+    assert ask.startswith("Comment your guess below.") and "Part 2" in ask
+    desc = "\n".join([h, fact, "", ask])
+    assert rules.description_problems(desc, lines, lines[0]["text"]) == []

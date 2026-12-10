@@ -19,14 +19,14 @@ import time
 
 from studio import db, guard, rules
 
-WORDS_MIN, WORDS_MAX = rules.WORDS      # Connor's viral directive (2026-12-04): 55-65 words, about 23-31 s with the end card
+WORDS_MIN, WORDS_MAX = rules.WORDS      # Connor's choice (2026-12-10): 50-60 words, about 22-26 s with the end card
 HOOK_MAX_WORDS = rules.HOOK_MAX_WORDS   # said by 2.5 seconds (Connor's viral directive)
 HOOK_GRAB_WORDS = rules.HOOK_GRAB_WORDS # the question or number in the first 4 words (by 1.5 s)
 HOOK_SPOKEN_MAX = rules.HOOK_SPOKEN_MAX # words once numbers and units are read out ("1,670 km" is 6)
 
 
 def _wr():
-    """The word limits for the Short being written: Connor's 55-65, or a length test's own while one runs."""
+    """The word limits for the Short being written: Connor's 50-60, or a length test's own while one runs."""
     o = rules.length_override()
     return tuple(o["words"]) if o and o.get("words") else (WORDS_MIN, WORDS_MAX)
 

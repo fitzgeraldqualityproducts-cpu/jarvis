@@ -1849,7 +1849,7 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
     end = min(dur, max(last_word, speech_end) + 0.2) + 0.12   # no long silent tail: the replay starts right away
     card = None
     if core_look:                                 # the final frame: the answer and the CTA, clean on pause
-        card = rules.end_card([dict(st["lines"][0], text=lines[0])] + st["lines"][1:], end)
+        card = rules.end_card([dict(st["lines"][0], text=lines[0])] + st["lines"][1:], end, hud_list)
         if card:
             end = round(end + card["seconds"], 3)
     starts = line_starts(lines, words) + [end]

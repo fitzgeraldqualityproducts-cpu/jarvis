@@ -10,7 +10,7 @@ pick-a-draft call (judge early), the fact-check and the final-cut review.
               stays natural and conversational: at most 10 words (11 when numbers are read out), said by 4.5 s.
               Only three shapes: a shock claim plus a question, a direct challenge question, or an
               impossible-sounding number. A pure statement (no question, no number) is banned.
-2 Script      55-65 words (see WORDS for why not 65-85); hook -> quick setup -> one "mind-blown" moment or
+2 Script      50-60 words (see WORDS for why not 65-85); hook -> quick setup -> one "mind-blown" moment or
               calculation -> punchline / big number reveal -> CTA; one primary big number; punchy spoken English.
 3 Mind-blown  at least one "no way" moment: an extreme scale comparison, a counter-intuitive reveal, or a
               surprisingly huge or tiny number. It must still be true and sourced: accuracy is never traded away.
@@ -21,7 +21,7 @@ pick-a-draft call (judge early), the fact-check and the final-cut review.
 5 Visuals     strong motion in the opening shot; scale shown where possible; big numbers large and held 2-2.5 s;
               never two similar shots in a row; camera movement on most shots; a clean end card readable on pause.
 6 Audio       expressive voice; a light ambient bed that ducks under the voice; only 1-2 subtle sound effects.
-7 Timing      18-28 s is the target, 32 s the hard maximum; a pattern interrupt between 8 and 14 s; no dead air.
+7 Timing      18-26 s is the target, 28 s the hard maximum; a pattern interrupt between 8 and 14 s; no dead air.
 8 Virality    six yes/no questions, asked inside the pick-a-draft call (no extra call): would a stranger stop in
   gate        1.5 s? is the hook clean and natural? is there a clear "holy shit" moment? does the ending push
               comments? can the idea be retold in one sentence? is there a reason to rewatch? Any "no" sends the
@@ -41,8 +41,10 @@ import re
 # narrator's pace: measured 2.44 words a second (test 36: 101 words in 41.4 s), nearer 2.0 when long numbers are
 # said (Short 51: 49 words in 27 s), plus the end card (1.2 s+). 85 words is 36-44 s: over the hard maximum.
 # The time is what the viewer feels, so it wins: 55-65 words is about 23-31 s with the end card. Connor's second
-# directive (2026-12-08) asked for 65-85 words again and a 32 s hard maximum; he chose to keep 55-65 words.
-WORDS = (55, 65)
+# directive (2026-12-08) asked for 65-85 words again and a 32 s hard maximum; he chose to keep 55-65 words. The third
+# (2026-12-10, "sharper hooks + stronger peaks") asks 18-26 s with a 28 s hard maximum: Connor chose 50-60 words
+# (about 22-26 s with the end card at the measured pace).
+WORDS = (50, 60)
 HOOK_GRAB_WORDS = 4                 # the number or the question in the first 4 words: heard by about 1.5 s
 # The whole hook line. Connor's 2026-12-08 directive: "hook fully delivered by 1.5 s", but also "clean, natural,
 # conversational, not stiff", and its own example hooks are 9-11 words ("How high can you actually stack LEGO before
@@ -55,8 +57,8 @@ HOOK_MAX_WORDS = 10
 HOOK_SPOKEN_MAX = 11
 HOOK_GRAB_BY = 1.5
 HOOK_BY = 4.5
-SECONDS = (18.0, 32.0)              # outside this the Short is held: 32 s is the directive's hard maximum (2026-12-08)
-TARGET = (18.0, 28.0)               # the directive's target: past 28 s is a note, not a block
+SECONDS = (18.0, 28.0)              # outside this the Short is held: 28 s is the directive's hard maximum (2026-12-10)
+TARGET = (18.0, 26.0)               # the directive's target: past 26 s is a note, not a block
 INTERRUPT = (8.0, 14.0)
 CRITIC_MIN = 8
 CRITIC = ("hook", "pacing", "cta")
@@ -774,7 +776,7 @@ def hud_hold(hud_list):
     return [dict(h, holdFor=NUMBER_HOLD[1]) if isinstance(h, dict) and h.get("value") else h for h in hud_list or []]
 
 
-def end_card(lines, speech_end):
+def end_card(lines, speech_end, huds=None):
     """The final frame (clean and readable on pause): the answer's number and the CTA, on its own backing.
     {"text", "sub", "start", "seconds"}: on screen after the last word, long enough to reach 18 s (1.2-3 s)."""
     lines = [ln for ln in lines or [] if isinstance(ln, dict)]
@@ -784,15 +786,33 @@ def end_card(lines, speech_end):
     cta = _t(lines[-1].get("text"))
     if not cta:
         return None
-    # the payoff's number with its unit and commas ("375,000 bricks"), never the bare "375000" (LEGO sample)
-    sub = ""
-    if num:
+    # the payoff's number with its unit and commas ("375,000 bricks"), never the bare "375000" (LEGO sample).
+    # The answer, not the hook's number: the Earth sample (2026-12-10) said "Seven minutes" in words, so the
+    # card fell back to the hook's "30". The number on screen during the payoff ("≈ 7 min") is the answer.
+    sub = _answer_on_screen(lines, huds)
+    pay = next((ln for ln in lines[:-1] if str(ln.get("beat") or "") == "payoff"), None)
+    if not sub and pay is not None and not numbers(pay.get("text")):
+        num = None                                  # the answer was said in words: no stray number on the card
+    if not sub and num:
         body = lines[:-1] if len(lines) > 1 else lines
         src = next((ln for ln in reversed(body) if num in numbers(ln.get("text"))), None)
         sub = number_phrase(src.get("text"), num) if src else _fmt_num(num)
         sub = " ".join(sub.split()[:3])
     seconds = max(END_CARD[0], min(END_CARD[1], globals()["seconds"]()[0] - speech_end))
     return {"text": cta[:90], "sub": sub, "start": round(speech_end, 3), "seconds": round(seconds, 2)}
+
+
+def _answer_on_screen(lines, huds):
+    """The number shown on screen while the payoff is said ("≈ 7 min"), else ""."""
+    if not huds:
+        return ""
+    k = next((i for i, ln in enumerate(lines[:-1]) if str(ln.get("beat") or "") == "payoff"), None)
+    order = ([k] if k is not None else []) + list(range(len(lines) - 2, 0, -1))
+    for i in order:
+        h = huds[i] if 0 <= i < len(huds) else None
+        if isinstance(h, dict) and _t(h.get("value")) and not h.get("carried"):
+            return commas(_t(h["value"]), h.get("label") or "")[:24]
+    return ""
 
 
 # ---------- 4: audio ----------
@@ -902,14 +922,15 @@ def description_parts(hook, lines):
         pay = _t(lines[-2].get("text"))
     last = _t(lines[-1].get("text")) if lines else ""
     kind = cta_type(last)
-    if kind in ("comment", "opinion", "challenge") or (kind == "series" and tease_asks(last)):
+    if kind in ("comment", "opinion", "challenge") and re.search(r"\bcomment|\?", last, re.I):
         prompt = last
     else:
         num = primary_number(lines)
-        prompt = (f"Comment {_fmt_num(num)} if this surprised you." if num else
+        prompt = ("Comment your guess below." if kind == "series" else
+                  f"Comment {_fmt_num(num)} if this surprised you." if num else
                   "Comment the one thing that surprised you most.")
-        if kind == "series":           # a tease without its own ask (older Shorts)
-            prompt += " " + last
+        if kind == "series":           # the tease goes after the plain comment prompt (Earth sample, 2026-12-10:
+            prompt += " " + last       # "Part 2 answers... Guess." alone had no comment prompt, so the check failed)
     return h, pay, prompt
 
 

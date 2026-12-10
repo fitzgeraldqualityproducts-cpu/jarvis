@@ -88,7 +88,7 @@ def test_strong_hook_swap_and_title_order():
 
 def test_word_and_hook_limits_follow_the_rules():
     from studio import rules, script
-    assert rules.WORDS == (55, 65)                    # Connor's viral directive (2026-12-04)
+    assert rules.WORDS == (50, 60)                    # Connor's choice (2026-12-10)
     src = open(script.__file__).read()
     assert "WORDS_MIN, WORDS_MAX = rules.WORDS" in src and "HOOK_MAX_WORDS = rules.HOOK_MAX_WORDS" in src
     assert script.hook_checks("How long is Moon daylight?") == []
@@ -154,8 +154,8 @@ def test_captions_lead_and_timing_report():
     tm = rules.timing(words, ["How long is daylight there?"], [0, 20, 26], 26.0, [{"t": 11.0, "kind": "rehook"}])
     assert tm["problems"] == [] and tm["notes"] == [] and tm["hook_end"] <= 2.5 and tm["grab_end"] <= 1.5
     assert tm["interrupt"] == 11.0
-    tm = rules.timing(words, ["How long is daylight there?"], [0, 30], 31.0, [])
-    assert tm["problems"] == ["no pattern interrupt between 8 and 14 s"] and "over the 18-28 s target" in tm["notes"][0]
+    tm = rules.timing(words, ["How long is daylight there?"], [0, 26], 27.0, [])
+    assert tm["problems"] == ["no pattern interrupt between 8 and 14 s"] and "over the 18-26 s target" in tm["notes"][0]
     tm = rules.timing(words, ["How long is daylight there?"], [0, 30], 36.0, [{"t": 11.0, "kind": "rehook"}])
     assert any("36.0 s long" in p for p in tm["problems"])
     slow = [{"w": w, "s": i * 0.6, "e": i * 0.6 + 0.5} for i, w in enumerate("How long is daylight there?".split())]
@@ -186,7 +186,7 @@ def test_description_and_cover_question():
              {"text": "About 14.8 days of sun, then 14.8 of night.", "beat": "payoff"},
              {"text": "Part 2: What happens at the lunar poles?", "beat": "loop"}]
     h, fact, ask = rules.description_parts(lines[0]["text"], lines)
-    assert h.endswith("?") and "14.8 days" in fact and ask.startswith("Comment 14.8") and "Part 2" in ask
+    assert h.endswith("?") and "14.8 days" in fact and ask.startswith("Comment your guess") and "Part 2" in ask
     desc = f"Title\n\n{h}\n{fact}\n\n{ask}\n\nSources:\n- x"
     assert rules.description_problems(desc, lines, lines[0]["text"]) == []
     assert rules.description_problems("Title\n\nSources:\n- x", lines, lines[0]["text"])

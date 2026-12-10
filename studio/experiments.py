@@ -28,9 +28,9 @@ CATALOG = {
         "per_arm": 6,
     },
     "length": {
-        "variable": "script length (inside Connor's 55-65 words)",
-        "arms": {"short": "Aim for the short end of the length range (about 55-59 words).",
-                 "long": "Aim for the long end of the length range (about 61-65 words)."},
+        "variable": "script length (inside Connor's 50-60 words)",
+        "arms": {"short": "Aim for the short end of the length range (about 50-54 words).",
+                 "long": "Aim for the long end of the length range (about 56-60 words)."},
         "per_arm": 6,
     },
     # Added 2026-12-04 (Connor picked "more free tests"). A big study of Shorts views found the very short ones
@@ -262,11 +262,11 @@ def status_text():
         f"{a} {list(assign.values()).count(a)} Shorts" for a in r["arms"])
 
 
-LABELS = {"hook_style": "Hook: question vs number", "length": "Length: 55-59 vs 61-65 words",
+LABELS = {"hook_style": "Hook: question vs number", "length": "Length: 50-54 vs 56-60 words",
           "very_short": "Very short (about 20 s) vs normal", "music": "Music vs no music",
           "first_frame": "Bright vs dark first frame"}
 ARM_LABELS = {"very_short": "about 20 s", "standard": "normal", "music": "with music", "no_music": "no music",
-              "question": "question", "number": "number", "short": "55-59 words", "long": "61-65 words",
+              "question": "question", "number": "number", "short": "50-54 words", "long": "56-60 words",
               "bright": "bright", "dark": "dark"}
 SHOW_DONE_FOR = 30 * 86400          # a finished test stays on the dashboard this long
 
