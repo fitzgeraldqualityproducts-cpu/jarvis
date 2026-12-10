@@ -234,7 +234,8 @@ CTA_ENDING = """and a CTA as the last line. The CTA is ONE of these four types o
   (it's, you're, don't) and sentences that run on naturally into the next thought ("Saturn's so light that it'd
   float, with nearly a third poking out"). Never a choppy run of tiny clipped sentences ("Less dense floats.
   Saturn is 687. Water is 1,000."): join them. Never stiff or robotic phrasing ("delve", "fascinating", "it's important to note", "furthermore",
-  "embark", "testament to", "ever wondered")."""
+  "embark", "testament to", "ever wondered"). The excitement is in the words, not the punctuation: at most ONE
+  exclamation mark in the whole Short, on the payoff (the big reveal), and none elsewhere."""
 
 DRAFTS = 3                              # first drafts written side by side; the strongest goes on (config studio.drafts)
 BEATS = ("hook", "setup", "math", "rehook", "payoff", "loop")
@@ -438,7 +439,8 @@ Rules:
 - PEAK EARLY, MIDDLE TIGHT: the "wait... what?" moment (an extreme scale comparison, a counter-intuitive result,
   a relatable but extreme analogy) is the emotional high point and lands by about the middle of the Short, not
   in the last line before the CTA. Cut any line that only explains. Never say the working out loud ("distance
-  divided by speed", "12,756 over 30"): the screen shows the sum, the voice says only the answer.
+  divided by speed", "12,756 over 30"): the voice says only the answer, and the screen shows only numbers the
+  voice says (the working stays in "calcs").
 - ONE STEP: one surprising number and at most ONE calculation from numbers the viewer has
   just heard (one multiply or divide, then what it means). Never a chain where a worked-out number feeds the next
   calculation: in 25 seconds a viewer can't follow it. If the angle needs more, keep only its most surprising step.
@@ -452,10 +454,10 @@ Rules:
   out any true side fact the answer doesn't need. The question you answer is the Topic's own question or its plain
   simpler version, never a neighbouring one with the topic's subject left as a side mention.
 - AT MOST THREE NUMBERS SAID OUT LOUD: the inputs and the answer, nothing else. A unit
-  change (seconds into years, cubic km into cubic m) is done in "calcs" and shown on screen, never said.
+  change (seconds into years, cubic km into cubic m) is done in "calcs", never said, and so never shown.
 - SAY THE SOURCED ANSWER: when a fact gives the answer, or its inputs do, the narrator may just say it as a finding
   ("Engineers crushed one LEGO brick. It took 950 pounds. That's a tower 2 miles high."). The working still goes
-  in "calcs" (the screen shows it); it isn't worked out aloud.
+  in "calcs"; it isn't worked out aloud or shown.
 - The answer gets ONE everyday comparison a viewer feels ("longer than humans have existed", "4 times the tallest
   building"), from the facts or from these well-known references (mark that line's facts ["general"]):
   {WELL_KNOWN_TXT}. Full sentences with verbs, never note-style fragments ("Ocean over flow: ...").
@@ -558,6 +560,9 @@ Also write 5 different hooks (each could replace line 1) and 3 title options (un
     ans, cta_note = rules.fix_cta(ans)            # a last line that isn't one of Connor's CTA types: free fix
     if cta_note:
         ans["rules_fixed"] = [cta_note]
+    ans, calm_note = rules.calm(ans)              # forced "!" marks (the Rhode Island sample): free fix
+    if calm_note:
+        ans["rules_fixed"] = list(ans.get("rules_fixed") or []) + [calm_note]
     if number_check_on():
         ans, rep = tag_numbers(ans, topic)
         if rep["tagged"] or rep["looked_up"]:

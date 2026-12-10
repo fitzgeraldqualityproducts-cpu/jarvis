@@ -366,11 +366,12 @@ One scene per line, chosen from:
 {tmpl}
 An on-screen number uses the same number and unit the narrator says in that line (a line saying "about two
 miles" shows "2 miles", never "3,600 m"), and big numbers are written with commas ("375,000").
-Use only numbers from the line or these checked calculations:
+Show ONLY numbers the narrator says out loud, in that line or an earlier one: never the working, an input or a
+converted unit the voice doesn't say (they are taken off the screen). The checked calculations, for reference:
 {calcs or '- (none)'}
 Keep text short (labels under 6 words, headline under 9). Every scene must explain or show its line, not
 decorate it: a number gets number (it lands as itself with its unit and holds; it never counts through
-in-between values); a calculation gets equation (it builds term by term); two or
+in-between values); a calculation whose terms the line says gets equation (it builds term by term); two or
 more quantities compared get compare (side by side, same unit); sizes far apart get scale; a process of three or more real stages gets steps (never a list that
 only restates the line's words: that card just covers the picture);
 when offered, a temperature gets temperature, a distance or spacing gets measure, a wave gets wave. headline only
@@ -379,7 +380,7 @@ is labelled as such ("≈", "standard atmosphere"). Two different numbers for th
 altitudes, two dates) must say in their labels how they differ (e.g. "record flight" vs "cruise target"), never
 look like the same thing. Writer's visual notes are hints only.
 Every visual explains the exact thing its line says, never attractive but unrelated footage: a line deriving a
-multiplier gets equation (built term by term, so the viewer sees where it comes from); a thickness or size gets
+multiplier the line says gets number (the multiplier as said); a thickness or size gets
 measure or scale against something familiar; a bend or curve gets the shape drawn; a line about what is left of
 something gets compare with the whole, the used part and the rest as three separate labelled bars; a city or
 street comparison labels which length is the street and which is the material. Never let one number stand for
@@ -456,7 +457,11 @@ Lines:
         fq = " ".join(re.sub(r"[^A-Za-z0-9 '-]", " ", str(src.get("footage") or "")).split()[:4])
         if fq and not sc.get("footage"):
             out[i] = sc = dict(sc, footage=fq[:40])
-        out[i] = screen_commas(_rules.said_number(lines[i], board_fields(out[i], src, lines[i]))[0])
+        sc_i = _rules.said_number(lines[i], board_fields(out[i], src, lines[i]))[0]
+        sc_i, heard_notes = _rules.heard_only(lines[i], sc_i, " ".join(lines[:i]))
+        for n in heard_notes:
+            print(f"[studio] scene {i + 1}: {n}")
+        out[i] = screen_commas(sc_i)
         if hero is not None:
             out[i] = dict(out[i], look=hero[1] if _shows(out[i], hero[0]) else "")
     return out
@@ -829,8 +834,9 @@ def draw_scene(scene, pal, handle="", bg=None):
             d.rounded_rectangle([x0, yy + 70, x0 + bw, yy + 70 + min(90, row - 120)], radius=14,
                                 fill=amber if v == top else cyan)
             drawn.append((x0, yy + 70, x0 + bw, yy + 70 + min(90, row - 120)))
-            put((x0, yy + 80 + min(90, row - 120)), f"{_fmtnum(v)} {scene.get('unit', '')}".strip(), _font(42, False), muted,
-                center=False)
+            if not it.get("hide"):
+                put((x0, yy + 80 + min(90, row - 120)), f"{_fmtnum(v)} {scene.get('unit', '')}".strip(), _font(42, False),
+                    muted, center=False)
     elif t == "scale":
         items = scene["items"][:3]
         vals = [_num(i["value"]) for i in items]
@@ -843,7 +849,7 @@ def draw_scene(scene, pal, handle="", bg=None):
             cx = x0 + cx_step * (k + 0.5)
             d.ellipse([cx - r, cy + rmax - 2 * r, cx + r, cy + rmax], outline=amber if v == top else cyan, width=8)
             drawn.append((cx - r, cy + rmax - 2 * r, cx + r, cy + rmax))
-            for j, s in enumerate((str(it["label"])[:16], f"{_fmtnum(v)} {scene.get('unit', '')}".strip())):
+            for j, s in enumerate((str(it["label"])[:16], "" if it.get("hide") else f"{_fmtnum(v)} {scene.get('unit', '')}".strip())):
                 f = _font(44 if j == 0 else 40, j == 0)
                 w = d.textlength(s, font=f)
                 d.text((cx - w / 2, cy + rmax + 40 + j * 56), s, font=f, fill=text if j == 0 else muted)
@@ -1204,8 +1210,9 @@ def huds(scenes):
             h["value"] = rules.commas(h["value"], h["label"])
         elif t == "equation":
             h = {"label": sc.get("left") or "", "value": rules.commas(sc["right"]), "sub": sc.get("label") or ""}
-        elif t in ("compare", "scale") and sc.get("items"):
-            top = max(sc["items"], key=lambda i: _num(i["value"]))
+        elif t in ("compare", "scale") and [i for i in sc.get("items") or [] if not i.get("hide")]:
+            # only a value the voice says (rules.heard_only hides the rest: the Rhode Island sample, 2026-12-10)
+            top = max((i for i in sc["items"] if not i.get("hide")), key=lambda i: _num(i["value"]))
             h = {"label": str(top.get("label") or ""), "value": f"{top['value']} {sc.get('unit') or ''}".strip()}
             h["value"] = rules.commas(h["value"], h["label"])
         if h:
@@ -1923,6 +1930,11 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
         card = rules.end_card([dict(st["lines"][0], text=lines[0])] + st["lines"][1:], end, hud_list)
         if card:
             end = round(end + card["seconds"], 3)
+            # the peak's picture stays visible behind the answer instead of fading to near black (fifth
+            # directive, Rhode Island sample 2026-12-10)
+            pk = peak_line(row, st)
+            if pk is not None and pk in bg_paths:
+                card["bg"] = bg_paths[pk].name
     starts = line_starts(lines, words) + [end]
     starts[0] = 0.0
     padded = folder / "voice_end.wav"                         # a short silent tail so the last scene can settle

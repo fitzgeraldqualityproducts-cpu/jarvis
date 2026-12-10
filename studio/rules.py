@@ -318,6 +318,47 @@ def fix_cta(draft):
                                   f"now \"{new}\"")
 
 
+EXCLAIM_MAX = 1                      # "!" in a whole Short, and only on the peak (fifth directive, 2026-12-10)
+
+
+def _no_bang(text):
+    t = re.sub(r"\?!+|!+\?", "?", str(text or ""))
+    return re.sub(r"!+", ".", t)
+
+
+def calm(draft):
+    """At most one "!" in the Short, kept only on the payoff (the peak); every other one becomes a full stop
+    (the Rhode Island sample had "A second copy of everyone fits too!" and "...more than twice!", which the
+    reviewer called forced). Free, no Claude call. Returns (draft, note or "")."""
+    lines = draft.get("lines") or [] if isinstance(draft, dict) else []
+    if not on() or not lines:
+        return draft, ""
+    bangs = sum(str(ln.get("text") or "").count("!") for ln in lines if isinstance(ln, dict))
+    bangs += sum(str(h).count("!") for h in draft.get("hooks") or [])
+    if not bangs:
+        return draft, ""
+    keep = next((i for i, ln in enumerate(lines[:-1]) if isinstance(ln, dict)
+                 and str(ln.get("beat") or "") == "payoff" and "!" in str(ln.get("text") or "")), None)
+    new_lines = []
+    for i, ln in enumerate(lines):
+        if not isinstance(ln, dict):
+            new_lines.append(ln)
+            continue
+        t = str(ln.get("text") or "")
+        if i == keep:
+            t = re.sub(r"!!+", "!", t)
+            first = t.find("!")
+            t = t[:first + 1] + _no_bang(t[first + 1:]) if first >= 0 else t
+        else:
+            t = _no_bang(t)
+        new_lines.append(dict(ln, text=t))
+    out = dict(draft, lines=new_lines, hooks=[_no_bang(h) for h in draft.get("hooks") or []])
+    left = 1 if keep is not None else 0
+    if bangs <= left:
+        return draft, ""
+    return out, f"{bangs} exclamation marks cut to {left} (only the peak gets one)"
+
+
 def swap_cta(draft, new):
     """The draft with its last line replaced by the CTA `new`."""
     d = dict(draft, lines=[dict(ln) for ln in draft.get("lines") or []])
@@ -524,6 +565,163 @@ def said_number(line, scene):
         new["label"] = " ".join(re.sub(r"\bexact(ly)?\b[,:]?", "", new["label"], flags=re.I).split()).strip(" ,;:") \
             or "about"
     return new, note
+
+
+# ---------- the screen shows only what the voice says (fifth directive, 2026-12-10) ----------
+# The Rhode Island sample showed "8.18 billion × 0.125 m² ≈ 395 sq mi", bars of 1,034 / 395 / 395 sq mi, the label
+# "≈2.6× tight, ≈2.2× roomier" and "2+ ×" on the end card, and the voice said none of them. Connor (2026-12-10,
+# fix 1): a number reaches the screen only once the narrator has said it, in this line or an earlier one. The
+# working stays in "calcs" (checked, and kept in the Short's notes), never on screen. This replaces the third
+# directive's "the screen shows the sum, the voice says only the answer".
+
+WORD_NUM = {"zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8,
+            "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14, "fifteen": 15,
+            "sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19, "twenty": 20, "thirty": 30, "forty": 40,
+            "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90, "hundred": 100, "thousand": 1000,
+            "dozen": 12}
+MULTIPLE = {"twice": 2, "double": 2, "doubled": 2, "triple": 3, "tripled": 3, "half": 0.5, "halves": 0.5,
+            "quarter": 0.25, "third": 1 / 3}
+SCALE_WORDS = {"thousand": 1e3, "million": 1e6, "billion": 1e9, "trillion": 1e12}
+QUALIFIER = r"(?:more than|over|under|less than|almost|nearly|about|roughly|around|at least|just over|just under)"
+HEARD_WORD = re.compile(r"\b(?:(" + QUALIFIER + r")\s+)?(" + "|".join(sorted(set(WORD_NUM) | set(MULTIPLE),
+                                                                          key=len, reverse=True)) + r")\b", re.I)
+HEARD_DIGITS = re.compile(r"(\d[\d,]*(?:\.\d+)?)(?:\s*(thousand|million|billion|trillion)\b)?(\s*(?:%|per\s*cent\b))?",
+                          re.I)
+
+
+def heard(text):
+    """[(value, phrase)] for every number a line says: digits (with "billion" and the like applied, and kept as
+    written too), percents (also as a share), number words and multiples ("twice", "half"). phrase is the
+    multiple or qualified word as said ("more than twice") when the number was said in words, else ""."""
+    t = _t(text)
+    out = []
+    for m in HEARD_DIGITS.finditer(t):
+        try:
+            v = float(m.group(1).replace(",", ""))
+        except ValueError:
+            continue
+        out.append((v, ""))
+        if m.group(2):
+            out.append((v * SCALE_WORDS[m.group(2).lower()], ""))
+        if m.group(3):
+            out.append((v / 100, ""))
+    for m in HEARD_WORD.finditer(t):
+        w = m.group(2).lower()
+        if w in MULTIPLE:
+            v, phrase = MULTIPLE[w], " ".join(x for x in (m.group(1), m.group(2)) if x)
+        else:
+            v, phrase = WORD_NUM[w], (f"{m.group(1)} {m.group(2)}" if m.group(1) else "")
+            nxt = re.match(r"\s*(thousand|million|billion|trillion)\b", t[m.end():], re.I)
+            if nxt:
+                out.append((v * SCALE_WORDS[nxt.group(1).lower()], ""))
+        out.append((float(v), phrase))
+        if w == "half":
+            out.append((50.0, ""))                  # "half" stands for 50% as well
+    return out
+
+
+def is_heard(value, said):
+    """True when the number `value` (a float) is one of the heard [(value, phrase)], within SAID_CLOSE."""
+    for v, _ in said:
+        if abs(v - value) < 1e-9 or (v and abs(v - value) / abs(v) <= SAID_CLOSE):
+            return True
+    return False
+
+
+SCREEN_NUM = re.compile(r"[-+]?\d[\d,]*(?:\.\d+)?(?:\s*(?:thousand|million|billion|trillion)\b)?", re.I)
+
+
+def _screen_values(text):
+    """[(value, as written)] for each number a piece of screen text shows ("8.18 billion" -> 8.18e9)."""
+    out = []
+    for m in SCREEN_NUM.finditer(_t(text)):
+        num = re.match(r"[-+]?\d[\d,]*(?:\.\d+)?", m.group(0)).group(0)
+        try:
+            v = abs(float(num.replace(",", "")))
+        except ValueError:
+            continue
+        sc = re.search(r"(thousand|million|billion|trillion)", m.group(0), re.I)
+        out.append((v * SCALE_WORDS[sc.group(1).lower()] if sc else v, m.group(0)))
+    return out
+
+
+def _text_heard(text, said):
+    """The text with every comma-separated part that shows a number nobody said removed ("≈2.6× tight, ≈2.2×
+    roomier" -> ""); text without numbers is kept."""
+    parts = [p for p in re.split(r"\s*[,;]\s*", _t(text)) if p]
+    keep = [p for p in parts if all(is_heard(v, said) for v, _ in _screen_values(p))]
+    return ", ".join(keep) if len(keep) != len(parts) else _t(text)
+
+
+def _said_phrase(value, line_said):
+    """The words the narrator used for `value` when said as a multiple or with a qualifier ("more than twice"),
+    else ""."""
+    for v, phrase in line_said:
+        if phrase and (abs(v - value) < 1e-9 or (v and abs(v - value) / abs(v) <= SAID_CLOSE)):
+            return phrase
+    return ""
+
+
+def heard_only(line, scene, before=""):
+    """(scene, notes): the scene with every number the narrator hasn't said yet (in `line` or in `before`, the
+    lines already heard) taken off the screen. A number card or equation whose answer isn't said becomes a plain
+    picture (a "headline" scene: in the HUD look that is the picture alone); an equation whose answer is said but
+    whose working isn't shows the answer alone; bars keep their lengths but hide values nobody said; labels lose
+    the parts with unsaid numbers. A number said as a multiple ("more than twice") is shown in those words."""
+    if not isinstance(scene, dict):
+        return scene, []
+    said = heard(f"{_t(before)} {_t(line)}")
+    line_said = heard(line)
+    t = scene.get("type")
+    notes = []
+    sc = dict(scene)
+
+    def plain(what):
+        notes.append(f"took {what} off the screen: the voice never says it")
+        new = {k: v for k, v in sc.items() if k not in ("value", "unit", "left", "right", "items", "label",
+                                                       "from", "to", "count_from")}
+        new.update(type="headline", text=" ".join(_t(line).split()[:9]) or "…")   # the line's own words: all said
+        return new
+
+    if t == "number":
+        vals = _screen_values(sc.get("value"))
+        if not vals:
+            return sc, notes
+        v = vals[0][0]
+        if not is_heard(v, said):
+            return plain(f"\"{_t(sc.get('value'))} {_t(sc.get('unit'))}\"".replace(" \"", "\"")), notes
+        phrase = _said_phrase(v, line_said)
+        if phrase and not any(abs(x - v) < 1e-9 and not p for x, p in line_said):
+            notes.append(f"showed \"{_t(sc.get('value'))} {_t(sc.get('unit'))}\" while the voice says \"{phrase}\"")
+            sc.update(value=phrase[:1].upper() + phrase[1:], unit="")
+            sc.pop("count_from", None)
+    elif t == "equation":
+        right = _screen_values(sc.get("right"))
+        if not right or not is_heard(right[0][0], said):
+            return plain(f"the working \"{_t(sc.get('left'))} = {_t(sc.get('right'))}\""), notes
+        if not all(is_heard(v, said) for v, _ in _screen_values(sc.get("left"))):
+            notes.append(f"took the working \"{_t(sc.get('left'))}\" off the screen: the voice never says it")
+            m = re.match(r"\s*[≈~=]?\s*([-+]?\d[\d,]*(?:\.\d+)?)\s*(.*)$", _t(sc.get("right")))
+            sc = {k: v for k, v in sc.items() if k not in ("left", "right")}
+            sc.update(type="number", value=m.group(1) if m else _t(scene.get("right")),
+                      unit=(m.group(2) if m else "")[:20])
+    elif t in ("compare", "scale"):
+        items = []
+        for it in sc.get("items") or []:
+            if isinstance(it, dict):
+                vals = _screen_values(it.get("value"))
+                if vals and not is_heard(vals[0][0], said):
+                    it = dict(it, hide=True)
+                    notes.append(f"hid the bar value {_t(it.get('value'))} {_t(sc.get('unit'))}: the voice never says it")
+            items.append(it)
+        sc["items"] = items
+    for f in ("label", "sub", "text"):
+        if f in sc and isinstance(sc.get(f), str) and not (t == "headline" and f == "text"):
+            new = _text_heard(sc[f], said)
+            if new != _t(sc[f]):
+                notes.append(f"took \"{_t(sc[f])}\" off the screen: the voice never says it")
+                sc[f] = new
+    return sc, notes
 
 
 def _fmt_num(s):

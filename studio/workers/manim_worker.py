@@ -152,7 +152,7 @@ try:
                 bar = RoundedRectangle(corner_radius=14 / U, width=bw / U, height=bh / U, stroke_width=0,
                                        fill_color=PAL["amber"] if v == top else PAL["cyan"], fill_opacity=1)
                 bar.move_to([X(BOX["x0"] + bw / 2), Y(yy + 70 + bh / 2), 0])
-                vt = at(T(f"{fmt(v, it['value'])} {s.get('unit', '')}".strip(), 38, PAL["muted"], bold=False),
+                vt = at(T("?" if it.get("hide") else f"{fmt(v, it['value'])} {s.get('unit', '')}".strip(), 38, PAL["muted"], bold=False),
                         left_px=BOX["x0"], top_px=yy + 80 + bh)
                 anims.append((bar, vt))
             self.play(*[FadeIn(m) for m in labels], run_time=0.3)
@@ -174,7 +174,7 @@ try:
                 c.move_to([X(cx), Y(cy + rmax - r), 0])
                 circles.append(c)
                 texts.append(at(T(str(it["label"])[:16], 42, PAL["text"], max_w_px=step - 10), cx_px=cx, top_px=cy + rmax + 40))
-                texts.append(at(T(f"{fmt(v, it['value'])} {s.get('unit', '')}".strip(), 36, PAL["muted"], bold=False,
+                texts.append(at(T("?" if it.get("hide") else f"{fmt(v, it['value'])} {s.get('unit', '')}".strip(), 36, PAL["muted"], bold=False,
                                   max_w_px=step - 10), cx_px=cx, top_px=cy + rmax + 96))
             self.play(*[GrowFromCenter(c) for c in circles], run_time=run, rate_func=smooth)
             self.play(*[FadeIn(t, shift=UP * 0.15) for t in texts], run_time=0.35)

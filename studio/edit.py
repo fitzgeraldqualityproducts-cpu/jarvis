@@ -108,7 +108,8 @@ def _items(scene):
         if isinstance(it, dict):
             v = _num(it.get("value"))
             if v is not None and v >= 0:
-                items.append({"label": " ".join(str(it.get("label") or "").split())[:24], "v": v})
+                items.append({"label": " ".join(str(it.get("label") or "").split())[:24], "v": v,
+                              **({"hide": True} if it.get("hide") else {})})
     return items
 
 
@@ -157,7 +158,7 @@ def overlay(scene):
                 i["frac"] = round(0.12 + 0.88 * (math.log10(i["v"]) - math.log10(lo)) / max(1e-9, math.log10(top) - math.log10(lo)), 3)
             else:
                 i["frac"] = round(max(0.04, i["v"] / top), 3)
-            i["text"] = f"{_fmt(i['v'])} {unit}".strip()
+            i["text"] = "" if i.pop("hide", False) else f"{_fmt(i['v'])} {unit}".strip()   # a value nobody says
             i["top"] = i["v"] == top
         return {"kind": "bars", "items": items, "log": log, **OVERLAY,
                 "note": "log scale" if log and t != "scale" else ""}
