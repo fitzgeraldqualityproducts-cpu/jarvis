@@ -1,6 +1,6 @@
 """Scripts (Phase 6): write, pick a hook, fact-check, revise.
 
-write(topic)         Claude (no web) writes 5 hooks and an 18-28 s script from the topic's CHECKED
+write(topic)         Claude (no web) writes 5 hooks and an 18-27 s script from the topic's CHECKED
                      sources only. Every line says which facts it uses; every number that's worked
                      out is given as a calculation (an expression we can re-run here).
 hook_checks(hook)    the hard rules for an opening line (short, concrete, honest, no clickbait).
@@ -19,14 +19,14 @@ import time
 
 from studio import db, guard, rules
 
-WORDS_MIN, WORDS_MAX = rules.WORDS      # Connor's choice (2026-12-10): 50-60 words, about 22-26 s with the end card
+WORDS_MIN, WORDS_MAX = rules.WORDS      # Connor's choice (2026-12-10): 55-65 words with a 27 s maximum (fourth directive)
 HOOK_MAX_WORDS = rules.HOOK_MAX_WORDS   # said by 2.5 seconds (Connor's viral directive)
 HOOK_GRAB_WORDS = rules.HOOK_GRAB_WORDS # the question or number in the first 4 words (by 1.5 s)
 HOOK_SPOKEN_MAX = rules.HOOK_SPOKEN_MAX # words once numbers and units are read out ("1,670 km" is 6)
 
 
 def _wr():
-    """The word limits for the Short being written: Connor's 50-60, or a length test's own while one runs."""
+    """The word limits for the Short being written: Connor's 55-65, or a length test's own while one runs."""
     o = rules.length_override()
     return tuple(o["words"]) if o and o.get("words") else (WORDS_MIN, WORDS_MAX)
 
@@ -219,16 +219,21 @@ LOOP_ENDING = """and a LOOP ending: the last line must lead straight back into t
   so when the Short repeats it plays as one continuous thought (for example the last line sets up the hook's
   question again, or ends mid-thought that the hook completes). No outro, no "like and subscribe"."""
 # Connor's core rules (2026-11-27): hook -> setup -> key insight or calculation -> punchline answer -> CTA.
-CTA_ENDING = """and a CTA as the last line. The CTA is ONE of these three types only, short (under 14 words),
-  specific and said the way a person talks, and it must clearly push the viewer to comment: a direct guess or
-  comment ask ("How many did you guess? Comment it"), over or under ("Over or under 1,000? Comment your guess"), or
+CTA_ENDING = """and a CTA as the last line. The CTA is ONE of these four types only, short (under 14 words),
+  specific and said the way a person talks, and it must clearly push the viewer to comment. Best: a binary choice
+  with two short picks to type back ("Comment HOLD or FALL APART"). Also allowed: a direct guess or comment ask
+  ("How many did you guess? Comment it"), over or under ("Over or under 1,000? Comment your guess"), or
   a Part 2 curiosity gap for the follow-up this answer really raises that ALSO invites a guess in real words ("Part
   2 explains why it would collapse first. Comment your guess"). A Part 2 tease on its own, or with a lone "Guess."
   tacked on, is not enough; no "would you rather" or "bet you can't". Never "which one shocked you more, A or B" (it reads as vague). Never a soft or open ending ("what do you think?", "let me know"), never "like
   and subscribe" or "follow for more". ONE primary big number: the payoff's; other numbers only as the inputs it
   needs.
-- Natural spoken English: contractions (it's, you're, don't), short sentences, the way a friend explains it out
-  loud. Never stiff or robotic phrasing ("delve", "fascinating", "it's important to note", "furthermore",
+- Say the subject's name (Saturn, the Moon, LEGO) in the hook or the very next sentence, so a viewer knows what
+  it's about within 3 seconds; a riddle hook ("a planet lighter than your bathwater?") names it straight after.
+- Natural, flowing spoken English: a smart, slightly excited friend telling you something wild. Contractions
+  (it's, you're, don't) and sentences that run on naturally into the next thought ("Saturn's so light that it'd
+  float, with nearly a third poking out"). Never a choppy run of tiny clipped sentences ("Less dense floats.
+  Saturn is 687. Water is 1,000."): join them. Never stiff or robotic phrasing ("delve", "fascinating", "it's important to note", "furthermore",
   "embark", "testament to", "ever wondered")."""
 
 DRAFTS = 3                              # first drafts written side by side; the strongest goes on (config studio.drafts)
@@ -357,7 +362,7 @@ def write(topic, feedback=None, previous=None, only_originality=False, keep_orig
                           f"keep each line under {rules.PACE_LINE_MAX} words, say the answer plainly in the payoff "
                           f"line in {rules.PAYOFF_MAX} words or fewer, and end on ONE clear CTA in plain words the "
                           "viewer already knows (comment a number they can say back, over or under, a binary choice "
-                          "\"A or B?\", or a series tease with no new term). Do every line-level fix the critic lists. "
+                          "\"Comment HOLD or FALL APART\", or a series tease with no new term). Do every line-level fix the critic lists. "
                           "Keep the facts, numbers, calculation and story order.")
         fix = ("\n\nYour previous draft failed review. Fix EVERY problem below and change nothing else that was fine. "
                "Don't add any new claim while fixing:\n"
