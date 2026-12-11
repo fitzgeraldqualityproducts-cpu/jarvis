@@ -51,7 +51,9 @@
   stops       how many Shorts passed or stopped at the script stage, and why (--since YYYY-MM-DD); read only
   refsample   the reference-picture check for "object_ref": one car (or refsample "<thing>" "<place>" ...) drawn in
               three places from words only, next to the same following one reference picture; on the PC, no
-              Claude call, changes nothing (--new-looks: with the photo-real model the test Shorts use)
+              Claude call, changes nothing (--new-looks: with the photo-real model the test Shorts use;
+              --model lightning|realvis|turbo: in that picture model; --real "<machine>": its reference cut out
+              of its real photo, plus a row that follows the photo's outlines)
   similar     the most alike earlier topics by meaning (to tune "duplicate_meaning_at")
   footage     stock footage (Pixabay/Pexels free key, NASA no key): footage connect (asks for a key) | footage (status)
   sample      makes a side-by-side sample with the upgraded tools from a finished Short (--video <id>):
@@ -150,9 +152,12 @@ def _new_looks(argv):
     # 2026-12-11: a returning object (the bed, the car) is drawn once and every later shot follows that picture
     # (IP-Adapter, downloads ~1.9 GB to D: the first time)
     art.object_ref_on = lambda: True
+    art.cutout_on = lambda: True          # a real machine's reference is cut out of its real photo (Segment Anything)
+    art.guide_on = lambda: True           # a broken machine is repainted along its real photo's outlines (ControlNet)
     print("New looks on for this run only: storyboard shots, wave/ruler/demonstration diagrams, bold captions, real "
           "photos of named things, photo-real pictures (RealVisXL) at 768x1344, one colour grade, returning objects "
-          "kept identical from one reference picture.")
+          "kept identical from one reference picture (cut out of the real photo for real machines), broken machines "
+          "redrawn along their real photo's outlines.")
     return True
 
 
@@ -784,9 +789,20 @@ def main(argv):
     elif cmd == "refsample":
         _new_looks(argv)
         from studio import art
+        if "--model" in argv:                 # e.g. --model lightning: the sample in that picture model only
+            want = argv[argv.index("--model") + 1].lower()
+            if want not in art.MODELS:
+                print(f"Unknown picture model {want!r}; one of: {', '.join(art.MODELS)}")
+                return 1
+            art.model_name = lambda: want
+            argv = [a for a in argv if a not in ("--model", want)]
+        real = None
+        if "--real" in argv:                  # e.g. --real "Europa Clipper": cut out of its real photo
+            real = argv[argv.index("--real") + 1]
+            argv = [a for a in argv if a not in ("--real", real)]
         rest = [a for a in argv[1:] if not a.startswith("--")]
-        out = art.ref_sample(*(rest[:1] or [art.SAMPLE_THING]), places=rest[1:] or None,
-                             look="hud" if "--new-looks" in argv else "diagram")
+        out = art.ref_sample(*(rest[:1] or [real or art.SAMPLE_THING]), places=rest[1:] or None,
+                             look="hud" if "--new-looks" in argv else "diagram", real=real)
         print(f"Reference-picture sample: {out}")
         _reveal(out)
     elif cmd == "localtest":
