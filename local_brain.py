@@ -16,7 +16,9 @@ job is running), every one of these quietly goes to Claude exactly as before.
 Setup: double-click "Install Local Brain" (or run `python local_brain.py install`). It installs Ollama
 (free) and the model (qwen2.5:3b, about 2 GB) and Chroma for the answer memory (vecstore.py).
 Settings in config.json "local_brain": {"enabled": false} turns it all off; "model", "chat",
-"studio_drafts" ("trial", "on" or "off") and "max_memory" (0-1) change the rest.
+"studio_drafts" ("off", "trial" or "on"), "studio_rewrites" ("off"/"on"), "studio_model" (the bigger model for
+studio writing, `python local_brain.py pull` downloads it), "vision_model" and "max_memory" (0-1) change the rest.
+On Windows, `python local_brain.py move-models D:/Jarvis/ollama-models` keeps the models off the C: drive.
 
 `python local_brain.py stats` shows how many Claude calls and tokens it has saved."""
 import json
@@ -40,7 +42,12 @@ DEFAULTS = {
     "chat": True,                # small talk answered locally
     "studio_json": True,         # broken JSON fixed locally
     "studio_length": True,       # script word count fixed locally
-    "studio_drafts": "trial",    # first drafts: "trial" (measured, switches itself off), "on" or "off"
+    "studio_drafts": "off",      # first drafts: "off" until Connor OKs the offline test, then "trial" or "on"
+    "studio_rewrites": "off",    # simple line fixes (a stiff, choppy or note-like line): "off" until Connor OKs
+    "studio_model": "qwen2.5:7b",   # the bigger model for studio writing (drafts, word-count fits, line fixes),
+                                    # used once it's downloaded (`python local_brain.py pull`); "" = "model"
+    "vision_model": "qwen2.5vl:3b", # looks at pictures (only in the offline test so far: `python -m studio localtest`)
+    "studio_min_free_gb": 5.5,   # the bigger models need this much free memory (unless already loaded)
     "answer_cache": True,        # vecstore.py: repeat questions answered from memory
     "max_memory": 0.85,          # skip the local model when more than this share of memory is in use
     "min_free_gb": 2.5,          # ... or when less than this much memory is free (and it isn't loaded yet)
@@ -48,10 +55,13 @@ DEFAULTS = {
 }
 # What one avoided Claude call is worth before Jarvis has measured his own (measured in the cloud
 # 2026-11-23 with the lean Claude Code options: tokens Claude reads + writes for one call).
-TYPICAL = {"brain": 11300, "studio_json": 6400, "studio_length": 7000, "studio_draft": 11000}
+TYPICAL = {"brain": 11300, "studio_json": 6400, "studio_length": 7000, "studio_draft": 11000,
+           "studio_rewrite": 12000}
 
 _lock = threading.Lock()
-_state = {"up": None, "checked": 0.0, "models": [], "loaded_at": 0.0, "why": ""}
+_state = {"up": None, "checked": 0.0, "models": [], "loaded_at": 0.0, "why": "", "loaded": {}}
+STUDIO_WRITING = ("studio_drafts", "studio_length", "studio_rewrites")   # jobs that use "studio_model"
+NEEDS_BIG = ("studio_drafts", "studio_rewrites")   # ... and only run with it (the small one failed 4 of 4 drafts)
 _NO_PROXY = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
@@ -159,8 +169,28 @@ def heavy_running():
         return False
 
 
-def _loaded_recently():
-    return time.time() - _state["loaded_at"] < 60 * float(cfg().get("keep_minutes", 10))
+def _loaded_recently(model=None):
+    when = _state["loaded"].get(model, 0.0) if model else _state["loaded_at"]
+    return time.time() - when < 60 * float(cfg().get("keep_minutes", 10))
+
+
+def model_for(part=None):
+    """The model a job uses: the bigger "studio_model" for studio writing once it's downloaded (drafts and line
+    fixes need it; word-count fits fall back to the small one), "vision_model" for pictures, else "model".
+    None when the job's model isn't there."""
+    _refresh()
+    c = cfg()
+    if part == "studio_vision":
+        v = str(c.get("vision_model") or "")
+        return v if v and has_model(v) else None
+    if part in STUDIO_WRITING:
+        big = str(c.get("studio_model") or "")
+        if big and big != c["model"]:
+            if has_model(big):
+                return big
+            if part in NEEDS_BIG:
+                return None
+    return c["model"] if has_model(c["model"]) else None
 
 
 def ready(part=None):
@@ -169,24 +199,40 @@ def ready(part=None):
         return False, "turned off"
     if not _refresh():
         return False, "Ollama isn't running"
-    if not has_model():
-        return False, f"the {cfg()['model']} model isn't downloaded"
+    model = model_for(part)
+    if not model:
+        c = cfg()
+        want = c.get("vision_model") if part == "studio_vision" else \
+            c.get("studio_model") if part in NEEDS_BIG and c.get("studio_model") else c["model"]
+        return False, f"the {want} model isn't downloaded"
     if heavy_running():
         return False, "a heavy studio job is using the memory"
     used, free = _memory()
     c = cfg()
+    need = float(c["min_free_gb"] if model == c["model"] else c.get("studio_min_free_gb", 5.5))
     if used is not None and used > float(c["max_memory"]):
         return False, f"memory is {int(used * 100)}% used"
-    if free is not None and free < float(c["min_free_gb"]) and not _loaded_recently():
+    if free is not None and free < need and not _loaded_recently(model):
         return False, f"only {free:.1f} GB of memory is free"
     return True, ""
 
 
-def chat(messages, json_mode=False, max_tokens=300, timeout=30.0, first_timeout=8.0, num_ctx=4096, temperature=0.6):
+def chat(messages, json_mode=False, max_tokens=300, timeout=30.0, first_timeout=8.0, num_ctx=4096, temperature=0.6,
+         model=None, images=()):
     """The local model's answer as text, or None if it isn't available, too slow or failed.
-    first_timeout: give up if nothing comes back this quickly (a cold or overloaded model)."""
+    first_timeout: give up if nothing comes back this quickly (a cold or overloaded model).
+    model: another downloaded model (model_for(job)); images: picture files for the last message (vision model)."""
     c = cfg()
-    body = {"model": c["model"], "messages": messages, "stream": True,
+    model = model or c["model"]
+    if images:
+        import base64
+        messages = [dict(m) for m in messages]
+        try:
+            messages[-1]["images"] = [base64.b64encode(Path(p).read_bytes()).decode() for p in images]
+        except OSError as e:
+            print(f"(local brain: couldn't read a picture: {e})")
+            return None
+    body = {"model": model, "messages": messages, "stream": True,
             "keep_alive": f"{int(c.get('keep_minutes', 10))}m",
             "options": {"num_ctx": num_ctx, "num_predict": max_tokens, "temperature": temperature}}
     if json_mode:
@@ -214,6 +260,7 @@ def chat(messages, json_mode=False, max_tokens=300, timeout=30.0, first_timeout=
         _state["checked"] = 0.0                    # look again next time
         return None
     _state["loaded_at"] = time.time()
+    _state["loaded"][model] = time.time()
     text = "".join(parts).strip()
     _count("local", tokens=int(done.get("prompt_eval_count") or 0) + int(done.get("eval_count") or 0),
            seconds=time.time() - start)
@@ -237,15 +284,17 @@ def chat_json(messages, **kw):
 
 
 def unload():
-    """Frees the model's memory now (before heavy studio work). Harmless if it isn't loaded."""
+    """Frees the models' memory now (before heavy studio work). Harmless if none is loaded."""
     if not enabled() or not _state["up"]:
         return
-    try:
-        with _http("/api/generate", {"model": cfg()["model"], "keep_alive": 0}, timeout=3) as r:
-            r.read()
-        _state["loaded_at"] = 0.0
-    except Exception:
-        pass
+    for m in dict.fromkeys([cfg()["model"]] + list(_state["loaded"])):
+        try:
+            with _http("/api/generate", {"model": m, "keep_alive": 0}, timeout=3) as r:
+                r.read()
+        except Exception:
+            pass
+    _state["loaded_at"] = 0.0
+    _state["loaded"].clear()
 
 
 def warm():
@@ -509,7 +558,7 @@ def _start_ollama():
 
 
 def _pull(model):
-    print(f"Downloading the {model} model (about 2 GB, one time only) ...")
+    print(f"Downloading the {model} model (one time only; 2-5 GB) ...")
     last = ""
     with _http("/api/pull", {"model": model, "stream": True}, timeout=3600) as r:
         for line in r:
@@ -589,16 +638,106 @@ def install():
     return 0
 
 
+def models_dir():
+    """Where Ollama keeps its models: OLLAMA_MODELS, else its default folder."""
+    return Path(os.environ.get("OLLAMA_MODELS") or Path.home() / ".ollama" / "models")
+
+
+def _stop_ollama():
+    import subprocess
+    if os.name == "nt":
+        for exe in ("ollama app.exe", "ollama.exe"):
+            subprocess.run(["taskkill", "/IM", exe, "/F"], capture_output=True, check=False)
+    elif sys.platform == "darwin":
+        subprocess.run(["osascript", "-e", 'quit app "Ollama"'], capture_output=True, check=False)
+    time.sleep(3)
+
+
+def move_models(dest):
+    """Windows: keeps Ollama's models in `dest` (Connor's rule: big downloads on D:) by setting the user's
+    OLLAMA_MODELS (setx, no admin needed), copying the models there and restarting Ollama. The old folder is
+    removed only after Ollama lists every model from the new one. Never while a heavy studio job runs."""
+    import shutil
+    import subprocess
+    if os.name != "nt":
+        print("This is only needed on the Windows PC.")
+        return 1
+    dest = Path(dest).resolve()
+    old = models_dir().resolve()
+    if old == dest:
+        print(f"Ollama already keeps its models in {dest}.")
+        return 0
+    while heavy_running():
+        print("A heavy studio job is running. Waiting for it to finish ...")
+        time.sleep(20)
+    _refresh(force=True)
+    before = list(_state["models"])
+    print(f"Moving Ollama's models from {old} to {dest} ({', '.join(before) or 'none yet'}) ...")
+    _stop_ollama()
+    dest.mkdir(parents=True, exist_ok=True)
+    if old.exists():
+        shutil.copytree(old, dest, dirs_exist_ok=True)
+    r = subprocess.run(["setx", "OLLAMA_MODELS", str(dest)], capture_output=True, text=True, check=False)
+    if r.returncode != 0:
+        print("Couldn't save the setting: " + (r.stderr or r.stdout).strip()[:200])
+        return 1
+    os.environ["OLLAMA_MODELS"] = str(dest)          # Ollama started from here uses it right away
+    if not _start_ollama():
+        print("Ollama didn't start again. Open the Ollama app once; the models are in both folders for now.")
+        return 1
+    _refresh(force=True)
+    missing = [m for m in before if not has_model(m)]
+    if missing:
+        print(f"Ollama doesn't see {', '.join(missing)} in the new folder yet, so the old folder is kept.")
+        return 1
+    if old.exists():
+        shutil.rmtree(old, ignore_errors=True)
+    print(f"Done: Ollama's models now live in {dest}.")
+    return 0
+
+
+def pull(model=None):
+    """Downloads one more model (default: the bigger studio model) into Ollama."""
+    import shutil
+    model = model or cfg().get("studio_model") or cfg()["model"]
+    if not _refresh(force=True) and not _start_ollama():
+        print("Ollama isn't running. Run Install Local Brain first.")
+        return 1
+    if has_model(model):
+        print(f"{model} is already downloaded.")
+        return 0
+    where = models_dir()
+    probe = where if where.exists() else where.anchor or HERE
+    free = shutil.disk_usage(str(probe)).free / 2 ** 30
+    print(f"Models folder: {where} ({free:.1f} GB free)")
+    if free < 12:
+        print("Not enough room there for a bigger model with space to spare (needs about 12 GB free). "
+              "On the PC, move the models to D: first: python local_brain.py move-models D:\\Jarvis\\ollama-models")
+        return 1
+    return 0 if _pull(model) else 1
+
+
 def main(argv):
     cmd = argv[1] if len(argv) > 1 else "status"
     if cmd == "install":
         return install()
+    if cmd == "pull":
+        return pull(argv[2] if len(argv) > 2 else None)
+    if cmd == "move-models":
+        if len(argv) < 3:
+            print("Usage: python local_brain.py move-models D:\\Jarvis\\ollama-models")
+            return 1
+        return move_models(argv[2])
     if cmd == "stats":
         print(json.dumps({"total": summary(), "today": summary(1)}, indent=1))
         print(report())
         return 0
     ok, why = ready()
     print("Local brain:", "ready" if ok else f"not ready ({why})", f"- model {cfg()['model']}")
+    for part in ("studio_drafts", "studio_rewrites", "studio_length", "studio_vision"):
+        ok, why = ready(part)
+        print(f"  {part}: {model_for(part) or '-'}, " + ("ready" if ok else why))
+    print(f"  models folder: {models_dir()}")
     return 0
 
 

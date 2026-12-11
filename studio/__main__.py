@@ -45,6 +45,9 @@
               | handover import [zip] [--replace] (new one; autopilot stays off) | handover undo
   story       the story check on a Short's newest script (story <video id>): every number traced to what the
               viewer heard, units, the model, and the checker's story notes; plus recent story lessons. Read only
+  localtest   offline test of the PC's own AI model on past Shorts (drafts, word-count fits, stiff-line fixes,
+              picture checks) next to what Claude did; saves nothing and changes no setting. --judge adds one
+              Claude judging call per idea; --n, --drafts, --model, --vision, --parts drafts,length,polish,stills
   stops       how many Shorts passed or stopped at the script stage, and why (--since YYYY-MM-DD); read only
   similar     the most alike earlier topics by meaning (to tune "duplicate_meaning_at")
   footage     stock footage (Pixabay/Pexels free key, NASA no key): footage connect (asks for a key) | footage (status)
@@ -771,6 +774,10 @@ def main(argv):
         if len(argv) > 1 and argv[1].isdigit():
             print(story_cli.text(int(argv[1])))
         print(storymemory.summary())
+    elif cmd == "localtest":
+        from studio import localtest
+        health.startup()
+        return localtest.main(argv[1:])
     elif cmd == "stops":
         from studio import stops
         since = argv[argv.index("--since") + 1] if "--since" in argv and argv.index("--since") + 1 < len(argv) else None
