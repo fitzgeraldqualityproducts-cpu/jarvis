@@ -550,7 +550,7 @@ Also write 5 different hooks (each could replace line 1) and 3 title options (un
     first = not feedback and not previous
     ans = None
     if first and _local_draft_turn():
-        ans = _local_draft(prompt.replace("{shape}", one), facts)   # the trial: a first draft written on this computer
+        ans = _local_draft(prompt.replace("{shape}", one), facts, topic, n)   # first drafts written on this computer
     if ans is None and n == 1:
         ans = claude.ask_json(prompt.replace("{shape}", one), timeout=600, web=False, purpose=("originality rewrite" if only_originality else "rewrite" if feedback else "script")
                               + f": {topic['title']}")
@@ -579,6 +579,9 @@ Also write 5 different hooks (each could replace line 1) and 3 title options (un
     ans, calm_note = rules.calm(ans)              # forced "!" marks (the Rhode Island sample): free fix
     if calm_note:
         ans["rules_fixed"] = list(ans.get("rules_fixed") or []) + [calm_note]
+    ans, polished = local_polish(ans)             # a stiff or choppy line reworded on this computer (off by default)
+    if polished:
+        ans["rules_fixed"] = list(ans.get("rules_fixed") or []) + [f"local brain reworded line(s) {polished}"]
     if number_check_on():
         ans, rep = tag_numbers(ans, topic)
         if rep["tagged"] or rep["looked_up"]:
@@ -1195,10 +1198,27 @@ def _numbers(text):
     return set(re.findall(r"\d+(?:[.,]\d+)*", str(text).replace(",", "")))
 
 
+def _draft_model():
+    local = _local()
+    try:
+        return local.model_for("studio_drafts") if local else None
+    except Exception:
+        return None
+
+
 def _trial():
     d = db.get(TRIAL_KEY, {}) or {}
+    model = _draft_model()
+    was = d.get("model") or ("qwen2.5:3b" if d.get("tried") else None)    # trials before 2026-12-11 used the 3b
+    if model and was not in (None, model):
+        # a new local model starts its own trial (qwen2.5:3b wrote 0 usable drafts in 4 tries, 2026-12)
+        d = {"claude": d.get("claude"), "model": model, "before": {k: d.get(k) for k in
+                                                                   ("model", "local", "invalid", "tried", "verdict")}}
+    if model and not d.get("model"):
+        d["model"] = model
     for k in ("local", "claude"):
-        d.setdefault(k, {"n": 0, "passed": 0, "reviews": 0})
+        if not isinstance(d.get(k), dict):
+            d[k] = {"n": 0, "passed": 0, "reviews": 0}
     d.setdefault("invalid", 0)
     d.setdefault("tried", 0)
     return d
@@ -1210,7 +1230,7 @@ def _local_draft_turn():
     local = _local()
     if not local:
         return False
-    mode = str(local.cfg().get("studio_drafts", "trial")).lower()
+    mode = str(local.cfg().get("studio_drafts", "off")).lower()
     if mode in ("off", "false") or not local.ready("studio_drafts")[0]:
         return False
     if mode in ("on", "true"):
@@ -1226,27 +1246,65 @@ def _local_draft_turn():
     return turn == "local"
 
 
-def _local_draft(prompt, facts):
-    """A first draft from the local model, or None (Claude writes it). Only kept if it follows the rules
-    the code can check: fact ids that exist, calculations that re-run correctly, no number from nowhere."""
+def _ctx(text, answer_tokens):
+    """A context window that holds this prompt (about 3.5 characters a token) and the answer."""
+    need = int(len(text) / 3.5) + answer_tokens + 256
+    return min(16384, max(4096, 1024 * -(-need // 1024)))
+
+
+LOCAL_VARIETY = ("", "\n\nUse a different everyday image from the most obvious one (somewhere in the viewer's own home).",
+                 "\n\nUse a different everyday image from the most obvious one (a car, a road trip or a sports field).")
+
+
+def local_draft_one(prompt, facts, k=0, model=None):
+    """(draft, why not) from the local model: one first draft, kept only if it follows the rules the code can
+    check (fact ids that exist, calculations that re-run, no number from nowhere). No database writes."""
     from studio import claude
     local = _local()
-    d = _trial()
-    d["tried"] += 1
-    ans = local.chat_json([{"role": "system", "content": claude.SYSTEM.format(date=time.strftime("%B %d, %Y"))},
-                           {"role": "user", "content": prompt}],
-                          max_tokens=1600, timeout=300, first_timeout=90, num_ctx=8192, temperature=0.7)
+    if not local:
+        return None, "no local brain"
+    system = claude.SYSTEM.format(date=time.strftime("%B %d, %Y"))
+    text = prompt + LOCAL_VARIETY[k % len(LOCAL_VARIETY)]
+    ans = local.chat_json([{"role": "system", "content": system}, {"role": "user", "content": text}],
+                          max_tokens=2000, timeout=420, first_timeout=120, num_ctx=_ctx(system + text, 2000),
+                          temperature=0.7 if k == 0 else 0.85, model=model or _draft_model())
     why = _draft_problem(ans, facts)
     if why:
-        d["invalid"] += 1
-        db.put(TRIAL_KEY, d)
-        print(f"(local brain: its draft wasn't usable ({why}), Claude is writing it)")
-        return None
-    db.put(TRIAL_KEY, d)
+        return None, why
+    ans = _clean(ans)
     ans["by"] = "local"
+    return ans, ""
+
+
+def _local_draft(prompt, facts, topic=None, n=1):
+    """The first draft written on this computer, or None (Claude writes it). With n > 1 the local model writes n
+    drafts and Claude's usual short judging call picks the best, exactly as for Claude's own drafts, so the
+    quality gate is the same and only the big writing call is saved."""
+    local = _local()
+    d = _trial()
+    good, whys = [], []
+    for k in range(max(1, n)):
+        d["tried"] += 1
+        ans, why = local_draft_one(prompt, facts, k)
+        if why:
+            d["invalid"] += 1
+            whys.append(why)
+        else:
+            good.append(ans)
+    db.put(TRIAL_KEY, d)
+    if not good:
+        print(f"(local brain: its draft{'s' if n > 1 else ''} weren't usable ({'; '.join(whys)[:200]}), Claude is writing it)")
+        return None
+    if n > 1 and topic is not None:
+        chosen = pick_draft({"drafts": good}, topic)
+        if not chosen:
+            return None
+        chosen["by"] = "local"
+    else:
+        chosen = good[0]
     local.saved("studio_draft")
-    print("(local brain wrote the first draft; Claude will fact-check it)")
-    return ans
+    print(f"(local brain wrote {len(good)} first draft(s); Claude judges and fact-checks as usual)")
+    return chosen
 
 
 def _draft_problem(ans, facts):
@@ -1286,6 +1344,7 @@ def _local_fit(draft, n, goal, target):
     local = _local()
     if not local or not local.ready("studio_length")[0]:
         return None
+    model = local.model_for("studio_length")
     lines = "\n".join(f"L{i + 1}. {ln['text']}" for i, ln in enumerate(draft["lines"]))
     ans = local.chat_json([{"role": "user", "content": f"""This Short script is {n} words; it must be {target} words.
 {goal} words: reword or {"shorten" if goal == "Cut" else "lengthen"} lines. Keep every number exactly, keep every line's
@@ -1298,7 +1357,7 @@ Lines:
 {lines}
 
 JSON only: {{"hooks": ["..."], "lines": ["line 1 text", "line 2 text", ...]}} with the same number of lines ({len(draft["lines"])}) in order."""}],
-                          max_tokens=900, timeout=120, first_timeout=60, num_ctx=4096, temperature=0.3)
+                          max_tokens=900, timeout=180, first_timeout=90, num_ctx=4096, temperature=0.3, model=model)
     if not ans:
         return None
     new = [str(x).strip() for x in ans.get("lines") or []]
@@ -1320,6 +1379,105 @@ JSON only: {{"hooks": ["..."], "lines": ["line 1 text", "line 2 text", ...]}} wi
     local.saved("studio_length")
     print(f"(local brain fitted the script to {words} words)")
     return out
+
+
+# ---------- simple line fixes on this computer (Connor, 2026-12-11: "move more Shorts work onto the PC") ----------
+# A line the code already flags as stiff (a little question in the middle, a note-style line, a choppy run, a stiff
+# phrase, the working said aloud) would otherwise cost a Claude rewrite round. The local model rewords just that
+# line, and the new wording is kept only if every number is the same, the flag is gone, no new rule problem
+# appears and the line keeps its own picture (most of its words). Config local_brain.studio_rewrites: "off" until
+# Connor OKs the offline test (`python -m studio localtest`).
+
+POLISH_GROWTH = 3                  # a fixed line may be at most this many words longer
+
+
+def _line_flags(lines, i):
+    """What the code flags in body line i (not the hook or the CTA), as advice for the rewrite, or ""."""
+    if i <= 0 or i >= len(lines) - 1:
+        return ""
+    ln = lines[i]
+    t = str(ln.get("text") or "")
+    one = [{"text": "Hook?"}, ln, {"text": "Comment your guess."}]
+    if rules.mid_questions(one):
+        return "it asks a little question in the middle, which sounds AI-written: say it as a statement that keeps the tension"
+    if rules.note_lines(one):
+        return "it reads like a note (colons or semicolons): say it as one normal spoken sentence"
+    if rules.choppy(one):
+        return "it is a run of tiny choppy sentences: join them into one flowing sentence"
+    stiff = [r for r in rules.robotic(t) if not r.startswith("no contractions")]
+    if stiff:
+        return f"stiff or robotic phrasing ({'; '.join(stiff[:2])}): say it the way an excited friend would"
+    if rules.spoken_working([ln]):
+        return "it says the working of the sum out loud: say only the answer"
+    return ""
+
+
+def polish_targets(draft):
+    """{line index: what's wrong} for the lines a local rewrite may fix."""
+    lines = [ln for ln in (draft or {}).get("lines") or [] if isinstance(ln, dict)]
+    return {i: w for i in range(len(lines)) for w in [_line_flags(lines, i)] if w}
+
+
+def _polish_ok(old, new, why_before):
+    if not new or new == old["text"]:
+        return False
+    if _numbers(old["text"]) != _numbers(new):
+        return False
+    if len(new.split()) > len(str(old["text"]).split()) + POLISH_GROWTH:
+        return False
+    if not _keeps_image(old["text"], new):
+        return False
+    return not _line_flags([{"text": "Hook?"}, dict(old, text=new), {"text": "Comment your guess."}], 1)
+
+
+def local_polish(draft, model=None, force=False):
+    """(draft with the flagged lines reworded on this computer, [fixed line numbers]). Unchanged when switched
+    off, nothing is flagged, or no rewording passes the checks. force=True skips the on/off switch (the offline test)."""
+    targets = polish_targets(draft)
+    local = _local()
+    if not targets or not local:
+        return draft, []
+    if not force and not local.ready("studio_rewrites")[0]:
+        return draft, []
+    model = model or local.model_for("studio_rewrites")
+    if not model:
+        return draft, []
+    lines = draft["lines"]
+    listing = "\n".join(f"L{i + 1}. {ln['text']}" for i, ln in enumerate(lines))
+    asks = "\n".join(f"- L{i + 1}: {why}" for i, why in targets.items())
+    ans = local.chat_json([{"role": "user", "content": f"""This is a YouTube Short script, read aloud by one narrator.
+Reword ONLY the flagged lines so they sound natural and spoken. Keep every number exactly as written, keep each
+line's meaning and its picture (the same objects and places), add no new fact, and keep each line about as long.
+
+Script:
+{listing}
+
+Flagged:
+{asks}
+
+JSON only: {{"lines": [{{"line": 2, "text": "..."}}]}} listing just the flagged lines."""}],
+                          max_tokens=500, timeout=180, first_timeout=90, num_ctx=4096, temperature=0.4, model=model)
+    out, fixed, blocking = [dict(ln) for ln in lines], [], 0
+    for e in (ans or {}).get("lines") or []:
+        if not isinstance(e, dict) or not str(e.get("line", "")).isdigit():
+            continue
+        i = int(e["line"]) - 1
+        new = " ".join(str(e.get("text") or "").split())
+        if i in targets and i not in [f - 1 for f in fixed] and _polish_ok(lines[i], new, targets[i]):
+            out[i]["text"] = new
+            fixed.append(i + 1)
+    if not fixed:
+        return draft, []
+    before = set(rules.script_problems(lines, words=False))
+    after = set(rules.script_problems(out, words=False))
+    if after - before:                         # the rewording made something else worse: keep the original
+        return draft, []
+    blocking = len([p for p in before - after if p.startswith("rule: ")])
+    if blocking and not force:
+        local.saved("studio_rewrite")
+    if not force:
+        print(f"(local brain reworded line(s) {', '.join(map(str, fixed))} so they sound natural)")
+    return dict(draft, lines=out), fixed
 
 
 def _trial_outcome(topic, video_id, passed):

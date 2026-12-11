@@ -355,9 +355,18 @@ def test_local_draft_rules():
     assert "calculation" in script._draft_problem(bad, facts)
 
 
+def _drafts_mode(ollama, mode, **more):
+    import local_brain
+    local_brain.CONFIG.write_text(json.dumps({"local_brain": dict({"url": ollama.url, "studio_drafts": mode,
+                                                                   "studio_min_free_gb": 3}, **more)}))
+    ollama.models = ["qwen2.5:3b", "qwen2.5:7b"]
+    local_brain._state["checked"] = 0
+
+
 def test_draft_trial_takes_turns_and_claude_still_fact_checks(ollama, studio_home, fakes):  # noqa: F811
     from studio import db, jobs, script, topics
     fc, tid = fakes
+    _drafts_mode(ollama, "trial")
     ollama.replies.append(json.dumps(dict(GOOD_LOCAL, lines=GOOD_LOCAL["lines"] + [
         {"text": t, "facts": ["F1"], "visual": "diagram"} for t in BODY[4:7]] * 3)))
     vid = jobs.create(tid, title="x")
