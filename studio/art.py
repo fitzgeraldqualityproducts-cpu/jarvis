@@ -59,7 +59,7 @@ def model_name():
 
 
 def licence():
-    return LICENCES[model_name()]
+    return LICENCES[model_name()] + (f"; {REF_LICENCE}" if object_ref_on() else "")
 
 
 def _job(images):
@@ -268,15 +268,17 @@ def raw_pictures(video_id, scenes, lines, look="diagram", first_light=None):
     """{scene index: raw picture path}, making the ones not made before in one SDXL-Turbo job. first_light: the
     first scene's lighting under the first-frame test (None: the look's own)."""
     folder = engines.outputs_dir("videos", str(video_id), "art")
+    refs = object_refs(video_id, scenes, look)
     want, have = [], {}
     for i, sc in enumerate(scenes):
         p = prompt(sc, lines[i] if i < len(lines) else "", look, light=first_light if i == 0 else None)
         seed = int(video_id) * 100 + i
-        out = folder / f"art_{i + 1:02d}_{_key(p, seed)}.png"
+        w = _with_ref({"prompt": p, "seed": seed}, sc, refs)
+        out = folder / f"art_{i + 1:02d}_{_rkey(w)}.png"
         if out.exists():
             have[i] = out
         else:
-            want.append((i, {"prompt": p, "out": str(out), "seed": seed}))
+            want.append((i, dict(w, out=str(out))))
     if want:
         with engines.heavy(_label()):
             ans = engines.run("sdxl", "sdxl_worker", _job([w for _, w in want]))
@@ -289,6 +291,173 @@ def raw_pictures(video_id, scenes, lines, look="diagram", first_light=None):
         if not have and errors:                    # say why, so the report shows the real reason
             raise engines.EngineError(f"{MODELS[model_name()]['label']} made no pictures: {errors[0][:240]}")
     return have
+
+
+# ---------- one reference picture per returning object (IP-Adapter, config "object_ref") ----------
+# Connor's pick 2026-12-11: the asteroid sample's car was a different model in five shots even with one exact
+# description (PR 184) and a retake on mismatch, because words alone leave the model free to invent the details.
+# So a thing that comes back (scene "things": the bed, the car, the probe) is drawn ONCE, alone on a plain
+# background, and every later picture of it is drawn looking at that picture (IP-Adapter Plus for SDXL, Apache-2.0,
+# free, fits the RTX 2060's 6 GB with the offload the worker already uses). The OpenCLIP "a different car" check
+# (harden) stays as the backup. No Claude call. OFF until Connor approves a sample; on for --new-looks test Shorts.
+REF_SCALE = 0.55        # how strongly a picture follows the reference (0 = words only, 1 = copies it, backdrop too)
+REF_EMPTY = 0.4         # a "tiny thing in a vast void" picture follows it less, so the thing stays small
+REF_TAKES = 2           # reference pictures tried per object; the one that matches its description best is kept
+REF_TAIL = ("the whole object alone, centered, filling most of the frame, seen from a three-quarter view, plain "
+            "light grey studio background, evenly lit, sharp focus")
+REF_LICENCE = "objects kept the same with IP-Adapter Plus for SDXL (Apache-2.0)"
+
+
+def object_ref_on():
+    """Config "object_ref" (OFF until Connor approves a sample)."""
+    try:
+        from studio import config
+        return config.general().get("object_ref", False) is True
+    except Exception:
+        return False
+
+
+def _ref_scale(empty=False):
+    s = _cfg_num("object_ref_scale", REF_SCALE)
+    return round(max(0.0, min(1.0, s * (REF_EMPTY / REF_SCALE if empty else 1.0))), 2)
+
+
+def returning(scenes):
+    """The fixed looks (scene "things") painted in two or more scenes, in order of first use. A scene whose picture
+    is a real place or photo (setting_of) doesn't count: the thing isn't painted there."""
+    seen = {}
+    for sc in scenes:
+        if not isinstance(sc, dict) or setting_of(sc):
+            continue
+        for th in dict.fromkeys(str(t) for t in sc.get("things") or [] if str(t).strip()):
+            seen[th] = seen.get(th, 0) + 1
+    return [th for th, n in seen.items() if n >= 2]
+
+
+def ref_prompt(thing, look="diagram"):
+    return f"{' '.join(str(thing).split())[:200]}, {REF_TAIL}, {style_for(look)}, {NO_PEOPLE}"
+
+
+def object_refs(video_id, scenes, look="diagram"):
+    """{fixed look: reference picture} for every returning thing, making the missing ones (REF_TAKES each, in one
+    job, the best match to its own words kept as ref_<key>.png so a re-render reuses it). {} when switched off.
+    Never raises: a thing with no reference is drawn from its words alone, as before."""
+    if not object_ref_on():
+        return {}
+    out = {}
+    try:
+        things = returning(scenes)
+        if not things:
+            return {}
+        folder = engines.outputs_dir("videos", str(video_id), "art")
+        want, takes = [], {}
+        for n, th in enumerate(things):
+            p = ref_prompt(th, look)
+            final = folder / f"ref_{_key(p, 0)}.png"
+            if final.exists():
+                out[th] = final
+                continue
+            for t in range(REF_TAKES):
+                seed = int(video_id) * 100 + 90000 + 1000 * t + n           # seeds no other picture uses
+                f = folder / f"reftake_{n + 1}_{_key(p, seed)}.png"
+                takes.setdefault(th, []).append((f, final))
+                if not f.exists():
+                    want.append({"prompt": p, "out": str(f), "seed": seed})
+        if want:
+            with engines.heavy(_label("reference pictures of the returning objects")):
+                engines.run("sdxl", "sdxl_worker", _job(want))
+        for th, fs in takes.items():
+            made = [f for f, _ in fs if f.exists()]
+            if not made:
+                continue
+            best = made[0]
+            if len(made) > 1:
+                ok = list(range(len(made)))
+                try:                                   # a broken take (melted car) loses unless all are
+                    hard = hard_subject(th) if drawability_on() and broken_on() else ""
+                    if hard:
+                        flags = broken(made, [hard] * len(made))
+                        ok = [k for k in ok if not flags[k][0]] or ok
+                except Exception:
+                    pass
+                try:
+                    sims = clip_scores(made, [th])
+                    best = made[max(ok, key=lambda k: float(sims[k][0]))]
+                except Exception:
+                    best = made[ok[0]]                 # not scored: the first unbroken take is used
+            final = fs[0][1]
+            final.write_bytes(best.read_bytes())
+            out[th] = final
+    except Exception as e:
+        print(f"[studio] reference pictures skipped: {str(e)[:160]}")
+    if out:
+        print(f"[studio] reference pictures: {len(out)} returning object(s) drawn once and followed in every shot")
+    return out
+
+
+def _with_ref(w, scene, refs):
+    """The worker image w with the reference picture of the first returning thing this scene paints (and how
+    strongly to follow it). A real place or photo scene, or one painting none of them, is left as it is."""
+    if not refs or not isinstance(scene, dict) or setting_of(scene):
+        return w
+    for th in scene.get("things") or []:
+        if str(th) in refs:
+            return dict(w, ref=str(refs[str(th)]), ref_scale=_ref_scale(bool(scene.get("empty"))))
+    return w
+
+
+def _rkey(w):
+    """The file key of a worker image: its words, seed, and the reference it follows (if any)."""
+    extra = f"|ref:{Path(w['ref']).name}@{w.get('ref_scale')}" if w.get("ref") else ""
+    return _key(w["prompt"] + extra, w["seed"])
+
+
+SAMPLE_THING = "a red 1970s two-door muscle car with black racing stripes and chrome bumpers"
+SAMPLE_PLACES = ["driving on a road through the asteroid belt, deep outer space, black starry sky",
+                 "parked beside a huge grey asteroid, deep outer space, black starry sky",
+                 "seen from above, tiny among distant asteroids, deep outer space, black starry sky"]
+
+
+def ref_sample(thing=SAMPLE_THING, places=None, look="hud"):
+    """Connor's check before switching "object_ref" on (python -m studio refsample): the same thing in three places,
+    top row drawn from words only (today), bottom row following one reference picture (left). No Claude call, no
+    Short, nothing uploaded. Returns the sheet's path."""
+    from PIL import Image, ImageDraw
+    places = list(places or SAMPLE_PLACES)[:4]
+    folder = engines.outputs_dir("refsample")
+    p0 = ref_prompt(thing, look)
+    ref = folder / f"ref_{_key(p0, 0)}.png"
+    words = [f"{thing}, {pl}, {style_for(look)}, {NO_PEOPLE}" for pl in places]
+    want = [] if ref.exists() else [{"prompt": p0, "out": str(ref), "seed": 7}]
+    plain_ = [{"prompt": w, "seed": 11 + k} for k, w in enumerate(words)]
+    plain_ = [dict(w, out=str(folder / f"words_{_rkey(w)}.png")) for w in plain_]
+    with engines.heavy(_label("the reference-picture sample")):
+        todo = want + [w for w in plain_ if not Path(w["out"]).exists()]
+        if todo:
+            engines.run("sdxl", "sdxl_worker", _job(todo))
+        if not ref.exists():
+            raise engines.EngineError("the reference picture didn't come out")
+        follow = [{"prompt": w, "seed": 11 + k, "ref": str(ref), "ref_scale": _ref_scale()} for k, w in enumerate(words)]
+        follow = [dict(w, out=str(folder / f"ref_follow_{_rkey(w)}.png")) for w in follow]
+        todo = [w for w in follow if not Path(w["out"]).exists()]
+        if todo:
+            ans = engines.run("sdxl", "sdxl_worker", _job(todo))
+            if ans.get("ref_error"):
+                raise engines.EngineError(f"IP-Adapter didn't load: {ans['ref_error'][:200]}")
+    tw, th = 288, 504
+    sheet = Image.new("RGB", (tw * (len(places) + 1) + 10 * (len(places) + 2), th * 2 + 90), (18, 18, 22))
+    d = ImageDraw.Draw(sheet)
+    d.text((10, 8), "top: words only (today)", fill=(230, 230, 230))
+    d.text((10, th + 52), "bottom: following the reference picture (left)", fill=(230, 230, 230))
+    sheet.paste(Image.open(ref).convert("RGB").resize((tw, th)), (10, th + 70))
+    for k in range(len(places)):
+        x = 10 + (k + 1) * (tw + 10)
+        for row, w in enumerate((plain_[k], follow[k])):
+            if Path(w["out"]).exists():
+                sheet.paste(Image.open(w["out"]).convert("RGB").resize((tw, th)), (x, 26 + row * (th + 44)))
+    out = folder / "refsample-sheet.jpg"
+    sheet.save(out, quality=90)
+    return out
 
 
 PHOTO_W, PHOTO_H = 1080, 1920     # real photos are framed at full size (Video 35's was squeezed into 512x896)
@@ -404,6 +573,7 @@ def shot_pictures(video_id, scenes, look="diagram"):
     """{(scene, shot): raw picture} for every scene's 2nd and 3rd storyboard shot, made in one SDXL-Turbo job. The
     first shot is the scene's own picture (raw_pictures). Never raises: a shot that didn't come out is skipped."""
     folder = engines.outputs_dir("videos", str(video_id), "art")
+    refs = object_refs(video_id, scenes, look)
     want, have = [], {}
     for i, sc in enumerate(scenes):
         for j, sh in enumerate((sc.get("shots") or [])[1:3] if isinstance(sc, dict) else [], 1):
@@ -416,11 +586,12 @@ def shot_pictures(video_id, scenes, look="diagram"):
                     (f", {HARD_TAIL}" if drawability_on() and hard_subject(what) else "")
                     + (f", {NO_PEOPLE}" if sc.get("look") is not None else "")))
             seed = int(video_id) * 100 + i + 5000 * j
-            out = folder / f"shot_{i + 1:02d}_{j + 1}_{_key(p, seed)}.png"
+            w = _with_ref({"prompt": p, "seed": seed}, sc, refs)
+            out = folder / f"shot_{i + 1:02d}_{j + 1}_{_rkey(w)}.png"
             if out.exists():
                 have[(i, j)] = out
             else:
-                want.append(((i, j), {"prompt": p, "out": str(out), "seed": seed}))
+                want.append(((i, j), dict(w, out=str(out))))
     if want:
         try:
             with engines.heavy(_label("more AI pictures for the shots")):
@@ -645,13 +816,15 @@ def fit(video_id, scenes, lines, raws, look="diagram", first_light=None):
         rep["broken"] = {i + 1: m for i, m in bad.items()}
     if weak:
         folder = engines.outputs_dir("videos", str(video_id), "art")
+        refs = object_refs(video_id, scenes, look)
         want = []
         for i in weak:
             p = prompt(scenes[i], lines[i] if i < len(lines) else "", look, light=first_light if i == 0 else None)
             for t in range(1, max(TAKES, PEAK_TAKES if i in peak else 0) + 1 + (1 if i in bad else 0)):
                 seed = int(video_id) * 100 + i + 1000 * t
-                out = folder / f"art_{i + 1:02d}_{_key(p, seed)}.png"
-                want.append((i, out, {"prompt": p, "out": str(out), "seed": seed}))
+                w = _with_ref({"prompt": p, "seed": seed}, scenes[i], refs)
+                out = folder / f"art_{i + 1:02d}_{_rkey(w)}.png"
+                want.append((i, out, dict(w, out=str(out))))
         todo = [w for _, out, w in want if not out.exists()]
         if todo:
             with engines.heavy(_label("more AI pictures")):
@@ -786,13 +959,15 @@ def harden(video_id, scenes, lines, raws, look="diagram"):
         if not bad:
             return raws, rep
         folder = engines.outputs_dir("videos", str(video_id), "art")
+        refs = object_refs(video_id, scenes, look)
         want = []
         for i in bad:
             p = prompt(scenes[i], lines[i] if i < len(lines) else "", look)
             for t in range(1, HARDEN_TAKES + 1):
                 seed = int(video_id) * 100 + i + 30000 + 1000 * t          # seeds no other picture uses
-                out = folder / f"art_{i + 1:02d}_{_key(p, seed)}.png"
-                want.append((i, out, {"prompt": p, "out": str(out), "seed": seed}))
+                w = _with_ref({"prompt": p, "seed": seed}, scenes[i], refs)
+                out = folder / f"art_{i + 1:02d}_{_rkey(w)}.png"
+                want.append((i, out, dict(w, out=str(out))))
         todo = [w for _, out, w in want if not out.exists()]
         if todo:
             with engines.heavy(_label("new AI pictures that match the rest")):
@@ -825,6 +1000,7 @@ def repaint(video_id, scenes, lines, which, look="diagram", first_light=None):
     Never raises."""
     try:
         folder = engines.outputs_dir("videos", str(video_id), "art")
+        refs = object_refs(video_id, scenes, look)
         want = []
         for i in which:
             line = lines[i] if i < len(lines) else ""
@@ -835,8 +1011,9 @@ def repaint(video_id, scenes, lines, which, look="diagram", first_light=None):
             for t in range(1, REPAINTS + 1):
                 p = prompt(far, line, look, light=light)
                 seed = int(video_id) * 100 + i + 20000 + 1000 * t          # seeds no other picture uses
-                out = folder / f"art_{i + 1:02d}_{_key(p, seed)}.png"
-                want.append((i, out, {"prompt": p, "out": str(out), "seed": seed}))
+                w = _with_ref({"prompt": p, "seed": seed}, far, refs)
+                out = folder / f"art_{i + 1:02d}_{_rkey(w)}.png"
+                want.append((i, out, dict(w, out=str(out))))
         todo = [w for _, out, w in want if not out.exists()]
         if todo:
             with engines.heavy(_label("new AI pictures for the ones thrown out")):
