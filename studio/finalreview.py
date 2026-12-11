@@ -46,17 +46,45 @@ def moments(rep, duration):
     return out
 
 
+def _frame_at(cap, f, n=0):
+    """The frame at f (an RGB PIL image), or the nearest readable one up to a second before it (the last frame
+    of a file is often unreadable by seeking: the old sheets showed it as a black tile, read as "the last second
+    is black", videos 82-84). None when nothing reads."""
+    import cv2
+    from PIL import Image
+    f = min(f, n - 1) if n > 0 else f
+    for back in range(0, 31):
+        if f - back < 0:
+            break
+        cap.set(cv2.CAP_PROP_POS_FRAMES, f - back)
+        ok, fr = cap.read()
+        if ok and fr is not None:
+            return Image.fromarray(cv2.cvtColor(fr, cv2.COLOR_BGR2RGB))
+    return None
+
+
+def second_times(duration, every=1.0):
+    """One frame a second (0, 1, 2 ...), plus the very last frame, for a frame sheet."""
+    d = max(0.0, float(duration or 0))
+    out = [round(k * every, 2) for k in range(int(d // every) + 1) if k * every < d - 0.05]
+    return out + [round(max(0.0, d - 1 / 30), 2)]
+
+
 def sheet(path, times, out):
     """A contact sheet of the frames at these times, numbered with their times. Returns out."""
     import cv2
     from PIL import Image, ImageDraw, ImageFont
     cap = cv2.VideoCapture(str(path))
     fps = cap.get(cv2.CAP_PROP_FPS) or 30
-    tiles = []
+    n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+    tiles, prev = [], None
     for t in times:
-        cap.set(cv2.CAP_PROP_POS_FRAMES, int(round(t * fps)))
-        ok, fr = cap.read()
-        img = Image.fromarray(cv2.cvtColor(fr, cv2.COLOR_BGR2RGB)) if ok else Image.new("RGB", (1080, 1920))
+        img = _frame_at(cap, int(round(t * fps)), n)
+        if img is None:
+            img = prev                      # never a black tile: a time past the end shows the real last frame
+        if img is None:
+            img = Image.new("RGB", (1080, 1920), (40, 40, 40))
+        prev = img
         tiles.append(img.resize((TILE_W, TILE_H)))
     cap.release()
     cols = min(5, len(tiles))

@@ -239,7 +239,8 @@ def test_stills_check_is_on_by_default_can_be_turned_off_and_swaps_a_bad_picture
     photos, used, meta = {1: {"title": "moon"}}, {}, {}
     video._stills_check(1, scenes, ["a", "b", "c"], raws, photos, tmp_path, used, meta)
     assert seen and "a real photo" in seen[0]
-    assert raws[1].name == "plain_02.png" and 1 not in photos and len(scenes[1]["shots"]) == 1
+    # thirteenth directive: never a plain background while another picture exists (a closer crop of a neighbour)
+    assert raws[1].name == "standin_02.png" and 1 not in photos and len(scenes[1]["shots"]) == 1
     assert raws[0].name == "raw_0.png" and meta["stills_check"]["replaced"] == [2]
     assert "replaced scene(s) 2" in used["stills"]
     assert art.plain is not None
@@ -283,10 +284,11 @@ def test_a_thrown_out_picture_gets_stock_then_a_repaint_then_plain(studio_home, 
               {"footage": "rocket", "look": "a slim black rocket", "art": "a rocket"}, {"art": "a thing"}]
     photos, used, meta = {}, {}, {}
     video._stills_check(7, scenes, list("abcde"), raws, photos, tmp_path, used, meta, look="hud", stock=True)
-    assert meta["stills_check"]["with"] == {"2": "stock", "3": "repainted", "4": "repainted", "5": "plain"}
+    assert meta["stills_check"]["with"] == {"2": "stock", "3": "repainted", "4": "repainted",
+                                             "5": "a nearby scene's picture, shown closer"}
     assert fetched == ["airplane wing", "airplane"]          # never stock for the Short's own main subject
     assert len(calls) == 1 and photos[1]["still"] and photos[1]["source"] == "pixabay" and list(photos) == [1]
-    assert Image.open(raws[1]).size == (1080, 1920) and raws[4].name == "plain_05.png"
+    assert Image.open(raws[1]).size == (1080, 1920) and raws[4].name == "standin_05.png"
     assert len(painted) == 9 and all("distant view of one small" in p for p in painted)
 
 

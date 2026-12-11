@@ -425,6 +425,16 @@ def visual_mode():
     return m if m in ("advise", "block", "off") else "advise"
 
 
+def every_scene_pictured(rep):
+    """(ok, detail) for a cinematic Short, else None. Grok's thirteenth directive (2026-12-11): the lightning sample
+    showed grey blurred blanks; a scene left on the plain background now fails QA loudly instead of shipping."""
+    if not (rep or {}).get("cinematic"):
+        return None
+    empty = (rep.get("engines") or {}).get("blank_scenes") or []
+    return not empty, (f"scene(s) {', '.join(map(str, empty))} got the plain background, no picture" if empty
+                       else f"all {rep.get('scenes') or ''} scenes have a picture".replace("all  ", "all "))
+
+
 def edge_frames(path):
     """The first and last frames of the video (BGR arrays), or (None, None)."""
     import cv2
@@ -466,6 +476,9 @@ def check(video_id):
     lufs, peak = media.loudness(path)
     _add(checks, "loudness", lufs is not None and -18 <= lufs <= -10, f"{lufs} LUFS")
     _add(checks, "peak", peak is not None and peak <= -0.5, f"{peak} dBTP")
+    pics = every_scene_pictured(rep)
+    if pics is not None:
+        _add(checks, "every scene has a picture", *pics)
     blanks = blank_stretches(path)
     _add(checks, "no blank picture", not blanks, f"blank at {blanks[:5]} s" if blanks else "")
     first, last = edge_frames(path)

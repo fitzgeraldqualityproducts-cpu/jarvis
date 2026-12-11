@@ -43,6 +43,7 @@
               engines (status) | engines install [tool|all] | engines check | engines use on|off [area...] [--if-ready]
   handover    moves the business to another computer: handover export (old one; switches it off there)
               | handover import [zip] [--replace] (new one; autopilot stays off) | handover undo
+  sheet       a frame sheet of a Short (sheet <video id> [out.jpg]): one frame a second plus the real last frame
   story       the story check on a Short's newest script (story <video id>): every number traced to what the
               viewer heard, units, the model, and the checker's story notes; plus recent story lessons. Read only
   localtest   offline test of the PC's own AI model on past Shorts (drafts, word-count fits, stiff-line fixes,
@@ -171,8 +172,10 @@ STYLES = ("3d", "real")
 def _style(argv):
     """--style 3d|real (test, video, sample; with --new-looks): the picture style for this run only, to compare art
     styles (Connor, 2026-12-11). "real" is the photo-real look --new-looks already uses. "3d" is a clean stylised 3D
-    render (art.STYLE["3d"]) painted by SDXL-Turbo, with no real NASA/Wikimedia photo inserts (a real photo
-    between 3D renders would clash) and so no cut-outs or outline guides from them. Config is not changed."""
+    render (art.STYLE["3d"]) with no real NASA/Wikimedia photo inserts (a real photo between 3D renders would
+    clash) and so no cut-outs or outline guides from them. Grok's thirteenth directive (2026-12-11): SDXL-Turbo
+    turned the 3D lightning into spikes, so 3D is painted by RealVisXL too (true-to-life shapes), and only enlarged,
+    not sharpened. Config is not changed."""
     if "--style" not in argv:
         return None
     want = argv[argv.index("--style") + 1].lower() if argv.index("--style") + 1 < len(argv) else ""
@@ -181,12 +184,13 @@ def _style(argv):
     if want == "3d":
         from studio import art, footage
         art.photo_real_on = lambda: False
-        art.model_name = lambda: "turbo"
+        art.model_name = lambda: "realvis"
+        art.skip_sharpen = lambda: True
         art.style_for = lambda look: art.STYLE["3d"] if look == "hud" else art.STYLE.get(look, art.STYLE["diagram"])
         footage.photos_on = lambda: False
         art.cutout_on = lambda: False
         art.guide_on = lambda: False
-        print("Style for this run: clean 3D render (SDXL-Turbo), no real photo inserts.")
+        print("Style for this run: clean 3D render (RealVisXL), no real photo inserts.")
     else:
         print("Style for this run: photo-real (RealVisXL), with real photos of named things.")
     return want
@@ -815,6 +819,20 @@ def main(argv):
             else:
                 p = pack.save(int(argv[1]))
                 print(pack.markdown(p))
+    elif cmd == "sheet":
+        # one frame a second plus the true last frame, never an empty black tile (13th directive)
+        if len(argv) < 2 or not argv[1].isdigit():
+            print("usage: python -m studio sheet <video id> [out.jpg]")
+        else:
+            from clipper import media
+            from studio import db, finalreview
+            v = db.video(int(argv[1]))
+            if not v or not v["path"] or not Path(v["path"]).is_file():
+                print(f"Short {argv[1]} has no rendered video.")
+            else:
+                out = argv[2] if len(argv) > 2 else str(Path(v["path"]).with_name(f"sheet-{argv[1]}.jpg"))
+                times = finalreview.second_times(media.probe(v["path"])["duration"])
+                print(finalreview.sheet(v["path"], times, out))
     elif cmd == "story":
         from studio import storymemory, story_cli
         if len(argv) > 1 and argv[1].isdigit():

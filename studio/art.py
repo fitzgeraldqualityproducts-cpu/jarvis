@@ -19,8 +19,9 @@ STYLE = {"diagram": ("stylised digital illustration, clean shapes, soft lighting
 # "low-poly 3D" paintings. With photo-real on, the paintings match the photos (with the RealVisXL model, which
 # draws real things far more cleanly). OFF until Connor approves a sample; on for --new-looks test Shorts.
 # 2026-12-11 (Connor: compare two art styles): a clean stylised 3D look, for test runs only (`--style 3d`).
-STYLE["3d"] = ("clean stylised 3D render, bright soft studio lighting, crisp edges, smooth materials, consistent "
-               "bright palette, high detail, cinematic, vertical composition, no text")
+STYLE["3d"] = ("clean stylised 3D render, the subject instantly recognisable with its true real-world shape and "
+               "proportions, bright soft studio lighting, crisp edges, smooth materials, consistent bright palette, "
+               "high detail, cinematic, vertical composition, no text")
 STYLE["real"] = ("photorealistic photograph, natural light, real textures, sharp focus, documentary style, wide "
                  "angle, vertical composition, no text")
 
@@ -857,7 +858,13 @@ def must_show(scenes, i, order=None):
 def stand_in(scenes, raws, i):
     """Another scene's picture for scene i, or None: one that shows the same locked thing (scene "things"), else one
     of the Short's locked main thing, else none (a random other picture could show the wrong thing). Nearest first."""
-    mine = set((scenes[i] or {}).get("things") or []) if isinstance(scenes[i], dict) else set()
+    j = stand_in_index(scenes, raws, i)
+    return raws[j] if j is not None else None
+
+
+def stand_in_index(scenes, raws, i, same_only=False):
+    """Which scene's picture stand_in picks for scene i, or None (same_only: only a picture of its own thing)."""
+    mine = set((scenes[i] or {}).get("things") or []) if i < len(scenes) and isinstance(scenes[i], dict) else set()
     near = sorted((j for j in raws if j != i and not Path(str(raws[j])).name.startswith("plain_")),
                   key=lambda j: (abs(j - i), -j))
 
@@ -865,11 +872,60 @@ def stand_in(scenes, raws, i):
         return set((scenes[j] or {}).get("things") or []) if j < len(scenes) and isinstance(scenes[j], dict) else set()
     for j in near:
         if mine and mine & things(j):
-            return raws[j]
-    for j in near:
+            return j
+    for j in ([] if same_only else near):
         if things(j):
-            return raws[j]
+            return j
     return None
+
+
+def nearest(raws, i):
+    """The nearest other scene's real picture (never a plain background) for scene i, or None. Later scenes win a
+    tie, as in stand_in."""
+    near = sorted((j for j in raws if j != i and raws[j] and not Path(str(raws[j])).name.startswith("plain_")),
+                  key=lambda j: (abs(j - i), -j))
+    return near[0] if near else None
+
+
+def reframe(src, out, k=0):
+    """A closer crop of a picture (another part of it, scaled back to the same size), so a scene that borrows a
+    neighbour's picture doesn't show the exact same frame twice. Returns out, or src when it can't be read."""
+    try:
+        from PIL import Image
+        img = Image.open(src).convert("RGB")
+        w, h = img.size
+        cw, ch = int(w / REFRAME_ZOOM), int(h / REFRAME_ZOOM)
+        x = (w - cw) * (0 if k % 3 == 0 else 2 if k % 3 == 1 else 1) // 2
+        y = (h - ch) // 2
+        img.crop((x, y, x + cw, y + ch)).resize((w, h), Image.LANCZOS).save(out)
+        return out
+    except Exception:
+        return src
+
+
+REFRAME_ZOOM = 1.3       # a borrowed picture is shown 1.3x closer, on another part of it
+
+
+def no_blank(scenes, raws, i, folder, keep=None, any_thing=False):
+    """Grok's thirteenth directive (2026-12-11): no scene ever gets the plain blurred background. The lightning
+    sample showed grey blanks on every scene whose picture missed the fit floor. In order: a picture of the same
+    locked thing, else this scene's own weaker take (keep, when it isn't broken), else the nearest other scene's
+    picture, shown closer. any_thing (the peak and the ending, twelfth directive): a picture of the Short's locked
+    main thing also beats its own weak take. Returns (picture, how); a plain background only when no picture came
+    out at all."""
+    j = stand_in_index(scenes, raws, i, same_only=keep is not None and not any_thing)
+    if j is None and keep is not None:
+        return keep, "kept_weak"
+    if j is None:
+        j = nearest(raws, i)
+    if j is None:
+        return plain(Path(folder) / f"plain_{i + 1:02d}.png"), "plain"
+    return reframe(raws[j], Path(folder) / f"standin_{i + 1:02d}.png", i), "stand_in"
+
+
+def blank_scenes(raws):
+    """1-based scene numbers whose picture is the plain background (the loud final check)."""
+    return sorted(k + 1 for k in raws if Path(str(raws[k])).name.startswith("plain_"))
 
 
 def plain(out, W=GEN_W, H=GEN_H):
@@ -1069,18 +1125,18 @@ def fit(video_id, scenes, lines, raws, look="diagram", first_light=None):
             if i in peak and i not in bad and score[i] >= lo:
                 continue                            # a peak take that wasn't needed: never a plain background
             if score[i] < floor and i > 0:          # the hook keeps a picture: its first frame must look finished
-                if must_show(scenes, i, order):     # the peak and the ending never go blank (twelfth directive)
-                    sub = stand_in(scenes, raws, i)
-                    if sub is not None:
-                        raws[i] = sub
-                        bad.pop(i, None)
-                        rep.setdefault("stand_in", []).append(i + 1)
-                    elif i not in bad:
-                        rep.setdefault("kept_weak", []).append(i + 1)
-                    if sub is not None or i not in bad:
-                        continue
-                raws[i] = plain(folder / f"plain_{i + 1:02d}.png")
-                rep["plain"].append(i + 1)
+                # no scene ever goes blank (thirteenth directive; the peak and the ending since the twelfth)
+                pic, how = no_blank(scenes, raws, i, folder, keep=None if i in bad else raws[i],
+                                    any_thing=must_show(scenes, i, order))
+                if how == "kept_weak":
+                    rep.setdefault("kept_weak", []).append(i + 1)
+                    continue
+                raws[i] = pic
+                if how == "plain":
+                    rep["plain"].append(i + 1)
+                else:
+                    bad.pop(i, None)
+                    rep.setdefault("stand_in", []).append(i + 1)
         if bad:
             rep["still_broken"] = sorted(i + 1 for i in bad if i + 1 not in rep["plain"])
         rep["scores"] = {i + 1: round(score[i], 3) for i in order}

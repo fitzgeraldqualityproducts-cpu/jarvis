@@ -82,13 +82,14 @@ def test_a_textbook_aside_is_flagged_and_the_writer_has_groks_example():
 
 def test_style_3d_is_a_clean_render_with_no_photo_inserts(monkeypatch):
     from studio import __main__ as cli, art, footage
-    for name in ("photo_real_on", "model_name", "style_for", "cutout_on", "guide_on"):
+    for name in ("photo_real_on", "model_name", "style_for", "cutout_on", "guide_on", "skip_sharpen"):
         monkeypatch.setattr(art, name, getattr(art, name))
     monkeypatch.setattr(footage, "photos_on", footage.photos_on)
     assert cli._style(["test"]) is None
     assert cli._style(["sample", "--style", "3d"]) == "3d"
     assert art.style_for("hud") == art.STYLE["3d"] and not art.photo_real_on() and not footage.photos_on()
-    assert art.model_name() == "turbo" and not art.skip_sharpen()
+    # thirteenth directive: 3D is painted by RealVisXL (Turbo drew spikes), enlarged but not sharpened
+    assert art.model_name() == "realvis" and art.skip_sharpen()
     with pytest.raises(SystemExit):
         cli._style(["test", "--style", "anime"])
 

@@ -175,13 +175,58 @@ def line_starts(lines, words):
 
 # ---------- the visual plan ----------
 
+# Grok's thirteenth directive (2026-12-11): the lightning sample's header read "40 LIGHTNING FLASHES A SECOND...
+# CAN": the backup label was the hook's first words cut mid-sentence, and "lightning" was taken as the unit of 40.
+# A label now ends at a phrase break (or on a full word, never "a", "can", "the"), and a unit is a real unit word.
+UNITS = {w.lower() for w in (
+    "%", "°", "°C", "°F", "percent", "degrees", "degree", "times", "x", "mph", "km/h", "kph", "m/s", "km/s",
+    "mm", "cm", "m", "km", "in", "ft", "feet", "foot", "inch", "inches", "yard", "yards", "mile", "miles",
+    "metre", "metres", "meter", "meters", "kilometre", "kilometres", "kilometer", "kilometers", "light-years",
+    "light-year", "au", "g", "kg", "mg", "lb", "lbs", "pound", "pounds", "ounce", "ounces", "oz", "ton", "tons",
+    "tonne", "tonnes", "ms", "s", "sec", "second", "seconds", "minute", "minutes", "min", "hour", "hours", "hr",
+    "day", "days", "week", "weeks", "month", "months", "year", "years", "decade", "decades", "century",
+    "centuries", "v", "volt", "volts", "w", "watt", "watts", "kw", "kwh", "j", "joule", "joules", "amps", "amp",
+    "hz", "litre", "litres", "liter", "liters", "gallon", "gallons", "calories", "k", "kelvin", "psi", "bar",
+    "thousand", "million", "billion", "trillion", "hundred")}
+PHRASE_END = re.compile(r"\.{2,}|\u2026|[?!;]|\.(?=\s|$)|\s[\u2014\u2013]\s|\u2014")
+LABEL_TAIL = {"a", "an", "the", "and", "or", "but", "of", "to", "in", "on", "at", "for", "with", "by", "from",
+              "can", "could", "will", "would", "is", "are", "was", "were", "be", "your", "my", "our", "their",
+              "his", "her", "its", "that", "this", "than", "as", "so", "if", "it", "you", "we", "they", "about",
+              "around", "nearly", "almost", "just", "only", "how", "what", "why", "when", "where", "which"}
+
+
+def phrase_label(text, n=6):
+    """At most n words of text, cut at its first phrase break, never ending on a little joining word."""
+    text = " ".join(str(text or "").split())
+    head = PHRASE_END.split(text, 1)[0].strip(" ,:-") or text
+    words = head.split()
+    cut = len(words) > n
+    words = words[:n]
+    comma = max((k for k, w in enumerate(words[:-1]) if w.endswith(",")), default=None) if cut else None
+    if comma is not None and comma >= 1:                # a cut lands on the comma's phrase end
+        words = words[:comma + 1]
+    while cut and len(words) > 1 and words[-1].lower().strip(",.") in LABEL_TAIL:
+        words.pop()
+    return " ".join(words).strip(" ,")
+
+
+def real_unit(word):
+    """word when it's a real unit ("km", "seconds", "%"), else ""."""
+    w = str(word or "").strip(" ,.;:").lower()
+    return str(word).strip(" ,.;:") if w in UNITS else ""
+
+
 def _fallback(line):
     nums = re.findall(r"\d[\d,]*(?:\.\d+)?", line)
     if nums:
-        unit = re.search(re.escape(nums[0]) + r"\s*([A-Za-z%°]+)", line)
-        return {"type": "number", "value": nums[0], "unit": unit.group(1) if unit else "",
-                "label": " ".join(line.split()[:8])}
-    return {"type": "headline", "text": " ".join(line.split()[:9])}
+        unit = re.search(re.escape(nums[0]) + r"\s*([A-Za-z%°][\w/%°-]*)", line)
+        unit = real_unit(unit.group(1)) if unit else ""
+        # the phrase holding the number, without the number (and its unit): it is shown big right beside it
+        part = next((p for p in PHRASE_END.split(line) if nums[0] in p), line)
+        rest = re.sub(re.escape(nums[0]) + (r"\s*" + re.escape(unit) + r"(?!\w)" if unit else ""), " ", part, count=1)
+        label = phrase_label(rest if rest.strip(" ,") else line, 6)
+        return {"type": "number", "value": nums[0], "unit": unit, "label": label}
+    return {"type": "headline", "text": phrase_label(line, 9)}
 
 
 def _valid(s):
@@ -738,6 +783,24 @@ WHOLE_BODY = re.compile(r"\b(?:the )?(earth|moon|sun|mars|jupiter|saturn|venus|m
                         r"|\b(earth|moon) as a (?:ball|sphere|globe)\b", re.I)
 
 
+# Grok's thirteenth directive (2026-12-11): the lightning sample's bolts came out as screws and thorns. Weather
+# that AI pictures draw badly gets a real photo (Wikimedia Commons / NASA), like whole planets do; the photo is
+# still checked against the scene (OpenCLIP) and the painted picture stays when none fits.
+WEATHER = [(re.compile(p, re.I), name) for p, name in (
+    (r"\blightning\b|\bthunder ?bolts?\b", "lightning"),
+    (r"\btornado(?:es)?\b|\btwisters?\b", "tornado"),
+    (r"\bhurricanes?\b|\btyphoons?\b|\bcyclones?\b", "hurricane from space"),
+    (r"\b(?:volcanic )?eruptions?\b|\berupting volcano\b|\blava fountains?\b", "volcanic eruption"),
+    (r"\baurora(?:e|s)?\b|\bnorthern lights\b|\bsouthern lights\b", "aurora"),
+    (r"\bwaterspouts?\b", "waterspout"),
+    (r"\bhail ?stones?\b", "hailstones"))]
+
+
+def weather(art):
+    """The real-photo name for a weather picture ("lightning"), else ""."""
+    return next((name for rx, name in WEATHER if rx.search(str(art or ""))), "")
+
+
 def whole_body(art):
     """"Earth" for a picture idea of a whole planet or moon seen from space ("Earth seen from space"), else "":
     a real NASA photo of it beats an AI one, which squashes it into an egg or draws two (the Earth sample)."""
@@ -787,7 +850,8 @@ def board_fields(sc, src, line):
     sc["purpose"] = " ".join(str(src.get("purpose") or sc.get("purpose") or "").split())[:80]
     if sc.get("art"):
         sc["art"] = said_place(sc["art"], line)
-    real = " ".join(str(src.get("real") or sc.get("real") or "").split())[:40] or whole_body(sc.get("art"))
+    real = " ".join(str(src.get("real") or sc.get("real") or "").split())[:40] or whole_body(sc.get("art")) or \
+        weather(sc.get("art"))
     real = said_place(real, line) if real and BODIES.fullmatch(real.strip()) else real
     if real:
         sc["real"] = real                    # a specific real thing: a real photo is looked for (footage.photo)
@@ -1251,12 +1315,15 @@ def _bold_caption_props(lines, words, starts, beats=None):
     return pages, boxes
 
 
+END_CARD_DIM = 0.45      # was 0.18: the classic end card read as a black last second (videos 82-84)
+
+
 def end_card_frame(base, card, pal):
     """The classic renderer's end card: the frame darkened, the answer's number big in amber and the CTA under it
     (the same layout as Short.tsx's EndCardBox). base: a BGR frame; returns a BGR frame."""
     import cv2
     from PIL import Image, ImageDraw
-    dark = (base.astype(np.float32) * 0.18).astype(np.uint8)
+    dark = (base.astype(np.float32) * END_CARD_DIM).astype(np.uint8)   # the picture stays visible (13th)
     img = Image.fromarray(cv2.cvtColor(dark, cv2.COLOR_BGR2RGB))
     d = ImageDraw.Draw(img)
     y = 560
@@ -1353,8 +1420,8 @@ def huds(scenes, lines=None):
         if h:
             # "kg per cubic metre (standard atmosphere)" ran off the screen beside its number (Short 58)
             h["value"] = re.sub(r"\s*\([^)]*\)", "", h["value"]).strip() or h["value"]
-            h["label"] = " ".join(str(h["label"]).split()[:6]).upper()
-            h["sub"] = " ".join(str(h.get("sub") or "").split()[:6]).upper()
+            h["label"] = phrase_label(h["label"], 6).upper()      # a whole phrase, never "... CAN" (13th)
+            h["sub"] = phrase_label(h.get("sub") or "", 6).upper()
             parts = _split_num(h["value"])
             if parts:
                 # Connor's Video 35 audit: a science number lands as itself, with its unit, and holds. Counting up
@@ -1737,12 +1804,21 @@ def _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, loo
             raws[k], how[k] = painted[k], "its painted picture"
         elif k in fresh:
             raws[k], how[k] = fresh[k], "repainted"
-        elif art.must_show(scenes, k, sorted(raws)) and art.stand_in(scenes, raws, k) is not None:
-            raws[k], how[k] = art.stand_in(scenes, raws, k), "the same thing's other picture"
-        else:
-            raws[k], how[k] = art.plain(folder / f"plain_{k + 1:02d}.png"), "plain"
         if k < len(scenes) and isinstance(scenes[k], dict) and isinstance(scenes[k].get("shots"), list):
             scenes[k]["shots"] = scenes[k]["shots"][:1]
+    # never a plain background while any good picture exists (Grok's thirteenth directive, 2026-12-11)
+    left = [k for k in bad if k not in how]
+    good = {j: raws[j] for j in raws if j not in left}
+    for k in left:
+        src = art.stand_in_index(scenes, good, k)
+        src = art.nearest(good, k) if src is None else src
+        if src is None:
+            raws[k], how[k] = art.plain(folder / f"plain_{k + 1:02d}.png"), "plain"
+        elif src in photos:                       # a real photo keeps its credit, shown as itself
+            raws[k], photos[k], how[k] = raws[src], dict(photos[src]), "a nearby scene's photo"
+        else:
+            raws[k] = art.reframe(raws[src], folder / f"standin_{k + 1:02d}.png", k)
+            how[k] = "a nearby scene's picture, shown closer"
     meta["stills_check"] = {"problems": res["problems"], "replaced": [k + 1 for k in bad],
                             "with": {str(k + 1): how[k] for k in bad}}
     used["stills"] = ("stills check: " + ("replaced scene(s) " + ", ".join(f"{k + 1} ({how[k]})" for k in bad)
@@ -2031,6 +2107,10 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                 _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, look=look,
                               stock=look == "hud" and eng["footage"] == "pexels" and footage_ready(),
                               first_light=test_set.get("first_frame"))
+            blank = sorted(set(art.blank_scenes(raws)) | {k + 1 for k in range(len(scenes)) if raws and k not in raws})
+            if blank:                             # said loudly: the QA check "every scene has a picture" fails
+                used["blank_scenes"] = blank
+                print(f"[studio] WARNING: scene(s) {blank} have no picture (plain background)")
             sharpen, depth = eng["sharpen"] == "esrgan", eng["motion"] == "depth" and look == "hud"
             if sharpen and art.skip_sharpen():
                 sharpen = False                    # no crunchy 4x sharpening on photo-real pictures (twelfth)
@@ -2144,7 +2224,8 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
             # the peak's picture stays visible behind the answer instead of fading to near black (fifth
             # directive, Rhode Island sample 2026-12-10)
             pk = peak_line(row, st)
-            if pk is not None and pk in bg_paths:
+            pk = pk if pk is not None and pk in bg_paths else max(bg_paths, default=None)   # else the last picture
+            if pk is not None:
                 card["bg"] = bg_paths[pk].name
     starts = line_starts(lines, words) + [end]
     starts[0] = 0.0
