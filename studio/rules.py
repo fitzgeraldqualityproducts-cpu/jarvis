@@ -466,7 +466,9 @@ def build_cta(lines):
     # (2026-12-05: 3 of the 5 Shorts after the gaps review), so it cost the rewrite it was meant to save. Not "Did
     # you guess higher or lower than 560,000 km?" either: the Starship sample (2026-12-10) asked viewers to guess a
     # number it had just given away. An A-or-B reaction to the answer itself (Grok's seventh directive).
-    return f"{a[:1].upper() + a[1:]}: no way, or knew it? Comment which."
+    # Not "1,000: no way, or knew it? Comment which." either: Grok's twelfth directive (2026-12-11) called it clunky;
+    # a CTA must be clean and easy to say. The number stays in the Short; the ending just asks for the reaction.
+    return "Was that more or less than you guessed? Comment which." if a else None
 
 
 YEAR_WORDS = ("ad", "ce", "bc", "bce")
@@ -817,7 +819,15 @@ def robotic(text):
     if len(stiff) >= 3:
         found.append("no contractions (" + ", ".join(f"\"{a}\"" for a in stiff[:3]) + "): say it the way people talk")
     found += [f"stacked possessives (\"{s_[:70]}\"): say it the simple way" for s_ in stacked_possessives(text)]
+    found += [f"explainer filler (\"{m.group(0)[:60]}\"): cut it, or say it as part of the story"
+              for m in EXPLAINER.finditer(_t(text))]
     return found
+
+
+# Grok's twelfth directive (2026-12-11): "Watch the straps, since weight is just gravity's pull." A textbook aside
+# tacked onto a line ("since X is just Y", "because that's simply how gravity works") breaks the flow.
+EXPLAINER = re.compile(r"\b(?:since|because|as) [\w' ]{1,30}?\b(?:is|are|'s) (?:just|simply|basically|only) "
+                       r"[\w' ]{1,30}?(?:pull|force|physics|math|science|gravity|how [\w ]{1,20}works?)\b", re.I)
 
 
 # Grok's eleventh directive (2026-12-10, the bed sample): "Your bed's continent rides a moving plate of Earth's

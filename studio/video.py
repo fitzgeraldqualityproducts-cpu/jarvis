@@ -474,6 +474,8 @@ Lines:
         art = src.get("art")
         if art and not sc.get("art"):
             out[i] = sc = dict(sc, art=str(art)[:160])
+        if i == 0 and story and sc.get("art"):
+            out[i] = sc = dict(sc, art=hook_place(sc["art"], lines[0]))     # the Moon the hook names (twelfth)
         fq = " ".join(re.sub(r"[^A-Za-z0-9 '-]", " ", str(src.get("footage") or "")).split()[:4])
         if fq and not sc.get("footage"):
             out[i] = sc = dict(sc, footage=fq[:40])
@@ -763,6 +765,18 @@ def said_place(art, line):
         return art
     name = next(iter(said))
     return BODIES.sub(lambda m: name.capitalize() if m.group(0)[:1].isupper() else name, art)
+
+
+def hook_place(art, line):
+    """Grok's twelfth directive (2026-12-11): "How heavy is a 1,000-pound backpack on the Moon?" opened on a grey
+    studio. When the hook names a planet or moon (not Earth) and the first picture shows none, it is set there."""
+    art = str(art or "")
+    said = [m.group(1) for m in BODIES.finditer(str(line or ""))
+            if not re.match(r"\s+[A-Z][a-z]", str(line)[m.end():]) and m.group(1).lower() not in ("earth", "sun")]
+    if not art or not said or BODIES.search(art):
+        return art
+    name = said[0][0].upper() + said[0][1:].lower()
+    return f"{art}, on the surface of the {name}, the {name}'s landscape all around"[:220]
 
 
 def board_fields(sc, src, line):
@@ -1687,6 +1701,9 @@ def _stills_fit(scenes, got):
     return [g for n, g in enumerate(got) if float(sims[n][n]) >= floor]
 
 
+NO_CLAUDE = False       # set by `sample --style`: a re-render in another picture style asks Claude nothing
+
+
 def _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, look="diagram", stock=False,
                   first_light=None):
     """The pictures are judged before anything is drawn on them (config stills_check, on by default). A picture
@@ -1694,6 +1711,9 @@ def _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, loo
     NASA photo) by the picture painted for the scene before the photo took its place, else by a repaint, and only
     then by a plain background (Connor, 2026-12-04: Short 58 had 4 of 7 scenes empty). Its extra AI shots are dropped. No Claude call beyond the check itself."""
     from studio import art, finalreview
+    if NO_CLAUDE:
+        used["stills"] = "skipped (a style re-render makes no Claude calls)"
+        return
     try:
         res = finalreview.stills_check(video_id, raws, lines, photos)
     except Exception as e:                        # (a used-up daily cap included: the after-render review still runs)
@@ -1717,6 +1737,8 @@ def _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, loo
             raws[k], how[k] = painted[k], "its painted picture"
         elif k in fresh:
             raws[k], how[k] = fresh[k], "repainted"
+        elif art.must_show(scenes, k, sorted(raws)) and art.stand_in(scenes, raws, k) is not None:
+            raws[k], how[k] = art.stand_in(scenes, raws, k), "the same thing's other picture"
         else:
             raws[k], how[k] = art.plain(folder / f"plain_{k + 1:02d}.png"), "plain"
         if k < len(scenes) and isinstance(scenes[k], dict) and isinstance(scenes[k].get("shots"), list):
@@ -2010,6 +2032,9 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                               stock=look == "hud" and eng["footage"] == "pexels" and footage_ready(),
                               first_light=test_set.get("first_frame"))
             sharpen, depth = eng["sharpen"] == "esrgan", eng["motion"] == "depth" and look == "hud"
+            if sharpen and art.skip_sharpen():
+                sharpen = False                    # no crunchy 4x sharpening on photo-real pictures (twelfth)
+                used["sharpen_skipped"] = "photo-real pictures are only enlarged, not sharpened"
             if raws and depth and art.shots_on() and any(isinstance(sc, dict) and len(sc.get("shots") or []) > 1
                                                          for sc in scenes):
                 progress("Painting the extra shots the storyboard asks for")

@@ -108,7 +108,7 @@ def _items(scene):
         if isinstance(it, dict):
             v = _num(it.get("value"))
             if v is not None and v >= 0:
-                items.append({"label": " ".join(str(it.get("label") or "").split())[:24], "v": v,
+                items.append({"label": _label(it.get("label"), 24), "v": v,
                               **({"hide": True} if it.get("hide") else {})})
     return items
 
@@ -124,6 +124,18 @@ def _whole_words(v, n):
             break
         out = f"{out} {w}" if out else w
     return out or str(v or "").strip()[:n]
+
+
+def _label(v, n):
+    """A bar label that fits in n characters, cut at a whole word, with no bracket left open ("Same backpack on Moon
+    (≈" in the Moon backpack sample, 2026-12-11, Grok's twelfth directive)."""
+    t = " ".join(str(v or "").split())
+    if len(t) <= n:
+        return t
+    out = _whole_words(t, n)
+    if out.count("(") > out.count(")"):
+        out = out[:out.rfind("(")]
+    return out.rstrip(" ,;:-(≈~") or t[:n]
 
 
 def _short(v, n):

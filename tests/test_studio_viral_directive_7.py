@@ -81,8 +81,8 @@ def test_an_ending_that_asks_for_a_given_number_is_swapped():
              {"text": "Did you guess higher or lower than 560,000 kilometers? Comment which.", "beat": "loop"}]
     assert rules.asks_given(lines) == "560,000"
     fixed, note = rules.fix_cta({"lines": lines})
-    assert fixed["lines"][-1]["text"] == "560,000 kilometers: no way, or knew it? Comment which."
-    assert "already said" in note and rules.cta_type(fixed["lines"][-1]["text"]) == "binary"
+    assert fixed["lines"][-1]["text"] == "Was that more or less than you guessed? Comment which."
+    assert "already said" in note and rules.cta_type(fixed["lines"][-1]["text"]) == "overunder"
     ok = lines[:2] + [{"text": "Comment SPACESHIP or MOON.", "beat": "loop"}]
     assert rules.asks_given(ok) == "" and rules.fix_cta({"lines": ok})[1] == ""
 
