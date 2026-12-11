@@ -18,6 +18,9 @@ STYLE = {"diagram": ("stylised digital illustration, clean shapes, soft lighting
 # Grok's eighth directive (2026-12-10): one visual language. The Sun/pyramid sample put real photos next to
 # "low-poly 3D" paintings. With photo-real on, the paintings match the photos (with the RealVisXL model, which
 # draws real things far more cleanly). OFF until Connor approves a sample; on for --new-looks test Shorts.
+# 2026-12-11 (Connor: compare two art styles): a clean stylised 3D look, for test runs only (`--style 3d`).
+STYLE["3d"] = ("clean stylised 3D render, bright soft studio lighting, crisp edges, smooth materials, consistent "
+               "bright palette, high detail, cinematic, vertical composition, no text")
 STYLE["real"] = ("photorealistic photograph, natural light, real textures, sharp focus, documentary style, wide "
                  "angle, vertical composition, no text")
 
@@ -29,6 +32,20 @@ def photo_real_on():
         return config.general().get("photo_real", False) is True
     except Exception:
         return False
+
+
+def skip_sharpen():
+    """Grok's twelfth directive (2026-12-11): the Moon backpack sample's photo-real pictures looked crunchy and
+    painted, because Real-ESRGAN's 4x sharpening ran on top of the photo-real model's already detailed pictures.
+    Photo-real pictures (RealVisXL or SDXL-Lightning) are only enlarged smoothly. Config "sharpen_photo_real": true
+    = sharpen them anyway."""
+    try:
+        from studio import config
+        if config.general().get("sharpen_photo_real", False) is True:
+            return False
+    except Exception:
+        pass
+    return photo_real_on() and model_name() in ("realvis", "lightning")
 
 
 def style_for(look):
@@ -829,6 +846,32 @@ def line_text(scene, line):
     return f"{' '.join(str(line).split())[:200]}. {subject(scene, line)}"[:300]
 
 
+def must_show(scenes, i, order=None):
+    """True for the peak scene and the last (ending) scene: Grok's twelfth directive (2026-12-11). The Moon backpack
+    sample's peak line ("a grown-up riding piggyback on you!") got a blurred empty background, and so did its end
+    card, which takes the peak's picture."""
+    last = max(order) if order else len(scenes) - 1
+    return i == last or bool(isinstance(scenes[i], dict) and scenes[i].get("peak"))
+
+
+def stand_in(scenes, raws, i):
+    """Another scene's picture for scene i, or None: one that shows the same locked thing (scene "things"), else one
+    of the Short's locked main thing, else none (a random other picture could show the wrong thing). Nearest first."""
+    mine = set((scenes[i] or {}).get("things") or []) if isinstance(scenes[i], dict) else set()
+    near = sorted((j for j in raws if j != i and not Path(str(raws[j])).name.startswith("plain_")),
+                  key=lambda j: (abs(j - i), -j))
+
+    def things(j):
+        return set((scenes[j] or {}).get("things") or []) if j < len(scenes) and isinstance(scenes[j], dict) else set()
+    for j in near:
+        if mine and mine & things(j):
+            return raws[j]
+    for j in near:
+        if things(j):
+            return raws[j]
+    return None
+
+
 def plain(out, W=GEN_W, H=GEN_H):
     """A plain dark-blue gradient (the background for a scene no picture fitted)."""
     from PIL import Image
@@ -1026,6 +1069,16 @@ def fit(video_id, scenes, lines, raws, look="diagram", first_light=None):
             if i in peak and i not in bad and score[i] >= lo:
                 continue                            # a peak take that wasn't needed: never a plain background
             if score[i] < floor and i > 0:          # the hook keeps a picture: its first frame must look finished
+                if must_show(scenes, i, order):     # the peak and the ending never go blank (twelfth directive)
+                    sub = stand_in(scenes, raws, i)
+                    if sub is not None:
+                        raws[i] = sub
+                        bad.pop(i, None)
+                        rep.setdefault("stand_in", []).append(i + 1)
+                    elif i not in bad:
+                        rep.setdefault("kept_weak", []).append(i + 1)
+                    if sub is not None or i not in bad:
+                        continue
                 raws[i] = plain(folder / f"plain_{i + 1:02d}.png")
                 rep["plain"].append(i + 1)
         if bad:

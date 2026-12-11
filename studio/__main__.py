@@ -61,6 +61,9 @@
               --footage: a Short planned before stock footage existed gets footage searches (one Claude call)
   --new-looks (video, sample): this run only, with the looks that wait for Connor's OK (storyboard shots, the
               wave/ruler/demonstration diagrams, bold captions, 768x1344 pictures); the saved settings are not changed
+  --style 3d|real (with --new-looks: test, video, sample): this run only, the picture style; "3d" = clean 3D
+              render, no real photo inserts. `sample --video <id> --new-looks --style 3d` re-renders a finished
+              Short in that style with the same script, voice and timing and no Claude calls (sample/short_3d.mp4)
   --picks (video, sample, test): this run only, the cleaner RealVisXL picture model and the tighter voice
   --format guess|survive|rank (script, test): this run only, the new script is told in that fun format
               (studio/formats.py; config "fun_formats" stays as it is)"""
@@ -154,11 +157,39 @@ def _new_looks(argv):
     art.object_ref_on = lambda: True
     art.cutout_on = lambda: True          # a real machine's reference is cut out of its real photo (Segment Anything)
     art.guide_on = lambda: True           # a broken machine is repainted along its real photo's outlines (ControlNet)
+    _style(argv)
     print("New looks on for this run only: storyboard shots, wave/ruler/demonstration diagrams, bold captions, real "
           "photos of named things, photo-real pictures (RealVisXL) at 768x1344, one colour grade, returning objects "
           "kept identical from one reference picture (cut out of the real photo for real machines), broken machines "
           "redrawn along their real photo's outlines.")
     return True
+
+
+STYLES = ("3d", "real")
+
+
+def _style(argv):
+    """--style 3d|real (test, video, sample; with --new-looks): the picture style for this run only, to compare art
+    styles (Connor, 2026-12-11). "real" is the photo-real look --new-looks already uses. "3d" is a clean stylised 3D
+    render (art.STYLE["3d"]) painted by SDXL-Turbo, with no real NASA/Wikimedia photo inserts (a real photo
+    between 3D renders would clash) and so no cut-outs or outline guides from them. Config is not changed."""
+    if "--style" not in argv:
+        return None
+    want = argv[argv.index("--style") + 1].lower() if argv.index("--style") + 1 < len(argv) else ""
+    if want not in STYLES:
+        raise SystemExit(f"--style must be one of {', '.join(STYLES)}")
+    if want == "3d":
+        from studio import art, footage
+        art.photo_real_on = lambda: False
+        art.model_name = lambda: "turbo"
+        art.style_for = lambda look: art.STYLE["3d"] if look == "hud" else art.STYLE.get(look, art.STYLE["diagram"])
+        footage.photos_on = lambda: False
+        art.cutout_on = lambda: False
+        art.guide_on = lambda: False
+        print("Style for this run: clean 3D render (SDXL-Turbo), no real photo inserts.")
+    else:
+        print("Style for this run: photo-real (RealVisXL), with real photos of named things.")
+    return want
 
 
 def _sample(argv):
@@ -192,10 +223,13 @@ def _sample(argv):
     print("2/2 Video with every upgrade: AI pictures, background music, the cinematic look, whisperX timing "
           "and Remotion...")
     from studio import timings
+    style = argv[argv.index("--style") + 1].lower() if "--style" in argv else None
+    if style:                                   # a style re-render: same plan, voice and timing; no Claude calls
+        video.NO_CLAUDE = True
     with timings.video(vid):
         rep = video.render(vid, progress=lambda s: print("    " + s), engines_override=engines.UPGRADED,
-                           out_name="sample/short_upgraded.mp4", record=False, voice_path=v["path"],
-                           footage_terms="--footage" in argv)
+                           out_name=f"sample/short_{style}.mp4" if style else "sample/short_upgraded.mp4",
+                           record=False, voice_path=v["path"], footage_terms="--footage" in argv and not style)
     for k, why in rep["engines"].items():
         print(f"    {k}: {why}")
     old = db.one("SELECT path FROM voiceovers WHERE video_id=? ORDER BY id DESC LIMIT 1", vid)
@@ -208,7 +242,7 @@ def _sample(argv):
     diff = float(np.mean(np.abs(first.astype(np.int16) - last.astype(np.int16)))) if first is not None else None
     print(f"\nDone: {rep['duration']} s, speech starts at {rep['speech_start']} s, loop difference "
           f"{diff if diff is None else round(diff, 1)}, {rep['caption_words_shown']} of {rep['words']} words captioned.")
-    print(f"Compare them in {out}: short_current.mp4 vs short_upgraded.mp4")
+    print(f"Compare them in {out}: short_current.mp4 vs " + (f"short_{style}.mp4" if style else "short_upgraded.mp4"))
     _reveal(str(out))
     return 0
 

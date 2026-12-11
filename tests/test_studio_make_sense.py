@@ -25,20 +25,21 @@ def test_weak_pictures_get_more_takes_and_hopeless_ones_a_plain_background(studi
         return {"ok": True}
     monkeypatch.setattr(engines, "RUNNER", runner)
     # scene 1 fits, scene 2 is weak but a retake fits, scene 3 never fits
-    raws = {0: _png(tmp_path / "a.png", 10), 1: _png(tmp_path / "b.png", 10), 2: _png(tmp_path / "c.png", 10)}
+    raws = {0: _png(tmp_path / "a.png", 10), 1: _png(tmp_path / "b.png", 10), 2: _png(tmp_path / "c.png", 10),
+            3: _png(tmp_path / "d.png", 10)}         # the ending fits (an ending never goes plain: 12th directive)
 
     def clip2(images, texts):
         out = []
         for i, p in enumerate(images):
             p = str(p)
-            v = 0.3 if p.endswith("a.png") else 0.15 if p.endswith(("b.png", "c.png")) else None
+            v = 0.3 if p.endswith(("a.png", "d.png")) else 0.15 if p.endswith(("b.png", "c.png")) else None
             if v is None:                                   # a retake
                 v = 0.26 if "art_02_" in p else 0.1
             out.append([v] * len(texts))
         return out
     monkeypatch.setattr(art, "CLIP_SCORE", clip2)
-    scenes = [{"art": "a rocket"}, {"art": "the moon"}, {"art": "lava"}]
-    got, rep = art.fit(7, scenes, ["Rockets", "The Moon", "Lava"], dict(raws))
+    scenes = [{"art": "a rocket"}, {"art": "the moon"}, {"art": "lava"}, {"art": "a cloud"}]
+    got, rep = art.fit(7, scenes, ["Rockets", "The Moon", "Lava", "Clouds"], dict(raws))
     assert got[0] == raws[0] and "art_02_" in got[1].name
     assert got[2].name == "plain_03.png" and rep["plain"] == [3] and rep["retaken"] == [2]
     assert sorted(made) == [1701, 1702, 2701, 2702]            # two more takes for each weak scene only
@@ -309,3 +310,18 @@ def test_clear_storytelling_problems_get_one_polish_rewrite(studio_home, monkeyp
 def test_a_major_final_review_problem_blocks_by_default(studio_home, monkeypatch):  # noqa: F811
     from studio import finalreview
     assert finalreview._config_mode() == "block"
+
+
+def test_the_ending_keeps_its_best_take_instead_of_a_plain_background(studio_home, monkeypatch, tmp_path):  # noqa: F811
+    from studio import art, engines
+
+    def runner(tool, worker, payload, timeout):
+        for im in payload["images"]:
+            _png(im["out"], 200)
+        return {"ok": True}
+    monkeypatch.setattr(engines, "RUNNER", runner)
+    raws = {0: _png(tmp_path / "a.png", 10), 1: _png(tmp_path / "c.png", 10)}
+    monkeypatch.setattr(art, "CLIP_SCORE", lambda images, texts: [[0.3 if str(p).endswith("a.png") else 0.1] * len(texts)
+                                                                  for p in images])
+    got, rep = art.fit(7, [{"art": "a rocket"}, {"art": "lava"}], ["Rockets", "Lava"], dict(raws))
+    assert not got[1].name.startswith("plain_") and rep["plain"] == [] and rep["kept_weak"] == [2]

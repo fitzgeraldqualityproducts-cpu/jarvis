@@ -240,7 +240,11 @@ CTA_ENDING = """and a CTA as the last line. The CTA is ONE of these four types o
   statement that keeps the tension. Every line is a normal spoken sentence, never notes: no colons or semicolons
   ("Moon: 384,400 kilometers off; Clipper's plan: within 3,450" -> "The Moon is 384,400 kilometers away, and
   Clipper flew within 3,450."). Never stack two possessives in one sentence ("Your bed's continent rides a moving
-  plate of Earth's shell" -> "The ground under your bed is sliding.")."""
+  plate of Earth's shell" -> "The ground under your bed is sliding."). No textbook asides tacked on a line ("since
+  weight is just gravity's pull"). The flow to aim for (Grok's own rewrite, 2026-12-11): "How heavy is a
+  thousand-pound backpack on the Moon? On Earth it would crush you. But the Moon's gravity is so weak, that same
+  backpack only feels like 165 pounds. That's still like having a full-grown adult sitting on your shoulders the
+  entire time. Would you have guessed under 200, or did you think it stayed close to a thousand? Comment below." Short, smooth sentences that sound like talking."""
 
 # Grok's seventh directive (2026-12-10): the Starship sample said Starship "circled Earth about 14 times" and "the
 # launch tower caught" it; the flights were suborbital and only the booster was caught, yet the fact-check passed
