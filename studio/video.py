@@ -397,7 +397,10 @@ numbers, diagrams, faces or famous people. The picture maker cannot write: never
 gauge, map or anything that only works with writing on it (a line about "a speed-limit sign" gets the road or
 the sky it stands for, and the number comes from the scene type). It also doesn't know specific named machines
 (an experimental jet, a probe): describe one by its plain visible shape (e.g. "a long needle-nosed white jet"),
-seen whole and from a distance, never a close-up of its surface. And "footage": a 1-3 word stock-video search (e.g. "rocket launch",
+seen whole and from a distance, never a close-up of its surface. Never stand in a made-up shape for a real thing
+(a continent drawn as a disc, a cell as a ball): show the real thing (Earth from space with its continents) or a
+grounded everyday scene. Never a macro or extreme close-up (they come out blurry): a small thing (a fingernail, a
+coin) is seen at arm's length, sharp. A line that names an object ("your bed") shows that object. And "footage": a 1-3 word stock-video search (e.g. "rocket launch",
 "ocean waves", "city traffic") when the line's subject is a real thing a camera could film, else "".{learned}
 
 Lines:
@@ -479,6 +482,10 @@ Lines:
         for n in heard_notes:
             print(f"[studio] scene {i + 1}: {n}")
         out[i] = screen_commas(sc_i)
+        for words, lk in ([hero] if hero is not None and hero[1] else []) + things:
+            if lk and _said(lines[i], words) and not _mentions(out[i], words) and out[i].get("art") \
+                    and not out[i].get("real") and not out[i].get("away"):
+                out[i]["art"] = f"{lk}, {out[i]['art']}"[:220]    # the bed the line names (eleventh directive)
         looks = [hero[1]] if hero is not None and _shows(out[i], hero[0]) and hero[1] else []
         looks += [lk for words, lk in things if _mentions(out[i], words) and lk not in looks]
         if hero is not None or things:
@@ -508,6 +515,12 @@ def _objects(ans):
         if words and look:
             out.append((words, look))
     return out
+
+
+def _said(line, words):
+    """Does the narration line name one of these things ("Your bed will go farther...")?"""
+    low = str(line or "").lower()
+    return any(re.search(r"\b" + re.escape(w) + r"s?\b", low) for w in words)
 
 
 def _mentions(sc, words):
@@ -713,6 +726,11 @@ def _rules_categories():
     return rules.CATEGORIES
 
 
+# Grok's eleventh directive (2026-12-10): the bed sample drew a continent as a cheese-wheel disc in a crater. A
+# continent, a tectonic plate or Earth's crust is shown by a real photo of Earth from space, never a made-up shape.
+GROUNDED = re.compile(r"\b(continents?|tectonic plates?|continental (?:plates?|drift)|earth'?s (?:crust|shell|plates?)|"
+                      r"supercontinent|pangaea|crustal plates?)\b", re.I)
+
 WHOLE_BODY = re.compile(r"\b(?:the )?(earth|moon|sun|mars|jupiter|saturn|venus|mercury|neptune|uranus)\b[^.,;]{0,25}"
                         r"\b(?:from|in) (?:space|orbit)\b|\b(?:planet|whole|full) (earth|moon|mars|jupiter|saturn)\b"
                         r"|\b(earth|moon) as a (?:ball|sphere|globe)\b", re.I)
@@ -723,7 +741,7 @@ def whole_body(art):
     a real NASA photo of it beats an AI one, which squashes it into an egg or draws two (the Earth sample)."""
     m = WHOLE_BODY.search(str(art or ""))
     if not m:
-        return ""
+        return "Earth" if GROUNDED.search(str(art or "")) else ""
     name = next(g for g in m.groups() if g)
     return name.capitalize()
 

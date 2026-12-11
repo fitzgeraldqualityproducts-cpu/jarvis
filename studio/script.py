@@ -239,7 +239,8 @@ CTA_ENDING = """and a CTA as the last line. The CTA is ONE of these four types o
   hook and the ending: never a little rhetorical question in the middle ("Is it dead by morning?"); say it as a
   statement that keeps the tension. Every line is a normal spoken sentence, never notes: no colons or semicolons
   ("Moon: 384,400 kilometers off; Clipper's plan: within 3,450" -> "The Moon is 384,400 kilometers away, and
-  Clipper flew within 3,450.")."""
+  Clipper flew within 3,450."). Never stack two possessives in one sentence ("Your bed's continent rides a moving
+  plate of Earth's shell" -> "The ground under your bed is sliding.")."""
 
 # Grok's seventh directive (2026-12-10): the Starship sample said Starship "circled Earth about 14 times" and "the
 # launch tower caught" it; the flights were suborbital and only the booster was caught, yet the fact-check passed

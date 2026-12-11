@@ -99,6 +99,20 @@ FOOTBALL_LOOK = ("American football field with white yard lines every 10 yards, 
                  "end zones and tall yellow goalposts")
 
 
+# Grok's eleventh directive (2026-12-10): the bed sample's fingernail macro shot came out as mush. SDXL blurs
+# extreme close-ups (shallow focus), so a small thing is painted at arm's length with everything in focus.
+CLOSE = re.compile(r"\b(?:an? )?(?:extreme |macro |tight )?(?:close-?up|closeup|macro(?: shot| photo)?)(?: shot| view)?"
+                   r"(?: of)?\b", re.I)
+SHARP_TAIL = "a clear medium shot at arm's length, everything in sharp focus, deep depth of field, crisp detail"
+
+
+def no_macro(text):
+    """(picture words with any close-up or macro asked for removed, True if one was)."""
+    t = str(text or "")
+    new = " ".join(CLOSE.sub(" ", t).split()).strip(" ,")
+    return (new, True) if new != " ".join(t.split()).strip(" ,") else (t, False)
+
+
 def american_football(text):
     """The picture words with any "football field" made an American football field (not a soccer pitch)."""
     return FOOTBALL.sub(FOOTBALL_LOOK, str(text or ""), count=1)
@@ -222,7 +236,9 @@ def prompt(scene, line, look="diagram", light=None):
         tail = f", {known}" + (tail.replace(ROUND_TAIL, "one single whole planet, centered, not stretched")
                                if "ring" in known else tail)
     style = style_for(look)
-    words = american_football(_with_look(subject(scene, line), scene))
+    words, close = no_macro(american_football(_with_look(subject(scene, line), scene)))
+    if close:
+        tail = f", {SHARP_TAIL}" + tail
     if light:
         style = style.replace("bright natural daylight, ", "").replace("soft lighting, ", "")
         return f"{words}, {light}, {style}{tail}"
@@ -392,6 +408,8 @@ def shot_pictures(video_id, scenes, look="diagram"):
     for i, sc in enumerate(scenes):
         for j, sh in enumerate((sc.get("shots") or [])[1:3] if isinstance(sc, dict) else [], 1):
             what = setting_of(sc) or _with_look(' '.join(str(sh.get('art') or '').split())[:160], sc)
+            what, close = no_macro(american_football(what))
+            what = f"{what}, {SHARP_TAIL}" if close else what
             crowd = is_crowd(sh.get("art"))
             p = (f"{what}, {style_for(look)}"
                  + (f", {CROWD_TAIL}" if crowd else
@@ -696,7 +714,7 @@ def fit(video_id, scenes, lines, raws, look="diagram", first_light=None):
 # - a picture must look sharp, not soft and painterly.
 # A picture that fails gets HARDEN_TAKES new tries; the take with the fewest failures (still showing its line) wins.
 SAME_GAP = 0.03         # a picture of a returning thing scoring this much under its best picture is another model
-SOFT_MARGIN = 0.02      # "soft, painterly" beating "sharp, detailed" by more than this
+SOFT_MARGIN = 0.0       # "soft, painterly" beating "sharp, detailed" at all (0.02 until Grok's eleventh directive)
 HARDEN_TAKES = 2
 SHARP_TEXTS = ["a sharp, crisp, highly detailed photograph", "a soft, blurry, painterly, smudged low-detail painting"]
 GROUND_TEXT = "rocky desert ground, a road or a landscape on Earth under a sky"
