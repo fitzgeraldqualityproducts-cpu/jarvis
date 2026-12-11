@@ -41,7 +41,8 @@ def test_weak_pictures_get_more_takes_and_hopeless_ones_a_plain_background(studi
     scenes = [{"art": "a rocket"}, {"art": "the moon"}, {"art": "lava"}, {"art": "a cloud"}]
     got, rep = art.fit(7, scenes, ["Rockets", "The Moon", "Lava", "Clouds"], dict(raws))
     assert got[0] == raws[0] and "art_02_" in got[1].name
-    assert got[2].name == "plain_03.png" and rep["plain"] == [3] and rep["retaken"] == [2]
+    # thirteenth directive: no scene goes blank; one that never fits keeps its own best take
+    assert got[2].name == "c.png" and rep["plain"] == [] and rep["kept_weak"] == [3] and rep["retaken"] == [2]
     assert sorted(made) == [1701, 1702, 2701, 2702]            # two more takes for each weak scene only
     assert rep["scores"][2] == 0.26
 
