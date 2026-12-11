@@ -49,6 +49,9 @@
               picture checks) next to what Claude did; saves nothing and changes no setting. --judge adds one
               Claude judging call per idea; --n, --drafts, --model, --vision, --parts drafts,length,polish,stills
   stops       how many Shorts passed or stopped at the script stage, and why (--since YYYY-MM-DD); read only
+  refsample   the reference-picture check for "object_ref": one car (or refsample "<thing>" "<place>" ...) drawn in
+              three places from words only, next to the same following one reference picture; on the PC, no
+              Claude call, changes nothing (--new-looks: with the photo-real model the test Shorts use)
   similar     the most alike earlier topics by meaning (to tune "duplicate_meaning_at")
   footage     stock footage (Pixabay/Pexels free key, NASA no key): footage connect (asks for a key) | footage (status)
   sample      makes a side-by-side sample with the upgraded tools from a finished Short (--video <id>):
@@ -144,8 +147,12 @@ def _new_looks(argv):
     # photo-real, by RealVisXL (downloads ~7 GB to D: the first time), with one colour grade (art.grade_on)
     art.photo_real_on = lambda: True
     art.model_name = lambda: "realvis"
+    # 2026-12-11: a returning object (the bed, the car) is drawn once and every later shot follows that picture
+    # (IP-Adapter, downloads ~1.9 GB to D: the first time)
+    art.object_ref_on = lambda: True
     print("New looks on for this run only: storyboard shots, wave/ruler/demonstration diagrams, bold captions, real "
-          "photos of named things, photo-real pictures (RealVisXL) at 768x1344, one colour grade.")
+          "photos of named things, photo-real pictures (RealVisXL) at 768x1344, one colour grade, returning objects "
+          "kept identical from one reference picture.")
     return True
 
 
@@ -774,6 +781,14 @@ def main(argv):
         if len(argv) > 1 and argv[1].isdigit():
             print(story_cli.text(int(argv[1])))
         print(storymemory.summary())
+    elif cmd == "refsample":
+        _new_looks(argv)
+        from studio import art
+        rest = [a for a in argv[1:] if not a.startswith("--")]
+        out = art.ref_sample(*(rest[:1] or [art.SAMPLE_THING]), places=rest[1:] or None,
+                             look="hud" if "--new-looks" in argv else "diagram")
+        print(f"Reference-picture sample: {out}")
+        _reveal(out)
     elif cmd == "localtest":
         from studio import localtest
         health.startup()
