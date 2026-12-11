@@ -814,7 +814,24 @@ def robotic(text):
     stiff = [a for a, _ in STIFF if re.search(r"\b" + a + r"\b", low)]
     if len(stiff) >= 3:
         found.append("no contractions (" + ", ".join(f"\"{a}\"" for a in stiff[:3]) + "): say it the way people talk")
+    found += [f"stacked possessives (\"{s_[:70]}\"): say it the simple way" for s_ in stacked_possessives(text)]
     return found
+
+
+# Grok's eleventh directive (2026-12-10, the bed sample): "Your bed's continent rides a moving plate of Earth's
+# shell" sounds stiff. Two possessive "'s" in one sentence (not contractions like "it's", "that's").
+NOT_POSSESSIVE = {"it", "that", "there", "here", "what", "he", "she", "who", "let", "where", "how", "when", "why",
+                  "this", "everyone", "everything", "nothing", "something", "one", "today", "now"}
+
+
+def stacked_possessives(text):
+    """[sentence] for each sentence with two or more possessive "'s"."""
+    out = []
+    for sent in re.split(r"(?<=[.!?])\s+", _t(text)):
+        owners = [w for w in re.findall(r"\b([A-Za-z]+)['\u2019]s\b", sent) if w.lower() not in NOT_POSSESSIVE]
+        if len(owners) >= 2:
+            out.append(sent.strip())
+    return out
 
 
 def script_problems(lines, hook=None, words=True):
@@ -952,7 +969,7 @@ def est_seconds(words, pace=None):
 
 # ---------- 8: the virality gate ----------
 
-VIRAL = ("stops", "question", "natural", "wow", "scale", "physical", "tight", "comments", "one_line", "rewatch")
+VIRAL = ("stops", "question", "natural", "wow", "scale", "physical", "extreme", "tight", "comments", "one_line", "rewatch")
 PEAK_BY = 0.6                       # the peak line comes by this share of the lines before the CTA (about halfway)
 VIRAL_LABELS = {"stops": "a stranger stops scrolling in the first 1.5 s",
                 "question": "a hook that is a question or a strong curiosity gap (not a flat statement)",
@@ -961,6 +978,7 @@ VIRAL_LABELS = {"stops": "a stranger stops scrolling in the first 1.5 s",
                 "wow": "a clear \"holy shit\" moment",
                 "scale": "a distance, size or space number the viewer can FEEL (an extreme everyday comparison)",
                 "physical": "a peak the viewer can feel or do (a bodily action or a real-world comparison)",
+                "extreme": "the peak is the most extreme true comparison or number there is",
                 "comments": "the ending strongly pushes comments", "one_line": "the idea retold in one simple sentence",
                 "rewatch": "a reason to rewatch"}
 VIRAL_FIX = {"stops": "open on the most shocking true number or a direct question to the viewer, in 4 words",
@@ -969,6 +987,9 @@ VIRAL_FIX = {"stops": "open on the most shocking true number or a direct questio
              "tight": "cut any line that explains how the sum works; the voice says only the answer",
              "physical": "turn the peak into something the viewer can do or feel (\"tap your desk every 1.6 seconds: "
                          "each tap, another Great Pyramid gone\") or a real-world comparison they can picture",
+             "extreme": "swap the peak for the biggest, most shocking TRUE comparison or number the facts allow "
+                        "(not \"farther than you're tall\" when \"since the pyramids were built, a football "
+                        "field\" is true)",
              "scale": "make the peak an extreme everyday comparison that makes the distance or size feel absurd "
                       "(\"driving nonstop for 8 months\", \"40 Earths side by side\"), from the facts, not just the "
                       "number",
@@ -990,11 +1011,12 @@ counter-intuitive reveal, a surprisingly huge or tiny number)? "scale": for a di
 topic, is the peak an extreme everyday comparison a viewer can FEEL ("driving nonstop for 8 months"), not just a big
 number or a count of laps (true for other topics)? "physical": is the peak something the viewer can feel or do (a
 bodily action like "tap your desk every 1.6 seconds", or a real-world comparison they can picture), not a purely
-numerical reveal? "comments": does the ending strongly push comments
+numerical reveal? "extreme": is the peak already the most extreme reasonable version (Grok's eleventh directive:
+if a bigger, more shocking TRUE number or comparison exists in the facts, the answer is no)? "comments": does the ending strongly push comments
 or follows? "one_line": can the core idea be retold in one simple sentence? "rewatch": does it give a reason to
 rewatch? Also "idea": that one sentence, "wow_line": the line number of the holy-shit moment (0 if none),
 "mechanism": one short sentence on why it would spread (the viral mechanism)."""
-VIRAL_SHAPE = ('"viral": {"stops": true, "question": true, "natural": true, "wow": true, "scale": true, "physical": true, "tight": true, "comments": true, "one_line": true, "rewatch": true, '
+VIRAL_SHAPE = ('"viral": {"stops": true, "question": true, "natural": true, "wow": true, "scale": true, "physical": true, "extreme": true, "tight": true, "comments": true, "one_line": true, "rewatch": true, '
                '"idea": "...", "wow_line": 0, "mechanism": "..."}')
 
 
