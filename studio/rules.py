@@ -441,7 +441,9 @@ NOT_UNIT = {"and", "or", "of", "the", "a", "an", "to", "is", "are", "was", "were
 
 def number_phrase(text, num):
     """"1,670 km" for num "1670" in "Earth spins 1,670 km an hour": the number as written plus its unit word."""
-    for m in re.finditer(r"(\d[\d,]*(?:\.\d+)?)(\s*%|\s+[A-Za-z][\w/-]*)?", str(text or "")):
+    # the unit word never stops inside a contraction: "122 wouldn't" has no unit, not "wouldn" (2026-12-11, the
+    # Neptune draft's ending came out "Did you guess higher or lower than 122 wouldn?")
+    for m in re.finditer(r"(\d[\d,]*(?:\.\d+)?)(\s*%|\s+[A-Za-z][\w/-]*(?![\w'\u2019]))?", str(text or "")):
         if m[1].replace(",", "") != str(num):
             continue
         unit = (m[2] or "").strip()

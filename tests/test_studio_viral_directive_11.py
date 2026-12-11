@@ -69,3 +69,13 @@ def test_two_possessives_in_one_sentence_are_stiff():
     stiff = _rules.robotic("Your bed's continent rides a moving plate of Earth's shell.")
     assert stiff and stiff[0].startswith("stacked possessives")
     assert _rules.robotic("That's wild, it's moving. Saturn's rings are wide.") == []
+
+
+# ---------- 2026-12-11 bug: a unit cut out of a contraction ----------
+
+def test_a_number_before_a_contraction_has_no_made_up_unit():
+    assert _rules.number_phrase("At 122 wouldn't you be tired?", "122") == "122"
+    assert _rules.number_phrase("She lived 122 years.", "122") == "122 years"
+    lines = [{"text": "Could you live a Neptune year?"}, {"text": "At 122 you'd still wait."},
+             {"text": "Comment NOPE or YES."}]
+    assert "you'd" not in (_rules.build_cta(lines) or "") and " you:" not in (_rules.build_cta(lines) or "")
