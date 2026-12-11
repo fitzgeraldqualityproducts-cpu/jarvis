@@ -56,6 +56,8 @@ def clipper_home(tmp_path, monkeypatch):
     def no_clip(images, texts):
         raise RuntimeError("no OpenCLIP in tests")
     monkeypatch.setattr(art, "CLIP_SCORE", no_clip)          # pictures aren't scored unless a test fakes it
+    for name in ("object_ref_on", "cutout_on", "guide_on"):  # a test's --new-looks run never leaves these on
+        monkeypatch.setattr(art, name, getattr(art, name))
     from studio import script
     monkeypatch.setattr(script, "number_check_on", lambda: False)   # other tests' fake Claude answers stay as they are
     monkeypatch.setattr(script, "lookup_on", lambda: False)         # (test_studio_make_sense switches these back on)

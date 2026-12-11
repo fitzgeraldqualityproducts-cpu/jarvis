@@ -42,10 +42,15 @@ HD_W, HD_H = 768, 1344           # config art_size "hd" (OFF until Connor OKs a 
 DIM = 0.45                       # brightness kept: the numbers on top must stay the brightest thing
 LICENCE = "AI illustration made with SDXL-Turbo (Stability AI Community License; commercial use allowed under $1M revenue)"
 LICENCES = {"turbo": LICENCE,
-            "realvis": "AI illustration made with RealVisXL V5.0 Lightning (CreativeML Open RAIL++-M; commercial use allowed)"}
+            "realvis": "AI illustration made with RealVisXL V5.0 Lightning (CreativeML Open RAIL++-M; commercial use allowed)",
+            "lightning": ("AI illustration made with SDXL 1.0 + SDXL-Lightning 4-step (CreativeML Open RAIL++-M; commercial "
+                          "use allowed)")}
 # Picture models (config "art_model"). "realvis" draws objects and machines far more cleanly than SDXL-Turbo at about
 # the same speed (5 steps), but stays OFF until Connor approves a sample (CLAUDE.md habit). ~7 GB, downloaded once to D:.
-MODELS = {"turbo": {"label": "SDXL-Turbo", "steps": 4}, "realvis": {"label": "RealVisXL Lightning", "steps": 5}}
+# "lightning" (2026-12-11, Connor's pick): SDXL 1.0 with ByteDance's SDXL-Lightning 4-step UNet, sharper than Turbo at
+# the same 4 steps; ~7 GB more on D:. OFF until Connor approves a sample (python -m studio refsample --model lightning).
+MODELS = {"turbo": {"label": "SDXL-Turbo", "steps": 4}, "realvis": {"label": "RealVisXL Lightning", "steps": 5},
+          "lightning": {"label": "SDXL-Lightning", "steps": 4}}
 
 
 def model_name():
@@ -59,7 +64,10 @@ def model_name():
 
 
 def licence():
-    return LICENCES[model_name()] + (f"; {REF_LICENCE}" if object_ref_on() else "")
+    extra = [REF_LICENCE] if object_ref_on() else []
+    extra += [CUTOUT_LICENCE] if cutout_on() else []
+    extra += [GUIDE_LICENCE] if guide_on() else []
+    return "; ".join([LICENCES[model_name()]] + extra)
 
 
 def _job(images):
@@ -306,6 +314,8 @@ REF_TAKES = 2           # reference pictures tried per object; the one that matc
 REF_TAIL = ("the whole object alone, centered, filling most of the frame, seen from a three-quarter view, plain "
             "light grey studio background, evenly lit, sharp focus")
 REF_LICENCE = "objects kept the same with IP-Adapter Plus for SDXL (Apache-2.0)"
+CUTOUT_LICENCE = "real-photo cut-outs with Segment Anything ViT-Base (Apache-2.0)"
+GUIDE_LICENCE = "shapes from real photos with ControlNet Canny SDXL small (CreativeML Open RAIL++-M)"
 
 
 def object_ref_on():
@@ -350,8 +360,11 @@ def object_refs(video_id, scenes, look="diagram"):
         if not things:
             return {}
         folder = engines.outputs_dir("videos", str(video_id), "art")
+        out.update(real_refs(video_id, scenes, things))
         want, takes = [], {}
         for n, th in enumerate(things):
+            if th in out:
+                continue                               # the real thing's own cut-out beats any painting of it
             p = ref_prompt(th, look)
             final = folder / f"ref_{_key(p, 0)}.png"
             if final.exists():
@@ -395,6 +408,125 @@ def object_refs(video_id, scenes, look="diagram"):
     return out
 
 
+# Connor's pick 2026-12-11 (3): a returning thing that is a REAL machine (a scene names it: "real") is drawn from
+# its real photo, not from a painting: Segment Anything cuts it out of the photo (workers/cutout_worker.py) onto the
+# same plain grey background, and that cut-out is its reference picture. OFF until Connor approves a sample.
+def cutout_on():
+    """Config "photo_cutout" (OFF until Connor approves a sample)."""
+    try:
+        from studio import config
+        return config.general().get("photo_cutout", False) is True
+    except Exception:
+        return False
+
+
+def cutout(src, out):
+    """The main object of a real photo, cut out onto plain grey (gen size), or None. Never raises."""
+    try:
+        out = Path(out)
+        if out.exists():
+            return out
+        w, h = gen_size()
+        with engines.heavy(_label("a cut-out of the real photo")):
+            ans = engines.run("sdxl", "cutout_worker", {"images": [{"src": str(src), "out": str(out), "w": w, "h": h}]})
+        r = (ans.get("images") or [{}])[0]
+        if r.get("ok") and out.exists():
+            return out
+        print(f"[studio] cut-out of {Path(str(src)).name} not used: {str(r.get('error') or 'no picture')[:120]}")
+    except Exception as e:
+        print(f"[studio] cut-out skipped: {str(e)[:120]}")
+    return None
+
+
+def real_refs(video_id, scenes, things):
+    """{fixed look: cut-out of its real photo} for the returning things a scene names as a real machine ("real")."""
+    if not cutout_on() or not things:
+        return {}
+    from studio import footage
+    folder = engines.outputs_dir("videos", str(video_id), "photos")
+    out = {}
+    for th in things:
+        name = next((str(sc["real"]) for sc in scenes if isinstance(sc, dict) and sc.get("real")
+                     and th in (sc.get("things") or []) and not ROUND.search(str(sc["real"]))), "")
+        if not name:
+            continue                                   # planets keep ROUND_TAIL; a cut-out of a disc adds nothing
+        try:
+            path, info = footage.photo(name, folder)
+        except Exception:
+            path, info = None, None
+        if not path:
+            continue
+        got = cutout(path, engines.outputs_dir("videos", str(video_id), "art") /
+                     f"ref_real_{_key(str(info.get('id') if isinstance(info, dict) else path), 0)}.png")
+        if got:
+            out[th] = got
+    return out
+
+
+# Connor's pick 2026-12-11 (2): a picture that follows a real photo's outlines (ControlNet Canny), so the real machine
+# keeps its true shape in the Short's own style. Used where the same real photo would otherwise be shown twice (a
+# broken painting replaced by another scene's photo, video.reuse_photos). OFF until Connor approves a sample.
+GUIDE_SCALE = 0.6       # how closely the picture follows the photo's outlines (1 = traces them)
+GUIDE_TAKES = 2
+
+
+def guide_on():
+    """Config "photo_guide" (OFF until Connor approves a sample)."""
+    try:
+        from studio import config
+        return config.general().get("photo_guide", False) is True
+    except Exception:
+        return False
+
+
+def guided(video_id, k, scene, line, photo, look="diagram"):
+    """A new picture of scene k that follows the real photo's outlines, or None (switched off, nothing came out, or
+    no take shows its line and is unbroken). The scene's reference picture is followed as well when it has one.
+    Never raises."""
+    if not guide_on():
+        return None
+    try:
+        folder = engines.outputs_dir("videos", str(video_id), "art")
+        sc = dict(scene) if isinstance(scene, dict) else {}
+        sc.pop("real", None)                           # paint the thing itself, not a stand-in place
+        p = prompt(sc, line, look)
+        refs = object_refs(video_id, [sc, sc], look) if sc.get("things") else {}
+        want = []
+        for t in range(1, GUIDE_TAKES + 1):
+            seed = int(video_id) * 100 + k + 40000 + 1000 * t           # seeds no other picture uses
+            w = _with_ref({"prompt": p, "seed": seed, "guide": str(photo),
+                           "guide_scale": _cfg_num("photo_guide_scale", GUIDE_SCALE)}, sc, refs)
+            w["out"] = str(folder / f"guided_{k + 1:02d}_{_rkey(dict(w, prompt=p + '|' + Path(str(photo)).name))}.png")
+            want.append(w)
+        todo = [w for w in want if not Path(w["out"]).exists()]
+        if todo:
+            with engines.heavy(_label("pictures that follow the real photo's shape")):
+                ans = engines.run("sdxl", "sdxl_worker", _job(todo))
+            if isinstance(ans, dict) and ans.get("guide_error"):
+                print(f"[studio] photo-shaped pictures not made: {ans['guide_error'][:120]}")
+                return None
+        made = [Path(w["out"]) for w in want if Path(w["out"]).exists()]
+        if not made:
+            return None
+        try:
+            sims = clip_scores(made, [line_text(scene, line)])
+            score = [float(r[0]) for r in sims]
+        except Exception:
+            return made[0]                             # not scored: the first take
+        thing = hard_subject(_with_look(subject(scene, line), scene)) if drawability_on() and broken_on() else ""
+        flags = [(False, 0.0)] * len(made)
+        if thing:
+            try:
+                flags = broken(made, [thing] * len(made))
+            except Exception:
+                pass
+        ok = [n for n in range(len(made)) if not flags[n][0] and score[n] >= _cfg_num("picture_fit_min", FIT_MIN)]
+        return made[max(ok, key=lambda n: score[n])] if ok else None
+    except Exception as e:
+        print(f"[studio] photo-shaped picture skipped: {str(e)[:120]}")
+        return None
+
+
 def _with_ref(w, scene, refs):
     """The worker image w with the reference picture of the first returning thing this scene paints (and how
     strongly to follow it). A real place or photo scene, or one painting none of them, is left as it is."""
@@ -418,43 +550,66 @@ SAMPLE_PLACES = ["driving on a road through the asteroid belt, deep outer space,
                  "seen from above, tiny among distant asteroids, deep outer space, black starry sky"]
 
 
-def ref_sample(thing=SAMPLE_THING, places=None, look="hud"):
-    """Connor's check before switching "object_ref" on (python -m studio refsample): the same thing in three places,
-    top row drawn from words only (today), bottom row following one reference picture (left). No Claude call, no
-    Short, nothing uploaded. Returns the sheet's path."""
+def ref_sample(thing=SAMPLE_THING, places=None, look="hud", real=None):
+    """Connor's check before switching "object_ref" (and "photo_cutout", "photo_guide") on: python -m studio
+    refsample. The same thing in three places: top row drawn from words only (today), next row following one
+    reference picture (left). real: a real machine's name ("Europa Clipper"): its reference is cut out of its real
+    photo, and a third row follows the photo's outlines. No Claude call, no Short, nothing uploaded. Returns the
+    sheet's path."""
     from PIL import Image, ImageDraw
     places = list(places or SAMPLE_PLACES)[:4]
     folder = engines.outputs_dir("refsample")
-    p0 = ref_prompt(thing, look)
-    ref = folder / f"ref_{_key(p0, 0)}.png"
     words = [f"{thing}, {pl}, {style_for(look)}, {NO_PEOPLE}" for pl in places]
-    want = [] if ref.exists() else [{"prompt": p0, "out": str(ref), "seed": 7}]
-    plain_ = [{"prompt": w, "seed": 11 + k} for k, w in enumerate(words)]
-    plain_ = [dict(w, out=str(folder / f"words_{_rkey(w)}.png")) for w in plain_]
+    photo = None
+    if real:
+        from studio import footage
+        photo, why = footage.photo(real, folder)
+        if not photo:
+            raise engines.EngineError(f"no real photo of {real} found: {str(why)[:160]}")
+        ref = cutout(photo, folder / f"ref_real_{_key(str(photo), 0)}.png")
+        if not ref:
+            raise engines.EngineError(f"the real photo of {real} couldn't be cut out")
+        want = []
+    else:
+        p0 = ref_prompt(thing, look)
+        ref = folder / f"ref_{_key(p0, 0)}.png"
+        want = [] if ref.exists() else [{"prompt": p0, "out": str(ref), "seed": 7}]
+
+    def row(tag, extra):
+        ims = [dict({"prompt": w, "seed": 11 + k}, **extra) for k, w in enumerate(words)]
+        return [dict(w, out=str(folder / f"{tag}_{_rkey(dict(w, prompt=w['prompt'] + str(extra)))}.png")) for w in ims]
+    rows = [("words only (today)", row("words", {}))]
     with engines.heavy(_label("the reference-picture sample")):
-        todo = want + [w for w in plain_ if not Path(w["out"]).exists()]
+        todo = want + [w for w in rows[0][1] if not Path(w["out"]).exists()]
         if todo:
             engines.run("sdxl", "sdxl_worker", _job(todo))
-        if not ref.exists():
+        if not Path(ref).exists():
             raise engines.EngineError("the reference picture didn't come out")
-        follow = [{"prompt": w, "seed": 11 + k, "ref": str(ref), "ref_scale": _ref_scale()} for k, w in enumerate(words)]
-        follow = [dict(w, out=str(folder / f"ref_follow_{_rkey(w)}.png")) for w in follow]
-        todo = [w for w in follow if not Path(w["out"]).exists()]
+        rows.append(("following the reference picture (left)",
+                     row("ref_follow", {"ref": str(ref), "ref_scale": _ref_scale()})))
+        if photo:
+            rows.append(("following the real photo's outlines too",
+                         row("guided", {"ref": str(ref), "ref_scale": _ref_scale(), "guide": str(photo),
+                                        "guide_scale": _cfg_num("photo_guide_scale", GUIDE_SCALE)})))
+        todo = [w for _, r in rows[1:] for w in r if not Path(w["out"]).exists()]
         if todo:
             ans = engines.run("sdxl", "sdxl_worker", _job(todo))
-            if ans.get("ref_error"):
-                raise engines.EngineError(f"IP-Adapter didn't load: {ans['ref_error'][:200]}")
+            for key in ("ref_error", "guide_error"):
+                if isinstance(ans, dict) and ans.get(key):
+                    raise engines.EngineError(f"{'IP-Adapter' if key == 'ref_error' else 'ControlNet'} didn't load: "
+                                              f"{ans[key][:200]}")
     tw, th = 288, 504
-    sheet = Image.new("RGB", (tw * (len(places) + 1) + 10 * (len(places) + 2), th * 2 + 90), (18, 18, 22))
+    sheet = Image.new("RGB", (tw * (len(places) + 1) + 10 * (len(places) + 2), (th + 44) * len(rows) + 10),
+                      (18, 18, 22))
     d = ImageDraw.Draw(sheet)
-    d.text((10, 8), "top: words only (today)", fill=(230, 230, 230))
-    d.text((10, th + 52), "bottom: following the reference picture (left)", fill=(230, 230, 230))
-    sheet.paste(Image.open(ref).convert("RGB").resize((tw, th)), (10, th + 70))
-    for k in range(len(places)):
-        x = 10 + (k + 1) * (tw + 10)
-        for row, w in enumerate((plain_[k], follow[k])):
+    d.text((10, 8), f"{MODELS[model_name()]['label']}: {str(real or thing)[:90]}", fill=(230, 230, 230))
+    sheet.paste(Image.open(ref).convert("RGB").resize((tw, th)), (10, 26 + (th + 44)))
+    for r, (label, ims) in enumerate(rows):
+        y = 26 + r * (th + 44)
+        d.text((10 + tw + 10, y - 16 if r else y + th + 2), label, fill=(230, 230, 230))
+        for k, w in enumerate(ims):
             if Path(w["out"]).exists():
-                sheet.paste(Image.open(w["out"]).convert("RGB").resize((tw, th)), (x, 26 + row * (th + 44)))
+                sheet.paste(Image.open(w["out"]).convert("RGB").resize((tw, th)), (10 + (k + 1) * (tw + 10), y))
     out = folder / "refsample-sheet.jpg"
     sheet.save(out, quality=90)
     return out

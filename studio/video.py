@@ -1559,16 +1559,25 @@ def _same_craft(scene, name):
     return bool(art.CRAFT.search(words))
 
 
-def reuse_photos(scenes, raws, got, broken):
+def reuse_photos(scenes, raws, got, broken, video_id=None, lines=(), look="diagram"):
     """Grok's ninth directive (2026-12-10): the Europa Clipper sample opened on NASA's real photo of the probe, then
     painted it as a winged, bird-like blob at the peak. A scene whose painted machine is still broken after every
-    take gets the real photo another scene already found for that machine. Returns the scenes changed."""
+    take gets the real photo another scene already found for that machine. With "photo_guide" on (Connor's pick
+    2026-12-11) it first gets a new picture that follows that photo's outlines, so the photo isn't shown twice.
+    Returns the scenes changed."""
+    from studio import art
     done = []
     for k in sorted(broken or ()):
         if k in got or k not in raws or not isinstance(scenes[k], dict):
             continue
         for j, info in sorted(got.items()):
             name = scenes[j].get("real") if isinstance(scenes[j], dict) else ""
+            if name and _same_craft(scenes[k], name) and video_id is not None:
+                shaped = art.guided(video_id, k, scenes[k], lines[k] if k < len(lines) else "", raws[j], look)
+                if shaped:
+                    raws[k] = shaped
+                    done.append(k + 1)
+                    break
             if name and _same_craft(scenes[k], name):
                 got[k] = dict(info, painted=raws[k], reused_from=j + 1)
                 raws[k] = raws[j]
@@ -1579,7 +1588,7 @@ def reuse_photos(scenes, raws, got, broken):
     return done
 
 
-def _real_photos(video_id, scenes, raws, used, broken=None):
+def _real_photos(video_id, scenes, raws, used, broken=None, lines=(), look="diagram"):
     """Swaps in a real NASA photo (whole, framed) for every scene whose storyboard names a specific real thing,
     so an AI picture never stands in for it. {scene: photo info}. Scenes without a photo that shows the thing keep
     their picture; a swapped scene's own picture is kept in its info ("painted") in case the photo is thrown out."""
@@ -1613,7 +1622,7 @@ def _real_photos(video_id, scenes, raws, used, broken=None):
         sc = scenes[k]
         if isinstance(sc.get("shots"), list) and len(sc["shots"]) > 1:
             sc["shots"] = sc["shots"][:1]              # no AI shots of a real thing: the photo holds the scene
-    again = reuse_photos(scenes, raws, got, broken)
+    again = reuse_photos(scenes, raws, got, broken, video_id=video_id, lines=lines, look=look)
     if got or missing:
         used["photos"] = (f"NASA photos: {len(got)} scene(s)" if got else "NASA photos: none") + \
             (f" (reused for broken scene(s) {again})" if again else "") + \
@@ -1995,7 +2004,7 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                 except Exception as e:
                     used["fit"] = f"not checked ({str(e)[:160]})"
             if raws and footage_mod_photos_on():
-                photos = _real_photos(video_id, scenes, raws, used, broken=still_broken)
+                photos = _real_photos(video_id, scenes, raws, used, broken=still_broken, lines=lines, look=look)
             if raws:
                 _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, look=look,
                               stock=look == "hud" and eng["footage"] == "pexels" and footage_ready(),

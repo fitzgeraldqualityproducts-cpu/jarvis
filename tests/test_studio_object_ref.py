@@ -93,3 +93,73 @@ def test_sample_sheet_without_claude(studio_art):
     out = art.ref_sample()
     assert out.exists() and any(im.get("ref") for im in jobs[-1]["images"])
     assert not any(im.get("ref") for im in jobs[0]["images"])
+
+
+# ---------- Connor's picks 2-4 (2026-12-11): real cut-outs, photo outlines, SDXL-Lightning ----------
+
+def test_a_real_machine_is_drawn_from_its_own_photo_cut_out(studio_art, monkeypatch, tmp_path):
+    art, jobs = studio_art
+    from studio import engines, footage
+    monkeypatch.setattr(art, "object_ref_on", lambda: True)
+    monkeypatch.setattr(art, "cutout_on", lambda: True)
+    photo = tmp_path / "clipper.jpg"
+    photo.write_bytes(b"jpg")
+    monkeypatch.setattr(footage, "photo", lambda name, folder, used=(): (photo, {"id": "PIA1"}))
+    probe = "a boxy silver probe with a huge solar wing"
+    scenes = [{"art": "the probe launches", "things": [probe], "real": "Europa Clipper"},
+              {"art": "the probe drifting", "things": [probe]}, {"art": "the probe at Europa", "things": [probe]}]
+    real_run = engines.run
+    cut = []
+
+    def run(kind, worker, job):
+        if worker == "cutout_worker":
+            cut.append(job)
+            Path(job["images"][0]["out"]).write_bytes(b"cut")
+            return {"images": [{"out": job["images"][0]["out"], "ok": True}]}
+        return real_run(kind, worker, job)
+    monkeypatch.setattr(engines, "run", run)
+    art.raw_pictures(1, scenes, ["a", "b", "c"], "hud")
+    assert cut and cut[0]["images"][0]["src"] == str(photo)
+    assert len(jobs) == 1                                        # no painted reference was needed
+    painted = {im["out"].split("art_")[1][:2]: im for im in jobs[0]["images"]}
+    assert painted["02"]["ref"] == cut[0]["images"][0]["out"] and painted["03"]["ref"] == painted["02"]["ref"]
+    assert "Segment Anything" in art.licence()
+
+
+def test_a_broken_machine_is_redrawn_along_the_real_photo_not_shown_twice(studio_art, monkeypatch, tmp_path):
+    art, jobs = studio_art
+    from studio import video
+    monkeypatch.setattr(art, "guide_on", lambda: True)
+    monkeypatch.setattr(art, "clip_scores", lambda ims, texts: [[0.3] * len(texts) for _ in ims])
+    monkeypatch.setattr(art, "broken", lambda ims, things: [(False, 0.0)] * len(ims))
+    scenes = [{"art": "Europa Clipper launching", "real": "Europa Clipper"}, {"art": "the probe at the peak"}]
+    photo = tmp_path / "framed_01.png"
+    photo.write_bytes(b"png")
+    raws = {0: photo, 1: tmp_path / "art_02.png"}
+    got = {0: {"id": "PIA1"}}
+    done = video.reuse_photos(scenes, raws, got, {1}, video_id=1, lines=["a", "b"], look="hud")
+    assert done == [2] and raws[1] != photo and raws[1].name.startswith("guided_02_")
+    assert all(im["guide"] == str(photo) and im["guide_scale"] == art.GUIDE_SCALE for im in jobs[-1]["images"])
+    monkeypatch.setattr(art, "guide_on", lambda: False)          # off: the real photo is reused, as before
+    raws = {0: photo, 1: tmp_path / "art_02.png"}
+    assert video.reuse_photos(scenes, raws, {0: {"id": "PIA1"}}, {1}, video_id=1, lines=["a", "b"]) == [2]
+    assert raws[1] == photo
+
+
+def test_sdxl_lightning_is_a_picture_model_choice_off_by_default(monkeypatch):
+    from studio import art, config
+    assert art.model_name() == "turbo"
+    monkeypatch.setattr(config, "general", lambda: {"art_model": "lightning"})
+    job = art._job([{"prompt": "x", "out": "y", "seed": 1}])
+    assert job["model"] == "lightning" and job["steps"] == 4 and "SDXL-Lightning" in art.licence()
+
+
+def test_new_looks_switch_cut_outs_and_outlines_on(monkeypatch):
+    from studio import __main__ as cli, art, footage, narration, video
+    for mod, name in [(art, "object_ref_on"), (art, "cutout_on"), (art, "guide_on"), (art, "shots_on"),
+                      (art, "gen_size"), (art, "photo_real_on"), (art, "model_name"), (video, "type_style"),
+                      (footage, "photos_on"), (narration, "tighten")]:
+        monkeypatch.setattr(mod, name, getattr(mod, name))
+    assert art.cutout_on() is False and art.guide_on() is False
+    cli._new_looks(["video", "--new-looks"])
+    assert art.cutout_on() and art.guide_on()
