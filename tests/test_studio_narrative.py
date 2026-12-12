@@ -349,9 +349,9 @@ def test_the_loop_line_may_end_mid_thought_and_stops_say_how_to_fix():
     from studio import narrative
     r = narrative.evaluate(FIXED, dict(GOOD_STORY, continuity=[{"line": 9, "missing": "the sentence is unfinished"}]))
     assert r["hard"] == [] and any("line 9" in a for a in r["advice"])
-    assert "PAYOFF line" in narrative.REVIEW_ASK and "unfinished on purpose" in narrative.REVIEW_ASK
+    assert "PAYOFF line" in narrative.REVIEW_ASK and "open on purpose" in narrative.REVIEW_ASK
     h = narrative.evaluate(VIDEO_20)["hard"][0]
-    assert "(fix: before saying a calculated number" in h
+    assert "(fix: before saying a worked-out number" in h
 
 
 def test_a_length_fix_that_breaks_the_story_is_not_used():
@@ -646,7 +646,7 @@ def test_background_told_late_is_moved_up_for_free(studio_home, monkeypatch):  #
 def test_writer_is_asked_for_background_and_pick_prefers_fewest_gaps():
     from studio import script
     assert "background" in script.STORY_FIRST and '"needs"' in script.STORY_FIRST
-    assert '"background"' in script.MODEL_SHAPE and "as the calculation" in script.STORY_FIRST
+    assert '"background"' in script.MODEL_SHAPE and "what it is a share of" in script.STORY_FIRST
 
 
 def test_pick_prefers_the_draft_with_fewest_problems_when_none_is_clean(monkeypatch):
@@ -672,7 +672,8 @@ def test_named_physical_constants_count_as_told():
     said = [{"text": "Squeeze a trillion kilograms, 1e12, using the gravitational constant and light's speed."}]
     assert not [p for p in narrative.model_check(m, said) if p["kind"] == "assumption"]
     quiet = [{"text": "Squeeze a trillion kilograms, 1e12."}]
-    assert len([p for p in narrative.model_check(m, quiet) if p["kind"] == "assumption" and p["hard"]]) == 2
+    # rule clean-up (2026-12-12): never naming a constant is hidden maths now, not a stop
+    assert not [p for p in narrative.model_check(m, quiet) if p["kind"] == "assumption" and p["hard"]]
     d = {"hooks": ["How small?"], "lines": [L("How small?", "hook"),
                                             L("Take 1e12 kg and the gravitational constant and light's speed.", "setup"),
                                             L("Two times G times mass over c squared: 1.48e-15 meters.", "math"),

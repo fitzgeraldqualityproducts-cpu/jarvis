@@ -298,9 +298,10 @@ def test_clear_storytelling_problems_get_one_polish_rewrite(studio_home, monkeyp
     rev = {"problems": ["editor: no real re-hook halfway (rehook 4/10); add one short line",
                         "editor: line 9 'So the real question is simple:' hangs with no payoff",
                         "editor: line 6 is a bit long",
-                        "editor: give these numbers a plain comparison a viewer can picture: 2.45 billion"]}
+                        "editor: give this number a plain comparison a viewer can picture: 2.45 billion"]}
     got = script.polish_problems(rev, 20)
-    assert len(got) == 3 and all(p.startswith("polish: ") for p in got) and not any("a bit long" in p for p in got)
+    # rule clean-up (2026-12-12): the re-hook is optional, so a weak one no longer costs a rewrite
+    assert len(got) == 2 and all(p.startswith("polish: ") for p in got) and not any("a bit long" in p for p in got)
     assert script.polish_problems({"problems": ["editor: line 6 is a bit long", "editor: rehook (rehook 7/10)"]}, 20) == []
     db.insert("INSERT INTO scripts(video_id, version, hooks, hook, body, structure, checks, status, created) "
               "VALUES(?,?,?,?,?,?,?,?,?)", 20, 1, "[]", "h", "b", "{}", json.dumps({"polish": True}), "failed", 0)

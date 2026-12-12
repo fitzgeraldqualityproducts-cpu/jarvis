@@ -20,7 +20,7 @@ import time
 from studio import db, guard, rules
 
 WORDS_MIN, WORDS_MAX = rules.WORDS      # Connor's choice (2026-12-10): 52-57 words with a 25 s maximum (ninth directive)
-HOOK_MAX_WORDS = rules.HOOK_MAX_WORDS   # said by 2.5 seconds (Connor's viral directive)
+HOOK_MAX_WORDS = rules.HOOK_MAX_WORDS   # said by rules.HOOK_BY (5 s)
 HOOK_GRAB_WORDS = rules.HOOK_GRAB_WORDS # the question or number in the first 4 words (by 1.5 s)
 HOOK_SPOKEN_MAX = rules.HOOK_SPOKEN_MAX # words once numbers and units are read out ("1,670 km" is 6)
 
@@ -147,7 +147,7 @@ def hook_checks(hook):
 
 def hook_spoken_words(hook):
     """How many words the narrator actually says for this hook ("1,670 km" -> "one thousand six hundred seventy
-    kilometers"), which is what decides whether it is said by 2.5 s."""
+    kilometers"), which is what decides whether it is said by rules.HOOK_BY."""
     from studio import voicecheck
     try:
         return len(voicecheck.tokens(voicecheck.spoken(hook)))
@@ -219,15 +219,9 @@ LOOP_ENDING = """and a LOOP ending: the last line must lead straight back into t
   so when the Short repeats it plays as one continuous thought (for example the last line sets up the hook's
   question again, or ends mid-thought that the hook completes). No outro, no "like and subscribe"."""
 # Connor's core rules (2026-11-27): hook -> setup -> key insight or calculation -> punchline answer -> CTA.
-CTA_ENDING = """and a CTA as the last line. The CTA is ONE of these four types only, short (under 14 words),
-  specific and said the way a person talks, and it must clearly push the viewer to comment. Best: a binary choice
-  with two short picks to type back ("Comment HOLD or FALL APART"), both already set up by the script (never picks it never mentioned). Also allowed: a direct guess or comment ask
-  ("How many did you guess? Comment it"), over or under ("Over or under 1,000? Comment your guess"), or
-  a Part 2 curiosity gap for the follow-up this answer really raises that ALSO invites a guess in real words ("Part
-  2 explains why it would collapse first. Comment your guess"). A Part 2 tease on its own, or with a lone "Guess."
-  tacked on, is not enough; no "would you rather" or "bet you can't". Never "which one shocked you more, A or B" (it reads as vague). Never a soft or open ending ("what do you think?", "let me know"), never "like
-  and subscribe" or "follow for more". ONE primary big number: the payoff's; other numbers only as the inputs it
-  needs.
+CTA_ENDING = """and a CTA as the last line. The CTA is """ + rules.CTA_RULE + """, said the way a person
+  talks, and it must clearly push the viewer to comment. Never """ + rules.CTA_BANNED + """. ONE primary big
+  number: the payoff's; other numbers only as the inputs it needs.
 - Say the subject's name (Saturn, the Moon, LEGO) in the hook or the very next sentence, so a viewer knows what
   it's about within 3 seconds; a riddle hook ("a planet lighter than your bathwater?") names it straight after.
 - Natural, flowing spoken English: a smart, slightly excited friend telling you something wild. Contractions
@@ -244,7 +238,7 @@ CTA_ENDING = """and a CTA as the last line. The CTA is ONE of these four types o
   weight is just gravity's pull"). The flow to aim for (Grok's own rewrite, 2026-12-11): "How heavy is a
   thousand-pound backpack on the Moon? On Earth it would crush you. But the Moon's gravity is so weak, that same
   backpack only feels like 165 pounds. That's still like having a full-grown adult sitting on your shoulders the
-  entire time. Would you have guessed under 200, or did you think it stayed close to a thousand? Comment below." Short, smooth sentences that sound like talking."""
+  entire time. Under 200, or close to a thousand? Comment your guess." Short, smooth sentences that sound like talking."""
 
 # Grok's seventh directive (2026-12-10): the Starship sample said Starship "circled Earth about 14 times" and "the
 # launch tower caught" it; the flights were suborbital and only the booster was caught, yet the fact-check passed
@@ -271,14 +265,15 @@ explanation afterwards):
 3. The maths: starting values with units and where each comes from (a fact id, "example" for your own labelled
    pick, "standard" for textbook science), the formula, the substitution, the result, and what it means.
 4. Only then the narration. Every beat depends only on what the viewer was already told: never use a number,
-   term, multiplier or assumption before the line that introduces it. Every multiplier is derived out loud before
-   it is used ("4,096 layers, plus 4, times 4,096 minus 1, over 6" before "that's 2,798,250"). Every unit
-   conversion is said. Every assumption is said with why it is fair, in a few words ("the tightest packing
-   possible, proven by Kepler", "say it's 0.1 mm thick, my pick"). Never use a technical label (a band name like
+   term or assumption before the line that introduces it. The working stays in the model and "calcs" (the hidden
+   maths): unit changes, constants (gravity's 9.8, the speed of light), well-known references and numbers from the
+   facts are never read out. Your own assumed or example value is said once, with why it is fair, in a few words
+   ("say it's 0.1 mm thick, my pick"). Never use a technical label (a band name like
    "Ks", an abbreviation, a term of art) unless a line before says in plain words what it is; plain words are
    better. Two different quantities (a sheet's length and a street's, material used and material
    left) never share a number or a word. The last line's answer follows from the lines before it and answers the
-   opening question, not a different one. Say the answer plainly in the PAYOFF line (the line before the last).
+   opening question, not a different one. Say the answer plainly in the PAYOFF line, which is also the peak and
+   lands by about the middle (see PEAK EARLY).
 5. A hands-on model (a ball, a lamp, a sticky note, a torch...) is a demonstration, and it must show the real
    science: put "demo" in the model with what each object stands for, what the viewer
    (observer) stands for, the marker or reference point (what it stands for and exactly where it sits), what
@@ -294,10 +289,8 @@ explanation afterwards):
 7. Plan what a newcomer must already know (like "the Moon always shows us the same face"). Before writing
    lines, list in the model's "background" every plain fact (not a number) the answer depends on that a curious
    14-year-old might not know. Each must be said in a line before (or in) the first line that relies on it; if
-   it can't fit, pick a simpler question. A fraction or share you work out is said as the calculation it comes
-   from ("a quarter of the 29.53-day cycle", "half of 29.53"), never as a bare 0.25 or "a quarter" on its own.
-   Every constant in the formula (the speed of light, the gravitational constant, gravity's 9.8) is named aloud
-   before the line that uses it; its digits are optional. A size word ("atom-sized", "car-sized") says the size
+   it can't fit, pick a simpler question. A fraction or share you work out says what it is a share of ("a
+   quarter of the Moon's month"), never a bare 0.25 on its own. A size word ("atom-sized", "car-sized") says the size
    it stands for the first time it is used ("an atom, about a tenth of a nanometer").
 Write the model ONCE as "model" (before the drafts), and for every line say "learn" (what the viewer learns there,
 under 12 words), "uses" (the model quantity names that line relies on), "tells" (the background keys that line
@@ -368,8 +361,9 @@ def write(topic, feedback=None, previous=None, only_originality=False, keep_orig
         if any(str(p).startswith("narrative: ") for p in feedback):
             story_fix = ("\n\nFor each story problem (\"narrative: ...\"): if a value is \"never told\" or heard too late, "
                          "add it in plain words (with its unit) to a line BEFORE the line that uses it, or take it out of "
-                         "the model and the maths. If a number is \"unexplained\", say each of its inputs and what the "
-                         "operation means before saying the result, or drop that number. If a line \"leans on something "
+                         "the model and the maths. If a number is \"unexplained\", say the input the viewer is missing (your "
+                         "own pick, or a value from the facts) in a line before the result, without reading out the "
+                         "sum, or drop that number. If a line \"leans on something "
                          "never established\", add the missing step to the line before it. An assumption needs a few "
                          "words on why it is fair. To stay in length, shorten or cut a line that explains nothing "
                          "(a teaser, a restatement), never the step that was missing. Say the answer plainly in the "
@@ -380,8 +374,7 @@ def write(topic, feedback=None, previous=None, only_originality=False, keep_orig
                           "is a real rewrite of the wording, not a touch-up: cut every line that adds nothing new, "
                           f"keep each line under {rules.PACE_LINE_MAX} words, say the answer plainly in the payoff "
                           f"line in {rules.PAYOFF_MAX} words or fewer, and end on ONE clear CTA in plain words the "
-                          "viewer already knows (comment a number they can say back, over or under, a binary choice "
-                          "\"Comment HOLD or FALL APART\", or a series tease with no new term). Do every line-level fix the critic lists. "
+                          "viewer already knows, " + rules.CTA_RULE + ". Do every line-level fix the critic lists. "
                           "Keep the facts, numbers, calculation and story order.")
         fix = ("\n\nYour previous draft failed review. Fix EVERY problem below and change nothing else that was fine. "
                "Don't add any new claim while fixing:\n"
@@ -449,14 +442,15 @@ Rules:
   a flat factual statement, never stiff, clipped or wordy. A surprising number gets its question in the same line.
   Shapes like these (shapes only, never copy the topic): "How far do you actually travel through space during a
   coffee break?", "Moving 30 km a second... how long to cross Earth?",
-  "One LEGO brick can hold 375,000 others... how tall is that?". Then a quick setup, the one mind-blown moment or
-  calculation with real numbers, the punchline / big number reveal (the payoff), {ending}
+  "One LEGO brick can hold 375,000 others... how tall is that?". Then a quick setup, the payoff (the big answer,
+  which is also the peak, by about the middle), one or two lines that make it hit harder, {ending}
 - THE HOOK IS COUNTED AS SPOKEN: at most {HOOK_SPOKEN_MAX} words once every number and unit is said out loud
   ("354 hours" is five words: three hundred fifty-four hours; "500 km/h" is five too). So use a round, short number
   ("two weeks of dark", "a billion tons") or put the exact number in a later line. Each of the 5 hooks must pass.
-- PEAK EARLY, MIDDLE TIGHT: the "wait... what?" moment (an extreme scale comparison, a counter-intuitive result,
-  a relatable but extreme analogy) is the emotional high point and lands by about the middle of the Short, not
-  in the last line before the CTA. Cut any line that only explains. Never say the working out loud ("distance
+- PEAK EARLY, MIDDLE TIGHT: the payoff is the "wait... what?" moment that makes the viewer think "no way" (an
+  extreme scale comparison, a counter-intuitive result, a surprisingly huge or tiny number), mark it "payoff",
+  and it lands by about the middle of the Short, never in the last line before the CTA. After it, one or two lines
+  that make it hit harder (what it means for the viewer), then the CTA. Cut any line that only explains. Never say the working out loud ("distance
   divided by speed", "12,756 over 30"): the voice says only the answer, and the screen shows only numbers the
   voice says (the working stays in "calcs").
 - ONE STEP: one surprising number and at most ONE calculation from numbers the viewer has
@@ -476,18 +470,18 @@ Rules:
 - SAY THE SOURCED ANSWER: when a fact gives the answer, or its inputs do, the narrator may just say it as a finding
   ("Engineers crushed one LEGO brick. It took 950 pounds. That's a tower 2 miles high."). The working still goes
   in "calcs"; it isn't worked out aloud or shown.
-- The answer gets ONE everyday comparison a viewer feels ("longer than humans have existed", "4 times the tallest
+- ONE COMPARISON: the answer gets ONE everyday comparison a viewer feels, and it is the peak ("longer than humans have existed", "4 times the tallest
   building"). For a distance, size, speed or space topic the PEAK is that comparison, made extreme so the viewer
   feels how absurdly big or far it is ("like driving nonstop for 8 months"), never just the number or a count of
   laps, and the peak is best something the viewer can DO or FEEL right now ("tap your desk every 1.6
   seconds: each tap, the Sun burns off another Great Pyramid"), from the facts or from these well-known references (mark that line's facts ["general"]):
   {WELL_KNOWN_TXT}. Full sentences with verbs, never note-style fragments ("Ocean over flow: ...").
 - EVERY LINE EARNS ITS PLACE: each line adds one new thing (a fact, a step, a twist); never restate a line, never
-  spend two lines on simple arithmetic. Explain the mechanism in plain words, building step by step, so a viewer
-  with no background follows it. Write for the screen: each line names something a viewer could SEE (an object, a
+  spend two lines on simple arithmetic. Say the why in plain words, inside the lines that move the story on (no
+  line that only explains), so a viewer with no background follows it. Write for the screen: each line names something a viewer could SEE (an object, a
   place, a drawn diagram), so the visuals can show exactly what is said.
-- PLAIN COMPARISONS: every surprising number gets a comparison to something familiar the moment it appears
-  ("127 C, hotter than boiling water", "as heavy as 3 cars"). The comparison must follow from the facts or be
+- That comparison is the only one needed: the inputs are just said ("127 C, hotter than boiling water" only if
+  127 C is the answer). The comparison must follow from the facts or be
   everyday knowledge (water boils at 100 C), never a new number about this topic. Never compare to an animal's or
   object's speed, size or weight unless a fact or one of the well-known references below states it (a fact-checker rejects "slower than a snail" when no
   source says how fast a snail is); instead put the number in a unit a viewer can picture, worked out in "calcs"
@@ -495,23 +489,22 @@ Rules:
 - Every factual line lists the fact ids it relies on. Every number you work out must appear in "calcs"
   as a plain arithmetic expression (e.g. "384400/3474") with its result and unit, using only the facts' numbers.
 - No made-up caveats or framing: never add a hedge, caveat or "honest uncertainty" line that claims anything the
-  facts don't say (like "the forecast could change" or "this is an average"). A transition is a question or a plain
-  link with no claim in it.
-- US spelling, and units with metric where useful. No hype words, no clickbait.
+  facts don't say (like "the forecast could change" or "this is an average"). A transition is a plain link
+  with no claim in it (a statement, never a question).
+- US spelling, and units with metric where useful. No clickbait words ("insane", "you won't believe"): the
+  energy comes from the true numbers and how they're said.
 - VIRAL FIRST: the goal is a "wait... what?" reaction, watch time and comments.
   Emotional impact beats completeness: ONE powerful idea, delivered perfectly. Punchy, energetic, spoken (never
   stiff or formal); cut any line a viewer could skip. Every number is still true and from the facts: impact never
   comes from exaggeration.
 - HOOK SHAPES (the hooks and line 1): only (a) a shock claim + question ("The Moon is drifting away. How
   fast?"), (b) a direct challenge question to the viewer ("Could you outrun a raindrop?") or (c) an
-  impossible-sounding number up front ("A billion tons in one teaspoon."). A pure statement with no question
-  and no number is banned. The number or question comes in the first {HOOK_GRAB_WORDS} words (said by 1.5 s).
-- MIND-BLOWN MOMENT: build to one moment that makes the viewer think "no way": an extreme scale comparison, a
-  counter-intuitive reveal, or a surprisingly huge or tiny number. That is usually the payoff (the big number
-  reveal); mark it "payoff".
+  impossible-sounding number WITH its question ("A billion tons in one teaspoon... how?"). Every hook asks
+  something: a statement with no question is banned, even with a big number. The number or question word comes in
+  the first {HOOK_GRAB_WORDS} words (said by 1.5 s).
 - Original: your own explanation and wording, not a summary of a known video. Make it yours with ONE concrete,
   unusual image or everyday example of your own (a specific object, place or moment, like a kitchen, a car,
-  a stadium, a phone) that makes the answer EASIER to picture, and say the result in a way a
+  a stadium, a phone) that makes the answer EASIER to picture (best: the same image as the peak's comparison, so there is only one), and say the result in a way a
   textbook wouldn't. The image compares or sets the scene; it never renames the real unit ("call each pixel one
   cross-stitch", then an answer in stitches) and never needs a line of its own to explain it. If the subject is
   clearer without it, let the viewer's own angle or wording be what's original. Not the standard textbook analogy or diagram for this topic: that scores 5/10. Avoid stock explainer lines ("here's the thing", "it turns out",
@@ -534,9 +527,9 @@ Rules:
   "typical", and never pick one that happens to equal a result (that reads as a trick).
 - Talk to the viewer: say "you" and put the calculation in their world (your kitchen, your phone, your commute)
   wherever it fits naturally. Never "we" as in "today we'll look at".
-- RE-HOOK: about halfway, after the setup and before the payoff, one short line (under 10 words) that raises the
-  stakes or opens a fresh question, so a viewer who is drifting stays for the answer. Your own words: not a stock
-  phrase like "but here's the thing", "wait for it" or "it turns out". It must be honest (the script delivers it).
+- RE-HOOK (optional): only if the payoff can't come before line 4, one short line (under 10 words) before it that
+  raises the stakes, as a statement, not a question. Your own words: not a stock phrase like "but here's the
+  thing", "wait for it" or "it turns out". It must be honest (the script delivers it).
 - Give every line a "beat": "hook" (line 1), "setup", "math" (the key insight or a step of the calculation),
   "rehook", "payoff" (the punchline answer: the line that lands the surprising result; exactly one) or "loop" (the
   last line{', the CTA' if rules.on() else ''}). The beats drive the edit: the
@@ -740,8 +733,7 @@ def early_problems(draft):
         out.append("critic: " + ", ".join(f"{k} {ed[k]:g}/10" for k in low) + (f": {note[:200]}" if note else "")
                    + ("; make the hook stop a scroller in its first 4 words" if "hook" in low else "")
                    + ("; " + "; ".join(pacing[:4]) if pacing else "")
-                   + ("; end on a direct guess or comment ask, over or under, or a Part 2 gap that asks for a guess"
-                      if "cta" in low else ""))
+                   + ("; end on a CTA, " + rules.CTA_RULE if "cta" in low else ""))
     out += rules.viral(ed.get("viral"), len(draft.get("lines") or []))[1]   # the virality gate: any "no" -> the one rewrite
     a = ed.get("answered")
     if isinstance(a, (int, float)) and a < EARLY_ANSWERED_MIN:
@@ -838,9 +830,9 @@ open question: never list it."""
 Also score each draft as the CRITIC, 1-10 each, against this scale, not against perfection: 9-10 = one of the best
 Shorts you have read, 8 = clean and ready to film (follows the brief, nothing a viewer would trip on), 7 = one small
 fix you can name, 6 = one clear flaw, 5 or less = it doesn't work yet. "hook" (the draft's best hook: does it stop a
-scrolling thumb in its first 5 words?), "pacing" (every line moves on at a spoken rhythm, no dead or stiff spot,
-natural spoken English), "cta" (the LAST line is one clear call to action: comment the number, over or under, a
-binary choice or a series tease; a soft or open question scores 4), "answered" 0-10 (does the payoff answer the hook's question plainly?) and "note": for any score
+scrolling thumb in its first 4 words?), "pacing" (every line moves on at a spoken rhythm, no dead or stiff spot,
+natural spoken English), "cta" (is the LAST line one clear call to action, """ + rules.CTA_RULE + """? anything
+else (""" + rules.CTA_BANNED + """) scores 4), "answered" 0-10 (does the payoff answer the hook's question plainly?) and "note": for any score
 under 8, quote the exact line and say the fix in one sentence; otherwise "".
 Also, for each draft, the """ + rules.VIRAL_ASK
             ed_shape += ', "hook": 0, "pacing": 0, "cta": 0, "answered": 0, "note": "", ' + rules.VIRAL_SHAPE
@@ -851,7 +843,7 @@ Facts are checked later, so judge only how well each one would hold a scrolling 
 """ + "\n\n".join(parts) + """
 
 Score each 0-10: "hook" (would a scroller stop in the first second?), "payoff" (how surprising and satisfying the
-result is), "clarity" (can you follow the math by ear, once?), "momentum" (a real re-hook halfway, no dead or
+result is), "clarity" (can you follow the math by ear, once?), "momentum" (keeps pulling forward, no dead or
 repeated lines), "you" (puts it in the viewer's own world), "original" (not the standard textbook explainer).
 """ + ed_ask + """
 
@@ -1628,7 +1620,7 @@ def review(draft, topic, video_id=None, recheck=None):
                     'knows exactly what to do?)')
         titles = "\n".join(f"T{i}. {t}" for i, t in enumerate((draft.get("titles") or [])[:3]))
         critic_ask = "\n" + rules.CRITIC_ASK + ("\nTitle options:\n" + titles if titles else "") + \
-            '\nAlso rate each hook "strength" 0-10 (would it stop a scrolling thumb in its first 5 words?).'
+            '\nAlso rate each hook "strength" 0-10 (would it stop a scrolling thumb in its first 4 words?).'
         critic_shape = rules.CRITIC_SHAPE
         strength_key = ', "strength": 0'
     from studio import packaging
@@ -1677,11 +1669,11 @@ debated, the line must say so plainly; a guess stated as a fact is "unsupported"
 {EVENT_CHECK}
 Rate each hook 0-10 on curiosity, clarity, specificity, honesty (10 = fully delivered by the script, no bait) and
 speed (gets to the point at once).{proven_txt}
-Also: {loop_ask}, "rehook" 0-10 (is there an honest line about halfway
-that raises the stakes or opens a new question, so a drifting viewer stays for the payoff?), "question" (the one
+Also: {loop_ask}, "rehook" 0-10 (does the middle keep a drifting viewer
+watching until the payoff?), "question" (the one
 question the hook raises, in your words), "answered" 0-10 (does the payoff answer exactly that question plainly,
-with nothing left hanging?), "bare_numbers" (the surprising numbers said with no plain comparison a viewer can
-picture, e.g. ["127 C"]; [] if none), "originality" 0-10 (own explanation and wording vs a generic or copied explainer), "originality_fix" (if originality is under 7: one
+with nothing left hanging?), "bare_numbers" (the payoff's big number, if it is said with no plain comparison a
+viewer can picture, e.g. ["127 C"]; [] otherwise: the other numbers don't need one), "originality" 0-10 (own explanation and wording vs a generic or copied explainer), "originality_fix" (if originality is under 7: one
 sentence naming what reads generic and a concrete idea to make it the channel's own), "inauthentic_risk"
 "low/medium/high" (does it read like mass-produced template content?), and "problems": anything else a careful
 editor would fix (confusing step, misleading simplification, unit mistake).
@@ -1818,9 +1810,7 @@ def _judged(draft, ans, video_id, rechecked=None, facts=None):
             loop = crit["cta"]                     # the ending is the CTA now: its clarity stands in for "loop"
     elif isinstance(loop, (int, float)) and loop < 5:
         problems.append(f"editor: the ending doesn't lead back into the hook (loop {loop}/10); make the last line set up the first")
-    rehook = ans.get("rehook")
-    if isinstance(rehook, (int, float)) and rehook < 5:
-        problems.append(f"editor: no real re-hook halfway (rehook {rehook}/10); add one short line that raises the stakes")
+    rehook = ans.get("rehook")                     # kept for the record; the re-hook is optional (rule clean-up 2026-12-12)
     answered = ans.get("answered")
     q = " ".join(str(ans.get("question") or "").split())[:200]
     if isinstance(answered, (int, float)) and answered < ANSWERED_MIN:
@@ -1828,9 +1818,9 @@ def _judged(draft, ans, video_id, rechecked=None, facts=None):
                         f"answered {answered}/10); make the payoff answer it plainly and cut what belongs elsewhere")
     elif isinstance(answered, (int, float)) and answered < 6:
         problems.append(f"editor: the answer to \"{q}\" could be plainer (answered {answered}/10)")
-    bare = [str(b)[:40] for b in ans.get("bare_numbers") or [] if str(b).strip()][:4]
+    bare = [str(b)[:40] for b in ans.get("bare_numbers") or [] if str(b).strip()][:1]   # the payoff's only
     if bare:
-        problems.append("editor: give these numbers a plain comparison a viewer can picture (from the facts' own "
+        problems.append("editor: give this number a plain comparison a viewer can picture (from the facts' own "
                         "numbers or a unit they can picture, never an unsourced object or animal): " + ", ".join(bare))
     orig = ans.get("originality")
     if isinstance(orig, (int, float)) and orig < ORIGINAL_MIN:
@@ -2367,8 +2357,8 @@ def polish_problems(rev, video_id=None, max_revisions=MAX_REVISIONS):
     notes = [p[len("editor: "):] for p in rev.get("problems") or [] if str(p).startswith("editor: ")]
     clear = []
     for n in notes:
-        if (re.search(r"\((loop|rehook) [0-4](\.\d)?/10\)", n) or re.search(r"\(answered [0-5](\.\d)?/10\)", n)
-                or n.startswith("give these numbers a plain comparison") or POLISH_WORDS.search(n)):
+        if (re.search(r"\(loop [0-4](\.\d)?/10\)", n) or re.search(r"\(answered [0-5](\.\d)?/10\)", n)
+                or n.startswith("give this number a plain comparison") or POLISH_WORDS.search(n)):
             clear.append("polish: " + n)
     if not clear:
         return []

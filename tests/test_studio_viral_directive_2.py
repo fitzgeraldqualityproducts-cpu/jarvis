@@ -103,9 +103,10 @@ def test_natural_hooks_fit_and_the_gate_asks_about_them():
     assert script.hook_checks("How high can you actually stack LEGO before it crushes?") == []
     assert script.hook_checks("What's the tallest tower you could theoretically build?") == []
     assert rules.HOOK_GRAB_BY == 1.5 and rules.HOOK_BY == 5.0
-    assert "natural" in rules.VIRAL and '"natural"' in rules.VIRAL_SHAPE and '"natural"' in rules.VIRAL_ASK
+    # rule clean-up (2026-12-12): the critic's hook score judges a natural hook; the gate no longer asks twice
+    assert "natural" not in rules.VIRAL and "natural flowing" in rules.CRITIC_ASK
     v, probs = rules.viral({k: True for k in rules.VIRAL} | {"natural": False})
-    assert probs and "natural hook" in probs[0]
+    assert probs == []
 
 
 # ---------- F: endings ----------
@@ -186,7 +187,7 @@ def test_2_peak_early_and_no_spoken_working():
     assert rules.peak_late(6, 7) and not rules.peak_late(3, 7) and not rules.peak_late(4, 7)
     v, probs = rules.viral({k: True for k in rules.VIRAL} | {"wow_line": 6}, 7)
     assert any("peak comes late" in p for p in probs)
-    assert "question" in rules.VIRAL and "tight" in rules.VIRAL and '"tight"' in rules.VIRAL_ASK
+    assert "tight" in rules.VIRAL and '"tight"' in rules.VIRAL_ASK      # "question": the code's hook check
     said = rules.spoken_working([{"text": "Distance divided by speed gives time:"}, {"text": "12,756 over 30."},
                                  {"text": "That's four times taller than the tower."}])
     assert len(said) == 2

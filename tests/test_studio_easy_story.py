@@ -114,7 +114,8 @@ def test_gravity_named_in_words_counts_as_said():
              {"text": "No air: gravity's pull gives 140 meters per second.", "beat": "math", "uses": ["g"]}]
     assert not [i for i in narrative.storyboard_check(lines, model) if i["kind"] == "too_late"]
     lines[1] = dict(lines[1], text="No air: it would hit at 140 meters per second.")
-    assert [i for i in narrative.storyboard_check(lines, model) if i["kind"] == "too_late"]
+    # rule clean-up (2026-12-12): a constant never said is hidden maths now, not a stop
+    assert not [i for i in narrative.storyboard_check(lines, model) if i["kind"] == "too_late"]
 
 
 def test_the_code_built_ending_is_higher_or_lower_not_which_shocked_you():
