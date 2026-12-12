@@ -606,6 +606,8 @@ def check(video_id):
         sim, other = script.similar_script(row["body"], video_id)
         _add(checks, "not a remake", sim < script.SIMILAR_SCRIPT, f"{sim:.0%} overlap with video {other}" if other else "")
     core_checks(checks, path, rep, row, up, first, last)
+    from studio import goldset                    # notes vs top science Shorts; never blocks unless Connor says so
+    goldset.qa_line(checks, video_id)
     fr = None
     # the editor's look, only for a Short that passed everything else, or failed only a check that doesn't change
     # what the editor would see (test 39 failed the loop alone and got no review)
