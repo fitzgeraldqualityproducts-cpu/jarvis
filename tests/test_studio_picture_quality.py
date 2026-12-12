@@ -225,3 +225,13 @@ def test_better_pictures_flag_turns_fixes_on_for_one_run():
     assert space.bodies_on() and space.count_on() and not art.skip_sharpen()
     src = Path(cli.__file__).read_text()
     assert "short_{style}{tag}.mp4" in src and '"_better"' in src
+
+
+def test_video_87_follow_ups_pronoun_label_puffy_planet_and_full_opening(fake_cutouts, tmp_path):
+    from studio import space
+    got = space.count_of("That's 11 Moons each as wide as it.")
+    assert got["n"] == 11 and got["ref"] == ""                        # no "THE IT" label
+    assert space.scene_bodies({"art": "a puffy planet beside Earth in space"})[0] == ("neptune", False)
+    out, _ = space.draw_bodies([("moon", True)], tmp_path / "o.png", opening=True)
+    a = np.asarray(Image.open(out).convert("L"))
+    assert a[int(0.62 * space.H)].max() > 100                         # the lower half isn't empty black

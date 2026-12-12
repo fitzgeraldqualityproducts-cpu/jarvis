@@ -41,6 +41,9 @@ ANALOG = [(r"gas giants?|giant planets?|hot jupiters?|jupiter-like|super-jupiter
           (r"volcanic moons?|lava moons?|lava worlds?", "io"),
           (r"red planets?|rusty planets?|desert planets?|red worlds?", "mars"),
           (r"ocean worlds?|water worlds?|ocean planets?|blue planets?", "uranus"),
+          # a puffy, gassy planet is a gas giant, not rocky Mars (video 87's "puffy, barely heavier than Earth")
+          (r"(?:puffy|fluffy|gassy|gas|swollen|bloated|inflated|cotton-candy|low-density)\s+(?:planets?|worlds?)",
+           "neptune"),
           (r"red dwarfs?|dwarf stars?|giant stars?|host stars?|parent stars?|suns?", "sun"),
           (r"exomoons?|moons?", "moon"),
           (r"super-earths?|rocky planets?|exoplanets?|planets?|worlds?", "mars")]
@@ -59,6 +62,7 @@ STARS = 420                 # stars on the field
 NUM_WORDS = {w: i for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen "
                                         "fourteen fifteen sixteen seventeen eighteen nineteen twenty".split())}
 MAX_COUNT = 30
+PRONOUN = re.compile(r"(?:it|its|them|they|this|that|these|those|one|ones|him|her)", re.I)
 ROW_MAX = 12               # bodies in one row at most
 
 
@@ -335,14 +339,20 @@ def sizes_for(bodies, big=0.78 * W):
     return [big] + [big * 0.32 for _ in bodies[1:]]
 
 
+OPENING_SCALE = 1.22      # 0.78 -> 0.95 of the width for the opening's main body
 SPOTS = [(0.5, 0.42), (0.80, 0.20), (0.22, 0.58)]     # biggest first: the counter sits top left, the caption 2/3 down
 
 
-def draw_bodies(bodies, out, seed=0):
-    """A star field with the bodies on it, from their real cut-outs, the biggest in the upper middle. Returns
-    (out, [photo infos]) or (None, why)."""
+OPENING_SPOTS = [(0.5, 0.50), (0.80, 0.16), (0.20, 0.80)]
+
+
+def draw_bodies(bodies, out, seed=0, opening=False):
+    """A star field with the bodies on it, from their real cut-outs, the biggest in the upper middle. The opening
+    picture's main body is drawn nearly full width in the middle (video 87's opening left the lower half black for
+    3 s). Returns (out, [photo infos]) or (None, why)."""
     base = star_field(seed)
-    widths = sizes_for(bodies)
+    widths = [w * (OPENING_SCALE if opening else 1.0) for w in sizes_for(bodies)]
+    spots = OPENING_SPOTS if opening else SPOTS
     cuts, infos = [], []
     for b, _named in bodies:
         png, info = cutout(b)
@@ -351,7 +361,7 @@ def draw_bodies(bodies, out, seed=0):
         cuts.append(png)
         infos.append(info)
     for rank, n in enumerate(sorted(range(len(cuts)), key=lambda n: -widths[n])):   # biggest drawn first, behind
-        fx, fy = SPOTS[rank]
+        fx, fy = spots[rank]
         _paste(base, cuts[n], widths[n], fx * W, fy * H)
     base.save(out)
     return out, infos
@@ -380,6 +390,8 @@ def count_of(line):
     if not thing or not 2 <= n <= MAX_COUNT:
         return None
     ref = m.group(4).strip(" .-'")
+    if PRONOUN.fullmatch(ref):                    # "... as wide as it": no name to put on the bracket (video 87)
+        ref = ""
     return {"n": n, "thing": thing, "ref": ref, "ref_body": body_word(ref) if is_body(ref) else "",
             "each": m.group(3).lower().startswith("each")}
 
@@ -459,7 +471,8 @@ def apply(video_id, scenes, lines, raws, photos, used, folder):
                     notes.append(f"scene {k + 1}: {str(infos)[:80]}")
             elif bodies_on() and scene_bodies(sc):
                 bl = scene_bodies(sc)
-                out, infos = draw_bodies(bl, folder / f"space_{k + 1:02d}.png", seed=int(video_id) * 100 + k)
+                out, infos = draw_bodies(bl, folder / f"space_{k + 1:02d}.png", seed=int(video_id) * 100 + k,
+                                         opening=k == 0)
                 if out:
                     what = " and ".join(b.capitalize() + ("" if named else " (stand-in)") for b, named in bl)
                 else:
