@@ -16,6 +16,34 @@ FAR_SHARE = 0.3          # far things move this share of what near things do
 FOCUS = (0.5, 0.45)      # the camera pushes in towards here (fraction of width, height)
 
 
+# "lively" camera (2026-12-12, after the gold set: top science Shorts move 2.8-6.3, ours 1.8, and stood still 71% of
+# the time against 4-38%): the move keeps a steady speed from the first frame to the last (no slow start and stop,
+# which read as a still picture) and is sized by the scene's length, so a 4 s scene moves as fast as a 2 s one.
+# config "camera": "calm" (default, the moves above) or "lively"; `--lively` tries it for one run.
+LIVELY_ZOOM = 0.10       # zoom of the nearest things per second...
+LIVELY_DRIFT = 45.0      # ...and sideways/vertical drift in px per second
+LIVELY_MAX = (0.35, 150.0)
+
+
+def camera_mode():
+    try:
+        from studio import config
+        m = str(config.general().get("camera", "calm")).lower()
+    except Exception:
+        m = "calm"
+    return "lively" if m == "lively" else "calm"
+
+
+def lively(move, seconds):
+    """The same move, at least LIVELY_ZOOM/LIVELY_DRIFT per second (capped at LIVELY_MAX)."""
+    name, zoom, dx, dy = move
+    s = max(0.5, float(seconds))
+    zoom = round(max(zoom, min(LIVELY_MAX[0], LIVELY_ZOOM * s)), 4)
+    def drift(d):
+        return 0 if not d else math.copysign(max(abs(d), min(LIVELY_MAX[1], LIVELY_DRIFT * s)), d)
+    return (name, zoom, drift(dx), drift(dy))
+
+
 def _ease(k):
     return 0.5 - 0.5 * math.cos(math.pi * min(1.0, max(0.0, k)))
 
@@ -45,11 +73,12 @@ def move_for(index, camera=None):
     return BY_CAMERA.get(str(camera or "").lower()) or MOVES[index % len(MOVES)]
 
 
-def frame_maps(depth, k, move, W=1080, H=1920, grid=None):
-    """cv2.remap maps for progress k (0..1) of a move: each output pixel looks back to where it came from."""
+def frame_maps(depth, k, move, W=1080, H=1920, grid=None, steady=False):
+    """cv2.remap maps for progress k (0..1) of a move: each output pixel looks back to where it came from.
+    steady: the same speed all the way (the lively camera) instead of easing in and out."""
     _, zoom, dx, dy = move
     xs, ys = grid if grid is not None else np.meshgrid(np.arange(W, dtype=np.float32), np.arange(H, dtype=np.float32))
-    e = _ease(k)
+    e = min(1.0, max(0.0, k)) if steady else _ease(k)
     near = FAR_SHARE + (1 - FAR_SHARE) * depth          # how strongly this pixel follows the camera
     s = 1.0 + zoom * e * near
     cx, cy = FOCUS[0] * W, FOCUS[1] * H
@@ -71,6 +100,9 @@ def depth_clip(img, depth, seconds, index, out, fps=30, shade=None, camera=None)
     H, W = a.shape[:2]
     grid = np.meshgrid(np.arange(W, dtype=np.float32), np.arange(H, dtype=np.float32))
     move = move_for(index, camera)
+    steady = camera_mode() == "lively"
+    if steady:
+        move = lively(move, seconds)
     n = max(1, int(math.ceil(seconds * fps)))
     keep = None if shade is None else (1.0 - shade)
     enc = media.h264_args(17)                 # the graphics card's encoder when it works, else the processor
@@ -82,7 +114,7 @@ def depth_clip(img, depth, seconds, index, out, fps=30, shade=None, camera=None)
             if f == 0:
                 fr = a
             else:
-                mx, my = frame_maps(depth, f / max(1, n - 1), move, W, H, grid)
+                mx, my = frame_maps(depth, f / max(1, n - 1), move, W, H, grid, steady=steady)
                 fr = cv2.remap(a, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT101)
             if keep is not None:
                 fr = np.clip(fr.astype(np.float32) * keep, 0, 255).astype(np.uint8)

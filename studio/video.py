@@ -1918,6 +1918,11 @@ def shot_times(span, n, marks=None, sentences=None):
 LONG_SHOT = 4.0          # a scene longer than this (seconds) with one picture gets a second, closer shot
 
 
+def _camera_mode():
+    from studio import motion
+    return motion.camera_mode()
+
+
 def long_shot_on():
     try:
         return config.general().get("long_shot_split", True) is not False
@@ -2467,7 +2472,7 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
             props = {"fps": FPS, "width": W, "height": H, "duration": round(end, 3), "audio": padded.name,
                      "words": [{"w": w["w"], "s": float(w["s"]), "e": float(w["e"])} for w in words],
                      "palette": {k: pal[k] for k in ("cyan", "amber", "text", "background")},
-                     "fade": FADE, "punch": PUNCH, "loopBlend": 0 if card else LOOP_BLEND, **cap_props,
+                     "fade": FADE, "punch": PUNCH, "camera": _camera_mode(), "loopBlend": 0 if card else LOOP_BLEND, **cap_props,
                      **({"endCard": card} if card else {}),
                      "scenes": [{"start": starts[k], "end": starts[k + 1], "image": stills[k].name,
                                  **({"video": Path(clips[k]["video"]).name, "videoSeconds": clips[k]["seconds"],
@@ -2501,6 +2506,8 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
         wr = media.FrameWriter(tmp, W, H, FPS, padded)
         n = int(math.ceil(end * FPS))
         caption_boxes = []
+        from studio import motion
+        lively_cam = motion.camera_mode() == "lively"
         first = _zoom(imgs[0], 1.0 + PUNCH)                             # exactly the first frame
         clip = _Clip()
         card_img = None
@@ -2510,7 +2517,8 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                 t = f / FPS
                 k = max(i for i in range(len(scenes)) if starts[i] <= t or i == 0)
                 span = max(0.5, starts[k + 1] - starts[k])
-                z = 1.0 + 0.035 * min(1.0, (t - starts[k]) / span)
+                z = 1.0 + (min(motion.LIVELY_MAX[0], motion.LIVELY_ZOOM * span) if lively_cam else 0.035) * \
+                    min(1.0, (t - starts[k]) / span)
                 if k == 0:                                              # punch-in on the hook: it settles in 0.4 s
                     z += PUNCH * max(0.0, 1.0 - t / 0.4)
                 base = holds[k]
