@@ -332,7 +332,7 @@ def test_a_nasa_photo_must_show_the_scene_and_its_painted_picture_is_the_fallbac
     pic = tmp_path / "nasa.jpg"
     Image.new("RGB", (1200, 2000), (90, 90, 90)).save(pic)
     n = iter(range(9))
-    monkeypatch.setattr(footage, "photo", lambda name, folder, used=(): (pic, {"id": f"nasa_{next(n)}", "title": name,
+    monkeypatch.setattr(footage, "photo", lambda name, folder, used=(), **k: (pic, {"id": f"nasa_{next(n)}", "title": name,
                                                                               "page": "https://images.nasa.gov/x"}))
     monkeypatch.setattr(art, "CLIP_SCORE", lambda ims, texts: [[0.08 if "framed_01" in str(p) else 0.25] * len(texts)
                                                                for p in ims])

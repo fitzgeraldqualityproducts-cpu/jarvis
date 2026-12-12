@@ -104,7 +104,7 @@ def test_a_real_machine_is_drawn_from_its_own_photo_cut_out(studio_art, monkeypa
     monkeypatch.setattr(art, "cutout_on", lambda: True)
     photo = tmp_path / "clipper.jpg"
     photo.write_bytes(b"jpg")
-    monkeypatch.setattr(footage, "photo", lambda name, folder, used=(): (photo, {"id": "PIA1"}))
+    monkeypatch.setattr(footage, "photo", lambda name, folder, used=(), **k: (photo, {"id": "PIA1"}))
     probe = "a boxy silver probe with a huge solar wing"
     scenes = [{"art": "the probe launches", "things": [probe], "real": "Europa Clipper"},
               {"art": "the probe drifting", "things": [probe]}, {"art": "the probe at Europa", "things": [probe]}]
