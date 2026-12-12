@@ -43,6 +43,17 @@ Before starting a test render, check and report all of these:
   (reads the clipper's job table, which the running Jarvis keeps), or `/clipper/state`.
 If any check fails, stop and tell Connor instead of starting the test.
 Test Short: `python -m studio test` (pauses, renders, holds it as "TEST SHORT", resumes; never uploads).
+- Never run a studio or clipper command just to see its options (`--help`, no args): some start real work
+  (that is how an unwanted test Short got made). Read its argparse code or `__main__.py` instead.
+- If a measuring or render run started before an update installed, it is still on the old code: tell
+  Connor, and restart it only once nothing else is mid-job.
+
+### Raising the daily Claude-call cap
+- Only on a clear yes from Connor to raising the cap itself. A casual reply ("run it now instead") is not
+  approval: ask a plain yes/no question naming the new number.
+- Change the cap first and confirm it took effect; only then stop or restart any running job.
+- Every raise must undo itself (put the old number back when the run ends or by end of day), and report
+  when it has been put back.
 
 ## Status reporting
 - Do not predict when a queued job will start unless you have read the actual queue position and recent
