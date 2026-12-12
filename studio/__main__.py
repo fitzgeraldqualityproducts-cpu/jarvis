@@ -72,6 +72,10 @@
   --lively (video, sample, test): this run only, the lively camera: every picture keeps moving at a steady speed
               (config "camera": "lively" makes it the default once Connor OKs a sample)
   --picks (video, sample, test): this run only, the cleaner RealVisXL picture model and the tighter voice
+  --better-pictures (video, sample, test): this run only, the picture quality fixes (2026-12-12): photo-real
+              pictures sharpened at half strength, planets/moons/stars drawn from real photos on a star field,
+              counting lines ("11 Moons each as wide as the US") drawn exactly. `sample --video <id> --new-looks
+              --style real --better-pictures` re-renders a finished Short with no Claude calls (sample/short_real_better.mp4)
   --format guess|survive|rank (script, test): this run only, the new script is told in that fun format
               (studio/formats.py; config "fun_formats" stays as it is)
   --emotion (test, script, video, sample, voicesample): this run only, the voice emotion that waits for Connor's
@@ -159,11 +163,28 @@ def _lively(argv):
     return True
 
 
+def _better(argv):
+    """--better-pictures (test, video, sample): the picture quality fixes that wait for Connor's OK, this run only
+    (config untouched): half-strength sharpening of photo-real pictures, planets drawn from real photos, counts."""
+    if "--better-pictures" not in argv:
+        return False
+    from studio import art, space
+    real_model = lambda: art.photo_real_on() and art.model_name() in ("realvis", "lightning")   # noqa: E731
+    art.sharpen_mix = lambda: art.HALF_MIX if real_model() else 1.0
+    art.skip_sharpen = lambda: False
+    space.bodies_on = lambda: True
+    space.count_on = lambda: True
+    print("Better pictures on for this run only: photo-real pictures sharpened at half strength, planets, moons and "
+          "stars drawn from real photos, counting lines drawn exactly.")
+    return True
+
+
 def _new_looks(argv):
     """--new-looks: switches the looks that wait for Connor's OK on for this run only (config untouched).
-    --picks (see _picks) works on its own or together with it. --lively too (see _lively)."""
+    --picks (see _picks) works on its own or together with it. --lively and --better-pictures too."""
     _picks(argv)
     _lively(argv)
+    _better(argv)
     if "--new-looks" not in argv:
         return False
     from studio import art, footage, video
@@ -252,9 +273,10 @@ def _sample(argv):
     style = argv[argv.index("--style") + 1].lower() if "--style" in argv else None
     if style:                                   # a style re-render: same plan, voice and timing; no Claude calls
         video.NO_CLAUDE = True
+    tag = "_better" if "--better-pictures" in argv else ""
     with timings.video(vid):
         rep = video.render(vid, progress=lambda s: print("    " + s), engines_override=engines.UPGRADED,
-                           out_name=f"sample/short_{style}.mp4" if style else "sample/short_upgraded.mp4",
+                           out_name=(f"sample/short_{style}{tag}.mp4" if style else f"sample/short_upgraded{tag}.mp4"),
                            record=False, voice_path=v["path"], footage_terms="--footage" in argv and not style)
     for k, why in rep["engines"].items():
         print(f"    {k}: {why}")
@@ -268,7 +290,7 @@ def _sample(argv):
     diff = float(np.mean(np.abs(first.astype(np.int16) - last.astype(np.int16)))) if first is not None else None
     print(f"\nDone: {rep['duration']} s, speech starts at {rep['speech_start']} s, loop difference "
           f"{diff if diff is None else round(diff, 1)}, {rep['caption_words_shown']} of {rep['words']} words captioned.")
-    print(f"Compare them in {out}: short_current.mp4 vs " + (f"short_{style}.mp4" if style else "short_upgraded.mp4"))
+    print(f"Compare them in {out}: short_current.mp4 vs " + (f"short_{style}{tag}.mp4" if style else f"short_upgraded{tag}.mp4"))
     _reveal(str(out))
     return 0
 

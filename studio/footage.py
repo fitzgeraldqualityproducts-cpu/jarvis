@@ -342,7 +342,7 @@ def closest_first(cands, name):
     return sorted(cands, key=extra)
 
 
-def photo_problem(path):
+def photo_problem(path, dark_ok=False):
     """Why a downloaded photo can't be shown, or "": a long survey strip (an orbiter's map swath, the Short 17
     Olympus Mons picture), a tiny file, one with wide black margins (a tilted map tile or scan), or a mosaic with
     missing-data lines or black dropout blocks (the Moon photo that opened tests 35 and 36)."""
@@ -357,7 +357,9 @@ def photo_problem(path):
                 return f"a long strip ({w}x{h})"
             g = np.asarray(im.convert("L").resize((96, 96)), dtype=np.float32)
             dark = float((g < 12).mean())
-            if dark > 0.15:
+            # a whole planet or moon sits on black space: its dark edges are the sky, not a scan's margins
+            # (picture quality fix 3: this refused every full-disc Moon, leaving video 87 an Apollo ground shot)
+            if dark > 0.15 and not dark_ok:
                 return f"{dark:.0%} black margins"
             from studio import art                # missing-data lines and black dropout blocks (tests 35 and 36)
             drop = art.photo_dropouts(im)
@@ -437,34 +439,52 @@ def commons_candidates(answer, name, used=()):
     return closest_first(out, name)
 
 
-def commons_photo(name, folder, used=()):
-    """(path, info) of a free Wikimedia Commons photo of this named thing, or (None, why). Never raises."""
+def commons_photo(name, folder, used=(), query=None, accept=None, most=4, body=False):
+    """(path, info) of a free Wikimedia Commons photo of this named thing, or (None, why). Never raises.
+    query: the search words (default: the name); accept: path -> a score (higher is better) or None to refuse it,
+    and then the best-scoring of the first `most` usable photos wins."""
     try:
         q = urllib.parse.urlencode({"action": "query", "format": "json", "generator": "search",
-                                    "gsrsearch": f"{str(name)[:80]} filetype:bitmap", "gsrnamespace": 6,
+                                    "gsrsearch": f"{str(query or name)[:80]} filetype:bitmap", "gsrnamespace": 6,
                                     "gsrlimit": 15, "prop": "imageinfo", "iiprop": "url|size|mime|extmetadata",
                                     "iiurlwidth": 1600})
         ans = _commons_get(COMMONS_API + "?" + q)
-        for c in commons_candidates(ans, name, used)[:4]:
+        best = _Best(accept)
+        for c in commons_candidates(ans, name, used)[:most]:
             out = Path(folder) / f"{c['id']}.jpg"
             if not out.exists():
                 try:
                     _download(c["url"], out)
                 except Exception:
                     continue
-            bad = photo_problem(out)
-            if not bad:
+            bad = photo_problem(out, dark_ok=body)
+            if not bad and best.offer(out, c):
                 return out, c
-            out.unlink(missing_ok=True)
+            if bad:
+                out.unlink(missing_ok=True)
+        if best.pick:
+            return best.pick
         return None, f"Commons: no free photo of \"{name}\""
     except Exception as e:
         return None, f"Commons photo search failed: {str(e)[:100]}"
 
 
-def photo(name, folder, used=()):
+def photo(name, folder, used=(), opening=False):
     """(path, info) of a real photo of this named thing (an aircraft, spacecraft, telescope, planet...): NASA's
     library first, then Wikimedia Commons (config "photos_commons": false leaves it out); or (None, why). Never
-    raises."""
+    raises. Picture quality fix 3 (Connor, 2026-12-12; config "photo_pick", on): a planet, moon or the Sun gets a
+    photo that shows it whole ("Moon" found a flat grey Apollo ground shot for video 87's opening), the clearest of
+    a few; the opening photo of anything else is the most vivid of the first few. With none whole, as before."""
+    from studio import space
+    accept = space.judge(name, opening=opening)
+    if accept is not None:
+        body = space.is_body(name)
+        for q in (space.queries(name) if body else [name]):
+            got, why = _nasa_photo(name, folder, used, query=q, accept=accept, most=6, body=body)
+            if not got and commons_on():
+                got, why = commons_photo(name, folder, used, query=q, accept=accept, most=6, body=body)
+            if got:
+                return got, why
     got, why = _nasa_photo(name, folder, used)
     if got or not commons_on():
         return got, why
@@ -472,12 +492,32 @@ def photo(name, folder, used=()):
     return (got2, why2) if got2 else (None, f"{why}; {why2}")
 
 
-def _nasa_photo(name, folder, used=()):
+class _Best:
+    """Keeps the best photo by `accept` (path -> score or None). Without accept the first usable one wins at once."""
+
+    def __init__(self, accept=None):
+        self.accept, self.pick, self.score = accept, None, None
+
+    def offer(self, out, info):
+        """True when this photo should be used straight away (no accept); else it is kept if it scores best."""
+        if self.accept is None:
+            return True
+        try:
+            sc = self.accept(out)
+        except Exception:
+            sc = None
+        if sc is not None and (self.score is None or sc > self.score):
+            self.pick, self.score = (out, info), sc
+        return False
+
+
+def _nasa_photo(name, folder, used=(), query=None, accept=None, most=4, body=False):
     try:
         folder = Path(folder)
         folder.mkdir(parents=True, exist_ok=True)
-        ans = _nasa_get(NASA_API + "?" + urllib.parse.urlencode({"q": str(name)[:100], "media_type": "image"}))
-        for c in nasa_photo_candidates(ans, name, used)[:4]:
+        ans = _nasa_get(NASA_API + "?" + urllib.parse.urlencode({"q": str(query or name)[:100], "media_type": "image"}))
+        best = _Best(accept)
+        for c in nasa_photo_candidates(ans, name, used)[:most]:
             files = [u for u in _nasa_get(c["manifest"]) or [] if isinstance(u, str)]
             jpg = sorted((u for u in files if any(u.lower().endswith(o) for o in PHOTO_ORDER)),
                          key=lambda u: next(i for i, o in enumerate(PHOTO_ORDER) if u.lower().endswith(o)))
@@ -490,10 +530,13 @@ def _nasa_photo(name, folder, used=()):
                 except Exception:
                     continue
             if out.exists():
-                bad = photo_problem(out)
-                if not bad:
+                bad = photo_problem(out, dark_ok=body)
+                if not bad and best.offer(out, c):
                     return out, c
-                out.unlink(missing_ok=True)       # a survey strip or a scan with black edges: try the next one
+                if bad:
+                    out.unlink(missing_ok=True)   # a survey strip or a scan with black edges: try the next one
+        if best.pick:
+            return best.pick
         return None, f"NASA: no photo of \"{name}\" fit to show"
     except Exception as e:
         return None, f"NASA photo search failed: {str(e)[:100]}"

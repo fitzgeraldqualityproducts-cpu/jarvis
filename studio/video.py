@@ -1740,7 +1740,7 @@ def _real_photos(video_id, scenes, raws, used, broken=None, lines=(), look="diag
         name = sc.get("real") if isinstance(sc, dict) else None
         if not name or k not in raws:
             continue
-        path, info = footage.photo(name, folder, used=seen)
+        path, info = footage.photo(name, folder, used=seen, opening=k == 0)
         if not path:
             missing.append(name)
             continue
@@ -2187,6 +2187,11 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                     used["fit"] = f"not checked ({str(e)[:160]})"
             if raws and footage_mod_photos_on():
                 photos = _real_photos(video_id, scenes, raws, used, broken=still_broken, lines=lines, look=look)
+            from studio import engines as _eng, space
+            if raws and (space.bodies_on() or space.count_on()):
+                progress("Drawing planets and counts from real photos")
+                space.apply(video_id, scenes, lines, raws, photos, used,
+                            _eng.outputs_dir("videos", str(video_id), "space"))
             if raws:
                 _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, look=look,
                               stock=look == "hud" and eng["footage"] == "pexels" and footage_ready(),
@@ -2202,11 +2207,13 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                 sharpen = False                    # no crunchy 4x sharpening on photo-real pictures (twelfth)
                 used["sharpen_skipped"] = "photo-real pictures are only enlarged, not sharpened"
             from studio import motion
+            crops = {}
             if raws and depth and motion.camera_mode() == "lively" and words:
                 # more pictures per Short (2026-12-12): a new picture about every 2.5 s in long scenes
                 pre = line_starts(lines, words)
                 spans = [b - a for a, b in zip(pre, pre[1:] + [float(words[-1]["e"] or 0) + 0.5])]
                 scenes = art.fill_shots(scenes, spans, skip=set(photos))
+                scenes, crops = art.photo_shots(scenes, raws, spans, photos, folder)
                 used["more_pictures"] = (f"{sum(len(sc.get('shots') or []) for sc in scenes if isinstance(sc, dict))}"
                                          f" storyboard shots for {len(scenes)} scenes")
             if raws and depth and (art.shots_on() or motion.camera_mode() == "lively") and any(
@@ -2214,6 +2221,7 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                 progress("Painting the extra shots the storyboard asks for")
                 shot_raws = art.shot_pictures(video_id, scenes, look)
                 shot_raws, shot_fit = art.fit_shots(scenes, lines, shot_raws)
+                shot_raws.update(crops)                    # crops of a real photo need no picture check
                 if shot_raws:
                     shot_enh = art.enhance(shot_raws, sharpen=sharpen, depth=True)
                 used["shots"] = (f"{len(shot_raws)} extra shots" + (f", dropped {shot_fit['dropped']}"
@@ -2226,7 +2234,8 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                     (f" ({enh['_note'][:160]})" if enh.get("_note") else "")
             n_native = sum(1 for k in raws if art.is_native(raws[k]))
             used["detail"] = (f"pictures made at {art.gen_size()[0]}x{art.gen_size()[1]}" +
-                              (", enlarged 4x by Real-ESRGAN" if sharpen else ", enlarged without the sharpener") +
+                              (", enlarged 4x by Real-ESRGAN" + (" at half strength" if art.sharpen_mix() < 1 else "")
+                               if sharpen else ", enlarged without the sharpener") +
                               (f"; {n_native} real photo(s) at full 1080x1920" if n_native else "") +
                               "; text, captions and diagrams drawn natively at 1080x1920")
             used["picture_size"] = [art.gen_size()[0], art.gen_size()[1]]
