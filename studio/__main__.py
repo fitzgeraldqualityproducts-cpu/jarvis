@@ -51,7 +51,7 @@
               Claude judging call per idea; --n, --drafts, --model, --vision, --parts drafts,length,polish,stills
   goldset     the gold standard: top science Shorts from other channels, measured here (pace, cuts, hook,
               captions, loudness, length), and studio Shorts scored against them as notes only:
-              goldset (show) | goldset pick [--add] | goldset add <link|file> | goldset remove <id> | goldset score <video>
+              goldset (show) | goldset pick [--add [--fresh]] | goldset add <link|file> | goldset remove <id> | goldset score <video>
               (a reference is downloaded, measured and deleted at once; only its numbers are kept; no Claude calls)
   stops       how many Shorts passed or stopped at the script stage, and why (--since YYYY-MM-DD); read only
   refsample   the reference-picture check for "object_ref": one car (or refsample "<thing>" "<place>" ...) drawn in

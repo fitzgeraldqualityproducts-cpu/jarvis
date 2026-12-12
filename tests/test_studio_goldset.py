@@ -120,3 +120,36 @@ def test_pick_skips_our_channel_and_keeps_one_per_channel(studio_home, monkeypat
         "e": {"views": 4_000_000, "seconds": 20, "channel_id": "C3", "title": "E"}})
     got = goldset.pick(n=10)
     assert [x["title"] for x in got] == ["A", "E"]
+
+
+def test_pick_skips_hacks_experiments_and_non_english_titles(studio_home, monkeypatch):  # noqa: F811
+    from studio import goldset, guard, ytpublic
+    monkeypatch.setattr(guard, "locked_channel", lambda: None)
+    titles = {"a": "Why is the sky blue?", "b": "Crazy Hack Hai Bai", "c": "Balloon Experiments That Feel Like Magic",
+              "d": "बारिश में कपड़े सुखाने का तरीका", "e": "What if you fell into Jupiter"}
+    monkeypatch.setattr(ytpublic, "search_shorts", lambda q, **k: [
+        {"video_id": v, "channel_id": "C" + v} for v in titles])
+    monkeypatch.setattr(ytpublic, "videos", lambda ids: {
+        v: {"views": 5_000_000, "seconds": 40, "channel_id": "C" + v, "title": t} for v, t in titles.items()})
+    assert sorted(x["title"] for x in goldset.pick()) == ["What if you fell into Jupiter", "Why is the sky blue?"]
+
+
+def test_fill_keeps_only_narrated_shorts(studio_home, monkeypatch, tmp_path):  # noqa: F811
+    from studio import goldset
+    goldset._save_refs({"old": _ref({"pace": 3.0})})
+    monkeypatch.setattr(goldset, "DOWNLOAD", lambda url, folder: (_video(folder / "r.mp4"), {"id": url[-1]}))
+    talk = {"1": _words(n=40), "2": _words(n=3), "3": _words(n=40), "4": _words(n=40)}
+    monkeypatch.setattr(goldset, "TRANSCRIBE", lambda p: talk[cur[0]])
+    cur = [None]
+    real_add = goldset.add
+
+    def add(url, *a):
+        cur[0] = url[-1]
+        return real_add(url, *a)
+    monkeypatch.setattr(goldset, "add", add)
+    cands = [{"url": f"https://www.youtube.com/shorts/x{k}", "title": f"T{k}", "channel": "c", "views": 1}
+             for k in "1234"]
+    said = []
+    assert goldset.fill(cands, n=2, fresh=True, say=said.append) == 2
+    assert sorted(goldset.refs()) == ["1", "3"]                         # 2 had no narration, 4 wasn't needed
+    assert any(s.startswith("dropped 2") for s in said)
