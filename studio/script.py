@@ -584,6 +584,9 @@ Also write 5 different hooks (each could replace line 1) and 3 title options (un
     ans, calm_note = rules.calm(ans)              # forced "!" marks (the Rhode Island sample): free fix
     if calm_note:
         ans["rules_fixed"] = list(ans.get("rules_fixed") or []) + [calm_note]
+    ans, semi_note = rules.no_semicolons(ans)     # "born; kindergarten's still silent" (sun-yell sample): free fix
+    if semi_note:
+        ans["rules_fixed"] = list(ans.get("rules_fixed") or []) + [semi_note]
     ans, polished = local_polish(ans)             # a stiff or choppy line reworded on this computer (off by default)
     if polished:
         ans["rules_fixed"] = list(ans.get("rules_fixed") or []) + [f"local brain reworded line(s) {polished}"]

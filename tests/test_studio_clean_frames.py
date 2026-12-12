@@ -239,7 +239,7 @@ def test_archival_survey_photos_are_skipped():
 def test_on_screen_labels_are_phone_sized():
     from pathlib import Path
     tsx = (Path(__file__).resolve().parents[1] / "studio" / "remotion" / "src" / "Short.tsx").read_text()
-    assert "fontSize: 34,\n        letterSpacing: '0.08em', opacity: 0.95}}>{hud.label}" in tsx
+    assert "fontSize: 40,\n        letterSpacing: '0.08em', opacity: 0.95}}>{hud.label}" in tsx
     assert "stepSize" in tsx and "fontSize: 24," not in tsx
 
 

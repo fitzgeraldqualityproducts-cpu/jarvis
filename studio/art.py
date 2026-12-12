@@ -1155,6 +1155,20 @@ SOFT_MARGIN = 0.0       # "soft, painterly" beating "sharp, detailed" at all (0.
 HARDEN_TAKES = 2
 SHARP_TEXTS = ["a sharp, crisp, highly detailed photograph", "a soft, blurry, painterly, smudged low-detail painting"]
 GROUND_TEXT = "rocky desert ground, a road or a landscape on Earth under a sky"
+# Grok's fourteenth round (2026-12-12): the sun-yell sample's peak showed a girl with a blurred face behind a cake
+# whose red icing ran down like blood. Every picture is also asked "natural, or creepy/gory?", and a picture of a
+# person "sharp face, or blurred face?"; a failing one is retaken with a tail that asks for the fix.
+CREEPY_TEXTS = ["a pleasant, natural, wholesome photograph",
+                "a creepy, unsettling, gory picture with blood-like red drips, melted or distorted faces"]
+FACE_TEXTS = ["a person with a sharp, clearly in-focus face", "a person whose face is blurred, out of focus or smeared"]
+CREEPY_MARGIN = 0.01    # "creepy" beating "natural" by more than this fails
+FACE_MARGIN = 0.0       # "blurred face" beating "sharp face" at all fails
+PERSON = re.compile(r"\b(person|people|man|men|woman|women|girl|boy|child|children|kid|kids|toddler|baby|teen(?:ager)?|"
+                    r"astronaut|grown-up|adult|friend|parent|mom|dad)s?\b", re.I)
+POV = re.compile(r"\b(?:from )?(?:a |the |one )?(?:person|viewer)(?:'s|\u2019s)? (?:point of view|eye level|eye view|"
+                 r"view|eyes)\b", re.I)
+FIX_TAILS = {"creepy": "cheerful, clean and natural, nothing dripping, no blood-red colours",
+             "blurred face": "the face sharp and in focus, no background blur over the person"}
 SPACE_WORLD = re.compile(r"\b(space|orbit|void|starry|stars|cosmos|galaxy|asteroid belt)\b", re.I)
 
 
@@ -1180,7 +1194,25 @@ def _harden_fails(scenes, idx, sims, cols, best):
     c = cols.get(("sharp",))
     if c is not None and float(sims[c + 1]) - float(sims[c]) > _cfg_num("soft_margin", SOFT_MARGIN):
         out.append("soft and painterly")
+    c = cols.get(("creepy",))
+    if c is not None and len(sims) > c + 1 and float(sims[c + 1]) - float(sims[c]) > _cfg_num("creepy_margin",
+                                                                                              CREEPY_MARGIN):
+        out.append("creepy")
+    c = cols.get(("face",))
+    if c is not None and len(sims) > c + 1 and shows_person(sc) and \
+            float(sims[c + 1]) - float(sims[c]) > _cfg_num("face_margin", FACE_MARGIN):
+        out.append("blurred face")
     return out
+
+
+def shows_person(sc):
+    """Does this scene's picture idea have a person in it?"""
+    return isinstance(sc, dict) and bool(PERSON.search(POV.sub(" ", str(sc.get("art") or ""))))
+
+
+def fix_tail(fails):
+    """Words added to a retake's prompt for the problems that need them ("creepy", "blurred face")."""
+    return ", ".join(FIX_TAILS[f] for f in fails if f in FIX_TAILS)
 
 
 def _harden_texts(scenes, order):
@@ -1197,6 +1229,11 @@ def _harden_texts(scenes, order):
             texts += [w[:200], GROUND_TEXT]
     cols[("sharp",)] = len(texts)
     texts += SHARP_TEXTS
+    cols[("creepy",)] = len(texts)
+    texts += CREEPY_TEXTS
+    if any(shows_person(scenes[i]) for i in order):
+        cols[("face",)] = len(texts)
+        texts += FACE_TEXTS
     return texts, cols
 
 
@@ -1227,6 +1264,8 @@ def harden(video_id, scenes, lines, raws, look="diagram"):
         want = []
         for i in bad:
             p = prompt(scenes[i], lines[i] if i < len(lines) else "", look)
+            tail = fix_tail(fails[i])
+            p = f"{p}, {tail}" if tail else p
             for t in range(1, HARDEN_TAKES + 1):
                 seed = int(video_id) * 100 + i + 30000 + 1000 * t          # seeds no other picture uses
                 w = _with_ref({"prompt": p, "seed": seed}, scenes[i], refs)

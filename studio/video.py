@@ -445,7 +445,11 @@ the sky it stands for, and the number comes from the scene type). It also doesn'
 seen whole and from a distance, never a close-up of its surface. Never stand in a made-up shape for a real thing
 (a continent drawn as a disc, a cell as a ball): show the real thing (Earth from space with its continents) or a
 grounded everyday scene. Never a macro or extreme close-up (they come out blurry): a small thing (a fingernail, a
-coin) is seen at arm's length, sharp. A line that names an object ("your bed") shows that object. And "footage": a 1-3 word stock-video search (e.g. "rocket launch",
+coin) is seen at arm's length, sharp. A line that names an object ("your bed") shows that object.
+A line asking the viewer to picture or imagine something ("picture an air hallway to the Sun") draws that image as
+the real things it stands for, in one clear picture (e.g. "a long glowing tunnel of air stretching across black
+space to the Sun"), never an everyday room, office or building; when later lines keep using the image, it goes in
+"objects" so every picture of it looks the same. And "footage": a 1-3 word stock-video search (e.g. "rocket launch",
 "ocean waves", "city traffic") when the line's subject is a real thing a camera could film, else "".{learned}
 
 Lines:
@@ -510,6 +514,7 @@ Lines:
         hero = _hero(ans if isinstance(ans, dict) else {})
         things = _objects(ans if isinstance(ans, dict) else {})
         world = _world(ans if isinstance(ans, dict) else {})
+        things += imagined_things(lines, scenes, things)
         said = " ".join(lines).lower()
         if hero and not any(w in said or w.rstrip("s") in said for w in hero[0]):
             hero = None                            # a subject the narration never names (test 39's observatory
@@ -564,6 +569,34 @@ def _objects(ans):
     return out
 
 
+# Grok's fourteenth round (2026-12-12): "picture an air hallway to the Sun" became 7 s of three different office
+# corridors. The image a line asks the viewer to picture keeps ONE look (its first picture idea) in every scene
+# that shows it, checked like any returning thing (art.harden).
+IMAGINE = re.compile(r"\b(?:picture|imagine)\s+(?:an?|the|your|one)?\s*((?:[A-Za-z'-]+\s+){0,3}?[A-Za-z'-]{3,})"
+                     r"(?=\s+(?:to|of|from|that|which|with|across|in|on|at|for)\b|[,.;:!?]|$)", re.I)
+
+
+IMAGINE_SKIP = {"this", "that", "these", "those", "something", "yourself", "himself", "herself", "them", "being"}
+
+
+def imagined_things(lines, scenes, things=()):
+    """[(name words, fixed look)] for each image a line asks the viewer to picture, unless a plan object already
+    covers it. The look is the planner's picture idea for that line."""
+    out, taken = [], {w for words, _ in things for w in words}
+    for i, ln in enumerate(lines or []):
+        m = IMAGINE.search(str(ln or ""))
+        src = scenes[i] if i < len(scenes) and isinstance(scenes[i], dict) else {}
+        art = " ".join(str(src.get("art") or "").split())
+        if not m or not art:
+            continue
+        head = m.group(1).split()[-1].lower().strip("'")
+        if len(head) < 4 or head in _ART_FILLER or head in taken or head in IMAGINE_SKIP:
+            continue
+        out.append(({head}, _BESIDE.sub("", art)[:140]))
+        taken.add(head)
+    return out
+
+
 def _said(line, words):
     """Does the narration line name one of these things ("Your bed will go farther...")?"""
     low = str(line or "").lower()
@@ -582,6 +615,33 @@ def _world(ans):
     """The one place every picture happens ("deep outer space, black starry sky, no ground"), or ""."""
     w = " ".join(str(ans.get("world") or "").split())[:100] if isinstance(ans, dict) else ""
     return "" if w.lower() in ("", "none", "empty", "n/a") else w
+
+
+def end_on_peak_on():
+    try:
+        return config.general().get("end_on_peak", True) is not False
+    except Exception:
+        return True
+
+
+def end_on_peak(scenes, raws, photos, peak):
+    """Grok's fourteenth round (2026-12-12): the sun-yell sample's comment line cut away from the peak (a birthday
+    cake at 14) to an unrelated close-up of the Sun, then the end card jumped back to the cake. The last scene (the
+    comment ask) now keeps the peak's picture, which the end card also shows. True when it changed anything.
+    Config "end_on_peak": false = the old way."""
+    last = len(scenes) - 1
+    if not end_on_peak_on() or peak is None or not 0 < peak < last or peak not in raws or last not in raws:
+        return False
+    raws[last] = raws[peak]
+    photos.pop(last, None)
+    if peak in photos:
+        photos[last] = dict(photos[peak])
+    sc = scenes[last]
+    if isinstance(sc, dict):
+        if isinstance(sc.get("shots"), list):
+            sc["shots"] = sc["shots"][:1]
+        sc.pop("footage", None)                    # no stock clip in place of the peak picture
+    return True
 
 
 def peak_line(script_row, st=None):
@@ -2107,6 +2167,8 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                 _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, look=look,
                               stock=look == "hud" and eng["footage"] == "pexels" and footage_ready(),
                               first_light=test_set.get("first_frame"))
+            if raws and core_look and end_on_peak(scenes, raws, photos, peak_line(row, st)):
+                used["ending"] = "the comment line keeps the peak's picture (no cut to another picture before the end card)"
             blank = sorted(set(art.blank_scenes(raws)) | {k + 1 for k in range(len(scenes)) if raws and k not in raws})
             if blank:                             # said loudly: the QA check "every scene has a picture" fails
                 used["blank_scenes"] = blank
