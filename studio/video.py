@@ -2201,8 +2201,16 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
             if sharpen and art.skip_sharpen():
                 sharpen = False                    # no crunchy 4x sharpening on photo-real pictures (twelfth)
                 used["sharpen_skipped"] = "photo-real pictures are only enlarged, not sharpened"
-            if raws and depth and art.shots_on() and any(isinstance(sc, dict) and len(sc.get("shots") or []) > 1
-                                                         for sc in scenes):
+            from studio import motion
+            if raws and depth and motion.camera_mode() == "lively" and words:
+                # more pictures per Short (2026-12-12): a new picture about every 2.5 s in long scenes
+                pre = line_starts(lines, words)
+                spans = [b - a for a, b in zip(pre, pre[1:] + [float(words[-1]["e"] or 0) + 0.5])]
+                scenes = art.fill_shots(scenes, spans, skip=set(photos))
+                used["more_pictures"] = (f"{sum(len(sc.get('shots') or []) for sc in scenes if isinstance(sc, dict))}"
+                                         f" storyboard shots for {len(scenes)} scenes")
+            if raws and depth and (art.shots_on() or motion.camera_mode() == "lively") and any(
+                    isinstance(sc, dict) and len(sc.get("shots") or []) > 1 for sc in scenes):
                 progress("Painting the extra shots the storyboard asks for")
                 shot_raws = art.shot_pictures(video_id, scenes, look)
                 shot_raws, shot_fit = art.fit_shots(scenes, lines, shot_raws)
