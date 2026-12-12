@@ -51,9 +51,7 @@ const SceneLayer: React.FC<{scene: Scene; index: number; p: ShortProps}> = ({sce
   const frame = useCurrentFrame();               // frames since this scene's sequence began
   const t = frame / p.fps;
   const span = Math.max(0.5, scene.end - scene.start);
-  // the lively camera (config "camera"): a steady push sized by the scene's length (studio/motion.py LIVELY_*)
-  const push = p.camera === 'lively' ? Math.min(0.35, 0.1 * span) : 0.035;
-  let zoom = 1 + push * Math.min(1, Math.max(0, t / span));
+  let zoom = 1 + 0.035 * Math.min(1, Math.max(0, t / span));
   if (index === 0) zoom += p.punch * Math.max(0, 1 - t / 0.4);
   const opacity = index === 0 ? 1 : interpolate(t, [0, p.fade], [0, 1], {extrapolateRight: 'clamp'});
   const inVideo = scene.video && t < (scene.videoSeconds || 0) - 1 / p.fps;
@@ -481,14 +479,32 @@ const ShotLayer: React.FC<{video: string; fps: number}> = ({video, fps}) => {
   return <AbsoluteFill style={{opacity: a}}><OffthreadVideo src={staticFile(video)} muted /></AbsoluteFill>;
 };
 
+// the lively camera (config "camera"; same sums as studio/motion.py flat_lively): a new framing of the picture every
+// 2.5 s, each moving at 8% zoom and 45 px a second, so a long scene never crawls
+const SEGMENT = 2.5, SEGMENT_MIN = 1.0, LIVELY_ZOOM = 0.08, LIVELY_DRIFT = 45;
+const REFRAME: [number, number, number][] = [[1.0, 0, 0], [1.08, -35, 30], [1.04, 20, -30], [1.10, 0, -60]];
+const MOVE_DIR: [number, number][] = [[0, 0], [1, 0], [0, -1], [-1, 0]];
+const flatLively = (t: number, span: number, index: number) => {
+  let j = Math.floor(Math.max(0, t) / SEGMENT);
+  if (j > 0 && span - j * SEGMENT < SEGMENT_MIN) j -= 1;
+  const u = Math.max(0, t) - j * SEGMENT;
+  const [base, ox, oy] = REFRAME[j % REFRAME.length];
+  const [sx, sy] = MOVE_DIR[(index + j) % MOVE_DIR.length];
+  const x = ox + sx * LIVELY_DRIFT * u, y = oy + sy * LIVELY_DRIFT * u;
+  // zoomed in at least enough that the shifted picture still covers the frame (no edge ever shows)
+  const scale = Math.max(base * (1 + LIVELY_ZOOM * u), 1 + 2 * Math.abs(x) / 1080, 1 + 2 * Math.abs(y) / 1920);
+  return {scale, x, y};
+};
+
 const CinemaScene: React.FC<{scene: Scene; index: number; p: ShortProps}> = ({scene, index, p}) => {
   const frame = useCurrentFrame();
   const t = frame / p.fps;
   const span = Math.max(0.5, scene.end - scene.start);
   const k = Math.min(1, Math.max(0, t / span));
-  const lively = p.camera === 'lively';                      // config "camera" (studio/motion.py LIVELY_*)
-  const zoom = 1 + (lively ? Math.min(0.35, Math.max(0.08, 0.1 * span)) : 0.08) * k;   // a steady push-in
-  const drift = (index % 2 === 0 ? -1 : 1) * (lively ? Math.min(150, Math.max(18, 45 * span)) : 18) * k;
+  const lv = p.camera === 'lively' ? flatLively(t, span, index) : null;
+  const zoom = lv ? lv.scale : 1 + 0.08 * k;                 // a slow, steady push-in, like a moving camera
+  const drift = lv ? lv.x : (index % 2 === 0 ? -1 : 1) * 18 * k;
+  const rise = lv ? lv.y : 0;
   // the storyboard's transition into this scene: a longer dissolve ("fade"), a quick zoom-in ("zoom") or a cut
   const fadeIn = scene.transition === 'fade' ? Math.max(p.fade, 0.5) : p.fade;
   const opacity = index === 0 ? 1 : interpolate(t, [0, fadeIn], [0, 1], {extrapolateRight: 'clamp'});
@@ -517,7 +533,7 @@ const CinemaScene: React.FC<{scene: Scene; index: number; p: ShortProps}> = ({sc
           })}
         </AbsoluteFill>
       ) : (
-        <AbsoluteFill style={{transform: `translateX(${drift}px) scale(${zoom})`,
+        <AbsoluteFill style={{transform: `translate(${drift}px, ${rise}px) scale(${zoom})`,
           transformOrigin: '50% 45%'}}>
           <Img src={staticFile(scene.bg || scene.image)} />
         </AbsoluteFill>

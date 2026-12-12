@@ -18,11 +18,10 @@ FOCUS = (0.5, 0.45)      # the camera pushes in towards here (fraction of width,
 
 # "lively" camera (2026-12-12, after the gold set: top science Shorts move 2.8-6.3, ours 1.8, and stood still 71% of
 # the time against 4-38%): the move keeps a steady speed from the first frame to the last (no slow start and stop,
-# which read as a still picture) and is sized by the scene's length, so a 4 s scene moves as fast as a 2 s one.
+# which read as a still picture), at the same speed per second however long the scene is.
 # config "camera": "calm" (default, the moves above) or "lively"; `--lively` tries it for one run.
-LIVELY_ZOOM = 0.10       # zoom of the nearest things per second...
+LIVELY_ZOOM = 0.08       # zoom of the nearest things per second...
 LIVELY_DRIFT = 45.0      # ...and sideways/vertical drift in px per second
-LIVELY_MAX = (0.35, 150.0)
 
 
 def camera_mode():
@@ -34,14 +33,51 @@ def camera_mode():
     return "lively" if m == "lively" else "calm"
 
 
-def lively(move, seconds):
-    """The same move, at least LIVELY_ZOOM/LIVELY_DRIFT per second (capped at LIVELY_MAX)."""
-    name, zoom, dx, dy = move
-    s = max(0.5, float(seconds))
-    zoom = round(max(zoom, min(LIVELY_MAX[0], LIVELY_ZOOM * s)), 4)
-    def drift(d):
-        return 0 if not d else math.copysign(max(abs(d), min(LIVELY_MAX[1], LIVELY_DRIFT * s)), d)
-    return (name, zoom, drift(dx), drift(dy))
+# The first lively test (video 87, 2026-12-12) still stood still 77% of the time: one picture held 18 s, and a move
+# capped and spread over the whole scene crawls. So the lively camera now re-frames the picture every SEGMENT seconds
+# (a new framing, like a cut to another shot of it) and keeps the per-second speed in every segment.
+SEGMENT = 2.5            # s per framing; a last piece shorter than SEGMENT_MIN joins the one before
+SEGMENT_MIN = 1.0
+REFRAME = [(1.0, 0, 0), (1.08, -35, 30), (1.04, 20, -30), (1.10, 0, -60)]   # (scale, x px, y px) each framing starts at
+
+
+def segment(t, span):
+    """(framing number, seconds into it) at t seconds into a scene of span seconds."""
+    j = int(max(0.0, t) // SEGMENT)
+    if j and span - j * SEGMENT < SEGMENT_MIN:
+        j -= 1
+    return j, max(0.0, t) - j * SEGMENT
+
+
+def lively_maps(depth, t, span, index, W=1080, H=1920, grid=None):
+    """cv2.remap maps for the lively camera at t seconds into a scene: framing j of the picture, moving at
+    LIVELY_ZOOM / LIVELY_DRIFT per second (the move turns with each framing). t=0 is exactly the picture."""
+    j, u = segment(t, span)
+    base, ox, oy = REFRAME[j % len(REFRAME)]
+    _, _, dx, dy = MOVES[(index + j) % len(MOVES)]
+    xs, ys = grid if grid is not None else np.meshgrid(np.arange(W, dtype=np.float32), np.arange(H, dtype=np.float32))
+    near = FAR_SHARE + (1 - FAR_SHARE) * depth
+    ddx = math.copysign(LIVELY_DRIFT * u, dx) if dx else 0.0
+    ddy = math.copysign(LIVELY_DRIFT * u, dy) if dy else 0.0
+    s = base * (1.0 + LIVELY_ZOOM * u * near)
+    edge = 1.0 + (abs(ddx) / W + abs(ddy) / H) * 2.2
+    cx, cy = FOCUS[0] * W, FOCUS[1] * H
+    mx = cx + (xs - cx) / (s * edge) - ox - ddx * (near - 0.5)
+    my = cy + (ys - cy) / (s * edge) - oy - ddy * (near - 0.5)
+    return mx.astype(np.float32), my.astype(np.float32)
+
+
+def flat_lively(t, span, index, W=1080, H=1920):
+    """(scale, x px, y px) of a picture with no depth map under the lively camera (Remotion and the classic renderer
+    do the same sums)."""
+    j, u = segment(t, span)
+    base, ox, oy = REFRAME[j % len(REFRAME)]
+    _, _, dx, dy = MOVES[(index + j) % len(MOVES)]
+    x = ox + (math.copysign(LIVELY_DRIFT * u, dx) if dx else 0.0)
+    y = oy + (math.copysign(LIVELY_DRIFT * u, dy) if dy else 0.0)
+    # zoomed in at least enough that the shifted picture still covers the frame (no edge ever shows)
+    s = max(base * (1.0 + LIVELY_ZOOM * u), 1.0 + 2.0 * abs(x) / W, 1.0 + 2.0 * abs(y) / H)
+    return s, x, y
 
 
 def _ease(k):
@@ -101,8 +137,6 @@ def depth_clip(img, depth, seconds, index, out, fps=30, shade=None, camera=None)
     grid = np.meshgrid(np.arange(W, dtype=np.float32), np.arange(H, dtype=np.float32))
     move = move_for(index, camera)
     steady = camera_mode() == "lively"
-    if steady:
-        move = lively(move, seconds)
     n = max(1, int(math.ceil(seconds * fps)))
     keep = None if shade is None else (1.0 - shade)
     enc = media.h264_args(17)                 # the graphics card's encoder when it works, else the processor
@@ -114,7 +148,10 @@ def depth_clip(img, depth, seconds, index, out, fps=30, shade=None, camera=None)
             if f == 0:
                 fr = a
             else:
-                mx, my = frame_maps(depth, f / max(1, n - 1), move, W, H, grid, steady=steady)
+                if steady:
+                    mx, my = lively_maps(depth, f / fps, seconds, index, W, H, grid)
+                else:
+                    mx, my = frame_maps(depth, f / max(1, n - 1), move, W, H, grid)
                 fr = cv2.remap(a, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT101)
             if keep is not None:
                 fr = np.clip(fr.astype(np.float32) * keep, 0, 255).astype(np.uint8)
