@@ -892,7 +892,9 @@ def reframe(src, out, k=0):
     neighbour's picture doesn't show the exact same frame twice. Returns out, or src when it can't be read."""
     try:
         from PIL import Image
-        img = Image.open(src).convert("RGB")
+        img = Image.open(src)
+        if img.mode not in ("RGB", "L", "I", "I;16"):
+            img = img.convert("RGB")
         w, h = img.size
         cw, ch = int(w / REFRAME_ZOOM), int(h / REFRAME_ZOOM)
         x = (w - cw) * (0 if k % 3 == 0 else 2 if k % 3 == 1 else 1) // 2
@@ -904,6 +906,24 @@ def reframe(src, out, k=0):
 
 
 REFRAME_ZOOM = 1.3       # a borrowed picture is shown 1.3x closer, on another part of it
+
+
+def closer(raw, e, folder, k):
+    """(picture, {"hd"?, "depth"}) for a second, closer shot of a scene's picture: the same part cut from the
+    picture, its sharpened copy and its depth map, so the camera move works the same way. None when it can't."""
+    try:
+        if not (e or {}).get("depth"):
+            return None
+        folder = Path(folder)
+        got = reframe(raw, folder / f"closer_{k + 1:02d}{Path(str(raw)).suffix or '.png'}", k + 1)
+        if Path(str(got)) == Path(str(raw)):
+            return None
+        out = {"depth": str(reframe(e["depth"], folder / f"closer_{k + 1:02d}_depth.png", k + 1))}
+        if e.get("hd"):
+            out["hd"] = str(reframe(e["hd"], folder / f"closer_{k + 1:02d}_hd.png", k + 1))
+        return got, out
+    except Exception:
+        return None
 
 
 def no_blank(scenes, raws, i, folder, keep=None, any_thing=False):

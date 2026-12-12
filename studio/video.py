@@ -1915,6 +1915,16 @@ def shot_times(span, n, marks=None, sentences=None):
     return at
 
 
+LONG_SHOT = 4.0          # a scene longer than this (seconds) with one picture gets a second, closer shot
+
+
+def long_shot_on():
+    try:
+        return config.general().get("long_shot_split", True) is not False
+    except Exception:
+        return True
+
+
 def _depth_moves(raws, enh, starts, folder, pal, used, scenes=None, shot_raws=None, shot_enh=None, marks=None,
                  sents=None):
     """{scene: {"video", "kind", "shots"?}}: a camera move through each picture that has a depth map
@@ -1931,6 +1941,15 @@ def _depth_moves(raws, enh, starts, folder, pal, used, scenes=None, shot_raws=No
         shots = sc.get("shots") or []
         extra = [j for j in range(1, len(shots)) if (k, j) in shot_raws and shot_enh.get((k, j), {}).get("depth")]
         span = starts[k + 1] - starts[k]
+        if not extra and span > LONG_SHOT and long_shot_on():
+            # ChatGPT's quality directive, fix 3 (Connor, 2026-12-12): no picture sits on screen for over ~4 s while
+            # the story moves on (the sun-yell sample's hallway). A long scene gets a second, closer shot of its picture.
+            got = art.closer(rp, enh[k], folder, k)
+            if got:
+                shot_raws, shot_enh = dict(shot_raws), dict(shot_enh)
+                shot_raws[(k, 1)], shot_enh[(k, 1)] = got
+                shots = [shots[0] if shots else {}, {"camera": None, "shows": "closer"}]
+                extra = [1]
         n = 1 + len(extra)
         at = shot_times(span, n, (marks or {}).get(k), (sents or {}).get(k))
         cams = [shots[0].get("camera") if shots else None] + [shots[j].get("camera") for j in extra]

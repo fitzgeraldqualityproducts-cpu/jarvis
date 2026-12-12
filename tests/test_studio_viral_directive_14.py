@@ -82,3 +82,33 @@ def test_small_labels_are_readable_on_a_phone():
     sizes = [int(n) for n in re.findall(r"fontSize: (\d+)", tsx)]
     assert min(sizes) >= 30                                    # 30 only for the step numbers in their 54 px circles
     assert sizes.count(30) == 1 and "fontSize: 26" not in tsx and "fontSize: 28" not in tsx
+
+
+# ---------- ChatGPT's quality directive, fix 3: no picture held over ~4 s ----------
+
+def test_a_long_scene_gets_a_second_closer_shot(monkeypatch, tmp_path):
+    import numpy as np
+    from PIL import Image
+    from studio import art, motion, video
+    raw, depth = tmp_path / "raw.png", tmp_path / "depth.png"
+    a = np.zeros((200, 120, 3), "uint8")
+    a[:, :60] = 200
+    Image.fromarray(a).save(raw)
+    Image.fromarray((np.arange(200 * 120).reshape(200, 120) % 65535).astype("uint16")).save(depth)
+    made = []
+    monkeypatch.setattr(art, "prepare", lambda rp, pal, look, hd=None, parts=False: (None, rp, None))
+    monkeypatch.setattr(motion, "load_depth", lambda p: p)
+
+    def clip(img, dep, seconds, seed, out, fps, shade, camera=None):
+        made.append((str(img), str(dep), round(seconds, 2)))
+        out.write_bytes(b"x")
+        return out
+    monkeypatch.setattr(motion, "depth_clip", clip)
+    monkeypatch.setattr(motion, "move_for", lambda k, cam: ("push",))
+    used = {}
+    enh = {0: {"depth": str(depth)}, 1: {"depth": str(depth)}}
+    out = video._depth_moves({0: raw, 1: raw}, enh, [0.0, 6.0, 9.0], tmp_path, {}, used, [{}, {}])
+    assert len(out[0]["shots"]) == 1 and "shots" not in out[1]             # 6 s scene split, 3 s scene not
+    assert any("closer_01" in m[0] and "closer_01_depth" in m[1] for m in made)
+    assert Image.open(tmp_path / "closer_01_depth.png").mode == "I;16"
+    assert art.closer(raw, {}, tmp_path, 0) is None                        # no depth map: no second shot
