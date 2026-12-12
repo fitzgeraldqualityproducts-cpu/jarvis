@@ -9,9 +9,10 @@ pick-a-draft call (judge early), the fact-check and the final-cut review.
               and its spoken grab (the number or the question word) comes in the first 4 words. The spoken line
               stays natural and conversational: at most 12 words (13 when numbers are read out), said by 5 s.
               Only three shapes: a shock claim plus a question, a direct challenge question, or an
-              impossible-sounding number. A pure statement (no question, no number) is banned.
-2 Script      52-57 words (see WORDS for why not 65-85); hook -> quick setup -> one "mind-blown" moment or
-              calculation -> punchline / big number reveal -> CTA; one primary big number; punchy spoken English.
+              impossible-sounding number with its question. A statement with no question is banned.
+2 Script      52-57 words (see WORDS for why not 65-85); hook -> quick setup -> the
+              payoff (the big answer, which is also the peak, by about halfway) -> one or two lines that make it
+              hit harder -> CTA; one primary big number; at most three numbers said; punchy spoken English.
 3 Mind-blown  at least one "no way" moment: an extreme scale comparison, a counter-intuitive reveal, or a
               surprisingly huge or tiny number. It must still be true and sourced: accuracy is never traded away.
 4 CTA         the last line is one of four types only: a binary choice to comment ("Comment HOLD or FALL
@@ -21,11 +22,12 @@ pick-a-draft call (judge early), the fact-check and the final-cut review.
 5 Visuals     strong motion in the opening shot; scale shown where possible; big numbers large and held 2-2.5 s;
               never two similar shots in a row; camera movement on most shots; a clean end card readable on pause.
 6 Audio       expressive voice; a light ambient bed that ducks under the voice; only 1-2 subtle sound effects.
-7 Timing      18-25 s is the target, 27 s the hard maximum; a pattern interrupt between 8 and 14 s; no dead air.
-8 Virality    six yes/no questions, asked inside the pick-a-draft call (no extra call): would a stranger stop in
-  gate        1.5 s? is the hook clean and natural? is there a clear "holy shit" moment? does the ending push
-              comments? can the idea be retold in one sentence? is there a reason to rewatch? Any "no" sends the
-              draft back for its one rewrite.
+7 Timing      18-24 s is the target, 25 s the hard maximum; a pattern interrupt between 8 and 14 s; no dead air.
+8 Virality    five yes/no questions, asked inside the pick-a-draft call (no extra call): would a stranger stop in
+  gate        1.5 s? is there a clear, extreme "holy shit" peak the viewer can feel? is the middle tight? can the
+              idea be retold in one sentence? is there a reason to rewatch? Any "no" sends the draft back for its
+              one rewrite; after it, a "no" is a note. (The hook and the ending are judged by the critic's scores
+              and the code's own checks, so the gate doesn't ask about them again.)
 9 Metadata    3 titles, the strongest picked; the cover shows the big number and a short question; the
               description has a one-sentence hook, the key fact and a comment prompt.
 10 Feedback   after a Short is measured: average view duration and engagement (comments counted) are kept with the
@@ -217,6 +219,18 @@ LONE_ASK = re.compile(r"[.!?,]\s*(guess|comment|vote)[.!?]*$", re.I)
 # under, and a Part 2 curiosity gap that invites a guess. The fourth (2026-12-10, after the Saturn sample) puts a
 # binary choice to comment first ("Comment HOLD or FALL APART"); "would you rather" and "bet you can't" stay out.
 ALLOWED_CTA = ("binary", "comment", "overunder", "series")
+# Rule clean-up (2026-12-12, fix 5): one wording of the ending rule, used word for word by the writer, the judge,
+# the critic and the code's own message (the judge still called a lone series tease fine, and the writer was told
+# "under 14 words" while the code allowed 16).
+CTA_MAX_WORDS = 16
+CTA_RULE = (f"one of four types only, under {CTA_MAX_WORDS} words: a binary choice with two short picks the script "
+            "already set up (\"Comment HOLD or FALL APART\", the best), a direct guess or comment ask (\"How many did "
+            "you guess? Comment it\"), over or under (\"Over or under 1,000? Comment your guess\"), or a Part 2 "
+            "curiosity gap that also asks for a guess in real words (\"Part 2 explains why it collapses first. "
+            "Comment your guess\")")
+CTA_BANNED = ("a Part 2 tease alone or with a lone \"Guess.\", \"would you rather\", \"bet you can't\", \"which one "
+              "shocked you more\", a soft or open question (\"what do you think?\", \"let me know\"), \"like and "
+              "subscribe\" or \"follow for more\"")
 # "Comment HOLD or FALL APART." / "Hold or fall apart? Comment which." : two short picks to type back
 BINARY_ASK = re.compile(r"^(comment|vote|type|drop)\s+(?:\S+\s+){0,3}?\S+\s+or\s+(?:\S+\s*){1,4}[.!]*$", re.I)
 BINARY_Q = re.compile(r"\bor\b[^?]{0,40}\?\s*(comment|vote|type|drop)\b", re.I)
@@ -293,11 +307,7 @@ def cta_problems(text):
     probs = [f"generic call to action \"{g}\"" for g in GENERIC_CTA if g in low]
     kind = cta_type(t)
     if not kind or kind not in ALLOWED_CTA:
-        probs.append("the last line must be a CTA of one of four types: a binary choice to comment (\"Comment "
-                     "HOLD or FALL APART\"), a direct guess or comment (\"How many did you guess? Comment it\"), over "
-                     "or under (\"Over or under 1,000? Comment your guess\") or a Part 2 curiosity gap that invites a "
-                     "guess (\"Part 2 explains why it collapses first: comment your guess\"); \"would you rather\", "
-                     "\"bet you can't\" and soft or open questions are out")
+        probs.append("the last line must be a CTA, " + CTA_RULE + "; never " + CTA_BANNED)
     elif kind == "binary" and (re.search(r"\bwould you rather\b", low) or not ASKS.search(t)):
         probs.append("a binary choice must ask for a comment with two short picks the viewer can type back "
                      "(\"Comment HOLD or FALL APART\"), never \"would you rather\"")
@@ -307,8 +317,8 @@ def cta_problems(text):
     elif kind == "comment" and not (re.search(r"\d", t) or re.search(r"[\"“'‘][^\"”'’]+[\"”'’]", t) or
                                     re.search(r"\b(if|your guess|guess|guessed|yes or no|which)\b", low)):
         probs.append("the comment challenge must say exactly what to comment (a number, a word, or \"if...\")")
-    if len(t.split()) > 16:
-        probs.append(f"the CTA is {len(t.split())} words; keep it under 16 so it's clear at a glance")
+    if len(t.split()) > CTA_MAX_WORDS:
+        probs.append(f"the CTA is {len(t.split())} words; keep it under {CTA_MAX_WORDS} so it's clear at a glance")
     return probs
 
 
@@ -389,6 +399,28 @@ EXCLAIM_MAX = 1                      # "!" in a whole Short, and only on the pea
 def _no_bang(text):
     t = re.sub(r"\?!+|!+\?", "?", str(text or ""))
     return re.sub(r"!+", ".", t)
+
+
+SEMI = re.compile(r"(?<=[A-Za-z0-9'\u2019%)])\s*;\s+([a-z])?")
+
+
+def _no_semi(text):
+    return SEMI.sub(lambda m: ". " + (m.group(1).upper() if m.group(1) else ""), str(text or ""))
+
+
+def no_semicolons(draft):
+    """Grok's fourteenth round (2026-12-12): the sun-yell sample said "It's 93 million miles; sound travels 761 miles
+    an hour" and "It yells as you're born; kindergarten's still silent": a semicolon is written, not spoken. Every
+    one becomes a full stop (two short spoken sentences, a natural pause between them). Free, no Claude call.
+    Returns (draft, note or "")."""
+    lines = draft.get("lines") or [] if isinstance(draft, dict) else []
+    if not on() or not lines:
+        return draft, ""
+    n = sum(len(SEMI.findall(str(ln.get("text") or ""))) for ln in lines if isinstance(ln, dict))
+    if not n:
+        return draft, ""
+    new = [dict(ln, text=_no_semi(ln.get("text"))) if isinstance(ln, dict) else ln for ln in lines]
+    return dict(draft, lines=new), f"{n} semicolon(s) turned into full stops (said as two sentences)"
 
 
 def calm(draft):
@@ -981,59 +1013,46 @@ def est_seconds(words, pace=None):
 
 # ---------- 8: the virality gate ----------
 
-VIRAL = ("stops", "question", "natural", "wow", "scale", "physical", "extreme", "tight", "comments", "one_line", "rewatch")
+# Rule clean-up (Connor, 2026-12-12, fix 3): the gate had grown to 11 questions over the directives, and any "no"
+# cost the one rewrite. Three asked the same thing about the peak ("scale", "physical", "extreme": now one "wow"),
+# two repeated the free hook checks the code already makes ("question": rules.hook_shape_problems; "natural": the
+# critic's hook score), and "comments" repeated the critic's CTA score and cta_problems. Five questions are left;
+# nothing they checked is gone, it is just asked once.
+VIRAL = ("stops", "wow", "tight", "one_line", "rewatch")
+OLD_VIRAL = ("question", "natural", "scale", "physical", "extreme", "comments")   # older answers: ignored
 PEAK_BY = 0.6                       # the peak line comes by this share of the lines before the CTA (about halfway)
 VIRAL_LABELS = {"stops": "a stranger stops scrolling in the first 1.5 s",
-                "question": "a hook that is a question or a strong curiosity gap (not a flat statement)",
-                "natural": "a clean, natural hook (easy to say out loud, not awkward)",
                 "tight": "a tight middle with no dry explanation",
-                "wow": "a clear \"holy shit\" moment",
-                "scale": "a distance, size or space number the viewer can FEEL (an extreme everyday comparison)",
-                "physical": "a peak the viewer can feel or do (a bodily action or a real-world comparison)",
-                "extreme": "the peak is the most extreme true comparison or number there is",
-                "comments": "the ending strongly pushes comments", "one_line": "the idea retold in one simple sentence",
-                "rewatch": "a reason to rewatch"}
+                "wow": "a clear \"holy shit\" peak: the most extreme true comparison or number, one the viewer can "
+                       "feel or picture",
+                "one_line": "the idea retold in one simple sentence",
+                "rewatch": "a reason to rewatch",
+                # older Shorts' answers (shown in their notes only)
+                "question": "a hook that is a question", "natural": "a clean, natural hook",
+                "scale": "a size the viewer can feel", "physical": "a peak the viewer can feel or do",
+                "extreme": "the most extreme peak", "comments": "the ending strongly pushes comments"}
 VIRAL_FIX = {"stops": "open on the most shocking true number or a direct question to the viewer, in 4 words",
-             "question": "turn the hook into a question or a curiosity gap (\"Moving 30 km a second... "
-                         "how long to cross Earth?\")",
              "tight": "cut any line that explains how the sum works; the voice says only the answer",
-             "physical": "turn the peak into something the viewer can do or feel (\"tap your desk every 1.6 seconds: "
-                         "each tap, another Great Pyramid gone\") or a real-world comparison they can picture",
-             "extreme": "swap the peak for the biggest, most shocking TRUE comparison or number the facts allow "
-                        "(not \"farther than you're tall\" when \"since the pyramids were built, a football "
-                        "field\" is true)",
-             "scale": "make the peak an extreme everyday comparison that makes the distance or size feel absurd "
-                      "(\"driving nonstop for 8 months\", \"40 Earths side by side\"), from the facts, not just the "
-                      "number",
-             "natural": "say the hook the way a friend would ask it out loud (\"How high can you actually stack LEGO "
-                        "before it crushes?\"): one plain question or shock claim, no stacked clauses",
-             "wow": "build to one extreme scale comparison, counter-intuitive reveal or huge/tiny number (true, "
-                    "from the facts)",
-             "comments": "end on a direct guess or comment ask, over or under, or a Part 2 curiosity gap that asks "
-                         "for a guess",
+             "wow": "swap the peak for the biggest, most shocking TRUE comparison the facts allow, said as something "
+                    "the viewer can feel or do (\"tap your desk every 1.6 seconds: each tap, another Great Pyramid "
+                    "gone\", \"like driving nonstop for 8 months\"), not just the number or a count of laps",
              "one_line": "cut everything that isn't the one idea",
              "rewatch": "plant a detail early that the reveal pays off, so a second watch rewards it, or make the "
                         "peak extreme enough to share"}
 VIRAL_ASK = """VIRALITY GATE (yes or no each, honestly, as a stranger scrolling past): "stops": would a stranger stop
-scrolling in the first 1.5 seconds? "question": is the hook a question or a strong curiosity gap, not a flat
-statement? "natural": is the hook clean and natural (easy to say out loud, conversational,
-not awkward, stiff or wordy)? "tight": is the middle tight, with no line that only explains (no working of a sum
-read out)? "wow": is there a clear "holy shit" moment (an extreme scale comparison, a
-counter-intuitive reveal, a surprisingly huge or tiny number)? "scale": for a distance, size, speed or space
-topic, is the peak an extreme everyday comparison a viewer can FEEL ("driving nonstop for 8 months"), not just a big
-number or a count of laps (true for other topics)? "physical": is the peak something the viewer can feel or do (a
-bodily action like "tap your desk every 1.6 seconds", or a real-world comparison they can picture), not a purely
-numerical reveal? "extreme": is the peak already the most extreme reasonable version (Grok's eleventh directive:
-if a bigger, more shocking TRUE number or comparison exists in the facts, the answer is no)? "comments": does the ending strongly push comments
-or follows? "one_line": can the core idea be retold in one simple sentence? "rewatch": does it give a reason to
-rewatch? Also "idea": that one sentence, "wow_line": the line number of the holy-shit moment (0 if none),
-"mechanism": one short sentence on why it would spread (the viral mechanism)."""
-VIRAL_SHAPE = ('"viral": {"stops": true, "question": true, "natural": true, "wow": true, "scale": true, "physical": true, "extreme": true, "tight": true, "comments": true, "one_line": true, "rewatch": true, '
+scrolling in the first 1.5 seconds? "wow": is there a clear "holy shit" peak, already the most extreme TRUE
+comparison or number the facts allow (if a bigger one exists in the facts, the answer is no), that a viewer can
+FEEL or picture (a bodily action like "tap your desk every 1.6 seconds", or an everyday comparison like "driving
+nonstop for 8 months"), not just a big number? "tight": is the middle tight, with no line that only explains (no
+working of a sum read out)? "one_line": can the core idea be retold in one simple sentence? "rewatch": does it give
+a reason to rewatch? Also "idea": that one sentence, "wow_line": the line number of the holy-shit moment (0 if
+none), "mechanism": one short sentence on why it would spread (the viral mechanism)."""
+VIRAL_SHAPE = ('"viral": {"stops": true, "wow": true, "tight": true, "one_line": true, "rewatch": true, '
                '"idea": "...", "wow_line": 0, "mechanism": "..."}')
 
 
 def viral(v, n_lines=None):
-    """({eight yes/no + idea, wow_line, mechanism}, [problems]) from a "viral" answer. n_lines: the script's line
+    """({five yes/no + idea, wow_line, mechanism}, [problems]) from a "viral" answer. n_lines: the script's line
     count, so a peak that comes late is a problem too (Connor's third directive). A missing answer isn't a
     failure (an older answer); any "no" is a problem the one rewrite fixes."""
     v = v if isinstance(v, dict) else {}
@@ -1083,13 +1102,10 @@ CRITIC_ASK = """CRITIC (1-10 each, against this scale, not against perfection: 9
 read, 8 = clean and ready to film (follows the brief, nothing a viewer would trip on), 7 = one small fix you can
 name, 6 = one clear flaw, 5 or less = it doesn't work yet. A script that does what the brief asks is an 8; don't
 mark down for things the brief rules out, like length or a missing second idea): "critic": {"hook": how hard
-the best hook stops a scrolling thumb in its first 5 words, "pacing": does every line move on at a spoken
+the best hook stops a scrolling thumb in its first 4 words, "pacing": does every line move on at a spoken
 rhythm with no dead or stiff spot, natural flowing spoken English (a run of tiny choppy sentences is a 6),
 "cta": is the LAST line one clear, specific call to
-action of these types only: a binary choice to comment ("Comment HOLD or FALL APART", the best), a direct guess or
-comment ask ("Comment your guess"), over or under ("Over or under 1,000?") or a Part 2 curiosity gap that also
-invites a guess in real words ("Part 2 explains why: comment your guess"); a tease alone, a lone "Guess." or a
-"would you rather" is a 6, "note": for any score under 8, quote the exact line
+action, """ + CTA_RULE + """? Anything else (""" + CTA_BANNED + """) is a 4, "note": for any score under 8, quote the exact line
 and say the fix in one sentence; otherwise ""}.
 Also rate each title option: "titles": {"0": 0-10} (would it make a viewer tap, honestly?).
 """ + VIRAL_ASK
@@ -1123,13 +1139,11 @@ def critic(ans, last_line="", lines=None):
         if low:
             probs.append("critic: " + ", ".join(f"{k} {out[k]:g}/10" for k in low) + f" (every score must be "
                          f"{CRITIC_MIN}+)" + (f": {out['note']}" if out["note"] else "") +
-                         ("; make the hook stop a scroller in its first 5 words" if "hook" in low else "") +
+                         ("; make the hook stop a scroller in its first 4 words" if "hook" in low else "") +
                          ("; tighten the rhythm: every line one new thing, short spoken sentences" if "pacing" in low
                           else "") +
                          ("; " + "; ".join(pacing) if pacing and ("pacing" in low or "cta" in low) else "") +
-                         ("; end on a direct guess or comment ask, over or under, or a Part 2 curiosity gap that "
-                          "asks for a guess" if "cta"
-                          in low else ""))
+                         ("; end on a CTA, " + CTA_RULE if "cta" in low else ""))
     return out, probs + vprobs
 
 

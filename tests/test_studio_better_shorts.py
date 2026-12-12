@@ -121,7 +121,8 @@ def test_weak_rehook_is_an_editor_note_not_a_failure(fakes, monkeypatch):
     vid = jobs.create(tid)
     row = script.make(topics.topic(tid), vid, progress=lambda s: None)
     ck = json.loads(row["checks"])
-    assert row["status"] == "passed" and ck["rehook"] == 2 and any("re-hook" in p for p in ck["problems"])
+    # rule clean-up (2026-12-12): the re-hook is optional, so a weak one is not even a note now
+    assert row["status"] == "passed" and ck["rehook"] == 2 and not any("re-hook" in p for p in ck["problems"])
 
 
 def test_delivery_follows_the_beats(three):

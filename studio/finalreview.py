@@ -275,8 +275,9 @@ two lampshades on one lamp, floating or disconnected objects such as a bulb hang
 lighting or shadows that don't match, a cheap or overly abstract look), an object that doesn't look real (a
 spacecraft with bird wings or any hybrid of two things, the same thing shown twice such as two Moons, the wrong kind
 of thing such as a soccer pitch for an American football field: always "major"), a damaged photo (black blocks,
-stripes of missing data, a scan seam), or a logo or brand. "major" means a viewer would notice and it hurts trust or
-understanding; small style preferences are "minor". If everything is fine, give no problems.
+stripes of missing data, a scan seam), a person whose face is blurred or smeared, anything creepy or gory (food or
+icing dripping like blood, distorted faces: always "major"), or a logo or brand. "major" means a viewer would notice
+and it hurts trust or understanding; small style preferences are "minor". If everything is fine, give no problems.
 
 JSON only: {{"problems": [{{"scene": 2, "issue": "what is wrong, briefly", "severity": "minor|major"}}]}}""",
         timeout=300, purpose=f"stills check: video {video_id}", images=[out])

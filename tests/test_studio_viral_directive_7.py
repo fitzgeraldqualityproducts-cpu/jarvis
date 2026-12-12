@@ -99,6 +99,6 @@ def test_runtime_is_26_seconds_with_55_to_60_words():
 
 def test_the_gate_asks_for_a_scale_peak_a_viewer_can_feel():
     from studio import rules
-    assert "scale" in rules.VIRAL and '"scale"' in rules.VIRAL_ASK and '"scale"' in rules.VIRAL_SHAPE
-    v, probs = rules.viral({k: True for k in rules.VIRAL} | {"scale": False})
+    assert "driving nonstop" in " ".join(rules.VIRAL_ASK.split())                # one "wow" question since the rule clean-up
+    v, probs = rules.viral({k: True for k in rules.VIRAL} | {"wow": False})
     assert probs and "driving nonstop" in probs[0]

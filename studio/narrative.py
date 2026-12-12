@@ -45,7 +45,9 @@ SCALE = {"thousand": 1e3, "million": 1e6, "billion": 1e9, "trillion": 1e12}
 NUM = re.compile(r"(?<![\w.])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(?:\s*(thousand|million|billion|trillion)\b)?",
                  re.I)
 # conversion factors a narrator never has to say ("0.1 millimeters" goes into a formula as 0.0001 m)
-CONVERSIONS = (60, 3600, 24, 365, 365.25, 86400, 2.54, 0.3048, 1609.344, 0.4536)
+CONVERSIONS = (60, 3600, 24, 365, 365.25, 86400, 2.54, 0.3048, 1609.344, 0.4536,
+               # rule clean-up (2026-12-12): km/h <-> m/s, sq mi <-> km^2, miles <-> km, lb <-> kg, ft <-> m, yd
+               3.6, 2.59, 2.58999, 1.609344, 1.60934, 0.621371, 2.20462, 3.28084, 0.9144, 1.09361)
 CALENDAR = {7: r"\bweeks?\b|\bdays a week\b", 52: r"\bweeks?\b", 12: r"\bmonths?\b|\bhours?\b|\bdozen\b"}
 TRIVIAL = (0, 1, 2, 0.5, 100)            # 100 turns a fraction into a percent
 TOL = 0.03                                 # a spoken number may be rounded by 3%
@@ -582,8 +584,56 @@ def weight_conversion(q, quantities):
     return any(FORCE_UNIT.match(str(o.get("unit") or "")) for o in quantities if isinstance(o, dict) and o is not q)
 
 
-def model_check(model, lines):
-    """Hard and soft problems with the writer's model: [{"hard", "kind", "text", "line"}]."""
+# Connor's rule clean-up (2026-12-12, fix 1). Other rules say: at most three numbers said out loud, never say the
+# working, a sourced answer may be said as a finding. The story checker still binned scripts for not saying the
+# hidden maths: gravity's 9.81, km/h into m/s (3.6), the Moon's 384,400 km behind "30 Earths", a source's 4,240 N
+# (42 of the 16 binned scripts' drafts in the 8 days before). Now the hidden maths stays hidden: a unit change, a
+# physical constant, a well-known reference or a number from a source may be used without being said. A value the
+# narration DOES say, but only after the line that needs it, still stops the script, and so does an assumed or
+# example value ("say the ceiling is 2.5 m") that is never said.
+
+def is_constant(v):
+    """True for a well-known physical constant's value (gravity's 9.8, light's 3e8, G...)."""
+    try:
+        v = abs(float(v))
+    except (TypeError, ValueError):
+        return False
+    return any(lo <= v <= hi for (lo, hi), _, _ in CONSTANTS)
+
+
+def known_value(v):
+    """True for a well-known reference's value in m, km, ft or its own unit (the Moon's 384,400 km, 330 m)."""
+    try:
+        val = float(v)
+    except (TypeError, ValueError):
+        return False
+    for ref in set(WELL_KNOWN_NAMES.values()):
+        for scale in (1, 1000, 0.001, 3.28084, 1 / 3.28084, 1.09361):
+            if val and abs(val - ref * scale) <= 0.03 * ref * scale:
+                return True
+    return False
+
+
+def hidden(v, sourced=()):
+    """True when the behind-the-scenes maths may use this number without the narrator saying it."""
+    try:
+        v = float(str(v).replace(",", ""))
+    except (TypeError, ValueError):
+        return False
+    return (any(_close(v, c, 1e-4) for c in CONVERSIONS) or is_constant(v) or known_value(v)
+            or bool(sourced) and heard(v, sourced, scaled=False))
+
+
+def _hidden_q(q, sourced=()):
+    src = str(q.get("from") or "").lower()
+    if src.startswith("example") or "my pick" in f"{q.get('means')} {q.get('name')}".lower():
+        return False                                 # an assumed or example value is always said
+    return hidden(q.get("value"), sourced)
+
+
+def model_check(model, lines, sourced=()):
+    """Hard and soft problems with the writer's model: [{"hard", "kind", "text", "line"}]. sourced: the numbers
+    the facts state (a number from a source may stay in the hidden maths)."""
     out = []
     if not isinstance(model, dict) or not model:
         return [{"hard": False, "kind": "no_model", "line": None,
@@ -614,6 +664,8 @@ def model_check(model, lines):
         named = _constant_words(q)
         if named and any(re.search(named, t, re.I) for t in texts):
             continue                     # "light's speed", "gravity's constant": a viewer needs the name, not the digits
+        if _hidden_q(q, sourced):
+            continue                     # hidden maths: a constant, unit change, well-known or sourced number
         if val is not None and not (float(val).is_integer() and abs(val) <= SMALL) and \
                 not any(heard(val, s) or heard(abs(val), s) for s in said_all):     # "minus 19.4" is said as 19.4
             out.append({"hard": True, "kind": "assumption", "line": None,
@@ -733,7 +785,7 @@ def background_check(lines, model):
     return out
 
 
-def storyboard_check(lines, model):
+def storyboard_check(lines, model, sourced=()):
     """Each line's "learn" and "uses" against the model: [{"hard", "kind", "text", "line"}]."""
     out = []
     qs = {re.sub(r"\W", "_", str(q.get("name") or "").strip()): q for q in (model or {}).get("quantities") or []
@@ -776,7 +828,11 @@ def storyboard_check(lines, model):
                 continue
             first = next((k for k, s in enumerate(said, 1) if heard(val, s)), None)
             teaser = (i == 1 or beat == "hook") and first is not None and first <= 3   # the hook may tease it
-            out.append({"hard": not teaser, "kind": "too_late", "line": i,
+            # a value said in the very next line is a note, not a stop (rule clean-up, 2026-12-12: "uses" is the
+            # writer's own tag, and the next line is where a viewer gets it)
+            if first is None and _hidden_q(q, sourced):
+                continue                         # never said: hidden maths (rule clean-up, 2026-12-12)
+            out.append({"hard": not teaser and first != i + 1, "kind": "too_late", "line": i,
                         "text": f"line {i} relies on {q.get('means') or name} ({fmt(val)} {q.get('unit') or ''}) "
                                 + (f"but the viewer only hears it in line {first}" if first else
                                    "but the viewer never hears it")})
@@ -913,13 +969,15 @@ STORY CHECK (judge the whole narration as one story, read by someone who knows n
 - "continuity": for every line that needs something the viewer hasn't been told yet (a number, a term, a
   multiplier, an assumption) or that doesn't follow from the line before, {"line": n, "missing": "what was
   never established", "why": "what the viewer can't work out"}. Ask of each line: could an intelligent viewer
-  understand why this sentence follows from the previous one? Most good scripts have none; [] if none. A result the
-  narration states as a sourced finding ("engineers crushed one brick: it took 950 pounds, so a tower 2 miles
-  high") needs no inputs said aloud: its working is shown on screen. Don't list that.
+  understand why this sentence follows from the previous one? Most good scripts have none; [] if none. The working
+  is hidden on purpose (the Short says at most three numbers and never reads out a sum): a result the narration
+  states as a sourced finding ("engineers crushed one brick: it took 950 pounds, so a tower 2 miles high"), and a
+  unit change, a physical constant (gravity, the speed of light) or a well-known reference behind a result, need
+  nothing said aloud. Don't list those.
 - "conclusion_follows": true/false. Can the final answer (said in the PAYOFF line) be worked out from the lines
-  before it, and does it answer the opening question (not a different one)? The last line is a loop line that
-  leads back into the first line when the Short repeats, so it may be unfinished on purpose: never judge the
-  conclusion on it, and never list it under "continuity" for being unfinished. Two different lengths, times or amounts must never be
+  before it, and does it answer the opening question (not a different one)? The last line is the call to action
+  (a question or comment ask to the viewer), so it may be open on purpose: never judge the conclusion on it, and
+  never list it under "continuity". Two different lengths, times or amounts must never be
   treated as the same thing (the length of a sheet and the length of a street, material used and material left).
 - "stranger": answer these five from the narration alone, as you'd explain it to a stranger, "" when the
   narration doesn't let you: {"1": "what are we trying to understand?", "2": "what do we need to know first?",
@@ -1018,8 +1076,9 @@ def judged(story, lines):
 # ---------- everything together ----------
 
 ROOT = {   # kind -> (root cause, prevention rule) for the failure memory
-    "unexplained": ("a worked-out number was said without the steps that produce it",
-                    "before saying a calculated number, say each input it comes from and what the operation means"),
+    "unexplained": ("a worked-out number was said without the input it comes from",
+                    "before saying a worked-out number, say the input the viewer is missing (your own pick or a value "
+                    "from the facts); the sum itself stays in the hidden maths"),
     "too_late": ("a line used a value before the viewer was told it",
                  "introduce every starting value (with its unit) before the first line that uses it"),
     "units": ("a unit conversion or formula mixed up units",
@@ -1121,6 +1180,12 @@ def evaluate(draft, story=None, facts=None):
     for t in trace(lines, draft.get("calcs")):
         if sourced and heard(t["number"], sourced, scaled=False):
             continue                     # a sourced value (the Moon is 10,916 km around) needn't be derived on screen
+        everything = [x for t_ in texts for x in spoken(t_)]
+        t["missing"] = [m for m in t["missing"]
+                        if not (m.startswith(("g, ", "c, ")) or re.fullmatch(r"[\d,.]+", m) and hidden(m, sourced)
+                                and not heard(float(m.replace(",", "")), everything))]
+        if not t["missing"]:
+            continue                     # only hidden maths was missing (rule clean-up, 2026-12-12)
         sent = texts[t["line"] - 1] if 0 < t["line"] <= len(texts) else ""
         miss = ", ".join(t["missing"][:4])
         if t["kind"] == "too_late":
@@ -1135,8 +1200,8 @@ def evaluate(draft, story=None, facts=None):
     for u in units_check(lines):
         issues.append({"hard": True, "kind": "units", "line": u["line"], "math": f"{u['said']} (should be {u['should']})",
                        "text": f"unit slip in line {u['line']}: {u['said']}, but it should be {u['should']}"})
-    issues += model_check(model, lines) if model is not None else []
-    issues += storyboard_check(lines, model)
+    issues += model_check(model, lines, sourced) if model is not None else []
+    issues += storyboard_check(lines, model, sourced)
     issues += background_check(lines, model)
     issues += confusion(lines)
     issues += one_listen(lines)
