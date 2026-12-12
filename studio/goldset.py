@@ -17,6 +17,10 @@ The reference video is downloaded to a temporary folder (D: on the PC), measured
 kept, edited, shown or uploaded. Downloads use yt-dlp as it is: nothing needing a sign-in, members-only or protected
 is fetched (yt-dlp stops there, and so does this).
 
+What they say is kept too (Connor, 2026-12-12): each reference's hook, where its big moment lands, and how it ends,
+read from its transcript by code. The writer sees the shape and the 3 most-viewed hooks as inspiration (config
+"gold_examples", default 3, 0 = off); a hook that shares 5+ words in a row with one of theirs is sent back.
+
 Scoring never blocks a Short: config "studio": {"goldset": "advise"} (the default) adds a QA line with the notes,
 "off" skips it. Only "block" (after Connor's OK) would fail QA when the score is under "goldset_min" (default 50).
 No Claude calls, nothing paid.
@@ -257,6 +261,63 @@ def measure(path, words=None):
     return {k: (round(float(v), 4) if v is not None else None) for k, v in m.items()}
 
 
+# ---------- what they say: hook, story shape, ending (no Claude call) ----------
+
+SUPERLATIVE = re.compile(r"\b(most|biggest|largest|fastest|hottest|coldest|deepest|heaviest|longest|smallest|ever|"
+                         r"only|never|every|impossible|insane|actually|million|billion|trillion)\b", re.I)
+NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
+
+
+def _size(text):
+    """How big the biggest number in a sentence is (0 if none): the peak is usually the biggest reveal."""
+    best = 0.0
+    for n in NUMBER.findall(text):
+        try:
+            best = max(best, float(n.replace(",", "")))
+        except ValueError:
+            pass
+    for w, k in (("thousand", 1e3), ("million", 1e6), ("billion", 1e9), ("trillion", 1e12)):
+        if w in text.lower():
+            best = max(best, k)
+    return best
+
+
+def ending_type(text):
+    low = text.lower()
+    if re.search(r"\b(comment|tell me|let me know)\b", low):
+        return "comment ask"
+    if re.search(r"\b(follow|subscribe|part 2|part two)\b", low):
+        return "follow / part 2"
+    if text.rstrip().endswith("?"):
+        return "question"
+    return "payoff line"
+
+
+def content(words):
+    """{"hook", "hook_shape", "hook_by", "sentences", "peak", "peak_at", "ending", "ending_type", "text"} from the
+    words heard, or {} with no narration. peak_at = where the big moment starts, as a share of the talking time."""
+    words = [w for w in words or [] if str(w.get("w", "")).strip()]
+    if not words:
+        return {}
+    from clipper import transcribe
+    from studio import rules
+    sents = transcribe.sentences_from([dict(w) for w in words])
+    if not sents:
+        return {}
+    t0, t1 = words[0]["s"], words[-1]["e"]
+    span = max(t1 - t0, 0.1)
+    hook = sents[0]["text"]
+    body = sents[1:] or sents
+    peak = max(body, key=lambda x: (_size(x["text"]), len(SUPERLATIVE.findall(x["text"])), -x["s"]))
+    if not _size(peak["text"]) and not SUPERLATIVE.search(peak["text"]):
+        peak = body[len(body) // 2]
+    end = sents[-1]["text"]
+    return {"hook": hook, "hook_shape": rules.hook_shape(hook) or "statement", "hook_by": round(sents[0]["e"], 1),
+            "sentences": len(sents), "peak": peak["text"], "peak_at": round((peak["s"] - t0) / span, 2),
+            "ending": end, "ending_type": ending_type(end),
+            "text": " ".join(w["w"] for w in words)[:900]}
+
+
 # ---------- the reference set ----------
 
 def _temp_dir():
@@ -306,12 +367,18 @@ def add(source, title="", channel="", views=None):
         else:
             tmp = _temp_dir()
             path, info = _download(source, tmp)
-        m = measure(path)
+        try:
+            words = heard_words(path)
+        except Exception as e:
+            print(f"(gold set: couldn't listen to {Path(path).name}: {str(e)[:120]})")
+            words = []
+        m = measure(path, words=words)
         rid = _ref_id(source, info)
         r = refs()
         r[rid] = {"source": source if not os.path.isfile(source) else Path(source).name,
                   "title": title or info.get("title") or "", "channel": channel or info.get("channel") or "",
-                  "views": views if views is not None else info.get("view_count"), "measured": time.time(), "m": m}
+                  "views": views if views is not None else info.get("view_count"), "measured": time.time(), "m": m,
+                  "c": content(words)}
         _save_refs(r)
         return rid, r[rid]
     finally:
@@ -481,6 +548,82 @@ def qa_line(checks, video_id):
     return res
 
 
+# ---------- for the writer: their hooks and story shapes (Connor, 2026-12-12) ----------
+
+def example_count():
+    try:
+        from studio import config
+        n = config.general().get("gold_examples", 3)
+    except Exception:
+        n = 3
+    try:
+        return 0 if n is False else max(0, min(5, int(n)))
+    except (TypeError, ValueError):
+        return 3
+
+
+def best_content(n=None):
+    """The n most-viewed narrated references that have a transcript: [{"title", "views", "seconds", **content}]."""
+    n = example_count() if n is None else n
+    got = [dict(x["c"], title=x.get("title") or "", views=x.get("views") or 0, seconds=(x.get("m") or {}).get("seconds"))
+           for x in refs().values() if x.get("c") and x["c"].get("hook") and narrated(x.get("m") or {})]
+    return sorted(got, key=lambda x: -x["views"])[:n]
+
+
+def shape_summary(items=None):
+    """Plain-words story shape of the narrated gold set, or "" without one."""
+    items = [x for x in (refs().values() if items is None else items) if (x.get("c") or {}).get("hook")]
+    if len(items) < 3:
+        return ""
+    c = [x["c"] for x in items]
+    peak = float(np.median([x["peak_at"] for x in c]))
+    hook_by = float(np.median([x["hook_by"] for x in c]))
+    shapes = {}
+    for x in c:
+        shapes[x["hook_shape"]] = shapes.get(x["hook_shape"], 0) + 1
+    ends = {}
+    for x in c:
+        ends[x["ending_type"]] = ends.get(x["ending_type"], 0) + 1
+    top = lambda d: ", ".join(f"{k} {v}" for k, v in sorted(d.items(), key=lambda kv: -kv[1]))
+    return (f"Across {len(c)} top narrated science Shorts: the hook is done by about {hook_by:.1f} s, the big moment "
+            f"comes about {peak:.0%} of the way in, hooks are {top(shapes)}, endings are {top(ends)}.")
+
+
+def prompt_text():
+    """The writer's block: the shape of top science Shorts and a few of their hooks, as inspiration only. "" when
+    there is no narrated gold set or gold_examples is 0."""
+    n = example_count()
+    if n <= 0:
+        return ""
+    try:
+        best = best_content(n)
+        summary = shape_summary()
+    except Exception:
+        return ""
+    if not best:
+        return ""
+    lines = [f"- \"{x['hook']}\" ({x['hook_shape']} hook, done by {x['hook_by']:g} s; big moment {x['peak_at']:.0%} "
+             f"in; ends with a {x['ending_type']}; {x['views']:,} views)" for x in best]
+    return ("\n\nTOP SCIENCE SHORTS FROM OTHER CHANNELS (how they open and where their big moment lands. Learn the "
+            "shape, never their words: don't reuse their phrases, topics or facts, and the rules above still decide "
+            "length and ending):\n" + (summary + "\n" if summary else "") + "\n".join(lines))
+
+
+def copied_hook(hook, run=5):
+    """The reference hook ours shares a run of `run`+ words with, or None (inspiration, never copying)."""
+    def toks(t):
+        return re.findall(r"[a-z0-9']+", str(t).lower())
+    mine = toks(hook)
+    if len(mine) < run:
+        return None
+    grams = {tuple(mine[i:i + run]) for i in range(len(mine) - run + 1)}
+    for x in refs().values():
+        theirs = toks((x.get("c") or {}).get("hook", ""))
+        if any(tuple(theirs[i:i + run]) in grams for i in range(len(theirs) - run + 1)):
+            return (x.get("c") or {}).get("hook")
+    return None
+
+
 # ---------- text ----------
 
 def text():
@@ -493,6 +636,12 @@ def text():
         m = x.get("m") or {}
         lines.append(f"  {rid}  {x.get('title', '')[:60]}  ({views}; {m.get('seconds') or 0:.0f} s, "
                      f"{m.get('pace') or 0:.2f} words/s, {m.get('cuts_per_s') or 0:.2f} cuts/s)")
+    s_ = shape_summary(r.values())
+    if s_:
+        lines.append("\n" + s_)
+        for x in best_content(5):
+            lines.append(f"  hook: \"{x['hook'][:90]}\" ({x['hook_shape']}, by {x['hook_by']:g} s; peak "
+                         f"{x['peak_at']:.0%}; {x['ending_type']})")
     if b:
         lines.append("\nThe gold band (15th to 85th percentile, middle in brackets):")
         for k, x in b.items():

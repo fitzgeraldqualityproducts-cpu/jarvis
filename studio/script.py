@@ -135,6 +135,13 @@ def hook_checks(hook):
         problems.append("no concrete number or question")
     if low.startswith(("so,", "so ", "hi", "hello", "today", "in this video", "have you ever", "let's", "did you know")):
         problems.append("slow start")
+    try:                                           # the gold set is inspiration only, never copied
+        from studio import goldset
+        theirs = goldset.copied_hook(h)
+    except Exception:
+        theirs = None
+    if theirs:
+        problems.append(f"copies another channel's hook (\"{theirs[:60]}\"): say it in our own words")
     if not problems:                               # Connor's viral directive: three hook shapes, no pure statements
         problems += rules.hook_shape_problems(h)
     first = " ".join(h.split()[:HOOK_GRAB_WORDS])
@@ -421,6 +428,11 @@ def write(topic, feedback=None, previous=None, only_originality=False, keep_orig
         try:
             from studio import examples
             learned += examples.prompt_text(topic, _wr()[1])
+        except Exception:
+            pass
+        try:                                       # top science Shorts' hooks and story shape (gold set), 0 calls
+            from studio import goldset
+            learned += goldset.prompt_text()
         except Exception:
             pass
     newcomer = newcomer_text(topic, facts)
