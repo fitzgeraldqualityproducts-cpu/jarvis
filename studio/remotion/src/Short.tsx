@@ -33,6 +33,7 @@ export type ShortProps = {
   palette: {cyan: string; amber: string; text: string; background: string};
   caption: {y: number; left: number; width: number; size: number; maxLines: number; lineHeight?: number};
   fade: number; punch: number; loopBlend: number;
+  camera?: 'calm' | 'lively';
   look?: 'diagram' | 'hud';
   type?: 'serif' | 'bold';
   fx?: Cue[];
@@ -50,7 +51,9 @@ const SceneLayer: React.FC<{scene: Scene; index: number; p: ShortProps}> = ({sce
   const frame = useCurrentFrame();               // frames since this scene's sequence began
   const t = frame / p.fps;
   const span = Math.max(0.5, scene.end - scene.start);
-  let zoom = 1 + 0.035 * Math.min(1, Math.max(0, t / span));
+  // the lively camera (config "camera"): a steady push sized by the scene's length (studio/motion.py LIVELY_*)
+  const push = p.camera === 'lively' ? Math.min(0.35, 0.1 * span) : 0.035;
+  let zoom = 1 + push * Math.min(1, Math.max(0, t / span));
   if (index === 0) zoom += p.punch * Math.max(0, 1 - t / 0.4);
   const opacity = index === 0 ? 1 : interpolate(t, [0, p.fade], [0, 1], {extrapolateRight: 'clamp'});
   const inVideo = scene.video && t < (scene.videoSeconds || 0) - 1 / p.fps;
@@ -483,8 +486,9 @@ const CinemaScene: React.FC<{scene: Scene; index: number; p: ShortProps}> = ({sc
   const t = frame / p.fps;
   const span = Math.max(0.5, scene.end - scene.start);
   const k = Math.min(1, Math.max(0, t / span));
-  const zoom = 1 + 0.08 * k;                                  // a slow, steady push-in, like a moving camera
-  const drift = (index % 2 === 0 ? -1 : 1) * 18 * k;
+  const lively = p.camera === 'lively';                      // config "camera" (studio/motion.py LIVELY_*)
+  const zoom = 1 + (lively ? Math.min(0.35, Math.max(0.08, 0.1 * span)) : 0.08) * k;   // a steady push-in
+  const drift = (index % 2 === 0 ? -1 : 1) * (lively ? Math.min(150, Math.max(18, 45 * span)) : 18) * k;
   // the storyboard's transition into this scene: a longer dissolve ("fade"), a quick zoom-in ("zoom") or a cut
   const fadeIn = scene.transition === 'fade' ? Math.max(p.fade, 0.5) : p.fade;
   const opacity = index === 0 ? 1 : interpolate(t, [0, fadeIn], [0, 1], {extrapolateRight: 'clamp'});

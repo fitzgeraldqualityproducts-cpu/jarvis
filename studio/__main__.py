@@ -69,6 +69,8 @@
   --style 3d|real (with --new-looks: test, video, sample): this run only, the picture style; "3d" = clean 3D
               render, no real photo inserts. `sample --video <id> --new-looks --style 3d` re-renders a finished
               Short in that style with the same script, voice and timing and no Claude calls (sample/short_3d.mp4)
+  --lively (video, sample, test): this run only, the lively camera: every picture keeps moving at a steady speed
+              (config "camera": "lively" makes it the default once Connor OKs a sample)
   --picks (video, sample, test): this run only, the cleaner RealVisXL picture model and the tighter voice
   --format guess|survive|rank (script, test): this run only, the new script is told in that fun format
               (studio/formats.py; config "fun_formats" stays as it is)
@@ -147,10 +149,21 @@ def _picks(argv):
     return True
 
 
+def _lively(argv):
+    """--lively (test, video, sample): the lively camera for this run only (studio/motion.py; config untouched)."""
+    if "--lively" not in argv:
+        return False
+    from studio import motion
+    motion.camera_mode = lambda: "lively"
+    print("Lively camera on for this run only: every picture keeps moving, at a steady speed sized to its scene.")
+    return True
+
+
 def _new_looks(argv):
     """--new-looks: switches the looks that wait for Connor's OK on for this run only (config untouched).
-    --picks (see _picks) works on its own or together with it."""
+    --picks (see _picks) works on its own or together with it. --lively too (see _lively)."""
     _picks(argv)
+    _lively(argv)
     if "--new-looks" not in argv:
         return False
     from studio import art, footage, video

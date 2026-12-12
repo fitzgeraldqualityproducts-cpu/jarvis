@@ -1,0 +1,44 @@
+"""The lively camera (2026-12-12): top science Shorts' pictures keep moving (gold set movement 2.8-6.3, standing
+still 4-38% of the time); ours eased in and out of small moves (1.8, still 71%). Off until Connor OKs a sample."""
+import numpy as np
+
+from test_studio_foundation import studio_home  # noqa: F401
+
+
+def test_lively_moves_are_sized_by_the_scene_and_capped():
+    from studio import motion
+    assert motion.lively(("push in", 0.13, 0, 0), 3.0) == ("push in", 0.3, 0, 0)
+    assert motion.lively(("push in", 0.13, 0, 0), 1.0) == ("push in", 0.13, 0, 0)     # never weaker than calm
+    assert motion.lively(("drift left", 0.07, -46, 0), 10.0) == ("drift left", 0.35, -150.0, 0)
+    assert motion.lively(("rise", 0.08, 0, -40), 2.0)[3] == -90.0
+
+
+def test_the_camera_stays_calm_until_switched(studio_home, monkeypatch):  # noqa: F811
+    from studio import config, motion
+    assert motion.camera_mode() == "calm"
+    config.set_values(camera="lively")
+    assert motion.camera_mode() == "lively"
+
+
+def test_a_lively_clip_never_stands_still(tmp_path, monkeypatch):
+    from PIL import Image
+    from studio import goldset, motion
+    rng = np.random.default_rng(1)
+    a = (rng.random((96, 54, 3)) * 255).astype("uint8")
+    img = Image.fromarray(a).resize((1080, 1920), Image.BICUBIC)
+    depth = np.linspace(0, 1, 1920, dtype=np.float32)[:, None] * np.ones((1, 1080), np.float32)
+    out = {}
+    for mode in ("calm", "lively"):
+        monkeypatch.setattr(motion, "camera_mode", lambda m=mode: m)
+        p = motion.depth_clip(img, depth, 3.0, 0, tmp_path / f"{mode}.mp4")
+        mv = np.array(goldset.picture_stats(p)["moves"])
+        out[mode] = (mv.mean(), (mv < goldset.STILL_DIFF).mean())
+    assert out["lively"][1] == 0.0 and out["calm"][1] > 0.1          # eased start and stop read as a still picture
+    assert out["lively"][0] > out["calm"][0] * 1.5
+
+
+def test_lively_flag_is_for_one_run_only(studio_home, monkeypatch):  # noqa: F811
+    from studio import __main__ as cli, motion
+    assert not cli._lively(["test"])
+    monkeypatch.setattr(motion, "camera_mode", motion.camera_mode)
+    assert cli._lively(["test", "--lively"]) and motion.camera_mode() == "lively"
