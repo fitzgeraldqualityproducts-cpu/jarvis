@@ -18,8 +18,9 @@ def core_rules_on(monkeypatch):
 # ---------- 1: the most extreme peak ----------
 
 def test_the_gate_asks_for_the_most_extreme_true_peak():
-    assert "extreme" in _rules.VIRAL and '"extreme": true' in _rules.VIRAL_SHAPE
-    assert '"extreme"' in _rules.VIRAL_ASK and "biggest" in _rules.VIRAL_FIX["extreme"]
+    # rule clean-up (2026-12-12): "extreme", "scale" and "physical" are one "wow" question now
+    assert "wow" in _rules.VIRAL and '"wow": true' in _rules.VIRAL_SHAPE and "extreme" not in _rules.VIRAL
+    assert "most extreme TRUE" in _rules.VIRAL_ASK and "biggest" in _rules.VIRAL_FIX["wow"]
     assert set(_rules.VIRAL) <= set(_rules.VIRAL_LABELS)
 
 

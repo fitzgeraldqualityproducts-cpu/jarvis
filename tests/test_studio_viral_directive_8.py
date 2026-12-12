@@ -86,8 +86,8 @@ def test_photo_real_style_and_model_for_new_looks(monkeypatch):
 
 def test_the_gate_asks_for_a_peak_the_viewer_can_feel_or_do():
     from studio import rules
-    assert "physical" in rules.VIRAL and '"physical"' in rules.VIRAL_ASK and '"physical"' in rules.VIRAL_SHAPE
-    _, probs = rules.viral({k: True for k in rules.VIRAL} | {"physical": False})
+    assert "tap your desk" in " ".join(rules.VIRAL_ASK.split())                  # one "wow" question since the rule clean-up
+    _, probs = rules.viral({k: True for k in rules.VIRAL} | {"wow": False})
     assert probs and "tap your desk" in probs[0]
 
 
