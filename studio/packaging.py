@@ -182,6 +182,11 @@ def pick(titles):
     """The titles, best learned style first (a stable sort, so nothing changes without clear evidence)."""
     w = winners()
     ahead, behind = set(w["title"]), set(w["behind"])
+    try:                                    # styles that keep winning head-to-head title tests (abtest.py)
+        from studio import abtest
+        ahead |= set(abtest.ahead())
+    except Exception:
+        pass
 
     def rank(t):
         st = set(style(t))

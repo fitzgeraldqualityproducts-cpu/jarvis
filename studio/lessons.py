@@ -164,6 +164,16 @@ def advice(area, now=None):
             ops = packaging.openings_advice()
         except Exception:
             pk = ops = ""
+        try:
+            from studio import abtest, viewers
+            seen = viewers.advice()
+            tested = abtest.advice()
+        except Exception:
+            seen = tested = ""
+        if seen:
+            lines.append(seen)
+        if tested:
+            lines.append(tested)
         if pk:
             lines.append(pk)
         if ops:

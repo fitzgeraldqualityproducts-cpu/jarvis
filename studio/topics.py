@@ -1171,7 +1171,7 @@ def _originality(t):
 
 def pick_next(now=None, mark=True):
     """The best ready idea, nudged so pillars take turns and trending stays a minority. Marks it 'selected'."""
-    from studio import analytics, lessons
+    from studio import analytics, lessons, viewers
     now = now or time.time()
     ideas = []
     for t in pool(now):
@@ -1195,6 +1195,7 @@ def pick_next(now=None, mark=True):
         s = t["score"] or 0
         s -= 8 * last3.count(t["pillar"])                   # pillars take turns
         s += analytics.nudge(t["pillar"])                   # learned from real results (capped, 0 until measured)
+        s += viewers.nudge(t)                               # what real viewers stayed for (capped at 3, 0 until measured)
         s -= lessons.risk(t, now)                           # learned from rejections (capped, fades after 30 days)
         if t["kind"] == "trending":
             if trending_share >= TRENDING_SHARE:

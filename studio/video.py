@@ -2645,7 +2645,7 @@ def metadata(video_id):
         extra = " ".join(x for x in (pics, stock_line if stock else "",
                                      "The background music is AI-generated." if ai_music else "") if x)
         desc = desc.replace("\n\n" + " ".join(tags_hash), " " + extra + "\n\n" + " ".join(tags_hash))
-    up = {"title": title, "description": desc[:4900], "tags": kws, "categoryId": "27", "defaultLanguage": "en",
+    up = {"title": title, "title_options": [x[:100] for x in titles[:3]], "description": desc[:4900], "tags": kws, "categoryId": "27", "defaultLanguage": "en",
           "defaultAudioLanguage": "en-US", "madeForKids": False, "containsSyntheticMedia": ai_pictures,
           "synthetic_reason": ("AI-generated pictures of real places and things are shown, so YouTube's altered or "
                                "synthetic content label is switched on." if ai_pictures else

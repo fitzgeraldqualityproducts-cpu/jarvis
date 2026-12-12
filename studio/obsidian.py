@@ -70,8 +70,9 @@ def review(idx):
     lines += ["", "## What changes next", ""]
     nxt = []
     try:
-        from studio import analytics, packaging, retention
-        for t in (packaging.openings_advice(), packaging.advice(), retention.advice(), analytics.hint()):
+        from studio import abtest, analytics, packaging, retention, viewers
+        for t in (viewers.advice(), packaging.openings_advice(), packaging.advice(), abtest.advice(),
+                  retention.advice(), analytics.hint()):
             if t:
                 nxt.append(t)
     except Exception:

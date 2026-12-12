@@ -247,6 +247,39 @@ def bottom_clear(img):
 
 # ---------- per Short ----------
 
+def variant_text(title):
+    """The second cover's big words, from the second title: shortened to a cover-sized line."""
+    words = _clean(title).split()
+    return " ".join(words[:9]) if words else ""
+
+
+def make_variant(video_id, title):
+    """Cover B for a title test (abtest.py): the same layout, number panel and pill as cover A, with the second
+    title's words. Saved as cover-b.jpg next to cover.jpg. Returns the path."""
+    from studio import script
+    from studio.video import palette
+    guard.allow("media.local", f"cover B for video {video_id}", record=False)
+    row = script.latest(video_id, "passed")
+    if not row:
+        raise RuntimeError("the video needs a passed script first")
+    meta = json.loads(db.video(video_id)["meta"] or "{}")
+    a = meta.get("cover") or {}
+    text = variant_text(title)
+    if not text or text.lower() == str(a.get("text") or "").lower():
+        raise RuntimeError("the second title would make the same cover")
+    ch = db.one("SELECT title FROM channel WHERE id=1")
+    calc = stat(json.loads(row["structure"]), meta.get("scenes"))
+    img = draw(text, calc, a.get("pill") or "Run the math", (ch["title"] if ch and ch["title"] else "") or "", palette())
+    out = data_dir("videos", str(video_id)) / "cover-b.jpg"
+    q = 92
+    while True:
+        img.save(out, "JPEG", quality=q, optimize=True)
+        if out.stat().st_size < MAX_BYTES or q <= 60:
+            break
+        q -= 8
+    return out
+
+
 def make(video_id):
     """Draws and saves this Short's cover. Returns the path."""
     from studio import script
