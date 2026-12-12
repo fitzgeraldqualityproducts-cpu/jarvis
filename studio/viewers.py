@@ -15,7 +15,8 @@ nudge(topic)      a few points (at most MAX_NUDGE) for ideas whose pillar or ide
                   added in topics.pick_next next to the index nudge
 text()            the plain-words section of the weekly report
 
-A Short with no number for a part simply isn't counted for that part; nothing is guessed."""
+A Short with no number for a part simply isn't counted for that part; nothing is guessed. Everything here is
+correlation over a few Shorts, not proof of cause, and the writing says so; the nudge is small and capped."""
 import json
 import statistics
 
@@ -132,7 +133,8 @@ def advice():
     best = [o for o in data.get("openings") or [] if o.get("stayed") is not None or o.get("hold_2s") is not None][:2]
     ex = ("; openings that kept the most: " + "; ".join(f"\"{o['hook']}\"" for o in best)) if len(best) >= 2 else ""
     return ("What real viewers did on this channel: " + "; ".join(bits) + ex +
-            ". Lean toward what kept them (never reuse the same words or topic).")
+            ". These go together on this channel, which doesn't prove they cause it: lean toward what kept them "
+            "without forcing it (never reuse the same words or topic).")
 
 
 def nudge(topic):
@@ -170,6 +172,7 @@ def text():
                 n = max(s[p]["n"] for p in PARTS)
                 lines.append(f"- {GROUP_NAMES[g]} {key}: {nums} ({n} Short{'s' if n != 1 else ''})")
     a = advice()
+    lines += ["", "(These show what went together with better numbers, not proof of what caused them.)"]
     lines += ["", "Told to the writer: " + a if a else
               f"Nothing told to the writer yet (needs {MIN_SHORTS}+ Shorts on each side and a {100 * GAP:.0f}-point gap)."]
     return "\n".join(lines) + "\n"

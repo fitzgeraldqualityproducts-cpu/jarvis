@@ -411,7 +411,7 @@ def advice():
         return ""
     return ("Title tests on this channel (the same Short with two titles, a day at a time): " + "; ".join(
         f"{packaging.NAMES.get(s, s)} won {rec[s]['won']} of {rec[s]['won'] + rec[s]['lost']}" for s in good)
-        + ". Lean toward that in your titles.")
+        + ". Lean toward that in your titles (a pattern so far, not a rule).")
 
 
 def text():

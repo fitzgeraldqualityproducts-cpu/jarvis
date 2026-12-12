@@ -60,7 +60,7 @@ def test_hook_style_that_keeps_viewers_reaches_the_writer(studio_home):
     a = viewers.advice()
     assert "question" in a and "didn't swipe away" in a and "80% vs 60%" in a
     assert "watched to the end" in a
-    assert "Lean toward" in a
+    assert "lean toward" in a and "doesn't prove" in a
     assert viewers.nudge({"pillar": "Scale It Right", "kind": "evergreen"}) > 0
     assert viewers.nudge({"pillar": "What If", "kind": "evergreen"}) < 0
     assert abs(viewers.nudge({"pillar": "Scale It Right"})) <= viewers.MAX_NUDGE
