@@ -50,3 +50,18 @@ def test_a_long_scene_is_reframed_every_few_seconds_and_starts_on_the_picture():
     for t in np.arange(0, 18, 0.5):                                # the picture always covers the frame
         s, x, y = motion.flat_lively(float(t), 18, 1)
         assert abs(x) <= (s - 1) * 1080 / 2 + 1e-6 and abs(y) <= (s - 1) * 1920 / 2 + 1e-6
+
+
+def test_long_scenes_get_a_new_picture_about_every_few_seconds():
+    from studio import art
+    scenes = [{"art": "a giant moon over a desert"}, {"art": "Saturn's rings", "shots": [{"art": "Saturn"},
+                                                                                       {"art": "ring ice"}]},
+              {"art": "a NASA probe"}, {"art": "a short line"}, "not a scene"]
+    got = art.fill_shots(scenes, [18.0, 5.0, 9.0, 1.5, 4.0], skip={2})
+    assert len(got[0]["shots"]) == art.MAX_SHOTS                         # 18 s: capped at 5 pictures
+    assert got[0]["shots"][0]["art"] == "a giant moon over a desert"
+    assert got[0]["shots"][1] == {"art": "close-up detail of a giant moon over a desert", "camera": "push-in",
+                                  "shows": "a giant moon over a desert", "auto": True}
+    assert got[1]["shots"] == scenes[1]["shots"]                         # the planner's 2 shots already fit 5 s
+    assert got[2] is scenes[2] and got[3] is scenes[3] and got[4] == "not a scene"   # real photo, short, junk
+    assert "shots" not in scenes[0]                                      # the input isn't changed

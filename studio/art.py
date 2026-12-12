@@ -742,6 +742,41 @@ def shots_on():
         return False
 
 
+# More pictures per Short (Connor, 2026-12-12, after the gold set: top science Shorts change picture every 2-3 s;
+# test Short 87 held one planet picture for 18 s). With the lively camera, a long scene gets extra shots of its own
+# subject, painted locally from the scene's own picture description with a different framing (no Claude call).
+EXTRA_EVERY = 2.5        # about one picture per this many seconds
+MAX_SHOTS = 5            # pictures per scene at most (its own + 4)
+FRAMINGS = (("close-up detail of", "push-in"), ("wide view of", "pan-left"), ("low angle view of", "tilt-up"),
+            ("side view of", "pan-right"))
+
+
+def fill_shots(scenes, spans, skip=(), every=EXTRA_EVERY, most=MAX_SHOTS):
+    """The scenes with enough storyboard shots for a new picture about every `every` seconds: the planner's shots
+    first, then the scene's own picture description in other framings. skip: scenes showing a real photo (an AI
+    painting of a real machine next to its photo would clash, so those keep the photo and its camera re-framing)."""
+    out = []
+    for i, sc in enumerate(scenes):
+        if not isinstance(sc, dict) or i in set(skip) or i >= len(spans):
+            out.append(sc)
+            continue
+        want = min(most, max(1, int(round(float(spans[i]) / every))))
+        shots = [dict(s) for s in (sc.get("shots") or []) if isinstance(s, dict)]
+        base = " ".join(str(sc.get("art") or (shots[0].get("art") if shots else "") or "").split())
+        if not base or len(shots) >= want or want < 2:
+            out.append(sc)
+            continue
+        if not shots:
+            shots = [{"art": base, "camera": sc.get("camera")}]
+        n = 0
+        while len(shots) < want:
+            pre, cam = FRAMINGS[n % len(FRAMINGS)]
+            n += 1
+            shots.append({"art": f"{pre} {base}", "camera": cam, "shows": base, "auto": True})
+        out.append(dict(sc, shots=shots))
+    return out
+
+
 def shot_pictures(video_id, scenes, look="diagram"):
     """{(scene, shot): raw picture} for every scene's 2nd and 3rd storyboard shot, made in one SDXL-Turbo job. The
     first shot is the scene's own picture (raw_pictures). Never raises: a shot that didn't come out is skipped."""
@@ -749,7 +784,7 @@ def shot_pictures(video_id, scenes, look="diagram"):
     refs = object_refs(video_id, scenes, look)
     want, have = [], {}
     for i, sc in enumerate(scenes):
-        for j, sh in enumerate((sc.get("shots") or [])[1:3] if isinstance(sc, dict) else [], 1):
+        for j, sh in enumerate((sc.get("shots") or [])[1:MAX_SHOTS] if isinstance(sc, dict) else [], 1):
             what = setting_of(sc) or _with_look(' '.join(str(sh.get('art') or '').split())[:160], sc)
             what, close = no_macro(american_football(what))
             what = f"{what}, {SHARP_TAIL}" if close else what
