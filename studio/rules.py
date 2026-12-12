@@ -391,6 +391,28 @@ def _no_bang(text):
     return re.sub(r"!+", ".", t)
 
 
+SEMI = re.compile(r"(?<=[A-Za-z0-9'\u2019%)])\s*;\s+([a-z])?")
+
+
+def _no_semi(text):
+    return SEMI.sub(lambda m: ". " + (m.group(1).upper() if m.group(1) else ""), str(text or ""))
+
+
+def no_semicolons(draft):
+    """Grok's fourteenth round (2026-12-12): the sun-yell sample said "It's 93 million miles; sound travels 761 miles
+    an hour" and "It yells as you're born; kindergarten's still silent": a semicolon is written, not spoken. Every
+    one becomes a full stop (two short spoken sentences, a natural pause between them). Free, no Claude call.
+    Returns (draft, note or "")."""
+    lines = draft.get("lines") or [] if isinstance(draft, dict) else []
+    if not on() or not lines:
+        return draft, ""
+    n = sum(len(SEMI.findall(str(ln.get("text") or ""))) for ln in lines if isinstance(ln, dict))
+    if not n:
+        return draft, ""
+    new = [dict(ln, text=_no_semi(ln.get("text"))) if isinstance(ln, dict) else ln for ln in lines]
+    return dict(draft, lines=new), f"{n} semicolon(s) turned into full stops (said as two sentences)"
+
+
 def calm(draft):
     """At most one "!" in the Short, kept only on the payoff (the peak); every other one becomes a full stop
     (the Rhode Island sample had "A second copy of everyone fits too!" and "...more than twice!", which the

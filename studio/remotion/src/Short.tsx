@@ -135,12 +135,12 @@ const HudBox: React.FC<{hud: Hud; span: number; fps: number; bold?: boolean}> = 
   return (
     <div style={{position: 'absolute', left: 90, top: 270, maxWidth: 900, color: 'white', textShadow: SHADOW,
       overflowWrap: 'break-word', opacity: gone}}>
-      {hud.label ? <div style={{fontFamily: 'Arial, Helvetica, sans-serif', fontWeight: 700, fontSize: 34,
+      {hud.label ? <div style={{fontFamily: 'Arial, Helvetica, sans-serif', fontWeight: 700, fontSize: 40,
         letterSpacing: '0.08em', opacity: 0.95}}>{hud.label}</div> : null}
       <div style={{...big(bold), fontSize: bold ? 84 : 88, lineHeight: 1.05, marginTop: 8,
         fontVariantNumeric: 'tabular-nums', opacity: moving ? 0.55 : 1,
         transform: `scale(${0.9 + 0.1 * land})`, transformOrigin: '0% 50%'}}>{value}</div>
-      {hud.sub ? <div style={{fontFamily: 'Arial, Helvetica, sans-serif', fontWeight: 700, fontSize: 30,
+      {hud.sub ? <div style={{fontFamily: 'Arial, Helvetica, sans-serif', fontWeight: 700, fontSize: 36,
         letterSpacing: '0.08em', opacity: 0.9, marginTop: 10}}>{hud.sub}</div> : null}
     </div>
   );
@@ -285,7 +285,7 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
             </div>
           );
         })}
-        {ov.note ? <div style={{fontFamily: SANS, fontSize: 28, opacity: 0.8, marginTop: 6}}>{ov.note}</div> : null}
+        {ov.note ? <div style={{fontFamily: SANS, fontSize: 34, opacity: 0.8, marginTop: 6}}>{ov.note}</div> : null}
       </div>
     );
   }
@@ -335,7 +335,7 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
     const ya = mid + amp + 30;
     return (
       <div style={{...panel, justifyContent: 'flex-start', padding: '22px 34px'}}>
-        {ov.label ? <div style={{fontFamily: SANS, fontWeight: 700, fontSize: 30, letterSpacing: '0.04em'}}>{ov.label}</div> : null}
+        {ov.label ? <div style={{fontFamily: SANS, fontWeight: 700, fontSize: 40, letterSpacing: '0.04em'}}>{ov.label}</div> : null}
         <svg width={inner} height={svgH} style={{overflow: 'visible'}}>
           <polyline points={ghost.join(' ')} fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth={3}
             strokeDasharray="8 10" opacity={draw} />
@@ -353,7 +353,7 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
           <text x={(g.a + g.b) / 2} y={ya + 48} textAnchor="middle" fill="white" opacity={arrow}
             style={{fontFamily: SANS, fontWeight: 800, fontSize: 40}}>{ov.value || (ov.span === 'wavelength' ? 'one wavelength' : 'half a wavelength')}</text>
           <text x={g.peaks[g.peaks.length - 1]} y={mid - amp - 18} textAnchor="middle" fill={p.palette.amber}
-            opacity={draw} style={{fontFamily: SANS, fontWeight: 700, fontSize: 26}}>{ov.spot}</text>
+            opacity={draw} style={{fontFamily: SANS, fontWeight: 700, fontSize: 32}}>{ov.spot}</text>
         </svg>
       </div>
     );
@@ -375,11 +375,11 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
           <circle cx={60} cy={tubeH + 34} r={30} fill={col} stroke="white" strokeWidth={3} />
           {[0, 0.25, 0.5, 0.75, 1].map((f) => <line key={f} x1={78} x2={94} y1={10 + tubeH * (1 - f)} y2={10 + tubeH * (1 - f)}
             stroke="white" strokeWidth={2} opacity={0.7} />)}
-          <text x={100} y={22} fill="white" opacity={0.9} style={{fontFamily: SANS, fontSize: 26}}>{ov.high}</text>
-          <text x={100} y={tubeH + 8} fill="white" opacity={0.9} style={{fontFamily: SANS, fontSize: 26}}>{ov.low}</text>
+          <text x={100} y={22} fill="white" opacity={0.9} style={{fontFamily: SANS, fontSize: 32}}>{ov.high}</text>
+          <text x={100} y={tubeH + 8} fill="white" opacity={0.9} style={{fontFamily: SANS, fontSize: 32}}>{ov.low}</text>
         </svg>
         <div style={{display: 'flex', flexDirection: 'column'}}>
-          {ov.label ? <div style={{fontFamily: SANS, fontWeight: 700, fontSize: 30, letterSpacing: '0.03em',
+          {ov.label ? <div style={{fontFamily: SANS, fontWeight: 700, fontSize: 40, letterSpacing: '0.03em',
             maxWidth: ov.w - 260}}>{ov.label}</div> : null}
           <div style={{...big(true), fontSize: 96, color: col, opacity: Math.min(1, pop * 1.4),
             transform: `scale(${0.6 + 0.4 * pop})`, transformOrigin: 'left center', marginTop: 8}}>{ov.value}</div>
@@ -387,6 +387,8 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
       </div>
     );
   }
+  // small labels at least 32-40 px: "sound: 761 miles an hour" was too small to read on a phone (sun-yell
+  // sample, 2026-12-12)
   if (ov.kind === 'measure') {
     // a ruler that grows from one thing to the other, then the distance pops in
     const inner = ov.w - 68;
@@ -397,7 +399,7 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
     const ticks = Array.from({length: 11}, (_, i) => i);
     return (
       <div style={{...panel, alignItems: 'center', textAlign: 'center'}}>
-        {ov.label ? <div style={{fontFamily: SANS, fontWeight: 700, fontSize: 30, letterSpacing: '0.04em'}}>{ov.label}</div> : null}
+        {ov.label ? <div style={{fontFamily: SANS, fontWeight: 700, fontSize: 40, letterSpacing: '0.04em'}}>{ov.label}</div> : null}
         <div style={{fontFamily: SANS, fontWeight: 900, fontSize: 92, color: p.palette.amber, opacity: Math.min(1, pop * 1.4),
           transform: `scale(${0.6 + 0.4 * pop})`, margin: '6px 0 10px'}}>{ov.value}</div>
         <svg width={inner} height={90}>
@@ -406,7 +408,7 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
           {ticks.map((i) => <line key={i} x1={inner * grow * i / 10} x2={inner * grow * i / 10} y1={30}
             y2={i % 5 === 0 ? 64 : 48} stroke={p.palette.amber} strokeWidth={3} />)}
         </svg>
-        <div style={{display: 'flex', justifyContent: 'space-between', width: inner, fontFamily: SANS, fontSize: 34,
+        <div style={{display: 'flex', justifyContent: 'space-between', width: inner, fontFamily: SANS, fontSize: 40,
           opacity: 0.9}}><span>{ov.from}</span><span style={{opacity: grow}}>{ov.to}</span></div>
       </div>
     );

@@ -62,12 +62,13 @@ def test_a_picture_of_another_model_or_on_the_ground_or_soft_is_retaken(monkeypa
             open(im["out"], "wb").close()
             ran.append(im["out"])
     monkeypatch.setattr(engines, "run", run)
-    # texts: [look, world, ground, sharp, soft]
-    good = [0.30, 0.30, 0.20, 0.30, 0.20]
-    rows = {"a.png": good, "b.png": [0.20, 0.20, 0.30, 0.20, 0.30], "c.png": [0.0, 0.10, 0.30, 0.30, 0.20]}
+    # texts: [look, world, ground, sharp, soft, natural, creepy] (natural/creepy since the fourteenth round)
+    good = [0.30, 0.30, 0.20, 0.30, 0.20, 0.30, 0.20]
+    rows = {"a.png": good, "b.png": [0.20, 0.20, 0.30, 0.20, 0.30, 0.30, 0.20],
+            "c.png": [0.0, 0.10, 0.30, 0.30, 0.20, 0.30, 0.20]}
 
     def scores(ims, texts):
-        if len(texts) == 5:
+        if len(texts) == 7:
             return [rows.get(str(im).split("/")[-1], good) for im in ims]
         return [[0.9] * len(texts) for _ in ims]
     monkeypatch.setattr(art, "clip_scores", scores)
