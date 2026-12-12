@@ -22,7 +22,8 @@ Scoring never blocks a Short: config "studio": {"goldset": "advise"} (the defaul
 No Claude calls, nothing paid.
 
   python -m studio goldset                 the benchmark and the measured references
-  python -m studio goldset pick [--n 10]   finds top science Shorts (YouTube research key, about 6 searches)
+  python -m studio goldset pick [--n 10]   finds top narrated science explainers (YouTube research key, ~6 searches)
+  python -m studio goldset pick --add [--fresh]   measures them until n narrated ones are kept (--fresh: start over)
   python -m studio goldset add <url|file>  measures one reference (or several)
   python -m studio goldset remove <id>     drops one reference
   python -m studio goldset score <video>   scores a studio Short against the benchmark"""
@@ -64,8 +65,13 @@ WEIGHTS = {"seconds": 1.0, "pace": 2.0, "speech_start": 1.0, "hook_words": 1.5, 
            "caption_y": 0.5, "lufs": 0.5}
 BAND = (0.15, 0.85)            # inside the 15th-85th percentile of the references = like the gold set
 
-QUERIES = ("science facts", "physics explained", "space facts", "how it works science", "biology facts",
-           "science experiment")
+# narrated science explainers, like the studio's own Shorts (Connor, 2026-12-12: not kids' experiments or hacks)
+QUERIES = ("science explained", "physics explained", "space explained", "why does science", "how big is space",
+           "what would happen if science")
+SKIP_TITLE = re.compile(r"\b(hacks?|experiments?|magic|diy|prank|satisfying|tricks?|challenge|stunts?|"
+                        r"at home|kids|baba|asmr)\b", re.I)
+NARRATED_WORDS = 25            # a reference needs at least this many spoken words...
+NARRATED_PACE = 1.5            # ...at this pace or faster: talking all the way through, not a line or two over music
 STILL_DIFF = 1.0               # same as qa.STATIC_DIFF: frame changes under this count as standing still
 CUT_LEVEL = 27.0               # PySceneDetect's ContentDetector default: average HSV change for a cut
 ADAPT_MIN = 9.0                # ...or at least this, and ADAPT_RATIO times the change around it (fades, soft cuts)
@@ -247,7 +253,7 @@ def measure(path, words=None):
             print(f"(gold set: couldn't listen to {Path(path).name}: {str(e)[:120]})")
             words = []
     sp = speech_stats(words)
-    m.update({k: sp[k] for k in ("pace", "speech_start", "hook_words", "hook_end")})
+    m.update({k: sp[k] for k in ("pace", "speech_start", "hook_words", "hook_end", "words")})
     return {k: (round(float(v), 4) if v is not None else None) for k, v in m.items()}
 
 
@@ -313,6 +319,39 @@ def add(source, title="", channel="", views=None):
             shutil.rmtree(tmp, ignore_errors=True)
 
 
+def english_title(title):
+    letters = [c for c in title if c.isalpha()]
+    return not letters or sum(c.isascii() for c in letters) / len(letters) >= 0.9
+
+
+def narrated(m):
+    """True for a Short someone talks through, like ours (2 of the first 10 references had no voice at all)."""
+    return (m.get("words") or 0) >= NARRATED_WORDS and (m.get("pace") or 0) >= NARRATED_PACE
+
+
+def fill(cands, n=10, fresh=False, say=print):
+    """Measures candidates in order until n narrated explainers are kept; the rest are measured, deleted and
+    dropped. fresh=True first forgets the earlier references."""
+    if fresh:
+        _save_refs({})
+    kept = 0
+    for x in cands:
+        if kept >= n:
+            break
+        try:
+            rid, ref = add(x["url"], x["title"], x["channel"], x["views"])
+        except Exception as e:
+            say(f"skipped {x['url']}: {str(e)[:160]}")
+            continue
+        if narrated(ref["m"]):
+            kept += 1
+            say(f"kept {rid}: {x['title'][:60]} ({ref['m'].get('words'):.0f} words)")
+        else:
+            remove(rid)
+            say(f"dropped {rid}: {x['title'][:60]} (not narrated: {ref['m'].get('words') or 0:.0f} words)")
+    return kept
+
+
 def remove(rid):
     r = refs()
     gone = r.pop(rid, None)
@@ -337,6 +376,8 @@ def pick(n=10, days=365, min_views=1_000_000, queries=QUERIES):
         if vid not in found or s["channel_id"] in skip:
             continue
         if not (8 <= (s.get("seconds") or 0) <= 60) or s["views"] < min_views:
+            continue
+        if SKIP_TITLE.search(s.get("title") or "") or not english_title(s.get("title") or ""):
             continue
         ch = s["channel_id"]
         if ch not in best or s["views"] > best[ch]["views"]:
@@ -474,22 +515,19 @@ def main(argv):
     sub = argv[0] if argv else ""
     if sub == "pick":
         n = int(argv[argv.index("--n") + 1]) if "--n" in argv else 10
-        got = pick(n=n)
+        got = pick(n=n * 3)                       # spares: Shorts without narration are dropped after measuring
         if not got:
             print("No science Shorts found over the view floor (or no YouTube research key yet).")
             return 1
         for x in got:
             print(f"{x['views']:>12,}  {x['seconds']:>3.0f} s  {x['url']}  {x['title'][:70]}")
         if "--add" in argv:
-            for x in got:
-                try:
-                    rid, _ = add(x["url"], x["title"], x["channel"], x["views"])
-                    print(f"measured {rid}")
-                except Exception as e:
-                    print(f"skipped {x['url']}: {str(e)[:160]}")
+            kept = fill(got, n=n, fresh="--fresh" in argv)
+            print(f"\n{kept} narrated explainers kept.\n")
             print(text())
         else:
-            print("\nMeasure them with: python -m studio goldset pick --add   (each copy is deleted after measuring)")
+            print("\nMeasure them with: python -m studio goldset pick --add [--fresh]   (each copy is deleted after "
+                  "measuring; --fresh replaces the earlier references)")
         return 0
     if sub == "add":
         for src in [a for a in argv[1:] if not a.startswith("--")]:
