@@ -67,7 +67,12 @@
               Short in that style with the same script, voice and timing and no Claude calls (sample/short_3d.mp4)
   --picks (video, sample, test): this run only, the cleaner RealVisXL picture model and the tighter voice
   --format guess|survive|rank (script, test): this run only, the new script is told in that fun format
-              (studio/formats.py; config "fun_formats" stays as it is)"""
+              (studio/formats.py; config "fun_formats" stays as it is)
+  --emotion (test, script, video, sample, voicesample): this run only, the voice emotion that waits for Connor's
+              OK: calm, slightly quicker setup lines, a short dramatic pause and the most feeling on the peak line,
+              a playful ending (config "voice_emotion" stays as it is)
+  voicesample the voice emotion next to today's even read for a finished Short (voicesample --video <id>): two WAVs
+              in its sample folder, Chatterbox only, no Claude call, no render, nothing saved or uploaded"""
 import json
 import os
 import sys
@@ -684,8 +689,61 @@ def _format(argv):
     return argv[:i] + argv[i + 2:]
 
 
+def _emotion(argv):
+    """--emotion: voice emotion (narration.EMOTION) on for this run only (config untouched). Returns argv without it."""
+    if "--emotion" not in argv:
+        return argv
+    from studio import narration
+    narration.emotion_on = lambda: True
+    print("Voice emotion on for this run only: calm, slightly quicker setup lines, a short pause and the most "
+          "feeling on the peak line, a playful ending.")
+    return [a for a in argv if a != "--emotion"]
+
+
+def _voicesample(argv):
+    """voicesample --video <id>: the Short's passed script read twice by Chatterbox, evenly by beat (today) and with
+    voice emotion, into its sample folder. No Claude call, no render, nothing saved in the database."""
+    from studio import data_dir, db, narration, script
+    health.startup()
+    if "--video" not in argv:
+        r = db.one("SELECT v.id FROM videos v JOIN scripts s ON s.video_id=v.id AND s.status='passed' "
+                   "ORDER BY v.id DESC LIMIT 1")
+        if not r:
+            print("No Short with a passed script yet to make a voice sample from.")
+            return 1
+        vid = r["id"]
+    else:
+        vid = int(argv[argv.index("--video") + 1])
+    row = script.latest(vid, "passed")
+    if not row:
+        print(f"Video {vid} has no passed script.")
+        return 1
+    out = data_dir("videos", str(vid), "sample")
+    was = narration.emotion_on
+    got = {}
+    try:
+        for name, on in (("voice_today", False), ("voice_emotion", True)):
+            narration.emotion_on = (lambda v: (lambda: v))(on)
+            print("2/2 With voice emotion..." if on else "1/2 Today's delivery...")
+            rec = narration.narrate(row["body"], out / f"{name}.wav", vid, engine="chatterbox", record=False)
+            got[name] = rec
+            info = rec.get("engine_info") or {}
+            print(f"    {rec['engine']}: {rec['seconds']} s" + (f"  ({rec['fallback']})" if rec.get("fallback") else "")
+                  + (f", peak pause {rec['peak_pause']} s" if rec.get("peak_pause") else "")
+                  + (f", {info['emotion']}" if info.get("emotion") else ""))
+            if rec["engine"] != "chatterbox":
+                print("Chatterbox isn't working here, so there's no emotion to compare. Nothing else was made.")
+                return 1
+    finally:
+        narration.emotion_on = was
+    print(f"\nCompare them in {out}: voice_today.wav vs voice_emotion.wav "
+          f"({got['voice_today']['seconds']} s vs {got['voice_emotion']['seconds']} s).")
+    _reveal(str(out))
+    return 0
+
+
 def main(argv):
-    argv = _format(list(argv))
+    argv = _emotion(_format(list(argv)))
     cmd = argv[0] if argv else "status"
     if cmd == "status":
         print(json.dumps(status.overview(), indent=2, default=str))
@@ -954,6 +1012,8 @@ def main(argv):
         return _engines(argv)
     elif cmd == "sample":
         return _sample(argv)
+    elif cmd == "voicesample":
+        return _voicesample(argv)
     elif cmd == "footage":
         from studio import footage
         health.startup()
