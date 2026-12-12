@@ -5,14 +5,6 @@ import numpy as np
 from test_studio_foundation import studio_home  # noqa: F401
 
 
-def test_lively_moves_are_sized_by_the_scene_and_capped():
-    from studio import motion
-    assert motion.lively(("push in", 0.13, 0, 0), 3.0) == ("push in", 0.3, 0, 0)
-    assert motion.lively(("push in", 0.13, 0, 0), 1.0) == ("push in", 0.13, 0, 0)     # never weaker than calm
-    assert motion.lively(("drift left", 0.07, -46, 0), 10.0) == ("drift left", 0.35, -150.0, 0)
-    assert motion.lively(("rise", 0.08, 0, -40), 2.0)[3] == -90.0
-
-
 def test_the_camera_stays_calm_until_switched(studio_home, monkeypatch):  # noqa: F811
     from studio import config, motion
     assert motion.camera_mode() == "calm"
@@ -30,7 +22,7 @@ def test_a_lively_clip_never_stands_still(tmp_path, monkeypatch):
     out = {}
     for mode in ("calm", "lively"):
         monkeypatch.setattr(motion, "camera_mode", lambda m=mode: m)
-        p = motion.depth_clip(img, depth, 3.0, 0, tmp_path / f"{mode}.mp4")
+        p = motion.depth_clip(img, depth, 7.0, 0, tmp_path / f"{mode}.mp4")     # a long scene, like video 87's 18 s
         mv = np.array(goldset.picture_stats(p)["moves"])
         out[mode] = (mv.mean(), (mv < goldset.STILL_DIFF).mean())
     assert out["lively"][1] == 0.0 and out["calm"][1] > 0.1          # eased start and stop read as a still picture
@@ -42,3 +34,19 @@ def test_lively_flag_is_for_one_run_only(studio_home, monkeypatch):  # noqa: F81
     assert not cli._lively(["test"])
     monkeypatch.setattr(motion, "camera_mode", motion.camera_mode)
     assert cli._lively(["test", "--lively"]) and motion.camera_mode() == "lively"
+
+
+def test_a_long_scene_is_reframed_every_few_seconds_and_starts_on_the_picture():
+    from studio import motion
+    assert motion.segment(0.0, 18) == (0, 0.0) and motion.segment(2.6, 18)[0] == 1
+    assert motion.segment(7.6, 7.9)[0] == 2                       # a 0.4 s tail joins the framing before it
+    assert motion.flat_lively(0.0, 18, 0) == (1.0, 0, 0)          # frame 0 is exactly the picture (hook, loop)
+    a, b = motion.flat_lively(2.4, 18, 0), motion.flat_lively(2.6, 18, 0)
+    assert a != b and b[0] >= 1.0
+    depth = np.zeros((40, 30), np.float32)
+    mx, my = motion.lively_maps(depth, 0.0, 18, 0, W=30, H=40)
+    xs, ys = np.meshgrid(np.arange(30, dtype=np.float32), np.arange(40, dtype=np.float32))
+    assert np.allclose(mx, xs) and np.allclose(my, ys)
+    for t in np.arange(0, 18, 0.5):                                # the picture always covers the frame
+        s, x, y = motion.flat_lively(float(t), 18, 1)
+        assert abs(x) <= (s - 1) * 1080 / 2 + 1e-6 and abs(y) <= (s - 1) * 1920 / 2 + 1e-6

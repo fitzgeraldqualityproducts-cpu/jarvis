@@ -2517,8 +2517,8 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                 t = f / FPS
                 k = max(i for i in range(len(scenes)) if starts[i] <= t or i == 0)
                 span = max(0.5, starts[k + 1] - starts[k])
-                z = 1.0 + (min(motion.LIVELY_MAX[0], motion.LIVELY_ZOOM * span) if lively_cam else 0.035) * \
-                    min(1.0, (t - starts[k]) / span)
+                z = motion.flat_lively(t - starts[k], span, k)[0] if lively_cam else \
+                    1.0 + 0.035 * min(1.0, (t - starts[k]) / span)
                 if k == 0:                                              # punch-in on the hook: it settles in 0.4 s
                     z += PUNCH * max(0.0, 1.0 - t / 0.4)
                 base = holds[k]
