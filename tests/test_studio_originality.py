@@ -96,8 +96,18 @@ LISTEN = "narrative: hard to follow in one listen (7/10): say the test aloud (fi
 GAP = "narrative: line 5 leans on something never established (why divide): x (fix: make every line follow)"
 
 
-def test_only_a_point_or_two_short_is_a_near_miss():
+def test_story_misses_are_never_held_by_default():
     from studio import script
+    # ChatGPT directive 2, fix 6: a broken story is never a near miss (video 87 was held with these two)
+    assert not script.near_misses([LISTEN], {})
+    assert not script.near_misses([GAP], {})
+    assert not script.near_misses([CRIT, "originality 4/10: x", LISTEN, GAP], CRIT_OK)
+    assert script.near_misses([CRIT, "originality 4/10: x"], CRIT_OK)     # style misses still wait for a thumbs up
+
+
+def test_only_a_point_or_two_short_is_a_near_miss(monkeypatch):
+    from studio import script
+    monkeypatch.setattr(script, "_hold_story_misses", lambda: True)      # the old rule, behind its switch
     assert script.near_misses([CRIT, "originality 4/10: x", LISTEN, GAP], CRIT_OK)     # the LEGO tower, test 70
     assert script.near_misses([LISTEN.replace("7/10", "6/10")], {})
     assert not script.near_misses([], {})                                              # nothing wrong: not held
@@ -128,9 +138,10 @@ def _fail_rows(vid, hards, crit=None):
                               "originality": 5, "narrative": nar, "claims": []}), "failed", time.time())
 
 
-def test_the_best_near_miss_waits_for_a_thumbs_up(fakes):  # noqa: F811
+def test_the_best_near_miss_waits_for_a_thumbs_up(fakes, monkeypatch):  # noqa: F811
     from studio import db, jobs, qa, script, topics
     fc, tid = fakes
+    monkeypatch.setattr(script, "_hold_story_misses", lambda: True)
     vid = jobs.create(tid)
     _fail_rows(vid, [[LISTEN, GAP], [CRIT, LISTEN, GAP, GAP.replace("line 5", "line 6")], [CRIT, LISTEN, GAP]])
     row = script.hold_near_miss(topics.topic(tid), vid)
@@ -157,6 +168,7 @@ def test_a_real_problem_is_still_thrown_away(fakes):  # noqa: F811
 def test_no_more_than_three_wait_at_once(fakes, monkeypatch):  # noqa: F811
     from studio import jobs, script, topics
     fc, tid = fakes
+    monkeypatch.setattr(script, "_hold_story_misses", lambda: True)
     vids = [_video() for _ in range(5)]
     for v in vids:
         _fail_rows(v, [[LISTEN]])

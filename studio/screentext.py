@@ -1,0 +1,224 @@
+"""Read the finished video (ChatGPT directive 2, fix 4): free text reading (OCR, RapidOCR on the CPU) of the
+rendered Short, so a broken or wrong label is caught by code and not only by the final reviewer (video 87's
+re-render showed "THE IT").
+
+read(path, every=0.5) -> [{"t", "text", "box", "score"}]   every text line on screen, sampled every half second
+check(path, expected, pictures=(), size=(1080, 1920)) -> {"block": [...], "advice": [...], "seen": n, "lines": n}
+    block   text the script never says or shows (broken, garbled or wrong), text layers on top of each other,
+            text running off the edge of the frame
+    advice  text too small to read on a phone, text under YouTube's buttons, writing inside an AI picture
+Text that is part of a picture (a NASA photo's own lettering) is read from the source pictures first and left
+alone. A problem has to show in two samples in a row, so a fade between scenes never counts.
+0 Claude calls. Needs the "rapidocr" package (requirements.txt); without it the check says so and passes."""
+import difflib
+import re
+
+MIN_SCORE = 0.8          # OCR lines read with less confidence than this are ignored (noise, motion blur)
+MATCH = 0.8              # how close a line must be to some expected text (OCR misreads a letter now and then)
+OVERLAP = 0.25           # two text lines sharing more than this share of the smaller one's area overlap
+EDGE = 4                 # a text box this close to the frame's edge is cut off
+SMALL_H = 26             # a text line under this many pixels tall (of 1920) is too small for a phone
+UI_BOTTOM = 260          # YouTube's title and buttons cover the bottom ~260 px ...
+UI_RIGHT = 130           # ... and the right ~130 px of the lower half
+
+_ENGINE = []
+
+
+def available():
+    try:
+        import rapidocr  # noqa: F401
+        return True
+    except Exception:
+        return False
+
+
+def engine():
+    if not _ENGINE:
+        import logging
+        from rapidocr import RapidOCR
+        logging.getLogger("RapidOCR").setLevel(logging.WARNING)
+        _ENGINE.append(RapidOCR())
+    return _ENGINE[0]
+
+
+def ocr(image):
+    """[(text, (x0, y0, x1, y1), score)] for one picture (a path or a BGR array)."""
+    r = engine()(image)
+    txts, boxes, scores = getattr(r, "txts", None), getattr(r, "boxes", None), getattr(r, "scores", None)
+    if txts is None or boxes is None:
+        return []
+    out = []
+    for t, b, s in zip(txts, boxes, scores):
+        xs, ys = [p[0] for p in b], [p[1] for p in b]
+        out.append((str(t), (float(min(xs)), float(min(ys)), float(max(xs)), float(max(ys))), float(s)))
+    return out
+
+
+def read(path, every=0.5, reader=None):
+    """Every text line on screen, sampled every `every` seconds."""
+    import cv2
+    reader = reader or ocr
+    cap = cv2.VideoCapture(str(path))
+    fps = cap.get(cv2.CAP_PROP_FPS) or 30
+    n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+    out, step = [], max(1, int(round(fps * every)))
+    for f in range(0, n, step):
+        cap.set(cv2.CAP_PROP_POS_FRAMES, f)
+        ok, fr = cap.read()
+        if not ok:
+            continue
+        for text, box, score in reader(fr):
+            out.append({"t": round(f / fps, 2), "text": text, "box": box, "score": score})
+    cap.release()
+    return out
+
+
+def norm(text):
+    """Lower case words and numbers only ("11 MOONS," -> "11 moons"; "2,160" -> "2160"; "≈" dropped)."""
+    t = str(text or "").lower().replace("’", "'")
+    t = re.sub(r"(?<=\d),(?=\d{3})", "", t)
+    return " ".join(re.findall(r"[a-z0-9]+(?:'[a-z]+)?(?:\.\d+)?", t))
+
+
+def _digits(t):
+    """The same text with number words as digits ("eleven moons" -> "11 moons"): the voice says the word, the screen
+    shows the number."""
+    from studio import compare
+    return " ".join(str(int(compare.WORDS[w])) if w in compare.WORDS and compare.WORDS[w] >= 1 else w
+                    for w in t.split())
+
+
+def _close(a, b):
+    return a == b or difflib.SequenceMatcher(None, a, b).ratio() >= MATCH
+
+
+def matches(line, expected):
+    """Is this on-screen line (normalised) a run of words from one of the expected texts?"""
+    if not line:
+        return True
+    words = line.split()
+    tight = line.replace(" ", "")
+    if len(words) == 1 and len(tight) >= 4 and any(tight in e.replace(" ", "") for e in expected):
+        return True                                       # the reader dropped a space ("11MOONS")
+    for e in expected:
+        if f" {line} " in f" {e} ":
+            return True
+        ew = e.split()
+        for k in (len(words) - 1, len(words), len(words) + 1):
+            if k <= 0 or k > len(ew):
+                continue
+            for i in range(0, len(ew) - k + 1):
+                if _close(line, " ".join(ew[i:i + k])):
+                    return True
+    return False
+
+
+def _area(b):
+    return max(0.0, b[2] - b[0]) * max(0.0, b[3] - b[1])
+
+
+def _shared(a, b):
+    w = min(a[2], b[2]) - max(a[0], b[0])
+    h = min(a[3], b[3]) - max(a[1], b[1])
+    if w <= 0 or h <= 0:
+        return 0.0
+    return w * h / max(1.0, min(_area(a), _area(b)))
+
+
+def _runs(times, every):
+    """Times that come with another one a sample away (shown in two samples in a row)."""
+    ts = sorted(set(times))
+    return [t for i, t in enumerate(ts) if i + 1 < len(ts) and ts[i + 1] - t <= every * 1.5 + 1e-6]
+
+
+def check(path, expected, pictures=(), size=(1080, 1920), every=0.5, reader=None, seen=None):
+    """The finished video's text against what the Short should show. expected: every string the Short may put on
+    screen (narration, titles, labels, end card). pictures: the source pictures, whose own writing is skipped."""
+    W, H = size
+    reader = reader or ocr
+    exp = [norm(e) for e in expected if norm(e)]
+    exp += [d for d in (_digits(e) for e in exp) if d not in exp]
+    pic_text, advice = [], []
+    for p in pictures or ():
+        try:
+            found = [t for t, _b, s in reader(str(p)) if s >= MIN_SCORE and norm(t)]
+        except Exception:
+            continue
+        pic_text += [norm(t) for t in found]
+        if found and "art" in str(p).replace("\\", "/").split("/")[-1]:
+            advice.append(f"an AI picture has writing in it (\"{found[0][:30]}\")")
+    rows = seen if seen is not None else read(path, every, reader)
+    rows = [r for r in rows if r["score"] >= MIN_SCORE and len(norm(r["text"]).replace(" ", "")) >= 2]
+    wrong, over, cut, small, under = {}, {}, {}, {}, {}
+    by_t = {}
+    for r in rows:
+        by_t.setdefault(r["t"], []).append(r)
+        n, b = norm(r["text"]), r["box"]
+        if pic_text and matches(n, pic_text):
+            continue                                       # the picture's own lettering
+        if not matches(n, exp):
+            wrong.setdefault(r["text"].strip()[:40], []).append(r["t"])
+        if b[0] <= EDGE or b[1] <= EDGE or b[2] >= W - EDGE or b[3] >= H - EDGE:
+            cut.setdefault(r["text"].strip()[:40], []).append(r["t"])
+        if b[3] - b[1] < SMALL_H:
+            small.setdefault(r["text"].strip()[:40], []).append(r["t"])
+        if b[3] > H - UI_BOTTOM or (b[2] > W - UI_RIGHT and b[1] > 0.55 * H):
+            under.setdefault(r["text"].strip()[:40], []).append(r["t"])
+    for t, rs in by_t.items():
+        for i in range(len(rs)):
+            for j in range(i + 1, len(rs)):
+                if _shared(rs[i]["box"], rs[j]["box"]) > OVERLAP:
+                    key = f"\"{rs[i]['text'].strip()[:24]}\" and \"{rs[j]['text'].strip()[:24]}\""
+                    over.setdefault(key, []).append(t)
+    block = []
+    for text, ts in wrong.items():
+        if _runs(ts, every):
+            block.append(f"\"{text}\" on screen at {_runs(ts, every)[0]:g} s isn't in the script (broken or wrong text)")
+    for key, ts in over.items():
+        if _runs(ts, every):
+            block.append(f"text overlaps at {_runs(ts, every)[0]:g} s: {key}")
+    for text, ts in cut.items():
+        if _runs(ts, every):
+            block.append(f"\"{text}\" runs off the edge of the frame at {_runs(ts, every)[0]:g} s")
+    for text, ts in small.items():
+        if _runs(ts, every):
+            advice.append(f"\"{text}\" is too small to read on a phone ({_runs(ts, every)[0]:g} s)")
+    for text, ts in under.items():
+        if _runs(ts, every):
+            advice.append(f"\"{text}\" sits under YouTube's buttons ({_runs(ts, every)[0]:g} s)")
+    return {"block": block[:6], "advice": advice[:4], "lines": len(rows), "samples": len(by_t)}
+
+
+def expected_texts(meta, row=None, title=None, handle=None):
+    """Every string the Short may show: narration, its lines, title, handle, and every string in the scenes,
+    storyboard and render report (labels, counters, end card)."""
+    out = []
+
+    def walk(x, depth=0):
+        if depth > 6:
+            return
+        if isinstance(x, str):
+            if 1 < len(x) < 400 and not re.match(r"^[a-z]:[\\/]|^/|^https?:", x, re.I):
+                out.append(x)
+        elif isinstance(x, dict):
+            for v in x.values():
+                walk(v, depth + 1)
+        elif isinstance(x, (list, tuple)):
+            for v in x:
+                walk(v, depth + 1)
+    for k in ("scenes", "storyboard", "render", "packaging"):
+        walk((meta or {}).get(k))
+    if row is not None:
+        out += [str(row.get("hook") or ""), str(row.get("body") or "")]
+    out += [str(title or ""), str(handle or "")]
+    return [t for t in out if t.strip()]
+
+
+def mode():
+    """Config "screen_read": block (default) | advise | off."""
+    try:
+        from studio import config
+        v = str(config.general().get("screen_read", "block")).lower()
+        return v if v in ("block", "advise", "off") else "block"
+    except Exception:
+        return "block"

@@ -988,10 +988,14 @@ STORY CHECK (judge the whole narration as one story, read by someone who knows n
   name or abbreviation most people don't know beyond the first two; 2 for each technical idea used without saying
   what it means in plain words ("2.7 meters per pixel" without "each dot in the photo covers 2.7 meters"); 2 for a
   made-up unit or image the viewer must translate back; 2 for a side fact the answer doesn't need; 1 for each line
-  carrying more than one new idea. "one_listen_fix": the single change that would help most, "" at 9 or 10."""
+  carrying more than one new idea. "one_listen_fix": the single change that would help most, "" at 9 or 10.
+- "off_topic": every line that does NOT help answer the one question: a second topic, a general fact or
+  background the answer doesn't need, a fact about something else, or a line that only repeats an earlier one.
+  {"line": n, "why": "what it adds that the answer doesn't need"}. Never list the hook, the payoff or the last
+  line (the call to action). Most good scripts have none; [] if none."""
 REVIEW_SHAPE = (', "story": {"premise_clear": 0, "model_valid": true, "model_problem": "", "continuity": [], '
                 '"conclusion_follows": true, "stranger": {"1": "", "2": "", "3": "", "4": "", "5": ""}, "one_listen": 0, '
-                '"one_listen_fix": ""}')
+                '"one_listen_fix": "", "off_topic": []}')
 LISTEN_MIN = 8           # one-listen clarity under this blocks (Connor, 2026-12-06: it was 6, and a 6 wasn't easy)
 PREMISE_MIN = 5          # premise clarity under this blocks; under 7 is a note
 STRANGER = ("what we're trying to understand", "what we need to know first", "how we get from the start to the answer",
@@ -1062,6 +1066,25 @@ def judged(story, lines):
                             "than the opening one"})
     elif cf is not None:
         parts["conclusion"] = 1.0
+    # ChatGPT directive 2, fix 5: one story. A line that wanders off the one question stops the script (the line
+    # is simply cut when the rest still works: script._prune). Video 87's "Moons circle planets, and some planets
+    # circle other stars" was only an editor note.
+    off = []
+    for c in story.get("off_topic") or []:
+        if not isinstance(c, dict):
+            continue
+        try:
+            n = int(c.get("line"))
+        except (TypeError, ValueError):
+            continue
+        if not 1 < n < len(lines) or beats[n - 1] in ("hook", "payoff", "loop") or n in off:
+            continue
+        off.append(n)
+        why = " ".join(str(c.get("why") or "").split())[:160]
+        out.append({"hard": True, "kind": "off_topic", "line": n,
+                    "text": f"line {n} is off the one question" + (f" ({why})" if why else "")})
+    if story.get("off_topic") is not None:
+        parts["focus"] = max(0.0, 1 - 0.5 * len(off))
     st = story.get("stranger")
     if isinstance(st, dict):
         blank = [k for k in ("1", "2", "3", "4", "5") if len(" ".join(str(st.get(k) or "").split())) < 8]
@@ -1105,6 +1128,8 @@ ROOT = {   # kind -> (root cause, prevention rule) for the failure memory
                  "count in the real unit; an everyday image may compare the answer, never replace its unit"),
     "numbers": ("too many numbers said out loud for one listen",
                 "say at most three numbers: what goes in and the answer; show unit changes on screen only"),
+    "off_topic": ("a line wandered off the one question (a second topic or a side fact)",
+                  "every line must help answer the one question; cut side facts and general background"),
     "listen": ("a first-time viewer couldn't follow it in one listen",
                "one new idea per line, few new names, every technical idea said in plain words, no side facts"),
     "origin": ("a number on screen had no traceable source or calculation",

@@ -1035,6 +1035,15 @@ def pick_draft(raw, topic):
 MAX_NEEDS = 2
 
 
+def comparison_check_on():
+    """Config "comparison_check" (default on): size, distance, speed and weight comparisons re-worked by code."""
+    try:
+        from studio import config
+        return config.general().get("comparison_check", True) is not False
+    except Exception:
+        return True
+
+
 def number_check_on():
     try:
         from studio import config
@@ -1614,7 +1623,7 @@ def review(draft, topic, video_id=None, recheck=None):
     hooks = "\n".join(f"H{i}. {h}" for i, h in enumerate(draft["hooks"]))
     if recheck:
         ans = _recheck(draft, topic, fact_list, lines, recheck, unread={f"F{i + 1}" for i in range(len(facts))
-                                                                        if not seen[i]})
+                                                                        if not seen[i]}, video_id=video_id)
         if ans is not None:
             return _judged(draft, ans, video_id, rechecked=sorted(recheck["changed"]), facts=facts)
     story_ask = story_shape = model_txt = ""
@@ -1678,7 +1687,7 @@ relationship is wrong (for example calling the gap between two hot spots the dis
 spot, mixing up a wavelength and half of it, or a cause that isn't the real cause) is "wrong", with the correct
 statement. Any calculation in the narration must follow from the line before it. When a claim is uncertain or
 debated, the line must say so plainly; a guess stated as a fact is "unsupported".
-{EVENT_CHECK}
+{EVENT_CHECK}{rejected_ask(video_id)}
 Rate each hook 0-10 on curiosity, clarity, specificity, honesty (10 = fully delivered by the script, no bait) and
 speed (gets to the point at once).{proven_txt}
 Also: {loop_ask}, "rehook" 0-10 (does the middle keep a drifting viewer
@@ -1751,6 +1760,15 @@ def _judged(draft, ans, video_id, rechecked=None, facts=None):
                 all(n in " ".join(texts[:-1]).replace(",", "") for n in rules.numbers(t)):
             asks.add(i)                              # a CTA that only repeats the Short's own number claims nothing new
     claims = [c for c in claims if not (c.get("verdict") == "unsupported" and c.get("line") in asks)]
+    if comparison_check_on():                    # ChatGPT directive 2, fix 2: analogies worked out again by code
+        from studio import compare
+        for p in compare.check([str(ln.get("text") or "") for ln in draft.get("lines") or []]):
+            note = f"comparison check: {p['text']}"
+            hit = [c for c in claims if c.get("line") == p["line"]]
+            for c in hit:                          # the code's measurements win over a source page's paraphrase
+                c.update(verdict="wrong", note=note, overruled=c.get("verdict"))
+            if not hit:
+                claims.append({"line": p["line"], "verdict": "wrong", "note": note, "by": "comparison check"})
     for c in claims:
         if c.get("verdict") in ("unsupported", "wrong"):
             problems.append(f"line {c.get('line')} is {c['verdict']}: {c.get('note', '')}".strip())
@@ -1944,7 +1962,7 @@ def story_recheck_plan(old_draft, new_draft, prior_checks):
     return {"changed": changed, "kept": kept, "prior": prior_checks, "story": True}
 
 
-def _recheck(draft, topic, fact_list, lines, plan, unread=()):
+def _recheck(draft, topic, fact_list, lines, plan, unread=(), video_id=None):
     """The checker's answer for a fixed script, asking only about the changed lines (the whole script is shown, so
     each is judged in context). Kept lines keep their verdicts; hook, loop, re-hook and originality ratings carry
     over, since none of those lines changed. None if the answer is unusable (then the full check runs)."""
@@ -1977,7 +1995,7 @@ Sources:
 Script lines:
 {lines}
 
-{EVENT_CHECK}
+{EVENT_CHECK}{rejected_ask(video_id)}
 For each of {ask} that states a fact or number, give a verdict: "supported" (a source says it, or it follows by
 arithmetic from sourced numbers), "unsupported" (no source backs it) or "wrong" (a source contradicts it; give the
 correct statement and the URL). A line that only states standard textbook science (a named law or formula, or a
@@ -2509,7 +2527,7 @@ def _prune(draft, rev):
         return None
     flagged = {}
     for h in hard:
-        m = LINE_PROBLEM.match(h)
+        m = LINE_PROBLEM.match(h) or OFF_TOPIC.match(h)
         if not m:
             return None
         flagged[int(m.group(1))] = h
@@ -2571,6 +2589,55 @@ def _repeated(video_id, row_id, problems):
 
 
 LINE_PROBLEM = re.compile(r"^line (\d+) is (unsupported|wrong)\b")
+OFF_TOPIC = re.compile(r"^narrative: line (\d+) is off the one question")   # directive 2, fix 5: cut, not reword
+
+
+REJECTED_MAX = 6                   # earlier turned-down claims shown to the checker and the writer
+
+
+def rejected_claims(video_id):
+    """ChatGPT directive 2, fix 1: every claim the fact-check turned down in an earlier draft of this Short
+    ([{"text", "why"}], newest first). Video 87's first check rejected "around another star"; a rewrite brought
+    it back in other words ("some planets circle other stars, where three candidates appeared") and the fresh
+    check passed it. Shown to the next checks and rewrites, a turned-down claim stays turned down."""
+    if video_id is None:
+        return []
+    out, seen = [], set()
+    for r in db.q("SELECT hook, structure, checks FROM scripts WHERE video_id IS ? AND status='failed' "
+                  "ORDER BY version DESC", video_id):
+        st = json.loads(r["structure"] or "{}")
+        lines = [str(ln.get("text") or "") if isinstance(ln, dict) else str(ln) for ln in st.get("lines") or []]
+        for h in json.loads(r["checks"] or "{}").get("hard_problems") or []:
+            m = LINE_PROBLEM.match(str(h))
+            if not m:
+                continue
+            n = int(m.group(1))
+            text = (r["hook"] if n == 1 and r["hook"] else lines[n - 1] if 0 < n <= len(lines) else "")
+            text = " ".join(str(text).split())
+            why = " ".join(str(h).split(":", 1)[1].split())[:240] if ":" in str(h) else m.group(2)
+            if text and text.lower() not in seen:
+                seen.add(text.lower())
+                out.append({"text": text[:200], "why": why})
+    return out[:REJECTED_MAX]
+
+
+def rejected_ask(video_id):
+    """The checker's instruction about claims turned down earlier, or ""."""
+    rej = rejected_claims(video_id)
+    if not rej:
+        return ""
+    return ("\nEARLIER DRAFTS of this Short had these claims turned down by the fact-check:\n"
+            + "\n".join(f'- "{r["text"]}" ({r["why"]})' for r in rej)
+            + "\nA line that says the same thing again in other words, or still implies it (in a list, a \"where\" or "
+              "\"which\" clause, a general statement that leads into it), gets the same verdict with the same note, "
+              "unless a source now really backs it.\n")
+
+
+def rejected_feedback(video_id):
+    """The same, as a rewrite note: never bring a turned-down claim back, reworded or implied."""
+    rej = rejected_claims(video_id)
+    return [f'never bring back this turned-down claim, reworded or implied: "{r["text"]}" ({r["why"][:160]})'
+            for r in rej]
 
 
 def _best_failed(video_id):
@@ -2638,16 +2705,17 @@ def revise_step(topic, video_id=None):
     row = _best_failed(video_id)
     checks = json.loads(row["checks"] or "{}")
     hard = checks.get("hard_problems") or []
+    never = rejected_feedback(video_id)           # claims turned down earlier stay out, reworded or not
     if any(CRITIC_REWRITE.search(h) for h in hard):
         # Connor's critic gate (test 40): a narrow line or story repair keeps every other line word for word, so it
         # can't fix weak pacing or a weak hook. The full rewrite gets every problem, the critic's notes included.
         orig = checks.get("originality")
-        fixed = write(topic, checks.get("problems") or [], _draft_of(row),
+        fixed = write(topic, (checks.get("problems") or []) + never, _draft_of(row),
                       keep_original=isinstance(orig, (int, float)) and orig >= ORIGINAL_MIN)
         return draft_step(topic, video_id, draft=fixed)
     if hard and all(LINE_PROBLEM.match(h) for h in hard):     # a near-miss: repair just those lines
         old = _draft_of(row)
-        fixed = _fix_lines(old, topic, hard)
+        fixed = _fix_lines(old, topic, hard + [p for p in never if p not in hard])
         if fixed:
             mapping = fixed.pop("_mapping", None)
             plan = recheck_plan(old, fixed, mapping, checks) if partial_recheck_on() else None
@@ -2670,9 +2738,9 @@ def revise_step(topic, video_id=None):
             return draft_step(topic, video_id, draft=fixed)
     orig = checks.get("originality")
     if isinstance(orig, (int, float)) and orig >= ORIGINAL_MIN:   # a full rewrite for other problems keeps the original image
-        fixed = write(topic, checks.get("problems") or [], _draft_of(row), keep_original=True)
+        fixed = write(topic, (checks.get("problems") or []) + never, _draft_of(row), keep_original=True)
         return draft_step(topic, video_id, draft=fixed)
-    return draft_step(topic, video_id, checks.get("problems") or [], _draft_of(row))
+    return draft_step(topic, video_id, (checks.get("problems") or []) + never, _draft_of(row))
 
 
 # story stops tied to one line (or one untold value), which a set-up line or a reworded line can fix
@@ -2732,12 +2800,15 @@ def _num(pattern, text):
 
 def near_misses(hard, crit=None):
     """The thumbs up (Connor, 2026-12-08: "yes a thumbs up would work"): the hard problems of a script that is only
-    a point or two short on judgment scores, or None when any problem is something else (a fact, a number, the
-    maths, a rule) or misses by more. Near misses: the critic's scores at most one under its floor, originality one
-    under the bar, one-listen clarity two under its bar, and at most one line that leans on something unsaid."""
+    a point or two short on style scores, or None when any problem is something else or misses by more. Near
+    misses: the critic's scores at most one under its floor and originality one under the bar.
+    ChatGPT directive 2, fix 6 (Connor, 2026-12-12): a wrong fact or a broken story is never a near miss, so it
+    can't be held and made anyway (video 87 was held with "line 3 leans on something never established" and a
+    7/10 one-listen score). Those stop the script; set config "hold_story_misses": true for the old rule."""
     if not hard:
         return None
     from studio import narrative, rules
+    story_ok = _hold_story_misses()
     gaps = 0
     for p in hard:
         p = str(p)
@@ -2750,17 +2821,25 @@ def near_misses(hard, crit=None):
             scores = [v for v in scores if isinstance(v, (int, float))]
             if not scores or min(scores) < rules.critic_floor() - HOLD_SHORT:
                 return None
-        elif p.startswith("narrative: hard to follow in one listen"):
+        elif story_ok and p.startswith("narrative: hard to follow in one listen"):
             o = _num(r"in one listen \((\d+(?:\.\d+)?)/10\)", p)
             if o is None or o < narrative.LISTEN_MIN - HOLD_LISTEN_SHORT:
                 return None
-        elif re.match(r"narrative: line \d+ leans on something never established", p):
+        elif story_ok and re.match(r"narrative: line \d+ leans on something never established", p):
             gaps += 1
             if gaps > HOLD_GAPS:
                 return None
         else:
             return None
     return [str(p) for p in hard]
+
+
+def _hold_story_misses():
+    try:
+        from studio import config
+        return config.general().get("hold_story_misses", False) is True
+    except Exception:
+        return False
 
 
 def held_count(video_id=None):

@@ -452,6 +452,34 @@ def edge_frames(path):
     return (first if ok else None), last
 
 
+def screen_read(checks, video_id, v, meta, path):
+    """ChatGPT directive 2, fix 4: the finished video's words read back by free OCR and compared with the script
+    (broken or wrong text, overlaps, text off the edge block; small or covered text is advice)."""
+    from studio import screentext
+    m = screentext.mode()
+    if m == "off":
+        return
+    if not screentext.available():
+        _add(checks, "words on screen read back", True, "not checked (text reader not installed yet)")
+        return
+    try:
+        row = db.one("SELECT hook, body FROM scripts WHERE video_id=? AND status='passed' ORDER BY version DESC "
+                     "LIMIT 1", video_id)
+        handle = (db.one("SELECT handle FROM channel WHERE id=1") or {"handle": ""})["handle"] or ""
+        pics = [a["path"] for a in db.q("SELECT path FROM assets WHERE video_id=? AND kind IN ('art:scene', "
+                                        "'photo:scene') ORDER BY id", video_id) if a["path"] and os.path.isfile(a["path"])]
+        exp = screentext.expected_texts(meta, dict(row) if row else None, v.get("title"), handle)
+        res = screentext.check(path, exp, pics)
+    except Exception as e:
+        _add(checks, "words on screen read back", True, f"not checked ({str(e)[:120]})")
+        return
+    bad = res["block"]
+    _add(checks, "words on screen read back", not bad or m == "advise",
+         ("; ".join(bad[:3]) + (" (advice only)" if m == "advise" else "")) if bad else
+         f"{res['lines']} text lines in {res['samples']} frames match the script"
+         + (f"; advice: {'; '.join(res['advice'][:2])}" if res["advice"] else ""))
+
+
 def check(video_id):
     from clipper import media
     from studio import script, video as vid_mod
@@ -516,6 +544,7 @@ def check(video_id):
     over, maybe = text_overlaps(rep)
     _add(checks, "text layers don't overlap", not over,
          "; ".join(over[:3] + [m + " (advice only)" for m in maybe]))
+    screen_read(checks, video_id, v, meta, path)
     if info.get("audio_duration") and info.get("video_duration"):
         gap = abs(float(info["audio_duration"]) - float(info["video_duration"]))
         _add(checks, "sound and picture same length", gap <= 0.25, f"{gap:.2f} s apart")
