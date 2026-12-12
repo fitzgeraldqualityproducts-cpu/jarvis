@@ -420,7 +420,9 @@ miles" shows "2 miles", never "3,600 m"), and big numbers are written with comma
 Show ONLY numbers the narrator says out loud, in that line or an earlier one: never the working, an input or a
 converted unit the voice doesn't say (they are taken off the screen). The checked calculations, for reference:
 {calcs or '- (none)'}
-Keep text short (labels under 6 words, headline under 9). Every scene must explain or show its line, not
+Keep text short (labels under 6 words, headline under 9). On-screen words make no claim the narration doesn't:
+a label never adds a fact, a place or a cause the voice doesn't say (video 87 showed "Around a distant star"
+when the narration never said where the moons are). Every scene must explain or show its line, not
 decorate it: a number gets number (it lands as itself with its unit and holds; it never counts through
 in-between values); a calculation whose terms the line says gets equation (it builds term by term); two or
 more quantities compared get compare (side by side, same unit); sizes far apart get scale; a process of three or more real stages gets steps (never a list that
@@ -2140,7 +2142,9 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
             db.set_video(video_id, meta=json.dumps(dict(meta, scenes=scenes)))
     # the pre-production gate (Video 35 audit): each problem is fixed in its own scene before anything is painted
     from studio import art as _art0, preflight
-    scenes, pre = preflight.run(st, row["hook"], scenes, offered=_art0.shots_on())
+    from studio import script as _script0
+    scenes, pre = preflight.run(st, row["hook"], scenes, offered=_art0.shots_on(),
+                                rejected=[r["text"] for r in _script0.rejected_claims(video_id)])
     from studio import rules
     core_look = rules.look_on()
     if core_look:                                 # Connor's core rules: never two wide surface shots in a row

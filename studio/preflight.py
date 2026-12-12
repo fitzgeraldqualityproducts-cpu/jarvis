@@ -259,14 +259,23 @@ def unsaid_words(text, said):
     return out
 
 
-def screen_words(scenes, texts):
-    """(scenes, fixed) every caption, header and label on screen says only what the voice says (or a call to
-    action / attribution). Video 87 showed "Around a distant star", a claim the fact-check had turned down and the
-    narration no longer made. An unsaid label is taken off (a number card gets its line's own phrase); an unsaid
-    header becomes its line's own words."""
+def echoes(text, claim, said):
+    """Does an on-screen text repeat a turned-down claim? Two or more of its words come from the claim and at
+    least one of them is a word the narration never says."""
+    words = {_stem(w) for w in re.findall(r"[a-z']+", str(text or "").lower()) if len(w) > 3 and w not in STOPWORDS}
+    shared = words & {_stem(w) for w in re.findall(r"[a-z']+", str(claim or "").lower()) if len(w) > 3}
+    return len(shared) >= 2 and bool(unsaid_words(text, said))
+
+
+def screen_words(scenes, texts, rejected=()):
+    """(scenes, fixed, notes) ChatGPT directive 2, fix 3. Video 87 showed "Around a distant star", repeating a
+    claim the fact-check had turned down ("Around another star"); the narration no longer made it. An on-screen
+    label or header that echoes a turned-down claim is taken off (a header becomes its line's own words). Words
+    the narration never says are noted (labels often add plain framing like "time between blinks", so they are
+    not taken off for that alone; the planner is told to add no new claims)."""
     from studio import video
     said = _said(texts)
-    out, fixed = [], []
+    out, fixed, notes = [], [], []
     for k, sc in enumerate(scenes):
         if not isinstance(sc, dict):
             out.append(sc)
@@ -277,24 +286,22 @@ def screen_words(scenes, texts):
             v = sc.get(f)
             if not isinstance(v, str) or not v.strip() or re.match(r"\s*(source|credit|image|photo)s?\b", v, re.I):
                 continue
-            bad = unsaid_words(v, said)
-            if not bad:
+            claim = next((c for c in rejected or () if echoes(v, c, said)), None)
+            if not claim:
+                bad = unsaid_words(v, said)
+                if bad:
+                    notes.append(f"scene {k + 1}: on-screen \"{v[:60]}\" uses words the voice doesn't say "
+                                 f"({', '.join(bad[:3])})")
                 continue
-            if f == "text" and sc.get("type") == "headline":
-                new = video.phrase_label(line, 9)
-            elif f == "label" and sc.get("type") == "number":
-                new = video._fallback(line).get("label", "") if line else ""
-                new = "" if unsaid_words(new, said) else new
-            else:
-                new = ""
+            new = video.phrase_label(line, 9) if f == "text" and sc.get("type") == "headline" else ""
             if new:
                 sc[f] = new
             else:
                 sc.pop(f, None)
-            fixed.append(f"scene {k + 1}: on-screen \"{v[:60]}\" says what the voice doesn't ({', '.join(bad[:3])}); "
-                         + (f"now \"{new[:60]}\"" if new else "taken off"))
+            fixed.append(f"scene {k + 1}: on-screen \"{v[:60]}\" repeats a claim the fact-check turned down "
+                         f"(\"{claim[:60]}\"); " + (f"now \"{new[:60]}\"" if new else "taken off"))
         out.append(sc)
-    return out, fixed
+    return out, fixed, notes
 
 
 def screen_words_on():
@@ -307,7 +314,7 @@ def screen_words_on():
 
 # ---------- the gate ----------
 
-def run(structure, hook, scenes, offered=True, size=None, fps=None):
+def run(structure, hook, scenes, offered=True, size=None, fps=None, rejected=()):
     """The gate. offered: the orbit diagram may be used (it ships with the other new looks)."""
     lines = [dict(ln) for ln in structure.get("lines") or [] if isinstance(ln, dict)]
     if lines and hook:
@@ -352,8 +359,10 @@ def run(structure, hook, scenes, offered=True, size=None, fps=None):
             probs.append({"area": "visual", "scene": n, "reason": why, "fix": "show the line's object or a diagram",
                           "hard": False})
     if screen_words_on():
-        scenes, f = screen_words(scenes, texts)
+        scenes, f, notes = screen_words(scenes, texts, rejected)
         fixed += f
+        probs += [{"area": "visual", "scene": int(n.split()[1].rstrip(":")), "reason": n.split(": ", 1)[1],
+                   "fix": "on-screen words say only what the voice says", "hard": False} for n in notes[:4]]
     # technical
     from studio import video
     want = (1080, 1920)

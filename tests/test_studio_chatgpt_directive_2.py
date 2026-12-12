@@ -192,28 +192,39 @@ def test_video_87s_story_problems_are_no_longer_held():
 
 # ---------- 3: the words on screen ----------
 
-def test_the_unsaid_scene_label_is_taken_off():
+def test_a_label_repeating_the_turned_down_claim_is_taken_off():
     from studio import preflight
-    out, fixed = preflight.screen_words(SCENES_87, V3)
+    out, fixed, notes = preflight.screen_words(SCENES_87, V3, rejected=[V1[1]])
     assert "label" not in out[1] and out[1]["text"] == "Three candidate moons"
-    assert len(fixed) == 1 and "Around a distant star" in fixed[0] and "distant" in fixed[0]
+    assert len(fixed) == 1 and "Around a distant star" in fixed[0] and "turned down" in fixed[0]
     assert out[3]["label"].startswith("Source:")                     # attributions stay
     assert out[4]["label"] == "Comment your answer"                  # calls to action stay
     assert out[2]["label"] == "fit across three Earths"
 
 
-def test_an_unsaid_header_becomes_the_lines_own_words():
+def test_plain_framing_words_are_only_a_note():
     from studio import preflight
-    out, fixed = preflight.screen_words([{"type": "headline", "text": "Orbiting a distant sun"}], [V3[1]])
-    assert out[0]["text"] and not preflight.unsaid_words(out[0]["text"], preflight._said([V3[1]]))
-    assert fixed
+    out, fixed, notes = preflight.screen_words(SCENES_87, V3)       # nothing was turned down
+    assert out[1]["label"] == "Around a distant star" and not fixed
+    assert notes and "distant" in notes[0]
+    out, fixed, _ = preflight.screen_words([{"type": "headline", "text": "Orbiting another star"}], [V3[1]],
+                                           rejected=[V1[1]])
+    assert fixed and out[0]["text"] and not preflight.echoes(out[0]["text"], V1[1], preflight._said([V3[1]]))
 
 
 def test_the_gate_runs_the_screen_words_check():
     from studio import preflight
     st = {"lines": _lines(V3)}
-    scenes, rep = preflight.run(st, V3[0], SCENES_87, offered=False)
+    scenes, rep = preflight.run(st, V3[0], SCENES_87, offered=False, rejected=[V1[1]])
     assert "label" not in scenes[1] and any("Around a distant star" in f for f in rep["fixed"])
+    scenes, rep = preflight.run(st, V3[0], SCENES_87, offered=False)
+    assert scenes[1]["label"] == "Around a distant star" and rep["ok"]
+
+
+def test_the_planner_is_told_labels_add_no_claims():
+    from pathlib import Path
+    src = (Path(__file__).resolve().parent.parent / "studio" / "video.py").read_text(encoding="utf-8")
+    assert "a label never adds a fact" in src and "rejected=[r[\"text\"] for r in _script0.rejected_claims" in src
 
 
 # ---------- 4: reading the finished video ----------
