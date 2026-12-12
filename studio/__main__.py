@@ -49,6 +49,10 @@
   localtest   offline test of the PC's own AI model on past Shorts (drafts, word-count fits, stiff-line fixes,
               picture checks) next to what Claude did; saves nothing and changes no setting. --judge adds one
               Claude judging call per idea; --n, --drafts, --model, --vision, --parts drafts,length,polish,stills
+  goldset     the gold standard: top science Shorts from other channels, measured here (pace, cuts, hook,
+              captions, loudness, length), and studio Shorts scored against them as notes only:
+              goldset (show) | goldset pick [--add] | goldset add <link|file> | goldset remove <id> | goldset score <video>
+              (a reference is downloaded, measured and deleted at once; only its numbers are kept; no Claude calls)
   stops       how many Shorts passed or stopped at the script stage, and why (--since YYYY-MM-DD); read only
   refsample   the reference-picture check for "object_ref": one car (or refsample "<thing>" "<place>" ...) drawn in
               three places from words only, next to the same following one reference picture; on the PC, no
@@ -875,6 +879,10 @@ def main(argv):
         from studio import localtest
         health.startup()
         return localtest.main(argv[1:])
+    elif cmd == "goldset":
+        from studio import goldset
+        health.startup()
+        return goldset.main(argv[1:])
     elif cmd == "stops":
         from studio import stops
         since = argv[argv.index("--since") + 1] if "--since" in argv and argv.index("--since") + 1 < len(argv) else None
