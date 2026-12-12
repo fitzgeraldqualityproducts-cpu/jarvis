@@ -33,7 +33,7 @@ export type ShortProps = {
   palette: {cyan: string; amber: string; text: string; background: string};
   caption: {y: number; left: number; width: number; size: number; maxLines: number; lineHeight?: number};
   fade: number; punch: number; loopBlend: number;
-  camera?: 'calm' | 'lively';
+  camera?: 'calm' | 'lively' | 'brisk';
   look?: 'diagram' | 'hud';
   type?: 'serif' | 'bold';
   fx?: Cue[];
@@ -484,15 +484,19 @@ const ShotLayer: React.FC<{video: string; fps: number}> = ({video, fps}) => {
 const SEGMENT = 2.5, SEGMENT_MIN = 1.0, LIVELY_ZOOM = 0.08, LIVELY_DRIFT = 45;
 const REFRAME: [number, number, number][] = [[1.0, 0, 0], [1.08, -35, 30], [1.04, 20, -30], [1.10, 0, -60]];
 const MOVE_DIR: [number, number][] = [[0, 0], [1, 0], [0, -1], [-1, 0]];
-const flatLively = (t: number, span: number, index: number) => {
+// the brisk camera (config "camera": "brisk"): twice the speed, and the push-in-only pieces drift right and up too
+const BRISK_SPEED = 2.0, BRISK_PUSH: [number, number] = [0.6, -0.6];
+const flatLively = (t: number, span: number, index: number, brisk = false) => {
   let j = Math.floor(Math.max(0, t) / SEGMENT);
   if (j > 0 && span - j * SEGMENT < SEGMENT_MIN) j -= 1;
   const u = Math.max(0, t) - j * SEGMENT;
   const [base, ox, oy] = REFRAME[j % REFRAME.length];
-  const [sx, sy] = MOVE_DIR[(index + j) % MOVE_DIR.length];
-  const x = ox + sx * LIVELY_DRIFT * u, y = oy + sy * LIVELY_DRIFT * u;
+  let [sx, sy] = MOVE_DIR[(index + j) % MOVE_DIR.length];
+  const sp = brisk ? BRISK_SPEED : 1;
+  if (brisk && sx === 0 && sy === 0) [sx, sy] = BRISK_PUSH;
+  const x = ox + sx * LIVELY_DRIFT * sp * u, y = oy + sy * LIVELY_DRIFT * sp * u;
   // zoomed in at least enough that the shifted picture still covers the frame (no edge ever shows)
-  const scale = Math.max(base * (1 + LIVELY_ZOOM * u), 1 + 2 * Math.abs(x) / 1080, 1 + 2 * Math.abs(y) / 1920);
+  const scale = Math.max(base * (1 + LIVELY_ZOOM * sp * u), 1 + 2 * Math.abs(x) / 1080, 1 + 2 * Math.abs(y) / 1920);
   return {scale, x, y};
 };
 
@@ -501,7 +505,7 @@ const CinemaScene: React.FC<{scene: Scene; index: number; p: ShortProps}> = ({sc
   const t = frame / p.fps;
   const span = Math.max(0.5, scene.end - scene.start);
   const k = Math.min(1, Math.max(0, t / span));
-  const lv = p.camera === 'lively' ? flatLively(t, span, index) : null;
+  const lv = p.camera === 'lively' || p.camera === 'brisk' ? flatLively(t, span, index, p.camera === 'brisk') : null;
   const zoom = lv ? lv.scale : 1 + 0.08 * k;                 // a slow, steady push-in, like a moving camera
   const drift = lv ? lv.x : (index % 2 === 0 ? -1 : 1) * 18 * k;
   const rise = lv ? lv.y : 0;

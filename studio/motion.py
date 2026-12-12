@@ -19,18 +19,43 @@ FOCUS = (0.5, 0.45)      # the camera pushes in towards here (fraction of width,
 # "lively" camera (2026-12-12, after the gold set: top science Shorts move 2.8-6.3, ours 1.8, and stood still 71% of
 # the time against 4-38%): the move keeps a steady speed from the first frame to the last (no slow start and stop,
 # which read as a still picture), at the same speed per second however long the scene is.
-# config "camera": "calm" (default, the moves above) or "lively"; `--lively` tries it for one run.
+# config "camera": "calm" (default, the moves above), "lively" or "brisk" (below); `--lively` tries it for one run.
 LIVELY_ZOOM = 0.08       # zoom of the nearest things per second...
 LIVELY_DRIFT = 45.0      # ...and sideways/vertical drift in px per second
 
 
-def camera_mode():
+# "brisk" camera (2026-12-12): the lively camera at twice the speed, and the push-in-only pieces drift too (video 87's
+# depth pictures: movement 1.05 -> 1.80, still 70% -> 12%). config "camera": "brisk"; `--brisk` tries it for one run.
+BRISK_SPEED = 2.0
+BRISK_PUSH = (0.6, -0.6)  # a push-in-only piece also drifts right and up at this share of LIVELY_DRIFT
+
+
+def _setting():
     try:
         from studio import config
-        m = str(config.general().get("camera", "calm")).lower()
+        return str(config.general().get("camera", "calm")).lower()
     except Exception:
-        m = "calm"
-    return "lively" if m == "lively" else "calm"
+        return "calm"
+
+
+def camera_mode():
+    """"lively" for the lively and brisk cameras (brisk() tells them apart), else "calm"."""
+    return "lively" if _setting() in ("lively", "brisk") else "calm"
+
+
+def brisk():
+    return _setting() == "brisk"
+
+
+def lively_move(index, j):
+    """(speed, x direction, y direction) of framing j of scene index under the lively/brisk camera."""
+    _, _, dx, dy = MOVES[(index + j) % len(MOVES)]
+    sx, sy = (math.copysign(1.0, dx) if dx else 0.0), (math.copysign(1.0, dy) if dy else 0.0)
+    if not brisk():
+        return 1.0, sx, sy
+    if not sx and not sy:
+        sx, sy = BRISK_PUSH
+    return BRISK_SPEED, sx, sy
 
 
 # The first lively test (video 87, 2026-12-12) still stood still 77% of the time: one picture held 18 s, and a move
@@ -54,12 +79,12 @@ def lively_maps(depth, t, span, index, W=1080, H=1920, grid=None):
     LIVELY_ZOOM / LIVELY_DRIFT per second (the move turns with each framing). t=0 is exactly the picture."""
     j, u = segment(t, span)
     base, ox, oy = REFRAME[j % len(REFRAME)]
-    _, _, dx, dy = MOVES[(index + j) % len(MOVES)]
+    sp, sx, sy = lively_move(index, j)
     xs, ys = grid if grid is not None else np.meshgrid(np.arange(W, dtype=np.float32), np.arange(H, dtype=np.float32))
     near = FAR_SHARE + (1 - FAR_SHARE) * depth
-    ddx = math.copysign(LIVELY_DRIFT * u, dx) if dx else 0.0
-    ddy = math.copysign(LIVELY_DRIFT * u, dy) if dy else 0.0
-    s = base * (1.0 + LIVELY_ZOOM * u * near)
+    ddx = LIVELY_DRIFT * sp * u * sx
+    ddy = LIVELY_DRIFT * sp * u * sy
+    s = base * (1.0 + LIVELY_ZOOM * sp * u * near)
     edge = 1.0 + (abs(ddx) / W + abs(ddy) / H) * 2.2
     cx, cy = FOCUS[0] * W, FOCUS[1] * H
     mx = cx + (xs - cx) / (s * edge) - ox - ddx * (near - 0.5)
@@ -72,11 +97,11 @@ def flat_lively(t, span, index, W=1080, H=1920):
     do the same sums)."""
     j, u = segment(t, span)
     base, ox, oy = REFRAME[j % len(REFRAME)]
-    _, _, dx, dy = MOVES[(index + j) % len(MOVES)]
-    x = ox + (math.copysign(LIVELY_DRIFT * u, dx) if dx else 0.0)
-    y = oy + (math.copysign(LIVELY_DRIFT * u, dy) if dy else 0.0)
+    sp, sx, sy = lively_move(index, j)
+    x = ox + LIVELY_DRIFT * sp * u * sx
+    y = oy + LIVELY_DRIFT * sp * u * sy
     # zoomed in at least enough that the shifted picture still covers the frame (no edge ever shows)
-    s = max(base * (1.0 + LIVELY_ZOOM * u), 1.0 + 2.0 * abs(x) / W, 1.0 + 2.0 * abs(y) / H)
+    s = max(base * (1.0 + LIVELY_ZOOM * sp * u), 1.0 + 2.0 * abs(x) / W, 1.0 + 2.0 * abs(y) / H)
     return s, x, y
 
 
