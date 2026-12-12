@@ -85,8 +85,10 @@ def _resample(x, rate, to=RATE):
     return np.interp(np.linspace(0, len(x) - 1, n), np.arange(len(x)), x).astype(np.float32)
 
 
-def tidy(samples, rate, max_pause=0.45, edge=0.12):
-    """Trims silence at both ends (keeping `edge` s) and shortens pauses longer than max_pause."""
+def tidy(samples, rate, max_pause=0.45, edge=0.12, hold=(), hold_pause=0.0):
+    """Trims silence at both ends (keeping `edge` s) and shortens pauses longer than max_pause. `hold`: times (s)
+    where a line starts that has a dramatic pause before it (the peak line, voice emotion); the pause right before
+    each is kept up to hold_pause instead."""
     x = np.asarray(samples, dtype=np.float32).reshape(-1)
     hop = int(rate * 0.02)
     k = len(x) // hop
@@ -102,9 +104,30 @@ def tidy(samples, rate, max_pause=0.45, edge=0.12):
         quiet = 0 if loud[i] else quiet + 1
         if quiet * 0.02 <= max_pause:
             keep.append(i)
+    if hold and hold_pause > max_pause:
+        keep = _held(keep, loud, first, last, [int(h * rate) // hop for h in hold], int(hold_pause / 0.02))
     body = np.concatenate([x[i * hop:(i + 1) * hop] for i in keep])
     pad = np.zeros(int(rate * edge), dtype=np.float32)
     return np.concatenate([pad, body, pad])
+
+
+def _held(keep, loud, first, last, frames, hold_n):
+    """keep (frame numbers) with the quiet run in front of each marked line start (frames) kept up to hold_n
+    frames long, so the pause before the peak line isn't cut to the usual limit. Silence only: no sound is moved."""
+    kept = set(keep)
+    for f in frames:
+        end = min(max(f, first), last)
+        stop = min(last, end + 50)                      # the line's own lead-in silence (up to 1 s) counts too
+        while end < stop and not loud[end]:
+            end += 1
+        start = end
+        while start > first and not loud[start - 1]:
+            start -= 1
+        run = range(start, end)
+        if len(run) > 1:
+            kept.difference_update(run)
+            kept.update(run[:hold_n])
+    return sorted(kept)
 
 
 # Tighter voice (Connor's pick 5, 2026-12-04; config "voice_tighten", OFF until he approves a sample): pauses over
@@ -193,6 +216,30 @@ DELIVERY = {"hook": {"exaggeration": 0.1, "pause_before": 0.0},
 DELIVERY["peak"] = DELIVERY["payoff"]
 GAP = 0.18
 
+# Voice emotion (Connor's picks 4 and 6, 2026-12-12; config "voice_emotion", OFF until he approves a sample, or
+# --emotion for one run). Each line gets the feeling of its beat instead of a flat read: calm and a little quicker
+# for the setup and the maths, the most feeling for the peak with a short dramatic pause just before it (kept when
+# the pauses are tidied), and a playful lift for the ending. Same words, same voice, no Claude call. The quicker
+# setup lines pay for the pause, and the length fit (fit_length) still measures the whole voice against the 25 s
+# maximum, shrinking the pause to FIT_PEAK_PAUSE first when it's over.
+PEAK_PAUSE = 0.65          # silence before the peak line (the old payoff pause was 0.42, cut to 0.45 / 0.28 by tidy)
+FIT_PEAK_PAUSE = 0.45      # what it shrinks to when the voice is over the length budget
+SETUP_TEMPO = 1.06         # setup and maths lines said 6% quicker (pitch kept)
+EMOTION = {"hook": {"exaggeration": 0.1},
+           "setup": {"exaggeration": -0.1, "cfg": 0.05, "tempo": SETUP_TEMPO},
+           "math": {"exaggeration": -0.05, "tempo": SETUP_TEMPO},
+           "rehook": {"exaggeration": 0.12, "cfg": -0.1, "pause_before": 0.3},
+           "payoff": {"exaggeration": 0.3, "cfg": -0.2, "pause_before": PEAK_PAUSE},
+           "loop": {"exaggeration": 0.2, "cfg": -0.1}}
+EMOTION["peak"] = EMOTION["payoff"]
+
+
+def emotion_on():
+    try:
+        return config.general().get("voice_emotion", False) is True
+    except Exception:
+        return False
+
 
 def segments(text, video_id=None, base_ex=0.5, base_cfg=0.5):
     """The script as [{text, exaggeration, cfg_weight, pause_before, beat}] when the passed script's lines (with
@@ -214,16 +261,33 @@ def segments(text, video_id=None, base_ex=0.5, base_cfg=0.5):
             peak = _video.peak_line(row, {"lines": lines})
         except Exception:
             peak = None
+        table = EMOTION if emotion_on() else DELIVERY
+        has_peak = peak is not None and 0 < peak < len(lines) - 1
         out = []
         for i, (ln, t) in enumerate(zip(lines, texts)):
-            d = DELIVERY.get(str(ln.get("beat") or ""), {})
-            if i == peak and i > 0 and i < len(lines) - 1:
-                d = DELIVERY["peak"]
-            out.append({"text": t, "beat": ln.get("beat") or "",
-                        "exaggeration": round(min(0.9, base_ex + d.get("exaggeration", 0.0)), 2),
-                        "cfg_weight": round(max(0.2, base_cfg + d.get("cfg", 0.0)), 2),
-                        "pause_before": d.get("pause_before", 0.0)})
-        return out if any(o["beat"] in DELIVERY for o in out) else None
+            d = table.get(str(ln.get("beat") or ""), {})
+            if i == peak and has_peak:
+                d = table["peak"]
+            ex, cfg = base_ex + d.get("exaggeration", 0.0), base_cfg + d.get("cfg", 0.0)
+            if table is EMOTION:                        # calm lines never go flat, and no line goes stiff
+                ex, cfg = max(min(base_ex, 0.25), ex), min(max(base_cfg, 0.8), cfg)
+            seg = {"text": t, "beat": ln.get("beat") or "",
+                   "exaggeration": round(min(0.9, ex), 2), "cfg_weight": round(max(0.2, cfg), 2),
+                   "pause_before": d.get("pause_before", 0.0)}
+            if table is EMOTION:
+                if i > 0 and d.get("tempo"):            # the hook keeps its own speed (fit_hook times it)
+                    seg["tempo"] = d["tempo"]
+                if i > 0 and d is table["peak"]:        # the dramatic pause before it survives tidy()
+                    seg["hold"] = True
+            out.append(seg)
+        if table is EMOTION:                            # one dramatic pause: the peak line's (else the first payoff's)
+            held = [o for o in out if o.get("hold")]
+            keep = out[peak] if has_peak and out[peak].get("hold") else (held[0] if held else None)
+            for o in held:
+                if o is not keep:
+                    o.pop("hold")
+                    o["pause_before"] = DELIVERY["payoff"]["pause_before"]
+        return out if any(o["beat"] in table for o in out) else None
     except Exception:
         return None
 
@@ -252,16 +316,61 @@ def _chatterbox(text, s, out, video_id=None):
                 os.remove(raw)
             except OSError:
                 pass
+    holds = []
+    if segs and any(sg.get("tempo") or sg.get("hold") for sg in segs):
+        try:                               # voice emotion: quicker setup lines; where the peak's pause is
+            x, holds, info["emotion"] = shape(x, rate, info.get("parts") or [], info.get("_take_lengths", {}), segs)
+        except Exception as e:
+            info["emotion"] = {"problem": f"couldn't shape the delivery: {str(e)[:120]}"}
     if segs and fit_on():                  # the hook is segment 0: said by 2.5 s, or sped up a little
         k = sum(1 for p in info.get("parts") or [] if isinstance(p, dict) and int(p.get("seg", -1)) == 0)
         if k:
+            n0 = len(x)
             x, info["hook_fit"] = fit_hook(x, rate, _part_end(info["parts"], info.pop("_take_lengths", {}), k - 1))
+            holds = [h + len(x) - n0 for h in holds]   # the hook comes first, so everything after it moved
     info.pop("_take_lengths", None)
+    if holds:
+        info["hold_at"] = [round(h / rate, 3) for h in holds]
     vc = info.get("voice_check") or {}
     if vc.get("worst", 0) >= voicecheck.GARBLED_AT:
         raise engines.EngineError(f"Chatterbox garbled a sentence even after {vc.get('rounds', 0)} retakes "
                                   f"(\"{vc.get('worst_text', '')[:80]}\")")
     return x, rate, info
+
+
+def shape(x, rate, parts, take_lengths, segs):
+    """Voice emotion after the recording: each sentence of a line with "tempo" said that much quicker (pitch kept),
+    the silences between sentences untouched. Returns (samples, sample positions where a "hold" line starts,
+    report). The hook (segment 0) is never touched, so its end stays where fit_hook looks for it."""
+    x = np.asarray(x, dtype=np.float32).reshape(-1)
+    parts = [p for p in parts if isinstance(p, dict)]
+    spans, shift = [], 0                   # where each sentence sits after retakes of another length were spliced in
+    for j, p in enumerate(parts):
+        start = p["start"] + shift
+        if j in take_lengths:
+            shift += take_lengths[j] - (p["end"] - p["start"])
+        spans.append((start, p["end"] + shift, int(p.get("seg", 0))))
+    out, pos, holds, seen, faster = [], 0, [], set(), 0
+    for start, end, si in spans:
+        if start < pos or end > len(x):
+            raise ValueError("the sentence positions don't match the recording")
+        out.append(x[pos:start])
+        here = sum(len(c) for c in out)
+        seg = segs[si] if 0 <= si < len(segs) else {}
+        if seg.get("hold") and si not in seen:
+            holds.append(here)
+        seen.add(si)
+        piece = x[start:end]
+        tempo = float(seg.get("tempo") or 1.0)
+        if si > 0 and tempo > 1.0 and len(piece) > rate * 0.2:
+            piece = np.asarray(_stretch(piece, rate, min(tempo, 1.15)), dtype=np.float32).reshape(-1)
+            faster += 1
+        out.append(piece)
+        pos = end
+    out.append(x[pos:])
+    y = np.concatenate(out) if out else x
+    return y, holds, {"quicker_sentences": faster, "saved_seconds": round((len(x) - len(y)) / rate, 2),
+                      "peak_pause": bool(holds)}
 
 
 def _retakes(x, rate, info, job, raw):
@@ -466,9 +575,9 @@ def narrate(text, out, video_id=None, engine=None, record=True):
         try:
             samples, rate, info = _chatterbox(text, s, out, video_id)
             rec = _finish(samples, rate, out, text, video_id, s, "chatterbox", "chatterbox-tts==0.1.7 (channel voice "
-                          f"{s['voice']})", t0)
+                          f"{s['voice']})", t0, hold=info.get("hold_at") or ())
             rec["engine_info"] = {k: info.get(k) for k in ("device", "sentences", "took", "delivery", "voice_check",
-                                                           "hook_fit")}
+                                                           "hook_fit", "emotion")}
             if rec["checks"]["ok"]:
                 return _save(rec, record)
             fallback = "Chatterbox's audio failed its checks: " + "; ".join(rec["checks"]["problems"])
@@ -525,20 +634,25 @@ def fit_length(seconds, pause, tempo, budget):
                                   f"{new_pause:g} s, speed x{new_tempo:g}")
 
 
-def _finish(samples, rate, out, text, video_id, s, engine, version, t0):
+def _finish(samples, rate, out, text, video_id, s, engine, version, t0, hold=()):
+    """hold: times (s) where a line with a dramatic pause before it starts (voice emotion); that pause is kept at
+    PEAK_PAUSE, or FIT_PEAK_PAUSE when the voice has to be fitted into the length budget."""
     from clipper import media
     raw = Path(out).with_suffix(".raw.wav")
     pause, tempo = tighten()
+    hold_pause = PEAK_PAUSE if hold else 0.0
     fitted = ""
     if fit_on_length():
         x = _resample(np.asarray(samples).reshape(-1), rate)
         budget = length_budget()
-        secs = len(tidy(x, RATE, max_pause=pause)) / RATE
+        secs = len(tidy(x, RATE, max_pause=pause, hold=hold, hold_pause=hold_pause)) / RATE
         if secs / tempo > budget:                      # first the tighter pauses, then measured again
-            secs = len(tidy(x, RATE, max_pause=min(pause, TIGHT_PAUSE))) / RATE
+            hold_pause = min(hold_pause, FIT_PEAK_PAUSE)
+            secs = len(tidy(x, RATE, max_pause=min(pause, TIGHT_PAUSE), hold=hold, hold_pause=hold_pause)) / RATE
             pause, tempo, fitted = fit_length(secs, min(pause, TIGHT_PAUSE), tempo, budget)
             fitted = fitted or f"pauses shortened to {pause:g} s to fit the {budget:.1f} s budget"
-    media.write_wav(raw, tidy(_resample(np.asarray(samples).reshape(-1), rate), RATE, max_pause=pause), RATE)
+    media.write_wav(raw, tidy(_resample(np.asarray(samples).reshape(-1), rate), RATE, max_pause=pause, hold=hold,
+                              hold_pause=hold_pause), RATE)
     try:
         _loudnorm(raw, out, tempo)
     finally:
@@ -551,7 +665,8 @@ def _finish(samples, rate, out, text, video_id, s, engine, version, t0):
             "model_version": version, "seconds": checks["seconds"], "loudness": checks["lufs"],
             "checks": checks, "render_seconds": round(time.time() - t0, 1),
             **({"tightened": {"max_pause": pause, "tempo": tempo}} if tempo != 1.0 or pause != 0.45 else {}),
-            **({"fit_length": fitted} if fitted else {})}
+            **({"fit_length": fitted} if fitted else {}),
+            **({"peak_pause": round(hold_pause, 2)} if hold else {})}
 
 
 def _save(rec, record=True):
