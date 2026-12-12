@@ -153,3 +153,55 @@ def test_fill_keeps_only_narrated_shorts(studio_home, monkeypatch, tmp_path):  #
     assert goldset.fill(cands, n=2, fresh=True, say=said.append) == 2
     assert sorted(goldset.refs()) == ["1", "3"]                         # 2 had no narration, 4 wasn't needed
     assert any(s.startswith("dropped 2") for s in said)
+
+
+def _said(text, start=0.0, gap=0.35):
+    out, t = [], start
+    for w in text.split():
+        out.append({"w": w, "s": round(t, 2), "e": round(t + 0.3, 2)})
+        t += gap
+    return out
+
+
+SCRIPT = ("Could you survive a day on Venus? The ground is hot enough to melt lead. A single day there lasts "
+          "longer than its whole year, 243 Earth days. So which would you pick, Venus or Mars? Tell me in the comments.")
+
+
+def test_content_finds_hook_peak_and_ending():
+    from studio import goldset
+    c = goldset.content(_said(SCRIPT))
+    assert c["hook"] == "Could you survive a day on Venus?" and c["hook_shape"] == "challenge"
+    assert c["hook_by"] == pytest.approx(6 * 0.35 + 0.3, abs=0.01)
+    assert "243" in c["peak"] and 0.3 < c["peak_at"] < 0.7
+    assert c["ending_type"] == "comment ask" and c["sentences"] == 5
+    assert goldset.content([]) == {}
+
+
+def _gold(monkeypatch=None, n=4):
+    from studio import goldset
+    talk = {"pace": 2.8, "words": 60}
+    hooks = ["Could you survive a day on Venus?", "What if the Moon disappeared tonight?",
+             "This rock is older than the Sun.", "How deep can a human dive?"]
+    goldset._save_refs({str(i): dict(_ref(talk), views=(i + 1) * 1_000_000, title=f"T{i}",
+                                     c=goldset.content(_said(hooks[i] + " " + SCRIPT.split("? ", 1)[1])))
+                        for i in range(n)})
+
+
+def test_writer_gets_their_hooks_and_shape_as_inspiration(studio_home, monkeypatch):  # noqa: F811
+    from studio import config, goldset
+    assert goldset.prompt_text() == ""                                    # no gold set yet: nothing added
+    _gold()
+    text = goldset.prompt_text()
+    assert "TOP SCIENCE SHORTS FROM OTHER CHANNELS" in text and "never their words" in text
+    assert "How deep can a human dive?" in text and "Venus" not in text.split("\n")[-1]   # most viewed first, 3 shown
+    assert text.count("\n- ") == 3 and "big moment comes about" in text
+    monkeypatch.setattr(config, "general", lambda: {"gold_examples": 0})
+    assert goldset.prompt_text() == ""
+
+
+def test_a_hook_copied_from_the_gold_set_is_sent_back(studio_home):  # noqa: F811
+    from studio import goldset, script
+    _gold()
+    assert goldset.copied_hook("What if the Moon disappeared tonight? Tides stop.") is not None
+    assert goldset.copied_hook("What if Earth lost its Moon?") is None
+    assert any("copies another channel's hook" in p for p in script.hook_checks("What if the Moon disappeared tonight?"))
