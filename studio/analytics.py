@@ -4,8 +4,11 @@ fetch()     for each video the studio published: public counts from the Data API
             per 50 videos) and, once YouTube has them (they lag 1-3 days), watch time, average view
             percentage, likes, shares and subscribers from the YouTube Analytics API (comment COUNTS come from
             the Data API; comments themselves are never read), plus how many people were
-            still watching at ~10% of the Short (the hook). Missing numbers are recorded as missing,
-            never guessed or filled with zeros.
+            still watching at ~10% of the Short (the hook). Since 2026-12-12 also: "engaged views" (YouTube's
+            count of plays that went past the first moment, so engaged / all views = the share who did NOT
+            swipe straight away), how many were still there 2 seconds in, and how many watched to the end
+            (both from the retention curve). Missing numbers are recorded as missing, never guessed or
+            filled with zeros.
 channel()   the channel's own totals (subscribers, views), once a day, for the progress report.
 learn()     after a video has been public for 3+ days: a performance index (50 = typical for this
             channel), saved on its topic. With 3+ measured videos in a pillar, that pillar's ideas get a
@@ -19,7 +22,7 @@ import statistics
 import time
 import urllib.parse
 
-from studio import config, data_dir, db, guard, health, publish
+from studio import config, data_dir, db, guard, health, jobs, publish
 
 ANALYTICS = "https://youtubeanalytics.googleapis.com/v2/reports"
 METRICS = ("views", "estimatedMinutesWatched", "averageViewDuration", "averageViewPercentage", "likes",
@@ -29,8 +32,12 @@ MEASURE_AFTER_DAYS = 3        # a video's index is computed once it's been publi
 MIN_PER_PILLAR = 3            # measured videos a pillar needs before it gets a nudge
 MAX_NUDGE = 6.0               # points (topic scores are 0-100)
 # engagement (likes + comments + 2 x shares per 1,000 views; counts only, comments are never read) joined the
-# index on 2026-11-25 with a small weight, so views and watch time still lead
-WEIGHTS = {"views": 0.45, "avg_view_pct": 0.3, "subs_per_1k": 0.15, "engaged_per_1k": 0.10}
+# index on 2026-11-25 with a small weight, so views and watch time still lead. "stayed" (the share of plays that
+# weren't swiped away straight off, engagedViews / views) joined on 2026-12-12 (Connor picked "learn from real
+# viewers"); a part with no number for a Short is left out of that Short's index, never counted as zero.
+WEIGHTS = {"views": 0.40, "avg_view_pct": 0.25, "stayed": 0.10, "subs_per_1k": 0.15, "engaged_per_1k": 0.10}
+EARLY_SECONDS = 2.0           # "swiped away in the first 2 seconds": the share still there this far in
+END_AT = 0.95                 # "watched to the end": the share still there 95% of the way through
 
 
 def _date(t):
@@ -119,6 +126,47 @@ def hold_at(curve, at=0.1):
     return round(float(after[0][1]), 3) if after else None
 
 
+def _engaged(v, start):
+    """YouTube's engaged views for one video (plays that went past the first moment), or None. Asked on its own
+    so an account or video where YouTube refuses it never loses the other numbers."""
+    try:
+        r = _report({"ids": "channel==MINE", "startDate": start, "endDate": _date(time.time()),
+                     "metrics": "views,engagedViews", "filters": f"video=={v['youtube_id']}"})
+    except (jobs.Permanent, publish.UploadError):
+        return None
+    rows, heads = r.get("rows") or [], [h.get("name") for h in r.get("columnHeaders") or []]
+    if not rows or "engagedViews" not in heads:
+        return None
+    x = rows[0][heads.index("engagedViews")]
+    return None if x is None else int(x)
+
+
+def stayed(views, engaged):
+    """The share of plays that weren't swiped away straight off (0-1), or None without both numbers."""
+    if not views or engaged is None:
+        return None
+    return round(max(0.0, min(1.0, float(engaged) / float(views))), 3)
+
+
+def hold_seconds(curve, seconds, duration):
+    """The share still watching `seconds` into a Short of `duration` seconds (read off the curve), or None."""
+    if not curve or not duration or float(duration) <= 0:
+        return None
+    from studio import retention
+    x = min(1.0, float(seconds) / float(duration))
+    if x < curve[0][0] - 0.02:                 # before YouTube's first point: not guessed
+        return None
+    y = retention._at(curve, x)
+    return None if y is None else round(float(y), 3)
+
+
+def end_hold(curve):
+    """The share still watching at the end (95% of the way), or None when the curve doesn't reach that far."""
+    if not curve or curve[-1][0] < END_AT:
+        return None
+    return hold_at(curve, END_AT)
+
+
 def _hook_hold(v, start):
     """Share of viewers still watching at about 10% of the Short (YouTube's own retention curve)."""
     return hold_at(_curve(v, start))
@@ -154,6 +202,12 @@ def fetch(now=None):
             start = (v.get("published_at") or _date(now))[:10]
             a = _video_analytics(v, start)
             missing = [k for k in METRICS if k not in a]
+            if a:
+                eng = _engaged(v, start)
+                if eng is None:
+                    missing.append("engagedViews")
+                else:
+                    a["engagedViews"] = eng
             if a and (now - (_iso_ts(v.get("published_at")) or now)) >= 2 * 86400:
                 curve = _curve(v, start)
                 hold = hold_at(curve)
@@ -161,6 +215,12 @@ def fetch(now=None):
                     missing.append("hook_hold")
                 else:
                     a["hook_hold"] = hold
+                dur = (db.one("SELECT duration FROM videos WHERE id=?", v["video_id"]) or {"duration": None})["duration"]
+                for key, val in (("hold_2s", hold_seconds(curve, EARLY_SECONDS, dur)), ("end_hold", end_hold(curve))):
+                    if val is None:
+                        missing.append(key)
+                    else:
+                        a[key] = val
                 if curve:                                  # kept whole, for the line-by-line view (retention.py)
                     _save(v["youtube_id"], v["video_id"], "retention", {"curve": curve}, [])
             _save(v["youtube_id"], v["video_id"], "analytics", a, missing or [])
@@ -203,7 +263,9 @@ def _features(v):
             "likes": likes, "comments": comments, "shares": shares,
             "engaged_per_1k": (1000.0 * sum(parts) / views) if parts and views else None,
             "subs_per_1k": (1000.0 * subs / views) if subs is not None and views else None,
-            "hook_hold": a.get("hook_hold"), "avg_view_seconds": a.get("averageViewDuration")}
+            "hook_hold": a.get("hook_hold"), "avg_view_seconds": a.get("averageViewDuration"),
+            "stayed": stayed(a.get("views"), a.get("engagedViews")), "hold_2s": a.get("hold_2s"),
+            "end_hold": a.get("end_hold")}
 
 
 def _rel(x, med):
@@ -258,7 +320,7 @@ def learn(now=None):
             continue
         t = topics.topic(r["topic_id"]) or {}
         perf = {k: r.get(k) for k in ("index", "views", "avg_view_pct", "avg_view_seconds", "subs_per_1k", "hook_hold", "likes",
-                                      "comments", "shares", "engaged_per_1k")}
+                                      "comments", "shares", "engaged_per_1k", "stayed", "hold_2s", "end_hold")}
         perf.update(youtube_id=yid, measured=time.time())
         db.run("UPDATE topics SET performance=? WHERE id=?", json.dumps(perf), r["topic_id"])
         s = db.one("SELECT hook, structure FROM scripts WHERE video_id=? AND status='passed' ORDER BY version DESC "
@@ -294,6 +356,11 @@ def learn(now=None):
     from studio import packaging, retention
     try:
         packaging.learn(idx)                       # which title and first-frame styles did better
+    except Exception:
+        pass
+    try:
+        from studio import viewers
+        viewers.learn(idx)                         # which hooks and topics real viewers stayed for
     except Exception:
         pass
     ret = retention.analyze(now, idx)              # where real viewers left, line by line
@@ -343,13 +410,17 @@ def report(now=None, save=True):
              f"- Channel views: {_fmt(tot.get('viewCount'))}",
              f"- Shorts published this week: {len(week)} (all time: {sum(1 for v in vids if v.get('privacy') == 'public')})", ""]
     if vids:
-        lines += ["## Shorts", "", "| Short | Views | Avg viewed | Still watching at 10% | Likes | Comments | Shares "
-                  "| Subs gained | Index |", "|---|---|---|---|---|---|---|---|---|"]
+        lines += ["## Shorts", "", "| Short | Views | Didn't swipe away | Still there at 2 s | Watched to the end "
+                  "| Avg viewed | Still watching at 10% | Likes | Comments | Shares | Subs gained | Index |",
+                  "|---|---|---|---|---|---|---|---|---|---|---|---|"]
         for v in reversed(vids[-20:]):
             a = (latest(v["youtube_id"], "analytics") or {}).get("metrics") or {}
             d = (latest(v["youtube_id"], "data_api") or {}).get("metrics") or {}
             i = (idx.get(v["youtube_id"]) or {}).get("index")
+            st = stayed(a.get("views"), a.get("engagedViews"))
+            pc = (lambda x: _fmt(None if x is None else 100 * x, pct=True))
             lines.append(f"| {v['title']} ({v.get('privacy')}) | {_fmt(a.get('views', d.get('viewCount')))} | "
+                         f"{pc(st)} | {pc(a.get('hold_2s'))} | {pc(a.get('end_hold'))} | "
                          f"{_fmt(a.get('averageViewPercentage'), pct=True)} | "
                          f"{_fmt(None if a.get('hook_hold') is None else 100 * a['hook_hold'], pct=True)} | "
                          f"{_fmt(a.get('likes', d.get('likeCount')))} | {_fmt(d.get('commentCount'))} | "
@@ -367,7 +438,10 @@ def report(now=None, save=True):
                 lines.append(f"- {label} {k}: index {v['mean']:.0f} over {v['n']} Short(s)")
         lines.append("- Topic picking: " + (", ".join(f"{k} {v:+.1f} points" for k, v in sorted(nud.items()))
                                             if nud else f"no changes yet (needs {MIN_PER_PILLAR}+ measured Shorts per pillar)"))
-    from studio import obsidian, retention
+    from studio import obsidian, retention, viewers
+    lines += ["", "## What real viewers stayed for", ""] + viewers.text().rstrip("\n").split("\n")
+    from studio import abtest
+    lines += ["", "## Title and cover tests", ""] + abtest.text().rstrip("\n").split("\n")
     lines += [""] + obsidian.review(idx)
     lines += ["", "## Where viewers left", ""] + retention.text().rstrip("\n").split("\n")
     lines += ["", "## Does the quality score predict real results?", ""] + retention.score_text().rstrip("\n").split("\n")

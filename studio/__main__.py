@@ -795,6 +795,20 @@ def main(argv):
             print("python -m studio experiment [status | start <" + "|".join(experiments.CATALOG) + "> | stop]")
             return 1
         print(experiments.status_text())
+    elif cmd == "titletest":
+        from studio import abtest
+        sub = argv[1] if len(argv) > 1 else "status"
+        if sub in ("on", "off"):
+            abtest.switch(sub == "on")
+            print("Title and cover tests are " + ("ON: the next Short that goes public gets two titles and two "
+                                                  "covers, a day at a time." if sub == "on" else "OFF."))
+        elif sub != "status":
+            print("python -m studio titletest [status | on | off]")
+            return 1
+        print(abtest.text())
+    elif cmd == "viewers":
+        from studio import viewers
+        print(viewers.text())
     elif cmd == "retention":
         from studio import retention
         print(retention.text() + "\n" + retention.score_text())

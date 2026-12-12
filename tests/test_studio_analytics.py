@@ -86,7 +86,9 @@ def test_fetch_reads_real_numbers_and_never_revenue(stats):
     _published(stats, 1, "Scale It Right", 1000, 80.0, 5)
     assert analytics.fetch() == 1
     a = analytics.latest("yt1", "analytics")
-    assert a["metrics"]["views"] == 1000 and a["metrics"]["hook_hold"] == 0.8 and a["unavailable"] == []
+    assert a["metrics"]["views"] == 1000 and a["metrics"]["hook_hold"] == 0.8
+    # the fake has no engaged views, no duration and a curve that stops at 50%: recorded as missing, never guessed
+    assert sorted(a["unavailable"]) == ["end_hold", "engagedViews", "hold_2s"]
     assert analytics.latest("yt1", "data_api")["metrics"]["viewCount"] == 1000
     assert analytics.channel()["subscriberCount"] == 12
 
@@ -191,7 +193,8 @@ def test_likes_comments_and_shares_count_a_little(stats):
     analytics.fetch()
     idx = analytics.index_all()
     assert idx["yt3"]["engaged_per_1k"] > idx["yt1"]["engaged_per_1k"] > 0
-    assert 50 < idx["yt3"]["index"] <= 50 + 50 * analytics.WEIGHTS["engaged_per_1k"] * 2 + 0.1   # a small nudge only
+    w = analytics.WEIGHTS["engaged_per_1k"] / (1 - analytics.WEIGHTS["stayed"])     # no engaged views in the fake
+    assert 50 < idx["yt3"]["index"] <= 50 + 50 * w * 2 + 0.1   # a small nudge only
     assert abs(sum(analytics.WEIGHTS.values()) - 1.0) < 1e-9
     text = analytics.report(save=False)
     assert "| Likes | Comments | Shares |" in text
