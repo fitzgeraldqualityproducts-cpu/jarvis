@@ -42,11 +42,30 @@ def skip_sharpen():
     = sharpen them anyway."""
     try:
         from studio import config
-        if config.general().get("sharpen_photo_real", False) is True:
+        if config.general().get("sharpen_photo_real", False) in (True, "half"):
             return False
     except Exception:
         pass
     return photo_real_on() and model_name() in ("realvis", "lightning")
+
+
+HALF_MIX = 0.5           # share of the Real-ESRGAN copy in a "half" sharpened picture (the rest: a smooth enlargement)
+
+
+def sharpen_mix():
+    """How much of the Real-ESRGAN copy a picture shows (1 = all of it). Picture quality fix 1 (Connor, 2026-12-12):
+    video 87's photo-real planets looked smeared, because they were only stretched to full size (the full sharpener
+    made the Moon backpack sample crunchy). Config "sharpen_photo_real": "half" sharpens photo-real pictures and
+    blends the result half-and-half with the smooth enlargement: real detail, no crunch. OFF until Connor approves
+    a sample; on for `--better-pictures` runs."""
+    try:
+        from studio import config
+        if config.general().get("sharpen_photo_real", False) == "half" and photo_real_on() \
+                and model_name() in ("realvis", "lightning"):
+            return HALF_MIX
+    except Exception:
+        pass
+    return 1.0
 
 
 def style_for(look):
@@ -777,6 +796,33 @@ def fill_shots(scenes, spans, skip=(), every=EXTRA_EVERY, most=MAX_SHOTS):
     return out
 
 
+def photo_shots(scenes, raws, spans, photos, folder, every=EXTRA_EVERY, most=MAX_SHOTS):
+    """Picture quality fix 5 (Connor, 2026-12-12): with more pictures per Short (PR 201) the long scenes showing a
+    real photo were skipped (no AI painting next to a real photo), so video 87 got only 2 of ~9 extra shots. Such a
+    scene now gets closer crops of its own photo, other parts of it, about one per `every` seconds.
+    Returns (scenes, {(scene, shot): crop path}). Never raises."""
+    out, crops = [], {}
+    folder = Path(folder)
+    for i, sc in enumerate(scenes):
+        if not isinstance(sc, dict) or i not in photos or i not in raws or i >= len(spans):
+            out.append(sc)
+            continue
+        want = min(most, max(1, int(round(float(spans[i]) / every))))
+        shots = [dict(s) for s in (sc.get("shots") or [])[:1] if isinstance(s, dict)] or [{"camera": sc.get("camera")}]
+        if want < 2:
+            out.append(sc)
+            continue
+        for j in range(1, want):
+            got = reframe(raws[i], folder / f"photo_shot_{i + 1:02d}_{j + 1}{Path(str(raws[i])).suffix or '.png'}", j)
+            if Path(str(got)) == Path(str(raws[i])):
+                break
+            crops[(i, len(shots))] = Path(got)
+            shots.append({"camera": FRAMINGS[(j - 1) % len(FRAMINGS)][1], "shows": "closer on the photo",
+                          "crop": True})
+        out.append(dict(sc, shots=shots))
+    return out, crops
+
+
 def shot_pictures(video_id, scenes, look="diagram"):
     """{(scene, shot): raw picture} for every scene's 2nd and 3rd storyboard shot, made in one SDXL-Turbo job. The
     first shot is the scene's own picture (raw_pictures). Never raises: a shot that didn't come out is skipped."""
@@ -785,6 +831,8 @@ def shot_pictures(video_id, scenes, look="diagram"):
     want, have = [], {}
     for i, sc in enumerate(scenes):
         for j, sh in enumerate((sc.get("shots") or [])[1:MAX_SHOTS] if isinstance(sc, dict) else [], 1):
+            if sh.get("crop"):
+                continue                          # a crop of the scene's real photo (photo_shots), not painted
             what = setting_of(sc) or _with_look(' '.join(str(sh.get('art') or '').split())[:160], sc)
             what, close = no_macro(american_football(what))
             what = f"{what}, {SHARP_TAIL}" if close else what
@@ -1518,11 +1566,18 @@ def prepare(raw, pal, look="diagram", W=1080, H=1920, hd=None, parts=False):
     bottom (where the handle and captions sit). In the cinematic look ("hud") the picture stays bright and
     only a soft shade sits behind the counter and the caption. Returns a PIL RGB image."""
     from PIL import Image, ImageFilter
-    img = Image.open(hd if hd and Path(hd).exists() else raw).convert("RGB")
-    img = grade(cover(img, W, H))
-    # the sharpened picture needs no softening; the plain 512 px one is softened a little so it isn't blocky
-    sharp = hd and Path(hd).exists()
-    img = img.filter(ImageFilter.GaussianBlur(0.0 if sharp else 0.6 if look == "hud" else 1.5))
+    sharp = bool(hd and Path(hd).exists())
+    img = Image.open(hd if sharp else raw).convert("RGB")
+    native = img.width >= HD_W                       # painted at 768x1344 (or a full-size photo): enlarged only 1.4x
+    img = cover(img, W, H)
+    mix = sharpen_mix() if sharp and Path(hd) != Path(raw) else 1.0
+    if mix < 1.0:                                    # "half" sharpening: the sharpened copy over a smooth enlargement
+        img = Image.blend(cover(Image.open(raw).convert("RGB"), W, H), img, mix)
+    img = grade(img)
+    # the sharpened picture needs no softening; the plain 512 px one is softened a little so it isn't blocky (a
+    # 768 px one isn't blocky either: softening it only smeared it, video 87)
+    blur = 0.0 if sharp or (native and look == "hud" and sharpen_mix() < 1.0) else 0.6 if look == "hud" else 1.5
+    img = img.filter(ImageFilter.GaussianBlur(blur))
     if look == "hud":
         a = np.asarray(img).astype(np.float32)
         shade = hud_shade(W, H)
