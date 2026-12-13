@@ -65,3 +65,56 @@ def test_long_scenes_get_a_new_picture_about_every_few_seconds():
     assert got[1]["shots"] == scenes[1]["shots"]                         # the planner's 2 shots already fit 5 s
     assert got[2] is scenes[2] and got[3] is scenes[3] and got[4] == "not a scene"   # real photo, short, junk
     assert "shots" not in scenes[0]                                      # the input isn't changed
+
+
+# the brisk camera (2026-12-12): the lively camera at twice the speed, push-in pieces drift too; off until a sample OK
+
+def test_the_brisk_camera_is_off_until_switched(studio_home):  # noqa: F811
+    from studio import config, motion, video
+    assert motion.camera_mode() == "calm" and not motion.brisk() and video._camera_mode() == "calm"
+    config.set_values(camera="brisk")
+    assert motion.camera_mode() == "lively" and motion.brisk() and video._camera_mode() == "brisk"
+    assert motion.lively_move(0, 0) == (2.0, 0.6, -0.6)            # a push-in-only piece drifts too
+    assert motion.lively_move(1, 0) == (2.0, 1.0, 0.0)
+    config.set_values(camera="lively")
+    assert motion.lively_move(0, 0) == (1.0, 0.0, 0.0) and video._camera_mode() == "lively"
+
+
+def test_brisk_starts_on_the_picture_and_always_covers_the_frame(monkeypatch):
+    from studio import motion
+    monkeypatch.setattr(motion, "brisk", lambda: True)
+    assert motion.flat_lively(0.0, 18, 0) == (1.0, 0, 0)
+    depth = np.zeros((40, 30), np.float32)
+    mx, my = motion.lively_maps(depth, 0.0, 18, 0, W=30, H=40)
+    xs, ys = np.meshgrid(np.arange(30, dtype=np.float32), np.arange(40, dtype=np.float32))
+    assert np.allclose(mx, xs) and np.allclose(my, ys)
+    d = np.linspace(0, 1, 1920, dtype=np.float32)[:, None] * np.ones((1, 1080), np.float32)
+    for index in range(4):
+        for t in np.arange(0, 18, 0.25):
+            s, x, y = motion.flat_lively(float(t), 18, index)
+            assert abs(x) <= (s - 1) * 1080 / 2 + 1e-6 and abs(y) <= (s - 1) * 1920 / 2 + 1e-6
+        for t in (1.0, 2.4, 4.9, 7.4, 17.9):                       # the depth move never shows a picture edge
+            mx, my = motion.lively_maps(d, t, 18, index)
+            assert mx.min() >= -1 and mx.max() <= 1080 and my.min() >= -1 and my.max() <= 1920
+
+
+def test_brisk_moves_well_over_lively(monkeypatch):
+    from studio import motion
+
+    def drift(on):
+        monkeypatch.setattr(motion, "brisk", lambda: on)
+        total = 0.0
+        for index in range(4):
+            a, b = motion.flat_lively(0.5, 18, index), motion.flat_lively(2.0, 18, index)
+            total += abs(b[1] - a[1]) + abs(b[2] - a[2]) + 1000 * abs(b[0] - a[0])
+        return total
+    assert drift(True) > drift(False) * 1.5
+
+
+def test_brisk_flag_is_for_one_run_only(studio_home, monkeypatch):  # noqa: F811
+    from studio import __main__ as cli, motion
+    monkeypatch.setattr(motion, "camera_mode", motion.camera_mode)
+    monkeypatch.setattr(motion, "brisk", motion.brisk)
+    assert cli._lively(["test", "--brisk"]) and motion.camera_mode() == "lively" and motion.brisk()
+    from studio import config
+    assert config.general().get("camera", "calm") == "calm"         # config untouched: next run is calm again

@@ -71,6 +71,8 @@
               Short in that style with the same script, voice and timing and no Claude calls (sample/short_3d.mp4)
   --lively (video, sample, test): this run only, the lively camera: every picture keeps moving at a steady speed
               (config "camera": "lively" makes it the default once Connor OKs a sample)
+  --brisk (video, sample, test): this run only, the brisk camera: the lively camera at twice the speed, and
+              push-in pictures drift too (config "camera": "brisk" makes it the default once Connor OKs a sample)
   --picks (video, sample, test): this run only, the cleaner RealVisXL picture model and the tighter voice
   --better-pictures (video, sample, test): this run only, the picture quality fixes (2026-12-12): photo-real
               pictures sharpened at half strength, planets/moons/stars drawn from real photos on a star field,
@@ -154,12 +156,19 @@ def _picks(argv):
 
 
 def _lively(argv):
-    """--lively (test, video, sample): the lively camera for this run only (studio/motion.py; config untouched)."""
-    if "--lively" not in argv:
+    """--lively / --brisk (test, video, sample): the lively or brisk camera for this run only (studio/motion.py;
+    config untouched)."""
+    lively, brisk = "--lively" in argv, "--brisk" in argv
+    if not (lively or brisk):
         return False
     from studio import motion
     motion.camera_mode = lambda: "lively"
-    print("Lively camera on for this run only: every picture keeps moving, at a steady speed sized to its scene.")
+    if brisk:
+        motion.brisk = lambda: True
+        print("Brisk camera on for this run only: every picture keeps moving at twice the lively speed, "
+              "push-in pictures drift too.")
+    else:
+        print("Lively camera on for this run only: every picture keeps moving, at a steady speed sized to its scene.")
     return True
 
 

@@ -1921,8 +1921,10 @@ LONG_SHOT = 4.0          # a scene longer than this (seconds) with one picture g
 
 
 def _camera_mode():
+    """The Remotion camera: "calm", "lively" or "brisk" (the lively camera at twice the speed)."""
     from studio import motion
-    return motion.camera_mode()
+    m = motion.camera_mode()
+    return "brisk" if m == "lively" and motion.brisk() else m
 
 
 def long_shot_on():
