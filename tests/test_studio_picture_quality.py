@@ -235,3 +235,18 @@ def test_video_87_follow_ups_pronoun_label_puffy_planet_and_full_opening(fake_cu
     out, _ = space.draw_bodies([("moon", True)], tmp_path / "o.png", opening=True)
     a = np.asarray(Image.open(out).convert("L"))
     assert a[int(0.62 * space.H)].max() > 100                         # the lower half isn't empty black
+
+
+def test_video_87_second_follow_ups_line_kind_hills_and_low_opening(fake_cutouts, tmp_path):
+    from studio import space
+    sb = space.scene_bodies
+    assert sb({"art": "a pale planet floating in space"}, "and seem puffy, barely heavier than Earth") == \
+        [("neptune", False)]
+    assert sb({"art": "the red planet in space"}, "puffy") == [("mars", False)]          # said red: stays red
+    assert sb({"art": "a giant planet with three moons circling it above a grassy hill"}) == \
+        [("jupiter", False), ("moon", False)]
+    assert sb({"art": "a grassy hill at dusk with a planet in the sky"}) == []           # the place comes first
+    assert sb({"art": "an astronaut on a hill looking at a planet"}) == []
+    out, _ = space.draw_bodies([("earth", True), ("moon", True)], tmp_path / "o.png", opening=True)
+    a = np.asarray(Image.open(out).convert("L"))
+    assert a[int(0.9 * space.H)].max() > 100 and a[int(0.75 * space.H)].mean() > 60     # lower third filled
