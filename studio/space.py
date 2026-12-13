@@ -51,10 +51,22 @@ _ANALOG = [(re.compile(r"\b(?:" + p + r")\b", re.I), b) for p, b in ANALOG]
 SPACE = re.compile(r"\b(space|orbit(?:s|ing)?|starry|stars?|black sky|night sky|cosmos|galaxy|universe|whole|"
                    r"seen from (?:far|afar)|from afar|side by side|next to|beside|bigger than|larger than)\b", re.I)
 # a picture set ON or AROUND a body, or about something else in space (a probe), keeps its painting
-GROUND = re.compile(r"\b(surface|standing|stand|landscape|ground|walk(?:ing)?|on the (?:moon|mars|surface)|desert|"
-                    r"city|room|street|backpack|astronaut|person|people|kids?|child|man|woman|bed|car|house|horizon|"
-                    r"rovers?|landers?|craters?|probes?|spacecraft|satellites?|telescopes?|rockets?|ships?|station|"
-                    r"tunnel|hallway|beach|mountains?|volcano(?:es)?|sunset|sunrise)\b", re.I)
+GROUND = re.compile(r"\b(surface|standing|stand|walk(?:ing)?|on the (?:moon|mars|surface)|"
+                    r"city|room|street|backpack|astronaut|person|people|kids?|child|man|woman|bed|car|house|"
+                    r"rovers?|landers?|probes?|spacecraft|satellites?|telescopes?|rockets?|ships?|station|"
+                    r"tunnel|hallway|beach)\b", re.I)
+# only scenery under the body (video 87's "moons circle planets" planet sat on a hill): when the body comes first in
+# the picture words it is the subject, so it is drawn from its real photo on the star field and the hill is dropped
+SCENERY = re.compile(r"\b(landscape|ground|desert|horizon|hills?|hilltop|mountains?|craters?|volcano(?:es)?|sunset|"
+                     r"sunrise|fields?|meadow|grass(?:y)?|valley|plains?|rocks?|rocky ground)\b", re.I)
+# a word in the spoken line that says what kind of world a nameless "planet" is (video 87: "seem puffy, barely
+# heavier than Earth" showed Mars, because the picture words only said "planet")
+LINE_KIND = [(re.compile(p, re.I), b) for p, b in (
+    (r"\b(puffy|puffed|fluffy|gassy|marshmallow|cotton[- ]candy|low[- ]density|less dense|float in (?:a )?(?:bath|water)|"
+     r"swollen|bloated|inflated)\b", "neptune"),
+    (r"\b(icy|frozen|ice[- ]covered)\b", "europa"),
+    (r"\b(gas giants?|giant planets?)\b", "jupiter"),
+    (r"\b(ocean|water) (?:world|planet)s?\b", "uranus"))]
 QUERIES = {"moon": ["full moon", "moon full disk"], "earth": ["blue marble earth", "earth full disk", "earth"],
            "sun": ["sun full disk", "sun"], "saturn": ["saturn cassini", "saturn"],
            "jupiter": ["jupiter full disk", "jupiter"]}
@@ -138,23 +150,33 @@ def bodies_in(text):
     return out[:3]
 
 
-def scene_bodies(scene):
+def scene_bodies(scene, line=""):
     """[(body, named?)] when the scene's picture is a planet, moon or star seen whole in space (or its "real" thing
-    is one), else []. A picture on a body's surface, or of a probe, a person or a room, keeps its painting."""
+    is one), else []. A picture on a body's surface, or of a probe, a person or a room, keeps its painting; a body
+    that only sits over scenery (a hill) is the subject and is drawn. `line`: the spoken line, which can say what
+    kind of world a nameless planet is ("puffy")."""
     if not isinstance(scene, dict):
         return []
     art = " ".join(str(scene.get("art") or "").split())
     real = str(scene.get("real") or "").strip()
     if GROUND.search(art) or GROUND.search(str(scene.get("setting") or "")):
         return []
-    got = [(b, n) for b, n, _p in bodies_in(art)]
+    found = bodies_in(art)
+    scenery = SCENERY.search(art)
+    if scenery and not (found and found[0][2] < scenery.start()):
+        return []                             # the place comes first: a landscape picture, not a planet picture
+    got = [(b, n) for b, n, _p in found]
     if is_body(real):                         # the named real body, plus any other real body the picture names
         r = body_word(real)
         got = [(r, True)] + [(b, n) for b, n in got if n and b != r]
     if not got:
         return []
-    if not (is_body(real) or SPACE.search(art)):
+    if not (is_body(real) or SPACE.search(art) or scenery):
         return []
+    kind = next((b for rx, b in LINE_KIND if rx.search(f"{line} {art}")), "")
+    if kind:                                  # a nameless rocky "planet" the line calls puffy is a gas world
+        got = [(kind, False) if not n and b == "mars" and not re.search(r"\b(red|rusty|desert)\b", art, re.I)
+               else (b, n) for b, n in got]
     return got[:3]
 
 
@@ -339,11 +361,11 @@ def sizes_for(bodies, big=0.78 * W):
     return [big] + [big * 0.32 for _ in bodies[1:]]
 
 
-OPENING_SCALE = 1.22      # 0.78 -> 0.95 of the width for the opening's main body
+OPENING_SCALE = 1.66      # 0.78 -> 1.3 of the width for the opening's main body (no black lower third, video 87)
 SPOTS = [(0.5, 0.42), (0.80, 0.20), (0.22, 0.58)]     # biggest first: the counter sits top left, the caption 2/3 down
 
 
-OPENING_SPOTS = [(0.5, 0.50), (0.80, 0.16), (0.20, 0.80)]
+OPENING_SPOTS = [(0.5, 0.70), (0.76, 0.17), (0.22, 0.24)]   # the big body low and huge, rising from the bottom edge
 
 
 def draw_bodies(bodies, out, seed=0, opening=False):
@@ -469,8 +491,8 @@ def apply(video_id, scenes, lines, raws, photos, used, folder):
                     what = f"{cnt['n']} {cnt['thing']}s vs {cnt['ref']}"
                 else:
                     notes.append(f"scene {k + 1}: {str(infos)[:80]}")
-            elif bodies_on() and scene_bodies(sc):
-                bl = scene_bodies(sc)
+            elif bodies_on() and scene_bodies(sc, line):
+                bl = scene_bodies(sc, line)
                 out, infos = draw_bodies(bl, folder / f"space_{k + 1:02d}.png", seed=int(video_id) * 100 + k,
                                          opening=k == 0)
                 if out:
