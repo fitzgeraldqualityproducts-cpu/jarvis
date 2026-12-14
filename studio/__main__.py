@@ -63,6 +63,7 @@
   footage     stock footage (Pixabay/Pexels free key, NASA no key): footage connect (asks for a key) | footage (status)
   checkcal    every picture check run on the scene pictures of reviewed Shorts against what their final reviews
               flagged: catch rates and suggested settings (--videos 80-90); changes nothing, no Claude call
+  picmemory   what the studio learned from rejected pictures (subjects, why, which go to a real photo first); no Claude call
   sample      makes a side-by-side sample with the upgraded tools from a finished Short (--video <id>):
               its voice and video next to the current ones; changes nothing and uploads nothing.
               --footage: a Short planned before stock footage existed gets footage searches (one Claude call)
@@ -78,7 +79,7 @@
   --picks (video, sample, test): this run only, the cleaner RealVisXL picture model and the tighter voice
   --better-pictures (video, sample, test): this run only, the picture quality fixes (2026-12-12): photo-real
               pictures sharpened at half strength, planets/moons/stars drawn from real photos on a star field,
-              counting lines ("11 Moons each as wide as the US") drawn exactly. `sample --video <id> --new-looks
+              counting lines ("11 Moons each as wide as the US") drawn exactly, picture memory used (studio/picmemory.py). `sample --video <id> --new-looks
               --style real --better-pictures` re-renders a finished Short with no Claude calls (sample/short_real_better.mp4)
   --format guess|survive|rank (script, test): this run only, the new script is told in that fun format
               (studio/formats.py; config "fun_formats" stays as it is)
@@ -185,8 +186,10 @@ def _better(argv):
     art.skip_sharpen = lambda: False
     space.bodies_on = lambda: True
     space.count_on = lambda: True
+    from studio import picmemory
+    picmemory.on = lambda: True
     print("Better pictures on for this run only: photo-real pictures sharpened at half strength, planets, moons and "
-          "stars drawn from real photos, counting lines drawn exactly.")
+          "stars drawn from real photos, counting lines drawn exactly, lessons from earlier rejected pictures used.")
     return True
 
 
@@ -1065,6 +1068,9 @@ def main(argv):
             autopilot.resume()
             print("The autopilot is on: one Short at a time, a small buffer ahead, only Shorts that pass every check.")
         print(json.dumps(autopilot.status(), indent=2, default=str))
+    elif cmd == "picmemory":
+        from studio import picmemory
+        print(picmemory.summary())
     elif cmd == "lessons":
         from studio import lessons
         health.startup()

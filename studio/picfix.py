@@ -92,9 +92,10 @@ def flagged(fr, n_scenes):
 def request(video_id, fr):
     """Asks the next render to redo the scenes the final review flagged. True when a redo round was set up (rounds
     left and something to redo); then the Short should be rendered and checked again."""
-    from studio import db
+    from studio import db, picmemory
     v = db.video(video_id)
     meta = json.loads(v["meta"] or "{}")
+    picmemory.note_review(video_id, fr, meta.get("scenes") or [], meta.get("lines") or [])
     done = int(meta.get("redo_round") or 0)
     if done >= rounds():
         return False
@@ -149,6 +150,9 @@ def redo(video_id, scenes, lines, k, raws, look, issue="", extra="", attempt=1):
         sc = dict(scenes[k]) if isinstance(scenes[k], dict) else {}
         line = lines[k] if k < len(lines) else ""
         base = art.subject(sc, line)
+        from studio import picmemory
+        if picmemory.on() and not extra:          # words that drew this subject well before (picture memory)
+            extra = picmemory.worked_words(picmemory.subject_of(sc, line))
         words = ", ".join(x for x in (extra, base, fix_words(issue)) if x)
         sc["art"] = words[:300]
         refs = art.object_refs(video_id, scenes, look)
@@ -288,6 +292,9 @@ def fix_repeats(video_id, scenes, raws, photos, used, folder, allowed=()):
             raws[k] = got
             done.append(k + 1)
     if done:
+        from studio import picmemory
+        picmemory.note_many(video_id, [(scenes[k - 1], "", "repeated an earlier scene's picture", "failed")
+                                       for k in done if k - 1 < len(scenes)])
         used["repeats"] = f"scene(s) {done} showed the same picture as an earlier scene: shown from another part"
     return done
 
@@ -363,6 +370,9 @@ def check_keys(video_id, scenes, lines, raws, photos, used, look):
             photos.pop(k, None)
             done.append(k + 1)
     if miss:
+        from studio import picmemory
+        picmemory.note_many(video_id, [(scenes[k], lines[k] if k < len(lines) else "",
+                                        f"key thing missing: {key}", "failed") for k, key in sorted(miss.items())])
         used["key_check"] = (f"key thing missing in scene(s) {[k + 1 for k in sorted(miss)]}; "
                              f"retaken: {done or 'none better'}")
     return done

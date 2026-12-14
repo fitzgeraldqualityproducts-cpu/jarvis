@@ -344,6 +344,10 @@ def plan(script_row, local=None):
                      if k not in NEW_TEMPLATES or _art.shots_on())    # the new diagrams wait for Connor's OK
     from studio import lessons
     learned = lessons.advice("video")
+    from studio import picmemory
+    pic_lessons = picmemory.planner_advice()
+    if pic_lessons:
+        learned = (learned + "\n" + pic_lessons).strip()
     learned = ("\n" + learned) if learned else ""
     story = ""
     if storyboard_on():
@@ -2174,15 +2178,21 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
         still_broken, hard_still = set(), {}
         try:
             from studio import art
+            from studio import picmemory
+            scenes, learned_notes = picmemory.prepare(video_id, scenes, lines)
+            if learned_notes:                     # rejected pictures teach the next Short (Connor, 2026-12-14)
+                used["picture_memory"] = "; ".join(learned_notes)[:400]
             raws = art.raw_pictures(video_id, scenes, lines, look, first_light=test_set.get("first_frame"))
             if raws and art.fit_on():
                 progress("Checking every picture fits its line (OpenCLIP)")
                 try:
                     raws, fitrep = art.fit(video_id, scenes, lines, raws, look, first_light=test_set.get("first_frame"))
                     still_broken = {k - 1 for k in fitrep.get("still_broken") or []}
+                    picmemory.note_fit(video_id, scenes, lines, fitrep)
                     if art.harden_on():
                         progress("Checking the pictures match each other and look sharp (OpenCLIP)")
                         raws, hard = art.harden(video_id, scenes, lines, raws, look)
+                        picmemory.note_harden(video_id, scenes, lines, hard)
                         hard_still = {int(x) - 1: ", ".join(map(str, v)) if isinstance(v, (list, tuple)) else str(v)
                                       for x, v in (hard.get("still") or {}).items() if str(x).isdigit()}
                         used["harden"] = (f"retaken {hard['retaken'] or 'none'}"
