@@ -133,9 +133,16 @@ def rendering(v, ctx):
 
 
 def validating(v, ctx):
-    from studio import qa, video
+    from studio import picfix, qa, video
+    picfix.clear(v["id"])                     # a redo round (below) is used by exactly one render
     video.metadata(v["id"])
     r = qa.check(v["id"])
+    fr = json.loads(db.video(v["id"])["meta"] or "{}").get("final_review")
+    if fr and picfix.request(v["id"], fr):
+        # Connor's pick 1 (2026-12-14): the scenes the final review flagged for their pictures are redone and the
+        # Short is rendered and checked again (once), instead of failing or going out with them
+        ctx.beat("Redoing the pictures the final review flagged")
+        return "rendering"
     if not r["ok"]:
         if v.get("topic_id"):
             topics.set_status(v["topic_id"], script_status="passed", publish_status="qa_failed")

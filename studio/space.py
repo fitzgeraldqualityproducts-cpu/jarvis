@@ -368,25 +368,56 @@ SPOTS = [(0.5, 0.42), (0.80, 0.20), (0.22, 0.58)]     # biggest first: the count
 OPENING_SPOTS = [(0.5, 0.70), (0.76, 0.17), (0.22, 0.24)]   # the big body low and huge, rising from the bottom edge
 
 
-def draw_bodies(bodies, out, seed=0, opening=False):
+# other views of the same bodies (mistake-proof pictures fix 3, 2026-12-14: video 90 showed one Earth picture in
+# three scenes): (size factor, main body's spot, turn in degrees). View 0 is the usual one.
+VIEWS = [(1.0, (0.5, 0.42), 0), (1.9, (0.30, 0.62), 35), (0.55, (0.66, 0.30), -50), (1.45, (0.72, 0.78), 110),
+         (0.8, (0.40, 0.25), 200)]
+
+
+def draw_bodies(bodies, out, seed=0, opening=False, view=0):
     """A star field with the bodies on it, from their real cut-outs, the biggest in the upper middle. The opening
-    picture's main body is drawn nearly full width in the middle (video 87's opening left the lower half black for
-    3 s). Returns (out, [photo infos]) or (None, why)."""
+    picture's main body is drawn huge and low (video 87's opening left the lower half black for 3 s). view > 0:
+    the same bodies from another distance, place and turn, so no two scenes show the same picture.
+    Returns (out, [photo infos]) or (None, why)."""
+    from PIL import Image
     base = star_field(seed)
-    widths = [w * (OPENING_SCALE if opening else 1.0) for w in sizes_for(bodies)]
-    spots = OPENING_SPOTS if opening else SPOTS
+    size, spot0, turn = VIEWS[view % len(VIEWS)] if view else (1.0, None, 0)
+    widths = [w * (OPENING_SCALE if opening and not view else 1.0) * size for w in sizes_for(bodies)]
+    spots = list(OPENING_SPOTS if opening and not view else SPOTS)
+    if spot0:
+        spots[0] = spot0
+        spots[1:] = [(1 - x, 1 - y) for x, y in spots[1:]]          # companions move to the other side
     cuts, infos = [], []
     for b, _named in bodies:
         png, info = cutout(b)
         if not png:
             return None, info
-        cuts.append(png)
+        im = Image.open(png).convert("RGBA")
+        if turn and b != "saturn":                       # a ball turned is still the same ball (rings would tilt)
+            im = im.rotate(turn, resample=Image.BICUBIC, expand=False)
+        cuts.append(im)
         infos.append(info)
     for rank, n in enumerate(sorted(range(len(cuts)), key=lambda n: -widths[n])):   # biggest drawn first, behind
         fx, fy = spots[rank]
         _paste(base, cuts[n], widths[n], fx * W, fy * H)
     base.save(out)
     return out, infos
+
+
+def variant(video_id, scenes, k, attempt=1, line=""):
+    """The scene's planets drawn again from another view (a flagged or repeated drawn picture). Path or None."""
+    try:
+        sc = scenes[k]
+        bl = scene_bodies(sc, line) or [(b, n) for b, n, _p in bodies_in(str(sc.get("art") or ""))] \
+            or ([(body_word(sc["real"]), True)] if is_body(sc.get("real")) else [])
+        if not bl:
+            return None
+        from studio import engines
+        out = engines.outputs_dir("videos", str(video_id), "space") / f"space_{k + 1:02d}_v{attempt}.png"
+        got, _infos = draw_bodies(bl, out, seed=int(video_id) * 100 + k + 77 * attempt, view=attempt)
+        return Path(got) if got else None
+    except Exception:
+        return None
 
 
 # ---------- counting pictures ("11 Moons each as wide as the US") ----------
@@ -477,7 +508,7 @@ def apply(video_id, scenes, lines, raws, photos, used, folder):
     """Swaps every planet/moon/star picture for one drawn from real photos (space_bodies) and draws every counting
     line (count_pictures). Changes raws and photos in place (a drawn scene counts as a photo scene: credited, no AI
     shots). Returns the scenes changed (1-based). Never raises."""
-    done, notes = [], []
+    done, notes, seen = [], [], {}
     folder = Path(folder)
     for k, sc in enumerate(scenes):
         if k not in raws or not isinstance(sc, dict):
@@ -493,8 +524,11 @@ def apply(video_id, scenes, lines, raws, photos, used, folder):
                     notes.append(f"scene {k + 1}: {str(infos)[:80]}")
             elif bodies_on() and scene_bodies(sc, line):
                 bl = scene_bodies(sc, line)
+                key = tuple(sorted(b for b, _n in bl))
+                view = seen.get(key, 0)                   # the same bodies again: another view, never the same picture
+                seen[key] = view + 1
                 out, infos = draw_bodies(bl, folder / f"space_{k + 1:02d}.png", seed=int(video_id) * 100 + k,
-                                         opening=k == 0)
+                                         opening=k == 0, view=view)
                 if out:
                     what = " and ".join(b.capitalize() + ("" if named else " (stand-in)") for b, named in bl)
                 else:

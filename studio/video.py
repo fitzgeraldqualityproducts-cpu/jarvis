@@ -2171,7 +2171,7 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
     shot_raws, shot_enh = {}, {}                             # (scene, shot) -> extra storyboard shots
     if eng["images"] == "sdxl" or look == "hud":
         progress("Painting a picture for every scene (SDXL-Turbo)")
-        still_broken = set()
+        still_broken, hard_still = set(), {}
         try:
             from studio import art
             raws = art.raw_pictures(video_id, scenes, lines, look, first_light=test_set.get("first_frame"))
@@ -2183,6 +2183,8 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                     if art.harden_on():
                         progress("Checking the pictures match each other and look sharp (OpenCLIP)")
                         raws, hard = art.harden(video_id, scenes, lines, raws, look)
+                        hard_still = {int(x) - 1: ", ".join(map(str, v)) if isinstance(v, (list, tuple)) else str(v)
+                                      for x, v in (hard.get("still") or {}).items() if str(x).isdigit()}
                         used["harden"] = (f"retaken {hard['retaken'] or 'none'}"
                                           + (f", still off {hard['still']}" if hard.get("still") else "")
                                           + (f" ({hard['error']})" if hard.get("error") else ""))
@@ -2198,12 +2200,22 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                 progress("Drawing planets and counts from real photos")
                 space.apply(video_id, scenes, lines, raws, photos, used,
                             _eng.outputs_dir("videos", str(video_id), "space"))
+            from studio import picfix
+            if raws:                                  # mistake-proof pictures (Connor's picks 1-4, 2026-12-14)
+                failing = {k: "broken after its retakes" for k in still_broken if k not in photos}
+                failing.update({k: f"{why} after its retakes" for k, why in hard_still.items() if k not in photos})
+                picfix.replace_failing(video_id, scenes, lines, raws, photos, failing, used, look)
+                picfix.check_keys(video_id, scenes, lines, raws, photos, used, look)
+                picfix.apply_redo(video_id, scenes, lines, raws, photos, used, look, meta)
             if raws:
                 _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, look=look,
                               stock=look == "hud" and eng["footage"] == "pexels" and footage_ready(),
                               first_light=test_set.get("first_frame"))
             if raws and core_look and end_on_peak(scenes, raws, photos, peak_line(row, st)):
                 used["ending"] = "the comment line keeps the peak's picture (no cut to another picture before the end card)"
+            if raws:
+                ending = {len(scenes) - 1} if used.get("ending") else set()
+                picfix.fix_repeats(video_id, scenes, raws, photos, used, folder, allowed=ending)
             blank = sorted(set(art.blank_scenes(raws)) | {k + 1 for k in range(len(scenes)) if raws and k not in raws})
             if blank:                             # said loudly: the QA check "every scene has a picture" fails
                 used["blank_scenes"] = blank
