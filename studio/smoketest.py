@@ -76,6 +76,9 @@ def run(progress=lambda s: None):
     keep = Path(tempfile.mkdtemp(prefix="jarvis-smoke-", dir=str(engines.temp_dir() or "") or None))
     seen = _snapshot(folder, keep)
     try:
+        # the render writes its video into selftest/; without this folder the final rename always failed
+        # (PC log 2026-12-14: 64 runs, never once ok), so a broken update could never be caught and undone
+        scratch.mkdir(parents=True, exist_ok=True)
         rep = video.render(vid, progress=progress, engines_override=dict(engines.DEFAULTS), out_name=OUT,
                            record=False)
         out = Path(rep["path"])
