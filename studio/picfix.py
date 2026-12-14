@@ -1,0 +1,505 @@
+"""Mistake-proof pictures (Connor, 2026-12-14: "make the visuals work perfectly every time with no mistakes"; he
+picked fixes 1-5). No checker can promise zero mistakes; these make a bad picture very unlikely to reach him.
+
+  1  Fix, then check again: after the final-cut review, every scene it flags for a PICTURE problem (off-topic, soft,
+     glitched, repeated, not showing what is said) is redone and the Short is rendered and reviewed once more
+     (config "review_repair": rounds, default 1; 0 = off). The redo costs no Claude call; the second stills check
+     and review cost 1-2 calls, and only when something was flagged.
+  2  No failing picture is kept: a picture still broken or soft after its retakes is replaced (a new take with
+     fresh seeds, else a closer crop of the best picture of the same thing), never shown as it is
+     (config "keep_failing": false).
+  3  No repeats: no two scenes show the same picture (a perceptual fingerprint); a repeat is shown from another
+     part and distance of the picture (the ending that keeps the peak's picture on purpose is left alone).
+     (config "picture_repeats": "fix" | "off").
+  4  The line's key thing must be visible: the storyboard says what each shot "shows" ("light racing around
+     Earth"); a picture OpenCLIP matches no better with that than with its bare subject ("Earth") is retaken with
+     the key thing in its words; the better of the two is kept (config "key_check": true).
+  5  `python -m studio checkcal`: every check run on the pictures the final-cut reviews of earlier test Shorts
+     flagged (and the ones they passed), with how many each check catches at today's settings and the settings
+     that would catch the most. Nothing is changed; the suggested settings are only printed. No Claude call.
+"""
+import json
+import re
+from pathlib import Path
+
+# a final-review problem about the PICTURE (redoing the picture can fix it), not the captions, voice or script
+PICTURE = re.compile(r"\b(picture|image|photo|visual|shows?|shown|showing|planet|moon|earth|blurr?y|soft|smear\w*|"
+                     r"painterly|glitch\w*|deformed|distorted|melted|garbled|off[- ]topic|unrelated|irrelevant|generic|"
+                     r"wrong|same (?:picture|image|photo|shot)|repeat\w*|reused|static|still|black|blank|empty|dark|"
+                     r"egg|squashed|twisted|creepy|fake|cartoon|scene|background|nothing (?:shows|illustrates))\b", re.I)
+TEXT_ONLY = re.compile(r"\b(caption|subtitle|spelling|typo|font|voice|narrat\w*|audio|music|sound|script|"
+                       r"title|cta|call to action|pacing|too long|too short)\b", re.I)
+MAX_ROUNDS = 1
+MINOR_BELOW = 7          # a review score under this redoes minor picture problems too
+FP_SAME = 6               # fingerprints this close (of 64 bits) are the same picture
+KEY_MARGIN = 0.0          # the key-thing words must match at least this much better than the bare subject
+REDO_TAKES = 2
+
+
+def _cfg(key, default):
+    try:
+        from studio import config
+        return config.general().get(key, default)
+    except Exception:
+        return default
+
+
+def rounds():
+    try:
+        return max(0, int(_cfg("review_repair", MAX_ROUNDS)))
+    except (TypeError, ValueError):
+        return MAX_ROUNDS
+
+
+def keep_failing():
+    return _cfg("keep_failing", False) is True
+
+
+def repeats_on():
+    return str(_cfg("picture_repeats", "fix")).lower() != "off"
+
+
+def key_on():
+    return _cfg("key_check", True) is not False
+
+
+# ---------- 1: which scenes the final review flagged ----------
+
+def frame_scenes(fr, n_scenes):
+    """{frame number (1-based): scene index} for a final review (the first frame is scene 0)."""
+    m = (fr or {}).get("frame_lines")
+    if not isinstance(m, list):
+        return {}
+    return {i + 1: (0 if k is None else int(k)) for i, k in enumerate(m)
+            if (k is None or 0 <= int(k) < n_scenes)}
+
+
+def flagged(fr, n_scenes):
+    """{scene index: issue} for the picture problems a final review found (major and minor)."""
+    out = {}
+    where = frame_scenes(fr, n_scenes)
+    for p in (fr or {}).get("problems") or []:
+        issue = str(p.get("issue") or "")
+        f = p.get("frame")
+        if f not in where or not PICTURE.search(issue) or (TEXT_ONLY.search(issue) and not re.search(
+                r"\b(picture|image|photo|visual)\b", issue, re.I)):
+            continue
+        k = where[f]
+        out[k] = (out[k] + "; " if k in out else "") + issue[:160]
+    return out
+
+
+def request(video_id, fr):
+    """Asks the next render to redo the scenes the final review flagged. True when a redo round was set up (rounds
+    left and something to redo); then the Short should be rendered and checked again."""
+    from studio import db
+    v = db.video(video_id)
+    meta = json.loads(v["meta"] or "{}")
+    done = int(meta.get("redo_round") or 0)
+    if done >= rounds():
+        return False
+    n = len(meta.get("scenes") or [])
+    want = flagged(fr, n)
+    major = flagged(dict(fr or {}, problems=[p for p in (fr or {}).get("problems") or [] if p.get("severity") == "major"]), n)
+    score = (fr or {}).get("score")
+    # a major picture problem always gets a round; minor ones only on a weak Short (score under MINOR_BELOW), so a
+    # good Short with a small note doesn't spend the extra Claude calls
+    if not want or not (major or (isinstance(score, (int, float)) and score < MINOR_BELOW)):
+        return False
+    redo = {str(k): issue for k, issue in sorted(want.items())}
+    hist = list(meta.get("redo_history") or []) + [{"round": done + 1, "scenes": [k + 1 for k in sorted(want)],
+                                                    "score": (fr or {}).get("score")}]
+    db.set_video(video_id, meta=json.dumps(dict(meta, redo=redo, redo_round=done + 1, redo_history=hist)))
+    return True
+
+
+def pending(meta):
+    """{scene index: issue} the coming render must redo."""
+    return {int(k): str(v) for k, v in ((meta or {}).get("redo") or {}).items() if str(k).isdigit()}
+
+
+def clear(video_id):
+    from studio import db
+    meta = json.loads(db.video(video_id)["meta"] or "{}")
+    if "redo" in meta:
+        meta.pop("redo")
+        db.set_video(video_id, meta=json.dumps(meta))
+
+
+# ---------- redoing one picture ----------
+
+FIX_WORDS = [(re.compile(r"blurr?y|soft|smear|painterly|low[- ]detail", re.I), "sharp focus, crisp fine detail, photograph"),
+             (re.compile(r"glitch|deformed|distorted|melted|garbled|twisted|broken", re.I), "clean, whole, realistic, simple"),
+             (re.compile(r"black|blank|empty|dark", re.I), "bright, filling the whole frame"),
+             (re.compile(r"egg|squashed|stretched|two ", re.I), "one single perfectly round sphere"),
+             (re.compile(r"creepy|uncanny", re.I), "pleasant, natural, wholesome")]
+
+
+def fix_words(issue):
+    return ", ".join(w for rx, w in FIX_WORDS if rx.search(str(issue or "")))
+
+
+def redo(video_id, scenes, lines, k, raws, look, issue="", extra="", attempt=1):
+    """(new picture, how) for scene k: fresh takes of the scene's own picture words (+ the key thing / fix words),
+    the one that fits its line best, else a closer crop of the best other picture of the same thing. Never the
+    picture it replaces. No Claude call. Never raises."""
+    from studio import art, engines
+    try:
+        folder = engines.outputs_dir("videos", str(video_id), "art")
+        sc = dict(scenes[k]) if isinstance(scenes[k], dict) else {}
+        line = lines[k] if k < len(lines) else ""
+        base = art.subject(sc, line)
+        words = ", ".join(x for x in (extra, base, fix_words(issue)) if x)
+        sc["art"] = words[:300]
+        refs = art.object_refs(video_id, scenes, look)
+        want = []
+        for t in range(REDO_TAKES):
+            seed = int(video_id) * 100 + k + 40000 + 1000 * (attempt * REDO_TAKES + t)
+            w = art._with_ref({"prompt": art.prompt(sc, line, look), "seed": seed}, sc, refs)
+            out = folder / f"redo_{k + 1:02d}_{art._rkey(w)}.png"
+            want.append((out, dict(w, out=str(out))))
+        todo = [w for out, w in want if not out.exists()]
+        if todo:
+            with engines.heavy(art._label("new pictures for the scenes that failed a check")):
+                engines.run("sdxl", "sdxl_worker", art._job(todo))
+        takes = [out for out, _ in want if out.exists()]
+        if takes:
+            try:
+                sims = art.clip_scores(takes, [art.line_text(scenes[k], line)] * len(takes))
+                scores = [float(sims[n][n]) for n in range(len(takes))]
+            except Exception:
+                scores = [0.0] * len(takes)
+            thing = art.hard_subject(base) or art.main_thing(base)
+            try:
+                bad = [b for b, _m in art.broken(takes, [thing] * len(takes))] if thing else [False] * len(takes)
+            except Exception:
+                bad = [False] * len(takes)
+            ok = [(s, p) for s, p, b in zip(scores, takes, bad) if not b and s >= art._cfg_num("picture_fit_floor",
+                                                                                                art.FIT_FLOOR)]
+            if ok:
+                return max(ok)[1], "redone"
+        others = {j: p for j, p in raws.items() if j != k and Path(str(p)) != Path(str(raws.get(k)))}
+        got, how = art.no_blank(scenes, others, k, folder)
+        return (got, how) if how != "plain" else (None, "nothing better")
+    except Exception as e:
+        return None, f"{type(e).__name__}: {str(e)[:80]}"
+
+
+def apply_redo(video_id, scenes, lines, raws, photos, used, look, meta):
+    """Redoes the scenes the last final review flagged (fix 1). A real or drawn photo that was flagged is dropped
+    for a new picture; a drawn planet scene is drawn again from another angle first. Returns scenes redone."""
+    want = pending(meta)
+    if not want:
+        return []
+    done = []
+    attempt = int((meta or {}).get("redo_round") or 1)
+    for k, issue in sorted(want.items()):
+        if k not in raws:
+            continue
+        old = raws[k]
+        info = photos.get(k) or {}
+        if info.get("drawn"):
+            from studio import space
+            got = space.variant(video_id, scenes, k, attempt)
+            if got:
+                raws[k] = got
+                done.append(k + 1)
+                continue
+        got, how = redo(video_id, scenes, lines, k, raws, look, issue=issue, attempt=attempt)
+        if got and Path(str(got)) != Path(str(old)):
+            raws[k] = got
+            photos.pop(k, None)
+            if isinstance(scenes[k], dict) and isinstance(scenes[k].get("shots"), list):
+                scenes[k]["shots"] = scenes[k]["shots"][:1]
+            done.append(k + 1)
+    used["review_redo"] = (f"round {attempt}: redid scene(s) {done}" if done else f"round {attempt}: nothing redone") + \
+        f" (flagged {[k + 1 for k in sorted(want)]})"
+    return done
+
+
+# ---------- 2: no failing picture kept ----------
+
+def replace_failing(video_id, scenes, lines, raws, photos, failing, used, look):
+    """Replaces every picture still failing a check after its retakes (fix 2). failing: {scene index: why}."""
+    if keep_failing() or not failing:
+        return []
+    done = []
+    for k, why in sorted(failing.items()):
+        if k not in raws or k in photos:
+            continue
+        got, how = redo(video_id, scenes, lines, k, raws, look, issue=why)
+        if got:
+            raws[k] = got
+            done.append(f"{k + 1} ({how})")
+    if done:
+        used["failing_replaced"] = ", ".join(done)
+    return done
+
+
+# ---------- 3: no repeats ----------
+
+def fingerprint(path):
+    """A 64-bit difference hash of the picture (the same picture, resized or regraded, keeps it)."""
+    from PIL import Image
+    import numpy as np
+    with Image.open(path) as im:
+        g = np.asarray(im.convert("L").resize((9, 8)), dtype=np.int16)
+    bits = (g[:, 1:] > g[:, :-1]).ravel()
+    return int("".join("1" if b else "0" for b in bits), 2)
+
+
+def same(a, b):
+    return bin(a ^ b).count("1") <= FP_SAME
+
+
+def repeats(raws, allowed=()):
+    """[(first scene, later scene)] showing the same picture; `allowed` later scenes are meant to repeat."""
+    fps, out = {}, []
+    for k in sorted(raws):
+        try:
+            fps[k] = fingerprint(raws[k])
+        except Exception:
+            continue
+    ks = sorted(fps)
+    for n, k in enumerate(ks):
+        if k in allowed:
+            continue
+        j = next((j for j in ks[:n] if same(fps[j], fps[k])), None)
+        if j is not None:
+            out.append((j, k))
+    return out
+
+
+def fix_repeats(video_id, scenes, raws, photos, used, folder, allowed=()):
+    """Every repeated picture is shown from another part and distance of it (fix 3); a drawn planet is drawn again
+    from another angle. Returns the scenes changed."""
+    if not repeats_on():
+        return []
+    from studio import art
+    done = []
+    for j, k in repeats(raws, allowed):
+        got = None
+        if (photos.get(k) or {}).get("drawn"):
+            from studio import space
+            got = space.variant(video_id, scenes, k, 1 + len(done))
+        if not got:
+            got = closer_part(raws[k], Path(folder) / f"unrepeat_{k + 1:02d}.png", k)
+        if got and Path(str(got)) != Path(str(raws[k])):
+            raws[k] = got
+            done.append(k + 1)
+    if done:
+        used["repeats"] = f"scene(s) {done} showed the same picture as an earlier scene: shown from another part"
+    return done
+
+
+ZOOMS = (1.6, 1.45, 1.8)
+
+
+def closer_part(src, out, k):
+    """Another part of the picture, closer (1.45-1.8x), at full size: different enough not to read as a repeat."""
+    from PIL import Image
+    try:
+        img = Image.open(src).convert("RGB")
+        w, h = img.size
+        z = ZOOMS[k % len(ZOOMS)]
+        cw, ch = int(w / z), int(h / z)
+        spots = ((0, 0), (w - cw, h - ch), (w - cw, 0), (0, h - ch), ((w - cw) // 2, (h - ch) // 2))
+        x, y = spots[k % len(spots)]
+        img.crop((x, y, x + cw, y + ch)).resize((w, h), Image.LANCZOS).save(out)
+        return Path(out)
+    except Exception:
+        return None
+
+
+# ---------- 4: the key thing must be visible ----------
+
+def key_of(scene):
+    """What the storyboard says the scene must show ("light racing around Earth"), or ""."""
+    if not isinstance(scene, dict):
+        return ""
+    shots = scene.get("shots") or []
+    first = shots[0] if shots and isinstance(shots[0], dict) else {}
+    key = " ".join(str(first.get("shows") or "").split())
+    if not key or key.lower() in ("closer", "closer on the photo"):
+        return ""
+    art_words = set(re.findall(r"[a-z]{3,}", str(scene.get("art") or "").lower()))
+    key_words = set(re.findall(r"[a-z]{3,}", key.lower()))
+    if not key_words or key_words <= art_words:     # the picture words already ask for it
+        return ""
+    return key[:80]
+
+
+def key_misses(scenes, raws, skip=()):
+    """{scene index: key} for pictures that match their key thing no better than their bare subject (OpenCLIP)."""
+    from studio import art
+    ks = [k for k in sorted(raws) if k < len(scenes) and k not in skip and key_of(scenes[k])]
+    if not ks:
+        return {}
+    texts = []
+    for k in ks:
+        texts += [f"a picture of {key_of(scenes[k])}", f"a picture of {art.main_thing(art.subject(scenes[k], ''))}"]
+    try:
+        sims = art.clip_scores([raws[k] for k in ks], texts)
+    except Exception:
+        return {}
+    lim = float(_cfg("key_margin", KEY_MARGIN))
+    return {k: key_of(scenes[k]) for n, k in enumerate(ks)
+            if float(sims[n][2 * n]) - float(sims[n][2 * n + 1]) < lim}
+
+
+def check_keys(video_id, scenes, lines, raws, photos, used, look):
+    """Retakes the pictures that don't show their key thing, with the key thing in their words (fix 4); the new
+    take is kept only when it shows the key thing better. Returns scenes changed."""
+    if not key_on():
+        return []
+    miss = key_misses(scenes, raws, skip={k for k, i in photos.items() if not (i or {}).get("drawn")})
+    done = []
+    for k, key in sorted(miss.items()):
+        got, how = redo(video_id, scenes, lines, k, raws, look, extra=key)
+        if not got or how != "redone":
+            continue
+        if k not in key_misses(scenes, {k: got}):
+            raws[k] = got
+            photos.pop(k, None)
+            done.append(k + 1)
+    if miss:
+        used["key_check"] = (f"key thing missing in scene(s) {[k + 1 for k in sorted(miss)]}; "
+                             f"retaken: {done or 'none better'}")
+    return done
+
+
+# ---------- 5: how well do the checks catch real mistakes? ----------
+
+def _scene_pictures(video_id):
+    """{scene index: shown picture path} from the Short's saved assets."""
+    from studio import db
+    out = {}
+    for r in db.q("SELECT path FROM assets WHERE video_id=? AND kind IN ('art:scene', 'photo:scene', 'footage:still')",
+                  video_id):
+        m = re.search(r"bg_(\d+)\.png$", str(r["path"]))
+        if m and Path(r["path"]).exists():
+            out[int(m.group(1)) - 1] = Path(r["path"])
+    return out
+
+
+def examples(video_ids=None):
+    """[(video, scene, picture, line, scene dict, issue or "")]: every scene picture of reviewed Shorts, with the
+    final review's picture problem for the flagged ones ("" = passed)."""
+    from clipper import media
+    from studio import db, finalreview, script
+    rows = db.q("SELECT id, meta, path FROM videos ORDER BY id")
+    out = []
+    for r in rows:
+        if video_ids and r["id"] not in video_ids:
+            continue
+        meta = json.loads(r["meta"] or "{}")
+        fr = meta.get("final_review")
+        scenes = meta.get("scenes") or []
+        if not fr or not scenes:
+            continue
+        pics = _scene_pictures(r["id"])
+        if not pics:
+            continue
+        if not isinstance(fr.get("frame_lines"), list) and r["path"] and Path(r["path"]).exists():
+            try:
+                dur = media.probe(r["path"])["duration"]
+                fr = dict(fr, frame_lines=[k for _t, k in finalreview.moments(meta.get("render") or {}, dur)])
+            except Exception:
+                pass
+        bad = flagged(fr, len(scenes))
+        row = script.latest(r["id"], "passed")
+        lines = [ln.get("text", "") for ln in (json.loads(row["structure"] or "{}").get("lines") or [])] if row else []
+        for k, p in sorted(pics.items()):
+            if k < len(scenes):
+                out.append((r["id"], k, p, lines[k] if k < len(lines) else "", scenes[k], bad.get(k, "")))
+    return out
+
+
+def measure(items):
+    """Every check's numbers for each example picture: fit (OpenCLIP with the line), soft (soft minus sharp),
+    broken (deformed minus clean, for its thing), key (key thing minus bare subject; None without a key)."""
+    from studio import art
+    pics = [p for _v, _k, p, _l, _s, _b in items]
+    texts = []
+    for _v, _k, _p, line, sc, _b in items:
+        texts += [art.line_text(sc, line)] + list(art.SHARP_TEXTS)
+        key = key_of(sc)
+        texts += [f"a picture of {key or 'x'}", f"a picture of {art.main_thing(art.subject(sc, ''))}"]
+    sims = art.clip_scores(pics, texts)
+    things = [art.hard_subject(art.subject(sc, line)) or art.main_thing(art.subject(sc, line))
+              for _v, _k, _p, line, sc, _b in items]
+    try:
+        brk = art.broken(pics, things)
+    except Exception:
+        brk = [(False, None)] * len(items)
+    out = []
+    for n, (v, k, p, line, sc, bad) in enumerate(items):
+        s = sims[n]
+        b = 5 * n
+        out.append({"video": v, "scene": k + 1, "issue": bad, "fit": round(float(s[b]), 4),
+                    "soft": round(float(s[b + 2]) - float(s[b + 1]), 4), "broken": brk[n][1],
+                    "key": round(float(s[b + 3]) - float(s[b + 4]), 4) if key_of(sc) else None})
+    return out
+
+
+# (setting name, measure, fails when: "below" or "above" the setting, today's value)
+CHECKS = [("picture_fit_floor", "fit", "below", lambda: _num("picture_fit_floor", 0.17)),
+          ("soft_margin", "soft", "above", lambda: _num("soft_margin", 0.0)),
+          ("broken_margin", "broken", "above", lambda: _num("broken_margin", 0.0)),
+          ("key_margin", "key", "below", lambda: _num("key_margin", KEY_MARGIN))]
+GOOD_FAIL_MAX = 0.15      # a suggested setting may wrongly fail at most this share of the pictures the review passed
+
+
+def _num(key, default):
+    try:
+        return float(_cfg(key, default))
+    except (TypeError, ValueError):
+        return float(default)
+
+
+def _fails(val, how, lim):
+    return val is not None and (val < lim if how == "below" else val > lim)
+
+
+def calibrate(rows):
+    """The report: per check, how many flagged pictures it catches and how many passed ones it fails, at today's
+    setting and at the setting that catches the most while failing at most GOOD_FAIL_MAX of the good ones."""
+    bad = [r for r in rows if r["issue"]]
+    good = [r for r in rows if not r["issue"]]
+    rep = {"pictures": len(rows), "flagged": len(bad), "checks": {}}
+    for name, m, how, now in CHECKS:
+        lim = now()
+        vals = sorted({r[m] for r in rows if r[m] is not None})
+        best = (None, -1, 1.0)
+        for t in vals:
+            for cut in (t - 1e-4, t + 1e-4):
+                gf = sum(_fails(r[m], how, cut) for r in good) / max(1, len(good))
+                caught = sum(_fails(r[m], how, cut) for r in bad)
+                if gf <= GOOD_FAIL_MAX and (caught > best[1] or (caught == best[1] and gf < best[2])):
+                    best = (round(cut, 4), caught, round(gf, 3))
+        rep["checks"][name] = {"now": lim, "caught_now": sum(_fails(r[m], how, lim) for r in bad),
+                               "good_failed_now": sum(_fails(r[m], how, lim) for r in good),
+                               "suggest": best[0], "caught_suggested": max(0, best[1]),
+                               "good_failed_suggested": best[2]}
+    def any_caught(r, use):
+        return any(_fails(r[m], how, rep["checks"][name][use] if rep["checks"][name][use] is not None
+                          else rep["checks"][name]["now"]) for name, m, how, _n in CHECKS)
+    rep["caught_any_now"] = sum(any_caught(r, "now") for r in bad)
+    rep["caught_any_suggested"] = sum(any_caught(r, "suggest") for r in bad)
+    rep["missed"] = [f"video {r['video']} scene {r['scene']}: {r['issue'][:100]}" for r in bad
+                     if not any_caught(r, "suggest")][:20]
+    return rep
+
+
+def report_text(rep):
+    lines = [f"Pictures checked: {rep['pictures']} ({rep['flagged']} flagged by final reviews).",
+             f"Caught by at least one check: {rep['caught_any_now']} of {rep['flagged']} today, "
+             f"{rep['caught_any_suggested']} of {rep['flagged']} with the suggested settings.", ""]
+    for name, c in rep["checks"].items():
+        lines.append(f"{name}: today {c['now']} catches {c['caught_now']} (fails {c['good_failed_now']} good); "
+                     f"suggested {c['suggest']} catches {c['caught_suggested']} "
+                     f"(fails {c['good_failed_suggested']:.0%} of good)")
+    if rep["missed"]:
+        lines += ["", "Still missed (the final review and the fix-and-recheck round are the net for these):"]
+        lines += [f"  {m}" for m in rep["missed"]]
+    return "\n".join(lines)

@@ -61,6 +61,8 @@
               of its real photo, plus a row that follows the photo's outlines)
   similar     the most alike earlier topics by meaning (to tune "duplicate_meaning_at")
   footage     stock footage (Pixabay/Pexels free key, NASA no key): footage connect (asks for a key) | footage (status)
+  checkcal    every picture check run on the scene pictures of reviewed Shorts against what their final reviews
+              flagged: catch rates and suggested settings (--videos 80-90); changes nothing, no Claude call
   sample      makes a side-by-side sample with the upgraded tools from a finished Short (--video <id>):
               its voice and video next to the current ones; changes nothing and uploads nothing.
               --footage: a Short planned before stock footage existed gets footage searches (one Claude call)
@@ -387,6 +389,40 @@ def _script(argv):
     return 0
 
 
+PICTURE_LINES = ("space", "photos", "detail", "sharpen", "fit", "harden", "failing_replaced", "key_check",
+                 "review_redo", "repeats", "stills", "blank_scenes")
+
+
+def _checkcal(argv):
+    """Connor's pick 5 (2026-12-14): every picture check run on the scene pictures of reviewed Shorts, against what
+    their final reviews flagged. Prints catch rates and suggested settings; changes nothing; no Claude call.
+    --videos 80-90 (or 83,87,90) limits it to those Shorts."""
+    from studio import data_dir, picfix
+    health.startup()
+    ids = None
+    if "--videos" in argv:
+        spec = argv[argv.index("--videos") + 1]
+        ids = set()
+        for part in spec.split(","):
+            a, _, b = part.partition("-")
+            ids |= set(range(int(a), int(b or a) + 1))
+    items = picfix.examples(ids)
+    if not items:
+        print("No reviewed Shorts with saved scene pictures to check.")
+        return 1
+    print(f"Checking {len(items)} scene pictures from {len({i[0] for i in items})} reviewed Shorts "
+          f"({sum(1 for i in items if i[5])} flagged by their final review)...")
+    rows = picfix.measure(items)
+    rep = picfix.calibrate(rows)
+    text = picfix.report_text(rep)
+    out = data_dir("reports") / f"checkcal-{time.strftime('%Y%m%d-%H%M')}.md"
+    out.write_text("# Picture checks against past mistakes\n\n" + text + "\n\n```json\n" +
+                   json.dumps({"report": rep, "pictures": rows}, indent=1) + "\n```\n", encoding="utf-8")
+    print(text)
+    print(f"\nSaved: {out}\nNothing was changed. The suggested settings go into config.json only with Connor's OK.")
+    return 0
+
+
 def _video(argv):
     import subprocess
     from studio import db, qa, video
@@ -408,8 +444,23 @@ def _video(argv):
         rep = video.render(vid, progress=lambda s: print("  " + s))
     print(f"  Rendered {rep['duration']} s in {time.time() - t0:.0f} s ({rep['timing']['method']}, "
           f"{rep['timing']['matched']:.0%} of words matched)")
+    for k in PICTURE_LINES:                       # what the picture checks did (a test run used to hide these)
+        if (rep.get("engines") or {}).get(k):
+            print(f"    {k}: {str(rep['engines'][k])[:240]}")
     up = video.metadata(vid)
     res = qa.check(vid)
+    from studio import picfix
+    picfix.clear(vid)
+    while picfix.request(vid, json.loads(db.video(vid)["meta"] or "{}").get("final_review")):
+        # Connor's pick 1 (2026-12-14): flagged pictures are redone, then rendered and checked again
+        meta = json.loads(db.video(vid)["meta"] or "{}")
+        print(f"  The final review flagged the pictures of scene(s) {[int(k) + 1 for k in meta.get('redo') or {}]}: "
+              f"redoing them and checking again (round {meta.get('redo_round')})")
+        with timings.video(vid), timings.step("rendering", "stage"):
+            rep = video.render(vid, progress=lambda s: print("  " + s))
+        picfix.clear(vid)
+        up = video.metadata(vid)
+        res = qa.check(vid)
     print(f"\nTitle: {up['title']}\n\nQuality checks:")
     for c in res["checks"]:
         print(f"  {'PASS' if c['passed'] else 'FAIL'}  {c['name']}  {c['detail']}")
@@ -1062,6 +1113,8 @@ def main(argv):
         return handover.main(argv)
     elif cmd == "engines":
         return _engines(argv)
+    elif cmd == "checkcal":
+        return _checkcal(argv)
     elif cmd == "sample":
         return _sample(argv)
     elif cmd == "voicesample":

@@ -197,6 +197,7 @@ JSON only: {{"score": 0-10, "first_frame": 0-10, "visual_hook": 0-10,
            **({"realistic": ans["realistic"]} if isinstance(ans, dict) and isinstance(ans.get("realistic"), bool)
               else {}),
            "visual_hook": _num(ans, "visual_hook"), "retention_guess": _sections(ans), "problems": probs[:12],
+           "frame_lines": [k for _t, k in when],          # frame n shows line frame_lines[n-1] (None: first frame)
            "major": sum(p["severity"] == "major" for p in probs), "mode": m, "frames": len(when)}
     res["ok"] = not (m == "block" and res["major"])
     meta = json.loads(db.video(video_id)["meta"] or "{}")

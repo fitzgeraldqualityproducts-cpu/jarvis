@@ -55,6 +55,7 @@ def test_block_mode_stops_a_short_with_a_major_problem(fakes, fake_voice, monkey
     answer = {"score": 3, "first_frame": 4, "problems": [{"frame": 1, "issue": "garbled text in the picture",
                                                           "severity": "major"}]}
     monkeypatch.setattr(claude, "RUNNER", _with_review(monkeypatch, answer, []))
+    config.set_values(review_repair=0)                      # the redo round is tested in test_studio_picfix
     vid, states = _make(fakes, fake_voice, monkeypatch)
     assert states[-1] != "ready" and "final-cut review" in (db.video(vid)["error"] or "")
 
