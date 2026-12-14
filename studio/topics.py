@@ -1139,12 +1139,28 @@ def discover(pillar_names=None, per_pillar=6, measure_top=4, progress=print, fre
     return summary
 
 
+IDLE_POOL = 3                 # with the autopilot stopped: only keep a few ideas for test Shorts
+
+
+def _line_running():
+    """True when the autopilot is on, not halted, and the studio isn't paused. Bug scan 2026-12-14: with the autopilot
+    halted since Dec 5, background discovery still topped the list up to 12 every 6 hours and spent up to half of the
+    40 daily Claude calls (Dec 13: 19 of 37), leaving fewer for test Shorts."""
+    try:
+        from studio import autopilot, jobs
+        return bool(config.general().get("autopilot")) and not autopilot.halted() and not jobs.paused()
+    except Exception:
+        return True
+
+
 def maybe_discover(now=None):
-    """Background top-up: only with the studio on, a niche chosen, few ideas left and not too often."""
+    """Background top-up: only with the studio on, a niche chosen, few ideas left and not too often. With the
+    autopilot off, halted or the studio paused, only when fewer than IDLE_POOL ideas are left (for test Shorts)."""
     now = now or time.time()
     if not config.enabled() or not niche() or not pillars():
         return None
-    if len(pool(now)) >= MIN_POOL:
+    want = MIN_POOL if _line_running() else IDLE_POOL
+    if len(pool(now)) >= want:
         return None
     if now - float(db.get("topics_last_discovery", 0) or 0) < DISCOVER_EVERY_HOURS * 3600:
         return None

@@ -151,7 +151,7 @@ def test_render_test_puts_the_shorts_files_back(studio_home, monkeypatch):
         (folder / "scene_01.png").write_bytes(b"classic drawing")
         (folder / "voice_trim.wav").write_bytes(b"x")
         out = folder / out_name
-        out.parent.mkdir(parents=True, exist_ok=True)
+        assert out.parent.is_dir()                                       # the test folder is made before the render
         out.write_bytes(b"0" * 60_000)
         return {"path": str(out), "duration": 24.0}
     monkeypatch.setattr(video, "render", fake_render)
@@ -377,3 +377,32 @@ def test_free_ideas_start_from_a_real_search(free, monkeypatch):
     ideas = freeideas.propose(topics.pillars()[0], 1)
     assert ideas[0]["kind"] == "question" and "how long does a signal from voyager take" in ideas[0]["why"]
     assert any("must answer this real YouTube search" in p for p in prompts)
+
+
+def test_no_background_top_up_to_twelve_while_the_autopilot_is_stopped(free, monkeypatch):
+    """Bug scan 2026-12-14: discovery kept spending Claude calls while the autopilot was halted."""
+    from studio import autopilot, config, topics
+    config.set_values(enabled=True)
+    seen = []
+    monkeypatch.setattr(topics, "discover", lambda **k: seen.append(k.get("free", False)) or {"added": [{"id": 1}]})
+    monkeypatch.setattr(topics, "pool", lambda now=None: [{"id": i} for i in range(5)])
+    autopilot.halt("the last 3 Shorts failed their checks")
+    assert topics.maybe_discover() is None and seen == []                # 5 ideas are plenty for test Shorts
+    monkeypatch.setattr(topics, "pool", lambda now=None: [{"id": 1}])
+    topics.maybe_discover()
+    assert seen == [True]                                                # nearly out: a few for tests
+    autopilot.resume()
+    monkeypatch.setattr(topics, "pool", lambda now=None: [{"id": i} for i in range(5)])
+    from studio import db
+    db.put("topics_last_discovery", 0)
+    topics.maybe_discover()
+    assert seen == [True, True]                                          # running line: tops up to 12 as before
+
+
+def test_only_real_plan_limits_wait_an_hour():
+    from studio import claude
+    for err in ("You've hit your 5-hour limit · resets 10:40pm (America/Chicago)", "You've hit your weekly limit",
+                "Claude AI usage limit reached|1765000000", "API Error: 529 Overloaded", "rate_limit_error"):
+        assert claude._plan_busy(err), err
+    for err in ("Failed to generate a response", "could not separate the lines", "Error: invalid accurate value"):
+        assert not claude._plan_busy(err), err

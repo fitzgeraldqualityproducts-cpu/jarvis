@@ -263,8 +263,7 @@ def _claude(prompt, timeout, web, purpose="", read=False):
     if not ok:
         err = (text if usage else "") or r.stderr or r.stdout or "Claude Code failed"
         err = err.strip()[-300:]
-        low = err.lower()
-        if "limit" in low or "usage" in low or "overloaded" in low or "rate" in low:
+        if _plan_busy(err):
             try:
                 import budget
                 budget.saw(err)
@@ -273,6 +272,24 @@ def _claude(prompt, timeout, web, purpose="", read=False):
             raise QuotaWait(f"Claude is busy or the plan's limit is reached: {err}", time.time() + 3600)
         raise Transient(err)
     return text
+
+
+BUSY = ("overloaded", "529", "too many requests")
+
+
+def _plan_busy(err):
+    """The plan's limit or a busy Claude, read from the error's exact wording. Bug scan 2026-12-14: any error that
+    merely contained "rate" ("generate", "separate"), "usage" or "limit" used to wait an hour instead of retrying."""
+    low = str(err or "").lower()
+    if any(w in low for w in BUSY):
+        return True
+    try:
+        if str(ROOT) not in sys.path:
+            sys.path.insert(0, str(ROOT))
+        import budget
+        return bool(budget.LIMIT.search(low))
+    except Exception:
+        return "limit" in low
 
 
 RUNNER = _claude          # tests swap this: (prompt, timeout, web) -> text

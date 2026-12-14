@@ -253,10 +253,13 @@ def test_every_upgrade_together(three, fake_voice, monkeypatch, tmp_path):  # no
     used = meta["render"]["engines"]
     assert used["sharpen"].startswith("Real-ESRGAN: 7 of 7") and used["motion"].startswith("depth camera moves: 7")
     assert used["footage"] == "Pexels: 2 scenes" and calls == ["rocket launch", "rocket launch"]
-    assert used["sfx"].startswith("Jarvis's own sound effects") and used["edit"].startswith("lively: 4 animated")
+    # 3, not 4: scene 4's working ("2,290 ÷ 2,970 = 0.77") is never said, so it is taken off the screen since the
+    # fifth directive (PR #179, rules.heard_only). CI had failed on this line ever since.
+    assert used["sfx"].startswith("Jarvis's own sound effects") and used["edit"].startswith("lively: 3 animated")
     sc = got["scenes"]
     assert sc[2]["motion"] == "footage_03.mp4" and sc[1]["motion"] == "move_02.mp4" and sc[0]["motion"] == "move_01.mp4"
-    assert {s.get("overlay", {}).get("kind") for s in sc} >= {"bars", "equation", "steps"}
+    kinds = {s.get("overlay", {}).get("kind") for s in sc}
+    assert kinds >= {"bars", "steps"} and "equation" not in kinds          # the unsaid working is off the screen
     assert "overlay" not in sc[0]
     kinds = [c["kind"] for c in got["fx"]]
     assert "cut" in kinds and "payoff" in kinds and "rehook" in kinds
@@ -265,7 +268,13 @@ def test_every_upgrade_together(three, fake_voice, monkeypatch, tmp_path):  # no
         f = folder / sc[k]["motion"]
         info = media.probe(f)
         assert (info["width"], info["height"]) == (1080, 1920) and not info["has_audio"]
-        assert info["duration"] >= sc[k]["end"] - sc[k]["start"]
+        # a long scene is split into shots (PR #194): its first move only has to last until the second shot starts
+        span = sc[k]["end"] - sc[k]["start"]
+        cuts = [float(s["at"]) for s in sc[k].get("shots") or []]
+        assert info["duration"] >= (cuts[0] if cuts else span) - 0.05
+        for j, s in enumerate(sc[k].get("shots") or []):
+            part = (cuts[j + 1] if j + 1 < len(cuts) else span) - float(s["at"])
+            assert media.probe(folder / s["video"])["duration"] >= part - 0.05
     # the first frame of the hook's camera move is exactly the still picture (the loop stays seamless)
     import cv2
     cap = cv2.VideoCapture(str(folder / "move_01.mp4"))

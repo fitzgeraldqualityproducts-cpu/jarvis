@@ -20,7 +20,9 @@ HERE = Path(__file__).resolve().parent
 DEFAULT_PER_DAY = 150
 COOL_DOWN = 3600
 KEEP_DAYS = 14
-LIMIT = re.compile(r"usage limit|rate.?limit|too many requests|limit will reset|limit reached|credit balance", re.I)
+# "You've hit your 5-hour limit" / "weekly limit" is how Claude Code says it now (PC log, 2026-12)
+LIMIT = re.compile(r"usage limit|rate.?limit|too many requests|limit will reset|limit reached|credit balance|"
+                   r"hit your [\w -]*limit|weekly limit|\d+-hour limit", re.I)
 _lock = threading.Lock()
 
 
