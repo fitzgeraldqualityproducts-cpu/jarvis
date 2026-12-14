@@ -62,6 +62,8 @@ def clipper_home(tmp_path, monkeypatch):
     from studio import space
     for name in ("bodies_on", "count_on"):                   # nor --better-pictures
         monkeypatch.setattr(space, name, getattr(space, name))
+    from studio import picmemory
+    monkeypatch.setattr(picmemory, "on", picmemory.on)      # nor picture memory
     from studio import script
     monkeypatch.setattr(script, "number_check_on", lambda: False)   # other tests' fake Claude answers stay as they are
     monkeypatch.setattr(script, "lookup_on", lambda: False)         # (test_studio_make_sense switches these back on)
