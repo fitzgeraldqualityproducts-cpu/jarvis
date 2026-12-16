@@ -308,7 +308,7 @@ def _names(word, text):
     return re.search(start + r"[^a-z0-9]*".join(parts) + end, text) is not None
 
 
-def nasa_photo_candidates(answer, name, used=()):
+def nasa_photo_candidates(answer, name, used=(), loose=False):
     """NASA image results of this named thing (every word of the name in the title), not talks or someone else's
     material, closest titles first."""
     out = []
@@ -325,7 +325,9 @@ def nasa_photo_candidates(answer, name, used=()):
         # In the TITLE (Grok's eighth directive, 2026-12-10): a photo that only mentions "Great Pyramid" in its
         # description can be of the pyramid next door (the Sun/pyramid sample showed Khafre's).
         ttl = f" {str(d.get('title') or '')} ".lower()
-        if not words or not all(_names(w, ttl) for w in words):
+        # loose (night sky photos, video 93): ISS photos are titled by their frame number ("iss030e...") and say
+        # "lightning" only in the description and keywords
+        if not words or not all(_names(w, low if loose else ttl) for w in words):
             continue
         out.append({"id": f"nasa_{nid}", "nasa_id": nid, "manifest": it["href"], "title": str(d.get("title") or "")[:120],
                     "page": f"https://images.nasa.gov/details/{urllib.parse.quote(nid)}", "source": "nasa",
@@ -481,16 +483,57 @@ SKY_PHOTOS = {
 }
 
 
+# NASA Earth Observatory's own Black Marble world maps (public domain, fixed addresses): the last resort for "Earth
+# at night" when the library searches find nothing (the re-make, video 93, painted a smeared map instead).
+SKY_DIRECT = {
+    "earth at night": [
+        ("https://eoimages.gsfc.nasa.gov/images/imagerecords/144000/144898/BlackMarble_2016_3km.jpg",
+         "Earth at Night (Black Marble 2016)", "https://earthobservatory.nasa.gov/features/NightLights"),
+        ("https://eoimages.gsfc.nasa.gov/images/imagerecords/79000/79765/dnb_land_ocean_ice.2012.3600x1800.jpg",
+         "Earth at Night (Black Marble 2012)", "https://earthobservatory.nasa.gov/images/79765/night-lights-2012-map"),
+    ],
+}
+
+
+NIGHT_DARK_MAX = 0.75    # a night photo is dark by nature (black ocean, black sky), but never nearly all black
+
+
+SKY_FALLBACK = {"earth at night": "Earth", "lightning from space": "lightning"}
+
+
+def _not_black(path):
+    """accept for night photos: refused when almost all flat black (video 93's payoff), else its brightness."""
+    from studio import picfix
+    d = picfix.dark(path)
+    return None if d is None or d > NIGHT_DARK_MAX else 1.0 - d
+
+
 def sky_photo(name, folder, used=()):
-    """(path, info) of a real photo for a SKY_PHOTOS name, or (None, why). Never raises."""
+    """(path, info) of a real photo for a SKY_PHOTOS name, or (None, why). Never an almost-black one. Never raises."""
     why = []
-    for title, q in SKY_PHOTOS.get(str(name).strip().lower(), []):
-        got, w = _nasa_photo(title, folder, used, query=q, most=6, body=True)
+    key = str(name).strip().lower()
+    for title, q in SKY_PHOTOS.get(key, []):
+        got, w = _nasa_photo(title, folder, used, query=q, accept=_not_black, most=6, body=True, loose=True)
         if not got and commons_on():
-            got, w = commons_photo(title, folder, used, query=q, most=6, body=True)
+            got, w = commons_photo(title, folder, used, query=q, accept=_not_black, most=6, body=True)
         if got:
             return got, w
         why.append(str(w))
+    for url, title, page in SKY_DIRECT.get(key, []):
+        cid = "nasa_eo_" + re.sub(r"[^A-Za-z0-9]+", "_", url.rsplit("/", 1)[-1])[:60]
+        if cid in used:
+            continue
+        out = Path(folder) / f"{cid}.jpg"
+        try:
+            Path(folder).mkdir(parents=True, exist_ok=True)
+            if not out.exists():
+                _download(url, out)
+            if photo_problem(out, dark_ok=True) or _not_black(out) is None:
+                why.append(f"{title}: not usable")
+                continue
+            return out, {"id": cid, "title": title, "page": page, "source": "nasa", "credit": "Image: NASA Earth Observatory"}
+        except Exception as e:
+            why.append(f"{title}: {str(e)[:60]}")
     return None, "; ".join(why)[:200] or f"no photo of \"{name}\""
 
 
@@ -504,6 +547,8 @@ def photo(name, folder, used=(), opening=False):
         got, why = sky_photo(name, folder, used)
         if got:
             return got, why
+        # never a painted stand-in (video 93's smeared AI map): the real daytime Earth, or a real lightning photo
+        name = SKY_FALLBACK.get(str(name).strip().lower(), name)
     from studio import space
     accept = space.judge(name, opening=opening)
     if accept is not None:
@@ -540,13 +585,13 @@ class _Best:
         return False
 
 
-def _nasa_photo(name, folder, used=(), query=None, accept=None, most=4, body=False):
+def _nasa_photo(name, folder, used=(), query=None, accept=None, most=4, body=False, loose=False):
     try:
         folder = Path(folder)
         folder.mkdir(parents=True, exist_ok=True)
         ans = _nasa_get(NASA_API + "?" + urllib.parse.urlencode({"q": str(query or name)[:100], "media_type": "image"}))
         best = _Best(accept)
-        for c in nasa_photo_candidates(ans, name, used)[:most]:
+        for c in nasa_photo_candidates(ans, name, used, loose=loose)[:most]:
             files = [u for u in _nasa_get(c["manifest"]) or [] if isinstance(u, str)]
             jpg = sorted((u for u in files if any(u.lower().endswith(o) for o in PHOTO_ORDER)),
                          key=lambda u: next(i for i, o in enumerate(PHOTO_ORDER) if u.lower().endswith(o)))

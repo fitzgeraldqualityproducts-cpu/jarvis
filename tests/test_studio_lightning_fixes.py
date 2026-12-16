@@ -97,7 +97,7 @@ def test_sky_photos_look_under_their_own_title_words(monkeypatch, tmp_path):
     from studio import footage
     asked = []
 
-    def nasa(name, folder, used=(), query=None, accept=None, most=4, body=False):
+    def nasa(name, folder, used=(), query=None, accept=None, most=4, body=False, loose=False):
         asked.append((name, query, body))
         return (tmp_path / "bm.jpg", {"id": "nasa_bm"}) if name == "Black Marble" else (None, "none")
     monkeypatch.setattr(footage, "_nasa_photo", nasa)

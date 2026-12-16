@@ -1421,6 +1421,38 @@ def _bold_caption_props(lines, words, starts, beats=None):
     return pages, boxes
 
 
+TITLE_SKIP = {"the", "a", "an", "of", "in", "on", "at", "to", "for", "and", "or", "your", "you", "this", "that", "is",
+              "are", "how", "what", "why", "when", "every", "one", "it", "its", "with", "from", "by", "just", "per",
+              "short", "shorts", "during", "before", "after", "than", "more", "less", "about", "while", "there", "here",
+              "can", "do", "does", "will", "would", "could", "really", "so", "still", "all", "much", "many", "most",
+              "be", "was", "were", "has", "have", "into", "out", "up", "down", "over", "under", "we", "our", "my"}
+
+
+def _stem(w):
+    w = w.lower()
+    for suf in ("ing", "es", "s", "ed"):
+        if len(w) > len(suf) + 2 and w.endswith(suf):
+            return w[:-len(suf)]
+    return w
+
+
+def title_misses(title, said):
+    """The words of a title that the script never says (the lightning re-make, video 93, was titled "1,100
+    Lightning Flashes in One Reheat", a word from an earlier draft). Numbers count by their digits."""
+    have = {_stem(w) for w in re.findall(r"[a-z]+", str(said).lower())}
+    have_nums = set(re.findall(r"\d+", str(said).replace(",", "")))
+    out = [w for w in re.findall(r"[A-Za-z]+", str(title)) if w.lower() not in TITLE_SKIP and _stem(w) not in have]
+    out += [n for n in re.findall(r"\d+", str(title).replace(",", "")) if n not in have_nums]
+    return out
+
+
+def fitting_titles(titles, said):
+    """The titles whose every word the script says, in order; when none fits, the closest ones first."""
+    titles = list(titles or [])
+    ok = [x for x in titles if not title_misses(x, said)]
+    return ok or sorted(titles, key=lambda x: len(title_misses(x, said)))
+
+
 TEXT_WAIT_MAX = 0.5      # share of a scene its card/header may wait for the last line's caption to go
 
 
@@ -1515,6 +1547,22 @@ def no_double_numbers(hud_list, ovs):
         if 0 < k < len(out):
             out[k] = None
     return out
+
+
+def hook_header(hud_list, hook):
+    """The opening's counter dropped when the hook title on screen already says it (the lightning re-make, video
+    93: "YOU WAIT / 25 seconds" sat right above "You wait 25 seconds. How many...")."""
+    h = hud_list[0] if hud_list else None
+    if not isinstance(h, dict):
+        return hud_list
+    def toks(x):
+        x = re.sub(r"(?<!\d)\.|\.(?!\d)", " ", str(x).lower().replace(",", ""))
+        return re.sub(r"[^a-z0-9.]+", " ", x).split()
+    said = " " + " ".join(toks(hook)) + " "
+    words = toks(f"{h.get('label', '')} {h.get('value', '')}")
+    if words and all(f" {w} " in said or f" {w.rstrip('s')} " in said for w in words):
+        return [None] + list(hud_list[1:])
+    return hud_list
 
 
 def huds(scenes, lines=None):
@@ -2270,6 +2318,7 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                 picfix.replace_failing(video_id, scenes, lines, raws, photos, failing, used, look)
                 picfix.check_keys(video_id, scenes, lines, raws, photos, used, look)
                 picfix.apply_redo(video_id, scenes, lines, raws, photos, used, look, meta)
+                picfix.fix_dark(video_id, scenes, lines, raws, photos, used, look)
             if raws:
                 _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, look=look,
                               stock=look == "hud" and eng["footage"] == "pexels" and footage_ready(),
@@ -2304,6 +2353,7 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                 shot_raws = art.shot_pictures(video_id, scenes, look)
                 shot_raws, shot_fit = art.fit_shots(scenes, lines, shot_raws)
                 shot_raws.update(crops)                    # crops of a real photo need no picture check
+                shot_raws = picfix.drop_dark_shots(shot_raws)   # ...but never a black corner of it (video 93)
                 if shot_raws:
                     shot_enh = art.enhance(shot_raws, sharpen=sharpen, depth=True)
                 used["shots"] = (f"{len(shot_raws)} extra shots" + (f", dropped {shot_fit['dropped']}"
@@ -2343,6 +2393,8 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
     opening = {"kind": "photo", **photos[0].get("frame", {})} if 0 in photos else \
         {"kind": "picture" if 0 in bgs else "drawn", "size": list(art_size()) if 0 in bgs else [W, H]}
     hud_list = huds(scenes, lines) if look == "hud" else None
+    if hud_list and lines:
+        hud_list = hook_header(hud_list, lines[0])
     if hud_list and eng["edit"] == "lively" and _art_mod().shots_on():
         hud_list = no_double_numbers(hud_list, edit.overlays(scenes, look))
     if hud_list and core_look:
@@ -2707,6 +2759,8 @@ def metadata(video_id):
         written = rules.title_order(written, ck.get("title_scores"))
     titles = [x for x in written + [t["title"]] if x and not script.hook_checks_title(x)]
     titles = packaging.pick(titles)                          # a title style that clearly works goes first
+    said = " ".join(str(ln.get("text") or "") for ln in st["lines"]) + " " + str(row["hook"] or "")
+    titles = fitting_titles(titles, said)                    # never "...in One Reheat" over a lightning script
     title = (titles[0] if titles else t["title"])[:100]
     used = db.q("SELECT DISTINCT url FROM sources WHERE video_id=? AND verdict='supported' AND url IS NOT NULL", video_id)
     srcs = [r["url"] for r in used] or [s["url"] for s in (t.get("sources") or []) if s.get("verdict") == "reachable"]

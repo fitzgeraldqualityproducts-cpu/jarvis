@@ -2103,6 +2103,24 @@ def _code_cta(draft):
     return d
 
 
+def one_source(draft, topic):
+    """The lightning re-make (video 93) rested on one page, so its fact-check found one supporting source: a
+    problem text when the draft's lines cite facts from a single page while the idea has facts from two or more,
+    else ""."""
+    try:
+        facts = _facts(topic)
+        urls = {f"F{i + 1}": str(f.get("url") or "") for i, f in enumerate(facts)}
+        have = {u for u in urls.values() if u}
+        used = {urls.get(str(fid)) for ln in draft.get("lines") or [] if isinstance(ln, dict)
+                for fid in ln.get("facts") or [] if urls.get(str(fid))}
+        if len(have) >= 2 and len(used) == 1:
+            return ("sources: every fact comes from one page; use at least one fact from another listed page "
+                    "(the facts list gives each one's source)")
+    except Exception:
+        pass
+    return ""
+
+
 def _pre_fix(draft, topic):
     """Pipeline order review (2026-11-27): what the editor and the newcomer read found in the picked first draft
     is repaired ONCE here, before the paid web fact-check, instead of after it (a fail there used to cost the
@@ -2112,6 +2130,11 @@ def _pre_fix(draft, topic):
         return draft
     draft = _code_cta(draft)
     early = early_problems(draft)
+    one = one_source(draft, topic)
+    if one and early:                             # rides on the rewrite that runs anyway: no extra Claude call
+        early.append(one)
+    elif one:
+        print(f"[studio] note: {one}")
     probs = editor_problems(draft.get("editor"), draft.get("lines")) + read_problems(draft.get("newcomer_read")) + early
     if early:                                     # the writer learns what the early judge keeps finding
         try:

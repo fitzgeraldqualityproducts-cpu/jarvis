@@ -326,7 +326,8 @@ def _chatterbox(text, s, out, video_id=None):
         k = sum(1 for p in info.get("parts") or [] if isinstance(p, dict) and int(p.get("seg", -1)) == 0)
         if k:
             n0 = len(x)
-            x, info["hook_fit"] = fit_hook(x, rate, _part_end(info["parts"], info.pop("_take_lengths", {}), k - 1))
+            x, info["hook_fit"] = fit_hook(x, rate, _part_end(info["parts"], info.pop("_take_lengths", {}), k - 1),
+                                           share=grab_share(segs[0].get("text")))
             holds = [h + len(x) - n0 for h in holds]   # the hook comes first, so everything after it moved
     info.pop("_take_lengths", None)
     if holds:
@@ -493,8 +494,34 @@ def _stretch(x, rate, factor):
     return _resample(y, r2, rate) if r2 != rate else y.astype(np.float32)
 
 
-def fit_hook(x, rate, hook_end):
-    """(samples, report): the hook (x[:hook_end]) sped up when it would end after HOOK_FIT s."""
+HOOK_GRAB_FIT = 1.4      # the hook's first words (its grab: the number or the question) end by this (rules.HOOK_GRAB_BY
+                         # 1.5 s minus a margin); the lightning re-make, video 93, said "You wait 25 seconds" by 1.8 s
+
+
+def grab_share(hook):
+    """The share of the spoken hook taken by its first rules.HOOK_GRAB_WORDS words (by letters, numbers spelled
+    out as said), or None."""
+    from studio import rules, voicecheck
+    words = voicecheck.spoken(str(hook or "")).split()
+    if len(words) <= rules.HOOK_GRAB_WORDS:
+        return None
+    total = sum(len(w) + 1 for w in words)
+    return sum(len(w) + 1 for w in words[:rules.HOOK_GRAB_WORDS]) / max(1, total)
+
+
+def _grab_factor(first, last, rate, share):
+    """How much faster the hook must be said for its grab to end by HOOK_GRAB_FIT (1.0: it already does)."""
+    if not share:
+        return 1.0
+    lead = first / rate
+    grab = (last - first) / rate * share
+    room = HOOK_GRAB_FIT - lead
+    return grab / room if room > 0 and lead + grab > HOOK_GRAB_FIT else 1.0
+
+
+def fit_hook(x, rate, hook_end, share=None):
+    """(samples, report): the hook (x[:hook_end]) sped up when it would end after HOOK_FIT s, or when its first
+    words (share: grab_share) would end after HOOK_GRAB_FIT s."""
     x = np.asarray(x, dtype=np.float32).reshape(-1)
     span = _voiced(x[:hook_end], rate)
     if not span:
@@ -502,9 +529,10 @@ def fit_hook(x, rate, hook_end):
     first, last = span
     took = (last - first) / rate + EDGE
     rep = {"hook_seconds": round(took, 2)}
-    if took <= HOOK_FIT:
+    factor = max(took / HOOK_FIT, _grab_factor(first, last, rate, share))
+    if factor <= 1.001:
         return x, rep
-    factor = min(HOOK_SPEEDUP_MAX, took / HOOK_FIT)
+    factor = min(HOOK_SPEEDUP_MAX, factor)
     try:
         fast = _stretch(x[first:last], rate, factor)
     except Exception as e:
@@ -535,8 +563,9 @@ def _kokoro_fitted(text, s, video_id):
         h, rate = _synth(voicecheck.spoken(hook), s["voice"], s["speed"])
         span = _voiced(h, rate)
         took = (span[1] - span[0]) / rate + EDGE if span else 0.0
-        if took > HOOK_FIT:
-            factor = min(HOOK_SPEEDUP_MAX, took / HOOK_FIT)
+        need = max(took / HOOK_FIT, _grab_factor(span[0], span[1], rate, grab_share(hook)) if span else 1.0)
+        if need > 1.001:
+            factor = min(HOOK_SPEEDUP_MAX, need)
             fast, rate = _synth(voicecheck.spoken(hook), s["voice"], s["speed"] * factor)
             rest, r2 = _synth(voicecheck.spoken(text[len(hook):].strip()), s["voice"], s["speed"])
             fast = np.asarray(fast, dtype=np.float32).reshape(-1)
