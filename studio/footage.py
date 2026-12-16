@@ -469,12 +469,41 @@ def commons_photo(name, folder, used=(), query=None, accept=None, most=4, body=F
         return None, f"Commons photo search failed: {str(e)[:100]}"
 
 
+# What satellites see at night (the lightning sample, video 91, 2026-12-16; video.sky_photo names these): each is
+# looked for under the words its real photos carry in their TITLE, with searches that find them. Mostly dark
+# pictures by nature, so their black edges are sky, not a scan's margins. Tried in order, NASA first.
+SKY_PHOTOS = {
+    "earth at night": [("Black Marble", "Black Marble Earth at night"), ("Earth at Night", "Earth at night city lights"),
+                       ("city lights", "city lights from space station")],
+    "lightning from space": [("lightning", "lightning seen from the International Space Station"),
+                             ("lightning", "lightning from space station"), ("thunderstorm", "thunderstorm from space station"),
+                             ("lightning", "lightning flash rate map")],
+}
+
+
+def sky_photo(name, folder, used=()):
+    """(path, info) of a real photo for a SKY_PHOTOS name, or (None, why). Never raises."""
+    why = []
+    for title, q in SKY_PHOTOS.get(str(name).strip().lower(), []):
+        got, w = _nasa_photo(title, folder, used, query=q, most=6, body=True)
+        if not got and commons_on():
+            got, w = commons_photo(title, folder, used, query=q, most=6, body=True)
+        if got:
+            return got, w
+        why.append(str(w))
+    return None, "; ".join(why)[:200] or f"no photo of \"{name}\""
+
+
 def photo(name, folder, used=(), opening=False):
     """(path, info) of a real photo of this named thing (an aircraft, spacecraft, telescope, planet...): NASA's
     library first, then Wikimedia Commons (config "photos_commons": false leaves it out); or (None, why). Never
     raises. Picture quality fix 3 (Connor, 2026-12-12; config "photo_pick", on): a planet, moon or the Sun gets a
     photo that shows it whole ("Moon" found a flat grey Apollo ground shot for video 87's opening), the clearest of
     a few; the opening photo of anything else is the most vivid of the first few. With none whole, as before."""
+    if str(name).strip().lower() in SKY_PHOTOS:
+        got, why = sky_photo(name, folder, used)
+        if got:
+            return got, why
     from studio import space
     accept = space.judge(name, opening=opening)
     if accept is not None:

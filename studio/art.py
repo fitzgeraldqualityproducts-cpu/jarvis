@@ -369,14 +369,33 @@ def _ref_scale(empty=False):
     return round(max(0.0, min(1.0, s * (REF_EMPTY / REF_SCALE if empty else 1.0))), 2)
 
 
+# The lightning sample (video 91, 2026-12-16): its payoff storm came out as a ragged ink-blot cut-out on flat beige.
+# A storm has no outline, so its "reference picture" (alone on plain grey, or cut out of a photo) was a blob on a
+# backdrop, and the payoff picture copied the blob and the backdrop. Weather, sky, light, water and fire are never
+# given a reference picture or a cut-out: they are drawn (or photographed) as the whole scene.
+SHAPELESS = re.compile(r"\b(storms?|thunder ?storms?|thunder ?clouds?|clouds?|cloudy|lightning|thunder ?bolts?|flash(?:es)?|"
+                       r"rain|hail|snow|fog|mist|haze|smoke|steam|fire|flames?|blaze|lava|wild ?fires?|tornado(?:es)?|"
+                       r"hurricanes?|cyclones?|typhoons?|whirlwinds?|winds?|aurora(?:e|s)?|northern lights|sky|skies|"
+                       r"sunset|sunrise|dawn|dusk|beams? of light|light beams?|sparks?|explosions?|blasts?|shock ?waves?|"
+                       r"waves?|ocean|sea|waterfalls?|rivers?|floods?|nebula(?:e|s)?|galax(?:y|ies)|dust|sand ?storms?|"
+                       r"weather|darkness|shadows?|rainbows?|plasma)\b", re.I)
+
+
+def shapeless(thing):
+    """True for a "thing" with no outline of its own (a storm, a cloud, the sky): it can't be drawn alone on a plain
+    background or cut out of a photo without turning into a blob."""
+    return bool(SHAPELESS.search(str(thing or "")))
+
+
 def returning(scenes):
     """The fixed looks (scene "things") painted in two or more scenes, in order of first use. A scene whose picture
-    is a real place or photo (setting_of) doesn't count: the thing isn't painted there."""
+    is a real place or photo (setting_of) doesn't count: the thing isn't painted there. Shapeless things (weather,
+    sky, light) are left out: a reference picture of one is a blob on a backdrop."""
     seen = {}
     for sc in scenes:
         if not isinstance(sc, dict) or setting_of(sc):
             continue
-        for th in dict.fromkeys(str(t) for t in sc.get("things") or [] if str(t).strip()):
+        for th in dict.fromkeys(str(t) for t in sc.get("things") or [] if str(t).strip() and not shapeless(t)):
             seen[th] = seen.get(th, 0) + 1
     return [th for th, n in seen.items() if n >= 2]
 
@@ -485,8 +504,9 @@ def real_refs(video_id, scenes, things):
     for th in things:
         name = next((str(sc["real"]) for sc in scenes if isinstance(sc, dict) and sc.get("real")
                      and th in (sc.get("things") or []) and not ROUND.search(str(sc["real"]))), "")
-        if not name:
-            continue                                   # planets keep ROUND_TAIL; a cut-out of a disc adds nothing
+        if not name or shapeless(name) or shapeless(th):
+            continue                                   # planets keep ROUND_TAIL; a cut-out of a disc adds nothing;
+            #                                            a storm cut out of its photo is a ragged blob (video 91)
         try:
             path, info = footage.photo(name, folder)
         except Exception:

@@ -31,7 +31,9 @@ def count_seconds(span):
     """How long a counter counts in a scene of span seconds (0 when the scene is too short to also hold it)."""
     c = min(COUNT_MAX, span * COUNT_SHARE)
     return round(c, 3) if span - c >= HOLD_MIN else 0.0
-OVERLAY = {"x": 80, "y": 760, "w": 850, "h": 380}       # inside video.BOX (y 250-1150), above the caption
+# inside video.BOX (y 250-1150), with a clear band above the caption (the lightning sample, video 91: the
+# "44 x 25 = 1,100" card ended 30 px above the caption's letters and read as two captions stacked)
+OVERLAY = {"x": 80, "y": 690, "w": 850, "h": 360}
 
 
 def _num(v):

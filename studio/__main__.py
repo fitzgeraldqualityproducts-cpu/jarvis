@@ -29,7 +29,8 @@
   test        a held test Short in one go: waits while a real Short is mid-step (--wait <minutes>, default 30,
               then gives up without touching anything), pauses the studio, writes a fresh script in a new video
               of its own (--topic <id> picks the idea) and makes it with the new looks (video --new-looks, same
-              options; --video <id> re-renders only a held test or failed video), holds it as "TEST SHORT:
+              options; --video <id> re-renders only a held test or failed video, and --video <id> --rescript
+              writes that video's idea again with today's rules in a new held video), holds it as "TEST SHORT:
               sample only, never upload" and resumes the studio, even if it fails; if this window dies, the
               studio un-pauses itself within 15 minutes. It never adopts or changes a real Short.
   upload      uploads the newest finished Short as PRIVATE to the business channel, after you confirm
@@ -558,6 +559,15 @@ def _wait_for_real_shorts(minutes, sleep=time.sleep):
         sleep(60)
 
 
+def rescript_topic(v):
+    """The idea id (str) of a held test or failed video, for `studio test --video N --rescript`, or None."""
+    try:
+        tid = (dict(v) if v else {}).get("topic_id")
+    except (TypeError, ValueError):
+        return None
+    return str(int(tid)) if tid else None
+
+
 def _test(argv):
     import threading
     from studio import db, jobs
@@ -576,6 +586,19 @@ def _test(argv):
             print(f"Video {reuse} is {v['state'] if v else 'missing'}. A test only re-renders a held test or a "
                   "failed/rejected video, so it can never change a real Short. Nothing was touched.")
             return 1
+    topic = None
+    if "--rescript" in rest:                      # a new script for the same idea, with today's writing rules
+        rest = [a for a in rest if a != "--rescript"]
+        if reuse is None:
+            print("--rescript needs --video <id> (the held test to write again). Nothing was touched.")
+            return 1
+        topic = rescript_topic(db.video(reuse))
+        if topic is None:
+            print(f"Video {reuse} has no idea attached, so it can't be written again. Nothing was touched.")
+            return 1
+        print(f"Writing video {reuse}'s idea (#{topic}) again with today's rules, as a new held test video "
+              f"(video {reuse} itself stays as it is).")
+        reuse = None
     if not _wait_for_real_shorts(wait):
         return 1
     was = jobs.paused()
@@ -595,7 +618,6 @@ def _test(argv):
     try:
         if reuse is None:
             # always a brand-new video of its own: never the newest 'rendering' row, which may be a real Short
-            topic = None
             if "--topic" in rest:
                 i = rest.index("--topic")
                 topic, rest = rest[i + 1], rest[:i] + rest[i + 2:]

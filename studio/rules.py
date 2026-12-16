@@ -111,7 +111,9 @@ ROBOTIC = ("delve", "fascinating", "in conclusion", "it's important to note", "i
            "buckle up", "in today's video", "without further ado", "furthermore", "moreover", "additionally",
            "one must", "remarkable", "captivating", "the answer may surprise you", "stay tuned", "journey through",
            "a myriad", "plethora", "in essence", "ultimately,", "it is evident", "notably,", "thus,", "hence,",
-           "serves as a reminder", "nestled", "boasts")
+           "serves as a reminder", "nestled", "boasts",
+           # the lightning sample (video 91, 2026-12-16): "my pick, so about 1,100 flashes!" sounded robotic
+           "my pick", "i'll pick", "i picked", "my choice")
 GENERIC_CTA = ("like and subscribe", "subscribe for more", "follow for more", "hit the like", "smash that",
                "don't forget to", "let me know in the comments", "thanks for watching")
 STIFF = (("it is", "it's"), ("do not", "don't"), ("does not", "doesn't"), ("you are", "you're"),
@@ -878,6 +880,22 @@ def stacked_possessives(text):
     return out
 
 
+# The lightning sample (video 91, 2026-12-16) said "This Short runs 25 seconds" and ran 22.5 s. A Short's length is
+# only known after the voice is recorded, so a line never states it.
+SELF_LENGTH = re.compile(
+    r"\b(?:this|the|our|my) (?:short|video|clip|reel)\b[^.!?]{0,40}?\b(?:runs?|lasts?|is|takes?|goes)\b[^.!?]{0,20}?"
+    r"\b\d[\d,.]*\s*(?:seconds?|secs?|minutes?)\b"
+    r"|\b\d[\d,.]*\s*(?:seconds?|secs?)\b[^.!?]{0,20}?\b(?:of|in|during) (?:this|the) (?:short|video|clip)\b"
+    r"|\b(?:during|by the end of|in) (?:this|the) (?:short|video|clip)\b[^.!?]{0,30}?\b\d[\d,.]*\s*(?:seconds?|secs?)\b",
+    re.I)
+
+
+def self_length(lines):
+    """[line text] for each line that states the Short's own length ("This Short runs 25 seconds")."""
+    return [_t(ln.get("text") if isinstance(ln, dict) else ln) for ln in lines or []
+            if SELF_LENGTH.search(_t(ln.get("text") if isinstance(ln, dict) else ln))]
+
+
 def script_problems(lines, hook=None, words=True):
     """The rule checks on a finished draft (the hook as line 1): [str], each starting "rule: " (it blocks in
     "block" mode) or "editor: rule: " (a note). words=False leaves the word count to the caller's own check."""
@@ -925,6 +943,10 @@ def script_problems(lines, hook=None, words=True):
     if chop:
         probs.append(f"rule: choppy, robotic run of tiny sentences (\"{chop[0]}\"): join them into one flowing "
                      "sentence, the way an excited friend would say it (Connor's fourth directive)")
+    own = self_length(lines)
+    if own:
+        probs.append(f"rule: a line states the Short's own length (\"{own[0][:80]}\"): its real length is only known "
+                     "after the voice is recorded, so say a plain time span instead (\"in 25 seconds\")")
     rob = robotic(" ".join(ln.get("text", "") for ln in lines))
     hard = [r for r in rob if not r.startswith("no contractions")]
     if hard:
