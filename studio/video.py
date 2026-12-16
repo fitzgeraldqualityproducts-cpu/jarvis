@@ -535,7 +535,7 @@ Lines:
         fq = " ".join(re.sub(r"[^A-Za-z0-9 '-]", " ", str(src.get("footage") or "")).split()[:4])
         if fq and not sc.get("footage"):
             out[i] = sc = dict(sc, footage=fq[:40])
-        sc_i = _rules.said_number(lines[i], board_fields(out[i], src, lines[i]))[0]
+        sc_i = _rules.said_number(lines[i], board_fields(out[i], src, lines[i], topic=lines[0]))[0]
         sc_i, heard_notes = _rules.heard_only(lines[i], sc_i, " ".join(lines[:i]))
         for n in heard_notes:
             print(f"[studio] scene {i + 1}: {n}")
@@ -648,6 +648,13 @@ def end_on_peak(scenes, raws, photos, peak):
             sc["shots"] = sc["shots"][:1]
         sc.pop("footage", None)                    # no stock clip in place of the peak picture
     return True
+
+
+def right_before_end(peak, n_scenes):
+    """True when the peak is the line right before the comment line. Then keeping its picture holds ONE picture
+    for the whole last stretch (the lightning sample, video 91: the same plain Earth for the last ~8 s), so the
+    comment line gets another part of it, closer (picfix.fix_repeats), instead of the very same frame."""
+    return peak is not None and n_scenes >= 3 and peak == n_scenes - 2
 
 
 def peak_line(script_row, st=None):
@@ -867,6 +874,34 @@ def weather(art):
     return next((name for rx, name in WEATHER if rx.search(str(art or ""))), "")
 
 
+# The lightning sample (video 91, 2026-12-16): "Satellites count about 44 flashes a second" showed a smeared AI map
+# of night lights, and "the map lights up about 44 times" a plain daytime Earth photo for its last 8 seconds. What
+# satellites see at night is a real NASA picture: the Earth's city lights (the Black Marble) or lightning seen from
+# orbit. These win over a plain "Earth" photo, from the picture words or the spoken line. footage.SKY_PHOTOS says
+# where each is looked for.
+SKY = [(re.compile(p, re.I), name) for p, name in (
+    (r"\b(?:lightning|thunder ?storms?|flash(?:es)?|strikes?)\b[^.]{0,80}\b(?:map|from (?:space|orbit)|orbit(?:ing)?|"
+     r"satellites?|space station|globe|the (?:whole )?(?:earth|world|planet))\b|\b(?:map|from (?:space|orbit)|"
+     r"satellites?|space station|globe)\b[^.]{0,80}\b(?:lightning|thunder ?storms?|flash(?:es)?)\b", "lightning from space"),
+    (r"\b(?:city lights|night lights|lights at night|(?:earth|world|planet) at night|night side of (?:the )?"
+     r"(?:earth|world|planet)|black marble)\b|\bmap (?:lights|glows) up\b", "Earth at night"))]
+
+
+SKY_ART = {"lightning from space": "lightning flashes lighting up storm clouds, seen from orbit at night",
+           "Earth at night": "the Earth at night seen from orbit, city lights glowing"}
+
+
+def sky_photo(art, line="", topic=""):
+    """The real-photo name for what a satellite sees at night ("lightning from space", "Earth at night"), from the
+    picture words first, then the spoken line (with the Short's subject, so "the map lights up" in a lightning
+    Short is lightning, not city lights), else ""."""
+    said = re.sub(r"[.!?]+", ",", f"{line or ''} ({topic or ''})") if line else ""
+    for rx, name in SKY:                     # lightning first: in a lightning Short a night map is its flashes
+        if rx.search(str(art or "")) or (said and rx.search(said)):
+            return name
+    return ""
+
+
 def whole_body(art):
     """"Earth" for a picture idea of a whole planet or moon seen from space ("Earth seen from space"), else "":
     a real NASA photo of it beats an AI one, which squashes it into an egg or draws two (the Earth sample)."""
@@ -908,7 +943,7 @@ def hook_place(art, line):
     return f"{art}, on the surface of the {name}, the {name}'s landscape all around"[:220]
 
 
-def board_fields(sc, src, line):
+def board_fields(sc, src, line, topic=""):
     """The storyboard fields of one scene, checked: purpose, 1-3 shots (art, camera, shows), transition, sfx.
     Missing or odd values get a safe default, so an older plan still renders exactly as before."""
     src = src if isinstance(src, dict) else {}
@@ -918,6 +953,11 @@ def board_fields(sc, src, line):
         sc["art"] = said_place(sc["art"], line)
     real = " ".join(str(src.get("real") or sc.get("real") or "").split())[:40] or whole_body(sc.get("art")) or \
         weather(sc.get("art"))
+    sky = sky_photo(sc.get("art"), line, topic)
+    if sky and (not real or BODIES.fullmatch(real.strip()) or weather(real) or real.lower() == "lightning"):
+        real = sky                           # what satellites see beats a plain daytime Earth (video 91)
+        if not next((rx for rx, nm in SKY if nm == sky and rx.search(str(sc.get("art") or ""))), None):
+            sc["art"] = SKY_ART[sky]         # the picture words match the photo (its fit check and any painting)
     real = said_place(real, line) if real and BODIES.fullmatch(real.strip()) else real
     if real:
         sc["real"] = real                    # a specific real thing: a real photo is looked for (footage.photo)
@@ -1379,6 +1419,19 @@ def _bold_caption_props(lines, words, starts, beats=None):
             h = int(n * BOLD_CAPTION["size"] * BOLD_CAPTION["lineHeight"] * (1.12 if pages[-1].get("reveal") else 1))
             boxes.append((BOLD_CAPTION["left"], int(BOLD_CAPTION["y"] * H - h / 2), BOLD_CAPTION["width"], h))
     return pages, boxes
+
+
+TEXT_WAIT_MAX = 0.5      # share of a scene its card/header may wait for the last line's caption to go
+
+
+def text_wait(pages, start, end):
+    """Seconds into a scene before its card, counter and header come in: while a caption page that began before
+    the cut is still up (the lightning sample, video 91: the "44 x 25" card came in under "This Short runs 25
+    seconds," and read as two captions at once), else 0. Never more than half the scene."""
+    for pg in pages or []:
+        if pg.get("text") and float(pg["s"]) < start < float(pg["e"]):
+            return round(min(float(pg["e"]) - start, TEXT_WAIT_MAX * max(0.0, end - start)), 3)
+    return 0
 
 
 END_CARD_DIM = 0.45      # was 0.18: the classic end card read as a black last second (videos 82-84)
@@ -2221,10 +2274,11 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                 _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, look=look,
                               stock=look == "hud" and eng["footage"] == "pexels" and footage_ready(),
                               first_light=test_set.get("first_frame"))
-            if raws and core_look and end_on_peak(scenes, raws, photos, peak_line(row, st)):
+            pk = peak_line(row, st)
+            if raws and core_look and end_on_peak(scenes, raws, photos, pk):
                 used["ending"] = "the comment line keeps the peak's picture (no cut to another picture before the end card)"
             if raws:
-                ending = {len(scenes) - 1} if used.get("ending") else set()
+                ending = {len(scenes) - 1} if used.get("ending") and not right_before_end(pk, len(scenes)) else set()
                 picfix.fix_repeats(video_id, scenes, raws, photos, used, folder, allowed=ending)
             blank = sorted(set(art.blank_scenes(raws)) | {k + 1 for k in range(len(scenes)) if raws and k not in raws})
             if blank:                             # said loudly: the QA check "every scene has a picture" fails
@@ -2528,7 +2582,10 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                                  **({"shots": moves[k]["shots"]} if moves.get(k, {}).get("shots") else {}),
                                  **({"overlay": ovs[k]} if k in ovs else {}),
                                  **({"transition": scenes[k]["transition"]}
-                                    if scenes[k].get("transition") in ("fade", "zoom") and board_on else {})}
+                                    if scenes[k].get("transition") in ("fade", "zoom") and board_on else {}),
+                                 **({"textAt": text_wait(cap_props.get("pages"), starts[k], starts[k + 1])}
+                                    if look == "hud" and k and text_wait(cap_props.get("pages"), starts[k],
+                                                                         starts[k + 1]) else {})}
                                 for k in range(len(scenes))],
                      **({"fx": cue_list} if lively else {})}
             with engines.heavy("Remotion render"):
@@ -2653,6 +2710,9 @@ def metadata(video_id):
     title = (titles[0] if titles else t["title"])[:100]
     used = db.q("SELECT DISTINCT url FROM sources WHERE video_id=? AND verdict='supported' AND url IS NOT NULL", video_id)
     srcs = [r["url"] for r in used] or [s["url"] for s in (t.get("sources") or []) if s.get("verdict") == "reachable"]
+    if len(srcs) < 2:                                        # the lightning sample (video 91) listed only one source:
+        srcs += [s["url"] for s in (t.get("sources") or [])  # the idea's other checked pages back it up too
+                 if s.get("verdict") in ("reachable", "supported") and s.get("url") and s["url"] not in srcs]
     kws = [k for k in json.loads(t.get("keywords") or "[]") if isinstance(k, str)][:8]
     tags_hash = ["#Shorts"] + ["#" + re.sub(r"[^A-Za-z0-9]", "", k.title()) for k in kws[:2] if k.strip()]
     first = " ".join(json.loads(row["structure"])["lines"][1]["text"].split()[:30]) if len(st["lines"]) > 1 else ""

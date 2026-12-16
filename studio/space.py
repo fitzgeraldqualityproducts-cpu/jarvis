@@ -161,6 +161,9 @@ def scene_bodies(scene, line=""):
     real = str(scene.get("real") or "").strip()
     if GROUND.search(art) or GROUND.search(str(scene.get("setting") or "")):
         return []
+    from studio import footage
+    if real.lower() in footage.SKY_PHOTOS:   # a real night photo (city lights, lightning from orbit), not a drawn
+        return []                            # daytime Earth (the lightning sample, video 91)
     found = bodies_in(art)
     scenery = SCENERY.search(art)
     if scenery and not (found and found[0][2] < scenery.start()):

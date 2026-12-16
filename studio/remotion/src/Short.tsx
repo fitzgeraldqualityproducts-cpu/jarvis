@@ -23,7 +23,7 @@ type Cue = {t: number; kind: 'cut' | 'count' | 'pop' | 'rehook' | 'payoff' | 'ju
   sfx?: string; transition?: string};
 type Scene = {start: number; end: number; image: string; video?: string; videoSeconds?: number; hold?: string;
   bg?: string; hud?: Hud | null; title?: string; motion?: string; overlay?: Overlay;
-  shots?: {at: number; video: string}[]; transition?: 'fade' | 'zoom'};
+  shots?: {at: number; video: string}[]; transition?: 'fade' | 'zoom'; textAt?: number};
 type Word = {w: string; s: number; e: number};
 type Page = {s: number; e: number; words: number[]; text?: string; hi?: number[]; reveal?: boolean};
 
@@ -518,7 +518,9 @@ const CinemaScene: React.FC<{scene: Scene; index: number; p: ShortProps}> = ({sc
   // and the incoming scene's text waits until that is gone, so the two never show at once
   const textA = Math.min(
     interpolate(t, [span, span + 0.06], [1, 0], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'}),
-    index === 0 ? 1 : interpolate(t, [0.07, 0.17], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'}),
+    // and (the lightning sample, video 91) waits while the last line's caption is still up after the cut
+    index === 0 ? 1 : interpolate(t, [(scene.textAt || 0) + 0.07, (scene.textAt || 0) + 0.17], [0, 1],
+      {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'}),
     textLeft(p, scene.start + t));
   return (
     <AbsoluteFill style={{opacity, transform: zoomIn !== 1 ? `scale(${zoomIn})` : undefined}}>

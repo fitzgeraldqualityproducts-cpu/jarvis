@@ -275,7 +275,7 @@ explanation afterwards):
    term or assumption before the line that introduces it. The working stays in the model and "calcs" (the hidden
    maths): unit changes, constants (gravity's 9.8, the speed of light), well-known references and numbers from the
    facts are never read out. Your own assumed or example value is said once, with why it is fair, in a few words
-   ("say it's 0.1 mm thick, my pick"). Never use a technical label (a band name like
+   ("say it's 0.1 mm thick, about a sheet of paper"; never the stiff aside "my pick"). Never use a technical label (a band name like
    "Ks", an abbreviation, a term of art) unless a line before says in plain words what it is; plain words are
    better. Two different quantities (a sheet's length and a street's, material used and material
    left) never share a number or a word. The last line's answer follows from the lines before it and answers the
@@ -498,6 +498,8 @@ Rules:
   object's speed, size or weight unless a fact or one of the well-known references below states it (a fact-checker rejects "slower than a snail" when no
   source says how fast a snail is); instead put the number in a unit a viewer can picture, worked out in "calcs"
   ("2 micrometres a second is about 7 millimetres an hour").
+- When the facts come from two or more different pages, lean on at least two of them (a Short resting on one
+  page lists a single source, which reads as thin; the lightning sample, video 91).
 - Every factual line lists the fact ids it relies on. Every number you work out must appear in "calcs"
   as a plain arithmetic expression (e.g. "384400/3474") with its result and unit, using only the facts' numbers.
 - No made-up caveats or framing: never add a hedge, caveat or "honest uncertainty" line that claims anything the
@@ -537,6 +539,9 @@ Rules:
   only when the line plainly says it's your pick ("say the car is 4.5 m long", "picture a 10 m circle"), with a
   realistic round value, and mark that line's facts ["example"]. Never state a chosen value as a fact, never as
   "typical", and never pick one that happens to equal a result (that reads as a trick).
+- Never say how long this Short is ("this Short runs 25 seconds", "by the end of this video", "while you watch
+  this"): its real length is only known after the voice is recorded, and a wrong one is a false fact on screen (the
+  lightning sample said 25 s and ran 22.5). Use a plain time span instead ("in 25 seconds", "in one minute").
 - Talk to the viewer: say "you" and put the calculation in their world (your kitchen, your phone, your commute)
   wherever it fits naturally. Never "we" as in "today we'll look at".
 - RE-HOOK (optional): only if the payoff can't come before line 4, one short line (under 10 words) before it that
