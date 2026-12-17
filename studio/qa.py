@@ -19,6 +19,28 @@ import numpy as np
 from studio import db, guard
 
 
+
+OFFICIAL_TIER = 3          # .gov/.edu/NASA-style sources (topics.tier)
+OFFICIAL_CONFIDENCE = 0.9
+
+
+def sources_ok(video_id):
+    """(passed, message) for the "sources" check. Two different supporting pages, or (Connor, 2026-12-17: every
+    lightning test and real Short 96 failed only on "1 supporting sources") one official page (NASA, .gov, .edu)
+    that confidently supports every checked line. Any wrong or unsupported claim still fails."""
+    rows = db.q("SELECT url, tier, confidence FROM sources WHERE video_id=? AND verdict='supported'", video_id)
+    bad = db.one("SELECT COUNT(*) n FROM sources WHERE video_id=? AND verdict IN ('wrong','unsupported')", video_id)["n"]
+    urls = {r["url"] for r in rows if r["url"]}
+    msg = f"{len(urls)} supporting sources, {bad} problems"
+    if bad:
+        return False, msg
+    if len(urls) >= 2:
+        return True, msg
+    official = (len(urls) == 1 and all((r["tier"] or 0) >= OFFICIAL_TIER and
+                                       (r["confidence"] or 0) >= OFFICIAL_CONFIDENCE for r in rows))
+    return official, msg + (" (one official source backs every line)" if official else "")
+
+
 def _add(checks, name, ok, detail=""):
     checks.append({"name": name, "passed": bool(ok), "detail": str(detail)[:400]})
 
@@ -608,9 +630,8 @@ def check(video_id):
             _add(checks, "every claim has a visual", not found or vm3 != "block",
                  ("; ".join(found) + (" (advice only)" if vm3 != "block" else "")) if found else
                  "every claim and demonstration step is shown")
-    sup = db.one("SELECT COUNT(DISTINCT url) n FROM sources WHERE video_id=? AND verdict='supported'", video_id)["n"]
-    bad = db.one("SELECT COUNT(*) n FROM sources WHERE video_id=? AND verdict IN ('wrong','unsupported')", video_id)["n"]
-    _add(checks, "sources", sup >= 2 and bad == 0, f"{sup} supporting sources, {bad} problems")
+    ok, msg = sources_ok(video_id)
+    _add(checks, "sources", ok, msg)
     _add(checks, "captions complete", rep.get("words") and rep.get("caption_words_shown", 0) >= rep["words"] * 0.98,
          f"{rep.get('caption_words_shown')} of {rep.get('words')} words shown")
     tm = rep.get("timing") or {}
