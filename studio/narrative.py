@@ -1297,6 +1297,13 @@ def evaluate(draft, story=None, facts=None):
     parts["clarity"] = max(0.0, 1 - 0.2 * soft)
     w = sum(WEIGHTS[k] for k in parts if k in WEIGHTS)
     score = round(100 * sum(WEIGHTS[k] * v for k, v in parts.items() if k in WEIGHTS) / w, 1) if w else None
+    from studio import strictness
+    loosened = []
+    if strictness.loose():          # Connor, 2026-12-17: only a maths or physics mistake stops a loose script
+        for it in issues:
+            if it["hard"] and it["kind"] not in strictness.STORY_KINDS_STRICT:
+                it["hard"], it["loosened"] = False, True
+                loosened.append(it["text"])
     hard = [f"narrative: {it['text']}" + (f" (fix: {it['fix']})" if it.get("fix") else "") for it in issues
             if it["hard"]]
     advice = [it["text"] for it in issues if not it["hard"]]
@@ -1304,7 +1311,7 @@ def evaluate(draft, story=None, facts=None):
     if hard and score is not None:
         score = min(score, 49.0)                 # a story with a hard problem never scores as a pass
     return {"hard": hard, "advice": advice[:6], "score": score, "grade": grade, "parts": {k: round(v, 2) for k, v in parts.items()},
-            "issues": issues}
+            "issues": issues, **({"loosened": loosened} if loosened else {})}
 
 
 # ---------- visuals that explain (QA) ----------

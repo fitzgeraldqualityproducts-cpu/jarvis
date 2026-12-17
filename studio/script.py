@@ -703,8 +703,13 @@ def judge_score(scores):
 
 ORIGINAL_MIN = 5                  # originality under this stops a script (Connor, 2026-12-08: "require less
                                   # originality?"; it was 6)
-EDITOR_ORIGINAL_MIN = ORIGINAL_MIN  # the fact-check rejects under this, so the editor's pick is held to it too
+EDITOR_ORIGINAL_MIN = ORIGINAL_MIN  # (strict values; strictness "loose" uses 4: original_min()) the fact-check rejects under this, so the editor's pick is held to it too
 EDITOR_GAPS_MAX = 2               # more story gaps than this (or one in the hook/payoff) gets the repair first
+
+
+def original_min():
+    from studio import strictness
+    return strictness.original_min()
 
 
 def editor_on():
@@ -717,7 +722,7 @@ def editor_on():
         return True
 
 
-EARLY_BAR = rules.CRITIC_MIN      # judge_early: a picked draft's hook, pacing or CTA under this gets the one rewrite
+EARLY_BAR = rules.CRITIC_MIN      # (strict; loose uses rules.critic_min()) judge_early: a picked draft's hook, pacing or CTA under this gets the one rewrite
 EARLY_ANSWERED_MIN = 6            # ... and so does a payoff that doesn't plainly answer the hook's question
 
 
@@ -738,10 +743,10 @@ def judge_early_on():
 def early_bar():
     try:
         from studio import config
-        v = float(config.general().get("early_bar", EARLY_BAR))
-        return v if 1 <= v <= 10 else EARLY_BAR
+        v = float(config.general().get("early_bar", rules.critic_min()))
+        return v if 1 <= v <= 10 else rules.critic_min()
     except Exception:
-        return EARLY_BAR
+        return rules.critic_min()
 
 
 def early_problems(draft):
@@ -789,8 +794,8 @@ def editor_penalty(ed):
         return 0.0
     pen = 0.0
     o = ed.get("original")
-    if isinstance(o, (int, float)) and o < EDITOR_ORIGINAL_MIN:
-        pen += 2.0 * (EDITOR_ORIGINAL_MIN - o)
+    if isinstance(o, (int, float)) and o < original_min():
+        pen += 2.0 * (original_min() - o)
     pen += 0.75 * len(ed.get("gaps") or [])
     p = ed.get("premise")
     if isinstance(p, (int, float)) and p < 5:
@@ -814,7 +819,7 @@ def editor_problems(ed, lines):
         return []
     out = []
     o = ed.get("original")
-    if isinstance(o, (int, float)) and o < EDITOR_ORIGINAL_MIN:
+    if isinstance(o, (int, float)) and o < original_min():
         tip = str(ed.get("original_fix") or "").strip()
         out.append(f"originality {o:g}/10: needs its own explanation" + (f" ({tip[:300]})" if tip else ""))
     gaps = [g for g in ed.get("gaps") or [] if isinstance(g, dict) and isinstance(g.get("line"), int)]
@@ -1804,6 +1809,40 @@ def fair_reading(claims, texts):
     return claims
 
 
+def loose_claims(claims, texts):
+    """Indexes of the flagged claims that are only notes under strictness "loose" (Connor, 2026-12-17: "loosen the
+    checker guardrails significantly"). Kept hard: a contradiction with no number to compare (a wrong event or cause),
+    a number more than 10% off the source's, anything the code's own comparison check measured wrong, and an
+    unsupported line that states a number of its own no other checked line backs (a made-up figure). Notes: an
+    unsupported line with no number of its own (an analogy, a hedge, playful framing, common knowledge) and a
+    contradicted number within 10% of the source's."""
+    from studio import strictness
+    backed = set()
+    for c in claims:
+        n = c.get("line")
+        if c.get("verdict") in ("supported", "standard") and isinstance(n, int) and 1 <= n <= len(texts):
+            backed |= _numbers(texts[n - 1])
+    out = set()
+    for i, c in enumerate(claims):
+        n, v = c.get("line"), c.get("verdict")
+        if v not in ("unsupported", "wrong") or c.get("by") == "comparison check" or \
+                str(c.get("note") or "").startswith("comparison check:"):
+            continue
+        if not isinstance(n, int) or not 1 <= n <= len(texts):
+            continue
+        own = {x for x in _numbers(texts[n - 1]) if not (x.isdigit() and int(x) <= SMALL)}
+        if v == "unsupported":
+            if not own - backed:
+                out.add(i)
+            continue
+        said = [float(x) for x in own]
+        given = [float(x) for x in _numbers(c.get("note") or "")]
+        if said and given and not own & _numbers(c.get("note") or "") and all(any(g and abs(x - g) <= strictness.NUMBER_TOLERANCE * abs(g) for g in given)
+                                  for x in said):
+            out.add(i)
+    return out
+
+
 def _judged(draft, ans, video_id, rechecked=None, facts=None):
     """The code's half of the review: the checker's answer plus the hard rules the code checks itself. With
     judge_early on, the critic, core-rules and "answered" findings are notes (they were judged and fixed before this
@@ -1832,9 +1871,15 @@ def _judged(draft, ans, video_id, rechecked=None, facts=None):
                 c.update(verdict="wrong", note=note, overruled=c.get("verdict"))
             if not hit:
                 claims.append({"line": p["line"], "verdict": "wrong", "note": note, "by": "comparison check"})
-    for c in claims:
+    from studio import strictness
+    soft_claims = loose_claims(claims, texts) if strictness.loose() else set()
+    for i, c in enumerate(claims):
         if c.get("verdict") in ("unsupported", "wrong"):
-            problems.append(f"line {c.get('line')} is {c['verdict']}: {c.get('note', '')}".strip())
+            p = f"line {c.get('line')} is {c['verdict']}: {c.get('note', '')}".strip()
+            problems.append(f"editor: (loose) {p}" if i in soft_claims else p)
+    if soft_claims:
+        strictness.remember("script", [f"line {claims[i].get('line')} is {claims[i]['verdict']}: "
+                                       f"{claims[i].get('note', '')}" for i in sorted(soft_claims)], None, video_id)
     factual = sum(1 for c in claims if c.get("verdict") in ("supported", "unsupported", "wrong"))  # "standard" alone verifies nothing
     if factual == 0:
         problems.append("the fact-check found no checkable claims, so nothing was verified")
@@ -1859,7 +1904,7 @@ def _judged(draft, ans, video_id, rechecked=None, facts=None):
     if rules.on() and hi is not None:              # critic gate, free part: a stronger checked hook takes over
         s_hi = rules._score((ratings.get(hi) or {}).get("strength"))
         si = rules.strong_hook(draft["hooks"], ratings, hook_checks)
-        if s_hi is not None and s_hi < rules.CRITIC_MIN and si is not None and si != hi and \
+        if s_hi is not None and s_hi < rules.critic_min() and si is not None and si != hi and \
                 _wr()[0] <= len(text_of(draft, draft["hooks"][si]).split()) <= _wr()[1]:
             swapped = (hi, si)
             hi, hs = si, hook_score(ratings.get(si) or {})
@@ -1916,7 +1961,7 @@ def _judged(draft, ans, video_id, rechecked=None, facts=None):
         problems.append("editor: give this number a plain comparison a viewer can picture (from the facts' own "
                         "numbers or a unit they can picture, never an unsourced object or animal): " + ", ".join(bare))
     orig = ans.get("originality")
-    if isinstance(orig, (int, float)) and orig < ORIGINAL_MIN:
+    if isinstance(orig, (int, float)) and orig < original_min():
         tip = str(ans.get("originality_fix") or "").strip()
         problems.append(f"originality {orig}/10: needs its own explanation" + (f" ({tip[:300]})" if tip else ""))
     if str(ans.get("inauthentic_risk", "")).lower() == "high":
@@ -1939,6 +1984,8 @@ def _judged(draft, ans, video_id, rechecked=None, facts=None):
             else:
                 problems += [f"editor: {h[len('narrative: '):]}" for h in nar["hard"]]
             problems += [f"editor: story: {a}" for a in nar["advice"][:3]]
+            if nar.get("loosened"):
+                strictness.remember("script", [f"story: {t}" for t in nar["loosened"][:5]], None, video_id)
     hard = [p for p in problems if not p.startswith("editor: ")]
     return {"ok": not hard, "problems": problems, "hard_problems": hard, "claims": claims, "hook_ratings": ratings,
             "hook_index": hi, "hook_score": hs, "hook": hook, "body": body, "words": words, "calcs": calcs, "loop": loop, "rehook": rehook,
@@ -2797,7 +2844,7 @@ def revise_step(topic, video_id=None):
         # can't fix weak pacing or a weak hook. The full rewrite gets every problem, the critic's notes included.
         orig = checks.get("originality")
         fixed = write(topic, (checks.get("problems") or []) + never, _draft_of(row),
-                      keep_original=isinstance(orig, (int, float)) and orig >= ORIGINAL_MIN)
+                      keep_original=isinstance(orig, (int, float)) and orig >= original_min())
         return draft_step(topic, video_id, draft=fixed)
     if hard and all(LINE_PROBLEM.match(h) for h in hard):     # a near-miss: repair just those lines
         old = _draft_of(row)
@@ -2823,7 +2870,7 @@ def revise_step(topic, video_id=None):
                                     "kept": {str(k): v for k, v in plan["kept"].items()}, "story": True}
             return draft_step(topic, video_id, draft=fixed)
     orig = checks.get("originality")
-    if isinstance(orig, (int, float)) and orig >= ORIGINAL_MIN:   # a full rewrite for other problems keeps the original image
+    if isinstance(orig, (int, float)) and orig >= original_min():   # a full rewrite for other problems keeps the original image
         fixed = write(topic, (checks.get("problems") or []) + never, _draft_of(row), keep_original=True)
         return draft_step(topic, video_id, draft=fixed)
     return draft_step(topic, video_id, (checks.get("problems") or []) + never, _draft_of(row))
@@ -2900,7 +2947,7 @@ def near_misses(hard, crit=None):
         p = str(p)
         if p.startswith("originality "):
             o = _num(r"^originality (\d+(?:\.\d+)?)/10", p)
-            if o is None or o < ORIGINAL_MIN - HOLD_SHORT:
+            if o is None or o < original_min() - HOLD_SHORT:
                 return None
         elif p.startswith("critic: ") and not p.startswith("critic: virality gate"):
             scores = [(crit or {}).get(k) for k in rules.CRITIC]

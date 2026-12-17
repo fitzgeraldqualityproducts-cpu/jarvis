@@ -24,6 +24,18 @@ OFFICIAL_TIER = 3          # .gov/.edu/NASA-style sources (topics.tier)
 OFFICIAL_CONFIDENCE = 0.9
 
 
+def loose_review(fr, video_id=None):
+    """The final-cut review's verdict under strictness "loose" (Connor, 2026-12-17): only an overall score under 5/10
+    fails; major problems in a 5+ Short are saved as lessons instead."""
+    from studio import strictness
+    if fr and not fr.get("ok") and strictness.loose() and isinstance(fr.get("score"), (int, float)) and \
+            fr["score"] >= strictness.LOOSE_REVIEW_MIN:
+        strictness.remember("video", [f"final review: {p.get('issue')}" for p in fr.get("problems") or []
+                                      if isinstance(p, dict) and p.get("severity") == "major"][:5], None, video_id)
+        return dict(fr, ok=True)
+    return fr
+
+
 def sources_ok(video_id):
     """(passed, message) for the "sources" check. Two different supporting pages, or (Connor, 2026-12-17: every
     lightning test and real Short 96 failed only on "1 supporting sources") one official page (NASA, .gov, .edu)
@@ -32,6 +44,9 @@ def sources_ok(video_id):
     bad = db.one("SELECT COUNT(*) n FROM sources WHERE video_id=? AND verdict IN ('wrong','unsupported')", video_id)["n"]
     urls = {r["url"] for r in rows if r["url"]}
     msg = f"{len(urls)} supporting sources, {bad} problems"
+    from studio import strictness
+    if strictness.loose():   # Connor, 2026-12-17: one supporting source of any kind passes; the fact-check already
+        return bool(urls), msg + (" (loose: the fact-check judged the flagged lines)" if bad and urls else "")
     if bad:
         return False, msg
     if len(urls) >= 2:
@@ -373,6 +388,9 @@ def phone_gate(checks, fr, row, duration):
     if not lo <= duration <= hi:
         found.append(f"{duration:.1f} s, outside {lo:g}-{hi:g} s")
     seen = "checked by eye and by the code" if phone else "checked by the code (no final-cut review answer)"
+    from studio import strictness
+    if strictness.loose():                     # Connor, 2026-12-17: the phone check advises (strictness "loose")
+        m = "advise"
     _add(checks, "phone check (quality gate)", not found or m != "block",
          ("; ".join(found) + ("" if m == "block" else " (advice only)")) if found else
          f"stops the scroll, natural phrasing, a clear CTA, {duration:.1f} s: {seen}")
@@ -595,6 +613,7 @@ def check(video_id):
              "; ".join(f"scene {k} {f}: {v:g} isn't in the checked script" for k, f, v in bad[:4]) or
              f"{len(screen_numbers(meta['scenes']))} numbers checked")
     vp = None
+    from studio import strictness
     if row:
         from studio import narrative
         nar = (json.loads(row["checks"] or "{}") or {}).get("narrative")
@@ -602,7 +621,8 @@ def check(video_id):
             if nar is None:
                 _add(checks, "story makes sense", True, "not checked (script written before the story check)")
             else:                                  # a high visual score never makes up for a failed story
-                _add(checks, "story makes sense", not nar.get("hard") or narrative.mode() == "advise",
+                _add(checks, "story makes sense", not nar.get("hard") or narrative.mode() == "advise" or
+                     strictness.loose(),           # advice only when loose (the script stage already judged it)
                      "; ".join(h[len("narrative: "):] for h in (nar.get("hard") or [])[:3])
                      or f"story score {nar.get('score')}")
         if meta.get("scenes"):
@@ -672,6 +692,7 @@ def check(video_id):
                 raise
             fr = {"ok": True, "skipped": str(e)[:160]}
         if fr is not None:
+            fr = loose_review(fr, video_id)
             _add(checks, "final-cut review", fr["ok"], f"skipped ({fr['skipped']})" if fr.get("skipped")
                  else finalreview.detail(fr))
     phone_gate(checks, fr, row, info["duration"])
