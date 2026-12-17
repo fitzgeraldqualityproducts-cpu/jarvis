@@ -250,6 +250,16 @@ CTA_ENDING = """and a CTA as the last line. The CTA is """ + rules.CTA_RULE + ""
 # Grok's seventh directive (2026-12-10): the Starship sample said Starship "circled Earth about 14 times" and "the
 # launch tower caught" it; the flights were suborbital and only the booster was caught, yet the fact-check passed
 # it, because it checked the numbers. Every claim about WHAT HAPPENED is checked too (rides in the same call).
+# Short 100 (popcorn, 2026-12-17) was stopped for "'pressure cooker' is a comparison not on the page" (the page backs
+# the steam pressure under it) and for "nearly all pop" when the page says 96% popped
+FAIR_READING = """Read each line the way a viewer hears it. A clearly marked comparison or analogy ("like a tiny pressure
+cooker", "as if", "think of it as") is judged on the fact underneath it: "supported" when a source backs that fact,
+even if the page never uses the image; it is "wrong" only when the image misleads about the fact. Hedged words are
+judged with their hedge: "nearly all", "almost all" fit about 85-100%; "most" fits over half; "about", "roughly",
+"around" allow a few percent either way. "Nearly all pop" is supported by "96% popped"; it is wrong only when the
+source's number falls outside the hedge. A real wrong number is still "wrong".
+"""
+
 EVENT_CHECK = """Check every claim about WHAT HAPPENED, word by word, as strictly as the numbers: the verb (orbited vs
 went part-way round on a suborbital path, landed vs was caught vs splashed down, launched vs was tested), WHICH
 part or vehicle did it (a booster vs the ship on top, a lander vs the orbiter), and who did it. A line whose
@@ -1692,7 +1702,7 @@ relationship is wrong (for example calling the gap between two hot spots the dis
 spot, mixing up a wavelength and half of it, or a cause that isn't the real cause) is "wrong", with the correct
 statement. Any calculation in the narration must follow from the line before it. When a claim is uncertain or
 debated, the line must say so plainly; a guess stated as a fact is "unsupported".
-{EVENT_CHECK}{rejected_ask(video_id)}
+{FAIR_READING}{EVENT_CHECK}{rejected_ask(video_id)}
 Rate each hook 0-10 on curiosity, clarity, specificity, honesty (10 = fully delivered by the script, no bait) and
 speed (gets to the point at once).{proven_txt}
 Also: {loop_ask}, "rehook" 0-10 (does the middle keep a drifting viewer
@@ -1747,6 +1757,53 @@ def plain_question(text):
     return not [n for n in _numbers(t) if not (n.isdigit() and int(n) <= SMALL)]
 
 
+HEDGES = ((r"\b(?:nearly|almost|virtually|practically) (?:all|every)\b", 85, 100),
+          (r"\b(?:nearly|almost) none\b|\bhardly any\b", 0, 15),
+          (r"\bmost\b(?! of the time)", 50.01, 100),
+          (r"\b(?:about|roughly|around|nearly|almost) half\b", 40, 60))
+ANALOGY = re.compile(r"\b(?:like an?|as if|as though|think of (?:it|them) as|works like|acts like|a bit like)\b", re.I)
+ONLY_THE_IMAGE = re.compile(r"\b(?:comparison|analogy|metaphor|image|wording|phrase|phrasing)\b.{0,60}\b(?:not|never|isn't|doesn't|no)\b"
+                            r"|\b(?:not|never|isn't|doesn't)\b.{0,40}\b(?:on the page|in the source|use[sd]? (?:that|this|the) "
+                            r"(?:comparison|analogy|image|term|phrase))", re.I)
+CONTRADICTS = re.compile(r"\b(?:actually|contradict|incorrect|false|misleading|in fact)\b", re.I)
+
+
+def _shares(text):
+    """Percentages a note or quote gives: "96%", "96 percent", "48 of 50" (as 96)."""
+    t = str(text or "").replace(",", "")
+    out = [float(x) for x in re.findall(r"(\d+(?:\.\d+)?)\s*(?:%|percent\b|per cent\b)", t, re.I)]
+    for a, b in re.findall(r"\b(\d+(?:\.\d+)?) (?:of|out of) (?:the )?(\d+(?:\.\d+)?)\b", t):
+        if float(b) > 0 and float(a) <= float(b):
+            out.append(100 * float(a) / float(b))
+    return out
+
+
+def fair_reading(claims, texts):
+    """The code's safety net for two over-strict verdicts (Short 100, 2026-12-17); the checker is also told
+    (FAIR_READING). A hedged line ("nearly all pop") called wrong when the checker's own numbers are shares inside
+    the hedge (96%, 48 of 50) and it names no other number the line doesn't say: supported. A marked comparison
+    ("like a tiny pressure cooker") called unsupported only because the page doesn't use the image, when the checker
+    still cited a source for the line: supported. Anything else, a real wrong number included, is left alone."""
+    for c in claims:
+        n = c.get("line")
+        if not isinstance(n, int) or not 1 <= n <= len(texts):
+            continue
+        t, why = texts[n - 1], " ".join(str(c.get(k) or "") for k in ("note", "quote"))
+        if c.get("verdict") == "wrong":
+            shares = _shares(why)
+            hedge = next(((lo, hi) for pat, lo, hi in HEDGES if re.search(pat, t, re.I)), None)
+            rest = re.sub(r"\d+(?:\.\d+)?\s*(?:%|percent\b|per cent\b)|\b\d+(?:\.\d+)? (?:of|out of) (?:the )?\d+(?:\.\d+)?\b",
+                          " ", why.replace(",", ""), flags=re.I)
+            if hedge and shares and all(hedge[0] <= x <= hedge[1] for x in shares) and \
+                    _numbers(rest) <= _numbers(t):
+                c.update(verdict="supported", overruled="wrong", note=f"hedged wording fits the source ({why[:160]})")
+        elif c.get("verdict") == "unsupported" and ANALOGY.search(t) and ONLY_THE_IMAGE.search(why) and \
+                not CONTRADICTS.search(why) and c.get("fact"):
+            c.update(verdict="supported", overruled="unsupported",
+                     note=f"a marked comparison; the fact under it is sourced ({why[:160]})")
+    return claims
+
+
 def _judged(draft, ans, video_id, rechecked=None, facts=None):
     """The code's half of the review: the checker's answer plus the hard rules the code checks itself. With
     judge_early on, the critic, core-rules and "answered" findings are notes (they were judged and fixed before this
@@ -1765,6 +1822,7 @@ def _judged(draft, ans, video_id, rechecked=None, facts=None):
                 all(n in " ".join(texts[:-1]).replace(",", "") for n in rules.numbers(t)):
             asks.add(i)                              # a CTA that only repeats the Short's own number claims nothing new
     claims = [c for c in claims if not (c.get("verdict") == "unsupported" and c.get("line") in asks)]
+    fair_reading(claims, texts)
     if comparison_check_on():                    # ChatGPT directive 2, fix 2: analogies worked out again by code
         from studio import compare
         for p in compare.check([str(ln.get("text") or "") for ln in draft.get("lines") or []]):
@@ -2000,7 +2058,7 @@ Sources:
 Script lines:
 {lines}
 
-{EVENT_CHECK}{rejected_ask(video_id)}
+{FAIR_READING}{EVENT_CHECK}{rejected_ask(video_id)}
 For each of {ask} that states a fact or number, give a verdict: "supported" (a source says it, or it follows by
 arithmetic from sourced numbers), "unsupported" (no source backs it) or "wrong" (a source contradicts it; give the
 correct statement and the URL). A line that only states standard textbook science (a named law or formula, or a
