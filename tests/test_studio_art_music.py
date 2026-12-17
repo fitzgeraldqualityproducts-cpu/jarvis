@@ -111,7 +111,9 @@ def test_cinematic_remotion_props(fakes, fake_voice, monkeypatch, tmp_path):  # 
     engines.use(True, ["images", "look", "compose"])
     _make(fakes, fake_voice, monkeypatch)
     assert got["look"] == "hud" and all(s["bg"].startswith("bg_") for s in got["scenes"])
-    assert got["scenes"][0]["title"] and got["scenes"][0]["hud"]
+    # the hook's counter is left out when the title on screen already says it (the lightning re-make, video 93:
+    # "YOU WAIT / 25 seconds" sat right above "You wait 25 seconds. How many..."); here "88 percent" is in the title
+    assert got["scenes"][0]["title"] and not got["scenes"][0]["hud"]
     assert not got["pages"][0]["text"] and all(p.get("text") for p in got["pages"][1:])   # hook = the title
     assert got["caption"]["size"] == 54
 
