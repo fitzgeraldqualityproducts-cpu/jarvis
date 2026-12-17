@@ -132,7 +132,7 @@ def _too_many_steps(r):
     it stays in the list of ideas but isn't picked."""
     try:
         n = (json.loads(r.get("scores") or "{}") or {}).get("steps")
-        return n is not None and int(n) >= STEPS_MAX
+        return n is not None and int(n) >= _idea("steps_max", STEPS_MAX)
     except (TypeError, ValueError, AttributeError):
         return False
 
@@ -892,7 +892,7 @@ def gate(c, r, src_reliability, factors):
     if orig is not None and orig < original_bar(fun):
         # the script review rejects an ordinary angle after spending 4-8 Claude calls on it; drop it here for free
         why.append(f"angle too ordinary (originality {orig:g}/10)")
-    if fun is not None and fun < FUN_MIN:
+    if fun is not None and fun < _idea("fun_min", FUN_MIN):
         why.append(f"not simple or fun enough (fun {fun:g}/10)")    # Connor, 2026-12-06
     famous, twist = famous_of(r)
     if famous and not twist:
@@ -900,7 +900,7 @@ def gate(c, r, src_reliability, factors):
         # an idea whose answer is already a famous page needs our own twist, or it isn't written at all
         why.append(f"the answer is already a famous explainer ({famous}) and there's no twist of our own")
     terms = jargon_of(r)
-    if len(terms) >= JARGON_MAX:
+    if len(terms) >= _idea("jargon_max", JARGON_MAX):
         # test 29 (2026-11-26): a supernova distance-modulus Short stopped on 8 unexplained terms; 40 s can't teach
         # several new terms and the maths too, so such an idea is dropped before writing
         why.append("needs too many terms a viewer hasn't heard (" + ", ".join(terms[:4]) + ")")
@@ -910,9 +910,10 @@ def gate(c, r, src_reliability, factors):
         # more set-up than a Short can say is dropped here, before any script is written
         why.append(f"needs too much background for a newcomer ({len(need)} set-up facts)")
     steps = steps_of(r)
-    if steps is not None and steps >= STEPS_MAX:
+    if steps is not None and steps >= _idea("steps_max", STEPS_MAX):
         # Connor's choice (2026-11-26): after 32 tests, multi-step physics was what the writer couldn't fit in 40 s
-        why.append(f"the answer needs a chain of {steps} worked-out numbers (one step fits a Short)")
+        why.append(f"the answer needs a chain of {steps} worked-out numbers (at most "
+                   f"{_idea('steps_max', STEPS_MAX) - 1} fit a Short)")
     draw = drawable_of(r)
     if draw is not None and draw <= DRAWABLE_MIN:
         # the jet Short (2026-12-04): the picture AI broke every plane, so half the Short was blank backgrounds;
@@ -950,7 +951,14 @@ ORIGINAL_FLOOR = 5             # no idea goes under this, however fun
 def original_bar(fun):
     """The originality an idea needs: ORIGINAL_AT, or one less for a really fun idea ("how long to count to a
     billion?" is well known, and fun because it is; Connor: "yes, allow the fun ones")."""
-    return max(ORIGINAL_FLOOR, ORIGINAL_AT - 1) if fun is not None and fun >= FUN_FAMILIAR else ORIGINAL_AT
+    at, floor = _idea("original_at", ORIGINAL_AT), _idea("original_floor", ORIGINAL_FLOOR)
+    return max(floor, at - 1) if fun is not None and fun >= FUN_FAMILIAR else at
+
+
+def _idea(key, strict):
+    """An idea-finder bar: the strict value, or the loose one under strictness "loose" (studio/strictness.py)."""
+    from studio import strictness
+    return strictness.IDEA_LOOSE[key] if strictness.loose() else strict
 
 
 def _fun(t):
