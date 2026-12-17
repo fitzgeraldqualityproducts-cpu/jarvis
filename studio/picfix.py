@@ -26,7 +26,15 @@ from pathlib import Path
 PICTURE = re.compile(r"\b(picture|image|photo|visual|shows?|shown|showing|planet|moon|earth|blurr?y|soft|smear\w*|"
                      r"painterly|glitch\w*|deformed|distorted|melted|garbled|off[- ]topic|unrelated|irrelevant|generic|"
                      r"wrong|same (?:picture|image|photo|shot)|repeat\w*|reused|static|still|black|blank|empty|dark|"
-                     r"egg|squashed|twisted|creepy|fake|cartoon|scene|background|nothing (?:shows|illustrates))\b", re.I)
+                     r"egg|squashed|twisted|creepy|fake|cartoon|scene|background|nothing (?:shows|illustrates)|logos?|brand)\b", re.I)
+# fix 4 (master upgrade, 2026-12-17): "The caption box covers the chip" (video 101 frames 1-2). The caption sits at
+# 66-70% of the height, so the picture's main thing is moved up out of its way.
+COVERED = re.compile(r"\bcaptions?(?: box| text| band)?\s+(?:\w+\s+){0,2}(?:covers?|covering|sits? (?:on|over|across)|"
+                     r"hides?|hiding|blocks?|blocking|overlaps?|overlapping|obscures?|obscuring)\b", re.I)
+COVERED_TAG = "COVERED: "
+LIFT_TO = 0.42           # where the picture's busiest part is moved to (share of the height from the top)
+LIFT_FROM = 0.5          # a picture whose busiest part is above this is left alone
+LIFT_MAX = 0.25          # at most this much of the picture's top is cut (then it is enlarged back)
 TEXT_ONLY = re.compile(r"\b(caption|subtitle|spelling|typo|font|voice|narrat\w*|audio|music|sound|script|"
                        r"title|cta|call to action|pacing|too long|too short)\b", re.I)
 MAX_ROUNDS = 1
@@ -81,12 +89,67 @@ def flagged(fr, n_scenes):
     for p in (fr or {}).get("problems") or []:
         issue = str(p.get("issue") or "")
         f = p.get("frame")
-        if f not in where or not PICTURE.search(issue) or (TEXT_ONLY.search(issue) and not re.search(
-                r"\b(picture|image|photo|visual)\b", issue, re.I)):
+        covered = bool(COVERED.search(issue))
+        if f not in where or not covered and (not PICTURE.search(issue) or (TEXT_ONLY.search(issue) and not re.search(
+                r"\b(picture|image|photo|visual)\b", issue, re.I))):
             continue
+        if covered and not issue.startswith(COVERED_TAG):
+            issue = COVERED_TAG + issue
         k = where[f]
+        if k in out and issue.startswith(COVERED_TAG) and not out[k].startswith(COVERED_TAG):
+            issue, out[k] = out[k], COVERED_TAG + out[k]       # the tag stays in front
         out[k] = (out[k] + "; " if k in out else "") + issue[:160]
     return out
+
+
+def covered_only(issue):
+    """True when the review's only complaint about this scene is the caption sitting on its main thing."""
+    rest = COVERED.sub(" ", str(issue or "")[len(COVERED_TAG):] if str(issue or "").startswith(COVERED_TAG) else str(issue or ""))
+    return str(issue or "").startswith(COVERED_TAG) and not re.search(
+        r"\b(blurr?y|soft|smear\w*|glitch\w*|deformed|distorted|melted|garbled|off[- ]topic|unrelated|irrelevant|generic|"
+        r"wrong|repeat\w*|reused|black|blank|empty|fake|cartoon|logos?|brand|doesn'?t (?:show|match|look)|abstract|"
+        r"mismatch\w*)\b", rest, re.I)
+
+
+def busy_center(path):
+    """Where the picture's detail sits, as a share of its height from the top (0-1), or None."""
+    try:
+        import numpy as np
+        from PIL import Image
+        with Image.open(path) as im:
+            g = np.asarray(im.convert("L").resize((108, 192)), dtype=np.float32)
+        e = np.abs(np.diff(g, axis=0))[:, :-1] + np.abs(np.diff(g, axis=1))[:-1, :]
+        rows = e.sum(axis=1)
+        if rows.sum() <= 0:
+            return None
+        return float((rows * (np.arange(len(rows)) + 0.5)).sum() / rows.sum() / len(rows))
+    except Exception:
+        return None
+
+
+def lift(path, out=None):
+    """The picture with its busiest part moved up to LIFT_TO, out of the caption band: the top is cut (at most
+    LIFT_MAX) and the rest enlarged back to the same size, cut evenly at the sides. Returns the new path, or None
+    when it is already high enough or can't be read."""
+    c = busy_center(path)
+    if c is None or c <= LIFT_FROM:
+        return None
+    t = min(LIFT_MAX, max(0.0, (c - LIFT_TO) / (1 - LIFT_TO)))
+    if t < 0.03:
+        return None
+    try:
+        from PIL import Image
+        with Image.open(path) as im:
+            w, h = im.size
+            keep = 1 - t
+            left = int(round(w * t / 2))
+            box = (left, int(round(h * t)), left + int(round(w * keep)), h)
+            res = im.convert("RGB").crop(box).resize((w, h), Image.LANCZOS)
+            dst = Path(out) if out else Path(path).with_name(Path(path).stem + "_lifted.png")
+            res.save(dst)
+            return dst
+    except Exception:
+        return None
 
 
 def request(video_id, fr):
@@ -97,9 +160,9 @@ def request(video_id, fr):
     meta = json.loads(v["meta"] or "{}")
     picmemory.note_review(video_id, fr, meta.get("scenes") or [], meta.get("lines") or [])
     done = int(meta.get("redo_round") or 0)
-    if done >= rounds():
-        return False
     n = len(meta.get("scenes") or [])
+    if done >= rounds():
+        return _peak_round(video_id, fr, meta, n, done)
     want = flagged(fr, n)
     major = flagged(dict(fr or {}, problems=[p for p in (fr or {}).get("problems") or [] if p.get("severity") == "major"]), n)
     score = (fr or {}).get("score")
@@ -112,6 +175,62 @@ def request(video_id, fr):
                                                     "score": (fr or {}).get("score")}]
     db.set_video(video_id, meta=json.dumps(dict(meta, redo=redo, redo_round=done + 1, redo_history=hist)))
     return True
+
+
+# ---------- master upgrade fix 2: one more try at a weak big-reveal picture ----------
+# Video 101 (2026-12-17) went out with its peak picture at 3/10 after its one redo round: a castle for "887 years".
+# The pass mark is untouched (strictness "loose": a final review of 5/10 passes); the peak scene just gets one more
+# redo, worded from what the narrator says there, when the review still calls the peak picture weak.
+PEAK_WEAK = 4            # the final review's "peak_visual" at or under this
+PEAK_TAG = "PEAK: "
+
+
+def peak_on():
+    return _cfg("peak_repair", True) is not False
+
+
+def peak_scene(video_id, n):
+    """Index of the payoff scene (the script's last "payoff" line), else the scene before the last; None if unknown."""
+    try:
+        from studio import script
+        row = script.latest(video_id, "passed")
+        lines = json.loads(row["structure"] or "{}").get("lines") or [] if row else []
+        k = max((i for i, ln in enumerate(lines) if isinstance(ln, dict) and ln.get("beat") == "payoff"), default=None)
+        if k is None and lines and n >= 3:
+            k = n - 2
+        return k if k is not None and 0 <= k < n else None
+    except Exception:
+        return None
+
+
+def _peak_round(video_id, fr, meta, n, done):
+    """The extra round (fix 2): only once, only for the peak scene, only while the review calls its picture weak."""
+    from studio import db
+    if not peak_on() or meta.get("peak_round"):
+        return False
+    pv = (fr or {}).get("peak_visual")
+    k = peak_scene(video_id, n)
+    if k is None:
+        return False
+    major = flagged(dict(fr or {}, problems=[p for p in (fr or {}).get("problems") or [] if p.get("severity") == "major"]), n)
+    if not (isinstance(pv, (int, float)) and pv <= PEAK_WEAK) and k not in major:
+        return False
+    why = str((fr or {}).get("peak_why") or major.get(k) or "the big reveal's picture is weak")[:200]
+    hist = list(meta.get("redo_history") or []) + [{"round": done + 1, "scenes": [k + 1], "score": (fr or {}).get("score"),
+                                                    "peak": pv}]
+    db.set_video(video_id, meta=json.dumps(dict(meta, redo={str(k): PEAK_TAG + why}, redo_round=done + 1,
+                                                peak_round=True, redo_history=hist)))
+    return True
+
+
+def peak_words(scene, line):
+    """Picture words for the peak redo: what the shot should show (the storyboard's "shows") and the line itself,
+    not the picture words that already failed."""
+    shows = ""
+    if isinstance(scene, dict):
+        shots = scene.get("shots") if isinstance(scene.get("shots"), list) else []
+        shows = next((str(s.get("shows")) for s in shots if isinstance(s, dict) and s.get("shows")), "")
+    return ", ".join(x for x in (" ".join(shows.split())[:120], " ".join(str(line or "").split())[:140]) if x)
 
 
 def pending(meta):
@@ -209,7 +328,23 @@ def apply_redo(video_id, scenes, lines, raws, photos, used, look, meta):
                 raws[k] = got
                 done.append(k + 1)
                 continue
-        got, how = redo(video_id, scenes, lines, k, raws, look, issue=issue, attempt=attempt)
+        if covered_only(issue):                   # fix 4: same picture, its main thing moved above the caption
+            got = lift(old) if k not in photos else None    # a real photo keeps its own framing and credit
+            if got:
+                raws[k] = got
+                done.append(k + 1)
+            continue
+        peak = issue.startswith(PEAK_TAG)
+        if peak:                                  # fix 2: drawn from what is said, not the words that failed
+            sc = dict(scenes[k]) if isinstance(scenes[k], dict) else {}
+            line = lines[k] if k < len(lines) else ""
+            sc2 = dict(sc, art=peak_words(sc, line))
+            got, how = redo(video_id, scenes[:k] + [sc2] + scenes[k + 1:], lines, k, raws, look,
+                            issue=issue[len(PEAK_TAG):], attempt=attempt)
+        else:
+            got, how = redo(video_id, scenes, lines, k, raws, look, issue=issue, attempt=attempt)
+        if got and Path(str(got)) != Path(str(old)) and issue.startswith(COVERED_TAG):
+            got = lift(got) or got                # the new (drawn) picture's main thing kept clear of the caption too
         if got and Path(str(got)) != Path(str(old)):
             raws[k] = got
             photos.pop(k, None)

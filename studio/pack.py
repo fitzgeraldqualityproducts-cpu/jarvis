@@ -8,6 +8,8 @@
     Description                  the upload description (one-sentence hook, key fact, comment prompt, sources)
     Viral mechanism              the hook's shape, the "holy shit" moment, the CTA type, the idea in one sentence,
                                  the virality gate's five answers and why it should spread (Connor's viral directive)
+    Claims and sources           every checked claim: its line, verdict, how sure science is (established, estimate,
+                                 theory, what-if), the source and the source's own words (master upgrade fix 5)
     Notes                        why the creative choices were made: the critic scores, the CTA type, any free
                                  fixes (a swapped hook, a replaced CTA, a varied shot), the timing measured
     Performance                  after it is published and measured: average view duration, retention, engagement
@@ -96,12 +98,39 @@ def build(video_id):
         out["description"] = "\n".join(x for x in (h, fact, "", ask) if x is not None)
     else:
         out["description"] = ""
+    out["claims"] = claim_ledger(video_id, checks, lines)
     out["viral"] = mechanism(checks, lines)
     out["notes"] = notes(checks, st, rep, meta)
     perf = meta.get("performance")
     if perf:
         out["performance"] = perf
     return out
+
+
+def claim_ledger(video_id, checks, lines):
+    """Every checked claim of the passed script with its source (fix 5): from the script's checks (verdict, how sure
+    science is, any word Jarvis added) and the sources table (URL, the page's own words, confidence)."""
+    rows = {}
+    try:
+        for r in db.q("SELECT claim, url, title, verdict, passage, confidence, tier FROM sources WHERE video_id=? "
+                      "ORDER BY id", video_id):
+            rows[str(r["claim"])] = dict(r)            # the latest check of each line wins
+    except Exception:
+        pass
+    hedged = {h.get("line"): h for h in checks.get("hedged") or [] if isinstance(h, dict)}
+    out = []
+    for c in checks.get("claims") or []:
+        if not isinstance(c, dict) or not isinstance(c.get("line"), int):
+            continue
+        n = c["line"]
+        src = rows.get(f"line {n}") or {}
+        out.append({"line": n, "text": lines[n - 1].get("text", "") if 0 < n <= len(lines) else "",
+                    "verdict": c.get("verdict"), "status": c.get("status") or "",
+                    "source": src.get("url") or "", "source_title": src.get("title") or "",
+                    "quote": c.get("quote") or src.get("passage") or "", "note": c.get("note") or "",
+                    "confidence": c.get("confidence", src.get("confidence")),
+                    "added_word": (hedged.get(n) or {}).get("after") and "yes" or ""})
+    return sorted(out, key=lambda x: x["line"])
 
 
 def mechanism(checks, lines):
@@ -206,6 +235,19 @@ def markdown(p):
         if v.get("gate"):
             out.append("Virality gate: " + ", ".join(f"{rules.VIRAL_LABELS[k]}: {'yes' if ok else 'NO'}"
                                                       for k, ok in v["gate"].items()) + ".")
+    if p.get("claims"):
+        out += ["", "## Claims and sources"]
+        for c in p["claims"]:
+            sure = f", {c['status']}" if c.get("status") else ""
+            out.append(f"- Line {c['line']} ({c.get('verdict') or '?'}{sure}): {c.get('text') or ''}")
+            if c.get("source"):
+                out.append(f"  Source: {c['source']}" + (f" ({c['source_title']})" if c.get("source_title") else ""))
+            if c.get("quote"):
+                out.append(f"  It says: \"{c['quote']}\"")
+            if c.get("note"):
+                out.append(f"  Note: {c['note']}")
+            if c.get("added_word"):
+                out.append("  Jarvis added a word so it isn't said as more certain than it is.")
     out += ["", "## Notes on the creative choices"] + [f"- {x}" for x in p["notes"] or ["(none)"]]
     if p.get("performance"):
         pf = p["performance"]
