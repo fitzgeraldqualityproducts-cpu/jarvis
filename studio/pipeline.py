@@ -223,6 +223,49 @@ def scheduled(v, ctx):
     return "published"
 
 
+def recheck_problem(v):
+    """Why `studio recheck` won't touch this Short (None = it may). Only a real Short that failed at the quality
+    checks alone, with its rendered short.mp4 still on disk: never a test, never a live or published one."""
+    import os
+    if not v:
+        return "there's no such Short"
+    if v["state"] != "failed":
+        return f"it is {v['state']}, not failed"
+    if (v["stage_done"] or "") != "rendering" or "failed QA" not in (v["error"] or ""):
+        return "it didn't fail at the quality checks (only a Short stopped by QA can be re-checked)"
+    if not v["path"] or not os.path.isfile(v["path"]):
+        return "its rendered video is gone"
+    return None
+
+
+def recheck(video_id):
+    """Connor (2026-12-17, real Short 96 failed QA only on its sources): re-runs the normal "validating" stage on
+    the Short already rendered (no re-render). A pass makes it "ready" and the worker takes it from there exactly
+    like any other finished Short (held-for-review, publish mode, posting slots, guard all unchanged); a fail puts
+    it back to failed with the new reasons. Returns (new state, message)."""
+    v = db.video(video_id)
+    v = dict(v) if v else None
+    why = recheck_problem(v)
+    if why:
+        return None, f"Video {video_id} can't be re-checked: {why}."
+    register()
+    now = time.time()
+    with db.transaction() as c:          # owned by us, so the running worker can't pick it up at the same time
+        n = c.execute("UPDATE videos SET state='validating', owner=?, heartbeat=?, attempts=0, error=NULL, "
+                      "error_kind=NULL, not_before=0, finished=NULL, updated=?, state_since=? "
+                      "WHERE id=? AND state='failed'", (jobs._ident, now, now, now, video_id)).rowcount
+    if not n:
+        return None, f"Video {video_id} changed while starting the re-check; nothing done."
+    state = jobs.run_one(dict(db.video(video_id)))
+    if state == "ready":
+        return state, f"Video {video_id} passed every check: it's ready and goes out on the normal schedule."
+    if state == "rendering":
+        return state, (f"Video {video_id}: the final review asked for some pictures to be redone; the studio "
+                       f"re-renders them and checks it again by itself.")
+    err = (db.video(video_id)["error"] or "").replace("Permanent: ", "")
+    return state, f"Video {video_id} still doesn't pass: {err[:400]}"
+
+
 def register():
     """Adds the stages (a stage that's already registered, e.g. by a test, is kept)."""
     for name, fn in (("researching", researching), ("scripting", scripting), ("fact_checking", fact_checking),
