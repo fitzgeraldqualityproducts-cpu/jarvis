@@ -194,7 +194,19 @@ def check(path, expected, pictures=(), size=(1080, 1920), every=0.5, reader=None
     for text, ts in under.items():
         if _runs(ts, every):
             advice.append(f"\"{text}\" sits under YouTube's buttons ({_runs(ts, every)[0]:g} s)")
-    return {"block": block[:6], "advice": advice[:4], "lines": len(rows), "samples": len(by_t)}
+    stray = [{"text": text, "t": _runs(ts, every)[0]} for text, ts in wrong.items() if _runs(ts, every)]
+    return {"block": block[:6], "advice": advice[:4], "lines": len(rows), "samples": len(by_t), "stray": stray[:6]}
+
+
+def lettering(path, reader=None):
+    """The writing a picture has in it (AI pictures should have none: video 102's circuit board printed "AI" on a
+    chip and failed QA). [] when nothing readable is there."""
+    reader = reader or ocr
+    try:
+        found = reader(str(path))
+    except Exception:
+        return []
+    return [t.strip() for t, _b, sc in found if sc >= MIN_SCORE and len(re.sub(r"\W", "", norm(t))) >= 2]
 
 
 def expected_texts(meta, row=None, title=None, handle=None):
