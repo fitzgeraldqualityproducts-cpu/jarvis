@@ -33,9 +33,14 @@ BRISK_PUSH = (0.6, -0.6)  # a push-in-only piece also drifts right and up at thi
 def _setting():
     try:
         from studio import config
-        return str(config.general().get("camera", "calm")).lower()
+        m = str(config.general().get("camera", "calm")).lower()
     except Exception:
-        return "calm"
+        m = "calm"
+    if m == "calm":
+        from studio import motionpack
+        if motionpack.on():
+            return "brisk"            # the motion pack (Iteration 2 upgrade): every picture keeps moving
+    return m
 
 
 def camera_mode():

@@ -809,9 +809,12 @@ def shots_on():
     may also use the wave and ruler diagrams, and each cut gets the storyboard's own sound and transition."""
     try:
         from studio import config
-        return config.general().get("shots", False) is True
+        if config.general().get("shots", False) is True:
+            return True
     except Exception:
-        return False
+        pass
+    from studio import motionpack
+    return motionpack.on()
 
 
 # More pictures per Short (Connor, 2026-12-12, after the gold set: top science Shorts change picture every 2-3 s;

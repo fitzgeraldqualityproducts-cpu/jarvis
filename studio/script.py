@@ -514,9 +514,15 @@ Rules:
 - Every factual line lists the fact ids it relies on. Every number you work out must appear in "calcs"
   as a plain arithmetic expression (e.g. "384400/3474") with its result and unit, using only the facts' numbers.
 - No made-up caveats or framing: never add a hedge, caveat or "honest uncertainty" line that claims anything the
-  facts don't say (like "the forecast could change" or "this is an average"). A transition is a plain link
+  facts don't say (like "the forecast could change" or "this is an average"); a model the facts themselves name
+  (the standard atmosphere) is said in 2-4 words, see US units below. A transition is a plain link
   with no claim in it (a statement, never a question).
-- US spelling, and units with metric where useful. No clickbait words ("insane", "you won't believe"): the
+- US spelling and US units first (Connor's audience is American, Iteration 2 upgrade): °F, feet, miles,
+  pounds, mph are what the narrator says; a metric value only where it really helps (never both for every number:
+  that's two numbers). A value that comes from a model or an average the facts name (the standard atmosphere, an
+  average day) says so in 2-4 words ("on a standard day"), once. ANSWER WHAT YOU ASK: when the hook asks "how
+  cold/fast/far/big...", the payoff says the actual amount ("around -70°F"), and only then the difference as the wow
+  ("nearly 129 degrees colder than at sea level"); a difference or a rate is never the answer. No clickbait words ("insane", "you won't believe"): the
   energy comes from the true numbers and how they're said.
 - VIRAL FIRST: the goal is a "wait... what?" reaction, watch time and comments.
   Emotional impact beats completeness: ONE powerful idea, delivered perfectly. Punchy, energetic, spoken (never
@@ -525,7 +531,9 @@ Rules:
 - HOOK SHAPES (the hooks and line 1): only (a) a shock claim + question ("The Moon is drifting away. How
   fast?"), (b) a direct challenge question to the viewer ("Could you outrun a raindrop?") or (c) an
   impossible-sounding number WITH its question ("A billion tons in one teaspoon... how?"). Every hook asks
-  something: a statement with no question is banned, even with a big number. The number or question word comes in
+  something: a statement with no question is banned, even with a big number. The one exception, (d) ANSWER FIRST
+  (Connor's Iteration 2 upgrade): the surprising answer with its number, then "Here's why." ("At 36,000 feet, the air outside
+  a passenger jet is nearly -70°F. Here's why."): the curiosity gap is the why. The number or question word comes in
   the first {HOOK_GRAB_WORDS} words (said by 1.5 s).
 - Original: your own explanation and wording, not a summary of a known video. Make it yours with ONE concrete,
   unusual image or everyday example of your own (a specific object, place or moment, like a kitchen, a car,
@@ -865,7 +873,9 @@ Shorts you have read, 8 = clean and ready to film (follows the brief, nothing a 
 fix you can name, 6 = one clear flaw, 5 or less = it doesn't work yet. "hook" (the draft's best hook: does it stop a
 scrolling thumb in its first 4 words?), "pacing" (every line moves on at a spoken rhythm, no dead or stiff spot,
 natural spoken English), "cta" (is the LAST line one clear call to action, """ + rules.CTA_RULE + """? anything
-else (""" + rules.CTA_BANNED + """) scores 4), "answered" 0-10 (does the payoff answer the hook's question plainly?) and "note": for any score
+else (""" + rules.CTA_BANNED + """) scores 4), "answered" 0-10 (does the payoff answer the hook's question plainly? when the hook asks
+"how cold/fast/far..." the payoff must say the actual amount; a difference ("71.5 degrees colder") or a rate alone
+scores 3 at most) and "note": for any score
 under 8, quote the exact line and say the fix in one sentence; otherwise "".
 Also, for each draft, the """ + rules.VIRAL_ASK
             ed_shape += ', "hook": 0, "pacing": 0, "cta": 0, "answered": 0, "note": "", ' + rules.VIRAL_SHAPE

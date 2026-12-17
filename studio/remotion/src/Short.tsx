@@ -8,17 +8,18 @@ import {
   useCurrentFrame, useVideoConfig,
 } from 'remotion';
 
-type Hud = {label: string; value: string; sub?: string; num?: number; from?: number; dec?: number; unit?: string;
+type Hud = {label: string; value: string; sub?: string; num?: number; from?: number; dec?: number; unit?: string; answer?: boolean;
   holdFor?: number};
 type EndCard = {text: string; sub?: string; start: number; seconds: number; bg?: string};
 type Bar = {label: string; v: number; frac: number; text: string; top: boolean};
-type Overlay = {kind: 'bars' | 'equation' | 'steps' | 'wave' | 'measure' | 'thermo' | 'orbit'; x: number; y: number; w: number; h: number;
+type Mark = {frac: number; text: string; label: string};
+type Overlay = {kind: 'bars' | 'equation' | 'steps' | 'wave' | 'measure' | 'thermo' | 'orbit' | 'level'; x: number; y: number; w: number; h: number;
   a0?: number; a1?: number; marker?: 'far' | 'near' | 'none'; split?: boolean;
   labels?: {lamp?: string; you?: string; ball?: string; marker?: string}; litText?: string; darkText?: string;
   items?: (Bar | string)[]; terms?: string[]; right?: string; note?: string; log?: boolean;
   span?: 'gap' | 'wavelength'; value?: string; spot?: string; label?: string; from?: string; to?: string;
   geo?: {peaks: number[]; nodes: number[]; a: number; b: number}; frac?: number; low?: string; high?: string;
-  cold?: boolean};
+  cold?: boolean; fromFrac?: number; fromText?: string; marks?: Mark[]; down?: boolean};
 type Cue = {t: number; kind: 'cut' | 'count' | 'pop' | 'rehook' | 'payoff' | 'jump'; scene: number; until?: number;
   sfx?: string; transition?: string};
 type Scene = {start: number; end: number; image: string; video?: string; videoSeconds?: number; hold?: string;
@@ -136,12 +137,14 @@ const HudBox: React.FC<{hud: Hud; span: number; fps: number; bold?: boolean}> = 
   return (
     <div style={{position: 'absolute', left: 90, top: 270, maxWidth: 900, color: 'white', textShadow: SHADOW,
       overflowWrap: 'break-word', opacity: gone}}>
-      {hud.label ? <div style={{fontFamily: 'Arial, Helvetica, sans-serif', fontWeight: 700, fontSize: 40,
+      {hud.label ? <div style={{fontFamily: 'Arial, Helvetica, sans-serif', fontWeight: 700, fontSize: 44,
         letterSpacing: '0.08em', opacity: 0.95}}>{hud.label}</div> : null}
-      <div style={{...big(bold), fontSize: bold ? 84 : 88, lineHeight: 1.05, marginTop: 8,
+      {/* the payoff's answer (Iteration 2 upgrade): the biggest, clearest thing in the Short, in the accent colour */}
+      <div style={{...big(bold), fontSize: hud.answer ? (value.length <= 8 ? 150 : value.length <= 12 ? 120 : 96)
+        : bold ? 84 : 88, lineHeight: 1.05, marginTop: 8, color: hud.answer ? '#ffd640' : undefined,
         fontVariantNumeric: 'tabular-nums', opacity: moving ? 0.55 : 1,
         transform: `scale(${0.9 + 0.1 * land})`, transformOrigin: '0% 50%'}}>{value}</div>
-      {hud.sub ? <div style={{fontFamily: 'Arial, Helvetica, sans-serif', fontWeight: 700, fontSize: 36,
+      {hud.sub ? <div style={{fontFamily: 'Arial, Helvetica, sans-serif', fontWeight: 700, fontSize: 40,
         letterSpacing: '0.08em', opacity: 0.9, marginTop: 10}}>{hud.sub}</div> : null}
     </div>
   );
@@ -366,7 +369,12 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
     const pop = spring({frame: frame - Math.round(0.9 * fps), fps, config: {damping: 10, stiffness: 160},
       durationInFrames: 14});
     const tubeH = ov.h - 120;
-    const level = tubeH * (ov.frac || 0) * fill;
+    // Iteration 2 upgrade: with a start ("from", e.g. 59°F at sea level) the liquid starts there and visibly
+    // drops (or rises) to the answer, passing its milestones, instead of filling up from empty
+    const f0 = ov.fromFrac ?? 0;
+    const move = ov.fromFrac !== undefined ? interpolate(t, [0.35, 1.9], [0, 1], {extrapolateLeft: 'clamp',
+      extrapolateRight: 'clamp', easing: (x) => 1 - Math.pow(1 - x, 3)}) : fill;
+    const level = tubeH * (f0 + ((ov.frac || 0) - f0) * move);
     const col = ov.cold ? p.palette.cyan : p.palette.amber;
     return (
       <div style={{...panel, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 40}}>
@@ -378,12 +386,63 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
             stroke="white" strokeWidth={2} opacity={0.7} />)}
           <text x={100} y={22} fill="white" opacity={0.9} style={{fontFamily: SANS, fontSize: 32}}>{ov.high}</text>
           <text x={100} y={tubeH + 8} fill="white" opacity={0.9} style={{fontFamily: SANS, fontSize: 32}}>{ov.low}</text>
+          {(ov.marks || []).map((m, i) => {
+            const y = 10 + tubeH * (1 - m.frac);
+            const passed = Math.abs(level - tubeH * m.frac) < 6 || (f0 > m.frac ? level <= tubeH * m.frac : level >= tubeH * m.frac);
+            return <g key={i} opacity={passed ? 1 : 0.45}>
+              <line x1={30} x2={94} y1={y} y2={y} stroke={p.palette.amber} strokeWidth={4} />
+            </g>;
+          })}
         </svg>
         <div style={{display: 'flex', flexDirection: 'column'}}>
           {ov.label ? <div style={{fontFamily: SANS, fontWeight: 700, fontSize: 40, letterSpacing: '0.03em',
             maxWidth: ov.w - 260}}>{ov.label}</div> : null}
+          {ov.fromText ? <div style={{fontFamily: SANS, fontWeight: 700, fontSize: 40, opacity: 0.85, marginTop: 6}}>
+            from {ov.fromText}</div> : null}
+          {(ov.marks || []).map((m, i) => <div key={i} style={{fontFamily: SANS, fontWeight: 700, fontSize: 36,
+            color: p.palette.amber, marginTop: 4}}>{m.text} {m.label}</div>)}
           <div style={{...big(true), fontSize: 96, color: col, opacity: Math.min(1, pop * 1.4),
             transform: `scale(${0.6 + 0.4 * pop})`, transformOrigin: 'left center', marginTop: 8}}>{ov.value}</div>
+        </div>
+      </div>
+    );
+  }
+  if (ov.kind === 'level') {
+    // Iteration 2 upgrade (2026-12-17): a climb or a drop shown happening. A marker rides a vertical gauge from where
+    // it starts to where it ends, its reading running beside it, the milestones it passes lighting up.
+    const gaugeH = ov.h - 70;
+    const f0 = ov.fromFrac || 0;
+    const k = interpolate(t, [0.3, 1.9], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp',
+      easing: (x) => 1 - Math.pow(1 - x, 3)});
+    const f = f0 + ((ov.frac || 0) - f0) * k;
+    const y = 10 + gaugeH * (1 - f);
+    const pop = spring({frame: frame - Math.round(1.9 * fps), fps, config: {damping: 10, stiffness: 160},
+      durationInFrames: 14});
+    return (
+      <div style={{...panel, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 36}}>
+        <svg width={230} height={ov.h - 52} style={{flexShrink: 0}}>
+          <rect x={40} y={10} width={14} height={gaugeH} rx={7} fill="rgba(255,255,255,0.18)" />
+          <rect x={40} y={Math.min(y, 10 + gaugeH * (1 - f0))} width={14} height={Math.abs(gaugeH * (f - f0))} rx={7}
+            fill={p.palette.cyan} />
+          {[0, 0.25, 0.5, 0.75, 1].map((q) => <line key={q} x1={58} x2={72} y1={10 + gaugeH * (1 - q)}
+            y2={10 + gaugeH * (1 - q)} stroke="white" strokeWidth={2} opacity={0.6} />)}
+          {(ov.marks || []).map((m, i) => {
+            const my = 10 + gaugeH * (1 - m.frac);
+            const passed = ov.down ? f <= m.frac + 0.005 : f >= m.frac - 0.005;
+            return <g key={i} opacity={passed ? 1 : 0.4}>
+              <line x1={30} x2={80} y1={my} y2={my} stroke={p.palette.amber} strokeWidth={4} />
+              <text x={88} y={my + 12} fill={p.palette.amber} style={{fontFamily: SANS, fontWeight: 700, fontSize: 32}}>
+                {m.label}</text>
+            </g>;
+          })}
+          <polygon points={`20,${y - 18} 20,${y + 18} 44,${y}`} fill="white" />
+        </svg>
+        <div style={{display: 'flex', flexDirection: 'column'}}>
+          {ov.label ? <div style={{fontFamily: SANS, fontWeight: 700, fontSize: 40, letterSpacing: '0.03em',
+            maxWidth: ov.w - 300}}>{ov.label}</div> : null}
+          <div style={{...big(true), fontSize: 92, color: p.palette.cyan, marginTop: 8,
+            transform: `scale(${1 + 0.08 * pop * (1 - pop)})`, transformOrigin: 'left center'}}>
+            {k >= 1 ? ov.value : ov.fromText}</div>
         </div>
       </div>
     );
@@ -545,8 +604,13 @@ const CinemaScene: React.FC<{scene: Scene; index: number; p: ShortProps}> = ({sc
         </AbsoluteFill>
       )}
       <AbsoluteFill style={{opacity: textA}}>
-      {scene.overlay ? <OverlayBox ov={scene.overlay} span={span} p={p} /> : null}
-      {scene.hud ? <HudBox hud={scene.hud} span={span} fps={p.fps} bold={p.type === 'bold'} /> : null}
+      {/* the card and counter run on their own clock from the moment they appear (textAt), so a number that waits
+          for the last caption still lands, counts and holds its full time (Short 103: "6.5 °C" waited 2.4 s for the
+          hook caption, then its 2.5 s hold, timed from the cut, faded it out after 0.3 s) */}
+      <Sequence from={index === 0 ? 0 : Math.round((scene.textAt || 0) * p.fps)} layout="none">
+      {scene.overlay ? <OverlayBox ov={scene.overlay} span={Math.max(0.5, span - (index === 0 ? 0 : scene.textAt || 0))} p={p} /> : null}
+      {scene.hud ? <HudBox hud={scene.hud} span={Math.max(0.5, span - (index === 0 ? 0 : scene.textAt || 0))} fps={p.fps} bold={p.type === 'bold'} /> : null}
+      </Sequence>
       {scene.title ? (
         // the hook question sits on its own soft dark backing (Video 35: it was lost over a busy photo)
         <div style={{position: 'absolute', left: 70, width: 870, top: TITLE_TOP - 24, padding: '24px 10px',
