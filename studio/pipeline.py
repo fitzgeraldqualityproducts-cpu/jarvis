@@ -158,6 +158,11 @@ def validating(v, ctx):
         raise jobs.Permanent("failed QA: " + "; ".join(f"{c['name']} ({c['detail']})" for c in r["failed"][:5]))
     if v.get("topic_id"):
         topics.set_status(v["topic_id"], publish_status="ready")
+    try:                                      # passed but scored low: notes for the next Shorts (Connor, 2026-12-17)
+        from studio import finalreview
+        finalreview.remember_low_score(v["id"])
+    except Exception:
+        pass
     return "ready"
 
 
