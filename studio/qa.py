@@ -514,6 +514,10 @@ def screen_read(checks, video_id, v, meta, path):
         _add(checks, "words on screen read back", True, f"not checked ({str(e)[:120]})")
         return
     bad = res["block"]
+    row_v = db.video(video_id)                                # stray words, for a one-time picture redo
+    if row_v:
+        m2 = json.loads(row_v["meta"] or "{}")
+        db.set_video(video_id, meta=json.dumps(dict(m2, screen_stray=res.get("stray") or [])))
     _add(checks, "words on screen read back", not bad or m == "advise",
          ("; ".join(bad[:3]) + (" (advice only)" if m == "advise" else "")) if bad else
          f"{res['lines']} text lines in {res['samples']} frames match the script"

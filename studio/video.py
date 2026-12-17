@@ -2319,6 +2319,7 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                 picfix.check_keys(video_id, scenes, lines, raws, photos, used, look)
                 picfix.apply_redo(video_id, scenes, lines, raws, photos, used, look, meta)
                 picfix.fix_dark(video_id, scenes, lines, raws, photos, used, look)
+                picfix.fix_lettering(video_id, scenes, lines, raws, photos, used, look)
             if raws:
                 _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, look=look,
                               stock=look == "hud" and eng["footage"] == "pexels" and footage_ready(),

@@ -143,6 +143,11 @@ def validating(v, ctx):
         # Short is rendered and checked again (once), instead of failing or going out with them
         ctx.beat("Redoing the pictures the final review flagged")
         return "rendering"
+    if not r["ok"] and picfix.text_request(v["id"], r["failed"]):
+        # video 102 (2026-12-17): words printed in a picture ("AI" on a chip) failed it for good; that picture is
+        # redone and the Short checked again, once
+        ctx.beat("Redoing the picture with stray writing in it")
+        return "rendering"
     if not r["ok"]:
         if v.get("topic_id"):
             topics.set_status(v["topic_id"], script_status="passed", publish_status="qa_failed")

@@ -248,7 +248,9 @@ def clear(video_id):
 
 # ---------- redoing one picture ----------
 
-FIX_WORDS = [(re.compile(r"blurr?y|soft|smear|painterly|low[- ]detail", re.I), "sharp focus, crisp fine detail, photograph"),
+FIX_WORDS = [(re.compile(r"letter|lettering|writing|\btext\b|words|logo|label", re.I),
+              "no text, no letters, no writing, no labels, no logos, plain unmarked surfaces"),
+             (re.compile(r"blurr?y|soft|smear|painterly|low[- ]detail", re.I), "sharp focus, crisp fine detail, photograph"),
              (re.compile(r"glitch|deformed|distorted|melted|garbled|twisted|broken", re.I), "clean, whole, realistic, simple"),
              (re.compile(r"black|blank|empty|dark", re.I), "bright, filling the whole frame"),
              (re.compile(r"egg|squashed|stretched|two ", re.I), "one single perfectly round sphere"),
@@ -341,8 +343,9 @@ def apply_redo(video_id, scenes, lines, raws, photos, used, look, meta):
             sc2 = dict(sc, art=peak_words(sc, line))
             got, how = redo(video_id, scenes[:k] + [sc2] + scenes[k + 1:], lines, k, raws, look,
                             issue=issue[len(PEAK_TAG):], attempt=attempt)
-        else:
-            got, how = redo(video_id, scenes, lines, k, raws, look, issue=issue, attempt=attempt)
+        else:                                     # a lettering redo gets fresh seeds of its own
+            got, how = redo(video_id, scenes, lines, k, raws, look, issue=issue,
+                            attempt=attempt + 10 if issue.startswith(TEXT_TAG) else attempt)
         if got and Path(str(got)) != Path(str(old)) and issue.startswith(COVERED_TAG):
             got = lift(got) or got                # the new (drawn) picture's main thing kept clear of the caption too
         if got and Path(str(got)) != Path(str(old)):
@@ -353,6 +356,71 @@ def apply_redo(video_id, scenes, lines, raws, photos, used, look, meta):
             done.append(k + 1)
     used["review_redo"] = (f"round {attempt}: redid scene(s) {done}" if done else f"round {attempt}: nothing redone") + \
         f" (flagged {[k + 1 for k in sorted(want)]})"
+    return done
+
+
+# ---------- stray words in a picture (video 102, 2026-12-17) ----------
+# Short 102 passed its script and died at QA, marked permanent, on "words on screen read back": a background circuit
+# board had "AI" printed on a chip. Words that aren't in the script are now traced to the picture on screen at that
+# moment, that picture is redone once, and the Short is checked again; drawn pictures with lettering are redone
+# before the render too.
+TEXT_TAG = "LETTERING: "
+TEXT_ROUNDS = 1
+
+
+def scene_at(t, starts):
+    """The scene (line) index on screen at t seconds, from the render's line start times; None if unknown."""
+    starts = [float(x) for x in starts or []]
+    if not starts:
+        return None
+    k = max((i for i, s0 in enumerate(starts) if s0 <= float(t) + 1e-6), default=0)
+    return k
+
+
+def text_request(video_id, failed):
+    """True when the only failing QA check is "words on screen read back" and the stray words can be traced to the
+    pictures on screen then: those scenes are set to be redone (once per Short), so the Short is rendered and
+    checked again instead of failing for good."""
+    from studio import db
+    if not failed or any(c.get("name") != "words on screen read back" for c in failed):
+        return False
+    meta = json.loads(db.video(video_id)["meta"] or "{}")
+    done = int(meta.get("text_redo_round") or 0)
+    n = len(meta.get("scenes") or [])
+    if done >= TEXT_ROUNDS or not n:
+        return False
+    starts = (meta.get("render") or {}).get("line_starts") or []
+    want = {}
+    for s in meta.get("screen_stray") or []:
+        k = scene_at(s.get("t", 0), starts)
+        if k is not None and 0 <= k < n:
+            want[k] = (want.get(k, "") + "; " if k in want else TEXT_TAG) + f"writing \"{str(s.get('text'))[:30]}\" in the picture"
+    if not want:
+        return False
+    db.set_video(video_id, meta=json.dumps(dict(meta, redo={str(k): v for k, v in sorted(want.items())},
+                                                text_redo_round=done + 1)))
+    return True
+
+
+def fix_lettering(video_id, scenes, lines, raws, photos, used, look, reader=None):
+    """Before the render: a drawn picture (not a real photo, whose own lettering is real) with readable writing in
+    it is redone once with "no text" words. Free (local text reader, no Claude call). Returns the scenes redone."""
+    from studio import screentext
+    if screentext.mode() == "off" or (reader is None and not screentext.available()):
+        return []
+    done = []
+    for k in sorted(raws):
+        if k in photos:
+            continue
+        found = screentext.lettering(raws[k], reader)
+        if not found:
+            continue
+        got, how = redo(video_id, scenes, lines, k, raws, look, issue=f"lettering in the picture: {found[0][:30]}")
+        if got and Path(str(got)) != Path(str(raws[k])):
+            raws[k] = got
+            done.append(f"{k + 1} (\"{found[0][:20]}\")")
+    if done:
+        used["lettering"] = "redrew pictures with writing in them: " + ", ".join(done)
     return done
 
 
