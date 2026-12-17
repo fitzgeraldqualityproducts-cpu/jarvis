@@ -173,12 +173,15 @@ question "do all objects look realistic?").
 "visual_hook" scores only what frame 1 SHOWS (the picture and on-screen text, ignoring the narration): would it
 stop a thumb? Then, for each part of the video ({", ".join(SECTIONS)}), give one short guess at whether viewers
 would stay through it and why, from what you see; these are guesses, not measurements.
+NEXT TIME: "improve": {{"script": one concrete change to the WRITING that would lift a future Short like this
+one, "pictures": one concrete change to the PICTURES}}, each one short sentence a writer or picture planner can act on
+("open on the object itself, not a wide landscape"), never "make it better"; "" when there is nothing to change.
 {phone_ask}Say only what you can actually see. "major" means a viewer would notice and it hurts trust or understanding;
 small style preferences are "minor". If everything is fine, give no problems.
 
 JSON only: {{"score": 0-10, "first_frame": 0-10, "visual_hook": 0-10,
 "realistic": true, "sections": {{"hook": "likely holds: ...", "...": "..."}}, "problems": [{{"frame": 3, "issue": "what is wrong, briefly",
-"severity": "minor|major"}}]{phone_shape}}}""", timeout=300, purpose=f"final-cut review: video {video_id}", images=[out])
+"severity": "minor|major"}}], "improve": {{"script": "...", "pictures": "..."}}{phone_shape}}}""", timeout=300, purpose=f"final-cut review: video {video_id}", images=[out])
     probs = []
     for p in (ans.get("problems") if isinstance(ans, dict) else None) or []:
         if isinstance(p, dict) and str(p.get("issue") or "").strip():
@@ -197,6 +200,7 @@ JSON only: {{"score": 0-10, "first_frame": 0-10, "visual_hook": 0-10,
            **({"realistic": ans["realistic"]} if isinstance(ans, dict) and isinstance(ans.get("realistic"), bool)
               else {}),
            "visual_hook": _num(ans, "visual_hook"), "retention_guess": _sections(ans), "problems": probs[:12],
+           **({"improve": _improve(ans)} if _improve(ans) else {}),
            "frame_lines": [k for _t, k in when],          # frame n shows line frame_lines[n-1] (None: first frame)
            "major": sum(p["severity"] == "major" for p in probs), "mode": m, "frames": len(when)}
     res["ok"] = not (m == "block" and res["major"])
@@ -302,6 +306,45 @@ def _sections(ans):
     if not isinstance(got, dict):
         return {}
     return {k: str(got[k])[:160] for k in SECTIONS if str(got.get(k) or "").strip()}
+
+
+def _improve(ans):
+    """{"script", "pictures"}: the reviewer's one concrete change for next time (empty parts left out)."""
+    got = (ans or {}).get("improve") if isinstance(ans, dict) else None
+    if not isinstance(got, dict):
+        return {}
+    return {k: " ".join(str(got[k]).split())[:200] for k in ("script", "pictures") if str(got.get(k) or "").strip()}
+
+
+LOW_SCORE = 7          # Connor's bar (2026-12-16): 7/10+ is a good Short; under it, the review leaves notes
+
+
+def remember_low_score(video_id):
+    """Connor (2026-12-17): "when a short passes all checks and uploads but has a low review score, leave notes on
+    how to improve for next time so that future shorts can improve". Saves the final review's "next time" notes
+    (and its problems, when it gave no notes) as lessons the writer and the picture planner read. Once per video."""
+    from studio import lessons
+    v = db.video(video_id)
+    meta = json.loads((v["meta"] if v else None) or "{}")
+    fr = meta.get("final_review") or {}
+    score = fr.get("score")
+    if not isinstance(score, (int, float)) or score >= LOW_SCORE or meta.get("improve_noted"):
+        return []
+    tag = f"video {video_id}, {score:g}/10"
+    imp = fr.get("improve") or {}
+    items = []
+    if imp.get("script"):
+        items.append(f"improve next time (script, {tag}): {imp['script']}")
+    pics = imp.get("pictures") or "; ".join(p.get("issue", "") for p in fr.get("problems") or []
+                                            if isinstance(p, dict) and p.get("issue"))[:200]
+    if pics:
+        items.append(f"improve next time (pictures, {tag}): {pics}")
+    if not items:
+        return []
+    from studio import topics
+    lessons.record("video", items, topics.topic(v["topic_id"]) if v["topic_id"] else None, video_id)
+    db.set_video(video_id, meta=json.dumps(dict(meta, improve_noted=True)))
+    return items
 
 
 def _num(ans, key):

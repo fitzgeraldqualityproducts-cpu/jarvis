@@ -74,6 +74,10 @@ RULES = [
     ("thin_sources", "ideas", r"fewer than 2 working sources|only one source|working sources",
      "Ideas were dropped for thin sources {n} time(s): give 3-4 facts per idea from different reputable sites "
      "(agencies, universities, journals), each a page you opened."),
+    ("improve_script", "script", r"^improve next time \(script",
+     "Uploaded Shorts scored under 7/10 {n} time(s); the reviewer's notes for the writing follow."),
+    ("improve_pictures", "video", r"^improve next time \(pictures",
+     "Uploaded Shorts scored under 7/10 {n} time(s); the reviewer's notes for the pictures follow."),
     ("qa", "video", r"^qa:",
      "Finished videos failed QA {n} time(s) ({what}): keep on-screen text short and inside the frame."),
     ("retention", "retention", r"^retention:",
@@ -134,6 +138,15 @@ def advice(area, now=None):
                      for r in db.q("SELECT detail FROM lessons WHERE category='qa' AND t>=? ORDER BY id DESC LIMIT 5", since)]
             what = ", ".join(dict.fromkeys(names)) or "various checks"
         lines.append(("MUST: " if n >= FIRM_AT else "") + adv.format(n=n, what=what))
+    want = {"script": "improve_script", "video": "improve_pictures"}.get(area)
+    if want and c.get(want):            # the reviewer's own words from low-scoring uploads (Connor, 2026-12-17)
+        since = (now or time.time()) - WINDOW_DAYS * 86400
+        notes = [r["detail"].split("): ", 1)[-1] for r in db.q(
+            "SELECT detail FROM lessons WHERE category=? AND t>=? ORDER BY id DESC LIMIT 12", want, since)]
+        notes = list(dict.fromkeys(n.strip() for n in notes if n.strip()))[:3]
+        if notes:
+            lines.append("Do this next time (the final reviewer's notes on recent uploads that scored under 7/10): "
+                         + " / ".join(f"\"{n[:200]}\"" for n in notes))
     if area == "script":
         since = (now or time.time()) - WINDOW_DAYS * 86400
         notes = [r["detail"].split(" | ", 1)[1] for r in db.q(
