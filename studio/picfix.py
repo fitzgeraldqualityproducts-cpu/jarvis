@@ -240,6 +240,81 @@ def replace_failing(video_id, scenes, lines, raws, photos, failing, used, look):
     return done
 
 
+# ---------- no near-black pictures (the lightning re-make, video 93, 2026-12-16) ----------
+# Its payoff (15-19.5 s) was a night storm photo, 80-97% black: lightning far off at the bottom edge, and a closer
+# crop of its black sky. Night pictures are fine; a picture that is almost all flat black reads as a broken video.
+DARK_MAX = 0.55          # share of the picture that is flat and dark (qa.dark_share's blocks) before it is refused
+
+
+def dark(path):
+    """Share (0-1) of the picture that is flat and dark, or None when it can't be read."""
+    try:
+        import numpy as np
+        from PIL import Image
+        with Image.open(path) as im:
+            g = np.asarray(im.convert("L").resize((240, 432)), dtype=np.float32)
+        b = g.reshape(432 // 24, 24, 240 // 24, 24)
+        return float(((b.mean(axis=(1, 3)) < 40) & (b.std(axis=(1, 3)) < 8)).mean())
+    except Exception:
+        return None
+
+
+def too_dark(path, limit=None):
+    d = dark(path)
+    return d is not None and d > (DARK_MAX if limit is None else limit)
+
+
+def fix_dark(video_id, scenes, lines, raws, photos, used, look):
+    """Every scene picture that is almost all flat black is replaced: a real photo by the scene's own painting (when
+    that isn't dark too), else fresh bright takes, else another scene's picture shown from another part. Returns
+    the scenes changed (1-based). Never raises."""
+    done = []
+    for k in sorted(raws):
+        try:
+            from studio import footage
+            night = str((scenes[k] or {}).get("real") or "").strip().lower() in footage.SKY_PHOTOS \
+                if k < len(scenes) and isinstance(scenes[k], dict) else False
+            if not too_dark(raws[k], footage.NIGHT_DARK_MAX if night and k in photos else None):
+                continue
+            painted = (photos.get(k) or {}).get("painted")
+            if painted and Path(str(painted)) != Path(str(raws[k])) and Path(str(painted)).exists() \
+                    and not too_dark(painted):
+                raws[k] = Path(str(painted))
+                photos.pop(k, None)
+                done.append(f"{k + 1} (its painting: the photo was almost black)")
+                continue
+            got, how = redo(video_id, scenes, lines, k, raws, look, issue="almost all black, too dark")
+            if got and not too_dark(got):
+                raws[k] = got
+                photos.pop(k, None)
+                done.append(f"{k + 1} ({how})")
+                continue
+            from studio import engines
+            folder = engines.outputs_dir("videos", str(video_id), "art")
+            near = sorted((j for j in raws if j != k and not too_dark(raws[j])), key=lambda j: (abs(j - k), -j))
+            if near:
+                alt = closer_part(raws[near[0]], Path(folder) / f"undark_{k + 1:02d}.png", k)
+                if alt:
+                    raws[k] = alt
+                    photos.pop(k, None)
+                    done.append(f"{k + 1} (another part of scene {near[0] + 1}'s picture)")
+        except Exception as e:
+            print(f"[studio] dark picture check skipped for scene {k + 1}: {str(e)[:80]}")
+    if done:
+        used["dark_replaced"] = "almost-black picture(s) replaced: " + ", ".join(done)
+        if isinstance(scenes, list):
+            for d in done:
+                k = int(d.split(" ")[0]) - 1
+                if k < len(scenes) and isinstance(scenes[k], dict) and isinstance(scenes[k].get("shots"), list):
+                    scenes[k]["shots"] = scenes[k]["shots"][:1]
+    return done
+
+
+def drop_dark_shots(shot_raws):
+    """The extra storyboard shots (paintings or crops of a photo) that aren't almost black. {(scene, shot): pic}."""
+    return {key: pic for key, pic in (shot_raws or {}).items() if not too_dark(pic)}
+
+
 # ---------- 3: no repeats ----------
 
 def fingerprint(path):

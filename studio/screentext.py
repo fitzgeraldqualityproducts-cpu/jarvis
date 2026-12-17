@@ -125,6 +125,14 @@ def _shared(a, b):
     return w * h / max(1.0, min(_area(a), _area(b)))
 
 
+def stacked(a, b):
+    """True for two lines of one text block, one above the other: the OCR boxes of a caption's lines touch (their
+    outline and padding), which the lightning re-make (video 93) reported as "text overlaps" at 2.5, 6 and 18.5 s,
+    though each was one caption. Text drawn over other text has its middle inside the other line."""
+    ha, hb = a[3] - a[1], b[3] - b[1]
+    return abs((a[1] + a[3]) / 2 - (b[1] + b[3]) / 2) >= 0.6 * max(1.0, min(ha, hb))
+
+
 def _runs(times, every):
     """Times that come with another one a sample away (shown in two samples in a row)."""
     ts = sorted(set(times))
@@ -167,7 +175,7 @@ def check(path, expected, pictures=(), size=(1080, 1920), every=0.5, reader=None
     for t, rs in by_t.items():
         for i in range(len(rs)):
             for j in range(i + 1, len(rs)):
-                if _shared(rs[i]["box"], rs[j]["box"]) > OVERLAP:
+                if _shared(rs[i]["box"], rs[j]["box"]) > OVERLAP and not stacked(rs[i]["box"], rs[j]["box"]):
                     key = f"\"{rs[i]['text'].strip()[:24]}\" and \"{rs[j]['text'].strip()[:24]}\""
                     over.setdefault(key, []).append(t)
     block = []
