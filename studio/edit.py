@@ -43,6 +43,21 @@ def _num(v):
         return None
 
 
+def _signed(v):
+    return _fmt(v) if v >= 0 else "-" + _fmt(-v)
+
+
+def _marks(raw, n=3):
+    """Up to n milestones [{v, label}] from a scene's "marks" ([{value, label}]), numbers only."""
+    out = []
+    for m in (raw if isinstance(raw, list) else [])[:n]:
+        if isinstance(m, dict) and not m.get("hide"):
+            v = _num(m.get("value"))
+            if v is not None:
+                out.append({"v": v, "label": _short(m.get("label"), 16)})
+    return out
+
+
 def _fmt(v):
     if v is None:
         return ""
@@ -156,7 +171,7 @@ def wave_geometry(w, peaks=WAVE_PEAKS, span="gap"):
 
 
 def overlay(scene):
-    """One scene's animated diagram (or None): {"kind": "bars"|"steps"|"equation"|"wave"|"measure", ...}
+    """One scene's animated diagram (or None): {"kind": "bars"|"steps"|"equation"|"wave"|"measure"|"thermo"|"level", ...}
     with positions in px."""
     t = scene.get("type")
     unit = _whole_words(scene.get("unit"), 22)     # never cut mid-word ("11 x farther th" in Short 17)
@@ -202,10 +217,37 @@ def overlay(scene):
         lo = lo if lo is not None and lo < v else math.floor(min(v, 0) / 10) * 10 - 10
         hi = hi if hi is not None and hi > v else math.ceil(max(v, 0) / 10) * 10 + 10
         unit = _short(scene.get("unit"), 4) or "°C"
-        return {"kind": "thermo", "value": f"{_fmt(v) if v >= 0 else '-' + _fmt(-v)} {unit}".strip(),
-                "frac": round((v - lo) / (hi - lo), 3), "low": f"{_fmt(lo) if lo >= 0 else '-' + _fmt(-lo)}{unit}",
-                "high": f"{_fmt(hi) if hi >= 0 else '-' + _fmt(-hi)}{unit}", "label": _short(scene.get("label"), 44),
-                "cold": v < 0, **OVERLAY}
+        start = _num(scene.get("from"))
+        marks = _marks(scene.get("marks"))
+        allv = [x for x in [v, start] + [m["v"] for m in marks] if x is not None]
+        lo = min(lo, math.floor(min(allv) / 10) * 10 - 10) if min(allv) <= lo else lo
+        hi = max(hi, math.ceil(max(allv) / 10) * 10 + 10) if max(allv) >= hi else hi
+        fr = lambda x: round((x - lo) / (hi - lo), 3)
+        return {"kind": "thermo", "value": f"{_signed(v)} {unit}".strip(),
+                "frac": fr(v), "low": f"{_signed(lo)}{unit}", "high": f"{_signed(hi)}{unit}",
+                "label": _short(scene.get("label"), 44), "cold": v < 0,
+                **({"fromFrac": fr(start), "fromText": f"{_signed(start)}{unit}"} if start is not None and start != v else {}),
+                **({"marks": [{"frac": fr(m["v"]), "text": f"{_signed(m['v'])}{unit}", "label": m["label"]}
+                              for m in marks]} if marks else {}), **OVERLAY}
+    if t == "level":
+        # Iteration 2 upgrade (2026-12-17): a climb or a drop shown happening, a marker moving up a gauge
+        to, start = _num(scene.get("to")), _num(scene.get("from"))
+        if to is None:
+            return None
+        start = 0.0 if start is None else start
+        marks = _marks(scene.get("marks"))
+        allv = [to, start] + [m["v"] for m in marks]
+        lo, hi = min(allv + [0.0]), max(allv)
+        if hi <= lo:
+            return None
+        hi = hi + 0.08 * (hi - lo)
+        fr = lambda x: round((x - lo) / (hi - lo), 3)
+        unit = _short(scene.get("unit"), 8)
+        return {"kind": "level", "fromFrac": fr(start), "frac": fr(to),
+                "value": f"{_signed(to)} {unit}".strip(), "fromText": f"{_signed(start)} {unit}".strip(),
+                "label": _short(scene.get("label"), 40), "down": to < start,
+                "marks": [{"frac": fr(m["v"]), "text": f"{_signed(m['v'])} {unit}".strip(), "label": m["label"]}
+                          for m in marks], **OVERLAY}
     if t == "orbit":
         return orbit_overlay(scene)
     if t == "measure":

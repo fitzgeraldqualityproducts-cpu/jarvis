@@ -218,11 +218,14 @@ def _new_looks(argv):
     art.object_ref_on = lambda: True
     art.cutout_on = lambda: True          # a real machine's reference is cut out of its real photo (Segment Anything)
     art.guide_on = lambda: True           # a broken machine is repainted along its real photo's outlines (ControlNet)
+    from studio import motionpack           # Iteration 2 upgrade: shots + animated diagrams + brisk camera together
+    motionpack.FORCE = True
     _style(argv)
     print("New looks on for this run only: storyboard shots, wave/ruler/demonstration diagrams, bold captions, real "
           "photos of named things, photo-real pictures (RealVisXL) at 768x1344, one colour grade, returning objects "
           "kept identical from one reference picture (cut out of the real photo for real machines), broken machines "
-          "redrawn along their real photo's outlines.")
+          "redrawn along their real photo's outlines, and the motion pack (a new picture every 1.5-2 s, animated "
+          "diagrams, the brisk camera).")
     return True
 
 

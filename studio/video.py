@@ -43,8 +43,14 @@ TEMPLATES = {
             "(a full wave = two gaps), value = that distance with its unit, e.g. '6.1 cm' (or '' if unknown)",
     "measure": "a ruler between two things with the distance: {from, to, value, unit, label}  e.g. from 'hot "
                "spot', to 'next hot spot', value '6.1', unit 'cm'",
-    "temperature": "a thermometer filling to a temperature: {value, unit, label, low, high}  e.g. value '-56', unit "
-                   "'°C', label 'air at 55,000 ft (standard atmosphere)', low '-60', high '20'",
+    "temperature": "a thermometer that moves to a temperature: {value, unit, label, low, high, from?, marks?}  e.g. value "
+                   "'-70', unit '°F', label 'air at 36,000 ft (standard day)', low '-80', high '70'; from = a start "
+                   "temperature the narrator said (e.g. '59' at sea level), so the liquid visibly drops or rises from "
+                   "it; marks = up to 3 said milestones on the way [{value, label}] (e.g. {'value': '32', 'label': "
+                   "'freezing'})",
+    "level": "a vertical gauge, its marker climbing or dropping from one level to another (altitude, height, depth, "
+             "water level): {from, to, unit, label, marks?}  e.g. from '0', to '36,000', unit 'ft', label 'cruising "
+             "altitude', marks [{'value': '29,032', 'label': 'Everest'}] (up to 3, each said by the narrator)",
     "orbit": "a hands-on demonstration drawn from above: a lamp far off, you in the middle, a ball circling you and "
              "turning once per circle, with a marked spot on it that lights up only when it faces the lamp: {from, "
              "to, marker, split, labels, label}  from/to = where the ball is: 'new' (between you and the lamp), "
@@ -55,7 +61,7 @@ TEMPLATES = {
 }
 
 
-NEW_TEMPLATES = ("wave", "measure", "temperature", "orbit")   # offered to the planner only with config "shots" on (see art.shots_on)
+NEW_TEMPLATES = ("wave", "measure", "temperature", "orbit", "level")   # offered to the planner only with config "shots" on (see art.shots_on)
 
 
 def _rgb(h):
@@ -249,6 +255,8 @@ def _valid(s):
             return bool(str(s["value"]).strip()) and bool(str(s.get("from") or "").strip())
         if t == "temperature":
             return _num(s["value"]) is not None
+        if t == "level":
+            return _num(s["to"]) is not None
         if t == "orbit":
             return str(s.get("marker") or "far").lower() in ("far", "near", "none")
     except (KeyError, TypeError, ValueError):
@@ -431,7 +439,9 @@ decorate it: a number gets number (it lands as itself with its unit and holds; i
 in-between values); a calculation whose terms the line says gets equation (it builds term by term); two or
 more quantities compared get compare (side by side, same unit); sizes far apart get scale; a process of three or more real stages gets steps (never a list that
 only restates the line's words: that card just covers the picture);
-when offered, a temperature gets temperature, a distance or spacing gets measure, a wave gets wave. headline only
+when offered, a temperature gets temperature, a distance or spacing gets measure, a wave gets wave, a climb,
+height, altitude or depth gets level (DEMONSTRATE, Iteration 2 upgrade: a change is drawn moving, from where it
+starts to where it ends: a temperature that falls as you climb gets temperature with "from" set to the start). headline only
 when nothing is measurable. A value that depends on an assumption (the standard atmosphere, an average, sea level)
 is labelled as such ("≈", "standard atmosphere"). Two different numbers for the same kind of thing (two
 altitudes, two dates) must say in their labels how they differ (e.g. "record flight" vs "cruise target"), never
@@ -1362,6 +1372,10 @@ def _even_groups(d, f, words, idx):
                         b = cand
                         break
                 b = max(prev + 1, min(b, len(idx) - (n - c)))
+                # a number never ends a page away from its unit (Short 103: "air cools 6.5" / "degrees Celsius
+                # per kilometer climbed."): the number moves to the next page, with its unit
+                if b - 1 > prev and re.search(r"\d[%°]?$", words[idx[b - 1]]["w"]):
+                    b -= 1
                 cuts.append(b)
                 prev = b
             bounds = [0] + cuts + [len(idx)]
@@ -1621,6 +1635,32 @@ def huds(scenes, lines=None):
     return out
 
 
+# The Iteration 2 upgrade (2026-12-17): "avoid tiny secondary text" and "the final answer should be one of the largest
+# and clearest elements". Short 103's counter labels were 34-40 px and its answer the same size as every other number.
+HUD_LABEL, HUD_SUB = 44, 40
+
+
+def answer_size(value):
+    """The payoff's answer, drawn big: 150 px for a short value ("-70 °F"), smaller for a long one."""
+    n = len(str(value or ""))
+    return 150 if n <= 8 else 120 if n <= 12 else 96
+
+
+def answer_card(hud_list, beats):
+    """The payoff line's own number becomes the answer card: drawn big (answer_size), with the word that says what kind
+    of number it is ("71.5 °C colder"), and held through the whole payoff line (no 2.5 s fade)."""
+    from studio import rules
+    out = list(hud_list or [])
+    k = next((i for i, b in enumerate(beats or []) if b == "payoff"), None)
+    if k is None or not 0 < k < len(out) or not isinstance(out[k], dict) or out[k].get("carried"):
+        return out
+    h = dict(out[k], answer=True)
+    h["value"] = rules.relative_answer(h.get("value") or "", h.get("label") or "")
+    h.pop("holdFor", None)
+    out[k] = h
+    return out
+
+
 def draw_cinematic(bg, hud, pal, title="", bold=False):
     """A cinematic scene still: the picture, the counter (final value) and, on the hook, the question.
     Returns (PIL image, bounding box of what was drawn)."""
@@ -1642,15 +1682,15 @@ def draw_cinematic(bg, hud, pal, title="", bold=False):
     if hud:
         width = BOX["x1"] - HUD_X
         if hud.get("label"):
-            f, ls, _ = _fit(d, hud["label"], 34, width, 1)
+            f, ls, _ = _fit(d, hud["label"], HUD_LABEL, width, 1)
             y = put((HUD_X, y), ls[0], f, soft)[3] + 10
         big = _black if bold else _serif
-        f = big(84 if bold else 88)
+        f = big(answer_size(hud["value"]) if hud.get("answer") else 84 if bold else 88)
         while d.textlength(hud["value"], font=f) > width and f.size > 50:
             f = big(f.size - 6)
-        y = put((HUD_X, y), hud["value"], f, white)[3] + 12
+        y = put((HUD_X, y), hud["value"], f, white if not hud.get("answer") else (255, 214, 64))[3] + 12
         if hud.get("sub"):
-            f, ls, _ = _fit(d, hud["sub"], 30, width, 1, bold=True)
+            f, ls, _ = _fit(d, hud["sub"], HUD_SUB, width, 1, bold=True)
             y = put((HUD_X, y), ls[0], f, soft)[3]
     if title:
         f = _black(68) if bold else _serif(66)
@@ -2032,6 +2072,9 @@ def _camera_mode():
     return "brisk" if m == "lively" and motion.brisk() else m
 
 
+MOTION_PACK_EVERY = 2.0      # Iteration 2 upgrade: "meaningful visual changes approximately every 1-2 seconds"
+
+
 def long_shot_on():
     try:
         return config.general().get("long_shot_split", True) is not False
@@ -2344,8 +2387,10 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                 # more pictures per Short (2026-12-12): a new picture about every 2.5 s in long scenes
                 pre = line_starts(lines, words)
                 spans = [b - a for a, b in zip(pre, pre[1:] + [float(words[-1]["e"] or 0) + 0.5])]
-                scenes = art.fill_shots(scenes, spans, skip=set(photos))
-                scenes, crops = art.photo_shots(scenes, raws, spans, photos, folder)
+                from studio import motionpack       # the motion pack: about one picture every 2 s (Iteration 2)
+                every = MOTION_PACK_EVERY if motionpack.on() else art.EXTRA_EVERY
+                scenes = art.fill_shots(scenes, spans, skip=set(photos), every=every)
+                scenes, crops = art.photo_shots(scenes, raws, spans, photos, folder, every=every)
                 used["more_pictures"] = (f"{sum(len(sc.get('shots') or []) for sc in scenes if isinstance(sc, dict))}"
                                          f" storyboard shots for {len(scenes)} scenes")
             if raws and depth and (art.shots_on() or motion.camera_mode() == "lively") and any(
@@ -2400,6 +2445,8 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
         hud_list = no_double_numbers(hud_list, edit.overlays(scenes, look))
     if hud_list and core_look:
         hud_list = rules.hud_hold(hud_list)                 # big numbers held 2-2.5 s, then they step aside
+    if hud_list:                                            # the payoff's answer: the biggest thing on screen
+        hud_list = answer_card(hud_list, edit.beats_of(st["lines"], len(scenes)))
     progress("Drawing the scenes")
     imgs, boxes, stills = [], [], []
     if record:

@@ -99,6 +99,12 @@ def settings(override=None):
     s = dict(DEFAULTS)
     s.update({k: v for k, v in (config.general().get("engines") or {}).items() if k in DEFAULTS and v})
     s.update({k: v for k, v in (override or {}).items() if k in DEFAULTS and v})
+    try:
+        from studio import motionpack
+        if motionpack.on() and s.get("look") == "hud":
+            s["edit"] = "lively"      # the motion pack: animated diagrams over the pictures (Iteration 2 upgrade)
+    except Exception:
+        pass
     return s
 
 

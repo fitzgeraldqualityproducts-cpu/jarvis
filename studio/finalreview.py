@@ -170,6 +170,12 @@ Check every frame for:
 - frame 1 must make sense on its own and make a viewer want to stay
 "realistic": true only when every object in every frame looks like the real thing (Grok's ninth directive's gate
 question "do all objects look realistic?").
+STORY CHECK (Connor's Iteration 2 upgrade, 2026-12-17), each true/false: "answers_question" (does the video say the
+actual answer to the question its hook asks? a difference like "71.5 degrees colder" or a rate does NOT answer "how
+cold"), "slideshow" (true if several frames in a row show the same picture with only the captions changing),
+"diagrams_visible" (every diagram or number card is fully on screen and readable, none cut off, faded or covered),
+"payoff_clear" (the final answer is one of the largest, clearest things on screen), "ending_natural" (the last line
+sounds like a person, not a pushy engagement request).
 "visual_hook" scores only what frame 1 SHOWS (the picture and on-screen text, ignoring the narration): would it
 stop a thumb? Then, for each part of the video ({", ".join(SECTIONS)}), give one short guess at whether viewers
 would stay through it and why, from what you see; these are guesses, not measurements.
@@ -180,7 +186,8 @@ one, "pictures": one concrete change to the PICTURES}}, each one short sentence 
 small style preferences are "minor". If everything is fine, give no problems.
 
 JSON only: {{"score": 0-10, "first_frame": 0-10, "visual_hook": 0-10,
-"realistic": true, "sections": {{"hook": "likely holds: ...", "...": "..."}}, "problems": [{{"frame": 3, "issue": "what is wrong, briefly",
+"realistic": true, "story": {{"answers_question": true, "slideshow": false, "diagrams_visible": true,
+"payoff_clear": true, "ending_natural": true}}, "sections": {{"hook": "likely holds: ...", "...": "..."}}, "problems": [{{"frame": 3, "issue": "what is wrong, briefly",
 "severity": "minor|major"}}], "improve": {{"script": "...", "pictures": "..."}}{phone_shape}}}""", timeout=300, purpose=f"final-cut review: video {video_id}", images=[out])
     probs = []
     for p in (ans.get("problems") if isinstance(ans, dict) else None) or []:
@@ -188,6 +195,7 @@ JSON only: {{"score": 0-10, "first_frame": 0-10, "visual_hook": 0-10,
             probs.append({"frame": int(p["frame"]) if str(p.get("frame", "")).isdigit() else None,
                           "issue": str(p["issue"])[:200],
                           "severity": "major" if str(p.get("severity")).lower() == "major" else "minor"})
+    probs += story_problems(ans)
     ph = ans.get("phone") if isinstance(ans, dict) and isinstance(ans.get("phone"), dict) else None
     res = {"score": _num(ans, "score"), "first_frame": _num(ans, "first_frame"),
            **({"phone": {"stops_scroll": ph.get("stops_scroll") if isinstance(ph.get("stops_scroll"), bool) else None,
@@ -199,6 +207,8 @@ JSON only: {{"score": 0-10, "first_frame": 0-10, "visual_hook": 0-10,
               if isinstance(ans, dict) and ans.get("peak_visual") is not None else {}),
            **({"realistic": ans["realistic"]} if isinstance(ans, dict) and isinstance(ans.get("realistic"), bool)
               else {}),
+           **({"story": {k: v for k, v in ans["story"].items() if isinstance(v, bool)}}
+              if isinstance(ans, dict) and isinstance(ans.get("story"), dict) else {}),
            "visual_hook": _num(ans, "visual_hook"), "retention_guess": _sections(ans), "problems": probs[:12],
            **({"improve": _improve(ans)} if _improve(ans) else {}),
            "frame_lines": [k for _t, k in when],          # frame n shows line frame_lines[n-1] (None: first frame)
@@ -298,6 +308,21 @@ JSON only: {{"problems": [{{"scene": 2, "issue": "what is wrong, briefly", "seve
         if sev == "major":
             bad[order[n - 1]] = str(p["issue"])[:200]
     return {"bad": bad, "problems": probs[:12], "sheet": out}
+
+
+# The story check's answers that mean a problem, how bad, and how it is said (Iteration 2 upgrade, 2026-12-17).
+STORY_FLAGS = (("answers_question", False, "major", "the video never says the actual answer to its own question"),
+               ("slideshow", True, "minor", "feels like a slideshow: the same picture under several captions"),
+               ("diagrams_visible", False, "minor", "a diagram or number card is hard to see (cut off, faded or covered)"),
+               ("payoff_clear", False, "minor", "the final answer isn't one of the biggest, clearest things on screen"),
+               ("ending_natural", False, "minor", "the ending sounds like a pushy engagement request"))
+
+
+def story_problems(ans):
+    """[{frame, issue, severity}] from the review's story check (only answers it actually gave)."""
+    st = ans.get("story") if isinstance(ans, dict) and isinstance(ans.get("story"), dict) else {}
+    return [{"frame": None, "issue": issue, "severity": sev} for key, bad, sev, issue in STORY_FLAGS
+            if isinstance(st.get(key), bool) and st[key] is bad]
 
 
 def _sections(ans):

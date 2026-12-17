@@ -115,6 +115,45 @@ def still_stretches(path, every=0.5):
     return out
 
 
+# The slideshow check (Iteration 2 upgrade, 2026-12-17): Short 103 held one picture up to 5 s while only the captions
+# changed, and its slow camera drift kept every half-second step above STATIC_DIFF, so "stands still" never fired.
+# This looks for the picture itself changing (a cut or a new shot), with the counter and caption bands masked out.
+HOLD_MAX = 3.0           # one picture on screen longer than this reads as a slideshow
+CUT_DIFF = 8.0           # a step this big (0-255 average, small and grey, text bands masked) is a new picture
+TEXT_BANDS = ((12, 30), (56, 80))     # rows of the 96-row thumbnail: the counter (y 230-600) and the captions
+
+
+def picture_holds(path, every=0.25, end=None):
+    """[(start s, seconds)] for each stretch longer than HOLD_MAX where the picture underneath never changes (no cut,
+    no new shot), however much the camera drifts. end: stop there (the end card)."""
+    import cv2
+    cap = cv2.VideoCapture(str(path))
+    fps = cap.get(cv2.CAP_PROP_FPS) or 30
+    n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+    last = (n - 1) / fps if end is None else min((n - 1) / fps, float(end))
+    step, prev, since, out = max(1, int(round(fps * every))), None, 0.0, []
+    for f in range(0, n, step):
+        t = f / fps
+        if t > last:
+            break
+        cap.set(cv2.CAP_PROP_POS_FRAMES, f)
+        ok, fr = cap.read()
+        if not ok:
+            continue
+        cur = _small(fr)
+        for a, b in TEXT_BANDS:
+            cur[a:b, :] = 0
+        if prev is not None and float(np.mean(np.abs(cur - prev))) >= CUT_DIFF:
+            if t - since > HOLD_MAX:
+                out.append((round(since, 1), round(t - since, 1)))
+            since = t
+        prev = cur
+    if last - since > HOLD_MAX:
+        out.append((round(since, 1), round(last - since, 1)))
+    cap.release()
+    return out
+
+
 def repeated_pictures(paths):
     """[(scene a, scene b)] (1-based) whose pictures are (nearly) the same image."""
     import cv2
@@ -570,7 +609,11 @@ def check(video_id):
         pics = [a["path"] for a in db.q("SELECT path FROM assets WHERE video_id=? AND kind IN ('art:scene', 'photo:scene') ORDER BY id",
                                          video_id)]
         same = repeated_pictures(pics)
+        card0 = ((rep.get("core_rules") or {}).get("end_card") or {}).get("start")
+        holds = picture_holds(path, end=card0)
         found = ([f"picture stands still for {s} s at {t} s" for t, s in still[:3]] +
+                 [f"slideshow: one picture held {s} s from {t} s (a new picture every 1.5-2 s reads as edited)"
+                  for t, s in holds[:3]] +
                  [f"scenes {a} and {b} use the same picture" for a, b in same[:3]])
         _add(checks, "picture keeps changing", vm == "advise" or not found,
              ("; ".join(found) + (" (advice only)" if vm == "advise" else "")) if found else

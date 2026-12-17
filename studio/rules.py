@@ -169,13 +169,19 @@ def numbers(text):
 # ---------- 1: the hook ----------
 
 HOOK_SHAPES = {"shock": "shock claim + question", "challenge": "direct challenge question",
-               "number": "impossible-sounding number"}
+               "number": "impossible-sounding number", "answer": "the surprising answer first + \"here's why\""}
+# The Iteration 2 upgrade (Connor, 2026-12-17) asked for "At 36,000 feet, the air outside a passenger jet is nearly
+# -70°F. Here's why.": the answer said first, then a promise to explain. The curiosity gap is the "why".
+ANSWER_FIRST = re.compile(r"[.!]\s+(here'?s|here is|this is) (why|how|what happens|the reason)\b|"
+                          r"\b(and|but) (here'?s|this is) (why|how)\b", re.I)
 
 
 def hook_shape(hook):
     """"shock", "challenge", "number" or None (a pure statement, which the directive bans)."""
     h = _t(hook)
     first = " ".join(h.split()[:HOOK_GRAB_WORDS])
+    if "?" not in h and ANSWER_FIRST.search(h) and re.search(r"\d", h):
+        return "answer"
     if "?" in h:
         before = h[:h.index("?")]
         return "shock" if re.search(r"[.!:;,]\s+\S", before) or re.search(r"\d", before.split()[0] if before.split()
@@ -192,8 +198,9 @@ def hook_shape_problems(hook):
     h = _t(hook)
     kind = hook_shape(h)
     if not kind:
-        return ["a pure statement (the hook must be a shock claim + question, a challenge question or an "
-                "impossible-sounding number)"]
+        return ["a pure statement (the hook must be a shock claim + question, a challenge question, an "
+                "impossible-sounding number with its question, or the surprising answer with its number followed by "
+                "\"Here's why.\")"]
     if kind == "number" and "?" not in h:
         # Connor's third directive (2026-12-10): a question or curiosity gap, never a flat factual opening. The Earth
         # sample opened "You're moving 30 kilometers every second." and its question only came 7 s later.
@@ -220,7 +227,12 @@ LONE_ASK = re.compile(r"[.!?,]\s*(guess|comment|vote)[.!?]*$", re.I)
 # Connor's third directive (2026-12-10) allows three endings only: a direct "guess" / "comment your answer", over or
 # under, and a Part 2 curiosity gap that invites a guess. The fourth (2026-12-10, after the Saturn sample) puts a
 # binary choice to comment first ("Comment HOLD or FALL APART"); "would you rather" and "bet you can't" stay out.
-ALLOWED_CTA = ("binary", "comment", "overunder", "series")
+ALLOWED_CTA = ("binary", "comment", "overunder", "series", "natural")
+# The Iteration 2 upgrade (Connor, 2026-12-17): "No unnecessary engagement requests"; his example ending is "Would you
+# have guessed it gets that cold?". A short yes/no question about the viewer's own guess or expectation is a natural
+# ending (it still invites a one-word comment). Open questions ("what do you think?") stay banned.
+NATURAL_END = re.compile(r"^(would|did|could|do) you (have )?(guess|guessed|expect|expected|think|thought|believe|"
+                         r"know|knew|have guessed|have expected|have thought|picture|imagine)\b[^?]{3,90}\?$", re.I)
 # Rule clean-up (2026-12-12, fix 5): one wording of the ending rule, used word for word by the writer, the judge,
 # the critic and the code's own message (the judge still called a lone series tease fine, and the writer was told
 # "under 14 words" while the code allowed 16).
@@ -229,7 +241,8 @@ CTA_RULE = (f"one of four types only, under {CTA_MAX_WORDS} words: a binary choi
             "already set up (\"Comment HOLD or FALL APART\", the best), a direct guess or comment ask (\"How many did "
             "you guess? Comment it\"), over or under (\"Over or under 1,000? Comment your guess\"), or a Part 2 "
             "curiosity gap that also asks for a guess in real words (\"Part 2 explains why it collapses first. "
-            "Comment your guess\")")
+            "Comment your guess\"), or a natural yes/no question about the viewer's own guess (\"Would you have guessed it "
+            "gets that cold?\")")
 CTA_BANNED = ("a Part 2 tease alone or with a lone \"Guess.\", \"would you rather\", \"bet you can't\", \"which one "
               "shocked you more\", a soft or open question (\"what do you think?\", \"let me know\"), \"like and "
               "subscribe\" or \"follow for more\"")
@@ -296,6 +309,8 @@ def cta_type(text):
     if re.match(r"(comment|type|drop)\b", low) or re.search(r"\bin the comments\b|\bcomment (your|a|the|if|below|\d)",
                                                             low):
         return "comment"
+    if NATURAL_END.match(t):
+        return "natural"
     if t.endswith("?") and re.search(r"\b(would you|which would|do you|could you|will you|are you|which one|"
                                      r"you rather|your pick|you'd)\b", low) and re.search(r"\bor\b", low):
         return "binary"
@@ -758,7 +773,8 @@ def _screen_values(text):
 def _text_heard(text, said):
     """The text with every comma-separated part that shows a number nobody said removed ("≈2.6× tight, ≈2.2×
     roomier" -> ""); text without numbers is kept."""
-    parts = [p for p in re.split(r"\s*[,;]\s*", _t(text)) if p]
+    # a thousands comma ("36,000 ft") is not a break between parts (it took "air at 36,000 ft" off the screen)
+    parts = [p for p in re.split(r"\s*;\s*|\s*,(?!\d{3}\b)\s*|(?<!\d),\s*", _t(text)) if p]
     keep = [p for p in parts if all(is_heard(v, said) for v, _ in _screen_values(p))]
     return ", ".join(keep) if len(keep) != len(parts) else _t(text)
 
@@ -816,6 +832,26 @@ def heard_only(line, scene, before=""):
             sc = {k: v for k, v in sc.items() if k not in ("left", "right")}
             sc.update(type="number", value=m.group(1) if m else _t(scene.get("right")),
                       unit=(m.group(2) if m else "")[:20])
+    elif t in ("temperature", "level"):
+        # the thermometer / gauge (Iteration 2 upgrade): its end value must be said; a start or milestone nobody
+        # says comes off (the liquid then moves from the scale's end, and the milestone isn't drawn)
+        key = "value" if t == "temperature" else "to"
+        vals = _screen_values(sc.get(key))
+        if not vals or not is_heard(vals[0][0], said):
+            return plain(f"\"{_t(sc.get(key))} {_t(sc.get('unit'))}\"".replace(" \"", "\"")), notes
+        fv = _screen_values(sc.get("from"))
+        if fv and not is_heard(fv[0][0], said) and not (t == "level" and abs(fv[0][0]) < 1e-9):
+            notes.append(f"took the start {_t(sc.get('from'))} off the screen: the voice never says it")
+            sc.pop("from", None)
+        if isinstance(sc.get("marks"), list):
+            keep = []
+            for m in sc["marks"]:
+                mv = _screen_values(m.get("value")) if isinstance(m, dict) else []
+                if mv and is_heard(mv[0][0], said):
+                    keep.append(m)
+                elif isinstance(m, dict):
+                    notes.append(f"took the milestone {_t(m.get('value'))} off the screen: the voice never says it")
+            sc["marks"] = keep
     elif t in ("compare", "scale"):
         items = []
         for it in sc.get("items") or []:
@@ -914,6 +950,7 @@ def script_problems(lines, hook=None, words=True):
     beats = [str(ln.get("beat") or "") for ln in lines]
     if "payoff" not in beats:
         probs.append("rule: no punchline answer (a payoff line that answers the hook)")
+    probs += [f"rule: {p}" for p in answer_problems(lines)]
     if not any(b == "math" for b in beats):
         probs.append("editor: rule: no line marked as the key insight or calculation")
     if len(lines) > 2:
@@ -954,6 +991,66 @@ def script_problems(lines, hook=None, words=True):
     if len(hard) < len(rob):
         probs.append("editor: rule: " + rob[-1])
     return probs
+
+
+# ---------- the Short answers the question it asks (Iteration 2 upgrade, 2026-12-17) ----------
+# Short 103 asked "how cold is the air jets fly through?" and only ever said "71.5 degrees colder" (a difference) and
+# "6.5 degrees per kilometer" (a rate): the viewer never heard the temperature (-56.5 °C / about -70 °F).
+ASKED = re.compile(r"\bhow (cold|hot|warm|cool|fast|quick|slow|far|high|deep|tall|big|wide|heavy|old|long|loud|"
+                   r"bright|strong|much|many)\b", re.I)
+RELATIVE_AFTER = re.compile(r"^\W*(?:\S+\s+){0,3}?(colder|hotter|warmer|cooler|faster|slower|more|less|fewer|"
+                            r"bigger|smaller|larger|higher|lower|heavier|lighter|longer|shorter|farther|further|"
+                            r"closer|older|younger|deeper|taller|wider|times|x|per|every|each|a|an)\b", re.I)
+
+
+def asked_quantity(hook):
+    """"cold", "fast", "far"... when the hook asks for an amount ("how cold is..."), else ""."""
+    m = ASKED.search(_t(hook))
+    return m[1].lower() if m else ""
+
+
+def absolute_numbers(text):
+    """The numbers in a line said as a value of their own, not as a difference, a ratio or a rate
+    ("71.5 degrees colder", "3 times", "6.5 degrees per kilometer" are not)."""
+    t = _t(text)
+    out = []
+    for m in re.finditer(r"\d[\d,]*(?:\.\d+)?", t):
+        raw = m[0].replace(",", "")
+        if raw not in numbers(m[0]):
+            continue
+        if re.search(r"\b(every|per|each|for|in|over|across)\s*$", t[:m.start()], re.I):
+            continue                                    # "3.6°F every 1,000 feet": 1,000 is the rate's step
+        tail = t[m.end():]
+        word_after = re.match(r"^\s*(°\s*[CF]\b|%|[A-Za-z]+)?\s*(\w+)?", tail)
+        rel = RELATIVE_AFTER.match(tail)
+        if rel and rel[1].lower() in ("a", "an") and not (word_after and word_after[2] and
+                                                         word_after[2].lower() in ("a", "an")):
+            rel = None                                  # "a" only counts as "per" right after the unit
+        if not rel:
+            out.append(raw)
+    return out
+
+
+def answer_problems(lines):
+    """[problem] when the hook asks for an amount (how cold, how fast, how far...) and no line after it says one as a
+    value of its own: a difference ("71.5 degrees colder") or a rate never answers "how cold"."""
+    lines = [ln for ln in lines or [] if isinstance(ln, dict)]
+    if len(lines) < 3:
+        return []
+    q = asked_quantity(lines[0].get("text"))
+    if not q or q in ("much", "many") and not re.search(r"\d", " ".join(_t(ln.get("text")) for ln in lines[1:-1])):
+        return []
+    temp = q in ("cold", "hot", "warm", "cool")
+    for ln in lines[1:-1]:
+        t = _t(ln.get("text"))
+        for n in absolute_numbers(t):
+            # "how cold" is answered by a temperature: the number comes with degrees (or °F / °C)
+            if not temp or re.search(re.escape(_fmt_num(n)) + r"\s*(°|degrees?\b|deg\b)", t.replace(n, _fmt_num(n)), re.I) \
+                    or re.search(re.escape(n) + r"\s*(°|degrees?\b)", t.replace(",", ""), re.I):
+                return []
+    return [f"the hook asks \"how {q}\" but no line gives the actual value: say the real {q} amount itself (e.g. "
+            "\"that's about -70°F\"), then the difference as the wow if it helps; a difference (\"71.5 degrees "
+            "colder\") or a rate alone never answers the question"]
 
 
 # Grok's ninth directive (2026-12-10, the Europa Clipper sample): "Moon: 384,400 kilometers off; Clipper's plan:
@@ -1389,6 +1486,10 @@ def end_card(lines, speech_end, huds=None):
         src = next((ln for ln in reversed(body) if num in numbers(ln.get("text"))), None)
         sub = number_phrase(src.get("text"), num) if src else _fmt_num(num)
         sub = " ".join(sub.split()[:3])
+        if src:                                   # "71.5 degrees colder": the difference stays a difference
+            after = re.search(re.escape(str(sub).split()[-1]) + r"\s+(\w+)", _t(src.get("text")))
+            if after and COMPARATIVE.match(after[1]):
+                sub = f"{sub} {after[1].lower()}"
     seconds = max(END_CARD[0], min(END_CARD[1], globals()["seconds"]()[0] - speech_end))
     return {"text": cta[:90], "sub": sub, "start": round(speech_end, 3), "seconds": round(seconds, 2)}
 
@@ -1402,8 +1503,29 @@ def _answer_on_screen(lines, huds):
     for i in order:
         h = huds[i] if 0 <= i < len(huds) else None
         if isinstance(h, dict) and _t(h.get("value")) and not h.get("carried"):
-            return commas(_t(h["value"]), h.get("label") or "")[:24]
+            return relative_answer(commas(_t(h["value"]), h.get("label") or "")[:24], h.get("label") or "")
     return ""
+
+
+# A counter labelled "COLDER THAN THE GROUND" shows a difference, not the thing itself. The end card dropped the label,
+# so Short 103's biggest number, "71.5 °C", read as the air's temperature (the Iteration 2 upgrade, 2026-12-17).
+COMPARATIVE = re.compile(r"^(colder|hotter|warmer|cooler|faster|slower|more|less|fewer|bigger|smaller|larger|higher|"
+                         r"lower|heavier|lighter|longer|shorter|farther|further|closer|older|younger|deeper|taller|"
+                         r"wider|brighter|louder|stronger|weaker|cheaper)\b", re.I)
+PER = re.compile(r"^(per|each|every|a|an)\s+(\w+)", re.I)
+
+
+def relative_answer(value, label):
+    """The end card's number with the word that says what kind of number it is: "71.5 °C colder" for a counter
+    labelled "colder than the ground", "6.5 °C per km" for "per kilometer climbed"; else the value as it is."""
+    v, lab = _t(value), " ".join(str(label or "").split()).lower()
+    m = COMPARATIVE.match(lab)
+    if m and m[1] not in v.lower():
+        return f"{v} {m[1]}"
+    m = PER.match(lab)
+    if m and lab.startswith("per ") and "per" not in v.lower():
+        return f"{v} per {m[2][:10]}"
+    return v
 
 
 # ---------- 4: audio ----------
