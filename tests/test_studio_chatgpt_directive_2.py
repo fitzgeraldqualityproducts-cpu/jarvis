@@ -154,7 +154,7 @@ def test_the_next_fact_check_and_rewrite_are_told(fakes, monkeypatch):  # noqa: 
 
 # ---------- 5: one story, no side lines ----------
 
-def test_the_off_topic_line_is_a_hard_stop():
+def test_one_off_topic_line_is_a_note_and_two_stop():
     from studio import narrative
     lines = _lines(V3)
     story = {"off_topic": [{"line": 2, "why": "planets circling other stars is a side fact"},
@@ -162,11 +162,14 @@ def test_the_off_topic_line_is_a_hard_stop():
                            {"line": 5, "why": "the call to action"}]}
     out, parts = narrative.judged(story, lines)
     off = [o for o in out if o["kind"] == "off_topic"]
-    assert len(off) == 1 and off[0]["hard"] and off[0]["line"] == 2
+    assert len(off) == 1 and not off[0]["hard"] and off[0]["line"] == 2     # Short 99 (2026-12-17): a note alone
     assert off[0]["text"].startswith("line 2 is off the one question")
     assert parts["focus"] == 0.5
     assert '"off_topic"' in narrative.REVIEW_SHAPE and "does NOT help answer the one question" in narrative.REVIEW_ASK
     assert narrative.ROOT["off_topic"]
+    story["off_topic"].append({"line": 4, "why": "puffiness is a second topic"})
+    off = [o for o in narrative.judged(story, lines)[0] if o["kind"] == "off_topic"]
+    assert [o["line"] for o in off] == [2, 4] and all(o["hard"] for o in off)
 
 
 def test_an_off_topic_line_is_simply_cut_when_the_rest_works(monkeypatch):
