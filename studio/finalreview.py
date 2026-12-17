@@ -162,7 +162,7 @@ Check every frame for:
 - the picture fits what is being said (wrong object, wrong number on screen, unrelated scene)
 - broken AI artwork: garbled text or symbols inside the picture, melted hands or faces, obvious glitches,
   doubled or stacked parts (two lampshades on one lamp), floating or disconnected objects (a bulb hanging in the
-  air with no lamp), lighting or shadows that don't match
+  air with no lamp), lighting or shadows that don't match, a company logo or brand mark drawn on something
 - realism (Grok's ninth directive): every object must look like the real thing. A machine that looks like an animal
   (a spacecraft with bird wings), a hybrid of two things, the same thing shown twice (two Moons in one frame), the
   wrong kind of thing (a soccer pitch for an American football field) or a picture in a clashing style is "major"

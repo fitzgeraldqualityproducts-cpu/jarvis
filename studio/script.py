@@ -18,6 +18,7 @@ import re
 import time
 
 from studio import db, guard, rules
+from studio.certainty import ASK as CERTAINTY_ASK      # each claim's "status" (master upgrade fix 1)
 
 WORDS_MIN, WORDS_MAX = rules.WORDS      # Connor's choice (2026-12-10): 52-57 words with a 25 s maximum (ninth directive)
 HOOK_MAX_WORDS = rules.HOOK_MAX_WORDS   # said by rules.HOOK_BY (5 s)
@@ -1707,7 +1708,7 @@ relationship is wrong (for example calling the gap between two hot spots the dis
 spot, mixing up a wavelength and half of it, or a cause that isn't the real cause) is "wrong", with the correct
 statement. Any calculation in the narration must follow from the line before it. When a claim is uncertain or
 debated, the line must say so plainly; a guess stated as a fact is "unsupported".
-{FAIR_READING}{EVENT_CHECK}{rejected_ask(video_id)}
+{FAIR_READING}{EVENT_CHECK}{CERTAINTY_ASK}{rejected_ask(video_id)}
 Rate each hook 0-10 on curiosity, clarity, specificity, honesty (10 = fully delivered by the script, no bait) and
 speed (gets to the point at once).{proven_txt}
 Also: {loop_ask}, "rehook" 0-10 (does the middle keep a drifting viewer
@@ -1727,7 +1728,7 @@ published or updated date if it shows one (YYYY-MM-DD), else "". Give "note" onl
 "supported", where the quote already says it.
 
 JSON only: {{"claims": [{{"line": 1, "verdict": "supported|standard|unsupported|wrong", "fact": "F1",
-"quote": "...", "confidence": 0.9, "source_date": ""}}, {{"line": 2, "verdict": "unsupported", "note": "..."}}],
+"quote": "...", "confidence": 0.9, "source_date": "", "status": "established"}}, {{"line": 2, "verdict": "unsupported", "note": "...", "status": "estimate"}}],
 "hooks": {{"0": {{"curiosity": 0, "clarity": 0, "specificity": 0, "honesty": 0, "speed": 0{proven_key}{strength_key}}}}},
 "loop": 0, "rehook": 0, "question": "...", "answered": 0, "bare_numbers": [], "originality": 0, "originality_fix": "...", "inauthentic_risk": "low", "problems": ["..."]{story_shape}{critic_shape}}}""", timeout=900, web=web,
         purpose=f"fact-check: {topic['title']}" if web else f"fact-check (no web): {topic['title']}")
@@ -1773,6 +1774,15 @@ ONLY_THE_IMAGE = re.compile(r"\b(?:comparison|analogy|metaphor|image|wording|phr
 CONTRADICTS = re.compile(r"\b(?:actually|contradict|incorrect|false|misleading|in fact)\b", re.I)
 
 
+URLS = re.compile(r"https?://\S+|\bwww\.\S+|\(F\d+\)|\bF\d+\b")
+
+
+def no_urls(text):
+    """A checker's note without its links and source tags: the digits in "PMC4345489" or "F3" are not numbers the
+    note gives (Short 100's real note cited a URL, so the hedge rule never saw only the shares)."""
+    return URLS.sub(" ", str(text or ""))
+
+
 def _shares(text):
     """Percentages a note or quote gives: "96%", "96 percent", "48 of 50" (as 96)."""
     t = str(text or "").replace(",", "")
@@ -1793,7 +1803,7 @@ def fair_reading(claims, texts):
         n = c.get("line")
         if not isinstance(n, int) or not 1 <= n <= len(texts):
             continue
-        t, why = texts[n - 1], " ".join(str(c.get(k) or "") for k in ("note", "quote"))
+        t, why = texts[n - 1], no_urls(" ".join(str(c.get(k) or "") for k in ("note", "quote")))
         if c.get("verdict") == "wrong":
             shares = _shares(why)
             hedge = next(((lo, hi) for pat, lo, hi in HEDGES if re.search(pat, t, re.I)), None)
@@ -1836,8 +1846,9 @@ def loose_claims(claims, texts):
                 out.add(i)
             continue
         said = [float(x) for x in own]
-        given = [float(x) for x in _numbers(c.get("note") or "")]
-        if said and given and not own & _numbers(c.get("note") or "") and all(any(g and abs(x - g) <= strictness.NUMBER_TOLERANCE * abs(g) for g in given)
+        note = no_urls(c.get("note"))
+        given = [float(x) for x in _numbers(note)]
+        if said and given and not own & _numbers(note) and all(any(g and abs(x - g) <= strictness.NUMBER_TOLERANCE * abs(g) for g in given)
                                   for x in said):
             out.add(i)
     return out
@@ -1880,6 +1891,12 @@ def _judged(draft, ans, video_id, rechecked=None, facts=None):
     if soft_claims:
         strictness.remember("script", [f"line {claims[i].get('line')} is {claims[i]['verdict']}: "
                                        f"{claims[i].get('note', '')}" for i in sorted(soft_claims)], None, video_id)
+    from studio import certainty                 # master upgrade fix 1: an estimate or theory gets its "about" / "think"
+    hedged = certainty.apply(draft, claims)
+    if hedged:
+        texts = [str(ln.get("text") or "") for ln in draft.get("lines") or []]
+        problems += [f"editor: line {h['line']} is a{'n' if h['status'] == 'estimate' else ''} {h['status']}: "
+                     f"now says \"{h['after'][:120]}\"" for h in hedged]
     factual = sum(1 for c in claims if c.get("verdict") in ("supported", "unsupported", "wrong"))  # "standard" alone verifies nothing
     if factual == 0:
         problems.append("the fact-check found no checkable claims, so nothing was verified")
@@ -1995,7 +2012,8 @@ def _judged(draft, ans, video_id, rechecked=None, facts=None):
             **({"critic": crit, "rules": rule_probs} if crit is not None else {}),
             **({"title_scores": {str(k): v for k, v in ans["titles"].items()}} if isinstance(ans.get("titles"), dict)
                else {}),
-            **({"rechecked": rechecked} if rechecked else {})}
+            **({"rechecked": rechecked} if rechecked else {}),
+            **({"hedged": hedged} if hedged else {})}
 
 
 # Lines whose change can move the hook, loop, re-hook or originality ratings: a fix there gets a full check.
@@ -2105,7 +2123,7 @@ Sources:
 Script lines:
 {lines}
 
-{FAIR_READING}{EVENT_CHECK}{rejected_ask(video_id)}
+{FAIR_READING}{EVENT_CHECK}{CERTAINTY_ASK}{rejected_ask(video_id)}
 For each of {ask} that states a fact or number, give a verdict: "supported" (a source says it, or it follows by
 arithmetic from sourced numbers), "unsupported" (no source backs it) or "wrong" (a source contradicts it; give the
 correct statement and the URL). A line that only states standard textbook science (a named law or formula, or a
@@ -2389,8 +2407,10 @@ def check_step(topic, video_id=None, max_revisions=MAX_REVISIONS):
     checks = {k: rev[k] for k in ("ok", "problems", "hard_problems", "claims", "hook_ratings", "hook_index",
                                   "hook_score", "words", "loop", "rehook", "originality", "inauthentic_risk", "similar",
                                   "question", "answered", "narrative", "originality_hold", "critic", "rules",
-                                  "title_scores")
+                                  "title_scores", "hedged")
               if k in rev}
+    if rev.get("hedged"):                         # the added "about" / "scientists think" words are kept
+        st["lines"] = draft["lines"]
     if rev.get("rechecked"):
         checks["rechecked"] = rev["rechecked"]
     if rev["ok"]:

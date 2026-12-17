@@ -1,0 +1,1954 @@
+{
+ "95": {
+  "title": "Do the Dead Outnumber the Living? Check With One Divide",
+  "version": 3,
+  "status": "failed",
+  "error": "ScriptRejected: the script still failed the fact-check: critic: hook 6/10, pacing 6/10, cta 5/10 (every score must be 8+): Line 5 'Was that more or less than you guessed? Comment which.' is a soft more-or-less ask with no number set up as the guess; fix: 'Over or under 14 dead per living person? Com",
+  "draft": {
+   "hooks": [
+    "How many dead people are there for every living person?",
+    "Do the dead outnumber the living, and by how much?",
+    "For every person alive today, how many have died?",
+    "How many windows stay dark for every one that's lit?",
+    "Are the living even close to the number of the dead?"
+   ],
+   "lines": [
+    {
+     "text": "How many dead people are there for every living person?",
+     "facts": [
+      "F1"
+     ],
+     "visual": "A dark street of rowhouse windows at night, with the question as a large caption over one lit window.",
+     "beat": "hook"
+    },
+    {
+     "text": "Give 117 billion people ever born a window: lit alive, dark dead.",
+     "facts": [
+      "F1"
+     ],
+     "visual": "A long street of windows with '117 billion windows' appearing as spoken, one window turning lit and the rest dark, with captions 'lit = alive' and 'dark = dead'.",
+     "beat": "setup"
+    },
+    {
+     "text": "Nobody counted most history, so it's an estimate.",
+     "facts": [
+      "F2"
+     ],
+     "visual": "A timeline bar fading from solid to dotted, with the caption 'estimate' appearing as it is spoken.",
+     "beat": "setup"
+    },
+    {
+     "text": "Only about 7 percent are lit, so about 14 dark per lit one!",
+     "facts": [
+      "F1"
+     ],
+     "visual": "A grid of 100 windows with about 7 lit in the accent colour, then the street regrouped so each lit window sits beside 14 dark ones, with '7% alive' and '14 dark : 1 lit' large on screen.",
+     "beat": "payoff"
+    },
+    {
+     "text": "Was that more or less than you guessed? Comment which.",
+     "facts": [
+      "general"
+     ],
+     "visual": "end card: the answer and the CTA",
+     "beat": "loop"
+    }
+   ],
+   "calcs": [
+    {
+     "expr": "100-6.8",
+     "result": 93.2,
+     "unit": "percent dead",
+     "says": "Not said aloud. Everyone ever born is either alive or dead.",
+     "actual": 93.2,
+     "ok": true,
+     "problem": null
+    },
+    {
+     "expr": "93.2/6.8",
+     "result": 13.7,
+     "unit": "dark windows per lit window",
+     "says": "Said as 'about 14'.",
+     "actual": 13.705882,
+     "ok": true,
+     "problem": null
+    }
+   ],
+   "model": {
+    "question": "How many dead people are there for every living person?",
+    "premise": "Everyone ever born is either alive or dead. Give each of the estimated 117 billion people ever born a window, lit if alive and dark if dead. About 7 percent are lit, so dividing the dark share by the lit share gives the dark windows for each lit one.",
+    "assumptions": [
+     {
+      "what": "The total of about 117 billion people ever born is an estimate, not a count",
+      "why": "The authors say no demographic data exist for more than 99% of human history and they assumed birth rates, so the Short says it is an estimate (F2)."
+     },
+     {
+      "what": "The living are 6.8% of everyone ever born, said as 'about 7 percent'",
+      "why": "6.8% is the source's own share (F1, 'nearly 7%'). The answer is said as 'about 14', which covers the rounding."
+     },
+     {
+      "what": "Everyone ever born is either alive or dead, so the dead share is 100 minus the living share",
+      "why": "Nobody is in a third group, so the two shares add up to the whole."
+     }
+    ],
+    "quantities": [
+     {
+      "name": "N",
+      "means": "people ever born, one window each",
+      "value": 117,
+      "unit": "billion",
+      "from": "F1"
+     },
+     {
+      "name": "s",
+      "means": "living share of everyone ever born (lit windows)",
+      "value": 6.8,
+      "unit": "percent",
+      "from": "F1"
+     },
+     {
+      "name": "d",
+      "means": "dead share of everyone ever born (dark windows)",
+      "value": 93.2,
+      "unit": "percent",
+      "from": "calc"
+     },
+     {
+      "name": "r",
+      "means": "dark windows per lit window",
+      "value": 13.7,
+      "unit": "windows",
+      "from": "calc"
+     }
+    ],
+    "background": [
+     {
+      "key": "lit_alive_dark_dead",
+      "fact": "Each person ever born gets one window, lit if the person is alive and dark if the person has died",
+      "from": "F1"
+     },
+     {
+      "key": "no_records",
+      "fact": "Nobody has birth records for most of human history, so the total of people ever born is an estimate",
+      "from": "F2"
+     }
+    ],
+    "formula": {
+     "expr": "(100-s)/s",
+     "means": "dark windows per lit window = dead share divided by living share",
+     "applies_because": "Every person ever born is either alive or dead, so the dead share is 100 minus the living share. Dividing the two shares gives how many dark windows stand for each lit one."
+    },
+    "result": {
+     "value": 13.7,
+     "unit": "dead people per living person (about 14)"
+    },
+    "answer": "The dead outnumber the living by about 14 to 1, because only about 7 percent of everyone ever born is alive."
+   },
+   "titles": [
+    "14 Dark Windows for Every Lit One",
+    "How Many Dead People Per Living Person?",
+    "Dead vs Living, Shown as a Street at Night"
+   ]
+  },
+  "ans": {
+   "claims": [
+    {
+     "line": 1,
+     "verdict": "supported",
+     "fact": "F1",
+     "quote": "About 117 billion members of our species have ever been born on Earth",
+     "confidence": 0.7
+    },
+    {
+     "line": 2,
+     "verdict": "supported",
+     "fact": "F1",
+     "quote": "About 117 billion members of our species have ever been born on Earth",
+     "confidence": 0.9
+    },
+    {
+     "line": 3,
+     "verdict": "supported",
+     "fact": "F2",
+     "quote": "No demographic data exist for more than 99% of the span of human existence.",
+     "confidence": 0.9
+    },
+    {
+     "line": 4,
+     "verdict": "supported",
+     "fact": "F1",
+     "quote": "those alive in 2022 represent nearly 7% of the total number of people who have ever lived",
+     "confidence": 0.85
+    }
+   ],
+   "hooks": {
+    "0": {
+     "curiosity": 7,
+     "clarity": 9,
+     "specificity": 6,
+     "honesty": 10,
+     "speed": 9,
+     "strength": 6
+    },
+    "1": {
+     "curiosity": 7,
+     "clarity": 8,
+     "specificity": 6,
+     "honesty": 10,
+     "speed": 9,
+     "strength": 6
+    },
+    "2": {
+     "curiosity": 7,
+     "clarity": 8,
+     "specificity": 6,
+     "honesty": 10,
+     "speed": 9,
+     "strength": 7
+    },
+    "3": {
+     "curiosity": 8,
+     "clarity": 5,
+     "specificity": 6,
+     "honesty": 8,
+     "speed": 7,
+     "strength": 6
+    },
+    "4": {
+     "curiosity": 6,
+     "clarity": 7,
+     "specificity": 5,
+     "honesty": 9,
+     "speed": 8,
+     "strength": 5
+    }
+   },
+   "story": {
+    "premise_clear": 6,
+    "model_valid": true,
+    "model_problem": "",
+    "continuity": [
+     {
+      "line": 4,
+      "missing": "Where the 'about 7 percent' lit share comes from: the viewer was never told the living are a share of the 117 billion, nor that it is the 2022 population.",
+      "why": "The viewer can't tell what the 7 percent is a share of or why that gives 14 dark per lit window."
+     }
+    ],
+    "conclusion_follows": true,
+    "stranger": {
+     "1": "How many people who have died there are for each person alive today.",
+     "2": "That about 117 billion people have ever been born, and that this total is an estimate because most history was never counted.",
+     "3": "Picture each person ever born as a window, lit if alive and dark if dead; only about 7 percent are lit, so the dark ones are about 14 times as many.",
+     "4": "Most people assume the living are a large part of everyone who ever lived, but they are only about 7 percent.",
+     "5": "The dead outnumber the living by roughly 14 to 1."
+    },
+    "one_listen": 7,
+    "one_listen_fix": "Say the window image as a plain sentence, such as 'Picture a window for every person ever born: lit if they're alive, dark if not', and give the ratio an everyday picture.",
+    "off_topic": []
+   },
+   "originality": 6,
+   "inauthentic_risk": "medium",
+   "question": "How many dead people are there for every living person?",
+   "answered": 8,
+   "loop": 5.0,
+   "rehook": 4,
+   "critic": {
+    "hook": 6.0,
+    "pacing": 6.0,
+    "cta": 5.0
+   }
+  }
+ },
+ "96": {
+  "title": "How Far Earth Carries You While You Clap",
+  "version": 2,
+  "status": "passed",
+  "error": "Permanent: failed QA: phone check (quality gate) (the first 3 seconds wouldn't stop a scroller (It's a pretty space image with a question card, but nothing moves or looks surprising, and the tiny Earth is hard to read.))",
+  "draft": {
+   "hooks": [
+    "How far does Earth carry you in forty one-second claps?",
+    "Clap forty times... how far has Earth carried you?",
+    "Forty claps from now, how far will you have traveled?",
+    "How far does Earth take you in forty claps?",
+    "Clap once a second for forty seconds... how far do you go?"
+   ],
+   "lines": [
+    {
+     "text": "How far does Earth carry you in forty one-second claps?",
+     "facts": [
+      "example"
+     ],
+     "visual": "A pair of hands with a clap counter ticking toward 40",
+     "beat": "hook",
+     "learn": "The question: distance carried during 40 one-second claps",
+     "uses": [
+      "t"
+     ],
+     "tells": [],
+     "needs": []
+    },
+    {
+     "text": "Earth circles the Sun at 29.78 kilometers a second.",
+     "facts": [
+      "F1"
+     ],
+     "visual": "Earth on a code-drawn orbit around the Sun with the 29.78 km/s label and a small source line",
+     "beat": "setup",
+     "learn": "Earth orbits the Sun at 29.78 km/s, and you ride along",
+     "uses": [
+      "v"
+     ],
+     "tells": [
+      "orbit"
+     ],
+     "needs": []
+    },
+    {
+     "text": "So forty claps carry you about 1,200 kilometers!",
+     "facts": [
+      "F1",
+      "example"
+     ],
+     "visual": "A 1,191 km bar drawn along the orbit as the clap counter reaches 40",
+     "beat": "payoff",
+     "learn": "Forty claps carry you about 1,200 km",
+     "uses": [
+      "v",
+      "t",
+      "d"
+     ],
+     "tells": [],
+     "needs": [
+      "orbit"
+     ]
+    },
+    {
+     "text": "That's almost a tenth of Earth's width.",
+     "facts": [
+      "general"
+     ],
+     "visual": "A to-scale Earth cross-section with the 1,191 km bar marked across it, close to a tenth of the width",
+     "beat": "math",
+     "learn": "The distance is almost a tenth of Earth's width",
+     "uses": [
+      "d",
+      "w"
+     ],
+     "tells": [],
+     "needs": []
+    },
+    {
+     "text": "How far in a minute? Comment your guess.",
+     "facts": [],
+     "visual": "Clap counter reset, with a big question mark and the word GUESS",
+     "beat": "loop",
+     "learn": "Prompt to guess the distance for a longer clap",
+     "uses": [],
+     "tells": [],
+     "needs": []
+    }
+   ],
+   "calcs": [
+    {
+     "expr": "29.78*40",
+     "result": 1191.2,
+     "unit": "km",
+     "says": "distance carried in 40 one-second claps",
+     "actual": 1191.2,
+     "ok": true,
+     "problem": null
+    },
+    {
+     "expr": "1191.2/12742",
+     "result": 0.0935,
+     "unit": "fraction of Earth's width",
+     "says": "Earth is 12,742 km wide (general reference), so the distance is almost a tenth",
+     "actual": 0.093486,
+     "ok": true,
+     "problem": null
+    }
+   ],
+   "model": {
+    "question": "How far does Earth carry you along its orbit around the Sun while you clap once a second for 40 seconds?",
+    "premise": "Earth travels around the Sun at a nearly steady speed, and everything on it, including you, travels with it. Clapping once a second counts off 40 seconds, and we measure how far that motion carries you.",
+    "assumptions": [
+     {
+      "what": "We use Earth's mean orbital speed of 29.78 km/s for the whole 40 seconds.",
+      "why": "Over a year the speed only swings between 29.29 and 30.29 km/s, so a 40-second stretch is always close to the mean."
+     },
+     {
+      "what": "Say you clap once a second for 40 claps, which is 40 seconds.",
+      "why": "It is my own pick: one clap per second is easy to do, and any time span works because distance scales with time."
+     },
+     {
+      "what": "Distance is measured along Earth's path around the Sun, not against the ground you sit on.",
+      "why": "The question asks how far you travel through space, and you share Earth's orbital motion."
+     }
+    ],
+    "quantities": [
+     {
+      "name": "v",
+      "means": "Earth's mean orbital speed",
+      "value": 29.78,
+      "unit": "km/s",
+      "from": "F1"
+     },
+     {
+      "name": "t",
+      "means": "time of 40 one-second claps",
+      "value": 40,
+      "unit": "s",
+      "from": "example"
+     },
+     {
+      "name": "d",
+      "means": "distance carried along the orbit",
+      "value": 1191.2,
+      "unit": "km",
+      "from": "calc"
+     },
+     {
+      "name": "w",
+      "means": "Earth's width",
+      "value": 12742,
+      "unit": "km",
+      "from": "standard"
+     }
+    ],
+    "background": [
+     {
+      "key": "orbit",
+      "fact": "Earth orbits the Sun, so you are always moving even when you sit still",
+      "from": "standard"
+     }
+    ],
+    "formula": {
+     "expr": "v*t",
+     "means": "distance = speed x time",
+     "applies_because": "Earth's speed along its orbit is nearly constant over 40 seconds, so one multiplication gives the distance."
+    },
+    "result": {
+     "value": 1191.2,
+     "unit": "km"
+    },
+    "answer": "About 1,200 km (1,191 km) in 40 one-second claps, almost a tenth of Earth's width."
+   },
+   "titles": [
+    "40 Claps Carry You 1,200 km",
+    "You Move a Tenth of Earth in 40 Claps",
+    "How Far Earth Carries You While You Clap"
+   ]
+  },
+  "ans": {
+   "claims": [
+    {
+     "line": 2,
+     "verdict": "supported",
+     "fact": "F1",
+     "quote": "Mean orbital velocity (km/s) 29.78",
+     "confidence": 0.97
+    },
+    {
+     "line": 3,
+     "verdict": "supported",
+     "fact": "F1",
+     "quote": "Mean orbital velocity (km/s) 29.78",
+     "confidence": 0.95
+    },
+    {
+     "line": 4,
+     "verdict": "standard",
+     "note": "Earth is 12,742 km wide. 1,191 km is about 9.3% of that, so it is almost a tenth."
+    }
+   ],
+   "hooks": {
+    "0": {
+     "curiosity": 7,
+     "clarity": 8,
+     "specificity": 8,
+     "honesty": 9,
+     "speed": 8,
+     "strength": 6
+    },
+    "1": {
+     "curiosity": 7,
+     "clarity": 8,
+     "specificity": 7,
+     "honesty": 9,
+     "speed": 8,
+     "strength": 7
+    },
+    "2": {
+     "curiosity": 6,
+     "clarity": 6,
+     "specificity": 6,
+     "honesty": 7,
+     "speed": 7,
+     "strength": 5
+    },
+    "3": {
+     "curiosity": 7,
+     "clarity": 7,
+     "specificity": 7,
+     "honesty": 9,
+     "speed": 9,
+     "strength": 6
+    },
+    "4": {
+     "curiosity": 7,
+     "clarity": 7,
+     "specificity": 7,
+     "honesty": 8,
+     "speed": 7,
+     "strength": 6
+    }
+   },
+   "story": {
+    "premise_clear": 8,
+    "model_valid": true,
+    "model_problem": "",
+    "continuity": [],
+    "conclusion_follows": true,
+    "stranger": {
+     "1": "How far Earth carries you through space while you clap 40 times, once a second.",
+     "2": "Earth orbits the Sun at about 29.78 km every second.",
+     "3": "Multiply the 29.78 km per second by the 40 seconds of claps to get about 1,200 km.",
+     "4": "You feel still, yet you travel about a tenth of Earth's width in under a minute.",
+     "5": "You are always moving about 30 km each second with Earth, even when you sit still."
+    },
+    "one_listen": 8,
+    "one_listen_fix": "",
+    "off_topic": []
+   },
+   "originality": 6,
+   "inauthentic_risk": "medium",
+   "question": "How far does Earth carry you along its orbit in 40 seconds of clapping?",
+   "answered": 9,
+   "loop": 6.0,
+   "rehook": 4,
+   "critic": {
+    "hook": 6.0,
+    "pacing": 7.0,
+    "cta": 6.0
+   }
+  }
+ },
+ "97": {
+  "title": "How Many Bubble Walls Thick Is Liberty's Skin?",
+  "version": 1,
+  "status": "passed",
+  "error": "Permanent: failed QA: final-cut review (score 5.0/10, first frame 5.0/10, visual hook 4.0/10; major: frame 1: The caption box covers the top of the bubble, and the bubble interior has a melted, smeared purple and yellow shape that looks like AI warping. No pennies are shown even though the line says",
+  "draft": {
+   "hooks": [
+    "Two pennies thick... how many bubble walls is that?",
+    "Two pennies of copper... how many bubble walls thick?",
+    "How many bubble walls fit in two pennies?",
+    "How many bubble walls thick is Liberty's skin?",
+    "Could you stack bubble walls into Liberty's skin?"
+   ],
+   "lines": [
+    {
+     "text": "Two pennies thick... how many bubble walls is that?",
+     "facts": [
+      "F3"
+     ],
+     "visual": "Dark screen: two pennies stacked on the left and a drawn soap bubble on the right, with the question as a large caption",
+     "beat": "hook"
+    },
+    {
+     "text": "That's the Statue of Liberty's copper skin, 2.37 millimeters thick.",
+     "facts": [
+      "F2",
+      "F3"
+     ],
+     "visual": "Statue silhouette beside the two pennies, with a copper sheet cross-section labeled 2.37 mm; source line NPS and History.com",
+     "beat": "setup"
+    },
+    {
+     "text": "A bubble's wall is soapy water, a yellow film 150 nanometers thick.",
+     "facts": [
+      "F1"
+     ],
+     "visual": "Bubble drawing with its yellow band highlighted and a thin bracket labeled 150 nm; source line UNSW",
+     "beat": "setup"
+    },
+    {
+     "text": "So that copper skin is about 16,000 bubble walls thick!",
+     "facts": [
+      "F1",
+      "F2",
+      "F3"
+     ],
+     "visual": "Log scale bar: the penny stack fills with thin yellow layers while a big 16,000 counter runs up",
+     "beat": "payoff"
+    },
+    {
+     "text": "And a bubble's black top is even thinner than that.",
+     "facts": [
+      "F1"
+     ],
+     "visual": "The bubble drawing with its top turning black above the yellow band",
+     "beat": "rehook"
+    },
+    {
+     "text": "Guess how thin. Comment it below.",
+     "facts": [
+      "F1"
+     ],
+     "visual": "Bubble with its black top circled and a large caption: Comment your guess",
+     "beat": "loop"
+    }
+   ],
+   "calcs": [
+    {
+     "expr": "2.37*1000000",
+     "result": 2370000,
+     "unit": "nm",
+     "says": "2.37 mm converted to nanometers (not said aloud)",
+     "actual": 2370000.0,
+     "ok": true,
+     "problem": null
+    },
+    {
+     "expr": "2370000/150",
+     "result": 15800,
+     "unit": "bubble walls",
+     "says": "skin thickness divided by wall thickness, said as about 16,000",
+     "actual": 15800.0,
+     "ok": true,
+     "problem": null
+    }
+   ],
+   "model": {
+    "question": "How many bubble walls thick is the Statue of Liberty's copper skin?",
+    "premise": "Two thicknesses are compared: the wall of a soap bubble in its yellow band, and the Statue of Liberty's copper sheeting, which History.com describes as about two pennies thick. Dividing the skin thickness by the wall thickness counts how many bubble walls, stacked flat, would equal the skin.",
+    "assumptions": [
+     {
+      "what": "The bubble wall is taken at its yellow-band thickness of about 150 nm",
+      "why": "The source gives that value for a draining film. A real wall varies and thins toward the top, so one clear value keeps the comparison simple."
+     },
+     {
+      "what": "The skin is the copper sheet thickness of 2.37 mm",
+      "why": "The National Park Service states it, and History.com describes it as roughly two pennies thick."
+     },
+     {
+      "what": "Bubble walls are stacked flat with no gaps",
+      "why": "This turns a thickness comparison into a simple count. The stack stands only for the comparison."
+     }
+    ],
+    "quantities": [
+     {
+      "name": "t_w",
+      "means": "soap bubble wall thickness, yellow band",
+      "value": 150,
+      "unit": "nm",
+      "from": "F1"
+     },
+     {
+      "name": "t_s",
+      "means": "Statue of Liberty copper skin thickness",
+      "value": 2.37,
+      "unit": "mm",
+      "from": "F2"
+     },
+     {
+      "name": "ratio",
+      "means": "skin thickness divided by wall thickness",
+      "value": 15800,
+      "unit": "bubble walls",
+      "from": "calc"
+     }
+    ],
+    "background": [
+     {
+      "key": "bubble_film",
+      "fact": "A soap bubble's wall is a thin film of soapy water, and its colors come from the film's thickness",
+      "from": "F1"
+     }
+    ],
+    "formula": {
+     "expr": "t_s*1000000/t_w",
+     "means": "skin thickness in nanometers divided by wall thickness in nanometers (1 mm = 1,000,000 nm)",
+     "applies_because": "Both are plain thicknesses of a flat layer, so dividing them counts how many bubble walls stack to the skin's thickness."
+    },
+    "result": {
+     "value": 15800,
+     "unit": "bubble walls"
+    },
+    "answer": "The Statue's copper skin, about two pennies thick, is about 16,000 bubble walls thick (about 15,800 before rounding)."
+   },
+   "titles": [
+    "Two Pennies Equal 16,000 Bubble Walls",
+    "Statue of Liberty's Skin vs. a Bubble Wall",
+    "How Many Bubble Walls Thick Is Liberty's Skin?"
+   ]
+  },
+  "ans": {
+   "claims": [
+    {
+     "line": 1,
+     "verdict": "supported",
+     "fact": "F3",
+     "quote": "The outer skin of the Statue of Liberty consists of 300 copper sheets, which were roughly as thick as two pennies",
+     "confidence": 0.9
+    },
+    {
+     "line": 2,
+     "verdict": "supported",
+     "fact": "F2",
+     "quote": "The copper sheeting of the Statue is 3/32 of an inch thick or 2.37mm (thickness of 2 pennies put together).",
+     "confidence": 0.95
+    },
+    {
+     "line": 3,
+     "verdict": "supported",
+     "fact": "F1",
+     "quote": "the yellow band about half way up the frame is where the film thickness is \u03bb blue /2 n , or about 150 nm.",
+     "confidence": 0.8
+    },
+    {
+     "line": 4,
+     "verdict": "supported",
+     "fact": "F2",
+     "quote": "The copper sheeting of the Statue is 3/32 of an inch thick or 2.37mm (thickness of 2 pennies put together).",
+     "confidence": 0.9
+    },
+    {
+     "line": 5,
+     "verdict": "supported",
+     "fact": "F1",
+     "quote": "The top of a film looks black when it is much thinner than a wavelength of light.",
+     "confidence": 0.8
+    }
+   ],
+   "hooks": {
+    "0": {
+     "curiosity": 8,
+     "clarity": 8,
+     "specificity": 7,
+     "honesty": 9,
+     "speed": 8,
+     "strength": 7
+    },
+    "1": {
+     "curiosity": 8,
+     "clarity": 8,
+     "specificity": 7,
+     "honesty": 9,
+     "speed": 8,
+     "strength": 7
+    },
+    "2": {
+     "curiosity": 7,
+     "clarity": 7,
+     "specificity": 6,
+     "honesty": 7,
+     "speed": 9,
+     "strength": 6
+    },
+    "3": {
+     "curiosity": 7,
+     "clarity": 7,
+     "specificity": 6,
+     "honesty": 9,
+     "speed": 9,
+     "strength": 6
+    },
+    "4": {
+     "curiosity": 6,
+     "clarity": 5,
+     "specificity": 5,
+     "honesty": 6,
+     "speed": 8,
+     "strength": 5
+    }
+   },
+   "story": {
+    "premise_clear": 8,
+    "model_valid": true,
+    "model_problem": "",
+    "continuity": [],
+    "conclusion_follows": true,
+    "stranger": {
+     "1": "How many soap bubble walls stacked together equal the thickness of the Statue of Liberty's copper skin.",
+     "2": "The skin is 2.37 mm thick, about two pennies, and a bubble wall is about 150 nanometers thick.",
+     "3": "Divide the skin's thickness by one wall's thickness, which gives about 16,000 walls.",
+     "4": "Something as sturdy as the statue's skin is only about 16,000 bubble walls thick, and a bubble's top is even thinner.",
+     "5": "A bubble wall is tiny next to even thin copper, and bubble tops are thinner still."
+    },
+    "one_listen": 8,
+    "one_listen_fix": "Say what a nanometer is in plain words, for example 'a thousand times thinner than a hair's width, several hundred times thinner'. Check that comparison before using it.",
+    "off_topic": []
+   },
+   "originality": 7,
+   "inauthentic_risk": "low",
+   "question": "How many soap bubble walls would it take to equal the thickness of the Statue of Liberty's copper skin?",
+   "answered": 9,
+   "loop": 7.0,
+   "rehook": 6,
+   "critic": {
+    "hook": 7.0,
+    "pacing": 7.0,
+    "cta": 7.0
+   }
+  }
+ },
+ "98": {
+  "title": "Pass It On: 33 Forwards and Your Message Reaches Everyone on Earth",
+  "version": 3,
+  "status": "failed",
+  "error": "ScriptRejected: the script still failed the fact-check: narrative: the formula 2**n works out to 8,589,934,592 rounds, not the 33 rounds the script says (fix: work the result out from the model's own formula and values)",
+  "draft": {
+   "hooks": [
+    "How many rounds until your text reaches everyone?",
+    "One text from you... how many rounds to reach all of Earth?",
+    "Could your single text reach everyone on Earth?",
+    "How many forwards until your text covers the planet?",
+    "Your one text, doubling every round... how long to reach everyone?"
+   ],
+   "lines": [
+    {
+     "text": "How many rounds until your text reaches everyone?",
+     "facts": [
+      "general"
+     ],
+     "visual": "Dark screen, a phone with one message bubble and a counter reading 1 person.",
+     "beat": "hook",
+     "learn": "The question: rounds for one text to reach everyone.",
+     "uses": [],
+     "tells": [],
+     "needs": []
+    },
+    {
+     "text": "Each holder texts one new person, so it doubles.",
+     "facts": [
+      "general"
+     ],
+     "visual": "The phone splits into a branching tree that doubles each level: 1, 2, 4, 8 dots, labeled Round 1, 2, 3.",
+     "beat": "setup",
+     "learn": "Each round, everyone holding it adds one new holder.",
+     "uses": [
+      "n"
+     ],
+     "tells": [
+      "round",
+      "doubling"
+     ],
+     "needs": []
+    },
+    {
+     "text": "33 rounds reaches 8.59 billion, more than everyone alive!",
+     "facts": [
+      "F1",
+      "F2"
+     ],
+     "visual": "The tree zooms out into a glowing cloud. A counter races past the world-population line and stops at 8.59 billion at Round 33. Source line below.",
+     "beat": "payoff",
+     "learn": "Round 33 passes the whole world's population.",
+     "uses": [
+      "p33",
+      "W",
+      "n"
+     ],
+     "tells": [],
+     "needs": [
+      "doubling"
+     ]
+    },
+    {
+     "text": "One round fewer falls short.",
+     "facts": [
+      "F1",
+      "F2"
+     ],
+     "visual": "The counter rewinds one step and stops below the world-population line at Round 32. Small text: 'Real chains stall: people overlap, ignore it or already know it.'",
+     "beat": "math",
+     "learn": "Round 32 isn't enough, so 33 is the first.",
+     "uses": [
+      "p32",
+      "W"
+     ],
+     "tells": [],
+     "needs": [
+      "doubling"
+     ]
+    },
+    {
+     "text": "Over or under 100 rounds for real people? Comment your guess.",
+     "facts": [
+      "general"
+     ],
+     "visual": "End card: 'Real people: over or under 100 rounds? Comment your guess.'",
+     "beat": "loop",
+     "learn": "Guess how many rounds a real chain takes.",
+     "uses": [],
+     "tells": [],
+     "needs": []
+    }
+   ],
+   "calcs": [
+    {
+     "expr": "2**33",
+     "result": 8589934592,
+     "unit": "people",
+     "says": "People holding the text after 33 rounds, more than 8.33 billion",
+     "actual": 8589934592.0,
+     "ok": true,
+     "problem": null
+    },
+    {
+     "expr": "2**32",
+     "result": 4294967296,
+     "unit": "people",
+     "says": "People holding the text after 32 rounds, below 8.33 billion",
+     "actual": 4294967296.0,
+     "ok": true,
+     "problem": null
+    }
+   ],
+   "model": {
+    "question": "How many rounds of forwarding until your text has reached everyone on Earth?",
+    "premise": "You hold a text. In every round, each person who has it sends it to one new person who doesn't have it. So the number of people holding it doubles each round, starting from you alone.",
+    "assumptions": [
+     {
+      "what": "Each holder sends it to one new person per round, so the total doubles.",
+      "why": "This is the clean doubling case, so after n rounds exactly 2^n people hold it."
+     },
+     {
+      "what": "Nobody gets it twice, ignores it or already knows it.",
+      "why": "This ideal case keeps the doubling exact. Real chains stall and need more rounds, and the screen says so."
+     }
+    ],
+    "quantities": [
+     {
+      "name": "W",
+      "means": "world population",
+      "value": 8330000000,
+      "unit": "people",
+      "from": "F2"
+     },
+     {
+      "name": "p32",
+      "means": "people holding the text after 32 rounds (2^32)",
+      "value": 4294967296,
+      "unit": "people",
+      "from": "F1"
+     },
+     {
+      "name": "p33",
+      "means": "people holding the text after 33 rounds (2^33)",
+      "value": 8589934592,
+      "unit": "people",
+      "from": "F1"
+     },
+     {
+      "name": "n",
+      "means": "first round count whose total passes the world population",
+      "value": 33,
+      "unit": "rounds",
+      "from": "calc"
+     }
+    ],
+    "background": [
+     {
+      "key": "round",
+      "fact": "a round is one pass where every holder sends the text to one new person",
+      "from": "standard"
+     },
+     {
+      "key": "doubling",
+      "fact": "the number of people holding the text doubles every round",
+      "from": "standard"
+     }
+    ],
+    "formula": {
+     "expr": "2**n",
+     "means": "People holding the text after n rounds. The first n where 2**n is bigger than W is the answer.",
+     "applies_because": "Each holder adds exactly one new holder per round, so the total doubles and equals 2^n after n rounds."
+    },
+    "result": {
+     "value": 33,
+     "unit": "rounds"
+    },
+    "answer": "After 33 rounds, 8,589,934,592 people hold the text, more than the 8.33 billion on Earth. After 32 rounds it is 4,294,967,296, which falls short. Real chains need more rounds."
+   },
+   "titles": [
+    "Your Text Could Reach All of Earth in 33 Rounds",
+    "33 Rounds Beat 8.33 Billion People",
+    "One Text, 33 Rounds, Everyone on Earth"
+   ]
+  },
+  "ans": {
+   "claims": [
+    {
+     "line": 2,
+     "verdict": "standard",
+     "note": "This is the stated premise: if every holder adds one new holder per round, the total doubles. It is basic arithmetic, not a sourced finding."
+    },
+    {
+     "line": 3,
+     "verdict": "supported",
+     "fact": "F2",
+     "quote": "The current world population is server-island-start 8,326,882,791 as of server-island-start Monday, November 16, 2026",
+     "confidence": 0.9
+    },
+    {
+     "line": 4,
+     "verdict": "supported",
+     "fact": "F2",
+     "quote": "The current world population is server-island-start 8,326,882,791 as of server-island-start Monday, November 16, 2026",
+     "confidence": 0.9
+    }
+   ],
+   "hooks": {
+    "0": {
+     "curiosity": 7,
+     "clarity": 6,
+     "specificity": 5,
+     "honesty": 9,
+     "speed": 8,
+     "strength": 6
+    },
+    "1": {
+     "curiosity": 8,
+     "clarity": 8,
+     "specificity": 6,
+     "honesty": 9,
+     "speed": 7,
+     "strength": 7
+    },
+    "2": {
+     "curiosity": 7,
+     "clarity": 7,
+     "specificity": 5,
+     "honesty": 8,
+     "speed": 9,
+     "strength": 7
+    },
+    "3": {
+     "curiosity": 7,
+     "clarity": 7,
+     "specificity": 5,
+     "honesty": 9,
+     "speed": 8,
+     "strength": 6
+    },
+    "4": {
+     "curiosity": 8,
+     "clarity": 8,
+     "specificity": 7,
+     "honesty": 9,
+     "speed": 6,
+     "strength": 6
+    }
+   },
+   "story": {
+    "premise_clear": 7,
+    "model_valid": true,
+    "model_problem": "",
+    "continuity": [],
+    "conclusion_follows": true,
+    "stranger": {
+     "1": "How many rounds of forwarding a text it takes to reach everyone alive.",
+     "2": "In each round every holder sends the text to one new person, so the number of holders doubles.",
+     "3": "Keep doubling from one person. After 32 rounds you are just short of the world's population, and after 33 you pass it.",
+     "4": "Only 33 rounds is enough to reach more people than live on Earth.",
+     "5": "Doubling grows very fast, and 33 doublings pass 8 billion. Real chains would be slower."
+    },
+    "one_listen": 8,
+    "one_listen_fix": "",
+    "off_topic": []
+   },
+   "originality": 5,
+   "inauthentic_risk": "medium",
+   "question": "How many rounds of forwarding does it take for one text to reach everyone on Earth?",
+   "answered": 9,
+   "loop": 8.0,
+   "rehook": 5,
+   "critic": {
+    "hook": 6.0,
+    "pacing": 7.0,
+    "cta": 8.0
+   }
+  }
+ },
+ "99": {
+  "title": "The Moon Will Drift About 3 Meters Away in Your Lifetime",
+  "version": 3,
+  "status": "failed",
+  "error": "ScriptRejected: the script still failed the fact-check: narrative: the formula r*T/100 works out to 0.0304 m, not the 3.04 m the script says (fix: work the result out from the model's own formula and values); narrative: line 4 is off the one question (It adds the tides as a cause. The answer is just",
+  "draft": {
+   "hooks": [
+    "How far will the Moon drift if you live 80 years?",
+    "How far does the Moon drift during your 80 years?",
+    "Moon drifting 3.8 centimeters a year... how far in 80 years?",
+    "How much farther is the Moon by your 80th birthday?",
+    "Could three meter sticks measure the Moon's drift in your life?"
+   ],
+   "lines": [
+    {
+     "text": "How far will the Moon drift if you live 80 years?",
+     "facts": [
+      "F1",
+      "example"
+     ],
+     "visual": "Dark floor-plan drawing of a living room with a small Earth-Moon icon in the corner, the question as a large caption and 80 years appearing",
+     "beat": "hook",
+     "learn": "The question is the Moon's drift over 80 years",
+     "uses": [
+      "T"
+     ],
+     "tells": [],
+     "needs": []
+    },
+    {
+     "text": "It circles Earth and slowly drifts away, 3.8 centimeters a year.",
+     "facts": [
+      "F9",
+      "F1",
+      "F2"
+     ],
+     "visual": "Top-down Earth with the Moon circling, an outward arrow and the value 3.8 cm per year",
+     "beat": "setup",
+     "learn": "The Moon drifts away 3.8 cm a year",
+     "uses": [
+      "r"
+     ],
+     "tells": [
+      "moon_recedes"
+     ],
+     "needs": []
+    },
+    {
+     "text": "In 80 years, that's three meter sticks end to end across your living room!",
+     "facts": [
+      "F1",
+      "F2",
+      "example",
+      "general"
+     ],
+     "visual": "Meter sticks appear one by one across the living room floor plan, a year counter running to 80, until three lie end to end with 3 m marked",
+     "beat": "payoff",
+     "learn": "80 years of drift is about three meter sticks",
+     "uses": [
+      "r",
+      "T",
+      "d_m"
+     ],
+     "tells": [],
+     "needs": [
+      "moon_recedes"
+     ]
+    },
+    {
+     "text": "Ocean tides help drive that slow drift, year after year.",
+     "facts": [
+      "F2"
+     ],
+     "visual": "Simple ocean tide bulge drawn on the Earth sketch with the outward arrow growing a little each year",
+     "beat": "math",
+     "learn": "Ocean tides help drive the drift",
+     "uses": [
+      "r"
+     ],
+     "tells": [],
+     "needs": []
+    },
+    {
+     "text": "How many sticks for a longer life? Comment your guess.",
+     "facts": [
+      "general"
+     ],
+     "visual": "End card with the three sticks and a question mark where the next stick would go",
+     "beat": "loop",
+     "learn": "Viewer guesses how many sticks a longer life gives",
+     "uses": [
+      "r"
+     ],
+     "tells": [],
+     "needs": []
+    }
+   ],
+   "calcs": [
+    {
+     "expr": "3.8*80",
+     "result": 304,
+     "unit": "cm",
+     "says": "3.8 cm per year over 80 years",
+     "actual": 304.0,
+     "ok": true,
+     "problem": null
+    },
+    {
+     "expr": "304/100",
+     "result": 3.04,
+     "unit": "m",
+     "says": "304 cm in meters, about three meter sticks of 1 m each",
+     "actual": 3.04,
+     "ok": true,
+     "problem": null
+    }
+   ],
+   "model": {
+    "question": "How far does the Moon move away from Earth if you live 80 years?",
+    "premise": "The Moon circles Earth and its distance grows slowly. Laser measurements put the growth at about 3.8 cm each year. Multiply that yearly step by the years in a life to get the extra distance, then lay it out as meter sticks across a living room floor.",
+    "assumptions": [
+     {
+      "what": "The Moon keeps moving away at 3.8 cm per year for all 80 years",
+      "why": "One multiply gives a fair rough answer because the yearly step is steady and tiny next to the 385,000 km distance"
+     },
+     {
+      "what": "A life lasts 80 years (our own round pick, said aloud as 'if you live 80 years')",
+      "why": "It is a realistic round value for a long life and was not chosen to equal the result"
+     },
+     {
+      "what": "A meter stick is 1 m long",
+      "why": "Everyday knowledge, used only to picture the answer"
+     }
+    ],
+    "quantities": [
+     {
+      "name": "r",
+      "means": "rate the Moon moves away",
+      "value": 3.8,
+      "unit": "cm per year",
+      "from": "F1"
+     },
+     {
+      "name": "T",
+      "means": "length of a life, our own pick",
+      "value": 80,
+      "unit": "years",
+      "from": "example"
+     },
+     {
+      "name": "d",
+      "means": "total extra distance over a life",
+      "value": 304,
+      "unit": "cm",
+      "from": "calc"
+     },
+     {
+      "name": "d_m",
+      "means": "same distance in meters",
+      "value": 3.04,
+      "unit": "m",
+      "from": "calc"
+     }
+    ],
+    "background": [
+     {
+      "key": "moon_recedes",
+      "fact": "The Moon orbits Earth and is slowly moving away",
+      "from": "F9"
+     }
+    ],
+    "formula": {
+     "expr": "r*T/100",
+     "means": "3.8 cm per year times 80 years gives 304 cm, divided by 100 to give 3.04 meters",
+     "applies_because": "The drift per year is a steady step, so the total over many years is one multiplication, and the answer is a gap that grows, not a path length"
+    },
+    "result": {
+     "value": 3.04,
+     "unit": "m"
+    },
+    "answer": "Over an 80-year life the Moon moves about 3 meters farther away, about three meter sticks laid end to end across your living room floor."
+   },
+   "titles": [
+    "The Moon Drifts 3 Meter Sticks in Your Lifetime",
+    "Lay Out the Moon's Drift Across Your Floor",
+    "3.8 cm a Year: The Moon's Drift in 80 Years"
+   ]
+  },
+  "ans": {
+   "claims": [
+    {
+     "line": 1,
+     "verdict": "standard",
+     "note": "80 years is the narrator's own round example of a long life, stated as 'if you live 80 years'. It is realistic and used only to work the example."
+    },
+    {
+     "line": 2,
+     "verdict": "supported",
+     "fact": "F2",
+     "quote": "Measurements show that the Moon is receding from Earth at a rate of about 3.8 centimeters per year.",
+     "confidence": 0.95
+    },
+    {
+     "line": 3,
+     "verdict": "supported",
+     "fact": "F2",
+     "quote": "Measurements show that the Moon is receding from Earth at a rate of about 3.8 centimeters per year.",
+     "confidence": 0.9
+    },
+    {
+     "line": 4,
+     "verdict": "supported",
+     "fact": "F2",
+     "quote": "Data also indicate that ocean tides on Earth have a direct influence on the Moon's orbit.",
+     "confidence": 0.8
+    }
+   ],
+   "hooks": {
+    "0": {
+     "curiosity": 7,
+     "clarity": 8,
+     "specificity": 7,
+     "honesty": 9,
+     "speed": 8,
+     "strength": 6
+    },
+    "1": {
+     "curiosity": 7,
+     "clarity": 8,
+     "specificity": 7,
+     "honesty": 9,
+     "speed": 8,
+     "strength": 6
+    },
+    "2": {
+     "curiosity": 7,
+     "clarity": 7,
+     "specificity": 9,
+     "honesty": 9,
+     "speed": 6,
+     "strength": 6
+    },
+    "3": {
+     "curiosity": 8,
+     "clarity": 6,
+     "specificity": 6,
+     "honesty": 8,
+     "speed": 8,
+     "strength": 7
+    },
+    "4": {
+     "curiosity": 8,
+     "clarity": 6,
+     "specificity": 8,
+     "honesty": 8,
+     "speed": 7,
+     "strength": 7
+    }
+   },
+   "story": {
+    "premise_clear": 8,
+    "model_valid": true,
+    "model_problem": "",
+    "continuity": [],
+    "conclusion_follows": true,
+    "stranger": {
+     "1": "How much farther away the Moon gets over an 80-year human life.",
+     "2": "The Moon is slowly moving away from Earth by 3.8 cm each year.",
+     "3": "Multiply the yearly drift by 80 years to get about 3 meters, and picture that as three meter sticks.",
+     "4": "A distant Moon drifts a noticeable room-sized length within one lifetime.",
+     "5": "In your lifetime the Moon moves about 3 m farther away, and ocean tides help drive that drift."
+    },
+    "one_listen": 8,
+    "one_listen_fix": "",
+    "off_topic": [
+     {
+      "line": 4,
+      "why": "It adds the tides as a cause. The answer is just rate times years, so this is a side fact that comes after the payoff."
+     }
+    ]
+   },
+   "originality": 6,
+   "inauthentic_risk": "medium",
+   "question": "How much farther away will the Moon be after an 80-year life?",
+   "answered": 9,
+   "loop": 6.0,
+   "rehook": 4,
+   "critic": {
+    "hook": 6.0,
+    "pacing": 7.0,
+    "cta": 6.0
+   }
+  }
+ },
+ "100": {
+  "title": "Why Does Popcorn Pop? Each Kernel Is a Tiny Pressure Cooker That Bursts at 180 \u00b0C",
+  "version": 3,
+  "status": "failed",
+  "error": "ScriptRejected: the script still failed the fact-check: line 2 is unsupported: Sources say steam pressure builds until the hull ruptures (F3, F2), but 'pressure cooker' is a comparison not on the page text. Only the steam-building part is backed; the analogy itself is not stated in any source.; line",
+  "draft": {
+   "hooks": [
+    "Why won't most popcorn pop at 170 degrees?",
+    "Why does popcorn need 180 degrees to pop?",
+    "Why do 10 degrees decide whether popcorn pops?",
+    "Why does a popcorn kernel burst at 180 degrees?",
+    "Would a popcorn kernel pop at 170 degrees?"
+   ],
+   "lines": [
+    {
+     "text": "Why won't most popcorn pop at 170 degrees?",
+     "facts": [
+      "F4"
+     ],
+     "visual": "Dark screen: a cutaway kernel drawn in code beside a thermometer reading 170 \u00b0C",
+     "beat": "hook"
+    },
+    {
+     "text": "Each kernel's a pressure cooker, steam building.",
+     "facts": [
+      "F3",
+      "F2",
+      "general"
+     ],
+     "visual": "Cutaway kernel: water dots turn into steam that presses on the hull",
+     "beat": "setup"
+    },
+    {
+     "text": "Hulls burst near 180 degrees, so nearly all pop!",
+     "facts": [
+      "F1",
+      "F2"
+     ],
+     "visual": "Kernel cutaway: hull cracks as the thermometer hits 180 \u00b0C, starch puffs out; one big number: 180 \u00b0C",
+     "beat": "payoff"
+    },
+    {
+     "text": "At 170, only 34 percent do.",
+     "facts": [
+      "F4",
+      "F1"
+     ],
+     "visual": "Small bar chart from the oven test: 34% at 170 \u00b0C against 96% at 180 \u00b0C, 50 kernels each; source line below",
+     "beat": "math"
+    },
+    {
+     "text": "Was that more or less than you guessed? Comment which.",
+     "facts": [
+      "general"
+     ],
+     "visual": "end card: the answer and the CTA",
+     "beat": "loop"
+    }
+   ],
+   "calcs": [
+    {
+     "expr": "17/50*100",
+     "result": 34,
+     "unit": "percent",
+     "says": "17 of 50 kernels popped at 170 degrees Celsius",
+     "actual": 34.0,
+     "ok": true,
+     "problem": null
+    },
+    {
+     "expr": "48/50*100",
+     "result": 96,
+     "unit": "percent",
+     "says": "48 of 50 kernels popped at 180 degrees Celsius, said as 'nearly all'",
+     "actual": 96.0,
+     "ok": true,
+     "problem": null
+    }
+   ],
+   "model": {
+    "question": "Why won't most popcorn kernels pop at 170 degrees Celsius, when nearly all pop at 180?",
+    "premise": "A popcorn kernel is a hard hull with water inside, like a tiny pressure cooker. Heat turns the water to steam and the pressure builds. The hull bursts once the vapor pressure passes a critical value, at about 180 degrees Celsius. In the paper's oven test of 50 kernels per temperature, 17 of 50 popped at 170 degrees Celsius and 48 of 50 popped at 180 degrees Celsius.",
+    "assumptions": [
+     {
+      "what": "The critical pressure of about 10 bar is the authors' estimate, derived from hull thickness and kernel radius, not a measurement. The narration does not say it aloud.",
+      "why": "F1 and F5 say it is derived, so it is not measured"
+     },
+     {
+      "what": "The oven-test shares come from 50 kernels at each temperature",
+      "why": "F1 and F4 give 17 of 50 at 170 degrees Celsius and 48 of 50 at 180 degrees Celsius"
+     }
+    ],
+    "quantities": [
+     {
+      "name": "T_c",
+      "means": "temperature at which the hull bursts",
+      "value": 180,
+      "unit": "degrees Celsius",
+      "from": "F1"
+     },
+     {
+      "name": "pop170",
+      "means": "share of 50 kernels popped at 170 degrees Celsius",
+      "value": 34,
+      "unit": "percent",
+      "from": "F4"
+     },
+     {
+      "name": "pop180",
+      "means": "share of 50 kernels popped at 180 degrees Celsius",
+      "value": 96,
+      "unit": "percent",
+      "from": "F1"
+     }
+    ],
+    "background": [
+     {
+      "key": "water_to_steam",
+      "fact": "Water inside the kernel turns to steam when heated, so pressure builds inside the hull",
+      "from": "standard"
+     }
+    ],
+    "formula": {
+     "expr": "17/50*100",
+     "means": "Share of kernels popped at 170 degrees Celsius",
+     "applies_because": "17 of the 50 kernels in the oven test popped at 170 degrees Celsius"
+    },
+    "result": {
+     "value": 34,
+     "unit": "percent"
+    },
+    "answer": "The hull bursts only near 180 degrees Celsius, so at 170 just 34 percent of kernels pop, while nearly all pop at 180."
+   },
+   "titles": [
+    "Why Popcorn Mostly Fails at 170 Degrees",
+    "The Oven Test: 34% vs 96% Popped",
+    "Why Popcorn Pops Near 180 \u00b0C"
+   ]
+  },
+  "ans": {
+   "claims": [
+    {
+     "line": 1,
+     "verdict": "supported",
+     "fact": "F4",
+     "quote": "only 34% of popcorn are popped at 170\u00b0C (17 out of 50)",
+     "confidence": 0.8
+    },
+    {
+     "line": 2,
+     "verdict": "unsupported",
+     "note": "Sources say steam pressure builds until the hull ruptures (F3, F2), but 'pressure cooker' is a comparison not on the page text. Only the steam-building part is backed; the analogy itself is not stated in any source."
+    },
+    {
+     "line": 3,
+     "verdict": "wrong",
+     "fact": "F1",
+     "note": "Hulls burst near 180 \u00b0C is supported, but 'nearly all pop' is not what the line implies as a cause: at 180 \u00b0C, 96% (48 of 50) popped in the oven test. The line also reads as if every hull bursts at the same instant. Correct: the critical temperature is about 180 \u00b0C, and 96% popped there. Source: https://pmc.ncbi.nlm.nih.gov/articles/PMC4345489",
+     "quote": "96% of popcorn are popped at 180\u00b0C (48 out of 50), suggesting a well-defined critical temperature close to 180\u00b0C.",
+     "confidence": 0.7
+    },
+    {
+     "line": 4,
+     "verdict": "supported",
+     "fact": "F4",
+     "quote": "only 34% of popcorn are popped at 170\u00b0C (17 out of 50)",
+     "confidence": 0.95
+    }
+   ],
+   "hooks": {
+    "0": {
+     "curiosity": 8,
+     "clarity": 8,
+     "specificity": 8,
+     "honesty": 8,
+     "speed": 9,
+     "strength": 7
+    },
+    "1": {
+     "curiosity": 7,
+     "clarity": 8,
+     "specificity": 7,
+     "honesty": 8,
+     "speed": 9,
+     "strength": 7
+    },
+    "2": {
+     "curiosity": 8,
+     "clarity": 7,
+     "specificity": 8,
+     "honesty": 8,
+     "speed": 8,
+     "strength": 8
+    },
+    "3": {
+     "curiosity": 7,
+     "clarity": 8,
+     "specificity": 7,
+     "honesty": 9,
+     "speed": 9,
+     "strength": 7
+    },
+    "4": {
+     "curiosity": 6,
+     "clarity": 8,
+     "specificity": 7,
+     "honesty": 8,
+     "speed": 9,
+     "strength": 6
+    }
+   },
+   "story": {
+    "premise_clear": 6,
+    "model_valid": true,
+    "model_problem": "",
+    "continuity": [
+     {
+      "line": 3,
+      "missing": "That the hull bursts only once steam pressure reaches a critical value, and that this takes about 180 \u00b0C",
+      "why": "The viewer is told hulls burst near 180 but not that pressure is what has to reach a threshold, so the link from steam to temperature is thin."
+     },
+     {
+      "line": 4,
+      "missing": "That this comes from an oven test of 50 kernels",
+      "why": "The viewer cannot tell whether 34 percent is a rule or one small test."
+     }
+    ],
+    "conclusion_follows": true,
+    "stranger": {
+     "1": "Why most popcorn kernels do not pop at 170 degrees but nearly all pop at 180.",
+     "2": "Each kernel holds water that turns to steam and builds pressure against the hull.",
+     "3": "The hull bursts near 180 degrees, so at 170 many hulls have not burst yet.",
+     "4": "Just 10 degrees changes the result from about a third popping to nearly all popping.",
+     "5": "Popcorn pops when the hull bursts near 180 degrees, and at 170 only 34 percent pop."
+    },
+    "one_listen": 7,
+    "one_listen_fix": "Say 'in a test of 50 kernels, 17 popped at 170 and 48 at 180' so the percentages are anchored.",
+    "off_topic": []
+   },
+   "originality": 5,
+   "inauthentic_risk": "medium",
+   "question": "Why do most popcorn kernels fail to pop at 170 \u00b0C when nearly all pop at 180 \u00b0C?",
+   "answered": 6,
+   "loop": 4.0,
+   "rehook": 4,
+   "critic": {
+    "hook": 8.0,
+    "pacing": 6.0,
+    "cta": 4.0
+   }
+  }
+ },
+ "101": {
+  "title": "Flip Every Switch in Apple's M4: 887 Years",
+  "version": 1,
+  "status": "passed",
+  "error": "",
+  "draft": {
+   "hooks": [
+    "How long to flip 28 billion switches in Apple's M4 chip?",
+    "Could you flip 28 billion switches before you die?",
+    "28 billion switches in one chip... how long to flip each?",
+    "How many years to flip 28 billion switches once each?",
+    "Flip 28 billion switches, one a second... how long?"
+   ],
+   "lines": [
+    {
+     "text": "How long to flip 28 billion switches in Apple's M4 chip?",
+     "facts": [
+      "F1"
+     ],
+     "visual": "Dark screen. The number 28,000,000,000 counts up beside a tiny chip outline labeled M4. Source line: Apple newsroom, May 2024.",
+     "beat": "hook",
+     "learn": "The question: how long to flip 28 billion switches",
+     "uses": [
+      "N"
+     ],
+     "tells": [
+      "count"
+     ],
+     "needs": []
+    },
+    {
+     "text": "Each is a transistor, a tiny switch voltage turns on or off.",
+     "facts": [
+      "F2"
+     ],
+     "visual": "Animated diagram of one transistor with source, drain and gate. Gate voltage OFF closes the channel, and gate voltage ON opens it so current flows. Small note: the count is Apple's own, for this one chip. A real MOSFET leaks and is only roughly an ideal switch.",
+     "beat": "setup",
+     "learn": "Each transistor is a voltage-controlled on/off switch",
+     "uses": [
+      "N"
+     ],
+     "tells": [
+      "switch"
+     ],
+     "needs": [
+      "count"
+     ]
+    },
+    {
+     "text": "Flip one every second, tapping your desk, and that's 28 billion seconds.",
+     "facts": [
+      "F1",
+      "example"
+     ],
+     "visual": "A hand taps a desk once per second with a tick counter, while the single transistor zooms out into a huge grid of 28 billion dots. Big text: 28,000,000,000 seconds.",
+     "beat": "math",
+     "learn": "One flip per second means one second per switch",
+     "uses": [
+      "N",
+      "r",
+      "t_sec"
+     ],
+     "tells": [
+      "pace"
+     ],
+     "needs": [
+      "count",
+      "switch"
+     ]
+    },
+    {
+     "text": "Nonstop, that's 887 years, longer than anyone has ever lived!",
+     "facts": [
+      "F1",
+      "general"
+     ],
+     "visual": "Big text: 887 years. A timeline bar for 887 years with a much shorter marker beside it for the longest human life.",
+     "beat": "payoff",
+     "learn": "28 billion seconds is 887 years, beyond any lifetime",
+     "uses": [
+      "T"
+     ],
+     "tells": [],
+     "needs": [
+      "pace"
+     ]
+    },
+    {
+     "text": "Would you finish or quit? Comment FINISH or QUIT.",
+     "facts": [
+      "general"
+     ],
+     "visual": "End card: 887 years with the words FINISH and QUIT.",
+     "beat": "loop",
+     "learn": "Pick finish or quit in the comments",
+     "uses": [],
+     "tells": [],
+     "needs": []
+    }
+   ],
+   "calcs": [
+    {
+     "expr": "28000000000/1",
+     "result": 28000000000,
+     "unit": "seconds",
+     "says": "28 billion switches at one per second take 28 billion seconds",
+     "actual": 28000000000.0,
+     "ok": true,
+     "problem": null
+    },
+    {
+     "expr": "365.25*24*3600",
+     "result": 31557600,
+     "unit": "seconds per year",
+     "says": "seconds in one year, used for the unit change and never said",
+     "actual": 31557600.0,
+     "ok": true,
+     "problem": null
+    },
+    {
+     "expr": "28000000000/31557600",
+     "result": 887.2,
+     "unit": "years",
+     "says": "28 billion seconds converted to years, about 887",
+     "actual": 887.266459,
+     "ok": true,
+     "problem": null
+    },
+    {
+     "expr": "887.2/122",
+     "result": 7.27,
+     "unit": "times",
+     "says": "check only, not said: 887 years is far longer than the oldest verified life of 122 years",
+     "actual": 7.272131,
+     "ok": true,
+     "problem": null
+    }
+   ],
+   "model": {
+    "question": "How long would it take to flip each of the 28 billion switches in Apple's M4 chip once, by hand, one per second?",
+    "premise": "Apple's M4 chip has 28 billion transistors. Each is a tiny switch: the voltage on its gate turns the current between drain and source on or off. One person flips the switches one at a time, one per second, and each switch is flipped once. At one per second, the number of switches equals the number of seconds. That time is then converted to years.",
+    "assumptions": [
+     {
+      "what": "One switch is flipped every second, nonstop, like tapping a desk.",
+      "why": "It is a simple, fair human pace, and it turns a count into a time."
+     },
+     {
+      "what": "Each switch is flipped exactly once, one after another.",
+      "why": "The question is how long one pass over all the switches takes, so none is repeated."
+     },
+     {
+      "what": "A year is 365.25 days of 24 hours of 3,600 seconds, which is 31,557,600 seconds.",
+      "why": "Standard textbook conversion. It is done in the working and never said aloud."
+     },
+     {
+      "what": "The figure is for the M4 only, and the transistor count is Apple's own statement.",
+      "why": "F1 states the count for this chip. A real MOSFET leaks and is only roughly an ideal switch, and the screen says so."
+     }
+    ],
+    "quantities": [
+     {
+      "name": "N",
+      "means": "transistors in Apple's M4",
+      "value": 28000000000,
+      "unit": "switches",
+      "from": "F1"
+     },
+     {
+      "name": "r",
+      "means": "flip rate chosen for the by-hand count",
+      "value": 1,
+      "unit": "switch per second",
+      "from": "example"
+     },
+     {
+      "name": "t_sec",
+      "means": "total time to flip every switch once, in seconds",
+      "value": 28000000000,
+      "unit": "seconds",
+      "from": "calc"
+     },
+     {
+      "name": "s_year",
+      "means": "seconds in one year",
+      "value": 31557600,
+      "unit": "seconds per year",
+      "from": "standard"
+     },
+     {
+      "name": "T",
+      "means": "total time to flip every switch once, in years",
+      "value": 887,
+      "unit": "years",
+      "from": "calc"
+     }
+    ],
+    "background": [
+     {
+      "key": "count",
+      "fact": "The M4 chip holds 28 billion transistors, so chips are made of billions of switches",
+      "from": "F1"
+     },
+     {
+      "key": "switch",
+      "fact": "A transistor is a tiny switch: voltage on its gate turns the current on or off",
+      "from": "F2"
+     },
+     {
+      "key": "pace",
+      "fact": "The by-hand pace is one flip per second, like tapping a desk",
+      "from": "example"
+     }
+    ],
+    "formula": {
+     "expr": "N/r/s_year",
+     "means": "switches divided by flips per second gives seconds, then divided by seconds per year gives years",
+     "applies_because": "Flipping the switches one after another at a steady rate makes total time equal to count divided by rate. The seconds are converted to years once."
+    },
+    "result": {
+     "value": 887,
+     "unit": "years"
+    },
+    "answer": "About 887 years, longer than anyone has ever lived."
+   },
+   "titles": [
+    "28 Billion Switches in One Chip: 887 Years to Flip",
+    "Flip Every Switch in Apple's M4: 887 Years",
+    "One Chip, 28 Billion Switches, 887 Years"
+   ]
+  },
+  "ans": {
+   "claims": [
+    {
+     "line": 1,
+     "verdict": "supported",
+     "fact": "F1",
+     "quote": "M4 consists of 28 billion transistors built using a second-generation 3-nanometer technology",
+     "confidence": 0.95
+    },
+    {
+     "line": 2,
+     "verdict": "supported",
+     "fact": "F2",
+     "quote": "A MOSFET is a voltage-controlled switch in which the flow of current between its drain and source terminals is turned on or off",
+     "confidence": 0.8
+    },
+    {
+     "line": 3,
+     "verdict": "supported",
+     "fact": "F1",
+     "quote": "M4 consists of 28 billion transistors",
+     "confidence": 0.9
+    },
+    {
+     "line": 4,
+     "verdict": "supported",
+     "fact": "F1",
+     "quote": "M4 consists of 28 billion transistors",
+     "confidence": 0.9
+    }
+   ],
+   "hooks": {
+    "0": {
+     "curiosity": 7,
+     "clarity": 9,
+     "specificity": 8,
+     "honesty": 10,
+     "speed": 8,
+     "strength": 6
+    },
+    "1": {
+     "curiosity": 8,
+     "clarity": 8,
+     "specificity": 8,
+     "honesty": 9,
+     "speed": 8,
+     "strength": 8
+    },
+    "2": {
+     "curiosity": 7,
+     "clarity": 6,
+     "specificity": 8,
+     "honesty": 10,
+     "speed": 6,
+     "strength": 6
+    },
+    "3": {
+     "curiosity": 7,
+     "clarity": 8,
+     "specificity": 8,
+     "honesty": 10,
+     "speed": 7,
+     "strength": 6
+    },
+    "4": {
+     "curiosity": 8,
+     "clarity": 8,
+     "specificity": 8,
+     "honesty": 10,
+     "speed": 8,
+     "strength": 7
+    }
+   },
+   "story": {
+    "premise_clear": 8,
+    "model_valid": true,
+    "model_problem": "",
+    "continuity": [],
+    "conclusion_follows": true,
+    "stranger": {
+     "1": "How long it would take to flip every one of the 28 billion transistor switches in Apple's M4 chip by hand.",
+     "2": "Each transistor is a tiny switch that voltage turns on or off, and the M4 has 28 billion of them. You flip one per second.",
+     "3": "At one flip per second, 28 billion switches take 28 billion seconds, which converts to about 887 years.",
+     "4": "887 years is far longer than any human has ever lived, even though the chip does all of this work in an instant.",
+     "5": "A single chip holds billions of tiny switches, and flipping them by hand would take far longer than a lifetime."
+    },
+    "one_listen": 8,
+    "one_listen_fix": "",
+    "off_topic": []
+   },
+   "originality": 7,
+   "inauthentic_risk": "medium",
+   "question": "How long would it take one person to flip each of the M4 chip's 28 billion transistor switches once, at one per second?",
+   "answered": 9,
+   "loop": 8.0,
+   "rehook": 5,
+   "critic": {
+    "hook": 7.0,
+    "pacing": 7.0,
+    "cta": 8.0
+   }
+  }
+ }
+}

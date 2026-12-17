@@ -29,7 +29,7 @@ import time
 
 pin, pout = sys.argv[1], sys.argv[2]
 job = json.load(open(pin))
-NEGATIVE = "text, letters, words, numbers, watermark, logo, signature, caption, blurry, people, face, hands"
+NEGATIVE = "text, letters, words, numbers, watermark, logo, brand mark, trademark, signature, caption, blurry, people, face, hands"
 NEGATIVE_REALVIS = (NEGATIVE + ", deformed, distorted, disfigured, broken, melted, twisted, extra parts, missing "
                     "parts, bad proportions, low quality, worst quality, jpeg artifacts, cartoon, sketch")
 MODEL = job.get("model") or "turbo"

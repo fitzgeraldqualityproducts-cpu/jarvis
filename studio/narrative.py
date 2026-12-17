@@ -662,6 +662,28 @@ def _as_written(node, qs, rv, si_val, si_said):
     return raw is not None and _close(raw, rv, 0.05)
 
 
+def _solved_for(node, qs, rv, val):
+    """True when the model's answer is the formula's own input, found by search (Short 98: "2**n" with n = 33 rounds,
+    "the first n where 2**n passes the world population"): the formula then gives the thing compared (8,589,934,592
+    people), not the answer. That is fine when the formula at the answer matches another quantity of the model, or
+    passes one while the answer minus 1 doesn't. A formula that matches nothing still fails."""
+    names = {n.id for n in ast.walk(node) if isinstance(n, ast.Name)}
+    key = lambda q: re.sub(r"\W", "_", str(q["name"]).strip())
+    inputs = [q for q in qs if key(q) in names and _num(q.get("value")) is not None and _close(_num(q["value"]), rv, 0.001)]
+    if not inputs or val is None:
+        return False
+    others = [_num(q.get("value")) for q in qs if q not in inputs and _num(q.get("value")) is not None]
+    if any(_close(val, o, 0.05) for o in others if o):
+        return True
+    try:                                  # "the first n where it passes W": at n it passes W, at n - 1 it doesn't
+        env = {key(q): (_num(q.get("value")), {}) for q in qs if _num(q.get("value")) is not None}
+        n = key(inputs[0])
+        before, _ = _dim_eval(node, dict(env, **{n: (rv - 1, {})}))
+        return any(o and before < o <= val for o in others)
+    except Exception:
+        return False
+
+
 def model_check(model, lines, sourced=()):
     """Hard and soft problems with the writer's model: [{"hard", "kind", "text", "line"}]. sourced: the numbers
     the facts state (a number from a source may stay in the hidden maths)."""
@@ -750,7 +772,7 @@ def model_check(model, lines, sourced=()):
                             "text": f"the formula {expr} gives {_dims_txt(dims)}, but the answer is in "
                                     f"{res.get('unit')} ({_dims_txt(ru[0])})"})
             elif rv is not None and ru is not None and not _close(val, rv * ru[1], 0.05) \
-                    and not _as_written(node, qs, rv, val, rv * ru[1]):
+                    and not _as_written(node, qs, rv, val, rv * ru[1]) and not _solved_for(node, qs, rv, val):
                 out.append({"hard": not other, "kind": "model_result", "line": None,
                             "text": f"the formula {expr} works out to {fmt(val / ru[1])} {res.get('unit')}, not the "
                                     f"{fmt(rv)} {res.get('unit')} the script says"})

@@ -111,6 +111,8 @@ def _job(images):
     """The sdxl_worker job for these pictures with the chosen model, size and steps."""
     m = model_name()
     w, h = gen_size()
+    images = [dict(i, prompt=unbranded(i["prompt"])) if isinstance(i, dict) and isinstance(i.get("prompt"), str) else i
+              for i in images]                   # fix 3: no brand names, no logos (the picture's cache key stays)
     return {"images": images, "width": w, "height": h, "steps": MODELS[m]["steps"], "model": m}
 
 
@@ -254,6 +256,37 @@ def _with_look(art, scene):
     out = f"{art}, {lk}" if lk else art
     world = " ".join(str(scene.get("world") or "").split())[:100] if isinstance(scene, dict) else ""
     return f"{out}, {world}" if world else out          # one world for every picture (tenth directive)
+
+
+# Master upgrade fix 3 (2026-12-17): video 101's AI laptop carried an Apple-like logo. Brand names leave the picture
+# words (a real product's look is described, not its maker), and every AI picture is asked for unbranded surfaces.
+# SDXL ignores negative prompts, so it is said in the prompt itself. Config "no_logos": false turns it off.
+BRAND_SWAP = ((r"\biPhones?\b", "smartphone"), (r"\biPads?\b", "tablet"), (r"\bMacBooks?\b", "laptop"),
+              (r"\bLEGO\b|\bLego\b", "toy brick"), (r"\bCoca-Cola\b|\bCoke\b|\bPepsi\b", "soda"),
+              (r"\bPlayStation\b|\bXbox\b", "game console"))
+BRANDS = re.compile(r"\b(?:Apple|Samsung|Google|Microsoft|Tesla|Nike|Adidas|McDonald|Intel|Nvidia|NVIDIA|AMD|Sony|"
+                    r"Nintendo|Starbucks|Toyota|Ford|Huawei|Qualcomm|Meta|Facebook|Instagram|TikTok|YouTube)(?:'s|’s)?\s*")
+NO_LOGOS = "plain unbranded surfaces, no logos or brand marks"
+
+
+def no_logos_on():
+    try:
+        from studio import config
+        return config.general().get("no_logos", True) is not False
+    except Exception:
+        return True
+
+
+def unbranded(p):
+    """The picture prompt without brand names, asking for unbranded surfaces."""
+    if not no_logos_on():
+        return p
+    for rx, word in BRAND_SWAP:
+        p = re.sub(rx, word, p)
+    p = re.sub(r"\s{2,}", " ", BRANDS.sub("", p)).strip()
+    if NO_LOGOS in p:
+        return p
+    return p.replace(", no text", f", no text, {NO_LOGOS}", 1) if ", no text" in p else f"{p}, {NO_LOGOS}"
 
 
 def prompt(scene, line, look="diagram", light=None):
