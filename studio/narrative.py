@@ -322,6 +322,10 @@ for names, dims, f in [
         (("kpa", "kilopascal"), {"M": 1, "L": -1, "T": -2}, 1e3),
         (("hz", "hertz"), {"T": -1}, 1.0),
         (("kwh",), {"M": 1, "L": 2, "T": -2}, 3.6e6),
+        (("thousand",), {}, 1e3),       # "8.6 billion": a scale word, not a thing being counted (video 98)
+        (("million",), {}, 1e6),
+        (("billion",), {}, 1e9),
+        (("trillion",), {}, 1e12),
         (("", "count", "times", "x", "layer", "fold", "percent", "%", "fraction", "ratio", "none", "number",
           "dimensionless", "rad", "radian"), {}, 1.0)]:
     for n in names:
@@ -463,11 +467,16 @@ def _dims_txt(d):
     return " ".join(f"{names.get(k, k)}" + (f"^{v:g}" if v != 1 else "") for k, v in sorted(d.items()))
 
 
+SCALE = {"thousand": 1e3, "million": 1e6, "billion": 1e9, "trillion": 1e12}
+
+
 def _num(v):
     try:
         return float(str(v).replace(",", ""))
     except (TypeError, ValueError):
-        return None
+        pass
+    m = re.fullmatch(r"\s*(-?[\d,]*\.?\d+)\s*(thousand|million|billion|trillion)\s*", str(v or ""), re.I)
+    return float(m.group(1).replace(",", "")) * SCALE[m.group(2).lower()] if m else None
 
 
 def is_conversion(q):
@@ -631,6 +640,28 @@ def _hidden_q(q, sourced=()):
     return hidden(q.get("value"), sourced)
 
 
+def _as_written(node, qs, rv, si_val, si_said):
+    """True when the writer converted units inside the formula itself (Short 99: r*T/100 with r in cm/year gives
+    3.04 m as written; Jarvis converted to SI first, so the /100 converted twice and it read 0.0304 m). That needs
+    both: the formula worked out with every value in the unit the model wrote it in gives the stated result, and
+    the SI answer is off by exactly a number written into the formula (the conversion). A plain unit mix-up with no
+    conversion in the formula (km/h times minutes) still fails."""
+    ks = [abs(float(n.value)) for n in ast.walk(node) if isinstance(n, ast.Constant)
+          and isinstance(n.value, (int, float)) and abs(float(n.value)) not in (0.0, 1.0, 2.0)]
+    if not ks or not si_val or not si_said:
+        return False
+    ratio = abs(si_said / si_val)
+    if not any(_close(ratio, k, 0.05) or _close(ratio, 1 / k, 0.05) for k in ks):
+        return False
+    try:
+        raw, _ = _dim_eval(node, {k: (_num(q.get("value")), {}) for k, q in
+                                  ((re.sub(r"\W", "_", str(q["name"]).strip()), q) for q in qs)
+                                  if _num(q.get("value")) is not None})
+    except Exception:
+        return False
+    return raw is not None and _close(raw, rv, 0.05)
+
+
 def model_check(model, lines, sourced=()):
     """Hard and soft problems with the writer's model: [{"hard", "kind", "text", "line"}]. sourced: the numbers
     the facts state (a number from a source may stay in the hidden maths)."""
@@ -718,7 +749,8 @@ def model_check(model, lines, sourced=()):
                 out.append({"hard": not other, "kind": "units", "line": None,
                             "text": f"the formula {expr} gives {_dims_txt(dims)}, but the answer is in "
                                     f"{res.get('unit')} ({_dims_txt(ru[0])})"})
-            elif rv is not None and ru is not None and not _close(val, rv * ru[1], 0.05):
+            elif rv is not None and ru is not None and not _close(val, rv * ru[1], 0.05) \
+                    and not _as_written(node, qs, rv, val, rv * ru[1]):
                 out.append({"hard": not other, "kind": "model_result", "line": None,
                             "text": f"the formula {expr} works out to {fmt(val / ru[1])} {res.get('unit')}, not the "
                                     f"{fmt(rv)} {res.get('unit')} the script says"})
@@ -997,6 +1029,7 @@ REVIEW_SHAPE = (', "story": {"premise_clear": 0, "model_valid": true, "model_pro
                 '"conclusion_follows": true, "stranger": {"1": "", "2": "", "3": "", "4": "", "5": ""}, "one_listen": 0, '
                 '"one_listen_fix": "", "off_topic": []}')
 LISTEN_MIN = 8           # one-listen clarity under this blocks (Connor, 2026-12-06: it was 6, and a 6 wasn't easy)
+OFF_TOPIC_STOP = 2       # off-the-question lines that stop a script; one is a note (Short 99, 2026-12-17)
 PREMISE_MIN = 5          # premise clarity under this blocks; under 7 is a note
 STRANGER = ("what we're trying to understand", "what we need to know first", "how we get from the start to the answer",
             "why the answer is surprising", "what the viewer learned")
@@ -1081,8 +1114,12 @@ def judged(story, lines):
             continue
         off.append(n)
         why = " ".join(str(c.get("why") or "").split())[:160]
-        out.append({"hard": True, "kind": "off_topic", "line": n,
+        out.append({"hard": None, "kind": "off_topic", "line": n,
                     "text": f"line {n} is off the one question" + (f" ({why})" if why else "")})
+    # 2026-12-17 (Short 99, the tides line): one wandering line is a note on its own; two or more stop the script
+    for it in out:
+        if it["kind"] == "off_topic":
+            it["hard"] = len(off) >= OFF_TOPIC_STOP
     if story.get("off_topic") is not None:
         parts["focus"] = max(0.0, 1 - 0.5 * len(off))
     st = story.get("stranger")
