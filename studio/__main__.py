@@ -24,6 +24,8 @@
               render, metadata and the QA gate (--video <id>); never uploads
   pack        a Short's output pack: final script, shot list with timing, titles, thumbnail concept,
               description and notes (pack <video id>; also saved as pack.md next to the Short)
+  recheck     re-runs the quality checks on a real Short that failed only at QA, using its rendered video
+              (recheck <video id>; no re-render); a pass makes it ready for the normal posting schedule
   approve     lets a Short held for your review (originality 5/10, everything else strong) go out like any
               other (approve --video <id>); without it, a held Short never goes out by itself
   test        a held test Short in one go: waits while a real Short is mid-step (--wait <minutes>, default 30,
@@ -960,6 +962,16 @@ def main(argv):
         return _test(argv)
     elif cmd == "upload":
         return _upload(argv)
+    elif cmd == "recheck":
+        if len(argv) < 2 or not argv[1].isdigit():
+            print("Usage: python -m studio recheck <video id>  (re-runs the quality checks on a rendered Short "
+                  "that failed only at QA)")
+            return 2
+        from studio import pipeline
+        health.startup()
+        state, msg = pipeline.recheck(int(argv[1]))
+        print(msg)
+        return 0 if state in ("ready", "rendering") else 1
     elif cmd == "approve":
         return _approve(argv)
     elif cmd == "experiment":
