@@ -26,6 +26,10 @@ def clipper_home(tmp_path, monkeypatch):
     from studio import config as studio_config
     scfg = tmp_path / "studio-config.json"
     scfg.write_text("{}")
+    # the tests written before 2026-12-17 check the strict rules; tests of the loose default (studio/strictness.py)
+    # switch it on themselves ("strictness": "loose" in the config)
+    from studio import strictness
+    monkeypatch.setattr(strictness, "DEFAULT", "strict")
     monkeypatch.setattr(studio_config, "CONFIG", scfg)         # nor the computer's own settings (outputs_dir ...)
     from clipper import db, settings
     db.reset_connections()

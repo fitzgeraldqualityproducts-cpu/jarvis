@@ -68,7 +68,7 @@ HOOK_BY = 5.0
 SECONDS = (18.0, 25.0)              # outside this the Short is held: 25 s is the ninth directive's hard maximum
 TARGET = (18.0, 24.0)               # the directive's ideal: past 24 s is a note, not a block
 INTERRUPT = (8.0, 14.0)
-CRITIC_MIN = 8
+CRITIC_MIN = 8                      # the strict bar; strictness "loose" (default) uses 6: see critic_min()
 CRITIC = ("hook", "pacing", "cta")
 NUMBER_HOLD = (2.0, 2.5)
 CAPTION_LEAD = 0.12                 # captions appear this much before the word is said
@@ -1157,16 +1157,22 @@ def critic(ans, last_line="", lines=None):
     probs = []
     pacing = pacing_notes(lines) if lines else []
     if on():
-        low = [k for k in CRITIC if out[k] is not None and out[k] < CRITIC_MIN]
+        bar = critic_min()
+        low = [k for k in CRITIC if out[k] is not None and out[k] < bar]
         if low:
             probs.append("critic: " + ", ".join(f"{k} {out[k]:g}/10" for k in low) + f" (every score must be "
-                         f"{CRITIC_MIN}+)" + (f": {out['note']}" if out["note"] else "") +
+                         f"{bar:g}+)" + (f": {out['note']}" if out["note"] else "") +
                          ("; make the hook stop a scroller in its first 4 words" if "hook" in low else "") +
                          ("; tighten the rhythm: every line one new thing, short spoken sentences" if "pacing" in low
                           else "") +
                          ("; " + "; ".join(pacing) if pacing and ("pacing" in low or "cta" in low) else "") +
                          ("; end on a CTA, " + CTA_RULE if "cta" in low else ""))
     return out, probs + vprobs
+
+
+def critic_min():
+    from studio import strictness
+    return strictness.critic_min()
 
 
 CRITIC_FLOOR = 6                    # after one critic rewrite, scores this high go ahead as notes (config critic_floor)
@@ -1178,7 +1184,7 @@ def critic_floor():
         v = float(config.general().get("critic_floor", CRITIC_FLOOR))
     except Exception:
         v = CRITIC_FLOOR
-    return max(0.0, min(float(CRITIC_MIN), v))
+    return max(0.0, min(float(critic_min()), v))
 
 
 def critic_soften(crit, probs, rewrites):
@@ -1237,7 +1243,7 @@ def strong_hook(hooks, ratings, checks_fn):
     for i, h in enumerate(hooks or []):
         r = ratings.get(i) or {}
         s = _score(r.get("strength"))
-        if s is None or s < CRITIC_MIN or checks_fn(h):
+        if s is None or s < critic_min() or checks_fn(h):
             continue
         if best is None or s > best[0]:
             best = (s, i)
