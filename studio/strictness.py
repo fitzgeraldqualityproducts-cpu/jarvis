@@ -7,6 +7,8 @@ Loose:
 - fact-check: a line fails only when a source contradicts it with a number more than 10% off, or contradicts it
   outright with no number to compare; an unsupported line that states no number of its own (an analogy, a hedge,
   playful framing, common knowledge) is a note
+- idea finder: fun needs 4/10 (strict: 6), originality 4/10 (3 for a really fun idea; strict: 5), a 2-step
+  answer and up to 2 terms a viewer hasn't heard are fine
 - critic: hook, pacing and CTA need 6/10 (strict: 8); originality needs 4/10 (strict: 5)
 - story check: only a maths or physics mistake (the formula's answer, units, a wrong model) stops a script
 - QA: the phone check and the story check advise; the final-cut review fails only under 5/10; one supporting
@@ -18,6 +20,10 @@ What a strict check would have stopped is saved as a lesson ("advisory (loose): 
 DEFAULT = "loose"             # used when the config doesn't say
 STRICT_CRITIC_MIN, LOOSE_CRITIC_MIN = 8, 6
 STRICT_ORIGINAL_MIN, LOOSE_ORIGINAL_MIN = 5, 4
+# the idea finder (topics.reasons), loose values (Connor's "loosen the checker guardrails", 2026-12-17: the idea pool
+# ran dry, 0 of 9 ideas kept): fun 6 -> 4; a 2-step answer is fine (dropped at 3, strict at 2); up to 2 unfamiliar
+# terms (dropped at 3, strict at 2); originality 5 -> 4 (3 for a really fun idea)
+IDEA_LOOSE = {"fun_min": 4, "steps_max": 3, "jargon_max": 3, "original_at": 4, "original_floor": 3}
 LOOSE_REVIEW_MIN = 5          # the final-cut review's overall score a loose Short needs
 NUMBER_TOLERANCE = 0.10       # a contradicted number this close to the source's is a note when loose
 STORY_KINDS_STRICT = ("model_result", "units", "model")    # story-check kinds that still stop a loose script
