@@ -469,7 +469,8 @@ def export_problems(info, rep=None, scenes=None, black=None, want=(1080, 1920), 
     from studio import edit
     from studio import video as vid_mod
     need = {"bars": ("items",), "equation": ("terms", "right"), "steps": ("items",), "wave": ("geo",),
-            "measure": ("value",), "thermo": ("value", "frac"), "orbit": ("a0", "a1", "labels")}
+            "measure": ("value",), "thermo": ("value", "frac"), "level": ("value", "frac"),
+            "orbit": ("a0", "a1", "labels")}
     for k, ov in (rep.get("overlays") or {}).items():
         miss = [f for f in need.get(ov.get("kind"), ("?",)) if ov.get(f) in (None, "", [], {})]
         if ov.get("kind") not in need or miss:
