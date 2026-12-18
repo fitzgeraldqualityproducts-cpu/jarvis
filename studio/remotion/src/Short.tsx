@@ -13,13 +13,14 @@ type Hud = {label: string; value: string; sub?: string; num?: number; from?: num
 type EndCard = {text: string; sub?: string; start: number; seconds: number; bg?: string};
 type Bar = {label: string; v: number; frac: number; text: string; top: boolean};
 type Mark = {frac: number; text: string; label: string};
-type Overlay = {kind: 'bars' | 'equation' | 'steps' | 'wave' | 'measure' | 'thermo' | 'orbit' | 'level'; x: number; y: number; w: number; h: number;
+type GasState = {press: number; spread: number; heat: number};
+type Overlay = {kind: 'bars' | 'equation' | 'steps' | 'wave' | 'measure' | 'thermo' | 'orbit' | 'level' | 'gas'; x: number; y: number; w: number; h: number;
   a0?: number; a1?: number; marker?: 'far' | 'near' | 'none'; split?: boolean;
   labels?: {lamp?: string; you?: string; ball?: string; marker?: string}; litText?: string; darkText?: string;
   items?: (Bar | string)[]; terms?: string[]; right?: string; note?: string; log?: boolean;
   span?: 'gap' | 'wavelength'; value?: string; spot?: string; label?: string; from?: string; to?: string;
   geo?: {peaks: number[]; nodes: number[]; a: number; b: number}; frac?: number; low?: string; high?: string;
-  cold?: boolean; answer?: boolean; fromFrac?: number; fromText?: string; marks?: Mark[]; down?: boolean};
+  cold?: boolean; answer?: boolean; tease?: boolean; start?: GasState; stages?: (GasState & {label: string})[]; fromFrac?: number; fromText?: string; marks?: Mark[]; down?: boolean};
 type Cue = {t: number; kind: 'cut' | 'count' | 'pop' | 'rehook' | 'payoff' | 'jump'; scene: number; until?: number;
   sfx?: string; transition?: string};
 type Scene = {start: number; end: number; image: string; video?: string; videoSeconds?: number; hold?: string;
@@ -250,7 +251,77 @@ const OverlayBox: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, s
   if (ov.kind === 'orbit') {
     return <Orbit ov={ov} span={span} p={p} />;
   }
+  if (ov.kind === 'gas') {
+    return <Gas ov={ov} span={span} p={p} />;
+  }
   return <Diagram ov={ov} span={span} p={p} />;
+};
+
+// Short 109: air (or any gas) doing what the line says. Arrows press on a soft outline, the outline grows or shrinks,
+// the particles turn blue and slow down as they cool (amber and faster as they warm); one big label at a time.
+const GAS_DOTS = Array.from({length: 26}, (_, i) => {
+  const a = i * 2.39996;                                  // a sunflower spread: even, and the same on every render
+  const r = Math.sqrt((i + 0.5) / 26) * 0.86;
+  return {x: Math.cos(a) * r, y: Math.sin(a) * r, u: i * 1.7, v: i * 2.9};
+});
+
+const Gas: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span, p}) => {
+  const frame = useCurrentFrame();
+  const t = frame / p.fps;
+  const appear = interpolate(t, [0.1, 0.4], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
+  const stages = ov.stages || [];
+  const start = ov.start || {press: 0.6, spread: 0.4, heat: 0.6};
+  const gap = span / (stages.length + 0.4);
+  const at = (time: number): GasState => {
+    let s = {...start};
+    stages.forEach((g, i) => {
+      const k = interpolate(time, [0.25 + gap * i, 0.25 + gap * i + Math.min(0.9, gap * 0.8)], [0, 1],
+        {extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: (q) => q * q * (3 - 2 * q)});
+      s = {press: s.press + (g.press - s.press) * k, spread: s.spread + (g.spread - s.spread) * k,
+        heat: s.heat + (g.heat - s.heat) * k};
+    });
+    return s;
+  };
+  const s = at(t);
+  let phase = 0;                                          // the jiggle's speed follows the heat, with no jumps
+  for (let f = 0; f < frame; f++) phase += (2 + 12 * at(f / p.fps).heat) / p.fps;
+  const lit = Math.max(0, Math.min(stages.length - 1, Math.floor((t - 0.25) / gap)));
+  const svgH = ov.h - 130;
+  const cx = ov.w / 2;
+  const cy = svgH / 2;
+  const ry = (svgH / 2 - 14) * (0.42 + 0.58 * s.spread);
+  const rx = ry * 1.35;
+  const mix = (a: number, b: number) => Math.round(a + (b - a) * s.heat);
+  const col = `rgb(${mix(54, 255)},${mix(209, 176)},${mix(255, 32)})`;      // the palette's cyan (cold) to amber (warm)
+  const label = stages[lit] ? stages[lit].label : '';
+  return (
+    <div style={{position: 'absolute', left: ov.x, top: ov.y, width: ov.w, height: ov.h, borderRadius: 28,
+      background: 'rgba(6,10,24,0.82)', border: '1px solid rgba(255,255,255,0.12)', color: 'white', opacity: appear,
+      overflow: 'hidden'}}>
+      <svg width={ov.w} height={svgH} style={{position: 'absolute', left: 0, top: 8}}>
+        <ellipse cx={cx} cy={cy} rx={rx} ry={ry} fill={col} fillOpacity={0.14} stroke={col} strokeWidth={5}
+          strokeDasharray="16 12" />
+        {GAS_DOTS.map((d, i) => (
+          <circle key={i} cx={cx + d.x * rx * 0.9 + (3 + 9 * s.heat) * Math.sin(phase + d.u)}
+            cy={cy + d.y * ry * 0.9 + (3 + 9 * s.heat) * Math.cos(phase * 1.13 + d.v)} r={11} fill={col} />
+        ))}
+        {[-1, 1].map((side) => [-0.5, 0, 0.5].map((q) => {
+          const tip = cx + side * (rx * Math.sqrt(1 - q * q * 0.8) + 18);
+          const len = 24 + 130 * s.press;
+          const y = cy + q * ry;
+          return (
+            <g key={`${side}${q}`} opacity={0.3 + 0.7 * s.press}>
+              <line x1={tip + side * len} x2={tip + side * 20} y1={y} y2={y} stroke="white" strokeWidth={6 + 8 * s.press} />
+              <polygon points={`${tip},${y} ${tip + side * 26},${y - 18} ${tip + side * 26},${y + 18}`} fill="white" />
+            </g>
+          );
+        }))}
+      </svg>
+      <div style={{position: 'absolute', left: 20, right: 20, bottom: 26, textAlign: 'center', ...big(true),
+        fontSize: Math.min(72, (ov.w - 60) / Math.max(1, label.length * 0.66)), whiteSpace: 'nowrap',
+        color: 'white', textShadow: SHADOW}}>{label}</div>
+    </div>
+  );
 };
 
 const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span, p}) => {
@@ -260,9 +331,9 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
   const appear = spring({frame: frame - Math.round(0.15 * fps), fps, config: {damping: 200}, durationInFrames: 10});
   const panel: React.CSSProperties = {position: 'absolute', left: ov.x, top: ov.y, width: ov.w, height: ov.h,
     boxSizing: 'border-box', padding: '26px 34px', borderRadius: 28,
-    background: ov.answer ? 'rgba(6,10,24,0.88)' : 'rgba(6,10,24,0.58)',       // the answer never has the picture showing through
-    border: '1px solid rgba(255,255,255,0.12)', color: 'white', opacity: appear,
-    transform: `translateY(${(1 - appear) * 30}px)`, display: 'flex', flexDirection: 'column',
+    background: ov.answer || ov.tease ? 'rgba(6,10,24,0.88)' : 'rgba(6,10,24,0.58)',       // the answer never has the picture showing through
+    border: '1px solid rgba(255,255,255,0.12)', color: 'white', opacity: ov.tease ? 1 : appear,
+    transform: ov.tease ? undefined : `translateY(${(1 - appear) * 30}px)`, display: 'flex', flexDirection: 'column',
     justifyContent: 'center', textShadow: SHADOW};
   // the payoff's value: as big as fits the room beside (or above) its drawing
   const answerSize = (text: string | undefined, room: number, plain: number) =>
@@ -376,7 +447,9 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
     // Iteration 2 upgrade: with a start ("from", e.g. 59°F at sea level) the liquid starts there and visibly
     // drops (or rises) to the answer, passing its milestones, instead of filling up from empty
     const f0 = ov.fromFrac ?? 0;
-    const move = ov.fromFrac !== undefined ? interpolate(t, [0.35, 1.9], [0, 1], {extrapolateLeft: 'clamp',
+    // the opening's teaser is already moving in the first frames and keeps going, its value still a question
+    const move = ov.tease ? interpolate(t, [0, 2.6], [0, 1], {extrapolateRight: 'clamp'})
+      : ov.fromFrac !== undefined ? interpolate(t, [0.35, 1.9], [0, 1], {extrapolateLeft: 'clamp',
       extrapolateRight: 'clamp', easing: (x) => 1 - Math.pow(1 - x, 3)}) : fill;
     const level = tubeH * (f0 + ((ov.frac || 0) - f0) * move);
     const col = ov.cold ? p.palette.cyan : p.palette.amber;
@@ -401,12 +474,12 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
         <div style={{display: 'flex', flexDirection: 'column'}}>
           {ov.label ? <div style={{fontFamily: SANS, fontWeight: 700, fontSize: 40, letterSpacing: '0.03em',
             maxWidth: ov.w - 260}}>{ov.label}</div> : null}
-          {ov.fromText ? <div style={{fontFamily: SANS, fontWeight: 700, fontSize: 40, opacity: 0.85, marginTop: 6}}>
+          {ov.fromText && !ov.tease ? <div style={{fontFamily: SANS, fontWeight: 700, fontSize: 40, opacity: 0.85, marginTop: 6}}>
             from {ov.fromText}</div> : null}
           {(ov.marks || []).map((m, i) => <div key={i} style={{fontFamily: SANS, fontWeight: 700, fontSize: 36,
             color: p.palette.amber, marginTop: 4}}>{m.text} {m.label}</div>)}
-          <div style={{...big(true), fontSize: answerSize(ov.value, ov.w - 68 - 215 - 40, 96), whiteSpace: 'nowrap', color: col, opacity: Math.min(1, pop * 1.4),
-            transform: `scale(${0.6 + 0.4 * pop})`, transformOrigin: 'left center', marginTop: 8}}>{ov.value}</div>
+          <div style={{...big(true), fontSize: ov.tease ? 130 : answerSize(ov.value, ov.w - 68 - 215 - 40, 96), whiteSpace: 'nowrap', color: col,
+            opacity: ov.tease ? 1 : Math.min(1, pop * 1.4), transform: `scale(${ov.tease ? 1 : 0.6 + 0.4 * pop})`, transformOrigin: 'left center', marginTop: 8}}>{ov.value}</div>
         </div>
       </div>
     );
