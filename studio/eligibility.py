@@ -64,13 +64,16 @@ def upcoming(now=None):
 
 def _analytics_total(metrics, content, start, end):
     """The channel's total of the first metric YouTube answers, for one content type (SHORTS or
-    VIDEO_ON_DEMAND) between two dates. (value, basis) or (None, why)."""
+    VIDEO_ON_DEMAND) between two dates. (value, basis) or (None, why).
+    Asked split by content type with no filter (YouTube refused "filters=creatorContentType==SHORTS" with
+    "Invalid value", seen in the 2026-12-17 report); the row for `content` is picked out, and a missing row
+    means none of that kind was watched."""
     guard.allow("youtube.analytics", f"{content} totals for eligibility", record=False)
     for metric in metrics:
         try:
             status, _, body = publish._http("GET", analytics.ANALYTICS + "?" + urllib.parse.urlencode(
                 {"ids": "channel==MINE", "startDate": start, "endDate": end, "metrics": metric,
-                 "dimensions": "creatorContentType", "filters": f"creatorContentType=={content}"}), publish._auth())
+                 "dimensions": "creatorContentType"}), publish._auth())
             r = publish._check(status, body, "analytics")
         except Exception as e:
             if metric == metrics[-1]:
@@ -79,9 +82,11 @@ def _analytics_total(metrics, content, start, end):
         rows = r.get("rows") or []
         heads = [h["name"] for h in r.get("columnHeaders") or []]
         if metric in heads:
-            if not rows:
+            kind = heads.index("creatorContentType") if "creatorContentType" in heads else None
+            mine = [row for row in rows if kind is None or str(row[kind]).upper() == content]
+            if not mine:
                 return 0, f"YouTube Analytics {metric} (nothing in this period)"
-            return int(rows[0][heads.index(metric)] or 0), f"YouTube Analytics {metric}"
+            return int(sum(float(row[heads.index(metric)] or 0) for row in mine)), f"YouTube Analytics {metric}"
     return None, "YouTube Analytics has no data for this yet"
 
 

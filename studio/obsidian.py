@@ -4,12 +4,20 @@ vault()        the vault folder: config "obsidian_vault", else the first of the 
                (OneDrive\\Documents\\Obsidian Vault, Documents\\Obsidian Vault). None when there's no vault.
 write(text)    saves the note as <vault>/HussUniversity/Weekly reports/<date>.md. Returns the path or None.
 review(idx)    the "what worked / what flopped / what changes next" part, from real results only.
+home(v)        keeps the vault's Home note pointing at every report, Jarvis conversation and the About Connor
+               note (Connor's pick A, 2026-12-18), so nothing in the vault is a loose dot in the graph.
 
-Only this one folder inside the vault is ever written; nothing else in the vault is read or changed."""
+Only the report folder and the list between the markers in Home.md are ever written: anything Connor types
+in Home.md outside the markers is kept, and nothing else in the vault is changed."""
 import time
 from pathlib import Path
 
 FOLDER = ("HussUniversity", "Weekly reports")
+HOME = "Home"
+BACK = "Back to [[Home]]"
+START, END = "<!-- jarvis:start -->", "<!-- jarvis:end -->"
+TALKS = ("Jarvis", "Conversations")
+MAX_TALKS = 30
 WORKED_AT = 55.0          # index 50 = this channel's typical Short
 FLOPPED_AT = 45.0
 
@@ -49,8 +57,53 @@ def write(text, now=None):
     folder.mkdir(parents=True, exist_ok=True)
     out = folder / f"{time.strftime('%Y-%m-%d', time.localtime(now or time.time()))}.md"
     tags = "---\ntags: [youtube, weekly-report]\n---\n\n"
-    out.write_text(tags + text, encoding="utf-8")
+    out.write_text(tags + text.rstrip("\n") + f"\n\n{BACK}\n", encoding="utf-8")
+    try:
+        home(v)
+    except Exception as e:
+        print(f"(couldn't update the Obsidian Home note: {str(e)[:160]})")
     return out
+
+
+def _day(stem):
+    try:
+        d = time.strptime(stem, "%Y-%m-%d")
+    except ValueError:
+        return stem
+    return time.strftime("%a %b ", d) + str(d.tm_mday) + time.strftime(", %Y", d)
+
+
+def _links(folder, rel, limit=None):
+    if not folder.is_dir():
+        return []
+    notes = sorted((f for f in folder.glob("*.md")), key=lambda f: f.stem, reverse=True)[:limit]
+    return [f"- [[{rel}/{f.stem}|{_day(f.stem)}]]" for f in notes]
+
+
+def home(v=None):
+    """Writes the list part of <vault>/Home.md (made if missing). Returns the path or None."""
+    v = v or vault()
+    if not v:
+        return None
+    path = v / f"{HOME}.md"
+    reports = _links(v.joinpath(*FOLDER), "/".join(FOLDER))
+    talks = _links(v.joinpath(*TALKS), "/".join(TALKS), MAX_TALKS)
+    block = [START, "", "## Me", "", "- [[About Connor]] (Jarvis reads this before every answer: edit it to teach him)",
+             "", "## HussUniversity weekly reports", ""] + (reports or ["- None yet."])
+    block += ["", "## Talks with Jarvis", ""] + (talks or ["- None yet."])
+    block += ["", "_Jarvis keeps this list up to date. Write your own notes above or below it._", END]
+    block = "\n".join(block)
+    old = path.read_text(encoding="utf-8", errors="ignore") if path.exists() else ""
+    if START in old and END in old:
+        head, rest = old.split(START, 1)
+        new = head + block + rest.split(END, 1)[1]
+    elif old:
+        new = old.rstrip("\n") + "\n\n" + block + "\n"
+    else:
+        new = "# Home\n\nThe start page of this vault.\n\n" + block + "\n"
+    if new != old:
+        path.write_text(new, encoding="utf-8")
+    return path
 
 
 def _row(r):

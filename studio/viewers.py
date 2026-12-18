@@ -162,7 +162,7 @@ def text():
         return ("No viewer numbers yet. YouTube shows swipe-aways and watch-to-end 1-3 days after a Short goes "
                 "public, and only once it has enough views.\n")
     ch = data.get("channel") or {}
-    pc = (lambda x: "not available yet" if x is None else f"{100 * x:.0f}%")
+    from studio.analytics import share as pc
     lines = [f"Typical Short here ({data['n']} measured): {pc(ch.get('stayed'))} didn't swipe away, "
              f"{pc(ch.get('hold_2s'))} still there at 2 seconds, {pc(ch.get('end_hold'))} watched to the end.", ""]
     for g in GROUPS:

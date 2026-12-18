@@ -233,7 +233,9 @@ def summary(now=None):
              "retention": "lines where real viewers left fastest",
              "story_math": "numbers the viewer couldn't trace", "story_units": "unit or formula slips",
              "story_model": "the wrong physics model", "story_logic": "stories that didn't follow",
+             "missing_value": "a number no source states", "one_question": "payoffs that didn't answer the hook",
+             "improve_pictures": "pictures to improve", "improve_script": "scripts to improve",
              "other": "other problems"}
-    parts = [f"{names.get(k, k)} {v}" for k, v in sorted(c.items(), key=lambda kv: -kv[1])]
+    parts = [f"{names.get(k, k.replace('_', ' '))} {v}" for k, v in sorted(c.items(), key=lambda kv: -kv[1])]
     return (f"In the last 30 days the checks stopped work {total} time(s): " + ", ".join(parts) +
             ". Each of these is now told to the writer and the idea finder so it doesn't repeat.")

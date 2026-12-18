@@ -397,6 +397,14 @@ def _fmt(x, pct=False, dec=0):
     return f"{x:.{dec}f}%" if pct else f"{x:,.{dec}f}"
 
 
+def share(x):
+    """A 0-1 share as a percent. YouTube's retention curve goes over 100% when viewers rewatch a looping Short;
+    "161% still there" reads as a mistake, so it shows as "100% (rewatched)"."""
+    if x is None:
+        return "not available yet"
+    return "100% (rewatched)" if x > 1.0 else f"{100 * x:.0f}%"
+
+
 def report(now=None, save=True):
     """The weekly report text (plain words; only real numbers; missing ones say so)."""
     now = now or time.time()
@@ -405,7 +413,8 @@ def report(now=None, save=True):
     vids = videos()
     week = [v for v in vids if (_iso_ts(v.get("published_at")) or 0) >= now - 7 * 86400 and v.get("privacy") == "public"]
     idx = index_all(now)
-    lines = [f"# {ch.get('title', 'Business channel')}: weekly report ({_date(now)})", "",
+    lines = [f"# {ch.get('title', 'Business channel')}: weekly report "         # local date, as the note's file name
+             f"({time.strftime('%Y-%m-%d', time.localtime(now))})", "",
              f"- Subscribers: {_fmt(tot.get('subscriberCount'))}",
              f"- Channel views: {_fmt(tot.get('viewCount'))}",
              f"- Shorts published this week: {len(week)} (all time: {sum(1 for v in vids if v.get('privacy') == 'public')})", ""]
@@ -418,11 +427,11 @@ def report(now=None, save=True):
             d = (latest(v["youtube_id"], "data_api") or {}).get("metrics") or {}
             i = (idx.get(v["youtube_id"]) or {}).get("index")
             st = stayed(a.get("views"), a.get("engagedViews"))
-            pc = (lambda x: _fmt(None if x is None else 100 * x, pct=True))
+            pc = share
             lines.append(f"| {v['title']} ({v.get('privacy')}) | {_fmt(a.get('views', d.get('viewCount')))} | "
                          f"{pc(st)} | {pc(a.get('hold_2s'))} | {pc(a.get('end_hold'))} | "
                          f"{_fmt(a.get('averageViewPercentage'), pct=True)} | "
-                         f"{_fmt(None if a.get('hook_hold') is None else 100 * a['hook_hold'], pct=True)} | "
+                         f"{share(a.get('hook_hold'))} | "
                          f"{_fmt(a.get('likes', d.get('likeCount')))} | {_fmt(d.get('commentCount'))} | "
                          f"{_fmt(a.get('shares'))} | "
                          f"{_fmt(a.get('subscribersGained'))} | {_fmt(i, dec=0) if i is not None else 'after 3 days'} |")
