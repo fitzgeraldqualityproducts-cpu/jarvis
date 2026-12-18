@@ -187,7 +187,10 @@ def test_weekly_report_goes_into_the_obsidian_vault(studio_home, monkeypatch, tm
     assert "## What worked\n\n- Moon heat: index 71" in text and "## What flopped\n\n- Dull one: index 30" in text
     assert "Typical" not in text and "## What changes next" in text
     out = obsidian.write("# Report\n")
-    assert out.parent == v / "HussUniversity" / "Weekly reports" and out.read_text().endswith("# Report\n")
+    assert out.parent == v / "HussUniversity" / "Weekly reports" and "# Report\n" in out.read_text()
+    assert out.read_text().endswith("Back to [[Home]]\n")
+    home = (v / "Home.md").read_text()
+    assert f"[[HussUniversity/Weekly reports/{out.stem}|" in home and "[[About Connor]]" in home
     from studio import config
     config.set_values(obsidian_report=False)
     assert obsidian.write("x") is None

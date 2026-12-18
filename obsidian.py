@@ -271,6 +271,8 @@ PROFILE_NAME = "About Connor"
 LOG_DIR = "Jarvis/Conversations"
 LEARNED = "## Things Jarvis learned"
 PROFILE_TEMPLATE = """# About Connor
+Back to [[Home]]
+
 Jarvis reads this note before every answer. Edit it any time to teach him about you:
 add lines, change them, or delete what's wrong.
 
@@ -317,7 +319,7 @@ def profile(limit=4000):
         return ""
     lines = [l for l in path.read_text(errors="ignore").splitlines()
              if l.strip() and not l.strip().startswith(("- (for example", "(Jarvis adds", "Jarvis reads this note",
-                                                         "add lines, change them"))]
+                                                         "add lines, change them", "Back to [[Home]]"))]
     return "\n".join(lines)[:limit]
 
 
@@ -354,6 +356,15 @@ def context_for(question, limit=3, chars=900):
     return "\n\n".join(f"### Note: {t}\n{x}" for t, x in hits[:limit])
 
 
+def _home(v):
+    """Adds the new note to the vault's Home page (studio/obsidian.home keeps that list)."""
+    try:
+        from studio import obsidian as studio_obsidian
+        studio_obsidian.home(v)
+    except Exception as e:
+        print(f"(couldn't update the Obsidian Home note: {str(e)[:160]})")
+
+
 def log_exchange(user, answer):
     """Appends one exchange to today's conversation log in the vault."""
     v = vault()
@@ -364,8 +375,10 @@ def log_exchange(user, answer):
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"{now:%Y-%m-%d}.md"
     if not path.exists():
-        path.write_text(f"# Conversations with Jarvis, {now:%A %B} {now.day}\n\n")
+        path.write_text(f"# Conversations with Jarvis, {now:%A %B} {now.day}\n\nBack to [[Home]]\n\n",
+                        encoding="utf-8")
+        _home(v)
     short = lambda s, n: (s[:n].rsplit(" ", 1)[0] + "…") if len(s) > n else s
-    with path.open("a") as f:
+    with path.open("a", encoding="utf-8") as f:
         f.write(f"- **{now.strftime('%I:%M %p').lstrip('0')}** You: {short(user, 200)}\n"
                 f"  Jarvis: {short(answer, 400)}\n")

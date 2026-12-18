@@ -24,16 +24,18 @@ def shorts(stats, monkeypatch):
         if "creatorContentType" in url:
             p = dict(urllib.parse.parse_qsl(url.split("?", 1)[1]))
             assert "revenue" not in url.lower()
-            if "VIDEO_ON_DEMAND" in p["filters"]:              # no long videos: 0 watch minutes
+            assert "filters" not in p                           # YouTube refuses a creatorContentType filter
+            if p["metrics"] == "estimatedMinutesWatched":       # no long videos: 0 watch minutes
                 return 200, {}, json.dumps({"columnHeaders": [{"name": "creatorContentType"}, {"name": p["metrics"]}],
-                                            "rows": [["VIDEO_ON_DEMAND", totals.get("minutes", 0)]]}).encode()
+                                            "rows": [["VIDEO_ON_DEMAND", totals.get("minutes", 0)],
+                                                     ["SHORTS", 999]]}).encode()
             if p["metrics"] == "engagedViews" and not totals["engaged"]:
                 return 400, {}, json.dumps({"error": {"errors": [{"reason": "badRequest"}]}}).encode()
             start = datetime.date.fromisoformat(p["startDate"])
             end = datetime.date.fromisoformat(p["endDate"])
             n = totals["90"] if (end - start).days > 40 else totals["28"]
             return 200, {}, json.dumps({"columnHeaders": [{"name": "creatorContentType"}, {"name": p["metrics"]}],
-                                        "rows": [["SHORTS", n]]}).encode()
+                                        "rows": [["SHORTS", n], ["VIDEO_ON_DEMAND", 7]]}).encode()
         return inner(method, url, headers, data)
     monkeypatch.setattr(publish, "HTTP", http)
     return totals
