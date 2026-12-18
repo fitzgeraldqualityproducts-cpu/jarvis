@@ -202,6 +202,9 @@ def overlay(scene):
         items = [" ".join(str(i).split())[:40] for i in (scene.get("items") or [])[:4] if str(i).strip()]
         if len(items) < 2:
             return None
+        gas = gas_stages(items)
+        if gas:
+            return {"kind": "gas", **gas, **ANSWER_BOX}
         return {"kind": "steps", "items": items, **OVERLAY}
     if t == "wave":
         span = "wavelength" if str(scene.get("span") or "").lower().startswith("wave") else "gap"
@@ -368,6 +371,78 @@ def overlays(scenes, look="hud"):
         if ov:
             out[k] = ov
     return out
+
+
+# ---------- air (or any gas) shown doing what the steps say (Short 109, 2026-12-18) ----------
+# "Pressure falls / Air spreads out / Air cools" was three lines of small text over a plane. The same steps are now
+# drawn: particles in a soft outline, arrows pressing on it from outside (pressure), the outline growing or
+# shrinking (spread), the particles turning blue and slowing or amber and speeding up (heat).
+GAS = re.compile(r"\b(air|gas|gases|steam|vapou?r|atmosphere|molecules?|particles?)\b", re.I)
+_DOWN = r"(falls?|drops?|lowers?|decreases?|shrinks?|eases?|lower|less|thins?)"
+_UP = r"(rises?|builds?|increases?|grows?|climbs?|higher|more)"
+GAS_MOVES = (       # (what changes, to 0 = low / 1 = high, the words for it)
+    ("press", 0.15, re.compile(rf"\bpressure\b.*\b{_DOWN}\b|\b(lower|less|falling) pressure\b", re.I)),
+    ("press", 1.0, re.compile(rf"\bpressure\b.*\b{_UP}\b|\b(higher|more|rising) pressure\b", re.I)),
+    ("spread", 1.0, re.compile(r"\b(spreads?|expands?|spreading|expanding|thins? out|puffs? up)\b", re.I)),
+    ("spread", 0.4, re.compile(r"\b(squeez\w+|squash\w*|compress\w*|contracts?|packs? (in|together))\b", re.I)),
+    ("heat", 0.0, re.compile(r"\b(cools?|cooling|colder|chills?|gets cold|temperature (falls|drops))\b", re.I)),
+    ("heat", 1.0, re.compile(r"\b(warms?|warming|heats?|hotter|gets hot|temperature rises)\b", re.I)),
+)
+
+
+def gas_stages(items):
+    """{"start": {press, spread, heat}, "stages": [{label, press, spread, heat}]} when every step is a change in a gas
+    and one of them is it spreading or being squeezed, else None (the steps stay a list). Only with the motion
+    pack on (new look: off until Connor approves a sample)."""
+    from studio import motionpack
+    if not motionpack.on() or not GAS.search(" ".join(items)):
+        return None
+    found = []
+    for it in items:
+        ch = {}
+        for what, to, rx in GAS_MOVES:
+            if rx.search(it):
+                if what in ch:
+                    return None                    # "warm air cools": which way isn't clear, so keep the words
+                ch[what] = to
+        if not ch:
+            return None
+        found.append(ch)
+    if not any("spread" in ch for ch in found):
+        return None
+    now = {}
+    for what, low, high, rest in (("press", 0.15, 1.0, 0.6), ("spread", 0.4, 1.0, 0.4), ("heat", 0.0, 1.0, 0.6)):
+        first = next((ch[what] for ch in found if what in ch), None)
+        now[what] = rest if first is None else high if first == low else low     # it starts from the other end
+    start, stages = dict(now), []
+    for it, ch in zip(items, found):
+        now = {**now, **ch}
+        stages.append({"label": it, **now})
+    return {"start": start, "stages": stages}
+
+
+TEASE_MIN_H = 210
+TEASE_BOTTOM = 1150
+
+
+def opening_tease(ovs, beats, title_box):
+    """The hook's question shown happening: when the payoff is a thermometer, the opening gets one too, under the
+    title, its liquid already dropping (or rising) with "?" for the value (Short 109 opened on a plain plane;
+    nothing looked cold). It runs to the end of the scale, so it never gives the answer away. Motion pack only."""
+    from studio import motionpack
+    k = next((i for i, b in enumerate(beats or []) if b == "payoff"), None)
+    ov = (ovs or {}).get(k)
+    if not motionpack.on() or not k or not ov or ov.get("kind") != "thermo" or 0 in ovs or not title_box:
+        return ovs
+    y = int(title_box[3]) + 30
+    if TEASE_BOTTOM - y < TEASE_MIN_H:
+        return ovs
+    start = ov.get("fromFrac", 0.6)
+    down = ov.get("frac", 0.0) < start if "fromFrac" in ov else bool(ov.get("cold"))
+    unit = re.sub(r"[-\u2212\d.,\s]", "", str(ov.get("value") or ""))
+    return {**ovs, 0: {"kind": "thermo", "tease": True, "value": f"? {unit}".strip(), "fromFrac": start,
+                       "frac": 0.0 if down else 1.0, "low": "", "high": "", "label": "", "cold": down,
+                       "x": 230, "w": 550, "y": y, "h": min(300, TEASE_BOTTOM - y)}}
 
 
 ANSWER_BOX = {"x": 80, "y": 570, "w": 850, "h": 500}     # the payoff's diagram: bigger, still above the captions

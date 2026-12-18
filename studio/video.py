@@ -438,7 +438,8 @@ when the narration never said where the moons are). Every scene must explain or 
 decorate it: a number gets number (it lands as itself with its unit and holds; it never counts through
 in-between values); a calculation whose terms the line says gets equation (it builds term by term); two or
 more quantities compared get compare (side by side, same unit); sizes far apart get scale; a process of three or more real stages gets steps (never a list that
-only restates the line's words: that card just covers the picture);
+only restates the line's words: that card just covers the picture; steps in a gas, like "Pressure falls", "Air
+spreads out", "Air cools", are drawn as moving air: one short item per change, in order);
 when offered, a temperature gets temperature, a distance or spacing gets measure, a wave gets wave, a climb,
 height, altitude or depth gets level (DEMONSTRATE, Iteration 2 upgrade: a change is drawn moving, from where it
 starts to where it ends: a temperature that falls as you climb gets temperature with "from" set to the start). headline only
@@ -694,7 +695,10 @@ def peak_note(i, line):
 
 OPENING_NOTE = ("OPENING (scene 1): the first picture is the most dramatic thing the hook names, HAPPENING, with "
                 "strong contrast and motion (a hook about lightning and a lamp opens on a lightning bolt striking "
-                "the lamp, never a calm still of the lamp). Say it in \"opening\" and make it scene 1's \"art\".")
+                "the lamp, never a calm still of the lamp). When the hook asks HOW something is (how cold, hot, "
+                "fast, big, deep), the picture must SHOW that quality at its true strength, not only the thing (how "
+                "cold it is outside a jet: ice crystals and frost creeping over the cabin window with the wing beyond, "
+                "never just a plane), and never an effect the real thing doesn't have. Say it in \"opening\" and make it scene 1's \"art\".")
 
 
 def opening_scene(scene, opening):
@@ -1467,15 +1471,17 @@ def fitting_titles(titles, said):
     return ok or sorted(titles, key=lambda x: len(title_misses(x, said)))
 
 
+CAPTION_LEAD = 0.3       # a caption that comes up this close before the cut is the new line's own (captions lead by 0.12 s)
 TEXT_WAIT_MAX = 0.5      # share of a scene its card/header may wait for the last line's caption to go
 
 
 def text_wait(pages, start, end):
     """Seconds into a scene before its card, counter and header come in: while a caption page that began before
     the cut is still up (the lightning sample, video 91: the "44 x 25" card came in under "This Short runs 25
-    seconds," and read as two captions at once), else 0. Never more than half the scene."""
+    seconds," and read as two captions at once), else 0. Never more than half the scene. The new line's own first
+    caption is up just before the cut and doesn't count: Short 109's cards all waited 1-1.8 s for it."""
     for pg in pages or []:
-        if pg.get("text") and float(pg["s"]) < start < float(pg["e"]):
+        if pg.get("text") and float(pg["s"]) < start - CAPTION_LEAD and start < float(pg["e"]):
             return round(min(float(pg["e"]) - start, TEXT_WAIT_MAX * max(0.0, end - start)), 3)
     return 0
 
@@ -2703,6 +2709,7 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
             used["sfx"] = f"none (the sound effects weren't used: {str(e)[:200]})"
     lively = eng["edit"] == "lively"
     ovs = edit.answer_overlay(edit.overlays(scenes, look), beats) if lively else {}
+    ovs = edit.opening_tease(ovs, beats, boxes[0] if look == "hud" and boxes else None) if lively else ovs
     text_boxes = [list(b) for b in boxes]                   # the counter/title alone, for the overlap check
     if lively:
         for k, ov in ovs.items():                            # the diagrams count as drawn visuals for the safe area
