@@ -262,8 +262,10 @@ def test_a_thrown_out_picture_gets_stock_then_a_repaint_then_plain(studio_home, 
         raws[k] = tmp_path / f"raw_{k}.png"
         Image.new("RGB", (64, 112), (200, 100, 50)).save(raws[k])
     calls, fetched, painted = [], [], []
+    # the swapped-in pictures pass their second look (Connor's pick 3, 2026-12-18: one more call)
     monkeypatch.setattr(claude, "RUNNER", lambda p, t, web, **kw: calls.append(1) or json.dumps(
-        {"problems": [{"scene": n, "issue": "melted wings", "severity": "major"} for n in (2, 3, 4, 5)]}))
+        {"problems": [{"scene": n, "issue": "melted wings", "severity": "major"} for n in (2, 3, 4, 5)]
+         if len(calls) == 1 else []}))
 
     def fetch(query, seconds, used=()):
         fetched.append(query)
@@ -287,7 +289,7 @@ def test_a_thrown_out_picture_gets_stock_then_a_repaint_then_plain(studio_home, 
     assert meta["stills_check"]["with"] == {"2": "stock", "3": "repainted", "4": "repainted",
                                              "5": "a nearby scene's picture, shown closer"}
     assert fetched == ["airplane wing", "airplane"]          # never stock for the Short's own main subject
-    assert len(calls) == 1 and photos[1]["still"] and photos[1]["source"] == "pixabay" and list(photos) == [1]
+    assert len(calls) == 2 and photos[1]["still"] and photos[1]["source"] == "pixabay" and list(photos) == [1]
     assert Image.open(raws[1]).size == (1080, 1920) and raws[4].name == "standin_05.png"
     assert len(painted) == 9 and all("distant view of one small" in p for p in painted)
 
@@ -342,7 +344,8 @@ def test_a_nasa_photo_must_show_the_scene_and_its_painted_picture_is_the_fallbac
     photos = video._real_photos(7, scenes, raws, used)
     assert list(photos) == [1] and raws[0].name == "raw_0.png" and len(scenes[0]["shots"]) == 2
     assert "framed_02" in raws[1].name and "didn't show it" in used["photos"]
-    monkeypatch.setattr(finalreview, "stills_check", lambda *a, **k: {"bad": {1: "a blur"}, "problems": [], "sheet": ""})
+    monkeypatch.setattr(finalreview, "stills_check", lambda *a, **k: {"bad": {} if k.get("name") == "stills_recheck"
+                                                                      else {1: "a blur"}, "problems": [], "sheet": ""})
     monkeypatch.setattr(art, "repaint", lambda *a, **k: 1 / 0)             # not needed
     video._stills_check(7, scenes, list("abc"), raws, photos, tmp_path, used, meta, look="hud")
     assert raws[1].name == "raw_1.png" and not photos and meta["stills_check"]["with"] == {"2": "its painted picture"}
