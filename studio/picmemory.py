@@ -86,10 +86,44 @@ def subject_of(scene, line=""):
             name = art.main_thing(art.subject(scene, line))
         except Exception:
             name = str(scene.get("art") or "")
+    if not scene.get("real") or str(scene.get("real")).strip().lower() in _thing_keys():
+        # "small white airliner", "white jet cruising" -> "airliner" (Connor's pick 2, 2026-12-18)
+        thing = _thing(name if scene.get("real") else str(scene.get("art") or line or name)[:160])
+        if thing:
+            return thing
     words = re.sub(r"[^a-z '-]", " ", name.lower()).split()
     while words and words[0] in ("a", "an", "the", "one", "our"):
         words = words[1:]
     return " ".join(words[:3])
+
+
+# Picture memory filed the jet of Shorts 103, 105 and 109 as five different subjects ("small white airliner", "white
+# airliner high", "out an airliner"...), so "wrong in 2+ Shorts -> real photo first" never fired (Connor's pick 2,
+# 2026-12-18). A subject that names a known thing is filed under that thing; old notes are read the same way.
+
+def _thing(text):
+    try:
+        from studio import photofirst
+        return photofirst.thing_of(text)
+    except Exception:
+        return ""
+
+
+def _thing_keys():
+    try:
+        from studio import photofirst
+        return photofirst.KEYS
+    except Exception:
+        return set()
+
+
+def same_subject(a, b):
+    """True when two saved subjects are the same thing ("white airliner high" and "airliner")."""
+    a, b = str(a or ""), str(b or "")
+    if a == b:
+        return bool(a)
+    ta, tb = _thing(a), _thing(b)
+    return bool(ta) and ta == tb
 
 
 # ---------- saving ----------
@@ -197,7 +231,14 @@ def matches(subject, text):
     """A past subject applies to a scene when all its main words are in the scene's words ("saturn" in "a giant
     ringed Saturn over a city")."""
     sw = _words(subject)
-    return bool(sw) and sw <= _words(text)
+    if bool(sw) and sw <= _words(text):
+        return True
+    thing = _thing(subject)
+    try:
+        from studio import photofirst
+        return bool(thing) and thing in photofirst.things_in(text)
+    except Exception:
+        return False
 
 
 def past(subject, now=None, video_id=None, text=None):
@@ -205,7 +246,7 @@ def past(subject, now=None, video_id=None, text=None):
     (this Short's own notes left out). With text: every past subject whose words are in that text."""
     out = {"kinds": Counter(), "videos": set(), "worked": []}
     for x in recent(now):
-        ok = matches(x.get("subject"), text) if text is not None else x.get("subject") == subject
+        ok = matches(x.get("subject"), text) if text is not None else same_subject(x.get("subject"), subject)
         if not ok or (video_id is not None and x.get("video") == video_id):
             continue
         if x.get("outcome") == "worked":
@@ -258,6 +299,9 @@ def _photo_name(subj, now, sc):
     """The shortest past subject that matched this scene ("saturn"), as a photo search name."""
     text = f"{sc.get('art') or ''}"
     names = sorted({x.get("subject") for x in recent(now) if matches(x.get("subject"), text)}, key=len)
+    thing = _thing(subj) or next((_thing(n) for n in names if _thing(n)), "")
+    if thing:
+        return thing                      # a known thing: its own photo search (photofirst.find)
     return (names[0] if names else subj).title()
 
 
@@ -299,7 +343,7 @@ def planner_advice(now=None, top=5):
     for x in recent(now):
         if x.get("outcome") != "failed" or not x.get("subject"):
             continue
-        by.setdefault(x["subject"], Counter())[x.get("kind")] += 1
+        by.setdefault(_thing(x["subject"]) or x["subject"], Counter())[x.get("kind")] += 1
     worst = sorted(by.items(), key=lambda kv: -sum(kv[1].values()))[:top]
     say = {name: s for name, _rx, _fx, s in KINDS}
     lines = []
@@ -323,7 +367,7 @@ def summary(now=None):
     failed = [x for x in notes if x.get("outcome") == "failed"]
     worked = [x for x in notes if x.get("outcome") == "worked"]
     kinds = Counter(x.get("kind") for x in failed)
-    subj = Counter(x.get("subject") for x in failed)
+    subj = Counter(_thing(x.get("subject")) or x.get("subject") for x in failed)
     say = {name: s for name, _rx, _fx, s in KINDS}
     out = [f"Last {WINDOW_DAYS} days: {len(failed)} picture(s) turned down, {len(worked)} noted as working.",
            "Why: " + ", ".join(f"{n} {say.get(kd, kd)}" for kd, n in kinds.most_common()) + "."]

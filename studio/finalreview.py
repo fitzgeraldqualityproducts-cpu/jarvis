@@ -265,18 +265,25 @@ def image_sheet(paths, out):
     return out
 
 
-def stills_check(video_id, pictures, lines, photos=()):
+def stills_check(video_id, pictures, lines, photos=(), peak=None, name="stills_check"):
     """{"bad": {scene index: issue}, "problems": [...], "sheet": path} for the scene pictures {index: path}.
-    One Claude call (the Read tool only, to open the sheet). None when switched off or there are no pictures."""
+    One Claude call (the Read tool only, to open the sheet). None when switched off or there are no pictures.
+    peak: the payoff scene's index; its picture is judged on whether it shows the reveal (Connor's pick 5,
+    2026-12-18: the second redraw round of Shorts 103 and 105 was only for a weak payoff picture)."""
     if not stills_on() or not pictures:
         return None
     from studio import claude
     order = sorted(pictures)
     folder = os.path.dirname(str(pictures[order[0]]))
-    out = os.path.join(folder, "stills_check.png")
+    out = os.path.join(folder, f"{name}.png")
     image_sheet([pictures[k] for k in order], out)
-    said = "\n".join(f"Scene {n} ({'a real photo' if k in photos else 'an AI picture'}): the narrator says "
+    said = "\n".join(f"Scene {n} ({'a real photo' if k in photos else 'an AI picture'}"
+                      f"{', THE PAYOFF: the big reveal' if k == peak else ''}): the narrator says "
                       f"\"{lines[k] if k < len(lines) else ''}\"" for n, k in enumerate(order, 1))
+    if peak in order:
+        said += (f"\nScene {order.index(peak) + 1} is the payoff, the moment the Short reveals its answer. Call its "
+                 "picture \"major\" if a viewer couldn't tell from it alone what is being revealed (a generic or "
+                 "unrelated scene, the thing too small to see, or the comparison not shown).")
     ans = claude.ask_json(
         f"""You check the background pictures of a science YouTube Short BEFORE it is put together. The picture is a
 sheet of {len(order)} scene backgrounds, numbered in order. Captions, numbers and diagrams are drawn on top later, so

@@ -473,15 +473,18 @@ def object_refs(video_id, scenes, look="diagram"):
             if not made:
                 continue
             best = made[0]
+            ok = list(range(len(made)))
+            try:                                       # a broken take (melted car) never becomes the reference:
+                hard = hard_subject(th) if drawability_on() and broken_on() else ""
+                if hard:                               # with every take broken the thing is drawn from its words
+                    flags = broken(made, [hard] * len(made))   # alone, so one broken jet isn't copied into every
+                    ok = [k for k in ok if not flags[k][0]]   # scene (Connor's pick 4, 2026-12-18)
+            except Exception:
+                pass
+            if not ok:
+                print(f"[studio] reference picture of {th[:40]} left out: every take came out broken")
+                continue
             if len(made) > 1:
-                ok = list(range(len(made)))
-                try:                                   # a broken take (melted car) loses unless all are
-                    hard = hard_subject(th) if drawability_on() and broken_on() else ""
-                    if hard:
-                        flags = broken(made, [hard] * len(made))
-                        ok = [k for k in ok if not flags[k][0]] or ok
-                except Exception:
-                    pass
                 try:
                     sims = clip_scores(made, [th])
                     best = made[max(ok, key=lambda k: float(sims[k][0]))]
@@ -1455,7 +1458,7 @@ def harden(video_id, scenes, lines, raws, look="diagram"):
 REPAINTS = 3            # new pictures tried for a scene whose picture the stills check threw out
 
 
-def repaint(video_id, scenes, lines, which, look="diagram", first_light=None):
+def repaint(video_id, scenes, lines, which, look="diagram", first_light=None, no_ref=()):
     """({scene: new picture}, why not) for scenes whose picture was thrown out: a simpler picture, one thing seen
     from far away, which SDXL-Turbo breaks less often (Short 58: 9 of 9 planes came out whole, after 4 broken ones).
     OpenCLIP keeps the take that shows its line best; a scene with no take good enough is left out. No Claude call.
@@ -1473,7 +1476,8 @@ def repaint(video_id, scenes, lines, which, look="diagram", first_light=None):
             for t in range(1, REPAINTS + 1):
                 p = prompt(far, line, look, light=light)
                 seed = int(video_id) * 100 + i + 20000 + 1000 * t          # seeds no other picture uses
-                w = _with_ref({"prompt": p, "seed": seed}, far, refs)
+                # a scene thrown out for a broken thing doesn't copy the reference it may have been drawn from
+                w = _with_ref({"prompt": p, "seed": seed}, far, {} if i in set(no_ref or ()) else refs)
                 out = folder / f"art_{i + 1:02d}_{_rkey(w)}.png"
                 want.append((i, out, dict(w, out=str(out))))
         todo = [w for _, out, w in want if not out.exists()]
@@ -1489,9 +1493,17 @@ def repaint(video_id, scenes, lines, which, look="diagram", first_light=None):
             score = [float(sims[n][n]) for n in range(len(takes))]
         except Exception:                              # not scored: the last take is used
             score = [1.0 + n for n in range(len(takes))]
+        bad = [False] * len(takes)
+        try:                                           # a broken take is never the repaint (pick 4, 2026-12-18)
+            things = [hard_subject(subject(scenes[i], lines[i] if i < len(lines) else "")) or
+                      main_thing(subject(scenes[i], lines[i] if i < len(lines) else "")) for i, _ in takes]
+            if broken_on() and any(things):
+                bad = [b for b, _m in broken([o for _, o in takes], things)]
+        except Exception:
+            pass
         best = {}
-        for (i, out), sc in zip(takes, score):
-            if sc >= _cfg_num("picture_fit_min", FIT_MIN) and sc > best.get(i, (0, None))[0]:
+        for (i, out), sc, b in zip(takes, score, bad):
+            if not b and sc >= _cfg_num("picture_fit_min", FIT_MIN) and sc > best.get(i, (0, None))[0]:
                 best[i] = (sc, out)
         return {i: out for i, (_, out) in best.items()}, ""
     except Exception as e:

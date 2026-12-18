@@ -233,6 +233,40 @@ def peak_words(scene, line):
     return ", ".join(x for x in (" ".join(shows.split())[:120], " ".join(str(line or "").split())[:140]) if x)
 
 
+# Connor's pick 5 (2026-12-18): the payoff picture gets 3 tries BEFORE the render (its own picture and 2 new takes
+# worded from what the narrator reveals there); the one OpenCLIP matches best with the reveal is kept. Free, no
+# Claude call. The stills check then judges it as the payoff (finalreview.stills_check peak=).
+PEAK_TAKES_ON = True
+
+
+def peak_takes(video_id, scenes, lines, raws, photos, used, look):
+    """Keeps the best of 3 pictures for the payoff scene. Returns True when a new take replaced it. Never raises."""
+    if _cfg("peak_takes", PEAK_TAKES_ON) is False:
+        return False
+    try:
+        from studio import art
+        k = peak_scene(video_id, len(scenes))
+        if k is None or k not in raws or k in photos or not isinstance(scenes[k], dict):
+            return False
+        line = lines[k] if k < len(lines) else ""
+        want = peak_words(scenes[k], line)
+        got, how = redo(video_id, scenes, lines, k, raws, look, extra=want, attempt=0)
+        if not got or how != "redone":
+            used["peak_takes"] = "payoff picture: kept its own (no new take was better)"
+            return False
+        text = f"{art.line_text(scenes[k], line)}, {want}"[:300]
+        sims = art.clip_scores([raws[k], got], [text, text])
+        if float(sims[1][1]) <= float(sims[0][0]):
+            used["peak_takes"] = "payoff picture: kept its own (best of 3)"
+            return False
+        raws[k] = got
+        used["peak_takes"] = f"payoff picture: scene {k + 1} redrawn from what it reveals (best of 3)"
+        return True
+    except Exception as e:
+        used["peak_takes"] = f"payoff picture: not tried ({str(e)[:80]})"
+        return False
+
+
 def pending(meta):
     """{scene index: issue} the coming render must redo."""
     return {int(k): str(v) for k, v in ((meta or {}).get("redo") or {}).items() if str(k).isdigit()}
@@ -257,6 +291,10 @@ FIX_WORDS = [(re.compile(r"letter|lettering|writing|\btext\b|words|logo|label", 
              (re.compile(r"creepy|uncanny", re.I), "pleasant, natural, wholesome")]
 
 
+BROKEN = re.compile(r"broken|glitch|deformed|distorted|melted|garbled|twisted|warped|malformed|doubled|stacked|"
+                    r"duplicated|hybrid|merged|mismatched|extra (?:wings?|engines?|tails?|parts?)", re.I)
+
+
 def fix_words(issue):
     return ", ".join(w for rx, w in FIX_WORDS if rx.search(str(issue or "")))
 
@@ -277,6 +315,8 @@ def redo(video_id, scenes, lines, k, raws, look, issue="", extra="", attempt=1):
         words = ", ".join(x for x in (extra, base, fix_words(issue)) if x)
         sc["art"] = words[:300]
         refs = art.object_refs(video_id, scenes, look)
+        if BROKEN.search(str(issue or "")):       # a broken thing isn't redrawn from the reference it may have
+            refs = {}                             # copied (Connor's pick 4, 2026-12-18)
         want = []
         for t in range(REDO_TAKES):
             seed = int(video_id) * 100 + k + 40000 + 1000 * (attempt * REDO_TAKES + t)

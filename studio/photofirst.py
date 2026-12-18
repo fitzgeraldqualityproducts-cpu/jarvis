@@ -1,0 +1,208 @@
+"""Real photo first for the things the picture model can't draw (Connor's pick 1, 2026-12-18: "make pictures perfect
+the first time so that redraws happen less or not at all").
+
+Every test Short from 90 to 109 needed at least one redraw round, and most of the rounds were for the same kinds of
+picture: airliners with doubled wings and stacked tails (every jet scene of 103, 105 and 109), melted computer
+chips (101, 102), smeared painterly mountains and seas (103, 105). The stills check caught them, but a repaint by
+the same model came out broken again, and the 15-30 minute redraw round followed.
+
+So a scene whose picture is about one of these things, and that names no real thing of its own, gets a real photo
+of it looked for first: Pixabay (when its free key is set), then Wikimedia Commons. The scene's "real" name is set
+to the thing's key ("airliner"), so the normal real-photo step finds it (footage.photo -> find()) and keeps it only
+when OpenCLIP says it shows the scene. With no photo that fits, the scene is painted exactly as before. Scenes that
+compare or combine things ("as tall as", "stacked", "inside") and the scenes about planets stay painted: a photo
+can't show those. No Claude call. Config "photo_first": false turns it off.
+"""
+import re
+
+# (key, what the scene's picture words say, Pixabay search, [(word every Commons title must have, Commons search)])
+THINGS = [
+    ("airliner", r"\b(jet ?liners?|airliners?|passenger (?:jets?|planes?)|jet planes?|jets?(?![- ]streams?)|air ?planes?|planes?|"
+                 r"aircraft)\b(?![- ]stream)",
+     "airliner flying", [("airliner", "airliner in flight"), ("Boeing", "Boeing 787 in flight"),
+                         ("Airbus", "Airbus A350 in flight")]),
+    ("helicopter", r"\bhelicopters?\b", "helicopter flying", [("helicopter", "helicopter in flight")]),
+    ("computer chip", r"\b(computer chips?|microchips?|silicon chips?|processor chips?|(?:micro)?processors?|cpus?|"
+                      r"silicon wafers?|circuit boards?)\b",
+     "computer chip processor", [("microprocessor", "microprocessor die"), ("CPU", "CPU chip")]),
+    ("laptop", r"\blaptops?\b", "laptop desk", [("laptop", "laptop computer")]),
+    ("smartphone", r"\b(smart ?phones?|mobile phones?|cell ?phones?)\b", "smartphone hand",
+     [("smartphone", "smartphone")]),
+    ("rocket", r"\b(rocket launch(?:es)?|rockets?)\b", "rocket launch", [("launch", "rocket launch")]),
+    ("satellite", r"\bsatellites?\b", "satellite orbit", [("satellite", "satellite in orbit")]),
+    ("car", r"\b(cars?|sedans?)\b", "car road", [("car", "car on road")]),
+    ("train", r"\b(trains?|locomotives?)\b", "train railway", [("train", "train")]),
+    ("ship", r"\b(cargo ships?|container ships?|cruise ships?|ocean liners?|ships?)\b", "ship sea",
+     [("ship", "ship at sea")]),
+    ("telescope", r"\btelescopes?\b", "telescope", [("telescope", "telescope dome")]),
+    ("microscope", r"\bmicroscopes?\b", "microscope laboratory", [("microscope", "microscope")]),
+    # scenery the model smears into paint (Short 103's sea, Short 105's mountain)
+    ("mountain", r"\b(snow[- ]capped (?:mountains?|peaks?)|mountains?|mountain peaks?|summits?)\b",
+     "mountain peak snow", [("mountain", "mountain peak")]),
+    ("beach", r"\bbeach(?:es)?\b", "sandy beach", [("beach", "sandy beach")]),
+    ("sea", r"\b(oceans?|ocean waves|sea waves|seas?(?![- ]level))\b", "ocean waves", [("ocean", "ocean waves")]),
+    ("desert", r"\b(deserts?|sand dunes?)\b", "desert dunes", [("desert", "desert dunes")]),
+    ("glacier", r"\b(glaciers?|icebergs?|ice sheets?)\b", "glacier ice", [("glacier", "glacier")]),
+    ("volcano", r"\bvolcano(?:es|s)?\b", "volcano", [("volcano", "volcano")]),
+    ("waterfall", r"\bwaterfalls?\b", "waterfall", [("waterfall", "waterfall")]),
+    ("canyon", r"\bcanyons?\b", "canyon", [("canyon", "canyon")]),
+    ("forest", r"\b(forests?|rainforests?)\b", "forest trees", [("forest", "forest")]),
+]
+_RX = [(key, re.compile(rx, re.I), pix, commons) for key, rx, pix, commons in THINGS]
+KEYS = {key for key, *_ in THINGS}
+SCENERY = {"mountain", "beach", "sea", "desert", "glacier", "volcano", "waterfall", "canyon", "forest"}
+
+# a picture a single photo can't show: a comparison, a combination, a cut-away, a model, a far-off world
+COMPOSITE = re.compile(r"\b(as (?:big|tall|wide|long|high|heavy|deep|small|large|thick) as|next to|beside|alongside|"
+                       r"stacked|on top of|inside|towering over|compared|comparison|versus|vs\.?|cross[- ]section|"
+                       r"cut[- ]?away|diagram|cartoon|toy|lego|miniature|model of|giant|shrunk|split screen|"
+                       r"made of|filled with|full of|row of|rows of|pile of|stack of)\b", re.I)
+WORLDS = re.compile(r"\b(moon|mars|jupiter|saturn|venus|mercury|neptune|uranus|pluto|europa|titan|asteroid|comet|"
+                    r"galaxy|nebula|black hole|alien|another planet|outer space)\b", re.I)
+
+
+def on():
+    try:
+        from studio import config
+        return config.general().get("photo_first", True) is not False
+    except Exception:
+        return True
+
+
+def thing_of(text):
+    """The key of the thing a picture's words are about (the one named first), or ""."""
+    best = None
+    for key, rx, _p, _c in _RX:
+        m = rx.search(str(text or ""))
+        if m and (best is None or m.start() < best[0]):
+            best = (m.start(), key)
+    return best[1] if best else ""
+
+
+def things_in(text):
+    """Every thing key named in these words."""
+    return {key for key, rx, _p, _c in _RX if rx.search(str(text or ""))}
+
+
+def want(scene, line=""):
+    """The thing key to look for a real photo of for this scene, or ""."""
+    if not isinstance(scene, dict) or scene.get("real") or scene.get("footage_only"):
+        return ""
+    words = " ".join(str(scene.get(f) or "") for f in ("art",)).strip()
+    if not words or COMPOSITE.search(words):
+        return ""
+    key = thing_of(words)
+    if not key:
+        return ""
+    if WORLDS.search(words) and key != "satellite":
+        return ""                                  # space pictures are drawn by code (space.py)
+    return key
+
+
+def prepare(scenes, lines=(), skip=()):
+    """(scenes, notes): the scenes a real photo is looked for first get their "real" name. skip: scene indexes left
+    as they are (the payoff, whose picture is the Short's literal absurd picture). Never raises."""
+    if not on():
+        return scenes, []
+    out, notes = [], []
+    for k, sc in enumerate(scenes or []):
+        try:
+            key = "" if k in set(skip or ()) else want(sc, lines[k] if k < len(lines) else "")
+            if key:
+                sc = dict(sc, real=key, photo_first=True)
+                notes.append(f"scene {k + 1}: real photo of {key} first")
+        except Exception:
+            pass
+        out.append(sc)
+    return out, notes
+
+
+def is_generic(name):
+    return str(name or "").strip().lower() in KEYS
+
+
+# ---------- finding the photo ----------
+
+PIXABAY_IMAGES = "https://pixabay.com/api/"
+PIXABAY_IMAGES_GET = None      # tests swap this: (query, key) -> Pixabay's JSON answer
+MIN_SIDE = 900                  # a photo smaller than this on its short side looks soft at 1080 x 1920
+
+
+def _pixabay_images(query, key):
+    if PIXABAY_IMAGES_GET:
+        return PIXABAY_IMAGES_GET(query, key)
+    import urllib.parse
+    from studio import footage
+    return footage._get_json(PIXABAY_IMAGES + "?" + urllib.parse.urlencode(
+        {"key": key, "q": query[:100], "image_type": "photo", "per_page": 20, "safesearch": "true"}))
+
+
+def pixabay_photo(key, query, folder, used=()):
+    """(path, info) of a free Pixabay photo for this search, or (None, why). Never raises."""
+    from pathlib import Path
+    from studio import footage
+    try:
+        pk = footage.key("pixabay")
+        if not pk:
+            return None, "Pixabay: no key"
+        ans = _pixabay_images(query, pk) or {}
+        tried = 0
+        for h in ans.get("hits") or []:
+            if not isinstance(h, dict) or not h.get("id"):
+                continue
+            pid = f"pixabay_{h['id']}"
+            url = h.get("largeImageURL") or h.get("webformatURL")
+            if pid in used or not url or min(int(h.get("imageWidth") or 0), int(h.get("imageHeight") or 0)) < MIN_SIDE:
+                continue
+            tags = str(h.get("tags") or "").lower()
+            if re.search(r"\b(illustration|render|3d|drawing|cartoon|toy|model|ai generated)\b", tags):
+                continue
+            tried += 1
+            if tried > 4:
+                break
+            out = Path(folder) / f"{pid}.jpg"
+            if not out.exists():
+                try:
+                    footage._download(url, out)
+                except Exception:
+                    continue
+            if footage.photo_problem(out):
+                out.unlink(missing_ok=True)
+                continue
+            return out, {"id": pid, "title": f"{key} ({tags[:60]})"[:120], "source": "pixabay",
+                         "page": h.get("pageURL") or "https://pixabay.com", "licence": "Pixabay Content License",
+                         "credit": f"Photo: {str(h.get('user') or 'a Pixabay creator')[:40]} on Pixabay"}
+        return None, f"Pixabay: no photo of \"{key}\""
+    except Exception as e:
+        return None, f"Pixabay photo search failed: {str(e)[:100]}"
+
+
+def find(name, folder, used=()):
+    """(path, info) of a real photo of this thing key ("airliner"), or (None, why): Pixabay first, then Commons
+    (and NASA for a satellite or rocket). Never raises."""
+    from studio import footage
+    key = str(name or "").strip().lower()
+    row = next((r for r in _RX if r[0] == key), None)
+    if not row:
+        return None, f"not a known thing: {name}"
+    from pathlib import Path
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    _k, _rx, pix, commons = row
+    why = []
+    got, w = pixabay_photo(key, pix, folder, used)
+    if got:
+        return got, w
+    why.append(w)
+    if key in ("satellite", "rocket"):
+        got, w = footage._nasa_photo(key, folder, used)
+        if got:
+            return got, w
+        why.append(w)
+    if footage.commons_on():
+        for word, q in commons:
+            got, w = footage.commons_photo(word, folder, used, query=q)
+            if got:
+                return got, w
+            why.append(w)
+    return None, "; ".join(x for x in why if x)[:200]

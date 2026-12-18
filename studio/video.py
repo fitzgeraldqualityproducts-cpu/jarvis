@@ -1988,8 +1988,10 @@ def _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, loo
     if NO_CLAUDE:
         used["stills"] = "skipped (a style re-render makes no Claude calls)"
         return
+    from studio import picfix
+    peak = picfix.peak_scene(video_id, len(scenes))
     try:
-        res = finalreview.stills_check(video_id, raws, lines, photos)
+        res = finalreview.stills_check(video_id, raws, lines, photos, peak=peak)
     except Exception as e:                        # (a used-up daily cap included: the after-render review still runs)
         used["stills"] = f"not checked ({str(e)[:160]})"
         return
@@ -2000,7 +2002,9 @@ def _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, loo
     painted = {k: photos[k]["painted"] for k in bad if k not in clips and (photos.get(k) or {}).get("painted")
                and not Path(photos[k]["painted"]).name.startswith("plain_")}
     left = [k for k in bad if k not in clips and k not in painted and k < len(scenes)]
-    fresh, why = art.repaint(video_id, scenes, lines, left, look, first_light=first_light) if left else ({}, "")
+    no_ref = {k for k in left if picfix.BROKEN.search(str(res["bad"].get(k) or ""))}
+    fresh, why = art.repaint(video_id, scenes, lines, left, look, first_light=first_light,
+                             no_ref=no_ref) if left else ({}, "")
     for k in bad:
         photos.pop(k, None)
         if k in clips:
@@ -2015,8 +2019,54 @@ def _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, loo
             scenes[k]["shots"] = scenes[k]["shots"][:1]
     # never a plain background while any good picture exists (Grok's thirteenth directive, 2026-12-11)
     left = [k for k in bad if k not in how]
-    good = {j: raws[j] for j in raws if j not in left}
-    for k in left:
+    _stand_ins(scenes, raws, photos, left, how, folder)
+    # Connor's pick 3 (2026-12-18): the swapped-in pictures are looked at once more BEFORE the render. Short 109's
+    # four broken jets were swapped for repaints that came out broken too, and only the after-render review saw it,
+    # costing a 15-30 minute redraw round. One more call, only when something was swapped in.
+    again = {}
+    redo = {k: raws[k] for k in bad if how.get(k) in ("stock", "its painted picture", "repainted") and k in raws}
+    if redo and recheck_on():
+        try:
+            res2 = finalreview.stills_check(video_id, redo, lines, photos, peak=peak, name="stills_recheck")
+        except Exception as e:
+            res2 = None
+            used["stills_recheck"] = f"not checked ({str(e)[:120]})"
+        for k, issue in sorted(((res2 or {}).get("bad") or {}).items()):
+            if photos.pop(k, None) is not None and how.get(k) == "stock" and isinstance(scenes[k], dict):
+                scenes[k].pop("footage", None)            # its stock clip failed too: the scene shows a picture
+            got = _photo_instead(video_id, scenes, k, raws, photos, folder)
+            if got:
+                how[k] = again[k] = "a real photo (the repaint failed the re-check)"
+                continue
+            raws.pop(k, None)
+            _stand_ins(scenes, raws, photos, [k], how, folder, avoid=set((res2 or {}).get("bad") or {}))
+            again[k] = how[k] = how.get(k, "plain") + " (the repaint failed the re-check)"
+        if res2 is not None:
+            used["stills_recheck"] = ("re-check: " + (", ".join(f"scene {k + 1} -> {v}" for k, v in sorted(again.items()))
+                                                     if again else f"{len(redo)} swapped picture(s) all fine"))
+    meta["stills_check"] = {"problems": res["problems"], "replaced": [k + 1 for k in bad],
+                            "with": {str(k + 1): how[k] for k in bad}, "rechecked": [k + 1 for k in sorted(redo)]
+                            if redo and recheck_on() else [], "recheck_failed": [k + 1 for k in sorted(again)]}
+    used["stills"] = ("stills check: " + ("replaced scene(s) " + ", ".join(f"{k + 1} ({how[k]})" for k in bad)
+                                          if res["bad"] else "no major problems") + (f" ({why})" if why else "") +
+                      (f", {len(res['problems'])} note(s)" if res["problems"] else ""))
+
+
+def recheck_on():
+    """Config "stills_recheck" (on): swapped-in pictures get a second look before the render (pick 3)."""
+    try:
+        from studio import config
+        return config.general().get("stills_recheck", True) is not False
+    except Exception:
+        return True
+
+
+def _stand_ins(scenes, raws, photos, which, how, folder, avoid=()):
+    """Each scene in which gets the picture of a good nearby scene (shown closer), never a plain background while
+    any good picture exists. avoid: scenes whose own pictures aren't good either."""
+    from studio import art
+    good = {j: raws[j] for j in raws if j not in which and j not in set(avoid or ())}
+    for k in which:
         src = art.stand_in_index(scenes, good, k)
         src = art.nearest(good, k) if src is None else src
         if src is None:
@@ -2026,11 +2076,34 @@ def _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, loo
         else:
             raws[k] = art.reframe(raws[src], folder / f"standin_{k + 1:02d}.png", k)
             how[k] = "a nearby scene's picture, shown closer"
-    meta["stills_check"] = {"problems": res["problems"], "replaced": [k + 1 for k in bad],
-                            "with": {str(k + 1): how[k] for k in bad}}
-    used["stills"] = ("stills check: " + ("replaced scene(s) " + ", ".join(f"{k + 1} ({how[k]})" for k in bad)
-                                          if res["bad"] else "no major problems") + (f" ({why})" if why else "") +
-                      (f", {len(res['problems'])} note(s)" if res["problems"] else ""))
+
+
+def _photo_instead(video_id, scenes, k, raws, photos, folder):
+    """A real photo for scene k when its picture is about a thing photofirst knows (a jet, a mountain) and OpenCLIP
+    says the photo shows the scene. True when one went in. Never raises."""
+    try:
+        from studio import art, engines, footage, photofirst
+        sc = scenes[k] if k < len(scenes) and isinstance(scenes[k], dict) else {}
+        key = photofirst.thing_of(sc.get("art") or "")
+        if not key or not footage.photos_on():
+            return False
+        pf = engines.outputs_dir("videos", str(video_id), "photos")
+        used_ids = {str(v.get("id")) for v in photos.values() if isinstance(v, dict)}
+        path, info = photofirst.find(key, pf, used=used_ids)
+        if not path:
+            return False
+        out = pf / f"framed_{k + 1:02d}_{info['id']}_hd.png"
+        frame = {}
+        art.framed_photo(path, out, info=frame)
+        if k not in _photos_that_fit({k: dict(sc, real=sc.get("real") or key)}, {k: (out, info)}):
+            return False
+        photos[k] = dict(info, frame=frame, painted=raws.get(k))
+        raws[k] = out
+        if isinstance(sc.get("shots"), list):
+            sc["shots"] = sc["shots"][:1]
+        return True
+    except Exception:
+        return False
 
 
 SNAP = 0.8               # a shot cut moves up to this far to land where the caption phrase changes
@@ -2326,6 +2399,12 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
             scenes, learned_notes = picmemory.prepare(video_id, scenes, lines)
             if learned_notes:                     # rejected pictures teach the next Short (Connor, 2026-12-14)
                 used["picture_memory"] = "; ".join(learned_notes)[:400]
+            if footage_mod_photos_on():           # jets, chips, mountains...: a real photo first (pick 1, 2026-12-18)
+                from studio import photofirst, picfix as _pf
+                pk = _pf.peak_scene(video_id, len(scenes))
+                scenes, first_notes = photofirst.prepare(scenes, lines, skip={pk} if pk is not None else ())
+                if first_notes:
+                    used["photo_first"] = "; ".join(first_notes)[:400]
             raws = art.raw_pictures(video_id, scenes, lines, look, first_light=test_set.get("first_frame"))
             if raws and art.fit_on():
                 progress("Checking every picture fits its line (OpenCLIP)")
@@ -2363,6 +2442,7 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                 picfix.apply_redo(video_id, scenes, lines, raws, photos, used, look, meta)
                 picfix.fix_dark(video_id, scenes, lines, raws, photos, used, look)
                 picfix.fix_lettering(video_id, scenes, lines, raws, photos, used, look)
+                picfix.peak_takes(video_id, scenes, lines, raws, photos, used, look)
             if raws:
                 _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, look=look,
                               stock=look == "hud" and eng["footage"] == "pexels" and footage_ready(),
@@ -2464,11 +2544,13 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                               ph.get("credit") or f"Video from {_fm.NAMES[site]}", _sha(bp), time.time())
                     continue
                 commons = ph.get("source") == "commons"
+                pixabay = ph.get("source") == "pixabay"         # a real photo looked for first (photofirst)
                 db.insert("INSERT INTO assets(video_id, kind, path, origin, source_url, license, attribution, sha256, "
                           "created) VALUES(?,?,?,?,?,?,?,?,?)", video_id, "photo:scene", str(bp), "stock", ph["page"],
                           (f"{ph.get('licence') or 'free licence'} (Wikimedia Commons)" if commons
-                           else _fm.LICENCES["nasa"]),
-                          (ph.get("credit") if commons else f"Photo: NASA ({ph['title'][:80]})"), _sha(bp), time.time())
+                           else _fm.LICENCES["pixabay"] if pixabay else _fm.LICENCES["nasa"]),
+                          (ph.get("credit") if commons or pixabay else f"Photo: NASA ({ph['title'][:80]})"), _sha(bp),
+                          time.time())
                 continue
             db.insert("INSERT INTO assets(video_id, kind, path, origin, source_url, license, attribution, sha256, created) "
                       "VALUES(?,?,?,?,?,?,?,?,?)", video_id, "art:scene", str(bp), "generated", None, art.licence(),

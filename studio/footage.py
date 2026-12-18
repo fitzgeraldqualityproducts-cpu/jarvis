@@ -543,6 +543,9 @@ def photo(name, folder, used=(), opening=False):
     raises. Picture quality fix 3 (Connor, 2026-12-12; config "photo_pick", on): a planet, moon or the Sun gets a
     photo that shows it whole ("Moon" found a flat grey Apollo ground shot for video 87's opening), the clearest of
     a few; the opening photo of anything else is the most vivid of the first few. With none whole, as before."""
+    from studio import photofirst
+    if photofirst.is_generic(name):               # a thing the picture model breaks, not a named one (pick 1)
+        return photofirst.find(name, folder, used)
     if str(name).strip().lower() in SKY_PHOTOS:
         got, why = sky_photo(name, folder, used)
         if got:
