@@ -100,7 +100,7 @@ def seconds():
     return tuple(o["seconds"]) if o and o.get("seconds") else SECONDS
 
 CATEGORIES = ("wide surface", "close detail", "orbital/diagram", "scale reference", "lighting change", "starfield")
-CTA_TYPES = {"comment": "comment the number or answer", "overunder": "\"over or under?\" question",
+CTA_TYPES = {"natural": "natural yes/no question", "comment": "comment the number or answer", "overunder": "\"over or under?\" question",
              "series": "series tease (with a comment ask)", "binary": "binary choice question",
              "challenge": "challenge question",
              "opinion": "opinion question"}       # "opinion": older Shorts only (the directive allows a binary choice)
@@ -1370,7 +1370,7 @@ _CAT_WORDS = (
     ("wide surface", r"\b(landscape|surface|plain|horizon|desert|ocean|field|valley|terrain|ground|vista|"
                      r"wide|panorama)\b"),
 )
-DIAGRAMS = ("equation", "compare", "scale", "steps", "measure", "wave", "temperature", "orbit", "number")
+DIAGRAMS = ("equation", "compare", "scale", "steps", "measure", "wave", "temperature", "level", "orbit", "number")
 
 
 def category(sc, shot=None):
@@ -1464,7 +1464,7 @@ def hud_hold(hud_list):
     return [dict(h, holdFor=NUMBER_HOLD[1]) if isinstance(h, dict) and h.get("value") else h for h in hud_list or []]
 
 
-def end_card(lines, speech_end, huds=None):
+def end_card(lines, speech_end, huds=None, diagrams=None):
     """The final frame (clean and readable on pause): the answer's number and the CTA, on its own backing.
     {"text", "sub", "start", "seconds"}: on screen after the last word, long enough to reach 18 s (1.2-3 s)."""
     lines = [ln for ln in lines or [] if isinstance(ln, dict)]
@@ -1477,7 +1477,7 @@ def end_card(lines, speech_end, huds=None):
     # the payoff's number with its unit and commas ("375,000 bricks"), never the bare "375000" (LEGO sample).
     # The answer, not the hook's number: the Earth sample (2026-12-10) said "Seven minutes" in words, so the
     # card fell back to the hook's "30". The number on screen during the payoff ("≈ 7 min") is the answer.
-    sub = _answer_on_screen(lines, huds)
+    sub = _answer_on_screen(lines, huds, diagrams)
     pay = next((ln for ln in lines[:-1] if str(ln.get("beat") or "") == "payoff"), None)
     if not sub and pay is not None and not numbers(pay.get("text")):
         num = None                                  # the answer was said in words: no stray number on the card
@@ -1494,11 +1494,19 @@ def end_card(lines, speech_end, huds=None):
     return {"text": cta[:90], "sub": sub, "start": round(speech_end, 3), "seconds": round(seconds, 2)}
 
 
-def _answer_on_screen(lines, huds):
-    """The number shown on screen while the payoff is said ("≈ 7 min"), else ""."""
+def _answer_on_screen(lines, huds, diagrams=None):
+    """The number shown on screen while the payoff is said ("≈ 7 min"), else "". diagrams: {scene: overlay}; a
+    payoff shown on a diagram (a thermometer at "-70 °F") has no counter, and the card used to fall back to an
+    earlier line's counter (Short 105 ended on "6.5 °C per km")."""
+    k = next((i for i, ln in enumerate(lines[:-1]) if str(ln.get("beat") or "") == "payoff"), None)
+    own = huds[k] if huds and k is not None and k < len(huds) and isinstance(huds[k], dict) else None
+    if k is not None and (not own or own.get("carried") or not _t(own.get("value"))):
+        ov = (diagrams or {}).get(k) or {}
+        shown = _t(ov.get("right") if ov.get("kind") == "equation" else ov.get("value"))
+        if shown and re.search(r"\d", shown):
+            return relative_answer(commas(shown, "")[:24], ov.get("label") or "")
     if not huds:
         return ""
-    k = next((i for i, ln in enumerate(lines[:-1]) if str(ln.get("beat") or "") == "payoff"), None)
     order = ([k] if k is not None else []) + list(range(len(lines) - 2, 0, -1))
     for i in order:
         h = huds[i] if 0 <= i < len(huds) else None

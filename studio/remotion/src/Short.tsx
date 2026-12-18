@@ -19,7 +19,7 @@ type Overlay = {kind: 'bars' | 'equation' | 'steps' | 'wave' | 'measure' | 'ther
   items?: (Bar | string)[]; terms?: string[]; right?: string; note?: string; log?: boolean;
   span?: 'gap' | 'wavelength'; value?: string; spot?: string; label?: string; from?: string; to?: string;
   geo?: {peaks: number[]; nodes: number[]; a: number; b: number}; frac?: number; low?: string; high?: string;
-  cold?: boolean; fromFrac?: number; fromText?: string; marks?: Mark[]; down?: boolean};
+  cold?: boolean; answer?: boolean; fromFrac?: number; fromText?: string; marks?: Mark[]; down?: boolean};
 type Cue = {t: number; kind: 'cut' | 'count' | 'pop' | 'rehook' | 'payoff' | 'jump'; scene: number; until?: number;
   sfx?: string; transition?: string};
 type Scene = {start: number; end: number; image: string; video?: string; videoSeconds?: number; hold?: string;
@@ -259,10 +259,14 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
   const t = frame / fps;
   const appear = spring({frame: frame - Math.round(0.15 * fps), fps, config: {damping: 200}, durationInFrames: 10});
   const panel: React.CSSProperties = {position: 'absolute', left: ov.x, top: ov.y, width: ov.w, height: ov.h,
-    boxSizing: 'border-box', padding: '26px 34px', borderRadius: 28, background: 'rgba(6,10,24,0.58)',
+    boxSizing: 'border-box', padding: '26px 34px', borderRadius: 28,
+    background: ov.answer ? 'rgba(6,10,24,0.88)' : 'rgba(6,10,24,0.58)',       // the answer never has the picture showing through
     border: '1px solid rgba(255,255,255,0.12)', color: 'white', opacity: appear,
     transform: `translateY(${(1 - appear) * 30}px)`, display: 'flex', flexDirection: 'column',
     justifyContent: 'center', textShadow: SHADOW};
+  // the payoff's value: as big as fits the room beside (or above) its drawing
+  const answerSize = (text: string | undefined, room: number, plain: number) =>
+    ov.answer ? Math.max(plain, Math.min(170, room / Math.max(1, String(text || '').length * 0.68))) : plain;
   if (ov.kind === 'bars') {
     const bars = (ov.items || []) as Bar[];
     const row = (ov.h - 52 - (ov.note ? 30 : 0)) / Math.max(1, bars.length);
@@ -312,7 +316,7 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
               display: 'inline-block'}}>{x}</span>;
           })}
         </div>
-        <div style={{...big(p.type === 'bold'), fontSize: 96, marginTop: 14, color: p.palette.amber, opacity: Math.min(1, pop * 1.4),
+        <div style={{...big(p.type === 'bold'), fontSize: answerSize(`= ${ov.right}`, ov.w - 68, 96), marginTop: 14, color: p.palette.amber, opacity: Math.min(1, pop * 1.4),
           transform: `scale(${0.6 + 0.4 * pop})`}}>{/^[=≈~<>≤≥]/.test(String(ov.right).trim()) ? '' : '= '}{ov.right}</div>
       </div>
     );
@@ -378,14 +382,14 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
     const col = ov.cold ? p.palette.cyan : p.palette.amber;
     return (
       <div style={{...panel, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 40}}>
-        <svg width={190} height={ov.h - 52} style={{flexShrink: 0}}>
+        <svg width={ov.answer ? 215 : 190} height={ov.h - 52} style={{flexShrink: 0}}>
           <rect x={44} y={10} width={32} height={tubeH} rx={16} fill="rgba(255,255,255,0.12)" stroke="white" strokeWidth={3} />
           <rect x={50} y={10 + tubeH - level} width={20} height={level} rx={10} fill={col} />
           <circle cx={60} cy={tubeH + 34} r={30} fill={col} stroke="white" strokeWidth={3} />
           {[0, 0.25, 0.5, 0.75, 1].map((f) => <line key={f} x1={78} x2={94} y1={10 + tubeH * (1 - f)} y2={10 + tubeH * (1 - f)}
             stroke="white" strokeWidth={2} opacity={0.7} />)}
-          <text x={100} y={22} fill="white" opacity={0.9} style={{fontFamily: SANS, fontSize: 32}}>{ov.high}</text>
-          <text x={100} y={tubeH + 8} fill="white" opacity={0.9} style={{fontFamily: SANS, fontSize: 32}}>{ov.low}</text>
+          <text x={100} y={ov.answer ? 36 : 22} fill="white" opacity={0.9} style={{fontFamily: SANS, fontSize: ov.answer ? 42 : 32}}>{ov.high}</text>
+          <text x={100} y={tubeH + 8} fill="white" opacity={0.9} style={{fontFamily: SANS, fontSize: ov.answer ? 42 : 32}}>{ov.low}</text>
           {(ov.marks || []).map((m, i) => {
             const y = 10 + tubeH * (1 - m.frac);
             const passed = Math.abs(level - tubeH * m.frac) < 6 || (f0 > m.frac ? level <= tubeH * m.frac : level >= tubeH * m.frac);
@@ -401,7 +405,7 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
             from {ov.fromText}</div> : null}
           {(ov.marks || []).map((m, i) => <div key={i} style={{fontFamily: SANS, fontWeight: 700, fontSize: 36,
             color: p.palette.amber, marginTop: 4}}>{m.text} {m.label}</div>)}
-          <div style={{...big(true), fontSize: 96, color: col, opacity: Math.min(1, pop * 1.4),
+          <div style={{...big(true), fontSize: answerSize(ov.value, ov.w - 68 - 215 - 40, 96), whiteSpace: 'nowrap', color: col, opacity: Math.min(1, pop * 1.4),
             transform: `scale(${0.6 + 0.4 * pop})`, transformOrigin: 'left center', marginTop: 8}}>{ov.value}</div>
         </div>
       </div>
@@ -440,7 +444,7 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
         <div style={{display: 'flex', flexDirection: 'column'}}>
           {ov.label ? <div style={{fontFamily: SANS, fontWeight: 700, fontSize: 40, letterSpacing: '0.03em',
             maxWidth: ov.w - 300}}>{ov.label}</div> : null}
-          <div style={{...big(true), fontSize: 92, color: p.palette.cyan, marginTop: 8,
+          <div style={{...big(true), fontSize: answerSize(ov.value, ov.w - 68 - 230 - 36, 92), color: p.palette.cyan, marginTop: 8,
             transform: `scale(${1 + 0.08 * pop * (1 - pop)})`, transformOrigin: 'left center'}}>
             {k >= 1 ? ov.value : ov.fromText}</div>
         </div>
@@ -460,7 +464,7 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
     return (
       <div style={{...panel, alignItems: 'center', textAlign: 'center'}}>
         {ov.label ? <div style={{fontFamily: SANS, fontWeight: 700, fontSize: 40, letterSpacing: '0.04em'}}>{ov.label}</div> : null}
-        <div style={{fontFamily: SANS, fontWeight: 900, fontSize: 92, color: p.palette.amber, opacity: Math.min(1, pop * 1.4),
+        <div style={{fontFamily: SANS, fontWeight: 900, fontSize: answerSize(ov.value, ov.w - 68, 92), color: p.palette.amber, opacity: Math.min(1, pop * 1.4),
           transform: `scale(${0.6 + 0.4 * pop})`, margin: '6px 0 10px'}}>{ov.value}</div>
         <svg width={inner} height={90}>
           <rect x={0} y={30} width={inner * grow} height={34} rx={8} fill="rgba(255,255,255,0.16)"

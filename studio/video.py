@@ -2503,7 +2503,8 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
     end = min(dur, max(last_word, speech_end) + 0.2) + 0.12   # no long silent tail: the replay starts right away
     card = None
     if core_look:                                 # the final frame: the answer and the CTA, clean on pause
-        card = rules.end_card([dict(st["lines"][0], text=lines[0])] + st["lines"][1:], end, hud_list)
+        card = rules.end_card([dict(st["lines"][0], text=lines[0])] + st["lines"][1:], end, hud_list,
+                              edit.overlays(scenes, look) if look == "hud" and eng["edit"] == "lively" else None)
         if card:
             end = round(end + card["seconds"], 3)
             # the peak's picture stays visible behind the answer instead of fading to near black (fifth
@@ -2619,7 +2620,7 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
         except Exception as e:
             used["sfx"] = f"none (the sound effects weren't used: {str(e)[:200]})"
     lively = eng["edit"] == "lively"
-    ovs = edit.overlays(scenes, look) if lively else {}
+    ovs = edit.answer_overlay(edit.overlays(scenes, look), beats) if lively else {}
     text_boxes = [list(b) for b in boxes]                   # the counter/title alone, for the overlap check
     if lively:
         for k, ov in ovs.items():                            # the diagrams count as drawn visuals for the safe area
@@ -2807,7 +2808,10 @@ def metadata(video_id):
         written = rules.title_order(written, ck.get("title_scores"))
     titles = [x for x in written + [t["title"]] if x and not script.hook_checks_title(x)]
     titles = packaging.pick(titles)                          # a title style that clearly works goes first
-    said = " ".join(str(ln.get("text") or "") for ln in st["lines"]) + " " + str(row["hook"] or "")
+    # what the viewer hears: the chosen hook stands in for line 1 (Short 105 was titled "Colder Than Everest's Summit?"
+    # because the draft's unused first line named Everest)
+    said = " ".join([str(row["hook"] or (st["lines"][0].get("text") if st["lines"] else "") or "")] +
+                    [str(ln.get("text") or "") for ln in st["lines"][1:]])
     titles = fitting_titles(titles, said)                    # never "...in One Reheat" over a lightning script
     title = (titles[0] if titles else t["title"])[:100]
     used = db.q("SELECT DISTINCT url FROM sources WHERE video_id=? AND verdict='supported' AND url IS NOT NULL", video_id)

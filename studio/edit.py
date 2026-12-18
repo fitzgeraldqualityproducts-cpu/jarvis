@@ -370,5 +370,19 @@ def overlays(scenes, look="hud"):
     return out
 
 
+ANSWER_BOX = {"x": 80, "y": 570, "w": 850, "h": 500}     # the payoff's diagram: bigger, still above the captions
+ANSWER_KINDS = ("thermo", "level", "measure", "equation")
+
+
+def answer_overlay(ovs, beats):
+    """The payoff's diagram drawn as the answer card: a bigger, nearly solid card with its value the largest thing on
+    screen (Short 105's "-70 °F" was small and see-through over the plane)."""
+    k = next((i for i, b in enumerate(beats or []) if b == "payoff"), None)
+    ov = (ovs or {}).get(k)
+    if not k or not ov or ov.get("kind") not in ANSWER_KINDS:
+        return ovs
+    return {**ovs, k: {**ov, **ANSWER_BOX, "answer": True}}
+
+
 def overlay_box(ov):
     return (ov["x"], ov["y"], ov["x"] + ov["w"], ov["y"] + ov["h"])

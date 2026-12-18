@@ -155,6 +155,46 @@ def frame_maps(depth, k, move, W=1080, H=1920, grid=None, steady=False):
     return mx.astype(np.float32), my.astype(np.float32)
 
 
+# Test Short 105 (2026-12-18): the brisk camera pulled the airliner's fuselage, wings and engines apart within two
+# seconds, and redrawing the picture couldn't help. A pixel only slides smoothly past its neighbours while the move's
+# stretch between them stays small: 105's beach peaked near 0.2, its airliners over 3 (above 1 a picture folds).
+TEAR_LIMIT = 0.25
+
+
+def stretch(depth, maps):
+    """How much the depth part of a move stretches the picture at its worst spots (99.5th percentile, per px).
+    maps(depth) -> the cv2.remap maps at the move's furthest point."""
+    a, b = maps(depth), maps(np.full_like(depth, float(depth.mean())))
+    worst = 0.0
+    for m, flat in zip(a, b):
+        gy, gx = np.gradient(m - flat)
+        worst = max(worst, float(np.percentile(np.hypot(gx, gy), 99.5)))
+    return worst
+
+
+def whole_objects(depth, seconds, index, move, steady, W=1080, H=1920, grid=None):
+    """The depth map with its near/far difference reduced just enough that no object tears during the move. The
+    camera moves as fast as before; only how far near things slide past far ones changes. Smooth scenes (a beach, a
+    landscape) come back as they were."""
+    if steady:                                # the end of every framing; a joined last piece runs the longest
+        ends, j0, t = [], 0, 0.0
+        while t < seconds:
+            j, _ = segment(t, seconds)
+            if j != j0:
+                ends.append(t - 0.05)
+                j0 = j
+            t += 0.05
+        at = ends + [max(0.0, seconds - 1e-3)]
+        each = [lambda d, t=t: lively_maps(d, t, seconds, index, W, H, grid) for t in at]
+    else:
+        each = [lambda d: frame_maps(d, 1.0, move, W, H, grid)]
+    worst = max(stretch(depth, f) for f in each)
+    if worst <= TEAR_LIMIT:
+        return depth
+    mid = float(depth.mean())
+    return (mid + (depth - mid) * (TEAR_LIMIT / worst)).astype(np.float32)
+
+
 def depth_clip(img, depth, seconds, index, out, fps=30, shade=None, camera=None):
     """Writes the scene's camera move to out (MP4, no sound). img: PIL RGB W x H (unshaded); depth: load_depth();
     shade: the cinematic look's (H, W, 1) shade, put on after the move so it stays behind the counter and caption.
@@ -168,6 +208,7 @@ def depth_clip(img, depth, seconds, index, out, fps=30, shade=None, camera=None)
     move = move_for(index, camera)
     steady = camera_mode() == "lively"
     n = max(1, int(math.ceil(seconds * fps)))
+    depth = whole_objects(depth, seconds, index, move, steady, W, H, grid)
     keep = None if shade is None else (1.0 - shade)
     enc = media.h264_args(17)                 # the graphics card's encoder when it works, else the processor
     proc = media.popen(["-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}", "-r", fps, "-i", "-",

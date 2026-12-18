@@ -1864,6 +1864,54 @@ def loose_claims(claims, texts):
     return out
 
 
+SAY_INSTEAD = re.compile(r"\b(?:say|use|write)\s*:?\s*(?:\"([^\"]{4,90})\"|\u201c([^\u201d]{4,90})\u201d|"
+                         r"['\u2018]((?:[^'\u2019]|['\u2019](?=\w)){4,90})['\u2019])", re.I)
+
+
+def said_instead(text, note):
+    """The line with the checker's own correction put in, or None when it doesn't fit plainly. "That's colder than any
+    freezer." + "Say 'colder than any home freezer'." -> "That's colder than any home freezer." The correction must
+    start and end on words of the line, add at most 3 words and bring no new number."""
+    m = SAY_INSTEAD.search(str(note or ""))
+    if not m:
+        return None
+    fix = " ".join(next(g for g in m.groups() if g).split()).strip(" .!?")
+    norm = lambda w: re.sub(r"[^\w%°.-]+", "", w.lower()).strip(".-")
+    old, new = str(text or "").split(), fix.split()
+    low, want = [norm(w) for w in old], [norm(w) for w in new]
+    if len(new) < 2 or want[0] not in low or _numbers(fix) - _numbers(text):
+        return None
+    a = low.index(want[0])
+    ends = [i for i in range(a + 1, len(low)) if low[i] == want[-1]]
+    if not ends or not -3 <= len(new) - (ends[-1] - a + 1) <= 3 or _numbers(" ".join(old[a:ends[-1] + 1])) - _numbers(fix):
+        return None
+    tail = re.search(r"[.,!?;:]*$", old[ends[-1]])[0]
+    if a == 0:
+        new[0] = new[0][0].upper() + new[0][1:]
+    out = " ".join(old[:a] + new + old[ends[-1] + 1:])
+    if tail:
+        head = " ".join(old[:a] + new)
+        out = head + tail + out[len(head):]
+    return out if out != " ".join(old) else None
+
+
+def correct_loose(draft, claims, soft):
+    """Strictness "loose" lets a flagged line through as a note; when the checker also wrote the right words, they go
+    in (Short 105 said "colder than any freezer", with "Say 'colder than any home freezer'" in its own notes).
+    Never the hook or the last line. Changes the draft in place; returns [{"line", "before", "after"}]."""
+    lines, done = draft.get("lines") or [], []
+    for i in sorted(soft):
+        n = claims[i].get("line")
+        if not isinstance(n, int) or not 1 < n < len(lines) or any(d["line"] == n for d in done):
+            continue
+        before = str(lines[n - 1].get("text") or "")
+        after = said_instead(before, claims[i].get("note"))
+        if after:
+            lines[n - 1]["text"] = after
+            done.append({"line": n, "before": before, "after": after})
+    return done
+
+
 def _judged(draft, ans, video_id, rechecked=None, facts=None):
     """The code's half of the review: the checker's answer plus the hard rules the code checks itself. With
     judge_early on, the critic, core-rules and "answered" findings are notes (they were judged and fixed before this
@@ -1901,6 +1949,10 @@ def _judged(draft, ans, video_id, rechecked=None, facts=None):
     if soft_claims:
         strictness.remember("script", [f"line {claims[i].get('line')} is {claims[i]['verdict']}: "
                                        f"{claims[i].get('note', '')}" for i in sorted(soft_claims)], None, video_id)
+        fixed = correct_loose(draft, claims, soft_claims)
+        if fixed:
+            texts = [str(ln.get("text") or "") for ln in draft.get("lines") or []]
+            problems += [f"editor: line {f['line']} corrected: now says \"{f['after'][:120]}\"" for f in fixed]
     from studio import certainty                 # master upgrade fix 1: an estimate or theory gets its "about" / "think"
     hedged = certainty.apply(draft, claims)
     if hedged:
