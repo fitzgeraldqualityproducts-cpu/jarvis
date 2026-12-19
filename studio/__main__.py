@@ -57,6 +57,7 @@
               goldset (show) | goldset pick [--add [--fresh]] | goldset add <link|file> | goldset remove <id> | goldset score <video>
               (a reference is downloaded, measured and deleted at once; only its numbers are kept; no Claude calls)
   stops       how many Shorts passed or stopped at the script stage, and why (--since YYYY-MM-DD); read only
+  failreview  the week's failed, binned, rewritten and redrawn Shorts and their Claude calls (--days N, --save); read only
   refsample   the reference-picture check for "object_ref": one car (or refsample "<thing>" "<place>" ...) drawn in
               three places from words only, next to the same following one reference picture; on the PC, no
               Claude call, changes nothing (--new-looks: with the photo-real model the test Shorts use;
@@ -1083,6 +1084,10 @@ def main(argv):
         from studio import stops
         since = argv[argv.index("--since") + 1] if "--since" in argv and argv.index("--since") + 1 < len(argv) else None
         print(stops.text(since))
+    elif cmd == "failreview":
+        from studio import failreview
+        days = int(argv[argv.index("--days") + 1]) if "--days" in argv and argv.index("--days") + 1 < len(argv) else 7
+        print(f"Saved {failreview.save(days=days)}" if "--save" in argv else failreview.build(days=days))
     elif cmd == "timings":
         from studio import timings
         print(timings.text(int(argv[1]) if len(argv) > 1 and argv[1].isdigit() else None))
