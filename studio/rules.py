@@ -289,6 +289,13 @@ def tease_asks(text):
     return bool(ASKS.search(t)) and not LONE_ASK.search(t)
 
 
+# The rule's own example "How many did you guess? Comment it" was turned down by this code (test Short 111, 2026-12-19:
+# all three script versions ended like this, were capped at 4/10 and the Short was binned; Short 110 lost a rewrite to
+# it). A question about the viewer's own guess, then what to comment, is a direct guess ask.
+GUESS_THEN_COMMENT = re.compile(r"^[^.!?]*\byou(r)?\b[^.!?]*\b(guess(ed)?|expect(ed)?)\b[^.!?]*\?\s*comment "
+                                r"(it|which|yes or no|your (guess|number|answer))[.!]*$", re.I)
+
+
 def cta_type(text):
     """"comment", "overunder", "series", "binary", "challenge" or None for a last line."""
     t = _t(text)
@@ -308,6 +315,8 @@ def cta_type(text):
         return "challenge"
     if re.match(r"(comment|type|drop)\b", low) or re.search(r"\bin the comments\b|\bcomment (your|a|the|if|below|\d)",
                                                             low):
+        return "comment"
+    if GUESS_THEN_COMMENT.match(t):
         return "comment"
     if NATURAL_END.match(t):
         return "natural"
@@ -332,7 +341,8 @@ def cta_problems(text):
         probs.append("a Part 2 tease alone isn't enough: it must also ask for a guess in real words (\"...comment "
                      "your guess\"), not a lone \"Guess.\"")
     elif kind == "comment" and not (re.search(r"\d", t) or re.search(r"[\"“'‘][^\"”'’]+[\"”'’]", t) or
-                                    re.search(r"\b(if|your guess|guess|guessed|yes or no|which)\b", low)):
+                                    re.search(r"\b(if|your guess|guess|guessed|yes or no|which)\b", low) or
+                                    GUESS_THEN_COMMENT.match(t)):
         probs.append("the comment challenge must say exactly what to comment (a number, a word, or \"if...\")")
     if len(t.split()) > CTA_MAX_WORDS:
         probs.append(f"the CTA is {len(t.split())} words; keep it under {CTA_MAX_WORDS} so it's clear at a glance")
