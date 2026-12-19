@@ -161,6 +161,12 @@ def request(video_id, fr):
     picmemory.note_review(video_id, fr, meta.get("scenes") or [], meta.get("lines") or [])
     done = int(meta.get("redo_round") or 0)
     n = len(meta.get("scenes") or [])
+    if remember_cut(video_id, fr):
+        meta = json.loads(db.video(video_id)["meta"] or "{}")     # now with the kept cut in it
+    if done and not _helped(meta, fr):
+        # Shorts 107, 109, 110 (2026-12-18/19): the round before didn't raise the score (110 went 6 -> 5, 107
+        # 5 -> 5 -> 4), so another round would only spend a re-render and 2-4 calls; the best cut is kept instead
+        return False
     if done >= rounds():
         return _peak_round(video_id, fr, meta, n, done)
     want = flagged(fr, n)
@@ -175,6 +181,91 @@ def request(video_id, fr):
                                                     "score": (fr or {}).get("score")}]
     db.set_video(video_id, meta=json.dumps(dict(meta, redo=redo, redo_round=done + 1, redo_history=hist)))
     return True
+
+
+# ---------- keep the best cut (Connor's pick 2, 2026-12-19) ----------
+# Every redo round re-renders the whole Short, and the latest cut always went out: Short 110 scored 6/10, was
+# redone, scored 5/10 and the 5 was posted; Short 107 went 5, 5, then 4 and was binned although its first cut
+# passed. Now each reviewed cut that beats the best so far is copied aside (videos/<id>/best/), a round that didn't
+# raise the score ends the rounds, and when the last cut scored lower the best one is put back. The final-cut review
+# of a put-back cut is read from its cache (finalreview.review), so putting it back costs no Claude call.
+BEST_DIR = "best"
+BEST_FILES = ("cover.jpg", "cover-b.jpg", "thumb.jpg")
+
+
+def _score(fr):
+    s = (fr or {}).get("score")
+    return float(s) if isinstance(s, (int, float)) else None
+
+
+def _helped(meta, fr):
+    """Did the last redo round raise the final review's score? (True when unknown.)"""
+    hist = meta.get("redo_history") or []
+    before, now = (_score(hist[-1]) if hist else None), _score(fr)
+    return before is None or now is None or now > before
+
+
+def keep_best_on():
+    return _cfg("keep_best_cut", True) is not False
+
+
+def remember_cut(video_id, fr):
+    """Copies the current cut aside when its review score beats the best kept so far. Never raises."""
+    if not keep_best_on():
+        return False
+    try:
+        import shutil
+        from studio import db
+        v = db.video(video_id)
+        meta = json.loads(v["meta"] or "{}")
+        score, best = _score(fr), meta.get("best_cut") or {}
+        if score is None or not v.get("path") or not Path(v["path"]).is_file():
+            return False
+        if best and _score(best) is not None and score <= _score(best):
+            return False
+        src = Path(v["path"])
+        folder = src.parent / BEST_DIR
+        folder.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, folder / src.name)
+        for f in BEST_FILES:
+            if (src.parent / f).is_file():
+                shutil.copy2(src.parent / f, folder / f)
+        meta["best_cut"] = {"score": score, "round": int(meta.get("redo_round") or 0), "path": str(folder / src.name),
+                            "render": meta.get("render"), "final_review": fr}
+        db.set_video(video_id, meta=json.dumps(meta))
+        return True
+    except Exception:
+        return False
+
+
+def restore_best(video_id):
+    """When the latest cut scored lower than the best kept cut, puts the best one back (file, cover, render notes,
+    review). True when it did: then QA should run again on it. Never raises."""
+    if not keep_best_on():
+        return False
+    try:
+        import shutil
+        from studio import db
+        v = db.video(video_id)
+        meta = json.loads(v["meta"] or "{}")
+        best, now = meta.get("best_cut") or {}, _score(meta.get("final_review"))
+        bp = Path(best.get("path") or "")
+        if not best or _score(best) is None or now is None or now >= _score(best) or not bp.is_file() \
+                or not v.get("path"):
+            return False
+        dst = Path(v["path"])
+        shutil.copy2(bp, dst)
+        for f in BEST_FILES:
+            if (bp.parent / f).is_file():
+                shutil.copy2(bp.parent / f, dst.parent / f)
+        meta["render"] = best.get("render") or meta.get("render")
+        meta["final_review"] = best.get("final_review")
+        meta["kept_best"] = (f"kept the cut from {'the first render' if not best.get('round') else 'round ' + str(best['round'])}"
+                             f" ({_score(best):g}/10) over the last one ({now:g}/10)")
+        db.set_video(video_id, meta=json.dumps(meta))
+        return True
+    except Exception:
+        return False
 
 
 # ---------- master upgrade fix 2: one more try at a weak big-reveal picture ----------
@@ -406,6 +497,14 @@ def apply_redo(video_id, scenes, lines, raws, photos, used, look, meta):
 # before the render too.
 TEXT_TAG = "LETTERING: "
 TEXT_ROUNDS = 1
+BLACK_TAG = "BLACK: "
+BLACK_AT = re.compile(r"(\d+(?:\.\d+)?)(?=(?:, \d|\s*s\b))")
+
+
+def black_only(check):
+    """Is this failing QA check "export complete" failed only for black frames (a picture that can be redone)?"""
+    d = str((check or {}).get("detail") or "").strip()
+    return (check or {}).get("name") == "export complete" and d.startswith("black frames at ") and ";" not in d
 
 
 def scene_at(t, starts):
@@ -422,7 +521,7 @@ def text_request(video_id, failed):
     pictures on screen then: those scenes are set to be redone (once per Short), so the Short is rendered and
     checked again instead of failing for good."""
     from studio import db
-    if not failed or any(c.get("name") != "words on screen read back" for c in failed):
+    if not failed or any(not (c.get("name") == "words on screen read back" or black_only(c)) for c in failed):
         return False
     meta = json.loads(db.video(video_id)["meta"] or "{}")
     done = int(meta.get("text_redo_round") or 0)
@@ -431,10 +530,21 @@ def text_request(video_id, failed):
         return False
     starts = (meta.get("render") or {}).get("line_starts") or []
     want = {}
-    for s in meta.get("screen_stray") or []:
-        k = scene_at(s.get("t", 0), starts)
-        if k is not None and 0 <= k < n:
-            want[k] = (want.get(k, "") + "; " if k in want else TEXT_TAG) + f"writing \"{str(s.get('text'))[:30]}\" in the picture"
+    if any(c.get("name") == "words on screen read back" for c in failed):
+        for s in meta.get("screen_stray") or []:
+            k = scene_at(s.get("t", 0), starts)
+            if k is not None and 0 <= k < n:
+                want[k] = (want.get(k, "") + "; " if k in want else TEXT_TAG) + f"writing \"{str(s.get('text'))[:30]}\" in the picture"
+        if not want:
+            return False
+    for c in failed:
+        # Short 108 (2026-12-19) failed for good on "black frames at 10, 13 s" after its 90-minute render; the
+        # scene on screen then gets a new, bright picture (free) and the Short is checked again, once
+        if black_only(c):
+            for t in BLACK_AT.findall(str(c.get("detail") or "")):
+                k = scene_at(float(t), starts)
+                if k is not None and 0 <= k < n and k not in want:
+                    want[k] = BLACK_TAG + "the picture went black on screen"
     if not want:
         return False
     db.set_video(video_id, meta=json.dumps(dict(meta, redo={str(k): v for k, v in sorted(want.items())},

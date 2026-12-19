@@ -198,7 +198,12 @@ def screen_numbers(scenes):
             for v in _nums(sc.get(f)):
                 out.append((k + 1, f, v))
         for it in sc.get("items") or []:
-            vals = [it.get("value"), it.get("label")] if isinstance(it, dict) else [it]
+            if isinstance(it, dict) and it.get("hide"):
+                # a bar value the code hid because the voice never says it (rules.screen_matches_voice) isn't on
+                # screen: Short 108 failed QA after its render for "0.2" and "0.057", both hidden
+                vals = [it.get("label")]
+            else:
+                vals = [it.get("value"), it.get("label")] if isinstance(it, dict) else [it]
             for x in vals:
                 for v in _nums(x):
                     out.append((k + 1, "items", v))

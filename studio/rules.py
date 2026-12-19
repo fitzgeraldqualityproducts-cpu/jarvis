@@ -1219,7 +1219,10 @@ def peak_late(wow_line, n_lines):
         return ""
     if w < 2 or n < 4:
         return ""
-    if (w - 1) / max(1, n - 2) > PEAK_BY:
+    # lines between the hook and the CTA that come before the peak, as a share of those lines. The old sum,
+    # (w - 1) / (n - 2), called the middle line of a 5-line Short (line 3 of 5) "late": it was the most common script
+    # complaint (15 times, Shorts 91-111, mostly line 3 of 5 / 3 of 4 / 4 of 6) and each one forced a rewrite.
+    if (w - 2) / max(1, n - 2) > PEAK_BY:
         return (f"the peak comes late (line {w} of {n}): reach the holy-shit moment by about halfway, then pay it "
                 "off; cut setup lines before it")
     return ""
@@ -1613,9 +1616,20 @@ def lead_pages(pages, lead=CAPTION_LEAD):
     return out
 
 
+GRAB_LOOSE_SLACK = 0.75     # loose: a hook grab up to this late (after HOOK_GRAB_BY) is a note, not a failed Short
+
+
+def _loose():
+    try:
+        from studio import strictness
+        return strictness.loose()
+    except Exception:
+        return False
+
+
 def timing(words, lines, starts, duration, cues=None):
     """Connor's timing rules measured on the finished edit: {"hook_end", "interrupt", "duration", "problems"}."""
-    probs = []
+    probs, notes = [], []
     n_hook = len(_t(lines[0]).split()) if lines else 0
     hook_end = float(words[n_hook - 1]["e"]) if words and 0 < n_hook <= len(words) else None
     if hook_end is not None and hook_end > HOOK_BY + 0.05:
@@ -1623,14 +1637,15 @@ def timing(words, lines, starts, duration, cues=None):
     n_grab = min(HOOK_GRAB_WORDS, n_hook)
     grab_end = float(words[n_grab - 1]["e"]) if words and 0 < n_grab <= len(words) else None
     if grab_end is not None and grab_end > HOOK_GRAB_BY + 0.25:
-        probs.append(f"the hook's first {n_grab} words end at {grab_end:.1f} s (the grab must land by "
-                     f"{HOOK_GRAB_BY:g} s)")
+        msg = f"the hook's first {n_grab} words end at {grab_end:.1f} s (the grab must land by {HOOK_GRAB_BY:g} s)"
+        # Short 108 (2026-12-19) failed for good after its 90-minute render with the grab at 2.0 s ("Lightning,
+        # then fifteen seconds": the comma's pause). Under strictness "loose" half a second or so late is a note.
+        (notes if _loose() and grab_end <= HOOK_GRAB_BY + GRAB_LOOSE_SLACK else probs).append(msg)
     beats = [c for c in cues or [] if c.get("kind") == "rehook"]
     at = next((c["t"] for c in beats if INTERRUPT[0] <= c["t"] <= INTERRUPT[1]), None)
     if duration >= INTERRUPT[1] and at is None:
         probs.append(f"no pattern interrupt between {INTERRUPT[0]:g} and {INTERRUPT[1]:g} s")
     lo, hi = seconds()
-    notes = []
     if not lo <= duration <= hi:
         probs.append(f"{duration:.1f} s long (it must be {lo:g}-{hi:g} s)")
     elif length_override() is None and duration > TARGET[1]:

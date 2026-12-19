@@ -104,6 +104,22 @@ def sheet(path, times, out):
     return out
 
 
+CACHE_KEEP = 3          # reviewed cuts remembered per Short (by their file's size + fingerprint)
+
+
+def cut_sig(path):
+    """A fingerprint of a rendered file ("<bytes>:<sha1>"), or "" when it can't be read."""
+    try:
+        import hashlib
+        h = hashlib.sha1()
+        with open(path, "rb") as f:
+            for chunk in iter(lambda: f.read(1 << 20), b""):
+                h.update(chunk)
+        return f"{os.path.getsize(path)}:{h.hexdigest()}"
+    except (OSError, TypeError):
+        return ""
+
+
 def review(video_id):
     """{"ok", "score", "first_frame", "problems": [{frame, issue, severity}], "major", "mode"} or None (off)."""
     m = mode()
@@ -113,6 +129,12 @@ def review(video_id):
     from studio import claude, script
     v = db.video(video_id)
     meta = json.loads(v["meta"] or "{}")
+    sig = cut_sig(v.get("path"))
+    hit = (meta.get("review_cache") or {}).get(sig) if sig else None
+    if isinstance(hit, dict) and hit.get("mode") == m:
+        # the same cut was already reviewed (a better earlier cut put back, pick 2 2026-12-19): no second call
+        db.set_video(video_id, meta=json.dumps(dict(meta, final_review=hit)))
+        return hit
     rep = meta.get("render") or {}
     row = script.latest(video_id, "passed")
     struct = json.loads(row["structure"] or "{}").get("lines") or [] if row else []
@@ -215,7 +237,10 @@ JSON only: {{"score": 0-10, "first_frame": 0-10, "visual_hook": 0-10,
            "major": sum(p["severity"] == "major" for p in probs), "mode": m, "frames": len(when)}
     res["ok"] = not (m == "block" and res["major"])
     meta = json.loads(db.video(video_id)["meta"] or "{}")
-    db.set_video(video_id, meta=json.dumps(dict(meta, final_review=res)))
+    cache = dict(list((meta.get("review_cache") or {}).items())[-(CACHE_KEEP - 1):])
+    if sig:
+        cache[sig] = res
+    db.set_video(video_id, meta=json.dumps(dict(meta, final_review=res, review_cache=cache)))
     if res["major"]:
         from studio import lessons, topics
         lessons.record("video", [f"final review: {p['issue']}" for p in probs if p["severity"] == "major"][:5],
