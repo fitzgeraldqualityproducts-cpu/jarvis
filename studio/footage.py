@@ -477,6 +477,9 @@ def commons_photo(name, folder, used=(), query=None, accept=None, most=4, body=F
 SKY_PHOTOS = {
     "earth at night": [("Black Marble", "Black Marble Earth at night"), ("Earth at Night", "Earth at night city lights"),
                        ("city lights", "city lights from space station")],
+    "sunrise from space": [("sunrise", "sunrise seen from the International Space Station"),
+                           ("sunrise", "orbital sunrise space station"), ("sunrise", "sunrise over Earth from orbit"),
+                           ("sunset", "sunset seen from the International Space Station")],
     "lightning from space": [("lightning", "lightning seen from the International Space Station"),
                              ("lightning", "lightning from space station"), ("thunderstorm", "thunderstorm from space station"),
                              ("lightning", "lightning flash rate map")],
@@ -498,7 +501,7 @@ SKY_DIRECT = {
 NIGHT_DARK_MAX = 0.75    # a night photo is dark by nature (black ocean, black sky), but never nearly all black
 
 
-SKY_FALLBACK = {"earth at night": "Earth", "lightning from space": "lightning"}
+SKY_FALLBACK = {"earth at night": "Earth", "lightning from space": "lightning", "sunrise from space": "Earth"}
 
 
 def _not_black(path):

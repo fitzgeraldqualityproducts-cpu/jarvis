@@ -898,11 +898,22 @@ SKY = [(re.compile(p, re.I), name) for p, name in (
      r"satellites?|space station|globe|the (?:whole )?(?:earth|world|planet))\b|\b(?:map|from (?:space|orbit)|"
      r"satellites?|space station|globe)\b[^.]{0,80}\b(?:lightning|thunder ?storms?|flash(?:es)?)\b", "lightning from space"),
     (r"\b(?:city lights|night lights|lights at night|(?:earth|world|planet) at night|night side of (?:the )?"
-     r"(?:earth|world|planet)|black marble)\b|\bmap (?:lights|glows) up\b", "Earth at night"))]
+     r"(?:earth|world|planet)|black marble)\b|\bmap (?:lights|glows) up\b", "Earth at night"),
+    # Short 111 (ISS sunrises, Connor's pick 4, 2026-12-19): a sunrise seen from orbit is a real NASA photo (the
+    # station's crews take them every day), never an AI sunrise over a smeared Earth
+    (r"\b(?:sun ?rises?|sun ?sets?|dawns?|daybreak|orbital sunrise)\b[^.]{0,80}\b(?:from (?:space|orbit)|in orbit|orbit(?:s|ing)?|"
+     r"space station|\biss\b|astronauts?|crew|spacecraft|cupola)\b|\b(?:from (?:space|orbit)|in orbit|space station|"
+     r"\biss\b|astronauts?|cupola)\b[^.]{0,80}\b(?:sun ?rises?|sun ?sets?|dawns?|daybreak)\b", "sunrise from space"))]
 
 
 SKY_ART = {"lightning from space": "lightning flashes lighting up storm clouds, seen from orbit at night",
-           "Earth at night": "the Earth at night seen from orbit, city lights glowing"}
+           "Earth at night": "the Earth at night seen from orbit, city lights glowing",
+           "sunrise from space": "a sunrise over the curve of the Earth seen from orbit, a thin bright band of light"}
+ART_ONLY = {"sunrise from space"}     # only when the picture words say it: "the crew sees five sunrises" over a
+                                     # sleeper in bed keeps its bed (Short 111)
+# a picture of the space station itself: NASA's own photos of it (the picture model draws a made-up station)
+STATION = re.compile(r"\b(?:international space station|space station|\biss\b)", re.I)
+STATION_NAME = "International Space Station"
 
 
 def sky_photo(art, line="", topic=""):
@@ -911,7 +922,7 @@ def sky_photo(art, line="", topic=""):
     Short is lightning, not city lights), else ""."""
     said = re.sub(r"[.!?]+", ",", f"{line or ''} ({topic or ''})") if line else ""
     for rx, name in SKY:                     # lightning first: in a lightning Short a night map is its flashes
-        if rx.search(str(art or "")) or (said and rx.search(said)):
+        if rx.search(str(art or "")) or (said and name not in ART_ONLY and rx.search(said)):
             return name
     return ""
 
@@ -973,6 +984,8 @@ def board_fields(sc, src, line, topic=""):
         if not next((rx for rx, nm in SKY if nm == sky and rx.search(str(sc.get("art") or ""))), None):
             sc["art"] = SKY_ART[sky]         # the picture words match the photo (its fit check and any painting)
     real = said_place(real, line) if real and BODIES.fullmatch(real.strip()) else real
+    if not real and STATION.search(str(sc.get("art") or "")) and not sky:
+        real = STATION_NAME                  # pick 4 (Short 111): the station drawn from a NASA photo, not invented
     if real:
         sc["real"] = real                    # a specific real thing: a real photo is looked for (footage.photo)
         setting = " ".join(str(src.get("setting") or sc.get("setting") or "").split())[:120]
@@ -2868,6 +2881,10 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
     if not record:
         return rep
     meta["render"] = rep
+    from studio import picfix as _pf_best
+    if not _pf_best.pending(meta):                        # a fresh render (not a redo round): an older kept cut is stale
+        meta.pop("best_cut", None)
+        meta.pop("kept_best", None)
     db.set_video(video_id, path=str(out), duration=round(end, 2), meta=json.dumps(meta))
     media.save_jpeg(imgs[0], folder / "thumb.jpg", width=540)
     try:                                                      # the Short's own cover (Canva template layout)

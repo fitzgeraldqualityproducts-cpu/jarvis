@@ -143,6 +143,11 @@ def validating(v, ctx):
         # Short is rendered and checked again (once), instead of failing or going out with them
         ctx.beat("Redoing the pictures the final review flagged")
         return "rendering"
+    if fr and picfix.restore_best(v["id"]):
+        # Connor's pick 2 (2026-12-19): the last redo scored lower than an earlier cut (Short 110: 6 -> 5), so the
+        # better cut is put back and checked (its review is cached: no Claude call)
+        ctx.beat("Putting back the better-scoring cut")
+        r = qa.check(v["id"])
     if not r["ok"] and picfix.text_request(v["id"], r["failed"]):
         # video 102 (2026-12-17): words printed in a picture ("AI" on a chip) failed it for good; that picture is
         # redone and the Short checked again, once

@@ -137,6 +137,16 @@ def _pixabay_images(query, key):
         {"key": key, "q": query[:100], "image_type": "photo", "per_page": 20, "safesearch": "true"}))
 
 
+# Short 110 (2026-12-19, chips): the "real photo first" step found Pixabay pictures, but they were glowing CGI chip
+# renders tagged "technology, digital, circuit", which the stills check called "a stylized glowing blue circuit
+# graphic, not a real photo". Those tags (and Pixabay's own non-photo types) are refused now.
+NOT_A_PHOTO = re.compile(r"\b(illustration|render(?:ing)?|3d|cgi|drawing|cartoon|toy|model|ai[- ]generated|ai|"
+                         r"artificial intelligence|digital|abstract|futuristic|cyber\w*|neon|glow\w*|hologram\w*|"
+                         r"background|wallpaper|concept|binary|matrix|sci-?fi|fantasy|graphic|vector|design)\b")
+# things Pixabay mostly answers with renders: Wikimedia Commons (real photos of real processors) is tried first
+COMMONS_FIRST = {"computer chip", "satellite"}
+
+
 def pixabay_photo(key, query, folder, used=()):
     """(path, info) of a free Pixabay photo for this search, or (None, why). Never raises."""
     from pathlib import Path
@@ -155,7 +165,7 @@ def pixabay_photo(key, query, folder, used=()):
             if pid in used or not url or min(int(h.get("imageWidth") or 0), int(h.get("imageHeight") or 0)) < MIN_SIDE:
                 continue
             tags = str(h.get("tags") or "").lower()
-            if re.search(r"\b(illustration|render|3d|drawing|cartoon|toy|model|ai generated)\b", tags):
+            if str(h.get("type") or "photo").lower() != "photo" or NOT_A_PHOTO.search(tags):
                 continue
             tried += 1
             if tried > 4:
@@ -190,6 +200,21 @@ def find(name, folder, used=()):
     folder.mkdir(parents=True, exist_ok=True)
     _k, _rx, pix, commons = row
     why = []
+
+    def from_commons():
+        if not footage.commons_on():
+            return None, ""
+        for word, q in commons:
+            got, w = footage.commons_photo(word, folder, used, query=q)
+            if got:
+                return got, w
+            why.append(w)
+        return None, ""
+
+    if key in COMMONS_FIRST:
+        got, w = from_commons()
+        if got:
+            return got, w
     got, w = pixabay_photo(key, pix, folder, used)
     if got:
         return got, w
@@ -199,10 +224,8 @@ def find(name, folder, used=()):
         if got:
             return got, w
         why.append(w)
-    if footage.commons_on():
-        for word, q in commons:
-            got, w = footage.commons_photo(word, folder, used, query=q)
-            if got:
-                return got, w
-            why.append(w)
+    if key not in COMMONS_FIRST:
+        got, w = from_commons()
+        if got:
+            return got, w
     return None, "; ".join(x for x in why if x)[:200]
