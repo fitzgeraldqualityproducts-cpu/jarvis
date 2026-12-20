@@ -57,6 +57,8 @@
               goldset (show) | goldset pick [--add [--fresh]] | goldset add <link|file> | goldset remove <id> | goldset score <video>
               (a reference is downloaded, measured and deleted at once; only its numbers are kept; no Claude calls)
   stops       how many Shorts passed or stopped at the script stage, and why (--since YYYY-MM-DD); read only
+  vault       writes the studio's knowledge into the Obsidian vault as linked notes now (Shorts, lessons, pictures,
+              topics, story checks; HussUniversity/Knowledge, hub "Studio brain"); only writes notes, no Claude call
   failreview  the week's failed, binned, rewritten and redrawn Shorts and their Claude calls (--days N, --save); read only
   refsample   the reference-picture check for "object_ref": one car (or refsample "<thing>" "<place>" ...) drawn in
               three places from words only, next to the same following one reference picture; on the PC, no
@@ -1114,6 +1116,11 @@ def main(argv):
             autopilot.resume()
             print("The autopilot is on: one Short at a time, a small buffer ahead, only Shorts that pass every check.")
         print(json.dumps(autopilot.status(), indent=2, default=str))
+    elif cmd == "vault":
+        from studio import graph
+        res = graph.build()
+        print(f"Wrote {res['written']} changed note(s) of {res['notes']} in {res['vault']}" if res
+              else "No Obsidian vault found (config \"obsidian_vault\").")
     elif cmd == "picmemory":
         from studio import picmemory
         print(picmemory.summary())

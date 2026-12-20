@@ -366,6 +366,10 @@ def write(topic, feedback=None, previous=None, only_originality=False, keep_orig
     fact_list = "\n".join(f"F{i + 1}. {s['claim']} (source: {s['url']})" for i, s in enumerate(facts))
     from studio import experiments, lessons
     learned = lessons.advice("script")
+    from studio import graph
+    mine = graph.connor_notes("script", topic)          # Connor's own notes in the vault (a few lines, no extra call)
+    if mine:
+        learned = (learned + "\n\n" + mine).strip()
     learned = ("\n\n" + learned) if learned else ""
     test = experiments.instruction(topic) if not feedback else ""      # a revision keeps the arm it was written in
     if test:

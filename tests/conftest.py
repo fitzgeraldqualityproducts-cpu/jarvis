@@ -57,6 +57,8 @@ def clipper_home(tmp_path, monkeypatch):
     monkeypatch.setattr(trends, "EMBED", lambda text: None)    # no meaning model while testing
     from studio import finalreview
     monkeypatch.setattr(finalreview, "mode", lambda: "off")   # no extra Claude call in other tests' Shorts
+    from studio import obsidian as _obs
+    monkeypatch.setattr(_obs, "vault", lambda: None)           # nor the computer's real Obsidian vault
     from studio import art
 
     def no_clip(images, texts):
