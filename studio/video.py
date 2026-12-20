@@ -548,7 +548,10 @@ Lines:
     out = []
     for i, line in enumerate(lines):
         s = scenes[i] if i < len(scenes) else None
-        out.append(s if _valid(s) else _fallback(line))
+        s = s if _valid(s) else _fallback(line)
+        if s.get("type") == "headline":                  # never a headline that stops on a bare number ("About four")
+            s = dict(s, text=with_unit(s["text"], line))
+        out.append(s)
     from studio import rules as _rules
     if out:
         out[0] = hook_scene(lines[0], out[0])
@@ -1756,7 +1759,9 @@ def _split_num(v):
     return float(n), (len(n.split(".")[1]) if "." in n else 0), m.group(2).strip()
 
 
-CARRY_SCENES = 1          # a counter stays up over this many following scenes that have no number of their own
+# Weekly failure review (2026-12-20): a carried counter read as a leftover ("44 times" over the next line in Short 91,
+# "over 40 years" over Short 107's caption), so a scene with no number of its own now shows none (was 1).
+CARRY_SCENES = 0          # a counter stays up over this many following scenes that have no number of their own
 
 
 def _year_like(value, parts, label=""):
@@ -1803,6 +1808,46 @@ def hook_header(hud_list, hook):
     return hud_list
 
 
+def _toks(x):
+    x = re.sub(r"(?<!\d)\.|\.(?!\d)", " ", str(x).lower().replace(",", ""))
+    return re.sub(r"[^a-z0-9.]+", " ", x).split()
+
+
+def no_echo_labels(hud_list, lines):
+    """The header's label dropped (its number stays) on a scene whose caption already says every word of it: the
+    final review called "28 BILLION SWITCHES" over a caption saying the same thing duplicate text (Shorts 94, 101,
+    weekly failure review 2026-12-20). The hook is left to hook_header."""
+    out = list(hud_list or [])
+    for k in range(1, min(len(out), len(lines or []))):
+        h = out[k]
+        if not isinstance(h, dict) or not h.get("label"):
+            continue
+        said = " " + " ".join(_toks(lines[k])) + " "
+        words = _toks(h["label"])
+        if words and all(f" {w} " in said or f" {w.rstrip('s')} " in said for w in words):
+            out[k] = dict(h, label="")
+    return out
+
+
+def with_unit(text, line):
+    """text ending on a bare number ("About four", "ABOUT 4") gets the unit the line says right after that number
+    ("About four inches"): Short 110's header "About four" had no unit and read as unfinished."""
+    t = " ".join(str(text or "").split())
+    words = t.split()
+    if not words:
+        return t
+    from studio import compare
+    last = words[-1].strip(",.").lower()
+    if not (re.fullmatch(r"\d[\d,]*(?:\.\d+)?", last) or last in compare.WORDS):
+        return t
+    m = re.search(rf"(?<![\w.]){re.escape(last)}\s+([A-Za-z%°][\w/%°-]*)", str(line or ""), re.I)
+    unit = real_unit(m.group(1)) if m else ""
+    if not unit:
+        return t
+    unit = unit.upper() if t.isupper() else unit
+    return f"{t} {unit}"
+
+
 def huds(scenes, lines=None):
     """The counter for every scene: {"label", "value", "sub"} plus "num"/"from"/"dec"/"unit" when the value
     is a number. "from" equals "num" (the number appears as itself) unless the scene names an earlier, already
@@ -1822,6 +1867,8 @@ def huds(scenes, lines=None):
             top = max((i for i in sc["items"] if not i.get("hide")), key=lambda i: _num(i["value"]))
             h = {"label": str(top.get("label") or ""), "value": f"{top['value']} {sc.get('unit') or ''}".strip()}
             h["value"] = rules.commas(h["value"], h["label"])
+        if h and lines is not None and len(out) < len(lines) and not re.search(r"\d", h["value"]):
+            h["value"] = with_unit(h["value"], lines[len(out)])      # "About four" -> "About four inches"
         if h:
             # "kg per cubic metre (standard atmosphere)" ran off the screen beside its number (Short 58)
             h["value"] = re.sub(r"\s*\([^)]*\)", "", h["value"]).strip() or h["value"]
@@ -2730,6 +2777,12 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                 scenes, crops = art.photo_shots(scenes, raws, spans, photos, folder, every=every)
                 used["more_pictures"] = (f"{sum(len(sc.get('shots') or []) for sc in scenes if isinstance(sc, dict))}"
                                          f" storyboard shots for {len(scenes)} scenes")
+            if raws and depth:                             # hard-to-draw subjects: crops of the checked picture
+                scenes, hard = art.hard_shot_crops(scenes, raws, photos, folder)
+                if hard:
+                    crops = {**crops, **hard}
+                    used["hard_shots"] = (f"{len(hard)} extra shot(s) of a hard-to-draw subject are closer crops of its "
+                                          "checked picture, not new paintings")
             if raws and depth and (art.shots_on() or motion.camera_mode() == "lively") and any(
                     isinstance(sc, dict) and len(sc.get("shots") or []) > 1 for sc in scenes):
                 progress("Painting the extra shots the storyboard asks for")
@@ -2778,6 +2831,7 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
     hud_list = huds(scenes, lines) if look == "hud" else None
     if hud_list and lines:
         hud_list = hook_header(hud_list, lines[0])
+        hud_list = no_echo_labels(hud_list, lines)
     if hud_list and eng["edit"] == "lively" and _art_mod().shots_on():
         hud_list = no_double_numbers(hud_list, edit.overlays(scenes, look))
     if hud_list and core_look:

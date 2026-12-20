@@ -312,9 +312,10 @@ def test_a_nasa_photo_must_name_the_thing_as_a_whole_word():
     assert found("SR-71 in flight", "SR71") and found("The F-16XL", "F-16") and not found("Apollo 17", "Apollo 1")
 
 
-def test_a_long_note_in_the_unit_never_pushes_the_number_off_screen():
+def test_a_long_note_in_the_unit_never_pushes_the_number_off_screen(monkeypatch):
     from PIL import Image
     from studio import video
+    monkeypatch.setattr(video, "CARRY_SCENES", 1)       # off by default since the 2026-12-20 failure review
     h = video.huds([{"type": "compare", "unit": "kg per cubic metre (standard atmosphere)",
                      "items": [{"label": "Sea level", "value": "1.225"}, {"label": "11,000 m", "value": "0.365"}]},
                     {"type": "headline", "text": "Climb forever?"}])

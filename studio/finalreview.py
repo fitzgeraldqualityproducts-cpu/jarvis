@@ -319,7 +319,8 @@ judge only the picture itself.
 For each scene, look for: a picture that doesn't show what the line is about (wrong object, unrelated scene),
 broken AI artwork (garbled text or symbols, melted, warped or distorted shapes, doubled or stacked parts such as
 two lampshades on one lamp, floating or disconnected objects such as a bulb hanging in the air with no lamp,
-lighting or shadows that don't match, a cheap or overly abstract look), an object that doesn't look real (a
+lighting or shadows that don't match, a cheap or overly abstract look; a machine, vehicle, chip, hand or face that is
+melted, warped, stretched, doubled or fused is always "major", even when small), an object that doesn't look real (a
 spacecraft with bird wings or any hybrid of two things, the same thing shown twice such as two Moons, the wrong kind
 of thing such as a soccer pitch for an American football field: always "major"), a damaged photo (black blocks,
 stripes of missing data, a scan seam), a person whose face is blurred or smeared, anything creepy or gory (food or
