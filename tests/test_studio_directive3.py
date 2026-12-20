@@ -148,7 +148,8 @@ def test_hook_real_by_initials_and_left_alone_for_planets():
 # ---------- 5: the count diagram (off until Connor's OK) ----------
 
 def test_count_diagram_is_off_by_default_and_valid_only_for_whole_counts(studio_home):
-    assert video.count_on() is False
+    if video.count_on.__name__ == "count_on":         # not already switched on by a --new-looks run in this session
+        assert video.count_on() is False
     assert video._valid({"type": "count", "value": "5"})
     assert not video._valid({"type": "count", "value": "2.5"}) and not video._valid({"type": "count", "value": "90"})
     ov = edit.overlay({"type": "count", "value": "5", "label": "sunrises while you sleep", "icon": "sun"})
@@ -215,3 +216,18 @@ def test_ending_check_hears_a_silent_end_card(tmp_path):
     loud = _wav(tmp_path / "l.wav", 6.0)
     assert qa.ending_quiet(quiet, after=4.0) <= qa.ENDING_SILENT_DB
     assert qa.ending_quiet(loud, after=4.0) > qa.ENDING_SILENT_DB
+
+
+def test_a_planned_scale_comparison_elsewhere_stays_unless_it_is_the_payoff():
+    plan = [dict(PLAN112[0]), dict(PLAN112[3]), dict(PLAN112[2], away=True), dict(PLAN112[1]), dict(PLAN112[1])]
+    out = video.standin_limit(plan, L112, ["hook", "build", "build", "peak", "cta"], SUBJECT, None, HOOK)
+    assert out[2] is plan[2]
+    out = video.standin_limit(plan, L112, ["hook", "build", "payoff", "peak", "cta"], SUBJECT, None, HOOK)
+    assert out[2] is not plan[2]
+
+
+def test_picture_likeness_is_skipped_when_tests_stand_in_for_openclip(monkeypatch):
+    monkeypatch.setattr(art, "IMAGE_SIMS", None)
+    monkeypatch.setattr(art, "CLIP_SCORE", lambda ims, texts: [[0.9]])
+    with pytest.raises(Exception):
+        art.image_sims(["a.png", "b.png"])

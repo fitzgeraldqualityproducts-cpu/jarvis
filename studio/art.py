@@ -986,6 +986,8 @@ def image_sims(images):
     """[[OpenCLIP likeness of picture i with picture j]] (1.0 = the same picture), for look-alike scenes."""
     if IMAGE_SIMS:
         return IMAGE_SIMS([str(p) for p in images])
+    if CLIP_SCORE:                 # tests stand in for OpenCLIP's words check only: no picture likeness to give
+        raise engines.EngineError("no picture likeness here")
     ans = engines.run("sdxl", "clip_worker", {"images": [str(p) for p in images], "texts": ["a picture"],
                                               "image_sims": True})
     if ans.get("error") or not ans.get("isims"):
