@@ -1,0 +1,74 @@
+"""Weekly failure review, 2026-12-20 (Connor picked 1 and 2): tidy on-screen words, and hard-to-draw subjects keep
+their checked picture instead of new unchecked paintings."""
+from PIL import Image
+
+from test_studio_foundation import studio_home  # noqa: F401
+
+
+def test_no_leftover_counter_on_a_scene_without_a_number():
+    from studio import video
+    h = video.huds([{"type": "number", "value": "44", "unit": "times", "label": "map lights up"},
+                    {"type": "headline", "text": "Now count along"}],
+                   ["The map lights up 44 times.", "Now count along out loud."])
+    assert h[0]["value"] == "44 times" and h[1] is None
+
+
+def test_a_label_that_only_repeats_the_caption_is_dropped_but_the_number_stays():
+    from studio import video
+    hs = [{"label": "THE HOOK"}, {"label": "SWITCHES", "value": "28 billion"}, {"label": "SECONDS EACH", "value": "1"}]
+    out = video.no_echo_labels(hs, ["Hook line", "Apple's M4 has 28 billion switches.", "Flip one a second."])
+    assert out[0]["label"] == "THE HOOK"                       # the hook is hook_header's job
+    assert out[1]["label"] == "" and out[1]["value"] == "28 billion"
+    assert out[2]["label"] == "SECONDS EACH"                   # "each" is never said: kept
+
+
+def test_a_bare_number_gets_its_unit_from_the_line():
+    from studio import video
+    line = "Light only gets about four inches before the chip ticks again."
+    assert video.with_unit("About four", line) == "About four inches"
+    assert video.with_unit("ABOUT FOUR", line) == "ABOUT FOUR INCHES"
+    assert video.with_unit("About four", "About four of them sleep.") == "About four"   # "of" isn't a unit
+    assert video.with_unit("Four inches", line) == "Four inches"
+    h = video.huds([{"type": "number", "value": "About four", "label": "light per tick"}], [line])
+    assert h[0]["value"] == "About four inches"
+
+
+def test_hard_subjects_get_crops_of_their_checked_picture(studio_home, tmp_path):  # noqa: F811
+    from studio import art
+    pic = tmp_path / "jet.png"
+    Image.new("RGB", (64, 112), (90, 120, 200)).save(pic)
+    scenes = [{"art": "a jet airliner at cruising height", "shots": [{"art": "a jet"}, {"art": "close-up of the jet wing"},
+                                                                    {"art": "the jet from below"}]},
+              {"art": "a frozen lake at dawn", "shots": [{"art": "lake"}, {"art": "ice close up"}]}]
+    out, crops = art.hard_shot_crops(scenes, {0: pic, 1: pic}, {}, tmp_path)
+    assert sorted(crops) == [(0, 1), (0, 2)] and all(p.exists() for p in crops.values())
+    assert all(sh.get("crop") for sh in out[0]["shots"][1:])
+    assert out[1] == scenes[1]                                  # a lake draws fine: still painted
+    # a scene with a real photo is photo_shots' job
+    assert art.hard_shot_crops(scenes, {0: pic}, {0: {"query": "jet"}}, tmp_path)[1] == {}
+
+
+def test_the_old_way_is_one_setting_away(studio_home, tmp_path):  # noqa: F811
+    from studio import art, config
+    config.set_values(hard_shots="paint")
+    scenes = [{"art": "a jet", "shots": [{"art": "a jet"}, {"art": "the jet wing"}]}]
+    assert art.hard_shot_crops(scenes, {0: tmp_path / "x.png"}, {}, tmp_path) == (scenes, {})
+
+
+def test_lookalikes_never_repaint_a_hard_subject(studio_home, monkeypatch):  # noqa: F811
+    from studio import art, picfix
+    monkeypatch.setattr(picfix, "lookalike_on", lambda: True)
+    monkeypatch.setattr(picfix, "lookalike_runs", lambda raws, seconds: [[0, 1, 2]])
+    asked = []
+    monkeypatch.setattr(art, "repaint", lambda vid, sc, ln, which, look: (asked.append(which), ({}, ""))[1])
+    scenes = [{"art": "a jet"}, {"art": "the jet again"}, {"art": "a jet"}]
+    used = {}
+    assert picfix.fix_lookalikes(1, scenes, ["a", "b", "c"], {0: "a", 1: "b", 2: "c"}, {}, used) == []
+    assert asked == [] and "kept" in used["lookalikes"]
+
+
+def test_the_stills_check_calls_warped_machines_major():
+    import inspect
+    from studio import finalreview
+    src = inspect.getsource(finalreview.stills_check)
+    assert "melted, warped, stretched, doubled or fused is always \"major\"" in src

@@ -882,6 +882,58 @@ def photo_shots(scenes, raws, spans, photos, folder, every=EXTRA_EVERY, most=MAX
     return out, crops
 
 
+# Weekly failure review (2026-12-20): warped AI machines were the main final-review complaint (jets in Shorts 105 and
+# 109 changed shape from shot to shot, chips in 101 and 110, a hand in 110). The scene's own picture is looked at by
+# the stills check before the render, but its extra storyboard shots were painted afterwards and never checked. A
+# scene whose subject is hard to draw (HARD: machines, hands, people) now gets closer crops of its own checked
+# picture for those shots, the way a real photo does: the same jet throughout, nothing unchecked, 0 calls.
+
+def hard_scene(scene):
+    """True when a scene's picture is of something AI draws badly (a jet, a chip's machine, a hand)."""
+    if not isinstance(scene, dict):
+        return False
+    words = " ".join(str(scene.get(k) or "") for k in ("art", "real", "look", "shows"))
+    words += " " + " ".join(str(sh.get("art") or "") for sh in scene.get("shots") or [] if isinstance(sh, dict))
+    return bool(HARD.search(words))
+
+
+def hard_shots_on():
+    """Config "hard_shots": "crops" (default) | "paint" (the old way: fresh AI paintings for every shot)."""
+    try:
+        from studio import config
+        return str(config.general().get("hard_shots", "crops")).lower() != "paint"
+    except Exception:
+        return True
+
+
+def hard_shot_crops(scenes, raws, photos, folder):
+    """(scenes, {(scene, shot): crop path}): every painted extra shot of a hard-to-draw scene becomes a closer crop
+    of that scene's own (already checked) picture. Scenes with a real photo are left to photo_shots. Never raises."""
+    if not hard_shots_on():
+        return scenes, {}
+    out, crops = [], {}
+    folder = Path(folder)
+    for i, sc in enumerate(scenes):
+        shots = sc.get("shots") if isinstance(sc, dict) else None
+        if (not isinstance(shots, list) or len(shots) < 2 or i in (photos or {}) or i not in (raws or {})
+                or not hard_scene(sc) or all(isinstance(sh, dict) and sh.get("crop") for sh in shots[1:])):
+            out.append(sc)
+            continue
+        try:
+            new = [dict(shots[0]) if isinstance(shots[0], dict) else {"camera": sc.get("camera")}]
+            for j in range(1, min(len(shots), MAX_SHOTS)):
+                got = reframe(raws[i], folder / f"hard_shot_{i + 1:02d}_{j + 1}{Path(str(raws[i])).suffix or '.png'}", j)
+                if Path(str(got)) == Path(str(raws[i])):
+                    break
+                crops[(i, len(new))] = Path(got)
+                new.append({"camera": FRAMINGS[(j - 1) % len(FRAMINGS)][1], "shows": "closer on the checked picture",
+                            "crop": True})
+            out.append(dict(sc, shots=new))
+        except Exception:
+            out.append(sc)
+    return out, crops
+
+
 def shot_pictures(video_id, scenes, look="diagram"):
     """{(scene, shot): raw picture} for every scene's 2nd and 3rd storyboard shot, made in one SDXL-Turbo job. The
     first shot is the scene's own picture (raw_pictures). Never raises: a shot that didn't come out is skipped."""

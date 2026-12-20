@@ -78,8 +78,9 @@ def test_without_pictures_the_cinematic_look_falls_back_to_diagrams(fakes, fake_
     assert not json.loads(db.video(vid)["meta"])["upload"]["containsSyntheticMedia"]
 
 
-def test_counter_lands_and_carries_on():
+def test_counter_lands_and_carries_on(monkeypatch):
     from studio import video
+    monkeypatch.setattr(video, "CARRY_SCENES", 1)       # off by default since the 2026-12-20 failure review
     h = video.huds([{"type": "number", "value": "2,970", "unit": "t", "label": "Saturn V on the pad"},
                     {"type": "headline", "text": "Then what?"},
                     {"type": "number", "value": "2290", "unit": "t", "label": "first stage"},

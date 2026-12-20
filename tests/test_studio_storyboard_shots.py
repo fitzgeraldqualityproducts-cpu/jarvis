@@ -61,8 +61,9 @@ def test_wave_diagram_spaces_hot_spots_half_a_wavelength_apart():
     assert video._valid({"type": "wave"}) and not video._valid({"type": "wave", "span": "sideways"})
 
 
-def test_ruler_diagram_keeps_the_last_counter():
+def test_ruler_diagram_keeps_the_last_counter(monkeypatch):
     from studio import edit, video
+    monkeypatch.setattr(video, "CARRY_SCENES", 1)       # off by default since the 2026-12-20 failure review
     sc = {"type": "measure", "from": "hot spot", "to": "next hot spot", "value": "6.1", "unit": "cm",
           "label": "the gap the turntable fixes"}
     ov = edit.overlay(sc)
@@ -129,7 +130,8 @@ def test_a_short_with_storyboard_shots_end_to_end(three, fake_voice, monkeypatch
     from test_studio_video import SCENES, _make
     seen, got = [], {}
     monkeypatch.setattr(engines, "RUNNER", _upgraded_runner(seen, got))
-    config.set_values(outputs_dir=str(tmp_path / "D-Jarvis" / "studio"), shots=True, type_style="bold")
+    config.set_values(outputs_dir=str(tmp_path / "D-Jarvis" / "studio"), shots=True, type_style="bold",
+                      hard_shots="paint")                 # this test is about painting the storyboard's own shots
     engines.use(True, ["images", "look", "compose", "sharpen", "motion", "edit", "sfx"])
     shots = [{"art": "first", "camera": "push-in"}, {"art": "a rocket stage falling away", "camera": "pan-left",
                                                      "shows": "the stage drops"},

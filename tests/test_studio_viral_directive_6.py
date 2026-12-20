@@ -24,8 +24,9 @@ def test_a_billion_and_a_hundred_are_heard():
     assert rules.heard_only("One bolt carries about a billion joules.", card)[0] == card
 
 
-def test_a_counter_never_stays_over_a_line_that_says_another_number():
+def test_a_counter_never_stays_over_a_line_that_says_another_number(monkeypatch):
     from studio import video
+    monkeypatch.setattr(video, "CARRY_SCENES", 1)       # off by default since the 2026-12-20 failure review
     sc = [{"type": "number", "value": "100", "unit": "joules"}, {"type": "headline", "text": "x"}]
     h = video.huds(sc, ["Its bulb uses 100 joules every second.", "A bolt carries a billion joules."])
     assert h[1] is None
