@@ -258,7 +258,7 @@ def overlay(scene):
             return None
         icon = str(scene.get("icon") or "").lower()
         return {"kind": "count", "n": int(n), "value": _fmt(n), "label": _short(scene.get("label"), 40),
-                "icon": icon if icon in COUNT_ICONS else "star", **OVERLAY}
+                "icon": icon if icon in COUNT_ICONS else "star", **ANSWER_BOX}   # Short 113: big enough to read
     if t == "orbit":
         return orbit_overlay(scene)
     if t == "measure":

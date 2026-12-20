@@ -231,11 +231,37 @@ def remember_cut(video_id, fr):
             if (src.parent / f).is_file():
                 shutil.copy2(src.parent / f, folder / f)
         meta["best_cut"] = {"score": score, "round": int(meta.get("redo_round") or 0), "path": str(folder / src.name),
-                            "render": meta.get("render"), "final_review": fr}
+                            "render": meta.get("render"), "final_review": fr, "assets": _asset_rows(video_id)}
         db.set_video(video_id, meta=json.dumps(meta))
         return True
     except Exception:
         return False
+
+
+ASSET_COLS = ("kind", "path", "origin", "source_url", "license", "attribution", "sha256", "created")
+
+
+def _asset_rows(video_id):
+    """The video's asset rows (pictures, photos, music...) as plain dicts, or None if they can't be read."""
+    try:
+        from studio import db
+        return [{c: r[c] for c in ASSET_COLS} for r in db.q("SELECT * FROM assets WHERE video_id=? AND kind != "
+                                                            "'cover' ORDER BY id", video_id)]
+    except Exception:
+        return None
+
+
+def _put_asset_rows(video_id, rows):
+    """Short 113 (2026-12-20): the kept first cut was put back, but the asset list (where the description's photo
+    credits come from) still named the discarded second render's pictures. The kept cut's own list goes back too."""
+    if not isinstance(rows, list):
+        return
+    from studio import db
+    db.run("DELETE FROM assets WHERE video_id=? AND kind != 'cover'", video_id)
+    for r in rows:
+        if isinstance(r, dict):
+            db.insert(f"INSERT INTO assets(video_id, {', '.join(ASSET_COLS)}) VALUES(?{', ?' * len(ASSET_COLS)})",
+                      video_id, *[r.get(c) for c in ASSET_COLS])
 
 
 def restore_best(video_id):
@@ -260,6 +286,7 @@ def restore_best(video_id):
                 shutil.copy2(bp.parent / f, dst.parent / f)
         meta["render"] = best.get("render") or meta.get("render")
         meta["final_review"] = best.get("final_review")
+        _put_asset_rows(video_id, best.get("assets"))
         meta["kept_best"] = (f"kept the cut from {'the first render' if not best.get('round') else 'round ' + str(best['round'])}"
                              f" ({_score(best):g}/10) over the last one ({now:g}/10)")
         db.set_video(video_id, meta=json.dumps(meta))

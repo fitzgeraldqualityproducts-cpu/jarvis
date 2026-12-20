@@ -1079,6 +1079,7 @@ SKY_ART = {"lightning from space": "lightning flashes lighting up storm clouds, 
            "sunrise from space": "a sunrise over the curve of the Earth seen from orbit, a thin bright band of light"}
 ART_ONLY = {"sunrise from space"}     # only when the picture words say it: "the crew sees five sunrises" over a
                                      # sleeper in bed keeps its bed (Short 111)
+ART_SUNRISE = re.compile(r"\b(?:sun ?rises?|sun ?sets?|dawns?|daybreak)\b", re.I)
 # a picture of the space station itself: NASA's own photos of it (the picture model draws a made-up station)
 STATION = re.compile(r"\b(?:international space station|space station|\biss\b)", re.I)
 STATION_NAME = "International Space Station"
@@ -1091,6 +1092,12 @@ def sky_photo(art, line="", topic=""):
     said = re.sub(r"[.!?]+", ",", f"{line or ''} ({topic or ''})") if line else ""
     for rx, name in SKY:                     # lightning first: in a lightning Short a night map is its flashes
         if rx.search(str(art or "")) or (said and name not in ART_ONLY and rx.search(said)):
+            return name
+        # Short 113 (2026-12-20): "a sunrise over Earth's curve" in a Short about the station never said "from
+        # orbit", so all its sunrises were painted. A picture of a sunrise in a Short whose hook names the station
+        # or orbit is the real thing seen from there (a bed in it still keeps its bed).
+        if name in ART_ONLY and topic and ART_SUNRISE.search(str(art or "")) and \
+                rx.search(re.sub(r"[.!?]+", ",", f"{art} ({topic})")):
             return name
     return ""
 
