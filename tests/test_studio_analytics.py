@@ -88,7 +88,7 @@ def test_fetch_reads_real_numbers_and_never_revenue(stats):
     a = analytics.latest("yt1", "analytics")
     assert a["metrics"]["views"] == 1000 and a["metrics"]["hook_hold"] == 0.8
     # the fake has no engaged views, no duration and a curve that stops at 50%: recorded as missing, never guessed
-    assert sorted(a["unavailable"]) == ["end_hold", "engagedViews", "hold_2s"]
+    assert sorted(a["unavailable"]) == ["end_hold", "engagedViews", "hold_2s", "traffic_sources"]
     assert analytics.latest("yt1", "data_api")["metrics"]["viewCount"] == 1000
     assert analytics.channel()["subscriberCount"] == 12
 
