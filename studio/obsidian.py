@@ -89,6 +89,9 @@ def home(v=None):
     reports = _links(v.joinpath(*FOLDER), "/".join(FOLDER))
     talks = _links(v.joinpath(*TALKS), "/".join(TALKS), MAX_TALKS)
     block = [START, "", "## Me", "", "- [[About Connor]] (Jarvis reads this before every answer: edit it to teach him)",
+             "- [[Jarvis/What Jarvis learned|What Jarvis learned]] (rules he follows)", "",
+             "## The studio's brain", "",
+             "- [[Studio brain]] (every Short, lesson, picture subject and topic, linked; add your own notes there)",
              "", "## HussUniversity weekly reports", ""] + (reports or ["- None yet."])
     block += ["", "## Talks with Jarvis", ""] + (talks or ["- None yet."])
     block += ["", "_Jarvis keeps this list up to date. Write your own notes above or below it._", END]

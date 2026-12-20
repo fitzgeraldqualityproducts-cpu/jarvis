@@ -216,6 +216,24 @@ def usable(topic):
     return len(topics._working(srcs)) >= 2
 
 
+NAMES = {"too_long": "too long", "too_short": "too short", "originality": "not original enough",
+         "unsupported": "a line not backed by sources", "wrong_fact": "a line contradicting a source",
+         "calc": "calculation problems", "hook": "weak hooks", "no_checkable": "no checkable facts",
+         "thin_sources": "thin sources", "stock_phrase": "stock phrases in drafts",
+         **{f"weak_{k}": f"drafts that lost on {k}" for k in JUDGE_ADVICE}, "qa": "failed video checks", "youtube": "YouTube rejections",
+         "retention": "lines where real viewers left fastest",
+         "story_math": "numbers the viewer couldn't trace", "story_units": "unit or formula slips",
+         "story_model": "the wrong physics model", "story_logic": "stories that didn't follow",
+         "missing_value": "a number no source states", "one_question": "payoffs that didn't answer the hook",
+         "improve_pictures": "pictures to improve", "improve_script": "scripts to improve",
+         "other": "other problems"}
+
+
+def name(category):
+    """Plain words for a category ("too long")."""
+    return NAMES.get(category, str(category or "other").replace("_", " "))
+
+
 def summary(now=None):
     c = counts(now=now)
     real = c.pop("retention", 0)              # not a stop: lines real viewers left during (retention.py)
@@ -225,17 +243,7 @@ def summary(now=None):
     if not c:
         return "Nothing has been rejected in the last 30 days, so there are no lessons yet."
     total = sum(c.values())
-    names = {"too_long": "too long", "too_short": "too short", "originality": "not original enough",
-             "unsupported": "a line not backed by sources", "wrong_fact": "a line contradicting a source",
-             "calc": "calculation problems", "hook": "weak hooks", "no_checkable": "no checkable facts",
-             "thin_sources": "thin sources", "stock_phrase": "stock phrases in drafts",
-             **{f"weak_{k}": f"drafts that lost on {k}" for k in JUDGE_ADVICE}, "qa": "failed video checks", "youtube": "YouTube rejections",
-             "retention": "lines where real viewers left fastest",
-             "story_math": "numbers the viewer couldn't trace", "story_units": "unit or formula slips",
-             "story_model": "the wrong physics model", "story_logic": "stories that didn't follow",
-             "missing_value": "a number no source states", "one_question": "payoffs that didn't answer the hook",
-             "improve_pictures": "pictures to improve", "improve_script": "scripts to improve",
-             "other": "other problems"}
+    names = NAMES
     parts = [f"{names.get(k, k.replace('_', ' '))} {v}" for k, v in sorted(c.items(), key=lambda kv: -kv[1])]
     return (f"In the last 30 days the checks stopped work {total} time(s): " + ", ".join(parts) +
             ". Each of these is now told to the writer and the idea finder so it doesn't repeat.")

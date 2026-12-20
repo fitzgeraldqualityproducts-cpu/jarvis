@@ -378,6 +378,10 @@ def plan(script_row, local=None):
     pic_lessons = picmemory.planner_advice()
     if pic_lessons:
         learned = (learned + "\n" + pic_lessons).strip()
+    from studio import graph
+    mine = graph.connor_notes("video", " ".join(str(x) for x in lines))   # his notes on these subjects, if any
+    if mine:
+        learned = (learned + "\n" + mine).strip()
     learned = ("\n" + learned) if learned else ""
     story = ""
     if storyboard_on():
