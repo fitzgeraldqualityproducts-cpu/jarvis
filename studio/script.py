@@ -1958,6 +1958,11 @@ def _judged(draft, ans, video_id, rechecked=None, facts=None):
             texts = [str(ln.get("text") or "") for ln in draft.get("lines") or []]
             problems += [f"editor: line {f['line']} corrected: now says \"{f['after'][:120]}\"" for f in fixed]
     from studio import certainty                 # master upgrade fix 1: an estimate or theory gets its "about" / "think"
+    narrowed = certainty.narrow(draft, claims, _wr()[1])   # Short 114, pick 4: "the biggest raindrops ..."
+    if narrowed:
+        texts = [str(ln.get("text") or "") for ln in draft.get("lines") or []]
+        problems += [f"editor: line {h['line']} is only true for some cases: now says \"{h['after'][:120]}\""
+                     for h in narrowed]
     hedged = certainty.apply(draft, claims)
     if hedged:
         texts = [str(ln.get("text") or "") for ln in draft.get("lines") or []]
@@ -2087,7 +2092,8 @@ def _judged(draft, ans, video_id, rechecked=None, facts=None):
             **({"title_scores": {str(k): v for k, v in ans["titles"].items()}} if isinstance(ans.get("titles"), dict)
                else {}),
             **({"rechecked": rechecked} if rechecked else {}),
-            **({"hedged": hedged} if hedged else {})}
+            **({"hedged": hedged} if hedged else {}),
+            **({"narrowed": narrowed} if narrowed else {})}
 
 
 # Lines whose change can move the hook, loop, re-hook or originality ratings: a fix there gets a full check.
@@ -2481,9 +2487,9 @@ def check_step(topic, video_id=None, max_revisions=MAX_REVISIONS):
     checks = {k: rev[k] for k in ("ok", "problems", "hard_problems", "claims", "hook_ratings", "hook_index",
                                   "hook_score", "words", "loop", "rehook", "originality", "inauthentic_risk", "similar",
                                   "question", "answered", "narrative", "originality_hold", "critic", "rules",
-                                  "title_scores", "hedged")
+                                  "title_scores", "hedged", "narrowed")
               if k in rev}
-    if rev.get("hedged"):                         # the added "about" / "scientists think" words are kept
+    if rev.get("hedged") or rev.get("narrowed"):  # the added "about" / "scientists think" / narrowed words are kept
         st["lines"] = draft["lines"]
     if rev.get("rechecked"):
         checks["rechecked"] = rev["rechecked"]

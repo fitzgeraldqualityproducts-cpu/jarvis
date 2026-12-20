@@ -224,6 +224,7 @@ def _new_looks(argv):
     from studio import motionpack           # Iteration 2 upgrade: shots + animated diagrams + brisk camera together
     motionpack.FORCE = True
     video.count_on = lambda: True           # ChatGPT directive 3, pick 5: the count diagram
+    video.forces_on = lambda: True          # Short 114, pick 2: the push-vs-pull arrows
     _style(argv)
     print("New looks on for this run only: storyboard shots, wave/ruler/demonstration diagrams, bold captions, real "
           "photos of named things, photo-real pictures (RealVisXL) at 768x1344, one colour grade, returning objects "

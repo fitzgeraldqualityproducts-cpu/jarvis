@@ -62,6 +62,11 @@ TEMPLATES = {
     "count": "a repeat counted out, one mark lighting up per time round a loop: {value, label, icon}  value = how "
              "many times, a whole number 2-24 the narrator says (e.g. '5'); label = what is counted, e.g. 'sunrises "
              "while you sleep'; icon one of sun, lap, beat, day, drop, star (e.g. 'sun')",
+    # Short 114 (raindrop, Connor's pick 2): "drag balances gravity" was only said over a palm picture
+    "forces": "a push against a pull on one thing, two arrows: {pull, push, label, value}  pull = what pulls it "
+              "(e.g. 'gravity'), push = what pushes back (e.g. 'air pushing back'); the push arrow grows until it "
+              "matches the pull; label = what happens once they match (e.g. 'top speed'); value = the number the "
+              "narrator says for it with its unit (e.g. '20 mph'), or '' when none is said",
 }
 
 
@@ -266,6 +271,8 @@ def _valid(s):
         if t == "count":
             n = _num(s["value"])
             return n is not None and float(n).is_integer() and 2 <= n <= COUNT_MAX
+        if t == "forces":
+            return bool(str(s["pull"]).strip()) and bool(str(s["push"]).strip())
     except (KeyError, TypeError, ValueError):
         return False
     return False
@@ -279,6 +286,15 @@ def count_on():
     run): the count diagram for "how many times" lines (ChatGPT directive 3, pick 5)."""
     try:
         return config.general().get("count_diagram", False) is True
+    except Exception:
+        return False
+
+
+def forces_on():
+    """Config "forces_diagram" (OFF until Connor approves a sample; `studio test --new-looks` turns it on for one
+    run): the push-vs-pull arrows for "X balances Y" lines (Short 114, Connor's pick 2)."""
+    try:
+        return config.general().get("forces_diagram", False) is True
     except Exception:
         return False
 
@@ -368,10 +384,14 @@ def plan(script_row, local=None):
                       for c in st.get("calcs") or [])
     from studio import art as _art
     tmpl = "\n".join(f"- {k}: {v}" for k, v in TEMPLATES.items()
-                     if (k not in NEW_TEMPLATES or _art.shots_on()) and (k != "count" or count_on()))
+                     if (k not in NEW_TEMPLATES or _art.shots_on()) and (k != "count" or count_on())
+                     and (k != "forces" or forces_on()))
     if count_on():                              # the new diagrams wait for Connor's OK
         tmpl += ("\nA line that says how many times something happens in a stretch of time (five sunrises in "
                  "eight hours, 16 laps a day, 100,000 heartbeats) shows it with the count diagram.")
+    if forces_on():
+        tmpl += ("\nA line where one force balances or fights another (air pushing back on a falling raindrop, "
+                 "thrust against gravity) shows it with the forces diagram.")
     from studio import lessons
     learned = lessons.advice("video")
     from studio import picmemory
@@ -837,7 +857,7 @@ def _hero(ans):
 # appeared. A stand-in (a scene whose picture isn't of the main subject and names no real thing) gets at most one
 # scene in a row and about a third of the Short; the payoff and the last line always show the main subject.
 STANDIN_SHARE = 0.35
-DEMO_TYPES = {"equation", "compare", "scale", "steps", "wave", "measure", "temperature", "orbit", "level", "count"}
+DEMO_TYPES = {"equation", "compare", "scale", "steps", "wave", "measure", "temperature", "orbit", "level", "count", "forces"}
 SUBJECT_VIEWS = ("wide shot, a new angle", "closer view, filling the frame", "seen from a different side, wide",
                  "in its real setting, wide shot")
 
@@ -2322,7 +2342,7 @@ def _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, loo
             scenes[k]["shots"] = scenes[k]["shots"][:1]
     # never a plain background while any good picture exists (Grok's thirteenth directive, 2026-12-11)
     left = [k for k in bad if k not in how]
-    _stand_ins(scenes, raws, photos, left, how, folder)
+    _stand_ins(scenes, raws, photos, left, how, folder, video_id=video_id)
     # Connor's pick 3 (2026-12-18): the swapped-in pictures are looked at once more BEFORE the render. Short 109's
     # four broken jets were swapped for repaints that came out broken too, and only the after-render review saw it,
     # costing a 15-30 minute redraw round. One more call, only when something was swapped in.
@@ -2342,7 +2362,8 @@ def _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, loo
                 how[k] = again[k] = "a real photo (the repaint failed the re-check)"
                 continue
             raws.pop(k, None)
-            _stand_ins(scenes, raws, photos, [k], how, folder, avoid=set((res2 or {}).get("bad") or {}))
+            _stand_ins(scenes, raws, photos, [k], how, folder, avoid=set((res2 or {}).get("bad") or {}),
+                       video_id=video_id)
             again[k] = how[k] = how.get(k, "plain") + " (the repaint failed the re-check)"
         if res2 is not None:
             used["stills_recheck"] = ("re-check: " + (", ".join(f"scene {k + 1} -> {v}" for k, v in sorted(again.items()))
@@ -2364,35 +2385,64 @@ def recheck_on():
         return True
 
 
-def _stand_ins(scenes, raws, photos, which, how, folder, avoid=()):
-    """Each scene in which gets the picture of a good nearby scene (shown closer), never a plain background while
-    any good picture exists. avoid: scenes whose own pictures aren't good either."""
+STANDIN_LENDS = 1         # Short 114: how many other scenes one good picture may fill in for
+
+
+def _stand_ins(scenes, raws, photos, which, how, folder, avoid=(), video_id=None):
+    """Each scene in which gets a real photo of its own thing when one fits, else the picture of a good nearby scene
+    (shown closer), never a plain background while any good picture exists. avoid: scenes whose own pictures aren't
+    good either.
+    Short 114 (raindrop, Connor's pick 1, 2026-12-20): the stills check threw out four hand pictures and all four
+    became the one surviving palm, shown closer. Now one good picture fills in for at most STANDIN_LENDS other
+    scenes (config "standin_lends"), a real photo is looked for first, and the opening only borrows a picture when
+    nothing else is left."""
     from studio import art
     good = {j: raws[j] for j in raws if j not in which and j not in set(avoid or ())}
-    for k in which:
-        src = art.stand_in_index(scenes, good, k)
-        src = art.nearest(good, k) if src is None else src
+    try:
+        lends_max = int(config.general().get("standin_lends", STANDIN_LENDS))
+    except Exception:
+        lends_max = STANDIN_LENDS
+    lent = {}
+    for k in sorted(which, key=lambda k: (k != 0, k)):      # the opening first: it gets the first real photo
+        if video_id is not None and _photo_instead(video_id, scenes, k, raws, photos, folder, any_thing=True):
+            how[k] = "a real photo of its own thing"
+            continue
+        free = {j: p for j, p in good.items() if lent.get(j, 0) < lends_max}
+        pool = free if free else good                         # nothing left to lend: as before, never plain
+        src = art.stand_in_index(scenes, pool, k)
+        src = art.nearest(pool, k) if src is None else src
         if src is None:
             raws[k], how[k] = art.plain(folder / f"plain_{k + 1:02d}.png"), "plain"
-        elif src in photos:                       # a real photo keeps its credit, shown as itself
+            continue
+        lent[src] = lent.get(src, 0) + 1
+        if src in photos:                         # a real photo keeps its credit, shown as itself
             raws[k], photos[k], how[k] = raws[src], dict(photos[src]), "a nearby scene's photo"
         else:
             raws[k] = art.reframe(raws[src], folder / f"standin_{k + 1:02d}.png", k)
             how[k] = "a nearby scene's picture, shown closer"
+        if not free:
+            how[k] += " (every good picture already lent)"
 
 
-def _photo_instead(video_id, scenes, k, raws, photos, folder):
+def _photo_instead(video_id, scenes, k, raws, photos, folder, any_thing=False):
     """A real photo for scene k when its picture is about a thing photofirst knows (a jet, a mountain) and OpenCLIP
-    says the photo shows the scene. True when one went in. Never raises."""
+    says the photo shows the scene. any_thing: else a Wikimedia Commons photo of the picture's main thing ("hand
+    catching raindrops"), still only when OpenCLIP says it shows the scene. True when one went in. Never raises."""
     try:
         from studio import art, engines, footage, photofirst
         sc = scenes[k] if k < len(scenes) and isinstance(scenes[k], dict) else {}
         key = photofirst.thing_of(sc.get("art") or "")
-        if not key or not footage.photos_on():
+        if not footage.photos_on() or not (key or any_thing):
             return False
         pf = engines.outputs_dir("videos", str(video_id), "photos")
         used_ids = {str(v.get("id")) for v in photos.values() if isinstance(v, dict)}
-        path, info = photofirst.find(key, pf, used=used_ids)
+        if key:
+            path, info = photofirst.find(key, pf, used=used_ids)
+        else:
+            key = art.main_thing(sc.get("art") or "")
+            if not key or not footage.commons_on():
+                return False
+            path, info = footage.commons_photo(key, pf, used=used_ids)
         if not path:
             return False
         out = pf / f"framed_{k + 1:02d}_{info['id']}_hd.png"
@@ -3013,7 +3063,7 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
         except Exception as e:
             used["sfx"] = f"none (the sound effects weren't used: {str(e)[:200]})"
     lively = eng["edit"] == "lively"
-    ovs = edit.answer_overlay(edit.overlays(scenes, look), beats) if lively else {}
+    ovs = edit.answer_overlay(edit.overlays(scenes, look), beats, lines) if lively else {}
     ovs = edit.opening_tease(ovs, beats, boxes[0] if look == "hud" and boxes else None) if lively else ovs
     text_boxes = [list(b) for b in boxes]                   # the counter/title alone, for the overlap check
     if lively:

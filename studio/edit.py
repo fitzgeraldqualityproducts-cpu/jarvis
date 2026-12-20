@@ -259,6 +259,13 @@ def overlay(scene):
         icon = str(scene.get("icon") or "").lower()
         return {"kind": "count", "n": int(n), "value": _fmt(n), "label": _short(scene.get("label"), 40),
                 "icon": icon if icon in COUNT_ICONS else "star", **ANSWER_BOX}   # Short 113: big enough to read
+    if t == "forces":
+        # Short 114 (raindrop, Connor's pick 2): gravity down, air up, the up arrow growing until they match
+        pull, push = _short(scene.get("pull"), 24), _short(scene.get("push"), 24)
+        if not pull or not push:
+            return None
+        return {"kind": "forces", "pull": pull, "push": push, "label": _short(scene.get("label"), 30),
+                "value": _short(scene.get("value"), 14), **OVERLAY}
     if t == "orbit":
         return orbit_overlay(scene)
     if t == "measure":
@@ -455,15 +462,27 @@ def opening_tease(ovs, beats, title_box):
 
 COUNT_ICONS = ("sun", "lap", "beat", "day", "drop", "star")
 ANSWER_BOX = {"x": 80, "y": 570, "w": 850, "h": 500}     # the payoff's diagram: bigger, still above the captions
-ANSWER_KINDS = ("thermo", "level", "measure", "equation", "count")
+ANSWER_KINDS = ("thermo", "level", "measure", "equation", "count", "forces")
 
 
-def answer_overlay(ovs, beats):
+def answer_overlay(ovs, beats, lines=None):
     """The payoff's diagram drawn as the answer card: a bigger, nearly solid card with its value the largest thing on
-    screen (Short 105's "-70 °F" was small and see-through over the plane)."""
+    screen (Short 105's "-70 °F" was small and see-through over the plane).
+    Short 114 (raindrop, Connor's pick 3, 2026-12-20): a payoff shown as a bar chart ("rain tops out at about 20
+    mph") stayed a small chart. Bars get the answer card too, the bar the payoff line says marked as the answer
+    ("hit"), its number drawn the biggest on screen. lines: the spoken lines (to find that bar)."""
     k = next((i for i, b in enumerate(beats or []) if b == "payoff"), None)
     ov = (ovs or {}).get(k)
-    if not k or not ov or ov.get("kind") not in ANSWER_KINDS:
+    if not k or not ov:
+        return ovs
+    if ov.get("kind") == "bars" and lines and k < len(lines):
+        from studio import rules
+        said = rules.heard(lines[k])
+        items = [dict(i, hit=bool(said) and bool(i.get("text")) and rules.is_heard(float(i.get("v") or 0), said)) for i in ov.get("items") or []]
+        if not any(i["hit"] for i in items):
+            return ovs
+        return {**ovs, k: {**ov, "items": items, **ANSWER_BOX, "answer": True}}
+    if ov.get("kind") not in ANSWER_KINDS:
         return ovs
     return {**ovs, k: {**ov, **ANSWER_BOX, "answer": True}}
 
