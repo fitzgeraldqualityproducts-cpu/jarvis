@@ -148,7 +148,8 @@ def test_hook_real_by_initials_and_left_alone_for_planets():
 # ---------- 5: the count diagram (off until Connor's OK) ----------
 
 def test_count_diagram_is_off_by_default_and_valid_only_for_whole_counts(studio_home):
-    assert video.count_on() is False
+    if video.count_on.__name__ == "count_on":         # not already switched on by a --new-looks run in this session
+        assert video.count_on() is False
     assert video._valid({"type": "count", "value": "5"})
     assert not video._valid({"type": "count", "value": "2.5"}) and not video._valid({"type": "count", "value": "90"})
     ov = edit.overlay({"type": "count", "value": "5", "label": "sunrises while you sleep", "icon": "sun"})
@@ -215,3 +216,65 @@ def test_ending_check_hears_a_silent_end_card(tmp_path):
     loud = _wav(tmp_path / "l.wav", 6.0)
     assert qa.ending_quiet(quiet, after=4.0) <= qa.ENDING_SILENT_DB
     assert qa.ending_quiet(loud, after=4.0) > qa.ENDING_SILENT_DB
+
+
+def test_a_planned_scale_comparison_elsewhere_stays_unless_it_is_the_payoff():
+    plan = [dict(PLAN112[0]), dict(PLAN112[3]), dict(PLAN112[2], away=True), dict(PLAN112[1]), dict(PLAN112[1])]
+    out = video.standin_limit(plan, L112, ["hook", "build", "build", "peak", "cta"], SUBJECT, None, HOOK)
+    assert out[2] is plan[2]
+    out = video.standin_limit(plan, L112, ["hook", "build", "payoff", "peak", "cta"], SUBJECT, None, HOOK)
+    assert out[2] is not plan[2]
+
+
+def test_picture_likeness_is_skipped_when_tests_stand_in_for_openclip(monkeypatch):
+    monkeypatch.setattr(art, "IMAGE_SIMS", None)
+    monkeypatch.setattr(art, "CLIP_SCORE", lambda ims, texts: [[0.9]])
+    with pytest.raises(Exception):
+        art.image_sims(["a.png", "b.png"])
+
+
+# ---------- test Short 113 (2026-12-20): bugs in the update ----------
+
+def test_kept_cut_puts_its_own_picture_credits_back(studio_home, tmp_path):  # noqa: F811
+    from test_studio_pre111_tuneup import _set_review, _video
+    from studio import db
+    vid, path = _video(db, tmp_path, {"scenes": [{}, {}], "render": {"n": 1}})
+    add = "INSERT INTO assets(video_id, kind, path, origin, attribution) VALUES(?,?,?,?,?)"
+    db.insert(add, vid, "photo:scene", "a.jpg", "nasa", "Photo: NASA (first cut)")
+    db.insert(add, vid, "cover", "cover.jpg", "generated", "")
+    first = {"frame_lines": [None, 0, 1], "score": 6.0, "problems": [
+        {"frame": 2, "issue": "the picture is melted", "severity": "major"}]}
+    _set_review(db, vid, first)
+    assert picfix.request(vid, first)
+    picfix.clear(vid)
+    db.run("DELETE FROM assets WHERE video_id=? AND kind != 'cover'", vid)
+    db.insert(add, vid, "photo:scene", "b.jpg", "nasa", "Photo: NASA (second cut)")
+    path.write_bytes(b"cut 2")
+    _set_review(db, vid, dict(first, score=5.0), render={"n": 2})
+    assert picfix.restore_best(vid)
+    rows = db.q("SELECT kind, attribution FROM assets WHERE video_id=? ORDER BY kind", vid)
+    assert [(r["kind"], r["attribution"]) for r in rows] == [("cover", ""), ("photo:scene", "Photo: NASA (first cut)")]
+
+
+def test_nasa_renders_are_no_photos():
+    ans = {"collection": {"items": [
+        {"href": "m1", "data": [{"nasa_id": "9802669", "title": "International Space Station",
+                                 "description": "Artist's concept of the completed station", "media_type": "image"}]},
+        {"href": "m2", "data": [{"nasa_id": "iss056e201248", "title": "International Space Station",
+                                 "description": "The station photographed from the departing Soyuz", "media_type": "image"}]}]}}
+    got = footage.nasa_photo_candidates(ans, "International Space Station")
+    assert [c["nasa_id"] for c in got] == ["iss056e201248"]
+
+
+def test_a_sunrise_picture_in_a_station_short_is_the_real_one_from_orbit():
+    hook = "Could you sleep through the space station's sunrises?"
+    assert video.sky_photo("a sunrise over Earth's curve", "That's about five sunrises,", hook) == "sunrise from space"
+    assert video.sky_photo("a cosy bed at night", "while you sleep", hook) == ""
+    assert video.sky_photo("a sunrise over a quiet beach", "Dawn comes slowly.", "Why is the sky red?") == ""
+
+
+def test_count_card_is_big_and_runs_round_fast():
+    ov = edit.overlay({"type": "count", "value": "5", "label": "sunrises before your alarm", "icon": "sun"})
+    assert (ov["w"], ov["h"]) == (edit.ANSWER_BOX["w"], edit.ANSWER_BOX["h"])
+    tsx = (video.Path(video.__file__).parent / "remotion" / "src" / "Short.tsx").read_text(encoding="utf-8")
+    assert "0.15 * n + 0.45" in tsx and "ov.h >= 450 ? 440 : 330" in tsx

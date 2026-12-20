@@ -47,6 +47,11 @@ _NASA_SKIP = re.compile("|".join(rf"(?<!\w){re.escape(w)}(?!\w)" for w in NASA_S
 NASA_PHOTO_SKIP = ("lunar orbiter", "mosaic", "framelet", "framelets", "photographic map", "photomosaic", "reseau",
                    "film scan", "scanned film", "mapping camera", "strip", "swath")
 _NASA_PHOTO_SKIP = re.compile("|".join(rf"(?<!\w){re.escape(w)}(?!\w)" for w in NASA_PHOTO_SKIP))
+# Short 113 (2026-12-20): NASA's library also holds 1990s computer renders of the station (9802669, 9510834) that
+# read as CGI next to real photos. A "photo" whose words say it is drawn or rendered is no photo.
+NASA_RENDER = re.compile(r"\b(?:artist'?s?|artists') (?:concept|impression|rendering|illustration|depiction)s?\b|"
+                         r"\b(?:illustrations?|renderings?|rendered|computer[- ]generated|cgi|animation|animated|"
+                         r"simulation|simulated|graphic|concept art|3-?d model)\b", re.I)
 
 
 def _key_file(site="pexels"):
@@ -320,7 +325,8 @@ def nasa_photo_candidates(answer, name, used=(), loose=False):
         text = f" {d.get('title', '')} {d.get('description', '')} {' '.join(str(k) for k in d.get('keywords') or [])} "
         low = text.lower()
         if not nid or f"nasa_{nid}" in used or d.get("media_type") not in (None, "image") or not it.get("href") \
-                or _NASA_SKIP.search(low) or _NASA_PHOTO_SKIP.search(low) or re.search(r"credit[s]?:\s*(?!nasa)", low):
+                or _NASA_SKIP.search(low) or _NASA_PHOTO_SKIP.search(low) or NASA_RENDER.search(low) \
+                or re.search(r"credit[s]?:\s*(?!nasa)", low):
             continue
         # whole words only: "Electron" (the rocket) matched "electronic" and brought back an F-15 (Short 54).
         # In the TITLE (Grok's eighth directive, 2026-12-10): a photo that only mentions "Great Pyramid" in its

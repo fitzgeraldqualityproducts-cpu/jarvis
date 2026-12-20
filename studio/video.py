@@ -861,6 +861,12 @@ def _on_subject(sc, words):
     return bool(words) and (_shows(sc, words) or _mentions(sc, words))
 
 
+def _away(sc):
+    """A scale comparison the planner set somewhere else on purpose (a football field on Earth): it stays, except
+    on the payoff or the ending."""
+    return isinstance(sc, dict) and sc.get("away") is True
+
+
 def _subject_art(subject, line, topic, k):
     """Picture words that show the main subject for this line: a sky photo when the line (with the Short's subject)
     is about what the subject sees ("five sunrises" from the station), else the subject from a new view."""
@@ -932,13 +938,13 @@ def standin_limit(scenes, lines, beats, subject, hero=None, topic=""):
             beat = beats[i] if i < len(beats) else ""
             if stand[i] and i > 0 and (beat == "payoff" or i == n - 1):
                 fix.add(i)                           # the answer and the ending show the subject
-            elif stand[i] and i > 0 and stand[i - 1] and (i - 1) not in fix:
+            elif stand[i] and i > 0 and stand[i - 1] and (i - 1) not in fix and not _away(scenes[i]):
                 fix.add(i)                           # never two stand-ins in a row
         share = _standin_share()
         for i in reversed(range(1, n)):              # still over a third: the latest stand-ins go back first
             if sum(size[j] for j in range(n) if stand[j] and j not in fix) / total <= share:
                 break
-            if stand[i]:
+            if stand[i] and not _away(scenes[i]):
                 fix.add(i)
         if not fix:
             return scenes
@@ -1073,6 +1079,7 @@ SKY_ART = {"lightning from space": "lightning flashes lighting up storm clouds, 
            "sunrise from space": "a sunrise over the curve of the Earth seen from orbit, a thin bright band of light"}
 ART_ONLY = {"sunrise from space"}     # only when the picture words say it: "the crew sees five sunrises" over a
                                      # sleeper in bed keeps its bed (Short 111)
+ART_SUNRISE = re.compile(r"\b(?:sun ?rises?|sun ?sets?|dawns?|daybreak)\b", re.I)
 # a picture of the space station itself: NASA's own photos of it (the picture model draws a made-up station)
 STATION = re.compile(r"\b(?:international space station|space station|\biss\b)", re.I)
 STATION_NAME = "International Space Station"
@@ -1085,6 +1092,12 @@ def sky_photo(art, line="", topic=""):
     said = re.sub(r"[.!?]+", ",", f"{line or ''} ({topic or ''})") if line else ""
     for rx, name in SKY:                     # lightning first: in a lightning Short a night map is its flashes
         if rx.search(str(art or "")) or (said and name not in ART_ONLY and rx.search(said)):
+            return name
+        # Short 113 (2026-12-20): "a sunrise over Earth's curve" in a Short about the station never said "from
+        # orbit", so all its sunrises were painted. A picture of a sunrise in a Short whose hook names the station
+        # or orbit is the real thing seen from there (a bed in it still keeps its bed).
+        if name in ART_ONLY and topic and ART_SUNRISE.search(str(art or "")) and \
+                rx.search(re.sub(r"[.!?]+", ",", f"{art} ({topic})")):
             return name
     return ""
 

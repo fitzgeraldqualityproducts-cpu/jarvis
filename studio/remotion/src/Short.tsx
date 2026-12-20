@@ -489,10 +489,11 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
     // ChatGPT directive 3, pick 5 (Short 112): "about five sunrises" counted out. A dot runs round a loop; each
     // time it passes a mark the mark lights up (a little sun for sunrises), then the total pops in beside it.
     const n = Math.max(2, Math.min(24, ov.n || 2));
-    const size = Math.min(ov.h - 60, 330);
+    const size = Math.min(ov.h - 60, ov.h >= 450 ? 440 : 330);   // Short 113: the ring was a third of the card
     const r = size / 2 - 30;
     const c = size / 2;
-    const run = Math.max(1.0, Math.min(span - 0.8, 0.45 * n + 0.6));
+    // Short 113: the total popped in about 3 s after "five" was said; now the marks run round in about a second
+    const run = Math.max(0.8, Math.min(span - 0.8, 0.15 * n + 0.45));
     const k = interpolate(t, [0.3, 0.3 + run], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
     const at = (i: number) => -Math.PI / 2 + (2 * Math.PI * (i + 1)) / n;
     const ang = -Math.PI / 2 + 2 * Math.PI * k;
@@ -519,9 +520,9 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
           <circle cx={c + r * Math.cos(ang)} cy={c + r * Math.sin(ang)} r={11} fill="white" />
         </svg>
         <div style={{display: 'flex', flexDirection: 'column'}}>
-          {ov.label ? <div style={{fontFamily: SANS, fontWeight: 700, fontSize: 40, letterSpacing: '0.03em',
+          {ov.label ? <div style={{fontFamily: SANS, fontWeight: 700, fontSize: ov.h >= 450 ? 48 : 40, letterSpacing: '0.03em',
             maxWidth: ov.w - size - 100}}>{ov.label}</div> : null}
-          <div style={{...big(true), fontSize: answerSize(ov.value, ov.w - 68 - size - 30, 110), color: p.palette.amber,
+          <div style={{...big(true), fontSize: answerSize(ov.value, ov.w - 68 - size - 30, 130), color: p.palette.amber,
             marginTop: 8, opacity: Math.min(1, pop * 1.4), transform: `scale(${0.6 + 0.4 * pop})`,
             transformOrigin: 'left center'}}>{ov.value}</div>
         </div>
