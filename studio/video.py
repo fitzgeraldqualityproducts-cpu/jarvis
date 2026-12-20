@@ -67,6 +67,14 @@ TEMPLATES = {
               "(e.g. 'gravity'), push = what pushes back (e.g. 'air pushing back'); the push arrow grows until it "
               "matches the pull; label = what happens once they match (e.g. 'top speed'); value = the number the "
               "narrator says for it with its unit (e.g. '20 mph'), or '' when none is said",
+    # Shorts 115/116 (Connor's pick, 2026-12-20): "picture a cloud cube a kilometer across" and "about 100
+    # elephants" were only said; the screen kept showing plain clouds
+    "shape": "a shape the narrator asks you to picture, drawn line by line with its size: {shape, side, label, "
+             "value}  shape 'cube' or 'sphere'; side = its size as said (e.g. '1 km'); label = what fills it (e.g. "
+             "'cloud'); value = the number said about it with its unit (e.g. '1.1 million lb'), or ''",
+    "crowd": "a crowd of the same thing filling the card one by one, then the total: {value, label, icon}  value = "
+             "how many, a whole number 2-100 the narrator says (e.g. '100'); label = what they are (e.g. 'elephants'); "
+             "icon one of elephant, person, car, bus, house, whale, plane, ball, cup (e.g. 'elephant')",
 }
 
 
@@ -202,7 +210,8 @@ UNITS = {w.lower() for w in (
     "day", "days", "week", "weeks", "month", "months", "year", "years", "decade", "decades", "century",
     "centuries", "v", "volt", "volts", "w", "watt", "watts", "kw", "kwh", "j", "joule", "joules", "amps", "amp",
     "hz", "litre", "litres", "liter", "liters", "gallon", "gallons", "calories", "k", "kelvin", "psi", "bar",
-    "thousand", "million", "billion", "trillion", "hundred")}
+    "thousand", "million", "billion", "trillion", "hundred", "gram", "grams", "kilogram", "kilograms", "milligram",
+    "milligrams", "cup", "cups", "teaspoon", "teaspoons", "tablespoon", "tablespoons")}
 PHRASE_END = re.compile(r"\.{2,}|\u2026|[?!;]|\.(?=\s|$)|\s[\u2014\u2013]\s|\u2014")
 LABEL_TAIL = {"a", "an", "the", "and", "or", "but", "of", "to", "in", "on", "at", "for", "with", "by", "from",
               "can", "could", "will", "would", "is", "are", "was", "were", "be", "your", "my", "our", "their",
@@ -273,12 +282,29 @@ def _valid(s):
             return n is not None and float(n).is_integer() and 2 <= n <= COUNT_MAX
         if t == "forces":
             return bool(str(s["pull"]).strip()) and bool(str(s["push"]).strip())
+        if t == "shape":
+            return str(s.get("shape") or "cube").lower() in SHAPES and bool(str(s["side"]).strip())
+        if t == "crowd":
+            n = _num(s["value"])
+            return n is not None and float(n).is_integer() and 2 <= n <= CROWD_MAX
     except (KeyError, TypeError, ValueError):
         return False
     return False
 
 
 COUNT_MAX = 24
+CROWD_MAX = 100
+SHAPES = ("cube", "sphere")
+CROWD_ICONS = ("elephant", "person", "car", "bus", "house", "whale", "plane", "ball", "cup")
+
+
+def drawings_on():
+    """Config "picture_drawings" (OFF until Connor approves a sample; `studio test --new-looks` turns it on for one
+    run): the shape and crowd diagrams for what the narrator asks you to picture (Shorts 115/116, Connor's pick)."""
+    try:
+        return config.general().get("picture_drawings", False) is True
+    except Exception:
+        return False
 
 
 def count_on():
@@ -451,10 +477,15 @@ def plan(script_row, local=None):
     from studio import art as _art
     tmpl = "\n".join(f"- {k}: {v}" for k, v in TEMPLATES.items()
                      if (k not in NEW_TEMPLATES or _art.shots_on()) and (k != "count" or count_on())
-                     and (k != "forces" or forces_on()))
+                     and (k != "forces" or forces_on()) and (k not in ("shape", "crowd") or drawings_on()))
     if count_on():                              # the new diagrams wait for Connor's OK
         tmpl += ("\nA line that says how many times something happens in a stretch of time (five sunrises in "
                  "eight hours, 16 laps a day, 100,000 heartbeats) shows it with the count diagram.")
+    if drawings_on():
+        tmpl += ("\nA line that asks the viewer to picture or imagine a shape of a stated size (\"picture a cube of "
+                 "cloud a kilometer across\") shows that shape with the shape diagram, and a line that says how many of "
+                 "something it equals (\"as heavy as 100 elephants\") shows them with the crowd diagram: the voice "
+                 "describes it, so the screen draws it.")
     if forces_on():
         tmpl += ("\nA line where one force balances or fights another (air pushing back on a falling raindrop, "
                  "thrust against gravity) shows it with the forces diagram.")
@@ -927,7 +958,8 @@ def _hero(ans):
 # appeared. A stand-in (a scene whose picture isn't of the main subject and names no real thing) gets at most one
 # scene in a row and about a third of the Short; the payoff and the last line always show the main subject.
 STANDIN_SHARE = 0.35
-DEMO_TYPES = {"equation", "compare", "scale", "steps", "wave", "measure", "temperature", "orbit", "level", "count", "forces"}
+DEMO_TYPES = {"equation", "compare", "scale", "steps", "wave", "measure", "temperature", "orbit", "level", "count", "forces",
+              "shape", "crowd"}
 SUBJECT_VIEWS = ("wide shot, a new angle", "closer view, filling the frame", "seen from a different side, wide",
                  "in its real setting, wide shot")
 
@@ -1919,6 +1951,9 @@ def no_echo_labels(hud_list, lines):
     return out
 
 
+FRACTION_WORDS = {"half", "quarter", "third", "tenth", "hundredth", "thousandth", "millionth"}
+
+
 def with_unit(text, line):
     """text ending on a bare number ("About four", "ABOUT 4") gets the unit the line says right after that number
     ("About four inches"): Short 110's header "About four" had no unit and read as unfinished."""
@@ -1928,14 +1963,19 @@ def with_unit(text, line):
         return t
     from studio import compare
     last = words[-1].strip(",.").lower()
-    if not (re.fullmatch(r"\d[\d,]*(?:\.\d+)?", last) or last in compare.WORDS):
+    if not (re.fullmatch(r"\d[\d,]*(?:\.\d+)?", last) or last in compare.WORDS or last in FRACTION_WORDS):
         return t
-    m = re.search(rf"(?<![\w.]){re.escape(last)}\s+([A-Za-z%°][\w/%°-]*)", str(line or ""), re.I)
-    unit = real_unit(m.group(1)) if m else ""
+    # Short 116: the label said "Half" where the voice said "half a gram": a fraction keeps its "a"/"of a"
+    m = re.search(rf"(?<![\w.]){re.escape(last)}\s+((?:(?:of\s+)?an?\s+)?)([A-Za-z%°][\w/%°-]*)", str(line or ""), re.I)
+    unit = real_unit(m.group(2)) if m else ""
     if not unit:
         return t
-    unit = unit.upper() if t.isupper() else unit
-    return f"{t} {unit}"
+    link = " ".join(m.group(1).split()).lower()
+    if link and last not in FRACTION_WORDS:
+        return t                                   # "four a day" is not "four days"
+    joined = f"{link} {unit}".strip()
+    joined = joined.upper() if t.isupper() else joined
+    return f"{t} {joined}"
 
 
 def huds(scenes, lines=None):

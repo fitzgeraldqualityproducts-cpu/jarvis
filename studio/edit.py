@@ -259,6 +259,22 @@ def overlay(scene):
         icon = str(scene.get("icon") or "").lower()
         return {"kind": "count", "n": int(n), "value": _fmt(n), "label": _short(scene.get("label"), 40),
                 "icon": icon if icon in COUNT_ICONS else "star", **ANSWER_BOX}   # Short 113: big enough to read
+    if t == "crowd":
+        # Short 116 (Connor's pick, 2026-12-20): "as heavy as 100 elephants" drawn as 100 elephants
+        n = _num(scene.get("value"))
+        if n is None or not float(n).is_integer() or not 2 <= n <= 100:
+            return None
+        icon = str(scene.get("icon") or "").lower()
+        return {"kind": "crowd", "n": int(n), "value": _fmt(n), "label": _short(scene.get("label"), 40),
+                "icon": icon if icon in CROWD_ICONS else "ball", **ANSWER_BOX}
+    if t == "shape":
+        # Short 116: "picture a cube of cloud a kilometer across" drawn edge by edge with its size
+        side = _short(scene.get("side"), 14)
+        shape = str(scene.get("shape") or "cube").lower()
+        if not side or shape not in ("cube", "sphere"):
+            return None
+        return {"kind": "shape", "shape": shape, "side": side, "label": _short(scene.get("label"), 30),
+                "value": _short(scene.get("value"), 16), **ANSWER_BOX}
     if t == "forces":
         # Short 114 (raindrop, Connor's pick 2): gravity down, air up, the up arrow growing until they match
         pull, push = _short(scene.get("pull"), 24), _short(scene.get("push"), 24)
@@ -461,8 +477,9 @@ def opening_tease(ovs, beats, title_box):
 
 
 COUNT_ICONS = ("sun", "lap", "beat", "day", "drop", "star")
+CROWD_ICONS = ("elephant", "person", "car", "bus", "house", "whale", "plane", "ball", "cup")
 ANSWER_BOX = {"x": 80, "y": 570, "w": 850, "h": 500}     # the payoff's diagram: bigger, still above the captions
-ANSWER_KINDS = ("thermo", "level", "measure", "equation", "count", "forces")
+ANSWER_KINDS = ("thermo", "level", "measure", "equation", "count", "forces", "crowd", "shape")
 
 
 def answer_overlay(ovs, beats, lines=None):
