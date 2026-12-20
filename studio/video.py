@@ -313,7 +313,7 @@ def storyboard_on():
 # and which science IDEA it belongs to (same call, no extra Claude call); back-to-back scenes that teach the same
 # thing count as repeats for the one re-plan that already exists, and a new picture comes where the idea changes,
 # not on a timer (a scene only gets auto-framed extra pictures once one picture would hold MEANING_HOLD seconds).
-MEANING_HOLD = 4.0
+MEANING_HOLD = 2.5      # was 4.0: test 115 cut only every 5.4 s and first at 7.8 s (114: 3.0 s, 2.5 s)
 MEANING_NOTE = """
 Plan the pictures by MEANING, not by camera angle. For every scene also give "idea": the science idea it belongs to,
 1-3 words (e.g. "the drop lands", "falling speed", "air resistance", "the balance"), and "teaches": the one new

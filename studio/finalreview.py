@@ -138,7 +138,7 @@ def review(video_id):
     rep = meta.get("render") or {}
     row = script.latest(video_id, "passed")
     struct = json.loads(row["structure"] or "{}").get("lines") or [] if row else []
-    lines = [str(ln.get("text", "")) for ln in struct]
+    lines = script.spoken_lines(row) if row else []          # line 1 = the hook actually spoken
     beats = [str(ln.get("beat") or "") for ln in struct]
     dur = media.probe(v["path"])["duration"]
     when = moments(rep, dur)
