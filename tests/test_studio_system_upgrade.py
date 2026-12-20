@@ -116,7 +116,7 @@ def test_meaning_note_is_off_by_default_and_on_for_new_looks(studio_home, monkey
     from studio import art, footage, motionpack
     for mod, attr in ((art, "shots_on"), (video, "type_style"), (footage, "photos_on"), (art, "gen_size"),
                       (art, "photo_real_on"), (art, "model_name"), (art, "object_ref_on"), (art, "cutout_on"),
-                      (art, "guide_on"), (video, "count_on"), (video, "meaning_on")):
+                      (art, "guide_on"), (video, "count_on"), (video, "meaning_on"), (video, "forces_on")):
         monkeypatch.setattr(mod, attr, getattr(mod, attr))
     monkeypatch.setattr(motionpack, "FORCE", motionpack.FORCE, raising=False)
     cli._new_looks(["--new-looks"])

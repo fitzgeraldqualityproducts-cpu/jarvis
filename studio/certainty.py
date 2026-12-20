@@ -19,7 +19,10 @@ STATUSES = ("established", "estimate", "theory", "hypothetical")
 ASK = """
 For every claim also give "status": "established" (measured, observed or textbook), "estimate" (a best figure with a
 real range or uncertainty, e.g. an age, a count, a future amount), "theory" (a leading idea, early finding or debated
-hypothesis, not confirmed) or "hypothetical" (the script's own what-if or thought experiment)."""
+hypothesis, not confirmed) or "hypothetical" (the script's own what-if or thought experiment).
+When a claim is true only for some cases but the line says it of all of them (e.g. "Raindrops top out at 20 mph" when
+only the biggest drops do), also give "narrowed": the same line saying which cases it holds for, keeping its numbers
+and adding at most 4 words (e.g. "The biggest raindrops top out at about 20 mph")."""
 
 # words that already tell the viewer a figure or idea isn't exact or certain
 HEDGED = re.compile(r"\b(about|roughly|around|near|nearly|almost|approximately|some|over|under|more than|less than|up to|"
@@ -62,6 +65,43 @@ def hedge_line(text, status):
             lead = lead[0].lower() + lead[1:]
         return "Scientists think " + lead
     return t
+
+
+NARROW_MORE = 4          # most words a narrowed line may add (the prompt asks for the same)
+NUM_IN = re.compile(r"\d+(?:[.,]\d+)*")
+
+
+def _nums(text):
+    return sorted(NUM_IN.findall(str(text or "").replace(",", "")))
+
+
+def narrow(draft, claims, max_words=None):
+    """Short 114 (raindrop, Connor's pick 4): "tops out at 20 mph" is only true for the biggest drops, and it passed
+    under the loose rules. The fact-check (same call) now writes the narrowed line ("The biggest raindrops top out
+    at about 20 mph"); it goes in for free when it keeps the line's numbers, adds at most NARROW_MORE words and the
+    script stays within max_words. Never the hook (line 1) or the last line. The verdicts don't change.
+    Changes the draft in place; returns [{"line", "before", "after"}] for every line changed."""
+    if not on():
+        return []
+    lines = draft.get("lines") or []
+    total = sum(len(str(ln.get("text") or "").split()) for ln in lines if isinstance(ln, dict))
+    done = []
+    for c in claims or []:
+        n, after = c.get("line"), " ".join(str(c.get("narrowed") or "").split())
+        if not after or not isinstance(n, int) or not 1 < n < len(lines) or not isinstance(lines[n - 1], dict):
+            continue
+        if any(d["line"] == n for d in done):
+            continue
+        before = str(lines[n - 1].get("text") or "")
+        more = len(after.split()) - len(before.split())
+        if after == before or _nums(after) != _nums(before) or more > NARROW_MORE:
+            continue
+        if max_words and total + max(0, more) > max_words:
+            continue
+        lines[n - 1]["text"] = after
+        total += more
+        done.append({"line": n, "before": before, "after": after})
+    return done
 
 
 def apply(draft, claims):

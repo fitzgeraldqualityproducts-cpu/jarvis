@@ -1024,10 +1024,15 @@ def fix_lookalikes(video_id, scenes, lines, raws, photos, used, look="diagram", 
         if not runs:
             return []
         from studio import art
-        which = [k for r in runs for k in r[1::2] if k not in photos and k not in set(allowed)]
-        which += [r[0] for r in runs if all(k in photos or k in set(allowed) for k in r[1::2]) and r[0] not in photos]
+        # a hard-to-draw subject keeps its checked picture: a redraw after the stills check is never looked at, and
+        # that's how warped jets got in (weekly failure review, 2026-12-20)
+        keep = set(allowed) | ({k for k in raws if k < len(scenes) and art.hard_scene(scenes[k])}
+                               if art.hard_shots_on() else set())
+        which = [k for r in runs for k in r[1::2] if k not in photos and k not in keep]
+        which += [r[0] for r in runs if all(k in photos or k in keep for k in r[1::2]) and r[0] not in photos
+                  and r[0] not in keep]
         if not which:
-            used["lookalikes"] = f"look-alike pictures in scenes {runs} (all real photos: kept)"
+            used["lookalikes"] = f"look-alike pictures in scenes {runs} (real photos or hard-to-draw subjects: kept)"
             return []
         new, why = art.repaint(video_id, scenes, lines, sorted(set(which)), look)
         done = []
