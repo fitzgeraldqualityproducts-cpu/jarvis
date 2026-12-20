@@ -271,6 +271,7 @@ def nasa_candidates(answer, used=(), query=""):
         if query and not matches(query, f"{text} {' '.join(str(k) for k in d.get('keywords') or [])}"):
             continue
         out.append({"id": f"nasa_{nid}", "nasa_id": nid, "manifest": it["href"], "title": str(d.get("title") or "")[:120],
+                    "about": " ".join(str(d.get("description") or "").split())[:300],
                     "user": "NASA", "page": f"https://images.nasa.gov/details/{urllib.parse.quote(nid)}",
                     "source": "nasa", "credit": "Video: NASA"})
     return out
@@ -330,6 +331,7 @@ def nasa_photo_candidates(answer, name, used=(), loose=False):
         if not words or not all(_names(w, low if loose else ttl) for w in words):
             continue
         out.append({"id": f"nasa_{nid}", "nasa_id": nid, "manifest": it["href"], "title": str(d.get("title") or "")[:120],
+                    "about": " ".join(str(d.get("description") or "").split())[:300],
                     "page": f"https://images.nasa.gov/details/{urllib.parse.quote(nid)}", "source": "nasa",
                     "credit": "Photo: NASA"})
     return closest_first(out, name)
@@ -511,14 +513,47 @@ def _not_black(path):
     return None if d is None or d > NIGHT_DARK_MAX else 1.0 - d
 
 
+# ChatGPT directive 3 (Short 112, ISS sunrises, Connor's pick 3): scored by brightness alone, a bright sunrise shot
+# from the ground at Kennedy beat the station crew's own orbital sunrises (iss023e057948, iss024e006136), and the
+# picture check then threw it out. A photo taken from orbit (a station or shuttle crew frame, or one that says so)
+# now beats any ground photo; brightness only decides between two of the same kind.
+ORBIT_WORDS = re.compile(r"\b(?:international space station|aboard the (?:station|iss|space shuttle)|from (?:the )?"
+                         r"(?:iss|orbit|space|the station)|expedition \d+|crew ?members?|cupola|orbital|earth limb|"
+                         r"earth observations?|astronaut photograph)\b", re.I)
+GROUND_WORDS = re.compile(r"\b(?:kennedy space center|ksc|launch ?pad|launch complex|cape canaveral|beach|"
+                          r"vehicle assembly building|press site|causeway|runway|ground[- ]based)\b", re.I)
+ORBIT_IDS = re.compile(r"^(?:nasa_)?(?:iss\d{3}e|sts\d{3}|s\d{2,3}e|issea|iss0)", re.I)
+
+
+def from_orbit(info):
+    """1 for a photo taken from orbit, -1 for one taken on the ground, 0 when its words don't say."""
+    info = info if isinstance(info, dict) else {}
+    nid = str(info.get("nasa_id") or info.get("id") or "")
+    text = f"{info.get('title', '')} {info.get('about', '')}"
+    if ORBIT_IDS.search(nid) or ORBIT_WORDS.search(text):
+        return -1 if GROUND_WORDS.search(text) and not ORBIT_IDS.search(nid) else 1
+    return -1 if GROUND_WORDS.search(text) else 0
+
+
+def _orbit_first(path, info=None):
+    """accept for sky photos: never almost-black; a photo from orbit first, then the brighter one."""
+    base = _not_black(path)
+    if base is None:
+        return None
+    return base + float(from_orbit(info))
+
+
+_orbit_first.wants_info = True
+
+
 def sky_photo(name, folder, used=()):
     """(path, info) of a real photo for a SKY_PHOTOS name, or (None, why). Never an almost-black one. Never raises."""
     why = []
     key = str(name).strip().lower()
     for title, q in SKY_PHOTOS.get(key, []):
-        got, w = _nasa_photo(title, folder, used, query=q, accept=_not_black, most=6, body=True, loose=True)
+        got, w = _nasa_photo(title, folder, used, query=q, accept=_orbit_first, most=6, body=True, loose=True)
         if not got and commons_on():
-            got, w = commons_photo(title, folder, used, query=q, accept=_not_black, most=6, body=True)
+            got, w = commons_photo(title, folder, used, query=q, accept=_orbit_first, most=6, body=True)
         if got:
             return got, w
         why.append(str(w))
@@ -573,22 +608,41 @@ def photo(name, folder, used=(), opening=False):
 
 
 class _Best:
-    """Keeps the best photo by `accept` (path -> score or None). Without accept the first usable one wins at once."""
+    """Keeps the best photo by `accept` (path -> score or None; an accept with `wants_info` also gets the photo's
+    info). Without accept the first usable one wins at once. The runners-up are kept too (ChatGPT directive 3,
+    pick 3): when the picture check turns the best one down, the next one is tried instead of none."""
 
     def __init__(self, accept=None):
-        self.accept, self.pick, self.score = accept, None, None
+        self.accept, self._pick, self.score, self.ranked = accept, None, None, []
 
     def offer(self, out, info):
         """True when this photo should be used straight away (no accept); else it is kept if it scores best."""
         if self.accept is None:
             return True
         try:
-            sc = self.accept(out)
+            sc = self.accept(out, info) if getattr(self.accept, "wants_info", False) else self.accept(out)
         except Exception:
             sc = None
-        if sc is not None and (self.score is None or sc > self.score):
-            self.pick, self.score = (out, info), sc
+        if sc is not None:
+            self.ranked.append((sc, out, info))
+            if self.score is None or sc > self.score:
+                self._pick, self.score = (out, info), sc
         return False
+
+    @property
+    def pick(self):
+        """(path, info) of the best one, with up to PHOTO_SPARES runners-up in info["others"] ([{path, ...info}])."""
+        if not self._pick:
+            return None
+        out, info = self._pick
+        rest = [dict(i, path=str(o)) for _, o, i in sorted(self.ranked, key=lambda r: -r[0])
+                if o != out][:PHOTO_SPARES]
+        if rest:
+            info = dict(info, others=[{k: v for k, v in r.items() if k != "others"} for r in rest])
+        return out, info
+
+
+PHOTO_SPARES = 2          # runners-up kept for the picture check: the best 3 are tried, not just the brightest
 
 
 def _nasa_photo(name, folder, used=(), query=None, accept=None, most=4, body=False, loose=False):

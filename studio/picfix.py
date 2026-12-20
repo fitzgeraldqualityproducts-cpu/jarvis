@@ -941,3 +941,79 @@ def report_text(rep):
         lines += ["", "Still missed (the final review and the fix-and-recheck round are the net for these):"]
         lines += [f"  {m}" for m in rep["missed"]]
     return "\n".join(lines)
+
+
+# ---------- ChatGPT directive 3, pick 2: look-alike runs ----------
+# Short 112 (ISS sunrises, 2026-12-20) showed five different takes of the same bedroom for 11 seconds. They aren't
+# the same picture (the repeat check above compares pixels), but they look alike to a viewer. OpenCLIP compares
+# what each picture shows; a run of neighbouring scenes that look alike for more than LOOKALIKE_RUN seconds gets
+# its later pictures redrawn from another view (no Claude call). Config "lookalike_check": false turns it off;
+# "lookalike_sim" and "lookalike_run" move the limits.
+LOOKALIKE_SIM = 0.92      # OpenCLIP likeness (1.0 = the same picture) at which two pictures read as one
+LOOKALIKE_RUN = 4.0       # seconds of look-alike pictures in a row before it reads as a slideshow
+WORDS_PER_S = 2.3
+
+
+def lookalike_on():
+    return _cfg("lookalike_check", True) is not False
+
+
+def _num(key, default):
+    try:
+        return float(_cfg(key, default))
+    except Exception:
+        return default
+
+
+def lookalike_runs(raws, seconds, sims=None):
+    """[[scene, ...]] runs of neighbouring scenes whose pictures look alike for longer than LOOKALIKE_RUN.
+    seconds: {scene: seconds on screen}. sims: a ready likeness matrix (else OpenCLIP's)."""
+    ks = sorted(k for k in raws if raws.get(k))
+    if len(ks) < 2:
+        return []
+    if sims is None:
+        from studio import art
+        sims = art.image_sims([raws[k] for k in ks])
+    floor, most = _num("lookalike_sim", LOOKALIKE_SIM), _num("lookalike_run", LOOKALIKE_RUN)
+    runs, cur = [], [ks[0]]
+    for n in range(1, len(ks)):
+        if ks[n] == ks[n - 1] + 1 and float(sims[n - 1][n]) >= floor:
+            cur.append(ks[n])
+        else:
+            runs.append(cur)
+            cur = [ks[n]]
+    runs.append(cur)
+    return [r for r in runs if len(r) >= 2 and sum(float(seconds.get(k, 0)) for k in r) > most]
+
+
+def fix_lookalikes(video_id, scenes, lines, raws, photos, used, look="diagram", allowed=()):
+    """Redraws every other picture of a look-alike run from another view (photos stay: they are the real thing).
+    Returns the scenes changed (1-based). Never raises."""
+    if not lookalike_on() or not raws:
+        return []
+    try:
+        seconds = {k: max(0.5, len(str(lines[k]).split()) / WORDS_PER_S) for k in raws if k < len(lines)}
+        runs = lookalike_runs(raws, seconds)
+        if not runs:
+            return []
+        from studio import art
+        which = [k for r in runs for k in r[1::2] if k not in photos and k not in set(allowed)]
+        which += [r[0] for r in runs if all(k in photos or k in set(allowed) for k in r[1::2]) and r[0] not in photos]
+        if not which:
+            used["lookalikes"] = f"look-alike pictures in scenes {runs} (all real photos: kept)"
+            return []
+        new, why = art.repaint(video_id, scenes, lines, sorted(set(which)), look)
+        done = []
+        for k, pic in sorted(new.items()):
+            raws[k] = pic
+            if isinstance(scenes[k], dict) and isinstance(scenes[k].get("shots"), list):
+                scenes[k]["shots"] = scenes[k]["shots"][:1]
+            done.append(k + 1)
+        used["lookalikes"] = (f"scenes {[[k + 1 for k in r] for r in runs]} looked alike for over "
+                              f"{_num('lookalike_run', LOOKALIKE_RUN):.0f} s: " +
+                              (f"redrawn from another view: {done}" if done else f"not redrawn ({why or 'no take fit'})"))
+        print(f"[studio] {used['lookalikes']}")
+        return done
+    except Exception as e:
+        print(f"[studio] look-alike check skipped: {str(e)[:100]}")
+        return []

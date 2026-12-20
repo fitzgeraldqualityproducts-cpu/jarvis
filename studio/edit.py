@@ -251,6 +251,14 @@ def overlay(scene):
                 "label": _short(scene.get("label"), 40), "down": to < start,
                 "marks": [{"frac": fr(m["v"]), "text": f"{_signed(m['v'])} {unit}".strip(), "label": m["label"]}
                           for m in marks], **OVERLAY}
+    if t == "count":
+        # ChatGPT directive 3, pick 5 (Short 112): "about five sunrises" counted out, one mark per time round a loop
+        n = _num(scene.get("value"))
+        if n is None or not float(n).is_integer() or not 2 <= n <= 24:
+            return None
+        icon = str(scene.get("icon") or "").lower()
+        return {"kind": "count", "n": int(n), "value": _fmt(n), "label": _short(scene.get("label"), 40),
+                "icon": icon if icon in COUNT_ICONS else "star", **OVERLAY}
     if t == "orbit":
         return orbit_overlay(scene)
     if t == "measure":
@@ -445,8 +453,9 @@ def opening_tease(ovs, beats, title_box):
                        "x": 230, "w": 550, "y": y, "h": min(300, TEASE_BOTTOM - y)}}
 
 
+COUNT_ICONS = ("sun", "lap", "beat", "day", "drop", "star")
 ANSWER_BOX = {"x": 80, "y": 570, "w": 850, "h": 500}     # the payoff's diagram: bigger, still above the captions
-ANSWER_KINDS = ("thermo", "level", "measure", "equation")
+ANSWER_KINDS = ("thermo", "level", "measure", "equation", "count")
 
 
 def answer_overlay(ovs, beats):

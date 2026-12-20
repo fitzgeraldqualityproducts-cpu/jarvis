@@ -1,0 +1,217 @@
+"""ChatGPT directive 3 (Connor, 2026-12-20, after test Short 112 "how many sunrises does the ISS see?", 5/10; he
+picked all 6 fixes). 112 opened on a plain Earth photo (the station never appeared), showed one bedroom for 11 of
+its 20 seconds (payoff and end card included), picked a bright ground sunrise over the crew's orbital ones, never
+showed the "five sunrises", and ended on 1.45 s of silence."""
+import wave
+
+import numpy as np
+import pytest
+from test_studio_foundation import studio_home  # noqa: F401
+
+from studio import art, edit, footage, music, picfix, qa, rules, video
+
+HOOK = "You sleep eight hours... how many sunrises does the ISS see?"
+L112 = [HOOK, "It laps Earth about every ninety minutes, and each lap crosses night into day.",
+        "So during your eight hours of sleep, it sees about five sunrises!",
+        "You're still under the covers while it watches five mornings begin.",
+        "Would you have guessed five? Comment yes or no."]
+BEATS = ["hook", "build", "payoff", "peak", "cta"]
+PLAN112 = [{"type": "headline", "text": "x", "art": "Earth from space"},
+           {"type": "headline", "text": "x", "art": "night side of Earth from orbit, city lights"},
+           {"type": "number", "value": "5", "art": "a cosy bedroom at night, rumpled bed"},
+           {"type": "headline", "text": "x", "art": "a person asleep under covers in a bedroom"},
+           {"type": "headline", "text": "x", "art": "an empty bed in the morning light"}]
+SUBJECT = "the International Space Station"
+
+
+# ---------- 1: stand-ins limited, payoff and ending on the subject ----------
+
+def test_bed_gets_one_scene_and_the_payoff_and_ending_go_back_to_the_station():
+    out = video.standin_limit(PLAN112, L112, BEATS, SUBJECT, None, HOOK)
+    beds = [k for k, sc in enumerate(out) if "bed" in sc["art"]]
+    assert beds == [3]                                   # one stand-in left, not the payoff (2) or the ending (4)
+    assert "seen from orbit" in out[2]["art"]            # the payoff: what the station sees (a real sky photo)
+    assert video.board_fields(out[2], out[2], L112[2], HOOK).get("real") == "sunrise from space"
+    assert video.board_fields(out[4], out[4], L112[4], HOOK).get("real") == "International Space Station"
+    assert out[0] is PLAN112[0] and out[1] is PLAN112[1]  # real views of the world are no stand-ins
+
+
+def test_never_two_stand_ins_in_a_row_and_switch_off(monkeypatch):
+    plan = [dict(PLAN112[0]), dict(PLAN112[2]), dict(PLAN112[3]), dict(PLAN112[1]), dict(PLAN112[1])]
+    out = video.standin_limit(plan, L112, ["hook", "build", "build", "payoff", "cta"], SUBJECT, None, HOOK)
+    assert "bed" in out[1]["art"] and "bed" not in out[2]["art"]
+    monkeypatch.setattr(video, "standin_on", lambda: False)
+    assert video.standin_limit(plan, L112, BEATS, SUBJECT, None, HOOK) is plan
+
+
+def test_stand_in_share_and_diagrams(monkeypatch):
+    lines = ["Hook line about the Moon tonight?"] + ["a long line " * 6] * 4
+    plan = [{"type": "headline", "art": "the Moon over a field"},
+            {"type": "headline", "art": "a kitchen table with a lamp"},
+            {"type": "compare", "art": "a kitchen with a ball"},         # a diagram demonstrates: not a stand-in
+            {"type": "headline", "art": "a kitchen sink"},
+            {"type": "headline", "art": "the Moon, close up"}]
+    out = video.standin_limit(plan, lines, ["hook", "build", "build", "build", "cta"], "the Moon", None)
+    assert out[2] is plan[2]
+    assert sum("kitchen" in sc["art"] for sc in out) >= 2  # one stand-in plus the diagram's own picture
+    assert video.standin_limit(plan, lines, [], "", None) is plan     # no subject: left alone
+
+
+def test_planner_is_told_the_limit():
+    src = (video.Path(video.__file__)).read_text(encoding="utf-8")
+    assert "gets at most ONE scene in a row and never the payoff or the last line" in src
+
+
+# ---------- 2: look-alike runs ----------
+
+def test_lookalike_runs_need_neighbours_alike_for_over_four_seconds():
+    raws = {0: "a", 1: "b", 2: "c", 3: "d"}
+    sims = [[1, .5, .4, .4], [.5, 1, .95, .9], [.4, .95, 1, .96], [.4, .9, .96, 1]]
+    assert picfix.lookalike_runs(raws, {0: 3, 1: 2, 2: 2, 3: 2}, sims) == [[1, 2, 3]]
+    assert picfix.lookalike_runs(raws, {0: 3, 1: 1, 2: 1, 3: 1}, sims) == []          # 3 s: a fine sequence
+
+
+def test_fix_lookalikes_redraws_every_other_and_keeps_photos(monkeypatch, tmp_path):
+    raws = {k: tmp_path / f"{k}.png" for k in range(4)}
+    monkeypatch.setattr(art, "IMAGE_SIMS", lambda ims: [[1, .5, .4, .4], [.5, 1, .95, .95], [.4, .95, 1, .95],
+                                                         [.4, .95, .95, 1]])
+    asked = {}
+
+    def repaint(vid, scenes, lines, which, look="diagram", **kw):
+        asked["which"] = which
+        return {k: tmp_path / f"new{k}.png" for k in which}, ""
+    monkeypatch.setattr(art, "repaint", repaint)
+    used = {}
+    scenes = [{"art": "x", "shots": [{"art": "a"}, {"art": "b"}]} for _ in range(4)]
+    done = picfix.fix_lookalikes(1, scenes, ["word " * 6] * 4, raws, {}, used)
+    assert asked["which"] == [2] and done == [3] and "looked alike" in used["lookalikes"]
+    assert len(scenes[2]["shots"]) == 1
+    asked.clear()
+    picfix.fix_lookalikes(1, scenes, ["word " * 6] * 4, dict(raws), {2: {"id": "p"}}, {})
+    assert asked["which"] == [1]                          # the photo stays; the painted one is redrawn
+
+
+def test_clip_worker_can_compare_pictures():
+    src = (video.Path(video.__file__).parent / "workers" / "clip_worker.py").read_text(encoding="utf-8")
+    assert "image_sims" in src and "isims" in src
+
+
+# ---------- 3: orbital photos first, runners-up tried ----------
+
+def test_orbital_photo_beats_a_brighter_ground_one(monkeypatch):
+    monkeypatch.setattr(footage, "_not_black", lambda p: {"ksc": 0.9, "iss": 0.4}[p])
+    ground = {"nasa_id": "KSC-20100405", "title": "Sunrise at Kennedy", "about": "sunrise over Launch Pad 39A"}
+    orbit = {"nasa_id": "iss023e057948", "title": "iss023e057948", "about": "Earth observation taken by the Expedition 23 crew"}
+    best = footage._Best(footage._orbit_first)
+    best.offer("ksc", ground)
+    best.offer("iss", orbit)
+    path, info = best.pick
+    assert path == "iss" and info["others"][0]["path"] == "ksc"
+    assert footage.from_orbit({"nasa_id": "x", "title": "Sunrise", "about": "seen from the International Space Station"}) == 1
+    assert footage.from_orbit({"nasa_id": "x", "title": "Sunrise", "about": ""}) == 0
+
+
+def test_sky_photos_use_the_orbit_first_score():
+    src = (video.Path(footage.__file__)).read_text(encoding="utf-8")
+    assert "accept=_orbit_first" in src and "accept=_not_black, most=6, body=True, loose=True" not in src
+
+
+def test_runner_up_photo_is_tried_when_the_best_is_turned_down(monkeypatch, tmp_path):
+    spare = tmp_path / "iss.jpg"
+    spare.write_bytes(b"x")
+    monkeypatch.setattr(art, "framed_photo", lambda src, out, info=None, whole=False: out.write_bytes(b"y"))
+    monkeypatch.setattr(art, "fit_on", lambda: True)
+    monkeypatch.setattr(art, "clip_scores", lambda ims, texts: [[0.9]])
+    scenes = [{"real": "sunrise from space", "art": "a sunrise seen from orbit"}]
+    cands = {0: (tmp_path / "f.png", {"id": "nasa_ksc", "others": [{"id": "nasa_iss", "path": str(spare)}]})}
+    got = video._spare_photos(scenes, cands, {}, tmp_path, set())
+    assert got[0][1]["id"] == "nasa_iss" and "others" not in got[0][1]
+
+
+# ---------- 4: the hook's craft opens the Short ----------
+
+def test_hook_naming_the_iss_opens_on_the_station():
+    out = video.hook_real(PLAN112, HOOK)
+    assert out[0]["real"] == "International Space Station" and out[0]["setting"] == "Earth from space"
+    assert video.board_fields(out[0], out[0], HOOK, HOOK)["real"] == "International Space Station"
+
+
+def test_hook_real_by_initials_and_left_alone_for_planets():
+    plan = [{"art": "dark sky"}, {"real": "Hubble Space Telescope", "art": "x"}]
+    assert video.hook_real(plan, "How far can HST see?")[0]["real"] == "Hubble Space Telescope"
+    plan = [{"art": "grey dust", "real": "Moon"}, {"real": "Apollo 11 lunar module"}]
+    assert video.hook_real(plan, "Why is the Moon grey?") is plan
+    plan = [{"art": "a rocket", "real": "Starship"}]
+    assert video.hook_real(plan, "How tall is the ISS?") is plan          # already shows a named machine
+
+
+# ---------- 5: the count diagram (off until Connor's OK) ----------
+
+def test_count_diagram_is_off_by_default_and_valid_only_for_whole_counts(studio_home):
+    assert video.count_on() is False
+    assert video._valid({"type": "count", "value": "5"})
+    assert not video._valid({"type": "count", "value": "2.5"}) and not video._valid({"type": "count", "value": "90"})
+    ov = edit.overlay({"type": "count", "value": "5", "label": "sunrises while you sleep", "icon": "sun"})
+    assert ov["kind"] == "count" and ov["n"] == 5 and ov["value"] == "5" and ov["icon"] == "sun"
+    assert edit.overlay({"type": "count", "value": "5", "icon": "rocket"})["icon"] == "star"
+    assert edit.answer_overlay({2: ov}, BEATS)[2]["answer"] is True
+
+
+def test_count_must_be_said():
+    sc, notes = rules.heard_only("It sees about five sunrises!", {"type": "count", "value": "5"}, "")
+    assert sc["type"] == "count"
+    sc, notes = rules.heard_only("It sees a few sunrises!", {"type": "count", "value": "5"}, "")
+    assert sc["type"] == "headline" and notes
+
+
+def test_new_looks_turns_the_count_diagram_on_and_remotion_draws_it():
+    main = (video.Path(video.__file__).parent / "__main__.py").read_text(encoding="utf-8")
+    assert "video.count_on = lambda: True" in main
+    tsx = (video.Path(video.__file__).parent / "remotion" / "src" / "Short.tsx").read_text(encoding="utf-8")
+    assert "ov.kind === 'count'" in tsx
+    assert qa  # noqa: the QA "diagram is complete" table knows it
+    assert '"count": ("n", "value")' in (video.Path(qa.__file__)).read_text(encoding="utf-8")
+
+
+# ---------- 6: music never goes quiet early; the ending is checked ----------
+
+def _wav(path, seconds, quiet_from=None, rate=8000):
+    t = np.arange(int(seconds * rate)) / rate
+    x = 0.3 * np.sin(2 * np.pi * 220 * t)
+    if quiet_from is not None:
+        x[t >= quiet_from] *= 0.001
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes((x * 32767).astype("<i2").tobytes())
+    return path
+
+
+def test_music_starts_later_when_its_own_fade_lands_inside_the_short(tmp_path):
+    pytest.importorskip("clipper.media")
+    from clipper import media
+    try:
+        media.ffmpeg()
+    except Exception:
+        pytest.skip("no ffmpeg")
+    track = _wav(tmp_path / "m.wav", 24.0, quiet_from=19.0)
+    until, total = music.loud_until(track)
+    assert 18.5 <= until <= 19.25 and total == pytest.approx(24.0, abs=0.05)
+    off = music.start_offset(track, 20.5)
+    assert 1.5 <= off <= 2.0
+    assert music.start_offset(_wav(tmp_path / "ok.wav", 24.0), 20.5) == 0.0
+    assert music.MUSIC_SPARE >= 3
+
+
+def test_ending_check_hears_a_silent_end_card(tmp_path):
+    pytest.importorskip("clipper.media")
+    from clipper import media
+    try:
+        media.ffmpeg()
+    except Exception:
+        pytest.skip("no ffmpeg")
+    quiet = _wav(tmp_path / "q.wav", 6.0, quiet_from=4.0)
+    loud = _wav(tmp_path / "l.wav", 6.0)
+    assert qa.ending_quiet(quiet, after=4.0) <= qa.ENDING_SILENT_DB
+    assert qa.ending_quiet(loud, after=4.0) > qa.ENDING_SILENT_DB

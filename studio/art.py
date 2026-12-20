@@ -979,6 +979,20 @@ def clip_scores(images, texts):
     return ans["sims"]
 
 
+IMAGE_SIMS = None          # tests: images -> [[likeness]]
+
+
+def image_sims(images):
+    """[[OpenCLIP likeness of picture i with picture j]] (1.0 = the same picture), for look-alike scenes."""
+    if IMAGE_SIMS:
+        return IMAGE_SIMS([str(p) for p in images])
+    ans = engines.run("sdxl", "clip_worker", {"images": [str(p) for p in images], "texts": ["a picture"],
+                                              "image_sims": True})
+    if ans.get("error") or not ans.get("isims"):
+        raise engines.EngineError(ans.get("error") or "no picture likeness came back")
+    return ans["isims"]
+
+
 def line_text(scene, line):
     """What a scene's picture should show: its line and its planned subject. The opening picture is checked
     against the hook's dramatic moment ("a lightning bolt striking a table lamp"), so a calm still of the everyday

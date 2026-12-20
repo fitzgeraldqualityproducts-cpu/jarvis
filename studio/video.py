@@ -58,6 +58,10 @@ TEMPLATES = {
              "'cycle' for one whole circle; marker 'far' (the spot faces away from you), 'near' or 'none'; split "
              "true also shades the half of the circle where the spot is in sunlight; labels {lamp, you, ball, "
              "marker} say what each stands for, e.g. {'lamp': 'lamp = Sun', 'marker': 'note = far-side spot'}",
+    # ChatGPT directive 3 (Short 112, Connor's pick 5): "it sees about five sunrises" was only said, over a bed
+    "count": "a repeat counted out, one mark lighting up per time round a loop: {value, label, icon}  value = how "
+             "many times, a whole number 2-24 the narrator says (e.g. '5'); label = what is counted, e.g. 'sunrises "
+             "while you sleep'; icon one of sun, lap, beat, day, drop, star (e.g. 'sun')",
 }
 
 
@@ -259,9 +263,24 @@ def _valid(s):
             return _num(s["to"]) is not None
         if t == "orbit":
             return str(s.get("marker") or "far").lower() in ("far", "near", "none")
+        if t == "count":
+            n = _num(s["value"])
+            return n is not None and float(n).is_integer() and 2 <= n <= COUNT_MAX
     except (KeyError, TypeError, ValueError):
         return False
     return False
+
+
+COUNT_MAX = 24
+
+
+def count_on():
+    """Config "count_diagram" (OFF until Connor approves a sample; `studio test --new-looks` turns it on for one
+    run): the count diagram for "how many times" lines (ChatGPT directive 3, pick 5)."""
+    try:
+        return config.general().get("count_diagram", False) is True
+    except Exception:
+        return False
 
 
 def storyboard_on():
@@ -349,7 +368,10 @@ def plan(script_row, local=None):
                       for c in st.get("calcs") or [])
     from studio import art as _art
     tmpl = "\n".join(f"- {k}: {v}" for k, v in TEMPLATES.items()
-                     if k not in NEW_TEMPLATES or _art.shots_on())    # the new diagrams wait for Connor's OK
+                     if (k not in NEW_TEMPLATES or _art.shots_on()) and (k != "count" or count_on()))
+    if count_on():                              # the new diagrams wait for Connor's OK
+        tmpl += ("\nA line that says how many times something happens in a stretch of time (five sunrises in "
+                 "eight hours, 16 laps a day, 100,000 heartbeats) shows it with the count diagram.")
     from studio import lessons
     learned = lessons.advice("video")
     from studio import picmemory
@@ -380,7 +402,9 @@ words 2, longer 3), each {"art": 5-12 words for the picture, "camera": one of pu
 pan-right, close-up, tilt-up, "shows": what it shows, under 8 words}. Shots in one scene are the same moment from
 a new angle or closer, never a different subject. When the line has two or more sentences, give one shot per
 sentence, in order, each showing ITS sentence, and keep the line's own place (a line about "your desk" stays on
-a desk, never a desert or a city); the picture changes only where a sentence ends. "transition" into the scene: cut, fade or zoom. "sfx": whoosh,
+a desk, never a desert or a city); the picture changes only where a sentence ends. An everyday comparison or
+stand-in (your bed, your desk) gets at most ONE scene in a row and never the payoff or the last line: those show
+the main subject again (Short 112: a bedroom filled 11 of 20 seconds and the station never appeared). "transition" into the scene: cut, fade or zoom. "sfx": whoosh,
 pop, tick, rise or none (only where it marks something: a reveal, a number landing, a new idea). "real": when
 the line is about one specific, named real thing a camera has photographed (an aircraft like "X-59", a
 spacecraft, a telescope, a planet, a landmark), its exact name, so a real photo can be used; else "". The Earth,
@@ -513,6 +537,10 @@ Lines:
         raise
     except Exception:
         scenes = []
+    if story and isinstance(ans, dict) and scenes:
+        scenes = standin_limit(scenes, lines, [str(ln.get("beat") or "") for ln in st.get("lines") or []],
+                               ans.get("subject"), _hero(ans), topic=lines[0] if lines else "")
+        scenes = hook_real(scenes, lines[0] if lines else "")
     out = []
     for i, line in enumerate(lines):
         s = scenes[i] if i < len(scenes) else None
@@ -795,6 +823,140 @@ def _hero(ans):
     words = {w for w in re.findall(r"[a-z0-9]{4,}", subj.lower())} - {"with", "from", "that", "this", "your"}
     words = words - _ART_FILLER or words               # "small" in "a small moon" isn't what the picture is of
     return (words, look) if words else None
+
+
+# ChatGPT directive 3 (Short 112, ISS sunrises, 2026-12-20, Connor's pick 1): "your eight hours of sleep" put the
+# same bedroom on 11 of 20 seconds, the payoff and the end card included, and the station the hook names never
+# appeared. A stand-in (a scene whose picture isn't of the main subject and names no real thing) gets at most one
+# scene in a row and about a third of the Short; the payoff and the last line always show the main subject.
+STANDIN_SHARE = 0.35
+DEMO_TYPES = {"equation", "compare", "scale", "steps", "wave", "measure", "temperature", "orbit", "level", "count"}
+SUBJECT_VIEWS = ("wide shot, a new angle", "closer view, filling the frame", "seen from a different side, wide",
+                 "in its real setting, wide shot")
+
+
+def standin_on():
+    try:
+        return config.general().get("standin_limit", True) is not False
+    except Exception:
+        return True
+
+
+def _standin_share():
+    try:
+        return float(config.general().get("standin_share", STANDIN_SHARE))
+    except Exception:
+        return STANDIN_SHARE
+
+
+def _on_subject(sc, words):
+    if not isinstance(sc, dict):
+        return True
+    if str(sc.get("type") or "") in DEMO_TYPES or str(sc.get("real") or "").strip():
+        return True                                  # a diagram demonstrates it; a named real thing is evidence
+    arts = " ".join([str(sc.get("art") or "")] + [str(sh.get("art") or "") for sh in sc.get("shots") or []
+                                                  if isinstance(sh, dict)])
+    if sky_photo(arts) or whole_body(arts) or weather(arts) or BODIES.search(arts) or STATION.search(arts):
+        return True                                  # a real view of the world (Earth from orbit) isn't a stand-in
+    return bool(words) and (_shows(sc, words) or _mentions(sc, words))
+
+
+def _subject_art(subject, line, topic, k):
+    """Picture words that show the main subject for this line: a sky photo when the line (with the Short's subject)
+    is about what the subject sees ("five sunrises" from the station), else the subject from a new view."""
+    said = re.sub(r"[.!?]+", ",", f"{line or ''} ({topic or ''})")
+    subject = re.sub(r"^(?:the|a|an)\s+", "", str(subject).strip(), flags=re.I)
+    sky = next((name for rx, name in SKY if rx.search(said)), "")
+    if sky and k % 2 == 0:                           # what the subject sees, then the subject itself: never twice
+        return f"{SKY_ART[sky]}, from the {subject}"[:200]
+    return f"the {subject}, {SUBJECT_VIEWS[k % len(SUBJECT_VIEWS)]}"[:200]
+
+
+def _acronym(name):
+    caps = [w[0] for w in re.findall(r"[A-Za-z][A-Za-z'-]*", str(name)) if w[0].isupper()]
+    return "".join(caps) if len(caps) >= 2 else ""
+
+
+def hook_real(scenes, hook):
+    """Scene 1 shows the real craft or machine the hook names (pick 4, Short 112: "how many sunrises does the ISS
+    see?" opened on a plain Earth photo; the station never appeared). The name comes from the station rule or from
+    another scene's "real" (by name or its initials, "ISS"); a planet or moon is left to hook_place. Never raises."""
+    try:
+        if not scenes or not isinstance(scenes[0], dict) or not standin_on():
+            return scenes
+        first = scenes[0]
+        have = str(first.get("real") or "").strip()
+        if have and not BODIES.fullmatch(have.lower()):
+            return scenes                            # it already shows a named real thing
+        low = str(hook or "")
+        name = STATION_NAME if STATION.search(low) else ""
+        for sc in scenes[1:]:
+            r = " ".join(str(sc.get("real") or "").split()) if isinstance(sc, dict) else ""
+            if name or not r or BODIES.fullmatch(r.lower()) or weather(r) or r in SKY_ART or r.lower() in SKY_ART:
+                continue
+            ac = _acronym(r)
+            if re.search(r"\b" + re.escape(r) + r"\b", low, re.I) or (ac and re.search(r"\b" + ac + r"\b", low)):
+                name = r
+        if not name:
+            return scenes
+        art = str(first.get("art") or "").strip()
+        sc = dict(first, real=name, art=f"the {name}, {art}"[:200] if art else f"the {name} in its real setting")
+        if art and not sc.get("setting"):
+            sc["setting"] = art[:120]                # painted without the craft if no photo of it is found
+        sc["shots"] = [dict(sh, art=f"the {name}, {sh.get('art')}"[:160]) if isinstance(sh, dict) and sh.get("art")
+                       else sh for sh in first.get("shots") or []][:1] or sc.get("shots") or []
+        print(f"[studio] opening: the hook names {name}, so scene 1 shows a real photo of it")
+        return [sc] + list(scenes[1:])
+    except Exception as e:
+        print(f"(hook craft photo skipped: {str(e)[:120]})")
+        return scenes
+
+
+def standin_limit(scenes, lines, beats, subject, hero=None, topic=""):
+    """The plan's scenes with stand-ins over the limit pointed back at the main subject (pick 1). Never raises:
+    a plan it can't read comes back as it was. Config "standin_limit": false turns it off."""
+    try:
+        subj = " ".join(str(subject or "").split())[:60]
+        if not standin_on() or not subj or not scenes:
+            return scenes
+        h = hero or _hero({"subject": subj})
+        words = h[0] if h else None
+        if not words:
+            return scenes
+        n = min(len(scenes), len(lines))
+        size = [max(1, len(str(lines[i]).split())) for i in range(n)]
+        total = float(sum(size)) or 1.0
+        stand = [not _on_subject(scenes[i], words) for i in range(n)]
+        fix = set()
+        for i in range(n):
+            beat = beats[i] if i < len(beats) else ""
+            if stand[i] and i > 0 and (beat == "payoff" or i == n - 1):
+                fix.add(i)                           # the answer and the ending show the subject
+            elif stand[i] and i > 0 and stand[i - 1] and (i - 1) not in fix:
+                fix.add(i)                           # never two stand-ins in a row
+        share = _standin_share()
+        for i in reversed(range(1, n)):              # still over a third: the latest stand-ins go back first
+            if sum(size[j] for j in range(n) if stand[j] and j not in fix) / total <= share:
+                break
+            if stand[i]:
+                fix.add(i)
+        if not fix:
+            return scenes
+        out = list(scenes)
+        for k, i in enumerate(sorted(fix)):
+            art = _subject_art(subj, lines[i], topic, k)
+            sc = dict(scenes[i])
+            sc["art"] = art
+            sc["shots"] = [{"art": art, "camera": CAMERAS[k % 2], "shows": subj[:60]}]
+            sc.pop("footage", None)
+            sc.pop("away", None)
+            out[i] = sc
+        print(f"[studio] visual plan: scene(s) {', '.join(str(i + 1) for i in sorted(fix))} showed a stand-in "
+              f"instead of {subj}; pointed back at it (stand-in limit)")
+        return out
+    except Exception as e:
+        print(f"(stand-in limit skipped: {str(e)[:120]})")
+        return scenes
 
 
 _BACKDROP = re.compile(r"\b(?:near|beside|above|over|toward|towards|behind|in front of|next to|approaching|orbiting|"
@@ -1840,6 +2002,37 @@ PHOTO_FLOOR = 0.20       # a NASA photo scoring under this (OpenCLIP, vs its sce
                          # right ones 0.22-0.27
 
 
+def _spare_photos(scenes, cands, fits, folder, seen):
+    """{scene: (framed photo, info)} from the runners-up of each photo the picture check turned down (ChatGPT
+    directive 3, pick 3: Short 112's brightest sunrise was refused and the orbital ones behind it never tried).
+    Never raises."""
+    from studio import art
+    out = {}
+    for k in [k for k in cands if k not in fits]:
+        for n, spare in enumerate((cands[k][1].get("others") or [])[:footage_spares()]):
+            try:
+                path = Path(str(spare.get("path") or ""))
+                if not path.exists() or spare.get("id") in seen:
+                    continue
+                framed = Path(folder) / f"framed_{k + 1:02d}_{spare.get('id')}_hd.png"
+                frame = {}
+                art.framed_photo(path, framed, info=frame, whole=bool(k > 0 and art.ROUND.search(str(scenes[k]["real"]))))
+                info = dict({x: v for x, v in spare.items() if x not in ("path", "others")}, frame=frame)
+                if _photos_that_fit(scenes, {k: (framed, info)}):
+                    out[k] = (framed, info)
+                    seen.add(spare.get("id"))
+                    print(f"[studio] scene {k + 1}: the best photo didn't show it; runner-up {n + 2} did")
+                    break
+            except Exception as e:
+                print(f"(spare photo for scene {k + 1} skipped: {str(e)[:100]})")
+    return out
+
+
+def footage_spares():
+    from studio import footage
+    return footage.PHOTO_SPARES
+
+
 def _photos_that_fit(scenes, cands):
     """The NASA photos OpenCLIP says show their scene; all of them when it can't run."""
     from studio import art
@@ -1922,9 +2115,10 @@ def _real_photos(video_id, scenes, raws, used, broken=None, lines=(), look="diag
             continue
         cands[k] = (out, dict(info, frame=frame))
     fits = _photos_that_fit(scenes, cands)
+    fits.update(_spare_photos(scenes, cands, fits, folder, seen))
     missing += [f"{scenes[k]['real']} (the photo didn't show it)" for k in cands if k not in fits]
     for k, (out, info) in fits.items():
-        got[k] = dict(info, painted=raws[k])
+        got[k] = dict({x: v for x, v in info.items() if x != "others"}, painted=raws[k])
         raws[k] = out
         sc = scenes[k]
         if isinstance(sc.get("shots"), list) and len(sc["shots"]) > 1:
@@ -2472,6 +2666,7 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
             if raws:
                 ending = {len(scenes) - 1} if used.get("ending") and not right_before_end(pk, len(scenes)) else set()
                 picfix.fix_repeats(video_id, scenes, raws, photos, used, folder, allowed=ending)
+                picfix.fix_lookalikes(video_id, scenes, lines, raws, photos, used, look, allowed=ending)
             blank = sorted(set(art.blank_scenes(raws)) | {k + 1 for k in range(len(scenes)) if raws and k not in raws})
             if blank:                             # said loudly: the QA check "every scene has a picture" fails
                 used["blank_scenes"] = blank

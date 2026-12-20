@@ -123,6 +123,30 @@ CUT_DIFF = 8.0           # a step this big (0-255 average, small and grey, text 
 TEXT_BANDS = ((12, 30), (56, 80))     # rows of the 96-row thumbnail: the counter (y 230-600) and the captions
 
 
+ENDING_SILENT_DB = -45.0     # mean level of the last second before the 0.6 s fade-out; under this it sounds dead
+
+
+def ending_quiet(path, after=None):
+    """Mean level (dB) of the Short's audio after the last word (after: when it ends, e.g. the end card's start)
+    up to 0.5 s before the end (the music's own fade), or None if it can't be measured. Without `after`, the
+    second before that fade."""
+    from clipper import media
+    try:
+        dur = float(media.probe(path).get("duration") or 0)
+        if dur < 3:
+            return None
+        stop = dur - 0.5
+        start = float(after) + 0.1 if after is not None and stop - (float(after) + 0.1) >= 0.4 else stop - 1.0
+        r = media.run(["-ss", f"{start:.3f}", "-t", f"{stop - start:.3f}", "-i", str(path), "-af", "volumedetect",
+                       "-vn", "-f", "null", "-"], check=False)
+        m = re.search(r"mean_volume:\s*(-?[\d.]+|-inf) dB", r.stderr or "")
+        if not m:
+            return None
+        return -120.0 if m.group(1) == "-inf" else float(m.group(1))
+    except Exception:
+        return None
+
+
 def picture_holds(path, every=0.25, end=None):
     """[(start s, seconds)] for each stretch longer than HOLD_MAX where the picture underneath never changes (no cut,
     no new shot), however much the camera drifts. end: stop there (the end card)."""
@@ -475,7 +499,7 @@ def export_problems(info, rep=None, scenes=None, black=None, want=(1080, 1920), 
     from studio import video as vid_mod
     need = {"bars": ("items",), "equation": ("terms", "right"), "steps": ("items",), "wave": ("geo",),
             "measure": ("value",), "thermo": ("value", "frac"), "level": ("value", "frac"), "gas": ("stages", "start"),
-            "orbit": ("a0", "a1", "labels")}
+            "orbit": ("a0", "a1", "labels"), "count": ("n", "value")}
     for k, ov in (rep.get("overlays") or {}).items():
         miss = [f for f in need.get(ov.get("kind"), ("?",)) if ov.get(f) in (None, "", [], {})]
         if ov.get("kind") not in need or miss:
@@ -609,6 +633,15 @@ def check(video_id):
     if first is not None and last is not None and not card_end:   # an end card replaces the loop (core rules)
         _add(checks, "seamless loop", diff <= 14.0 and (tail is None or tail <= 0.6),
              f"last frame differs from the first by {diff:.1f}; {tail} s after the last word")
+    quiet = ending_quiet(path, ((rep.get("core_rules") or {}).get("end_card") or {}).get("start"))
+    if quiet is not None:                       # ChatGPT directive 3, pick 6: Short 112's silent last 1.45 s
+        from studio import strictness
+        loose = strictness.loose()
+        _add(checks, "ending isn't silent", quiet > ENDING_SILENT_DB or loose,
+             (f"the last second before the fade is silent ({quiet:.0f} dB)" + (" (advice only)" if loose else ""))
+             if quiet <= ENDING_SILENT_DB else f"{quiet:.0f} dB before the fade")
+        if quiet <= ENDING_SILENT_DB and loose:
+            strictness.remember("video", [f"audio: the ending is silent ({quiet:.0f} dB)"], None, video_id)
     vm = visual_mode()
     if vm != "off":
         still = still_stretches(path)
@@ -617,7 +650,17 @@ def check(video_id):
         same = repeated_pictures(pics)
         card0 = ((rep.get("core_rules") or {}).get("end_card") or {}).get("start")
         holds = picture_holds(path, end=card0)
+        alike = []
+        try:                                       # ChatGPT directive 3, pick 2: look-alike runs (Short 112's bed)
+            from studio import picfix
+            st = [float(x) for x in rep.get("line_starts") or []]
+            if picfix.lookalike_on() and len(pics) >= 2 and len(st) == len(pics) + 1:
+                secs = {k: st[k + 1] - st[k] for k in range(len(pics))}
+                alike = picfix.lookalike_runs(dict(enumerate(pics)), secs)
+        except Exception:
+            alike = []
         found = ([f"picture stands still for {s} s at {t} s" for t, s in still[:3]] +
+                 [f"scenes {r[0] + 1}-{r[-1] + 1} look alike (one subject, no new view)" for r in alike[:2]] +
                  [f"slideshow: one picture held {s} s from {t} s (a new picture every 1.5-2 s reads as edited)"
                   for t, s in holds[:3]] +
                  [f"scenes {a} and {b} use the same picture" for a, b in same[:3]])
