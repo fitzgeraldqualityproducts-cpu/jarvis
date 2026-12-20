@@ -3476,6 +3476,20 @@ def _record_claims(topic, video_id, rev, lines=None):
                   date if re.fullmatch(r"\d{4}-\d{2}(-\d{2})?", date) else None)
 
 
+def spoken_lines(row):
+    """The script's lines as the narrator SAYS them: line 1 is the picked hook (row["hook"]). The hook picker and the
+    free hook swap change row["hook"] but leave structure.lines[0] as first written, so a reader of the structure
+    alone sees an old opening (2026-12-20: the final review was told an old hook in Shorts 114-116 and flagged a
+    voice-vs-screen mismatch that wasn't there). Video rendering and the retention view already do this."""
+    if not row:
+        return []
+    lines = [str(ln.get("text", "")) for ln in (json.loads(row.get("structure") or "{}") or {}).get("lines") or []
+             if isinstance(ln, dict)]
+    if lines and row.get("hook"):
+        lines[0] = str(row["hook"])
+    return lines
+
+
 def latest(video_id, status="passed"):
     r = db.one("SELECT * FROM scripts WHERE video_id IS ? AND status=? ORDER BY version DESC LIMIT 1", video_id, status)
     return dict(r) if r else None

@@ -259,3 +259,32 @@ def test_a_tied_redo_keeps_the_earlier_cut(studio_home, tmp_path):
     db.run("UPDATE videos SET meta=? WHERE id=?", json.dumps(meta), vid)
     assert not picfix.restore_best(vid)
     assert Path(path).read_bytes() == b"cut 1"
+
+
+# ---------- the review hears the hook that was spoken ----------
+
+def test_spoken_lines_use_the_picked_hook():
+    from studio import script
+    row = {"hook": "How much does one cloud above you weigh?", "structure": json.dumps(
+        {"lines": [{"text": "How heavy is the cloud over your house?"}, {"text": "About 1.1 million pounds."}]})}
+    assert script.spoken_lines(row) == ["How much does one cloud above you weigh?", "About 1.1 million pounds."]
+    assert script.spoken_lines(None) == [] and script.spoken_lines({"hook": "x", "structure": "{}"}) == []
+
+
+def test_final_review_is_told_the_spoken_hook(studio_home, tmp_path, monkeypatch):
+    from studio import claude, db, finalreview
+    from clipper import media
+    monkeypatch.setattr(finalreview, "mode", lambda: "advise")
+    monkeypatch.setattr(media, "probe", lambda p: {"duration": 6.0})
+    monkeypatch.setattr(finalreview, "sheet", lambda *a, **k: None)
+    seen = []
+    monkeypatch.setattr(claude, "ask_json", lambda prompt, **k: seen.append(prompt) or {"score": 7, "problems": []})
+    vid = db.insert("INSERT INTO videos(idem_key, state, title, path, meta) VALUES(?,?,?,?,?)", "hk", "rendering", "C",
+                    str(tmp_path / "short.mp4"), json.dumps({"render": {"line_starts": [0.0, 3.0, 6.0], "duration": 6.0}}))
+    db.insert("INSERT INTO scripts(video_id, version, hook, body, structure, status) VALUES(?,?,?,?,?,?)", vid, 1,
+              "How much does one cloud above you weigh?", "b", json.dumps(
+                  {"lines": [{"text": "How heavy is the cloud over your house?", "beat": "hook"},
+                             {"text": "About 1.1 million pounds.", "beat": "payoff"}]}), "passed")
+    finalreview.review(vid)
+    assert seen and "How much does one cloud above you weigh?" in seen[0]
+    assert "How heavy is the cloud over your house?" not in seen[0]

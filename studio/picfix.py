@@ -878,7 +878,7 @@ def examples(video_ids=None):
                 pass
         bad = flagged(fr, len(scenes))
         row = script.latest(r["id"], "passed")
-        lines = [ln.get("text", "") for ln in (json.loads(row["structure"] or "{}").get("lines") or [])] if row else []
+        lines = script.spoken_lines(row)
         for k, p in sorted(pics.items()):
             if k < len(scenes):
                 out.append((r["id"], k, p, lines[k] if k < len(lines) else "", scenes[k], bad.get(k, "")))
