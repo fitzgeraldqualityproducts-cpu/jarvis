@@ -873,6 +873,12 @@ def heard_only(line, scene, before=""):
         vals = _screen_values(sc.get("value"))
         if not vals or not is_heard(vals[0][0], said):
             return plain(f"the count \"{_t(sc.get('value'))}\""), notes
+    elif t == "forces":
+        # the arrows need no number; a number shown with them must be said, else it comes off
+        vals = _screen_values(sc.get("value"))
+        if vals and not all(is_heard(v, said) for v, _ in vals):
+            notes.append(f"took \"{_t(sc.get('value'))}\" off the forces diagram: the voice never says it")
+            sc = dict(sc, value="")
     elif t in ("temperature", "level"):
         # the thermometer / gauge (Iteration 2 upgrade): its end value must be said; a start or milestone nobody
         # says comes off (the liquid then moves from the scale's end, and the milestone isn't drawn)
@@ -1419,7 +1425,7 @@ _CAT_WORDS = (
                      r"wide|panorama)\b"),
 )
 DIAGRAMS = ("equation", "compare", "scale", "steps", "measure", "wave", "temperature", "level", "orbit", "number",
-            "count")
+            "count", "forces")
 
 
 def category(sc, shot=None):

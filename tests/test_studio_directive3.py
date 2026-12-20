@@ -328,3 +328,89 @@ def test_end_card_never_takes_another_lines_counter_over_a_payoff_chart(monkeypa
     assert rules.end_card(lines, 18.0, huds, {2: {"kind": "bars", "items": []}})["sub"] == "20 mph"
     huds[2] = {"value": "20 mph", "label": "TOP SPEED"}
     assert rules.end_card(lines, 18.0, huds)["sub"].startswith("20 mph")
+
+
+# ---------- Short 114 (raindrop, Connor's picks 1-4) ----------
+
+def _png(path, seed):
+    from PIL import Image
+    rng = np.random.default_rng(seed)
+    Image.fromarray(rng.integers(0, 255, (160, 120, 3), dtype=np.uint8)).save(path)
+    return path
+
+
+def test_one_good_picture_fills_in_for_one_other_scene_and_the_opening_tries_a_photo_first(tmp_path, monkeypatch):
+    # 114: four hand pictures were thrown out and all four became the one surviving palm
+    raws = {k: _png(tmp_path / f"a{k}.png", k) for k in range(6)}
+    scenes = [{"art": f"scene {k}"} for k in range(6)]
+    tried = []
+    monkeypatch.setattr(video, "_photo_instead", lambda vid, sc, k, *a, **kw: tried.append(k) or False)
+    monkeypatch.setattr(art, "stand_in_index", lambda sc, good, k: None)
+    how = {}
+    video._stand_ins(scenes, raws, {}, [0, 1, 2, 3], how, tmp_path, video_id=7)
+    assert tried == [0, 1, 2, 3]                            # a real photo looked for first, the opening first
+    assert "already lent" not in how[0] and "already lent" not in how[1]   # scenes 4 and 5 lend once each
+    assert all("already lent" in how[k] for k in (2, 3))   # only then a picture is lent twice
+    assert all(k in raws for k in range(4))
+
+
+def test_a_real_photo_of_the_scenes_own_thing_goes_in_instead_of_a_copy(tmp_path, monkeypatch):
+    raws = {k: _png(tmp_path / f"a{k}.png", k) for k in range(3)}
+    scenes = [{"art": "a hand catching raindrops"}, {"art": "x"}, {"art": "y"}]
+
+    def photo(vid, sc, k, raws, photos, folder, any_thing=False):
+        assert any_thing
+        raws[k] = tmp_path / "real.png"
+        return True
+
+    monkeypatch.setattr(video, "_photo_instead", photo)
+    how = {}
+    video._stand_ins(scenes, raws, {}, [0], how, tmp_path, video_id=7)
+    assert how[0] == "a real photo of its own thing" and raws[0] == tmp_path / "real.png"
+
+
+def test_the_payoff_bar_chart_becomes_the_answer_card_with_the_said_bar_marked():
+    sc = {"type": "compare", "items": [{"label": "small drop", "value": "4", }, {"label": "big drop", "value": "20"}],
+          "unit": "mph"}
+    ov = edit.overlay(sc)
+    assert ov and ov["kind"] == "bars"
+    lines = ["How fast does rain fall?", "Small drops drift at 4 mph.", "Big drops top out at about 20 mph.", "Guess?"]
+    got = edit.answer_overlay({2: ov}, ["hook", "build", "payoff", "cta"], lines)[2]
+    assert got["answer"] is True and got["h"] == edit.ANSWER_BOX["h"]
+    assert [i["hit"] for i in got["items"]] == [False, True]
+    # a chart whose numbers the payoff never says stays as it was
+    assert edit.answer_overlay({2: ov}, ["hook", "build", "payoff", "cta"], ["a", "b", "No numbers here.", "c"])[2] is ov
+
+
+def test_forces_diagram_is_off_until_approved_and_draws_push_and_pull(studio_home):  # noqa: F811
+    if video.forces_on.__name__ == "forces_on":
+        assert video.forces_on() is False
+    sc = {"type": "forces", "pull": "gravity", "push": "air pushing back", "label": "top speed", "value": "20 mph"}
+    assert video._valid(sc) and not video._valid({"type": "forces", "pull": "gravity", "push": ""})
+    ov = edit.overlay(sc)
+    assert ov["kind"] == "forces" and ov["pull"] == "gravity" and ov["value"] == "20 mph"
+    assert "forces" in video.DEMO_TYPES and "forces" in edit.ANSWER_KINDS
+
+
+def test_forces_number_nobody_says_comes_off():
+    sc = {"type": "forces", "pull": "gravity", "push": "air", "label": "top speed", "value": "25 mph"}
+    out, notes = rules.heard_only("Air pushes back until the drop stops speeding up.", sc)
+    assert out["type"] == "forces" and out["value"] == "" and notes
+    out, notes = rules.heard_only("Air pushes back, so it tops out at 25 mph.", sc)
+    assert out["value"] == "25 mph" and not notes
+
+
+def test_fact_check_narrowed_line_goes_in_for_free():
+    from studio import certainty
+    draft = {"lines": [{"text": "How fast does rain fall?"}, {"text": "Rain tops out at 20 mph."},
+                       {"text": "Guess?"}]}
+    claims = [{"line": 2, "verdict": "supported", "narrowed": "The biggest raindrops top out at about 20 mph."}]
+    got = certainty.narrow(draft, claims, 57)
+    assert got and draft["lines"][1]["text"] == "The biggest raindrops top out at about 20 mph."
+    assert "narrowed" in certainty.ASK
+    # a narrowed line that changes the number, adds too many words or breaks the word cap is left out
+    for bad, cap in (("The biggest raindrops top out at about 25 mph.", 57),
+                     ("Only the very biggest and heaviest falling raindrops ever top out at 20 mph.", 57),
+                     ("The biggest raindrops top out at about 20 mph.", 12)):
+        d = {"lines": [{"text": "How fast does rain fall?"}, {"text": "Rain tops out at 20 mph."}, {"text": "Guess?"}]}
+        assert certainty.narrow(d, [{"line": 2, "narrowed": bad}], cap) == []
