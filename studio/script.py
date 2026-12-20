@@ -1979,6 +1979,14 @@ def _judged(draft, ans, video_id, rechecked=None, facts=None):
                 if not hook_checks(h) and _wr()[0] <= len(text_of(draft, h).split()) <= _wr()[1]]
         if fits:                                  # a slightly lower-rated hook that keeps it in length
             hs, hi = max(fits)
+    if hi is not None and rules.answer_in_hook(draft.get("lines"), draft["hooks"][hi]):
+        # Short 113 (Connor's pick 1, 2026-12-20): the chosen hook said the answer. Another checked hook that
+        # doesn't, and keeps the length, takes over for free; with none, the rule sends it to the one rewrite.
+        clean = [(hook_score(ratings.get(i) or {}), i) for i, h in enumerate(draft["hooks"])
+                 if not hook_checks(h) and not rules.answer_in_hook(draft.get("lines"), h)
+                 and _wr()[0] <= len(text_of(draft, h).split()) <= _wr()[1]]
+        if clean:
+            hs, hi = max(clean)
     swapped = None
     if rules.on() and hi is not None:              # critic gate, free part: a stronger checked hook takes over
         s_hi = rules._score((ratings.get(hi) or {}).get("strength"))

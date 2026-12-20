@@ -353,6 +353,33 @@ def comment_challenge(number):
     return f"Comment {number} if this surprised you."
 
 
+ANSWER_INPUT = {"your", "during", "in", "over", "for", "after", "within", "every", "per", "each", "those", "same"}
+
+
+def answer_in_hook(lines, hook=None):
+    """The payoff's answer as the hook already says it, else "". Short 113 opened on "Could you sleep through five
+    sunrises on the space station?" and its payoff was "That's about five sunrises". A number in the payoff that
+    restates an input ("during your eight hours", "every 90 minutes") isn't the answer; the others are."""
+    lines = [ln for ln in lines or [] if isinstance(ln, dict)]
+    if not lines:
+        return ""
+    head = _t(hook if hook is not None else lines[0].get("text"))
+    pay = next((ln for ln in lines[1:] if str(ln.get("beat") or "") == "payoff"), None)
+    if not head or pay is None:
+        return ""
+    said = heard(head)
+    toks = re.findall(r"[A-Za-z']+|\d[\d,]*(?:\.\d+)?", _t(pay.get("text")))
+    for k, tok in enumerate(toks):
+        vals = heard(tok)
+        if not vals or (tok.isalpha() and tok.lower() not in WORD_NUM):
+            continue
+        if ANSWER_INPUT & {w.lower() for w in toks[max(0, k - 3):k]}:
+            continue                                  # an input said again, not the answer
+        if any(is_heard(v, said) for v, _ in vals):
+            return tok
+    return ""
+
+
 def primary_number(lines):
     """The Short's one big number: the payoff line's, else the hook's, else the last worked-out one."""
     lines = [ln for ln in lines or [] if isinstance(ln, dict)]
@@ -967,6 +994,10 @@ def script_problems(lines, hook=None, words=True):
     probs += [f"rule: {p}" for p in answer_problems(lines)]
     if not any(b == "math" for b in beats):
         probs.append("editor: rule: no line marked as the key insight or calculation")
+    leak = answer_in_hook(lines)
+    if leak:
+        probs.append(f"rule: the hook gives away the answer (\"{leak}\") before the payoff: ask the question and say "
+                     "the answer only in the payoff (Short 113)")
     if len(lines) > 2:
         probs += [f"rule: {p}" for p in cta_problems(lines[-1].get("text"))]
     body = [ln for ln in lines[:-1]]

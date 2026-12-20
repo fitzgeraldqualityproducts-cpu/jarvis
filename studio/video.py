@@ -946,12 +946,29 @@ def standin_limit(scenes, lines, beats, subject, hero=None, topic=""):
                 break
             if stand[i] and not _away(scenes[i]):
                 fix.add(i)
-        if not fix:
-            return scenes
         out = list(scenes)
+        # Short 113 (Connor's pick 2, 2026-12-20): "Did you guess five? Comment yes or no." showed the sunrise, then a
+        # second shot of a stranger on a dune: the scene counted as on the subject from its first shot. On the
+        # payoff and the ending every shot shows the subject.
+        ends = {i for i in range(1, n) if (beats[i] if i < len(beats) else "") == "payoff" or i == n - 1} - fix
+        shot_fixed = []
+        for i in sorted(ends):
+            shots = scenes[i].get("shots") if isinstance(scenes[i], dict) else None
+            if not isinstance(shots, list) or len(shots) < 2:
+                continue
+            new = [dict(sh, art=_subject_art(subj, lines[i], topic, j + 1), shows=subj[:60])
+                   if isinstance(sh, dict) and not _on_subject({"art": sh.get("art")}, words) else sh
+                   for j, sh in enumerate(shots)]
+            if new != shots:
+                out[i] = dict(scenes[i], shots=new)
+                shot_fixed.append(i + 1)
+        if shot_fixed:
+            print(f"[studio] visual plan: scene(s) {shot_fixed} had a shot of something else; it shows {subj} now")
+        if not fix:
+            return out
         for k, i in enumerate(sorted(fix)):
             art = _subject_art(subj, lines[i], topic, k)
-            sc = dict(scenes[i])
+            sc = dict(out[i])
             sc["art"] = art
             sc["shots"] = [{"art": art, "camera": CAMERAS[k % 2], "shows": subj[:60]}]
             sc.pop("footage", None)
@@ -1197,12 +1214,21 @@ def board_fields(sc, src, line, topic=""):
     return sc
 
 
+HOOK_SCREEN_MAX = 18      # a hook up to this long is shown whole on the first frame
+
+
 def hook_scene(hook, planned=None):
     """The first frame: readable in a glance. The hook's own number big on screen, else the hook itself."""
     if isinstance(planned, dict) and planned.get("type") == "number" and _valid(planned) and \
             str(planned.get("value", "")).replace(",", "") in hook.replace(",", ""):
         return planned
-    return _fallback(hook)
+    sc = _fallback(hook)
+    words = " ".join(str(hook or "").split()).split()
+    if sc.get("type") == "headline" and 0 < len(words) <= HOOK_SCREEN_MAX:
+        # Short 113 (Connor's pick 1, 2026-12-20): the first frame showed only the hook's first sentence while the
+        # voice said all of it. The words on screen are the words the viewer hears.
+        sc["text"] = " ".join(words)
+    return sc
 
 
 def name_subject(scene, hook, subject):
