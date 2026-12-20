@@ -106,8 +106,9 @@ def test_diagrams_and_plans_without_ideas_are_left_alone():
 
 
 def test_meaning_note_is_off_by_default_and_on_for_new_looks(studio_home, monkeypatch):
-    from studio import video
-    assert video.meaning_on() is False
+    from studio import config, video
+    # read the switch itself: another test file's --new-looks run may have left video.meaning_on patched on
+    assert config.general().get("scene_meaning", False) is not True
     assert '"teaches"' in video.MEANING_NOTE and '"idea"' in video.MEANING_NOTE
     from studio import __main__ as cli
     monkeypatch.setattr(cli, "_style", lambda argv: None)
