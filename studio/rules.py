@@ -842,6 +842,10 @@ def heard_only(line, scene, before=""):
             sc = {k: v for k, v in sc.items() if k not in ("left", "right")}
             sc.update(type="number", value=m.group(1) if m else _t(scene.get("right")),
                       unit=(m.group(2) if m else "")[:20])
+    elif t == "count":
+        vals = _screen_values(sc.get("value"))
+        if not vals or not is_heard(vals[0][0], said):
+            return plain(f"the count \"{_t(sc.get('value'))}\""), notes
     elif t in ("temperature", "level"):
         # the thermometer / gauge (Iteration 2 upgrade): its end value must be said; a start or milestone nobody
         # says comes off (the liquid then moves from the scale's end, and the milestone isn't drawn)
@@ -1383,7 +1387,8 @@ _CAT_WORDS = (
     ("wide surface", r"\b(landscape|surface|plain|horizon|desert|ocean|field|valley|terrain|ground|vista|"
                      r"wide|panorama)\b"),
 )
-DIAGRAMS = ("equation", "compare", "scale", "steps", "measure", "wave", "temperature", "level", "orbit", "number")
+DIAGRAMS = ("equation", "compare", "scale", "steps", "measure", "wave", "temperature", "level", "orbit", "number",
+            "count")
 
 
 def category(sc, shot=None):

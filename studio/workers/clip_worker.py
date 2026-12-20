@@ -21,13 +21,18 @@ try:
     with torch.inference_mode():
         ti = proc(text=list(job["texts"]), return_tensors="pt", padding=True, truncation=True).to(device)
         tv = model.get_text_features(**ti)
-        sims = []
+        sims, ivs = [], []
         for k in range(0, len(images), 8):
             iv = model.get_image_features(**proc(images=images[k:k + 8], return_tensors="pt").to(device))
             iv = iv / iv.norm(dim=-1, keepdim=True)
             t = tv / tv.norm(dim=-1, keepdim=True)
             sims += (iv @ t.T).float().cpu().tolist()
-    json.dump({"sims": [[round(x, 4) for x in row] for row in sims], "device": device,
-               "took": round(time.time() - t0, 1)}, open(pout, "w"))
+            ivs.append(iv)
+        out = {"sims": [[round(x, 4) for x in row] for row in sims], "device": device}
+        if job.get("image_sims") and ivs:          # picture-to-picture likeness (look-alike scenes, Short 112)
+            allv = torch.cat(ivs)
+            out["isims"] = [[round(x, 4) for x in row] for row in (allv @ allv.T).float().cpu().tolist()]
+    out["took"] = round(time.time() - t0, 1)
+    json.dump(out, open(pout, "w"))
 except Exception as e:
     json.dump({"error": f"{type(e).__name__}: {e}"}, open(pout, "w"))

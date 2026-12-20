@@ -221,12 +221,13 @@ def _new_looks(argv):
     art.guide_on = lambda: True           # a broken machine is repainted along its real photo's outlines (ControlNet)
     from studio import motionpack           # Iteration 2 upgrade: shots + animated diagrams + brisk camera together
     motionpack.FORCE = True
+    video.count_on = lambda: True           # ChatGPT directive 3, pick 5: the count diagram
     _style(argv)
     print("New looks on for this run only: storyboard shots, wave/ruler/demonstration diagrams, bold captions, real "
           "photos of named things, photo-real pictures (RealVisXL) at 768x1344, one colour grade, returning objects "
           "kept identical from one reference picture (cut out of the real photo for real machines), broken machines "
-          "redrawn along their real photo's outlines, and the motion pack (a new picture every 1.5-2 s, animated "
-          "diagrams, the brisk camera).")
+          "redrawn along their real photo's outlines, the motion pack (a new picture every 1.5-2 s, animated "
+          "diagrams, the brisk camera) and the count diagram.")
     return True
 
 

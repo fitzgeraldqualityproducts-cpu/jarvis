@@ -14,7 +14,8 @@ type EndCard = {text: string; sub?: string; start: number; seconds: number; bg?:
 type Bar = {label: string; v: number; frac: number; text: string; top: boolean};
 type Mark = {frac: number; text: string; label: string};
 type GasState = {press: number; spread: number; heat: number};
-type Overlay = {kind: 'bars' | 'equation' | 'steps' | 'wave' | 'measure' | 'thermo' | 'orbit' | 'level' | 'gas'; x: number; y: number; w: number; h: number;
+type Overlay = {kind: 'bars' | 'equation' | 'steps' | 'wave' | 'measure' | 'thermo' | 'orbit' | 'level' | 'gas' | 'count';
+  n?: number; icon?: string; x: number; y: number; w: number; h: number;
   a0?: number; a1?: number; marker?: 'far' | 'near' | 'none'; split?: boolean;
   labels?: {lamp?: string; you?: string; ball?: string; marker?: string}; litText?: string; darkText?: string;
   items?: (Bar | string)[]; terms?: string[]; right?: string; note?: string; log?: boolean;
@@ -480,6 +481,49 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
             color: p.palette.amber, marginTop: 4}}>{m.text} {m.label}</div>)}
           <div style={{...big(true), fontSize: ov.tease ? 130 : answerSize(ov.value, ov.w - 68 - 215 - 40, 96), whiteSpace: 'nowrap', color: col,
             opacity: ov.tease ? 1 : Math.min(1, pop * 1.4), transform: `scale(${ov.tease ? 1 : 0.6 + 0.4 * pop})`, transformOrigin: 'left center', marginTop: 8}}>{ov.value}</div>
+        </div>
+      </div>
+    );
+  }
+  if (ov.kind === 'count') {
+    // ChatGPT directive 3, pick 5 (Short 112): "about five sunrises" counted out. A dot runs round a loop; each
+    // time it passes a mark the mark lights up (a little sun for sunrises), then the total pops in beside it.
+    const n = Math.max(2, Math.min(24, ov.n || 2));
+    const size = Math.min(ov.h - 60, 330);
+    const r = size / 2 - 30;
+    const c = size / 2;
+    const run = Math.max(1.0, Math.min(span - 0.8, 0.45 * n + 0.6));
+    const k = interpolate(t, [0.3, 0.3 + run], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
+    const at = (i: number) => -Math.PI / 2 + (2 * Math.PI * (i + 1)) / n;
+    const ang = -Math.PI / 2 + 2 * Math.PI * k;
+    const lit = Math.floor(k * n + 1e-6);
+    const pop = spring({frame: frame - Math.round((0.3 + run) * fps), fps, config: {damping: 10, stiffness: 160},
+      durationInFrames: 14});
+    const mark = (i: number) => {
+      const on = i < lit;
+      const x = c + r * Math.cos(at(i));
+      const y = c + r * Math.sin(at(i));
+      const col = on ? p.palette.amber : 'rgba(255,255,255,0.35)';
+      const rays = ov.icon === 'sun' && on ? Array.from({length: 8}, (_, j) => {
+        const a = (j * Math.PI) / 4;
+        return <line key={j} x1={x + 17 * Math.cos(a)} y1={y + 17 * Math.sin(a)} x2={x + 26 * Math.cos(a)}
+          y2={y + 26 * Math.sin(a)} stroke={col} strokeWidth={4} strokeLinecap="round" />;
+      }) : null;
+      return <g key={i}>{rays}<circle cx={x} cy={y} r={on ? 13 : 9} fill={col} /></g>;
+    };
+    return (
+      <div style={{...panel, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 30}}>
+        <svg width={size} height={size} style={{flexShrink: 0}}>
+          <circle cx={c} cy={c} r={r} fill="none" stroke="rgba(255,255,255,0.25)" strokeWidth={4} strokeDasharray="10 10" />
+          {Array.from({length: n}, (_, i) => mark(i))}
+          <circle cx={c + r * Math.cos(ang)} cy={c + r * Math.sin(ang)} r={11} fill="white" />
+        </svg>
+        <div style={{display: 'flex', flexDirection: 'column'}}>
+          {ov.label ? <div style={{fontFamily: SANS, fontWeight: 700, fontSize: 40, letterSpacing: '0.03em',
+            maxWidth: ov.w - size - 100}}>{ov.label}</div> : null}
+          <div style={{...big(true), fontSize: answerSize(ov.value, ov.w - 68 - size - 30, 110), color: p.palette.amber,
+            marginTop: 8, opacity: Math.min(1, pop * 1.4), transform: `scale(${0.6 + 0.4 * pop})`,
+            transformOrigin: 'left center'}}>{ov.value}</div>
         </div>
       </div>
     );
