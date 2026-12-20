@@ -489,7 +489,7 @@ Rules:
 - ONE LISTEN: the viewer hears this once, scrolling, and
   can't rewind. At most two names they won't already know (a mission, a small moon, an agency); say the others as
   plain words ("a space probe", "a small moon"). A technical idea is said as what it means, not as its label ("each
-  dot in the photo covers 2.7 meters", not "2.7 meters per pixel"). One new idea per line, at most 15 words. Leave
+  dot in the photo covers 2.7 meters", not "2.7 meters per pixel"). {SCIENCE_TERM_RULE} One new idea per line, at most 15 words. Leave
   out any true side fact the answer doesn't need. The question you answer is the Topic's own question or its plain
   simpler version, never a neighbouring one with the topic's subject left as a side mention.
 - AT MOST THREE NUMBERS SAID OUT LOUD: the inputs and the answer, nothing else. A unit
@@ -739,6 +739,82 @@ EARLY_BAR = rules.CRITIC_MIN      # (strict; loose uses rules.critic_min()) judg
 EARLY_ANSWERED_MIN = 6            # ... and so does a payoff that doesn't plainly answer the hook's question
 
 
+# Connor's system upgrade (2026-12-20, "deeper scientific explanations"): the ONE LISTEN rule used to ban every label,
+# so scripts said "air pushes back harder" and never "terminal velocity". One real term is now allowed when it is the
+# reason behind the answer, explained in plain words; the judge's existing call says whether it helped (see
+# _editor_verdict "term") and a term that slowed the Short or was misused is fixed on the rewrite that runs anyway.
+SCIENCE_TERM_RULE = ("ONE SCIENCE WORD (optional): you may name ONE real science term (terminal velocity, air "
+                     "resistance, inertia, atmospheric pressure, centripetal force...) when it is the reason behind the "
+                     "answer and naming it makes the idea stick; say what it means in plain words first, tied to this "
+                     "exact thing, then name it (\"Air pushes back harder as it speeds up, until it matches gravity. "
+                     "Scientists call that terminal velocity.\"). It replaces words, never adds a line; it counts as one "
+                     "of the two new names; never a term only to sound smart. A what-if is said as one (\"with no air "
+                     "at all, ...\"), never as if it happens.")
+
+
+# Segment-level retention (system upgrade 2026-12-20): the judge already reads every line, so in the same call it
+# says what job each line does for a viewer. A line that does none of them, a line that repeats an earlier one, a
+# reveal that lands too late or an ending off the main story become notes that ride on the one rewrite that runs
+# anyway (no extra Claude call, no new hard stop: loose rules, PRs 213-217).
+JOBS = ("new", "builds", "curious", "clarifies", "anticipation", "payoff", "none")
+LINE_JOBS_ASK = """
+Also, line by line, "jobs": the ONE main job each line does for a viewer, in order: "new" (a new fact), "builds"
+(takes the last line further), "curious" (opens or sharpens a question), "clarifies" (makes a step or a science idea
+plain), "anticipation" (makes the viewer wait for the answer), "payoff" (a number or picture that lands the answer),
+or "none" (it restates something or could be cut with nothing lost; the hook and the last line are never "none").
+"repeats": lines that say again what an earlier line said, as [n]. "reveal_late": true when the biggest reveal only
+comes in the last line or after it. "ending_ties": false when the last line is about something other than the
+Short's own question. "term": the one science term the draft names ("" if none) and "term_ok": false when it is
+misused, never explained in plain words, or slows the Short more than it helps."""
+LINE_JOBS_SHAPE = '"jobs": [], "repeats": [], "reveal_late": false, "ending_ties": true, "term": "", "term_ok": true'
+
+
+def line_jobs(ed):
+    """The judge's per-line verdict in plain form: {"jobs": [...], "idle": [line numbers], "repeats": [...],
+    "reveal_late": bool, "ending_ties": bool, "term": str, "term_ok": bool}; {} when the call didn't give it."""
+    if not isinstance(ed, dict):
+        return {}
+    jobs = [str(j).strip().lower() for j in ed.get("jobs") or [] if isinstance(j, str)]
+    jobs = [j if j in JOBS else "new" for j in jobs]
+    if not jobs and "term" not in ed:
+        return {}
+    idle = [i for i, j in enumerate(jobs, 1) if j == "none" and 1 < i < len(jobs)]
+
+    def ints(xs):
+        out = []
+        for x in xs or []:
+            try:
+                out.append(int(x))
+            except (TypeError, ValueError):
+                continue
+        return out
+    return {"jobs": jobs, "idle": idle, "repeats": [n for n in ints(ed.get("repeats")) if n > 1][:4],
+            "reveal_late": ed.get("reveal_late") is True, "ending_ties": ed.get("ending_ties") is not False,
+            "term": " ".join(str(ed.get("term") or "").split())[:60], "term_ok": ed.get("term_ok") is not False}
+
+
+def retention_notes(ed):
+    """The judge's line-job findings as rewrite notes ([] = nothing to fix)."""
+    lj = line_jobs(ed)
+    if not lj:
+        return []
+    out = []
+    dead = sorted(set(lj["idle"]) | set(lj["repeats"]))
+    if dead:
+        out.append("retention: line(s) " + ", ".join(map(str, dead)) + " add nothing new (a repeat or a line a viewer "
+                   "could skip); cut or merge them and spend the words on the explanation or the payoff")
+    if lj["reveal_late"]:
+        out.append("retention: the biggest reveal lands too late; bring the answer in before the last line, so the "
+                   "ending has room to land it")
+    if not lj["ending_ties"]:
+        out.append("retention: the last line drifts off the Short's own question; end on this story's answer or a "
+                   "question about it")
+    if lj["term"] and not lj["term_ok"]:
+        out.append(f"science word: \"{lj['term']}\" is misused, unexplained or slows the Short; explain it in plain "
+                   "words tied to this thing, or drop the label")
+    return out
+
+
 def judge_early_on():
     """Connor's reorder (2026-12-03): all the "is it a good Short" judging (critic hook/pacing/CTA, story, core rules,
     does the payoff answer the hook) happens in the pick-a-draft call, BEFORE the paid web fact-check, with one
@@ -823,6 +899,9 @@ def editor_penalty(ed):
         if isinstance(a, (int, float)) and a < EARLY_ANSWERED_MIN:
             pen += 0.5 * (EARLY_ANSWERED_MIN - a)
         pen += 0.5 * sum(1 for k in rules.VIRAL if (ed.get("viral") or {}).get(k) is False)
+    lj = line_jobs(ed)                            # a line that does nothing for the viewer weighs a draft down a little
+    if lj:
+        pen += 0.5 * len(set(lj["idle"]) | set(lj["repeats"])) + (0.5 if lj["term"] and not lj["term_ok"] else 0)
     return pen
 
 
@@ -868,8 +947,8 @@ concrete idea to make it the channel's own. "premise" 0-10: after the first two 
 nothing about this know what physical thing is happening and what question is answered? "gaps": every line that
 needs something a newcomer hasn't been told yet (a term, a value, a background fact, a step) or doesn't follow
 from the line before, as {"line": n, "missing": "what was never said"}; [] if none. The last line may end on an
-open question: never list it."""
-        ed_shape = ', "editor": {"A": {"original": 0, "original_fix": "", "premise": 0, "gaps": []'
+open question: never list it.""" + LINE_JOBS_ASK
+        ed_shape = ', "editor": {"A": {"original": 0, "original_fix": "", "premise": 0, "gaps": [], ' + LINE_JOBS_SHAPE
         if early:                                 # the critic's gate, judged here instead of after the fact-check
             ed_ask += """
 Also score each draft as the CRITIC, 1-10 each, against this scale, not against perfection: 9-10 = one of the best
@@ -934,6 +1013,9 @@ def _editor_verdict(v):
     vr = rules.viral(v.get("viral"))[0]
     if vr:
         out["viral"] = vr
+    lj = line_jobs(v)
+    if lj:
+        out.update({k: lj[k] for k in ("jobs", "repeats", "reveal_late", "ending_ties", "term", "term_ok")})
     return out
 
 
@@ -2332,6 +2414,17 @@ def _pre_fix(draft, topic):
         early.append(one)
     elif one:
         print(f"[studio] note: {one}")
+    riders = retention_notes(draft.get("editor"))
+    if riders and early:                          # line jobs ride on the rewrite too: never a call of their own
+        early += riders
+    for r in ([] if early else riders):
+        print(f"[studio] note: {r}")
+    if riders:                                    # the writer learns which kinds of line keep coming out idle
+        try:
+            from studio import lessons
+            lessons.record("draft", [f"line jobs: {r[:200]}" for r in riders[:2]], topic)
+        except Exception:
+            pass
     probs = editor_problems(draft.get("editor"), draft.get("lines")) + read_problems(draft.get("newcomer_read")) + early
     if early:                                     # the writer learns what the early judge keeps finding
         try:
