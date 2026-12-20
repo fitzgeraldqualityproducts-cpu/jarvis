@@ -14,8 +14,9 @@ type EndCard = {text: string; sub?: string; start: number; seconds: number; bg?:
 type Bar = {label: string; v: number; frac: number; text: string; top: boolean; hit?: boolean};
 type Mark = {frac: number; text: string; label: string};
 type GasState = {press: number; spread: number; heat: number};
-type Overlay = {kind: 'bars' | 'equation' | 'steps' | 'wave' | 'measure' | 'thermo' | 'orbit' | 'level' | 'gas' | 'count' | 'forces';
-  n?: number; pull?: string; push?: string; icon?: string; x: number; y: number; w: number; h: number;
+type Overlay = {kind: 'bars' | 'equation' | 'steps' | 'wave' | 'measure' | 'thermo' | 'orbit' | 'level' | 'gas' | 'count' | 'forces'
+  | 'crowd' | 'shape';
+  n?: number; shape?: 'cube' | 'sphere'; side?: string; pull?: string; push?: string; icon?: string; x: number; y: number; w: number; h: number;
   a0?: number; a1?: number; marker?: 'far' | 'near' | 'none'; split?: boolean;
   labels?: {lamp?: string; you?: string; ball?: string; marker?: string}; litText?: string; darkText?: string;
   items?: (Bar | string)[]; terms?: string[]; right?: string; note?: string; log?: boolean;
@@ -29,6 +30,10 @@ type Scene = {start: number; end: number; image: string; video?: string; videoSe
   shots?: {at: number; video: string}[]; transition?: 'fade' | 'zoom'; textAt?: number};
 type Word = {w: string; s: number; e: number};
 type Page = {s: number; e: number; words: number[]; text?: string; hi?: number[]; reveal?: boolean};
+
+// the crowd diagram's things (Short 116): one glyph each, drawn in the card's amber
+const CROWD_GLYPH: Record<string, string> = {elephant: '\u{1F418}', person: '\u{1F9CD}', car: '\u{1F697}',
+  bus: '\u{1F68C}', house: '\u{1F3E0}', whale: '\u{1F40B}', plane: '\u2708', ball: '\u26BD', cup: '\u2615'};
 
 export type ShortProps = {
   fps: number; width: number; height: number; duration: number; audio: string;
@@ -531,6 +536,93 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
           <div style={{...big(true), fontSize: answerSize(ov.value, ov.w - 68 - size - 30, 130), color: p.palette.amber,
             marginTop: 8, opacity: Math.min(1, pop * 1.4), transform: `scale(${0.6 + 0.4 * pop})`,
             transformOrigin: 'left center'}}>{ov.value}</div>
+        </div>
+      </div>
+    );
+  }
+  if (ov.kind === 'crowd') {
+    // Shorts 115/116 (Connor's pick, 2026-12-20): "as heavy as 100 elephants" was only said. The things fill a grid
+    // one by one (fast, about a second and a half whatever the count), then the total pops in beside them.
+    const n = Math.max(2, Math.min(100, ov.n || 2));
+    const gridW = Math.min(ov.w - 300, 520);
+    const gridH = ov.h - 70;
+    let cols = Math.max(2, Math.ceil(Math.sqrt((n * gridW) / gridH)));
+    for (const c of [cols, cols - 1, cols + 1, cols - 2, cols + 2]) {   // full rows when the count allows (100 -> 10 x 10)
+      if (c >= 2 && n % c === 0) { cols = c; break; }
+    }
+    const rows = Math.ceil(n / cols);
+    const cell = Math.min(gridW / cols, gridH / rows);
+    const run = Math.max(0.8, Math.min(span - 0.8, 1.5));
+    const k = interpolate(t, [0.2, 0.2 + run], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
+    const shown = Math.ceil(k * n - 1e-6);
+    const pop = spring({frame: frame - Math.round((0.2 + run) * fps), fps, config: {damping: 10, stiffness: 160},
+      durationInFrames: 14});
+    const glyph = CROWD_GLYPH[ov.icon || ''] || '\u25CF';
+    return (
+      <div style={{...panel, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 26}}>
+        <div style={{position: 'relative', width: cols * cell, height: rows * cell, flexShrink: 0}}>
+          {Array.from({length: n}, (_, i) => <div key={i} style={{position: 'absolute', left: (i % cols) * cell,
+            top: Math.floor(i / cols) * cell, width: cell, height: cell, display: 'flex', alignItems: 'center',
+            justifyContent: 'center', fontSize: cell * 0.82, lineHeight: 1, opacity: i < shown ? 1 : 0.12,
+            color: p.palette.amber}}>{glyph}</div>)}
+        </div>
+        <div style={{display: 'flex', flexDirection: 'column'}}>
+          <div style={{...big(true), fontSize: answerSize(ov.value, ov.w - 68 - cols * cell - 26, 130),
+            color: p.palette.amber, opacity: Math.min(1, pop * 1.4), transform: `scale(${0.6 + 0.4 * pop})`,
+            transformOrigin: 'left center'}}>{ov.value}</div>
+          {ov.label ? <div style={{fontFamily: SANS, fontWeight: 700, fontSize: ov.h >= 450 ? 48 : 40, letterSpacing: '0.03em',
+            maxWidth: ov.w - cols * cell - 100, marginTop: 4}}>{ov.label}</div> : null}
+        </div>
+      </div>
+    );
+  }
+  if (ov.kind === 'shape') {
+    // Short 116: "picture a cube of cloud a kilometer across" drawn as it is said: the cube's edges draw in, its size
+    // runs along the bottom edge, then the number about it (the weight) pops in beside it. A sphere: circle + equator.
+    const size = Math.min(ov.h - 70, 340);
+    const k = interpolate(t, [0.2, 1.4], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp',
+      easing: (x) => 1 - Math.pow(1 - x, 2)});
+    const pop = spring({frame: frame - Math.round(1.5 * fps), fps, config: {damping: 10, stiffness: 160},
+      durationInFrames: 14});
+    const a = size * 0.62;
+    const d = size * 0.3;
+    const x0 = 10;
+    const y0 = d + 10;
+    const edges: [number, number, number, number][] = [
+      [x0, y0, x0 + a, y0], [x0 + a, y0, x0 + a, y0 + a], [x0 + a, y0 + a, x0, y0 + a], [x0, y0 + a, x0, y0],
+      [x0, y0, x0 + d, y0 - d], [x0 + a, y0, x0 + a + d, y0 - d], [x0 + a, y0 + a, x0 + a + d, y0 + a - d],
+      [x0 + d, y0 - d, x0 + a + d, y0 - d], [x0 + a + d, y0 - d, x0 + a + d, y0 + a - d]];
+    const len = (e: [number, number, number, number]) => Math.hypot(e[2] - e[0], e[3] - e[1]);
+    const cube = edges.map((e, i) => {
+      const part = Math.max(0, Math.min(1, k * edges.length - i));
+      return <line key={i} x1={e[0]} y1={e[1]} x2={e[0] + (e[2] - e[0]) * part} y2={e[1] + (e[3] - e[1]) * part}
+        stroke="white" strokeWidth={6} strokeLinecap="round" opacity={len(e) > 0 ? 1 : 0} />;
+    });
+    const r = size * 0.42;
+    const sphere = <g>
+      <circle cx={size / 2} cy={size / 2} r={r} fill="rgba(255,255,255,0.08)" stroke="white" strokeWidth={6}
+        strokeDasharray={2 * Math.PI * r} strokeDashoffset={2 * Math.PI * r * (1 - k)} />
+      <ellipse cx={size / 2} cy={size / 2} rx={r} ry={r * 0.28} fill="none" stroke="rgba(255,255,255,0.6)"
+        strokeWidth={4} opacity={k} />
+    </g>;
+    const sideY = ov.shape === 'sphere' ? size / 2 + r + 6 : y0 + a + 14;
+    return (
+      <div style={{...panel, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 26}}>
+        <div style={{position: 'relative', width: size, height: size + 50, flexShrink: 0}}>
+          <svg width={size} height={size + 10} style={{position: 'absolute', left: 0, top: 0}}>
+            {ov.shape === 'sphere' ? sphere : <g>{ov.shape === 'cube' ? <polygon points={`${x0},${y0} ${x0 + a},${y0} ${x0 + a},${y0 + a} ${x0},${y0 + a}`}
+              fill="rgba(255,255,255,0.08)" opacity={k} /> : null}{cube}</g>}
+          </svg>
+          <div style={{position: 'absolute', left: 0, top: sideY, width: ov.shape === 'sphere' ? size : a + 20,
+            textAlign: 'center', fontFamily: SANS, fontWeight: 700, fontSize: 40, color: p.palette.cyan,
+            opacity: k}}>{ov.side}</div>
+        </div>
+        <div style={{display: 'flex', flexDirection: 'column', opacity: Math.min(1, pop * 1.4),
+          transform: `scale(${0.6 + 0.4 * pop})`, transformOrigin: 'left center'}}>
+          {ov.label ? <div style={{fontFamily: SANS, fontWeight: 700, fontSize: ov.h >= 450 ? 48 : 40,
+            letterSpacing: '0.03em', maxWidth: ov.w - size - 100}}>{ov.label}</div> : null}
+          {ov.value ? <div style={{...big(true), fontSize: Math.min(96, answerSize(ov.value, 2 * (ov.w - 68 - size - 26), 96)),
+            color: p.palette.amber, marginTop: 8, maxWidth: ov.w - 68 - size - 26, lineHeight: 1.05}}>{ov.value}</div> : null}
         </div>
       </div>
     );

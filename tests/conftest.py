@@ -69,6 +69,7 @@ def clipper_home(tmp_path, monkeypatch):
         monkeypatch.setattr(art, name, getattr(art, name))
     from studio import video as _video
     monkeypatch.setattr(_video, "meaning_on", _video.meaning_on)   # nor pictures planned by meaning (system upgrade)
+    monkeypatch.setattr(_video, "drawings_on", _video.drawings_on)  # nor the shape and crowd drawings
     from studio import space
     for name in ("bodies_on", "count_on"):                   # nor --better-pictures
         monkeypatch.setattr(space, name, getattr(space, name))

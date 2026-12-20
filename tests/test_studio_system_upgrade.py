@@ -288,3 +288,75 @@ def test_final_review_is_told_the_spoken_hook(studio_home, tmp_path, monkeypatch
     finalreview.review(vid)
     assert seen and "How much does one cloud above you weigh?" in seen[0]
     assert "How heavy is the cloud over your house?" not in seen[0]
+
+
+# ---------- what the voice asks you to picture (Shorts 115/116, Connor's pick) ----------
+
+def test_a_fraction_label_keeps_its_unit():
+    from studio import video
+    assert video.with_unit("Half", "Each cube holds half a gram of water.") == "Half a gram"
+    assert video.with_unit("HALF", "about half a gram") == "HALF A GRAM"
+    assert video.with_unit("About four", "about four inches of rain") == "About four inches"
+    assert video.with_unit("About four", "about four a day") == "About four"          # no unit after it: left alone
+    h = video.huds([{"type": "number", "value": "Half", "unit": "", "label": "water in a cloud"}],
+                   ["A cube of cloud holds about half a gram of water."])
+    assert h[0]["value"] == "Half a gram"
+
+
+def test_shape_and_crowd_diagrams_are_offered_only_with_the_switch(studio_home, monkeypatch):
+    from studio import claude, video
+    seen = []
+
+    def ask(prompt, **k):
+        seen.append(prompt)
+        raise RuntimeError("stop after the prompt")
+    monkeypatch.setattr(claude, "ask_json", ask)
+    row = {"hook": "How heavy is a cloud?", "structure": json.dumps(
+        {"lines": [{"text": "How heavy is a cloud?", "beat": "hook"}, {"text": "About 100 elephants.", "beat": "payoff"}]})}
+    assert video.drawings_on() is False
+    video.plan(row)
+    assert "- crowd:" not in seen[-1] and "- shape:" not in seen[-1]
+    monkeypatch.setattr(video, "drawings_on", lambda: True)
+    video.plan(row)
+    assert "- crowd:" in seen[-1] and "- shape:" in seen[-1] and "the screen draws it" in seen[-1]
+
+
+def test_shape_and_crowd_scenes_validate_and_become_answer_cards():
+    from studio import edit, video
+    crowd = {"type": "crowd", "value": "100", "label": "elephants", "icon": "elephant"}
+    cube = {"type": "shape", "shape": "cube", "side": "1 km", "label": "cloud", "value": "1.1 million lb"}
+    assert video._valid(crowd) and video._valid(cube)
+    assert not video._valid(dict(crowd, value="250")) and not video._valid(dict(cube, shape="pyramid"))
+    assert {"crowd", "shape"} <= video.DEMO_TYPES
+    ov = edit.overlay(crowd)
+    assert ov["kind"] == "crowd" and ov["n"] == 100 and ov["icon"] == "elephant" and ov["h"] == edit.ANSWER_BOX["h"]
+    assert edit.overlay(dict(crowd, icon="dragon"))["icon"] == "ball"
+    ov = edit.overlay(cube)
+    assert ov["kind"] == "shape" and ov["side"] == "1 km" and ov["value"] == "1.1 million lb"
+    assert edit.overlay(dict(cube, side="")) is None
+
+
+def test_screen_rules_keep_only_said_numbers_on_the_new_drawings():
+    from studio import rules
+    line = "Picture a cube of cloud one kilometer across."
+    sc, notes = rules.heard_only(line, {"type": "shape", "shape": "cube", "side": "1 km", "label": "cloud",
+                                        "value": "1.1 million lb"}, "")
+    assert sc["type"] == "shape" and sc["value"] == "" and notes
+    sc, _ = rules.heard_only("That's about 100 elephants.", {"type": "crowd", "value": "100", "label": "elephants"}, "")
+    assert sc["type"] == "crowd"
+    sc, _ = rules.heard_only("That's a herd of elephants.", {"type": "crowd", "value": "100", "label": "elephants"}, "")
+    assert sc["type"] != "crowd"
+
+
+def test_new_looks_turns_the_drawings_on(studio_home, monkeypatch):
+    from studio import __main__ as cli, art, footage, motionpack, video
+    for name in ("_picks", "_lively", "_better", "_style"):
+        monkeypatch.setattr(cli, name, lambda argv: None)
+    for mod, attr in ((art, "shots_on"), (video, "type_style"), (footage, "photos_on"), (art, "gen_size"),
+                      (art, "photo_real_on"), (art, "model_name"), (art, "object_ref_on"), (art, "cutout_on"),
+                      (art, "guide_on"), (video, "count_on"), (video, "meaning_on"), (video, "forces_on"),
+                      (video, "drawings_on")):
+        monkeypatch.setattr(mod, attr, getattr(mod, attr))
+    monkeypatch.setattr(motionpack, "FORCE", motionpack.FORCE, raising=False)
+    cli._new_looks(["--new-looks"])
+    assert video.drawings_on() is True

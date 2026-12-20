@@ -226,6 +226,7 @@ def _new_looks(argv):
     video.count_on = lambda: True           # ChatGPT directive 3, pick 5: the count diagram
     video.meaning_on = lambda: True         # system upgrade 2026-12-20: pictures planned by what each one teaches
     video.forces_on = lambda: True          # Short 114, pick 2: the push-vs-pull arrows
+    video.drawings_on = lambda: True        # Shorts 115/116: the shape and crowd drawings
     _style(argv)
     print("New looks on for this run only: storyboard shots, wave/ruler/demonstration diagrams, bold captions, real "
           "photos of named things, photo-real pictures (RealVisXL) at 768x1344, one colour grade, returning objects "

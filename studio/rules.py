@@ -873,6 +873,19 @@ def heard_only(line, scene, before=""):
         vals = _screen_values(sc.get("value"))
         if not vals or not is_heard(vals[0][0], said):
             return plain(f"the count \"{_t(sc.get('value'))}\""), notes
+    elif t == "crowd":
+        vals = _screen_values(sc.get("value"))
+        if not vals or not is_heard(vals[0][0], said):
+            return plain(f"the crowd \"{_t(sc.get('value'))}\""), notes
+    elif t == "shape":
+        # the size must be said; a number about it that nobody says comes off, the shape stays
+        side = _screen_values(sc.get("side"))
+        if side and not all(is_heard(v, said) for v, _ in side):
+            return plain(f"the shape \"{_t(sc.get('side'))}\""), notes
+        vals = _screen_values(sc.get("value"))
+        if vals and not all(is_heard(v, said) for v, _ in vals):
+            notes.append(f"took \"{_t(sc.get('value'))}\" off the shape diagram: the voice never says it")
+            sc = dict(sc, value="")
     elif t == "forces":
         # the arrows need no number; a number shown with them must be said, else it comes off
         vals = _screen_values(sc.get("value"))
@@ -1425,7 +1438,7 @@ _CAT_WORDS = (
                      r"wide|panorama)\b"),
 )
 DIAGRAMS = ("equation", "compare", "scale", "steps", "measure", "wave", "temperature", "level", "orbit", "number",
-            "count", "forces")
+            "count", "forces", "shape", "crowd")
 
 
 def category(sc, shot=None):
