@@ -67,6 +67,8 @@ def clipper_home(tmp_path, monkeypatch):
     for name in ("object_ref_on", "cutout_on", "guide_on",   # a test's --new-looks run never leaves these on
                  "sharpen_mix", "skip_sharpen"):
         monkeypatch.setattr(art, name, getattr(art, name))
+    from studio import video as _video
+    monkeypatch.setattr(_video, "meaning_on", _video.meaning_on)   # nor pictures planned by meaning (system upgrade)
     from studio import space
     for name in ("bodies_on", "count_on"):                   # nor --better-pictures
         monkeypatch.setattr(space, name, getattr(space, name))
