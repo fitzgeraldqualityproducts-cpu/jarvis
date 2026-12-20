@@ -1600,6 +1600,29 @@ def _depth(raw):
     return Path(raw).with_name(Path(raw).stem + "_depth.png")
 
 
+def fresh(made, raw):
+    """True when `made` (a picture's _hd or _depth copy) exists AND was made from the picture as it is now.
+    Shorts 114 and 115 (2026-12-20): a redraw overwrites the raw picture under the same name (standin_NN,
+    unrepeat_NN...), but the sharpened copy of the OLD picture stayed, so enhance() skipped it and prepare() blended
+    the new picture with the old one at half strength: ghosted hands, a drop inside a drop. A copy older than its
+    picture is out of date."""
+    try:
+        made, raw = Path(made), Path(raw)
+        return made.exists() and made.stat().st_mtime >= raw.stat().st_mtime
+    except OSError:
+        return False
+
+
+def _drop_stale(raw):
+    """Deletes a picture's out-of-date _hd/_depth copies, so nothing can pick them up later."""
+    for made in (_hd(raw), _depth(raw)):
+        try:
+            if made.exists() and not fresh(made, raw):
+                made.unlink()
+        except OSError:
+            pass
+
+
 def enhance(raws, sharpen=True, depth=True):
     """{index: {"hd": path?, "depth": path?}} for the raw pictures: each made 4x sharper (Real-ESRGAN) and its depth
     map (Depth Anything V2 Small), in one job on the graphics card. Kept next to the raw picture, so a re-render
@@ -1607,6 +1630,7 @@ def enhance(raws, sharpen=True, depth=True):
     out = {i: {} for i in raws}
     want, native = [], set()
     for i, rp in raws.items():
+        _drop_stale(rp)                       # a redrawn picture never keeps the old picture's copies
         hd, dp = _hd(rp), _depth(rp)
         if is_native(rp):
             native.add(i)                     # already 1080 wide (a framed real photo): nothing to enlarge
@@ -1702,7 +1726,7 @@ def prepare(raw, pal, look="diagram", W=1080, H=1920, hd=None, parts=False):
     bottom (where the handle and captions sit). In the cinematic look ("hud") the picture stays bright and
     only a soft shade sits behind the counter and the caption. Returns a PIL RGB image."""
     from PIL import Image, ImageFilter
-    sharp = bool(hd and Path(hd).exists())
+    sharp = bool(hd and Path(hd).exists() and (Path(hd) == Path(raw) or fresh(hd, raw)))   # never an old picture's copy
     img = Image.open(hd if sharp else raw).convert("RGB")
     native = img.width >= HD_W                       # painted at 768x1344 (or a full-size photo): enlarged only 1.4x
     img = cover(img, W, H)

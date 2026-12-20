@@ -276,10 +276,15 @@ def restore_best(video_id):
         meta = json.loads(v["meta"] or "{}")
         best, now = meta.get("best_cut") or {}, _score(meta.get("final_review"))
         bp = Path(best.get("path") or "")
-        if not best or _score(best) is None or now is None or now >= _score(best) or not bp.is_file() \
+        if not best or _score(best) is None or now is None or now > _score(best) or not bp.is_file() \
                 or not v.get("path"):
             return False
+        # a tie (Short 115, 2026-12-20: 5 vs 5) keeps the earlier cut: the redo didn't help, and redrawn pictures
+        # can bring new damage the score didn't separate; when the best IS the cut in place there is nothing to do
+        import filecmp
         dst = Path(v["path"])
+        if dst.is_file() and filecmp.cmp(bp, dst, shallow=False):
+            return False
         shutil.copy2(bp, dst)
         for f in BEST_FILES:
             if (bp.parent / f).is_file():
