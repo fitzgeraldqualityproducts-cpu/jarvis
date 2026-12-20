@@ -278,3 +278,40 @@ def test_count_card_is_big_and_runs_round_fast():
     assert (ov["w"], ov["h"]) == (edit.ANSWER_BOX["w"], edit.ANSWER_BOX["h"])
     tsx = (video.Path(video.__file__).parent / "remotion" / "src" / "Short.tsx").read_text(encoding="utf-8")
     assert "0.15 * n + 0.45" in tsx and "ov.h >= 450 ? 440 : 330" in tsx
+
+
+# ---------- Short 113, Connor's picks 1 and 2 ----------
+
+def _lines(hook, payoff):
+    return [{"text": hook, "beat": "hook"}, {"text": "It circles Earth every 90 minutes.", "beat": "math"},
+            {"text": payoff, "beat": "payoff"}, {"text": "Comment yes or no.", "beat": "cta"}]
+
+
+def test_a_hook_that_says_the_answer_is_caught_but_an_input_is_not(monkeypatch):
+    monkeypatch.setattr(rules, "on", lambda: True)
+    assert rules.answer_in_hook(_lines("Could you sleep through five sunrises on the space station?",
+                                       "That's about five sunrises, and sometimes six,")) == "five"
+    assert rules.answer_in_hook(_lines(HOOK, "So during your eight hours of sleep, it sees about five sunrises!")) == ""
+    assert rules.answer_in_hook(_lines("How many laps in 24 hours?", "In 24 hours it makes 16 laps")) == ""
+    probs = rules.script_problems(_lines("Could you sleep through five sunrises on the space station?",
+                                         "That's about five sunrises."), words=False)
+    assert any("gives away the answer" in p and p.startswith("rule: ") for p in probs)
+
+
+def test_the_first_frame_shows_the_whole_spoken_hook():
+    hook = "Could you sleep through five sunrises? Most astronauts can't."
+    assert video.hook_scene(hook)["text"] == hook
+    assert video.hook_scene("Why do rockets fall apart?")["text"] == "Why do rockets fall apart?"
+
+
+def test_every_shot_of_the_ending_shows_the_subject():
+    lines = [HOOK, "It circles Earth every 90 minutes.", "That is about five sunrises.",
+             "Did you guess five? Comment yes or no."]
+    plan = [{"art": "the International Space Station"}, {"art": "Earth from orbit"},
+            {"type": "count", "value": "5", "art": "sunrise over Earth from orbit"},
+            {"art": "a sunrise over the curve of the Earth from orbit",
+             "shots": [{"art": "a sunrise over Earth seen from orbit"},
+                       {"art": "a lone person standing on a sand dune under the Milky Way"}]}]
+    out = video.standin_limit(plan, lines, ["hook", "math", "payoff", "cta"], SUBJECT, None, HOOK)
+    assert out[3]["shots"][0] == plan[3]["shots"][0]
+    assert "International Space Station" in out[3]["shots"][1]["art"] and "dune" not in out[3]["shots"][1]["art"]
