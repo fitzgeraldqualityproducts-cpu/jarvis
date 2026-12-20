@@ -1556,6 +1556,13 @@ def _answer_on_screen(lines, huds, diagrams=None):
             return relative_answer(commas(shown, "")[:24], ov.get("label") or "")
     if not huds:
         return ""
+    if k is not None and (heard(lines[k].get("text")) or (diagrams or {}).get(k)):
+        # Short 114 (2026-12-20): the payoff "rain tops out at about 20 mph" was shown on a bar chart (no single
+        # value), so the card took an earlier line's counter and read "440 mph". A payoff that says its own number
+        # or has its own diagram is never answered by another line's counter: end_card uses the payoff's number.
+        own_ok = isinstance(own, dict) and _t(own.get("value")) and not own.get("carried")
+        return relative_answer(commas(_t(own["value"]), own.get("label") or "")[:24], own.get("label") or "") \
+            if own_ok else ""
     order = ([k] if k is not None else []) + list(range(len(lines) - 2, 0, -1))
     for i in order:
         h = huds[i] if 0 <= i < len(huds) else None

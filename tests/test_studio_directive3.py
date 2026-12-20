@@ -315,3 +315,16 @@ def test_every_shot_of_the_ending_shows_the_subject():
     out = video.standin_limit(plan, lines, ["hook", "math", "payoff", "cta"], SUBJECT, None, HOOK)
     assert out[3]["shots"][0] == plan[3]["shots"][0]
     assert "International Space Station" in out[3]["shots"][1]["art"] and "dune" not in out[3]["shots"][1]["art"]
+
+
+def test_end_card_never_takes_another_lines_counter_over_a_payoff_chart(monkeypatch):
+    # Short 114 (raindrop): the payoff was a bar chart, so the card showed the no-air "440 mph" instead of 20 mph
+    monkeypatch.setattr(rules, "seconds", lambda: (25, 25))
+    lines = [{"text": "How fast does rain fall?", "beat": "hook"},
+             {"text": "Without air, a drop from a cloud would hit 440 mph.", "beat": "math"},
+             {"text": "But air pushes back, so rain tops out at about 20 mph.", "beat": "payoff"},
+             {"text": "Would you have guessed that gentle?", "beat": "cta"}]
+    huds = [None, {"value": "440 mph", "label": "NO AIR"}, None, None]
+    assert rules.end_card(lines, 18.0, huds, {2: {"kind": "bars", "items": []}})["sub"] == "20 mph"
+    huds[2] = {"value": "20 mph", "label": "TOP SPEED"}
+    assert rules.end_card(lines, 18.0, huds)["sub"].startswith("20 mph")
