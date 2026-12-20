@@ -141,6 +141,33 @@ def _engaged(v, start):
     return None if x is None else int(x)
 
 
+def _sources(v, start):
+    """Where one Short's views came from (YouTube Analytics insightTrafficSourceType, e.g. SHORTS = the Shorts feed,
+    YT_SEARCH, EXT_URL), as {source: views}, or None. Asked on its own, so a refusal never loses the other numbers
+    (system upgrade 2026-12-20: "traffic sources")."""
+    try:
+        r = _report({"ids": "channel==MINE", "startDate": start, "endDate": _date(time.time()),
+                     "metrics": "views", "dimensions": "insightTrafficSourceType",
+                     "filters": f"video=={v['youtube_id']}"})
+    except (jobs.Permanent, publish.UploadError):
+        return None
+    heads = [h.get("name") for h in r.get("columnHeaders") or []]
+    if "insightTrafficSourceType" not in heads or "views" not in heads:
+        return None
+    k, n = heads.index("insightTrafficSourceType"), heads.index("views")
+    out = {}
+    for row in r.get("rows") or []:
+        if row[k] and row[n] is not None:
+            out[str(row[k])] = out.get(str(row[k]), 0) + int(row[n])
+    return out
+
+
+def feed_share(sources):
+    """The share of views that came from the Shorts feed (0-1), or None without numbers."""
+    tot = sum((sources or {}).values())
+    return round((sources or {}).get("SHORTS", 0) / tot, 3) if tot else None
+
+
 def stayed(views, engaged):
     """The share of plays that weren't swiped away straight off (0-1), or None without both numbers."""
     if not views or engaged is None:
@@ -208,6 +235,13 @@ def fetch(now=None):
                     missing.append("engagedViews")
                 else:
                     a["engagedViews"] = eng
+                src = _sources(v, start)
+                if src is None:
+                    missing.append("traffic_sources")
+                else:
+                    a["traffic_sources"] = src
+                    if feed_share(src) is not None:
+                        a["feed_share"] = feed_share(src)
             if a and (now - (_iso_ts(v.get("published_at")) or now)) >= 2 * 86400:
                 curve = _curve(v, start)
                 hold = hold_at(curve)
@@ -265,7 +299,7 @@ def _features(v):
             "subs_per_1k": (1000.0 * subs / views) if subs is not None and views else None,
             "hook_hold": a.get("hook_hold"), "avg_view_seconds": a.get("averageViewDuration"),
             "stayed": stayed(a.get("views"), a.get("engagedViews")), "hold_2s": a.get("hold_2s"),
-            "end_hold": a.get("end_hold")}
+            "end_hold": a.get("end_hold"), "feed_share": a.get("feed_share")}
 
 
 def _rel(x, med):

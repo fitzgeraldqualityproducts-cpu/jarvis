@@ -18,6 +18,7 @@ text()            the plain-words section of the weekly report
 A Short with no number for a part simply isn't counted for that part; nothing is guessed. Everything here is
 correlation over a few Shorts, not proof of cause, and the writing says so; the nudge is small and capped."""
 import json
+import re
 import statistics
 
 from studio import db
@@ -85,7 +86,135 @@ def learn(idx):
     early.sort(key=lambda x: -(x["stayed"] if x["stayed"] is not None else x["hold_2s"]))
     out["openings"] = [{"hook": x["text"], "stayed": x["stayed"], "hold_2s": x["hold_2s"], "video_id": x["video_id"]}
                        for x in early]
+    out["creative"] = compare(idx)
     db.put(KEY, out)
+    return out
+
+
+# ---------- creative fingerprints (system upgrade 2026-12-20, "actual YouTube performance feedback") ----------
+# Each published Short's creative choices, read from what the studio already saved (its passed script, the judge's
+# verdict, the visual plan, the render), set next to its real numbers. Nothing is guessed: a choice the studio didn't
+# record is left out. compare() splits the measured Shorts on each choice and reports a gap only with MIN_COMPARE+
+# Shorts in all and MIN_SIDE on each side; even then it is "went together", never "caused", and nothing changes by
+# itself: the writer only reads it as advice, like the hook-style advice above.
+MIN_COMPARE = 10
+MIN_SIDE = 4
+OUTCOMES = ("stayed", "hold_2s", "end_hold", "subs_per_1k")
+OUTCOME_NAMES = dict(NAMES, subs_per_1k="subscribers per 1,000 views")
+TERM = re.compile(r"\b(?:called|call (?:it|this|that)|known as)\b", re.I)
+FEATURES = {   # name: (plain words for the yes side / the high side, kind)
+    "words": ("longer scripts (words)", "num"), "seconds": ("longer Shorts (seconds)", "num"),
+    "scenes": ("more scenes", "num"), "ideas": ("more different visual ideas", "num"),
+    "diagrams": ("more diagrams", "num"), "numbers": ("more numbers said", "num"),
+    "science_term": ("naming a science term", "bool"), "question_hook": ("a question in the hook", "bool"),
+    "real_opening": ("a real photo as the opening picture", "bool"),
+    "diagram_payoff": ("a diagram on the payoff", "bool"), "question_ending": ("ending on a question", "bool"),
+}
+
+
+def fingerprint(video_id):
+    """{feature: value} for one Short, from its saved script, plan and render ({} when it has no passed script)."""
+    import re
+    s = db.one("SELECT hook, body, structure FROM scripts WHERE video_id=? AND status='passed' ORDER BY version DESC "
+               "LIMIT 1", video_id)
+    if not s:
+        return {}
+    st = json.loads(s["structure"] or "{}") or {}
+    lines = [ln for ln in st.get("lines") or [] if isinstance(ln, dict)]
+    spoken = " ".join([s["hook"] or ""] + [str(ln.get("text") or "") for ln in lines[1:]])
+    out = {"words": len(spoken.split()), "question_hook": "?" in (s["hook"] or ""),
+           "numbers": len(re.findall(r"\d[\d,.]*", spoken)),
+           "question_ending": bool(lines) and str(lines[-1].get("text") or "").rstrip().endswith("?")}
+    term = ""
+    for r in db.q("SELECT structure FROM scripts WHERE video_id=? ORDER BY version DESC", video_id) or []:
+        ed = (json.loads(r["structure"] or "{}") or {}).get("editor") or {}
+        if isinstance(ed, dict) and "term" in ed:
+            term = str(ed.get("term") or "")
+            break
+    else:
+        term = "yes" if TERM.search(spoken) else ""
+    out["science_term"] = bool(term)
+    v = db.video(video_id) or {}
+    if v.get("duration"):
+        out["seconds"] = round(float(v["duration"]), 1)
+    meta = json.loads(v.get("meta") or "{}") if v else {}
+    scenes = [sc for sc in meta.get("scenes") or [] if isinstance(sc, dict)]
+    if scenes:
+        from studio import video as _v
+        out["scenes"] = len(scenes)
+        out["diagrams"] = sum(1 for sc in scenes if str(sc.get("type") or "") in _v.DEMO_TYPES)
+        ideas = {_v._idea_key(sc) for sc in scenes if _v._idea_key(sc)}
+        out["ideas"] = len(ideas) if ideas else len(scenes) - len(_v.alike(scenes))
+        out["real_opening"] = bool(scenes[0].get("real"))
+        beats = [str(ln.get("beat") or "") for ln in lines]
+        pay = [i for i, b in enumerate(beats) if b == "payoff" and i < len(scenes)]
+        if pay:
+            out["diagram_payoff"] = str(scenes[pay[0]].get("type") or "") in _v.DEMO_TYPES
+    return out
+
+
+def compare(idx):
+    """{"n": measured Shorts, "found": [{"feature", "outcome", "yes", "no", "n_yes", "n_no"}], "fingerprints": {...}}:
+    on each creative choice, the Shorts with it (or above the median) against the rest, real numbers only."""
+    rows = []
+    for r in (idx or {}).values():
+        if not r.get("video_id") or all(r.get(o) is None for o in OUTCOMES):
+            continue
+        try:
+            fp = fingerprint(r["video_id"])
+        except Exception:
+            fp = {}
+        if fp:
+            rows.append((r, fp))
+    out = {"n": len(rows), "found": [],
+           "fingerprints": {str(r["video_id"]): fp for r, fp in rows}}
+    if len(rows) < MIN_COMPARE:
+        return out
+    for feat, (_, kind) in FEATURES.items():
+        have = [(r, fp[feat]) for r, fp in rows if fp.get(feat) is not None]
+        if kind == "num":
+            vals = [float(x) for _, x in have]
+            if len(set(vals)) < 2:
+                continue
+            med = statistics.median(vals)
+            split = [(r, float(x) > med) for r, x in have]
+        else:
+            split = [(r, bool(x)) for r, x in have]
+        for o in OUTCOMES:
+            yes = [r[o] for r, side in split if side and r.get(o) is not None]
+            no = [r[o] for r, side in split if not side and r.get(o) is not None]
+            if len(yes) < MIN_SIDE or len(no) < MIN_SIDE:
+                continue
+            a, b = statistics.mean(yes), statistics.mean(no)
+            gap = GAP if o != "subs_per_1k" else 0.5        # half a subscriber per 1,000 views
+            if abs(a - b) >= gap:
+                out["found"].append({"feature": feat, "outcome": o, "yes": round(a, 3), "no": round(b, 3),
+                                     "n_yes": len(yes), "n_no": len(no), "size": round(abs(a - b) / gap, 2)})
+    out["found"].sort(key=lambda f: -f["size"])           # the clearest gaps first
+    return out
+
+
+def _fmt_out(o, x):
+    from studio.analytics import share as pc
+    return f"{x:.1f}" if o == "subs_per_1k" else pc(x)
+
+
+def creative_lines(data=None):
+    """Plain-words lines on creative choices vs real numbers ([] until there's enough to compare)."""
+    data = data if data is not None else (db.get(KEY, {}) or {})
+    c = data.get("creative") or {}
+    if (c.get("n") or 0) < MIN_COMPARE:
+        return [f"Creative choices vs real results: waiting for {MIN_COMPARE}+ measured Shorts "
+                f"({c.get('n') or 0} so far), so nothing is compared yet."]
+    if not c.get("found"):
+        return [f"Creative choices vs real results ({c['n']} Shorts): no choice clearly went with better or worse "
+                "numbers yet."]
+    out = []
+    for f in c["found"][:6]:
+        better = f["yes"] > f["no"]
+        out.append(f"- {FEATURES[f['feature']][0]}: {OUTCOME_NAMES[f['outcome']]} {_fmt_out(f['outcome'], f['yes'])} vs "
+                   f"{_fmt_out(f['outcome'], f['no'])} ({f['n_yes']} vs {f['n_no']} Shorts, "
+                   f"{'better' if better else 'worse'})")
     return out
 
 
@@ -128,6 +257,9 @@ def advice():
     for style, part, m, o, n in w["behind"]:
         bits.append(f"{HOOK_NAMES.get(style, style + ' hooks')} lost viewers ({NAMES[part]} {100 * m:.0f}% vs "
                     f"{100 * o:.0f}%, {n} Shorts)")
+    for f in ((data.get("creative") or {}).get("found") or [])[:2]:
+        bits.append(f"{FEATURES[f['feature']][0]}: {OUTCOME_NAMES[f['outcome']]} {_fmt_out(f['outcome'], f['yes'])} "
+                    f"vs {_fmt_out(f['outcome'], f['no'])} for the rest ({f['n_yes']} vs {f['n_no']} Shorts)")
     if not bits:
         return ""
     best = [o for o in data.get("openings") or [] if o.get("stayed") is not None or o.get("hold_2s") is not None][:2]
@@ -171,6 +303,7 @@ def text():
             if nums:
                 n = max(s[p]["n"] for p in PARTS)
                 lines.append(f"- {GROUP_NAMES[g]} {key}: {nums} ({n} Short{'s' if n != 1 else ''})")
+    lines += [""] + creative_lines(data)
     a = advice()
     lines += ["", "(These show what went together with better numbers, not proof of what caused them.)"]
     lines += ["", "Told to the writer: " + a if a else

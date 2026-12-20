@@ -307,6 +307,72 @@ def storyboard_on():
         return True
 
 
+# Visual intelligence (Connor's system upgrade, 2026-12-20): Short 114 showed the same palm and raindrop from five
+# angles. Each one passed the word check (alike) and the pixel check (picfix.fix_lookalikes) because each was a new
+# angle, but none taught the viewer anything new. With "scene_meaning" on, the planner says what each scene TEACHES
+# and which science IDEA it belongs to (same call, no extra Claude call); back-to-back scenes that teach the same
+# thing count as repeats for the one re-plan that already exists, and a new picture comes where the idea changes,
+# not on a timer (a scene only gets auto-framed extra pictures once one picture would hold MEANING_HOLD seconds).
+MEANING_HOLD = 4.0
+MEANING_NOTE = """
+Plan the pictures by MEANING, not by camera angle. For every scene also give "idea": the science idea it belongs to,
+1-3 words (e.g. "the drop lands", "falling speed", "air resistance", "the balance"), and "teaches": the one new
+thing a viewer learns from this picture that the scene before didn't show, under 10 words. The same subject from a
+new angle teaches nothing new: when the explanation moves to a new idea, change how it is SHOWN (a real close-up, a
+what-if diagram, a speed readout, air flowing past, a side-by-side), and while the idea stays the same keep one
+picture and let the camera move. Change shots only where a sentence ends, a number lands or the idea changes. Going
+back to the opening subject is good for the payoff or the ending when it now shows the answer (the raindrop lands
+gently on the palm again, now that we know why). Example for "why don't raindrops hurt": palm close-up as the drop
+lands; the same drop falling with no air, drawn as a what-if; its speed climbing on a readout; air streaming past
+the drop; air's push matching gravity, speed levelling off; the drop landing gently on the palm again."""
+
+
+def meaning_on():
+    """Config "scene_meaning" (OFF until Connor approves a sample; `studio test --new-looks` turns it on for one run)."""
+    try:
+        return config.general().get("scene_meaning", False) is True
+    except Exception:
+        return False
+
+
+def _idea_key(sc):
+    return " ".join(re.findall(r"[a-z]{3,}", str((sc or {}).get("idea") or "").lower())) if isinstance(sc, dict) else ""
+
+
+def _teach_words(sc):
+    words = re.findall(r"[a-z]{3,}", str((sc or {}).get("teaches") or "").lower()) if isinstance(sc, dict) else []
+    return {w[:-1] if w.endswith("s") and not w.endswith("ss") else w for w in words if w not in _ART_FILLER}
+
+
+def same_idea(scenes):
+    """Scenes (0-based) that teach nothing new: the same idea as the scene right before AND (by the planner's own
+    "teaches", or by the picture words when it gave none) the same thing shown. A planned return to an earlier
+    subject further back is not a repeat (the ending may come back to the opening, now with the answer)."""
+    out = []
+    for i in range(1, len(scenes or [])):
+        a, b = scenes[i - 1], scenes[i]
+        if not (isinstance(a, dict) and isinstance(b, dict)) or str(b.get("type") or "") in DEMO_TYPES:
+            continue
+        ka, kb = _idea_key(a), _idea_key(b)
+        if not ka or ka != kb:
+            continue
+        ta, tb = _teach_words(a), _teach_words(b)
+        if ta and tb:
+            same = len(ta & tb) / min(len(ta), len(tb)) >= ALIKE_REDO
+        else:
+            wa, wb = _art_words(a), _art_words(b)
+            same = bool(wa and wb) and len(wa & wb) / min(len(wa), len(wb)) >= ALIKE
+        if same:
+            out.append(i)
+    return out
+
+
+def repeats(scenes):
+    """The scenes the re-plan counts as repeats: the same picture (alike), and with scene_meaning on also the
+    scenes that teach nothing new (same_idea)."""
+    return sorted(set(alike(scenes)) | (set(same_idea(scenes)) if meaning_on() else set()))
+
+
 LOCAL_PLAN = None          # tests swap this: prompt -> the local brain's JSON answer (dict) or None
 
 
@@ -459,6 +525,8 @@ pull-out or a pan. Show SCALE whenever the line allows it: a person for referenc
 wide shot (Connor's viral directive). The PEAK line (the "wait... what?" moment) gets the strongest visual of the
 Short: the biggest scale comparison (compare or scale against a famous landmark or an everyday object) or the most
 dramatic picture, never a repeat of an earlier one."""
+    if board and meaning_on():
+        board += MEANING_NOTE
     demo_note = ""
     dm = (st.get("model") or {}).get("demo") if isinstance(st.get("model"), dict) else None
     if isinstance(dm, dict) and "orbit" in tmpl:
@@ -547,7 +615,7 @@ Lines:
                 scenes = ans.get("scenes") if isinstance(ans.get("scenes"), list) else []
             else:
                 scenes = ans if isinstance(ans, list) else []
-            same = alike(scenes) if story else []
+            same = repeats(scenes) if story else []
             if len(same) >= max(3, ALIKE_REDO * len(scenes)):                # mostly one picture over and over: asked once more, never twice
                 print(f"[studio] visual plan: scenes {', '.join(str(i + 1) for i in same)} repeat an earlier picture; "
                       "asking once for different ones")
@@ -831,10 +899,12 @@ def _replan(claude, prompt, ans, scenes, same):
         prompt + "\n\nYour last plan showed nearly the same picture for scenes "
         + ", ".join(str(i + 1) for i in same) + ":\n"
         + "\n".join(f"{i + 1}. {str(sc.get('art') or '')[:160]}" for i, sc in enumerate(scenes) if isinstance(sc, dict))
-        + "\nPlan it again. Give each of those scenes the action or thing its own line is about, so no two look alike.",
+        + "\nPlan it again. Give each of those scenes the action or thing its own line is about, so no two look alike"
+        + (" and each one teaches something the scene before didn't (a new way of showing the next idea)."
+           if meaning_on() else "."),
         timeout=300, web=False, purpose="visual plan")
     new = again.get("scenes") if isinstance(again, dict) else None
-    if isinstance(new, list) and len(new) == len(scenes) and all(_valid(x) for x in new) and len(alike(new)) < len(same):
+    if isinstance(new, list) and len(new) == len(scenes) and all(_valid(x) for x in new) and len(repeats(new)) < len(same):
         return again, new
     return ans, scenes
 
@@ -2823,6 +2893,8 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                 spans = [b - a for a, b in zip(pre, pre[1:] + [float(words[-1]["e"] or 0) + 0.5])]
                 from studio import motionpack       # the motion pack: about one picture every 2 s (Iteration 2)
                 every = MOTION_PACK_EVERY if motionpack.on() else art.EXTRA_EVERY
+                if meaning_on():                    # a new picture where the idea changes, not every 2 s
+                    every = max(every, MEANING_HOLD)
                 scenes = art.fill_shots(scenes, spans, skip=set(photos), every=every)
                 scenes, crops = art.photo_shots(scenes, raws, spans, photos, folder, every=every)
                 used["more_pictures"] = (f"{sum(len(sc.get('shots') or []) for sc in scenes if isinstance(sc, dict))}"

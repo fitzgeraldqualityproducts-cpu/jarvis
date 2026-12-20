@@ -224,13 +224,14 @@ def _new_looks(argv):
     from studio import motionpack           # Iteration 2 upgrade: shots + animated diagrams + brisk camera together
     motionpack.FORCE = True
     video.count_on = lambda: True           # ChatGPT directive 3, pick 5: the count diagram
+    video.meaning_on = lambda: True         # system upgrade 2026-12-20: pictures planned by what each one teaches
     video.forces_on = lambda: True          # Short 114, pick 2: the push-vs-pull arrows
     _style(argv)
     print("New looks on for this run only: storyboard shots, wave/ruler/demonstration diagrams, bold captions, real "
           "photos of named things, photo-real pictures (RealVisXL) at 768x1344, one colour grade, returning objects "
           "kept identical from one reference picture (cut out of the real photo for real machines), broken machines "
           "redrawn along their real photo's outlines, the motion pack (a new picture every 1.5-2 s, animated "
-          "diagrams, the brisk camera) and the count diagram.")
+          "diagrams, the brisk camera), the count diagram and pictures planned by what each one teaches.")
     return True
 
 
