@@ -189,3 +189,73 @@ def test_creative_choices_are_compared_only_with_enough_shorts(studio_home):
     assert "a question in the hook: didn't swipe away 80% vs 50%" in t and "not proof" in t
     a = viewers.advice()
     assert "for the rest (6 vs 6 Shorts)" in a and "doesn't prove" in a
+
+
+# ---------- redraw ghosting (Shorts 114 and 115) ----------
+
+def _png(path, colour, size=(64, 112)):
+    from PIL import Image
+    Image.new("RGB", size, colour).save(path)
+
+
+def test_a_redrawn_picture_never_uses_the_old_pictures_sharpened_copy(tmp_path, monkeypatch):
+    import os
+    from studio import art, engines
+    raw = tmp_path / "standin_03.png"
+    _png(raw, (255, 0, 0))
+    _png(art._hd(raw), (255, 0, 0), (256, 448))
+    _png(art._depth(raw), (128, 128, 128))
+    old = raw.stat().st_mtime - 60
+    os.utime(art._hd(raw), (old, old))                      # made from round 1's picture...
+    os.utime(art._depth(raw), (old, old))
+    _png(raw, (0, 0, 255))                                  # ...then the redraw wrote a new picture under the same name
+    assert not art.fresh(art._hd(raw), raw)
+    calls = []
+
+    class Heavy:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+    monkeypatch.setattr(engines, "heavy", lambda *a, **k: Heavy())
+    monkeypatch.setattr(engines, "models_dir", lambda: tmp_path)
+    monkeypatch.setattr(engines, "run", lambda tool, worker, job: calls.append(job) or {"images": []})
+    out = art.enhance({2: raw}, sharpen=True, depth=True)
+    assert calls and calls[0]["images"][0]["src"] == str(raw)    # it is enhanced again
+    assert not art._hd(raw).exists() and not art._depth(raw).exists() and out[2] == {}
+
+
+def test_prepare_ignores_an_out_of_date_sharpened_copy(tmp_path):
+    import os
+    from studio import art
+    raw, hd = tmp_path / "unrepeat_02.png", tmp_path / "unrepeat_02_hd.png"
+    _png(raw, (0, 0, 255))
+    _png(hd, (255, 0, 0), (256, 448))
+    old = raw.stat().st_mtime - 60
+    os.utime(hd, (old, old))
+    from studio import video
+    img = art.prepare(raw, video.palette(), look="hud", hd=hd)
+    r, g, b = (img[0] if isinstance(img, tuple) else img).convert("RGB").resize((1, 1)).getpixel((0, 0))
+    assert b > r                                            # the new (blue) picture, no red ghost blended in
+
+
+def test_a_tied_redo_keeps_the_earlier_cut(studio_home, tmp_path):
+    from pathlib import Path
+    from studio import db, picfix
+    vid = db.insert("INSERT INTO videos(idem_key, state, title) VALUES(?,?,?)", "tie", "rendering", "Tie")
+    path = tmp_path / "short.mp4"
+    path.write_bytes(b"cut 1")
+    best = tmp_path / "best" / "short.mp4"
+    best.parent.mkdir()
+    best.write_bytes(b"cut 1")
+    meta = {"best_cut": {"score": 5.0, "round": 0, "path": str(best), "final_review": {"score": 5.0}},
+            "final_review": {"score": 5.0}, "redo_round": 1}
+    db.run("UPDATE videos SET path=?, meta=? WHERE id=?", str(path), json.dumps(meta), vid)
+    path.write_bytes(b"cut 2")
+    assert picfix.restore_best(vid) and path.read_bytes() == b"cut 1"
+    meta = json.loads(db.video(vid)["meta"])
+    meta["best_cut"]["round"] = 1                           # the best IS the latest cut: nothing to put back
+    db.run("UPDATE videos SET meta=? WHERE id=?", json.dumps(meta), vid)
+    assert not picfix.restore_best(vid)
+    assert Path(path).read_bytes() == b"cut 1"
