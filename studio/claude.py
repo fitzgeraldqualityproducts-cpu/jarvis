@@ -49,7 +49,8 @@ def lean_on():
 def command(exe, prompt, web, lean=True, read=False):
     """The claude command. Lean (the default): only the tools the job needs (none, or the two read-only
     web tools), a short system prompt written for this studio instead of Claude Code's coding one, no
-    skills, no MCP servers and no saved session. The model and its effort are left exactly as they are."""
+    skills, no MCP servers and no saved session. The model and its effort are left exactly as they are here; only a
+    call that names a model (the new script writer, studio/writer.py) adds one afterwards."""
     if read and not web:          # looking at pictures copied into the room: the Read tool only
         if not lean:
             return [exe, "-p", prompt, "--allowedTools", "Read", "--disallowedTools", NO_TOOLS + " WebSearch WebFetch"]
@@ -244,7 +245,18 @@ def _too_old(error):
     return False
 
 
-def _claude(prompt, timeout, web, purpose="", read=False):
+def _with_model(cmd, model):
+    return cmd + ["--model", model] if model else cmd
+
+
+def _bad_model(err):
+    """This Claude Code or plan doesn't have the model asked for."""
+    low = str(err or "").lower()
+    return "model" in low and any(w in low for w in ("not exist", "not found", "not have access", "no access", "invalid",
+                                                     "unknown", "unavailable", "not available", "not supported"))
+
+
+def _claude(prompt, timeout, web, purpose="", read=False, model=None):
     if str(ROOT) not in sys.path:
         sys.path.insert(0, str(ROOT))
     import brain
@@ -253,12 +265,23 @@ def _claude(prompt, timeout, web, purpose="", read=False):
         raise Permanent("Claude Code isn't installed or logged in on this computer")
     lean = lean_on() and not _OLD
     t0 = time.time()
-    r = brain._run_claude(command(exe, prompt, web, lean, read), timeout, _room()) if lean else \
-        brain.run_claude(command(exe, prompt, web, False, read), timeout, _room() if read else None)
+
+    def run(lean, model):
+        cmd = _with_model(command(exe, prompt, web, lean, read), model)
+        return brain._run_claude(cmd, timeout, _room()) if lean else \
+            brain.run_claude(cmd, timeout, _room() if read else None)
+    r = run(lean, model)
     ok, text, usage = _result(r)
     if lean and not ok and not text.strip() and _too_old(r.stderr):
-        r = brain.run_claude(command(exe, prompt, web, False, read), timeout, _room() if read else None)  # older CLI
+        lean = False
+        r = run(lean, model)                                                           # older CLI
         ok, text, usage = _result(r)
+    if model and not ok and _bad_model(text or r.stderr):
+        print(f"[studio] this computer's Claude can't use {model}, so its usual model writes this one")
+        r = run(lean, None)
+        ok, text, usage = _result(r)
+    if model and ok:
+        print("[studio] written by " + (", ".join((usage or {}).get("modelUsage") or {}) or model))
     _note(usage, time.time() - t0, purpose)
     if not ok:
         err = (text if usage else "") or r.stderr or r.stdout or "Claude Code failed"
@@ -322,8 +345,9 @@ def _show(images):
     return rel, copies
 
 
-def ask(prompt, timeout=300, web=False, purpose="", images=()):
-    """Claude's answer as text. images: picture files Claude looks at (with the Read tool, nothing else)."""
+def ask(prompt, timeout=300, web=False, purpose="", images=(), model=None):
+    """Claude's answer as text. images: picture files Claude looks at (with the Read tool, nothing else).
+    model: a Claude model for this call only (None = this computer's usual one)."""
     guard.allow("claude.ask", purpose or prompt[:120], record=False)
     cap = config.general()["claude_calls_per_day"]
     if used_today() >= cap:
@@ -340,7 +364,7 @@ def ask(prompt, timeout=300, web=False, purpose="", images=()):
     try:
         with timings.step("Claude: " + (str(purpose).split(":")[0].strip() or "call")[:40], "claude"):
             if RUNNER is _claude:
-                return _claude(prompt, timeout, web, purpose, read=bool(images))
+                return _claude(prompt, timeout, web, purpose, read=bool(images), **({"model": model} if model else {}))
             return RUNNER(prompt, timeout, web)
     finally:
         for c in copies:
@@ -356,12 +380,13 @@ def _shape(prompt):
     return prompt[i:].strip()[:1500] if i >= 0 else prompt[-800:]
 
 
-def ask_json(prompt, timeout=300, web=False, purpose="", images=()):
+def ask_json(prompt, timeout=300, web=False, purpose="", images=(), model=None):
     """Claude's answer parsed as JSON. If it isn't valid JSON, a small no-web call first turns that same
     answer into JSON (so a web research job isn't redone); only if that fails is the whole question asked again.
     Every call, the repair too, counts against the daily cap."""
     from clipper import llm
-    text = ask(prompt, timeout, web, purpose, images)
+    using = {"model": model} if model else {}
+    text = ask(prompt, timeout, web, purpose, images, **using)
     try:
         return llm.parse_json(text)
     except llm.LLMError:
@@ -378,7 +403,7 @@ def ask_json(prompt, timeout=300, web=False, purpose="", images=()):
         except llm.LLMError:
             pass
     text = ask(prompt + "\n\nYour last answer wasn't valid JSON. Answer with ONLY the JSON, nothing else.",
-               timeout, web, purpose, images)
+               timeout, web, purpose, images, **using)
     try:
         return llm.parse_json(text)
     except llm.LLMError:

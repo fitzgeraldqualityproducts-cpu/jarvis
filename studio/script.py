@@ -625,6 +625,12 @@ Rules:
 Also write 5 different hooks (each could replace line 1) and 3 title options (under 60 characters, honest).{story_first}{learned}{fix}
 
 {{shape}}"""
+    from studio import writer
+    new_writer = writer.on()
+    if new_writer:                                 # the short rulebook (studio/writer.py), off until Connor OKs a sample
+        kept = "".join("\n\n" + str(x).strip() for x in (mine, test, liked, told_as) if str(x or "").strip())
+        prompt = writer.prompt(topic, d.get("name", ""), fact_list, _wr(), newcomer, kept, fix)
+    using = {"model": writer.model()} if new_writer and writer.model() else {}
     model_shape = MODEL_SHAPE if story_first else ""
     line_extra = ', "learn": "...", "uses": ["t"], "tells": ["one_face"], "needs": []' if story_first else ""
     one = ('JSON only: {' + model_shape + '"hooks": ["..." x5], "lines": [{"text": "...", "facts": ["F1"], "visual": "...", '
@@ -638,7 +644,7 @@ Also write 5 different hooks (each could replace line 1) and 3 title options (un
         ans = _local_draft(prompt.replace("{shape}", one), facts, topic, n)   # first drafts written on this computer
     if ans is None and n == 1:
         ans = claude.ask_json(prompt.replace("{shape}", one), timeout=600, web=False, purpose=("originality rewrite" if only_originality else "rewrite" if feedback else "script")
-                              + f": {topic['title']}")
+                              + f": {topic['title']}", **using)
     if ans is None:
         many = (f"Write {n} COMPLETE drafts that follow every rule above. Each is built around a DIFFERENT everyday image "
                 "or angle (say which in \"angle\"), so they are real alternatives, not rewordings. Same facts, same "
@@ -649,7 +655,7 @@ Also write 5 different hooks (each could replace line 1) and 3 title options (un
                 '"result": 0.0, "unit": "...", "says": '
                 f'"..."}}], "titles": ["..." x3], "needs": []}} x{n}]}}')
         raw = claude.ask_json(prompt.replace("{shape}", many), timeout=900, web=False,
-                              purpose=f"script ({n} drafts): {topic['title']}")
+                              purpose=f"script ({n} drafts): {topic['title']}", **using)
         ans = pick_draft(raw, topic)
     if not isinstance(ans, dict) or not ans.get("lines"):
         raise ScriptRejected("Claude didn't return a script")
