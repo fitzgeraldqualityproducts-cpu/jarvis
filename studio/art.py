@@ -570,6 +570,8 @@ def raw_pictures(video_id, scenes, lines, look="diagram", first_light=None):
             want.append((i, dict(w, out=str(out))))
     if want:
         ahead = peak_ahead(video_id, scenes, lines, look, first_light, refs, folder)
+        if any(w.get("ref") for w in ahead) != any(w.get("ref") for _, w in want):
+            ahead = []                             # a reference picture loads an extra part: never mixed in for these
         with engines.heavy(_label()):
             ans = engines.run("sdxl", "sdxl_worker", _job([w for _, w in want] + ahead))
         errors = []

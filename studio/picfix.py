@@ -464,8 +464,12 @@ def prepaint(video_id, scenes, lines, look, wants):
             sc = kw.pop("scene", None)
             plan = scenes if sc is None else scenes[:k] + [sc] + scenes[k + 1:]
             todo.update({str(out): w for out, w in _takes(video_id, plan, lines, k, look, **kw)[1] if not out.exists()})
-        if todo:
-            _paint(list(todo.values()))
+        # pictures that follow a reference picture get a job of their own: it loads an extra part into the model, which
+        # could change the others slightly
+        for with_ref in (False, True):
+            part = [w for w in todo.values() if bool(w.get("ref")) == with_ref]
+            if part:
+                _paint(part)
     except Exception as e:
         print(f"[studio] painting the takes together didn't work, one scene at a time instead: {str(e)[:100]}")
 
