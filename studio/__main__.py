@@ -227,12 +227,14 @@ def _new_looks(argv):
     video.meaning_on = lambda: True         # system upgrade 2026-12-20: pictures planned by what each one teaches
     video.forces_on = lambda: True          # Short 114, pick 2: the push-vs-pull arrows
     video.drawings_on = lambda: True        # Shorts 115/116: the shape and crowd drawings
+    art.rich_on = lambda: True              # 2026-12-21: richer picture descriptions, framing per shot
     _style(argv)
     print("New looks on for this run only: storyboard shots, wave/ruler/demonstration diagrams, bold captions, real "
           "photos of named things, photo-real pictures (RealVisXL) at 768x1344, one colour grade, returning objects "
           "kept identical from one reference picture (cut out of the real photo for real machines), broken machines "
           "redrawn along their real photo's outlines, the motion pack (a new picture every 1.5-2 s, animated "
-          "diagrams, the brisk camera), the count diagram and pictures planned by what each one teaches.")
+          "diagrams, the brisk camera), the count diagram, pictures planned by what each one teaches and richer "
+          "picture descriptions.")
     return True
 
 

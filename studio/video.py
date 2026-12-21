@@ -82,6 +82,23 @@ TEMPLATES = {
 
 NEW_TEMPLATES = ("wave", "measure", "temperature", "orbit", "level")   # offered to the planner only with config "shots" on (see art.shots_on)
 
+DRAWN_AS = {"number": "a big number", "equation": "a sum built term by term", "compare": "side-by-side bars",
+            "scale": "circles sized against each other", "steps": "a short list of stages", "wave": "a wave",
+            "measure": "a ruler between two things", "temperature": "a moving thermometer",
+            "level": "a height or depth gauge", "orbit": "a lamp-and-ball demonstration", "count": "a counted repeat",
+            "forces": "a push against a pull", "shape": "a cube or sphere of a stated size",
+            "crowd": "a crowd of N people or things"}
+
+
+def drawable_list():
+    """The diagrams the planner can use in this run, in plain words, for the writer's "visual" notes (2026-12-21):
+    the writer used to be told the screen shows "diagram, chart, number, map", including things nothing draws."""
+    from studio import art as _art
+    keys = [k for k in TEMPLATES if k in DRAWN_AS and (k not in NEW_TEMPLATES or _art.shots_on())
+            and (k != "count" or count_on()) and (k != "forces" or forces_on())
+            and (k not in ("shape", "crowd") or drawings_on())]
+    return ", ".join(DRAWN_AS[k] for k in keys)
+
 
 def _rgb(h):
     h = h.lstrip("#")
@@ -355,6 +372,24 @@ lands; the same drop falling with no air, drawn as a what-if; its speed climbing
 the drop; air's push matching gravity, speed levelling off; the drop landing gently on the palm again."""
 
 
+# Richer picture descriptions (Connor, 2026-12-21: "make them write more descriptive"): with config "rich_pictures"
+# on, each scene also fills a short picture form that studio/art.py puts together in the picture model's order and
+# inside what it reads (art.fit_prompt). Same call, no extra Claude call. "art" stays the short summary for checks.
+RICH_FIELDS = ("thing", "doing", "where", "framing", "light", "scale")
+RICH_SHAPE = ('"picture": {"thing": "...", "doing": "...", "where": "...", "framing": "wide", "light": "...", '
+              '"scale": "..."}, ')
+RICH_NOTE = """
+Describe every scene's picture as a photographer would brief it, in "picture" (keep "art" as its short summary):
+"thing": the ONE main thing and the visible parts that make it recognisable, 4-12 words ("a towering white cumulus
+cloud with a flat grey base", "a red-and-white passenger jet seen from the side"); "doing": what is happening in
+this moment, 2-8 words ("rain falling from its base", "climbing steeply after take-off"); "where": the place around
+it, 3-10 words ("over flat green farmland", "above a curved horizon of blue Earth"); "framing": wide, medium or
+close (close = at arm's length, never macro); "light": the light or time of day, 2-6 words ("low golden sunset
+light", "hard white sunlight in black space"); "scale": one everyday thing of known size beside it when the line is
+about size or amount (a person, a school bus, a house), else "". Concrete and visible only: colours, shapes,
+materials, positions. No feelings, no ideas, no text or numbers, no camera brand or lens jargon."""
+
+
 def meaning_on():
     """Config "scene_meaning" (OFF until Connor approves a sample; `studio test --new-looks` turns it on for one run)."""
     try:
@@ -560,6 +595,8 @@ Short: the biggest scale comparison (compare or scale against a famous landmark 
 dramatic picture, never a repeat of an earlier one."""
     if board and meaning_on():
         board += MEANING_NOTE
+    if board and _art.rich_on():
+        board += RICH_NOTE
     demo_note = ""
     dm = (st.get("model") or {}).get("demo") if isinstance(st.get("model"), dict) else None
     if isinstance(dm, dict) and "orbit" in tmpl:
@@ -629,7 +666,7 @@ Lines:
          'words, the same in every picture, e.g. a red 1970s two-door muscle car with black racing stripes"}], '
          '"world": "the one place where every picture happens when the whole story stays there, 4-10 words, e.g. '
          'deep outer space, black starry sky, no ground; else empty", "story": "what the viewer sees from start to finish, in two sentences", "scenes": [exactly one object per line, in order, e.g. {"type": "headline", "text": "...", '
-         '"art": "...", "footage": "...", "real": "", "setting": "", "away": false, "purpose": "...", "shots": [{"art": "...", "camera": "push-in", '
+         '"art": "...", ' + (RICH_SHAPE if _art.rich_on() else '') + '"footage": "...", "real": "", "setting": "", "away": false, "purpose": "...", "shots": [{"art": "...", "camera": "push-in", '
          '"shows": "..."}], "transition": "cut", "sfx": "none"}]}' if story else
          '\n\nJSON array with exactly one object per line, in order, e.g. [{"type": "headline", "text": "..."}]')
     scenes, ans = [], None
@@ -697,6 +734,9 @@ Lines:
         art = src.get("art")
         if art and not sc.get("art"):
             out[i] = sc = dict(sc, art=str(art)[:160])
+        if isinstance(src.get("picture"), dict) and not sc.get("picture") and _art.rich_on():
+            out[i] = sc = dict(sc, picture={k: " ".join(str(v).split())[:100] for k, v in src["picture"].items()
+                                            if k in RICH_FIELDS and isinstance(v, str)})
         if i == 0 and story and sc.get("art"):
             out[i] = sc = dict(sc, art=hook_place(sc["art"], lines[0]))     # the Moon the hook names (twelfth)
         fq = " ".join(re.sub(r"[^A-Za-z0-9 '-]", " ", str(src.get("footage") or "")).split()[:4])

@@ -10,6 +10,9 @@ draws the numbers and words itself, on top.
 objects and machines much more cleanly in 5 steps with a little guidance (1.5), so the negative prompt works too.
 It is OFF until Connor approves a sample (config "art_model").
 
+An image may carry "allow_people": true (a picture about people): its negative prompt then leaves out people,
+faces and hands.
+
 An image may carry "ref" (a picture path) and "ref_scale": the picture is then drawn LOOKING AT that reference
 picture through IP-Adapter Plus for SDXL (h94/IP-Adapter, Apache-2.0, ~1.9 GB with its image encoder, downloaded once
 to D:), so a returning object (the bed, the car) keeps the same model in every shot. Pictures in the same job without
@@ -33,6 +36,12 @@ NEGATIVE = "text, letters, words, numbers, watermark, logo, brand mark, trademar
 NEGATIVE_REALVIS = (NEGATIVE + ", deformed, distorted, disfigured, broken, melted, twisted, extra parts, missing "
                     "parts, bad proportions, low quality, worst quality, jpeg artifacts, cartoon, sketch")
 MODEL = job.get("model") or "turbo"
+
+
+def without_people(neg):
+    """The "don't draw" list for a picture that is ABOUT people (a packed crowd, "more than 7,000 of you", a person
+    for scale): people, faces and hands come off it, or the model fights the picture's own words (2026-12-21)."""
+    return ", ".join(w for w in neg.split(", ") if w not in ("people", "face", "hands"))
 
 try:
     import torch
@@ -152,7 +161,8 @@ try:
             try:
                 g = torch.Generator("cpu").manual_seed(int(im.get("seed", 7)))
                 with torch.inference_mode():
-                    img = pipe(prompt=im["prompt"], negative_prompt=negative,
+                    img = pipe(prompt=im["prompt"], negative_prompt=without_people(negative) if im.get("allow_people")
+                               else negative,
                                num_inference_steps=int(job.get("steps", 4)), guidance_scale=guidance,
                                width=int(job.get("width", 512)), height=int(job.get("height", 896)),
                                generator=g, **extra).images[0]
