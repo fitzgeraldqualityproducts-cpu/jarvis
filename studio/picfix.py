@@ -190,7 +190,7 @@ def request(video_id, fr):
 # raise the score ends the rounds, and when the last cut scored lower the best one is put back. The final-cut review
 # of a put-back cut is read from its cache (finalreview.review), so putting it back costs no Claude call.
 BEST_DIR = "best"
-BEST_FILES = ("cover.jpg", "cover-b.jpg", "thumb.jpg")
+BEST_FILES = ("cover.jpg", "cover-b.jpg", "thumb.jpg", "reviewed_pictures.json")     # the last: studio/keptpics.py
 
 
 def _score(fr):
@@ -422,6 +422,54 @@ def fix_words(issue):
     return ", ".join(w for rx, w in FIX_WORDS if rx.search(str(issue or "")))
 
 
+def _takes(video_id, scenes, lines, k, look, issue="", extra="", attempt=1):
+    """(the scene's own picture words, [(file, picture job)]) for scene k's fresh takes."""
+    from studio import art, engines, picmemory
+    folder = engines.outputs_dir("videos", str(video_id), "art")
+    sc = dict(scenes[k]) if isinstance(scenes[k], dict) else {}
+    line = lines[k] if k < len(lines) else ""
+    base = art.subject(sc, line)
+    if picmemory.on() and not extra:              # words that drew this subject well before (picture memory)
+        extra = picmemory.worked_words(picmemory.subject_of(sc, line))
+    words = ", ".join(x for x in (extra, base, fix_words(issue)) if x)
+    sc["art"] = words[:300]
+    # a broken thing isn't redrawn from the reference it may have copied (Connor's pick 4, 2026-12-18)
+    refs = {} if BROKEN.search(str(issue or "")) else art.object_refs(video_id, scenes, look)
+    want = []
+    for t in range(REDO_TAKES):
+        seed = int(video_id) * 100 + k + 40000 + 1000 * (attempt * REDO_TAKES + t)
+        w = art._with_ref({"prompt": art.prompt(sc, line, look), "seed": seed}, sc, refs)
+        out = folder / f"redo_{k + 1:02d}_{art._rkey(w)}.png"
+        want.append((out, dict(w, out=str(out))))
+    return base, want
+
+
+def _paint(todo):
+    from studio import art, engines
+    with engines.heavy(art._label("new pictures for the scenes that failed a check")):
+        engines.run("sdxl", "sdxl_worker", art._job(todo))
+
+
+def prepaint(video_id, scenes, lines, look, wants):
+    """Paints the takes several scenes are about to ask redo() for in ONE job (2026-12-21: each scene used to load the
+    7 GB picture model again, ~27 s before its first picture, ~11 loads a Short). The same words and seeds as redo()
+    uses, so the pictures are the same ones; it finds them ready. wants: [(scene, redo's keywords, and "scene" for
+    other picture words)]. Never raises: anything missing is painted by redo() itself."""
+    if len(wants) < 2:
+        return
+    try:
+        todo = {}
+        for k, kw in wants:
+            kw = dict(kw)
+            sc = kw.pop("scene", None)
+            plan = scenes if sc is None else scenes[:k] + [sc] + scenes[k + 1:]
+            todo.update({str(out): w for out, w in _takes(video_id, plan, lines, k, look, **kw)[1] if not out.exists()})
+        if todo:
+            _paint(list(todo.values()))
+    except Exception as e:
+        print(f"[studio] painting the takes together didn't work, one scene at a time instead: {str(e)[:100]}")
+
+
 def redo(video_id, scenes, lines, k, raws, look, issue="", extra="", attempt=1):
     """(new picture, how) for scene k: fresh takes of the scene's own picture words (+ the key thing / fix words),
     the one that fits its line best, else a closer crop of the best other picture of the same thing. Never the
@@ -429,27 +477,11 @@ def redo(video_id, scenes, lines, k, raws, look, issue="", extra="", attempt=1):
     from studio import art, engines
     try:
         folder = engines.outputs_dir("videos", str(video_id), "art")
-        sc = dict(scenes[k]) if isinstance(scenes[k], dict) else {}
         line = lines[k] if k < len(lines) else ""
-        base = art.subject(sc, line)
-        from studio import picmemory
-        if picmemory.on() and not extra:          # words that drew this subject well before (picture memory)
-            extra = picmemory.worked_words(picmemory.subject_of(sc, line))
-        words = ", ".join(x for x in (extra, base, fix_words(issue)) if x)
-        sc["art"] = words[:300]
-        refs = art.object_refs(video_id, scenes, look)
-        if BROKEN.search(str(issue or "")):       # a broken thing isn't redrawn from the reference it may have
-            refs = {}                             # copied (Connor's pick 4, 2026-12-18)
-        want = []
-        for t in range(REDO_TAKES):
-            seed = int(video_id) * 100 + k + 40000 + 1000 * (attempt * REDO_TAKES + t)
-            w = art._with_ref({"prompt": art.prompt(sc, line, look), "seed": seed}, sc, refs)
-            out = folder / f"redo_{k + 1:02d}_{art._rkey(w)}.png"
-            want.append((out, dict(w, out=str(out))))
+        base, want = _takes(video_id, scenes, lines, k, look, issue=issue, extra=extra, attempt=attempt)
         todo = [w for out, w in want if not out.exists()]
         if todo:
-            with engines.heavy(art._label("new pictures for the scenes that failed a check")):
-                engines.run("sdxl", "sdxl_worker", art._job(todo))
+            _paint(todo)
         takes = [out for out, _ in want if out.exists()]
         if takes:
             try:
@@ -481,6 +513,17 @@ def apply_redo(video_id, scenes, lines, raws, photos, used, look, meta):
         return []
     done = []
     attempt = int((meta or {}).get("redo_round") or 1)
+    ahead = []
+    for k, issue in sorted(want.items()):         # the same calls as below, painted in one go
+        if k not in raws or (photos.get(k) or {}).get("drawn") or covered_only(issue):
+            continue
+        if issue.startswith(PEAK_TAG):
+            sc = dict(scenes[k]) if isinstance(scenes[k], dict) else {}
+            ahead.append((k, {"scene": dict(sc, art=peak_words(sc, lines[k] if k < len(lines) else "")),
+                              "issue": issue[len(PEAK_TAG):], "attempt": attempt}))
+        else:
+            ahead.append((k, {"issue": issue, "attempt": attempt + 10 if issue.startswith(TEXT_TAG) else attempt}))
+    prepaint(video_id, scenes, lines, look, ahead)
     for k, issue in sorted(want.items()):
         if k not in raws:
             continue
@@ -584,20 +627,24 @@ def text_request(video_id, failed):
     return True
 
 
-def fix_lettering(video_id, scenes, lines, raws, photos, used, look, reader=None):
+def fix_lettering(video_id, scenes, lines, raws, photos, used, look, reader=None, only=None):
     """Before the render: a drawn picture (not a real photo, whose own lettering is real) with readable writing in
-    it is redone once with "no text" words. Free (local text reader, no Claude call). Returns the scenes redone."""
+    it is redone once with "no text" words. Free (local text reader, no Claude call). Returns the scenes redone.
+    only: look at just these scenes (a redo round)."""
     from studio import screentext
     if screentext.mode() == "off" or (reader is None and not screentext.available()):
         return []
-    done = []
+    done, todo = [], {}
     for k in sorted(raws):
-        if k in photos:
+        if k in photos or (only is not None and k not in only):
             continue
         found = screentext.lettering(raws[k], reader)
-        if not found:
-            continue
-        got, how = redo(video_id, scenes, lines, k, raws, look, issue=f"lettering in the picture: {found[0][:30]}")
+        if found:
+            todo[k] = found
+    why = {k: f"lettering in the picture: {found[0][:30]}" for k, found in todo.items()}
+    prepaint(video_id, scenes, lines, look, [(k, {"issue": why[k]}) for k in todo])
+    for k, found in todo.items():
+        got, how = redo(video_id, scenes, lines, k, raws, look, issue=why[k])
         if got and Path(str(got)) != Path(str(raws[k])):
             raws[k] = got
             done.append(f"{k + 1} (\"{found[0][:20]}\")")
@@ -613,9 +660,9 @@ def replace_failing(video_id, scenes, lines, raws, photos, failing, used, look):
     if keep_failing() or not failing:
         return []
     done = []
+    failing = {k: why for k, why in failing.items() if k in raws and k not in photos}
+    prepaint(video_id, scenes, lines, look, [(k, {"issue": why}) for k, why in sorted(failing.items())])
     for k, why in sorted(failing.items()):
-        if k not in raws or k in photos:
-            continue
         got, how = redo(video_id, scenes, lines, k, raws, look, issue=why)
         if got:
             raws[k] = got
@@ -649,12 +696,12 @@ def too_dark(path, limit=None):
     return d is not None and d > (DARK_MAX if limit is None else limit)
 
 
-def fix_dark(video_id, scenes, lines, raws, photos, used, look):
+def fix_dark(video_id, scenes, lines, raws, photos, used, look, only=None):
     """Every scene picture that is almost all flat black is replaced: a real photo by the scene's own painting (when
     that isn't dark too), else fresh bright takes, else another scene's picture shown from another part. Returns
-    the scenes changed (1-based). Never raises."""
+    the scenes changed (1-based). only: look at just these scenes (a redo round). Never raises."""
     done = []
-    for k in sorted(raws):
+    for k in sorted(k for k in raws if only is None or k in only):
         try:
             from studio import footage
             night = str((scenes[k] or {}).get("real") or "").strip().lower() in footage.SKY_PHOTOS \
@@ -734,14 +781,18 @@ def repeats(raws, allowed=()):
     return out
 
 
-def fix_repeats(video_id, scenes, raws, photos, used, folder, allowed=()):
+def fix_repeats(video_id, scenes, raws, photos, used, folder, allowed=(), only=None):
     """Every repeated picture is shown from another part and distance of it (fix 3); a drawn planet is drawn again
-    from another angle. Returns the scenes changed."""
+    from another angle. Returns the scenes changed. only: change just these scenes (a redo round)."""
     if not repeats_on():
         return []
     from studio import art
     done = []
     for j, k in repeats(raws, allowed):
+        if only is not None and k not in only:
+            if j not in only:
+                continue
+            k = j                                 # the new picture is the earlier one: that one moves
         got = None
         if (photos.get(k) or {}).get("drawn"):
             from studio import space
@@ -821,6 +872,7 @@ def check_keys(video_id, scenes, lines, raws, photos, used, look):
         return []
     miss = key_misses(scenes, raws, skip={k for k, i in photos.items() if not (i or {}).get("drawn")})
     done = []
+    prepaint(video_id, scenes, lines, look, [(k, {"extra": key}) for k, key in sorted(miss.items())])
     for k, key in sorted(miss.items()):
         got, how = redo(video_id, scenes, lines, k, raws, look, extra=key)
         if not got or how != "redone":
@@ -1018,9 +1070,9 @@ def lookalike_runs(raws, seconds, sims=None):
     return [r for r in runs if len(r) >= 2 and sum(float(seconds.get(k, 0)) for k in r) > most]
 
 
-def fix_lookalikes(video_id, scenes, lines, raws, photos, used, look="diagram", allowed=()):
+def fix_lookalikes(video_id, scenes, lines, raws, photos, used, look="diagram", allowed=(), only=None):
     """Redraws every other picture of a look-alike run from another view (photos stay: they are the real thing).
-    Returns the scenes changed (1-based). Never raises."""
+    Returns the scenes changed (1-based). only: redraw just these scenes (a redo round). Never raises."""
     if not lookalike_on() or not raws:
         return []
     try:
@@ -1032,7 +1084,8 @@ def fix_lookalikes(video_id, scenes, lines, raws, photos, used, look="diagram", 
         # a hard-to-draw subject keeps its checked picture: a redraw after the stills check is never looked at, and
         # that's how warped jets got in (weekly failure review, 2026-12-20)
         keep = set(allowed) | ({k for k in raws if k < len(scenes) and art.hard_scene(scenes[k])}
-                               if art.hard_shots_on() else set())
+                               if art.hard_shots_on() else set()) | \
+            (set() if only is None else set(raws) - set(only))
         which = [k for r in runs for k in r[1::2] if k not in photos and k not in keep]
         which += [r[0] for r in runs if all(k in photos or k in keep for k in r[1::2]) and r[0] not in photos
                   and r[0] not in keep]

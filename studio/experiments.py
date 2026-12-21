@@ -139,13 +139,23 @@ def _assign(r, spec, topic_id):
     return arm
 
 
+def _testing():
+    """Inside `studio test`: a held Short is never measured, so it takes no place in a running test (2026-12-21: most
+    of the arms of the very short test had gone to held Shorts)."""
+    try:
+        from studio import qa
+        return qa.testing()
+    except Exception:
+        return False
+
+
 def instruction(topic):
     """The writer's extra line for this topic under the running experiment ("" if none). Arms take turns."""
     r = running()
     if not r or not topic or topic.get("id") is None:
         return ""
     spec = CATALOG.get(r["name"])
-    if not spec:
+    if not spec or _testing():
         return ""
     arm = _assign(r, spec, topic["id"])
     say = _arm_spec(spec, arm).get("say") or ""
@@ -157,7 +167,7 @@ def arm_for(topic_id, assign=False):
     arm after that experiment ends, so a Short started in the test is finished the same way (a ~20 s Short isn't
     held to 35-45 s halfway through). assign=True (the render) gives a topic an arm in a running test that changes
     the render (music, first frame); a test of the writing gives arms out only when the script is written."""
-    if topic_id is None:
+    if topic_id is None or _testing():
         return None
     key = str(topic_id)
     try:

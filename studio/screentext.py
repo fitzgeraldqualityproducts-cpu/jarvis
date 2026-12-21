@@ -56,21 +56,10 @@ def ocr(image):
 
 def read(path, every=0.5, reader=None):
     """Every text line on screen, sampled every `every` seconds."""
-    import cv2
+    from studio import frames
     reader = reader or ocr
-    cap = cv2.VideoCapture(str(path))
-    fps = cap.get(cv2.CAP_PROP_FPS) or 30
-    n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
-    out, step = [], max(1, int(round(fps * every)))
-    for f in range(0, n, step):
-        cap.set(cv2.CAP_PROP_POS_FRAMES, f)
-        ok, fr = cap.read()
-        if not ok:
-            continue
-        for text, box, score in reader(fr):
-            out.append({"t": round(f / fps, 2), "text": text, "box": box, "score": score})
-    cap.release()
-    return out
+    return [{"t": round(t, 2), "text": text, "box": box, "score": score}
+            for t, fr in frames.sampled(path, every) for text, box, score in reader(fr)]
 
 
 def norm(text):

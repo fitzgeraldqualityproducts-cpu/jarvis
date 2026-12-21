@@ -209,8 +209,11 @@ def _failed(v, stage, err):
         wait, recovery, remaining = backoff(attempts), f"retry {attempts + 1} of {g['max_attempts']}", "retry"
     db.set_video(v["id"], state=state, attempts=attempts, owner=None, error=msg, error_kind=kind,
                  not_before=time.time() + wait, finished=time.time() if state == "failed" else None)
-    db.insert("INSERT INTO errors(t, kind, video_id, stage, detail, recovery, result, remaining) VALUES(?,?,?,?,?,?,?,?)",
-              time.time(), kind, v["id"], stage, msg, recovery, state, remaining)
+    again = kind == "quota" and db.one("SELECT id FROM errors WHERE video_id=? AND stage=? AND kind='quota' AND detail=? "
+                                       "AND t>?", v["id"], stage, msg, time.time() - 12 * 3600)
+    if not again:                                 # waiting for tomorrow's calls is one line, not one every 30 minutes
+        db.insert("INSERT INTO errors(t, kind, video_id, stage, detail, recovery, result, remaining) "
+                  "VALUES(?,?,?,?,?,?,?,?)", time.time(), kind, v["id"], stage, msg, recovery, state, remaining)
     _log(f"Short #{v['id']}: {stage.replace('_', ' ')} problem ({kind}): {msg[:200]} -> {recovery}")
     return state
 

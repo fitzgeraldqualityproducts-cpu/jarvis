@@ -1161,12 +1161,37 @@ def _line_running():
         return True
 
 
+def tested_only():
+    """Ids of ideas that only ever became held test Shorts (nothing of them was posted or is in the works)."""
+    from studio.__main__ import TEST_HOLD
+    return {r["topic_id"] for r in db.q(
+        "SELECT topic_id FROM videos WHERE topic_id IS NOT NULL GROUP BY topic_id "
+        "HAVING SUM(CASE WHEN state='rejected' AND error=? THEN 0 ELSE 1 END)=0", TEST_HOLD)}
+
+
+def release_tested(now=None):
+    """A held test Short used to keep its idea "in production" for good (2026-12-21: 25 of the best evergreen ideas were
+    locked that way, with 5 left to pick from, while new idea searches used 159 Claude calls in three weeks). Those
+    ideas go back on the list for a real Short; a news idea past its date stays put. Returns how many came back."""
+    now = now or time.time()
+    n = 0
+    ids = tested_only()
+    for r in db.q("SELECT id, fresh_until FROM topics WHERE status='in_production'"):
+        if r["id"] in ids and (r["fresh_until"] is None or r["fresh_until"] > now):
+            set_status(r["id"], "idea", script_status=None, publish_status=None)
+            n += 1
+    if n:
+        print(f"[studio] {n} idea(s) used only by test Shorts are back on the list")
+    return n
+
+
 def maybe_discover(now=None):
     """Background top-up: only with the studio on, a niche chosen, few ideas left and not too often. With the
     autopilot off, halted or the studio paused, only when fewer than IDLE_POOL ideas are left (for test Shorts)."""
     now = now or time.time()
     if not config.enabled() or not niche() or not pillars():
         return None
+    release_tested(now)                               # free ideas first
     want = MIN_POOL if _line_running() else IDLE_POOL
     if len(pool(now)) >= want:
         return None
@@ -1193,8 +1218,9 @@ def _originality(t):
         return None
 
 
-def pick_next(now=None, mark=True):
-    """The best ready idea, nudged so pillars take turns and trending stays a minority. Marks it 'selected'."""
+def pick_next(now=None, mark=True, later=()):
+    """The best ready idea, nudged so pillars take turns and trending stays a minority. Marks it 'selected'.
+    later: ideas only used when nothing else is ready (a test Short leaves the ones already tested alone)."""
     from studio import analytics, lessons, viewers
     now = now or time.time()
     ideas = []
@@ -1211,6 +1237,7 @@ def pick_next(now=None, mark=True):
             lessons.record("ideas", ["fewer than 2 working sources (skipped before writing)"], t)
     if not ideas:
         return None
+    ideas = [t for t in ideas if t["id"] not in set(later)] or ideas
     recent = [dict(r) for r in db.q("SELECT pillar, kind FROM topics WHERE selected IS NOT NULL ORDER BY selected DESC LIMIT 10")]
     last3 = [r["pillar"] for r in recent[:3]]
     trending_share = sum(r["kind"] == "trending" for r in recent) / len(recent) if recent else 0

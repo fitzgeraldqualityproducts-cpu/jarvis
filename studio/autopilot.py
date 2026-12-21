@@ -34,8 +34,9 @@ def halted():
     return db.get("autopilot_halted") or None
 
 
-def halt(reason):
-    db.put("autopilot_halted", {"t": time.time(), "reason": reason})
+def halt(reason, streak=False):
+    """streak: stopped for failed Shorts in a row, which a later Short that passes puts right (clear_streak)."""
+    db.put("autopilot_halted", {"t": time.time(), "reason": reason, **({"streak": True} if streak else {})})
     db.insert("INSERT INTO decisions(t, area, decision, evidence) VALUES(?,?,?,?)", time.time(), "autopilot",
               "paused making new Shorts", json.dumps({"reason": reason}))
     health.notify("autopilot", f"I've stopped making new YouTube Shorts for now: {reason}. "
@@ -60,6 +61,17 @@ def failure_streak():
             break
         n += 1
     return n
+
+
+def clear_streak():
+    """Lifts a stop for failures in a row once a Short made meanwhile has passed (2026-12-19: Short 110 was still being
+    built when three older ones failed; it passed and went public, but nothing new was made for days). True if it did."""
+    h = halted()
+    if not (isinstance(h, dict) and h.get("streak")) or failure_streak() >= config.general()["stop_after_failures"]:
+        return False
+    resume()
+    health.recovery("autopilot", "a later Short passed its checks", "making new Shorts again")
+    return True
 
 
 def _ready_count():
@@ -88,13 +100,13 @@ def maybe_make(now=None):
     from studio import jobs, topics
     now = now or time.time()
     g = config.general()
-    if not config.enabled() or not g["autopilot"] or halted() or jobs.paused():
+    if not config.enabled() or not g["autopilot"] or jobs.paused() or (halted() and not clear_streak()):
         return None
     if not guard.locked_channel() or not topics.niche():
         return None
     st = status(now)
     if st["failure_streak"] >= g["stop_after_failures"]:
-        halt(f"the last {st['failure_streak']} Shorts failed their checks")
+        halt(f"the last {st['failure_streak']} Shorts failed their checks", streak=True)
         return None
     if st["started_today"] >= st["max_per_day"]:
         return None

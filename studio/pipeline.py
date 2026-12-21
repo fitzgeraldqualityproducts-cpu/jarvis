@@ -132,11 +132,36 @@ def rendering(v, ctx):
     return "validating"
 
 
+def _out_of_calls(v):
+    """Raises the wait at once when this very cut already passed its other checks and only waits for the final review's
+    Claude call, with today's calls still used up. The whole set of checks used to run again every 30 minutes just to
+    find that out (Short 107, 2026-12-18: 37 times)."""
+    from studio import claude, finalreview
+    v = db.video(v["id"]) or v
+    meta = json.loads(v["meta"] or "{}")
+    sig = meta.get("review_waits")
+    if sig and sig not in (meta.get("review_cache") or {}) and sig == finalreview.cut_sig(v["path"]):
+        claude.check_cap()
+
+
+def _checked(vid):
+    """qa.check, remembering a cut that only waits for the final review's Claude call."""
+    from studio import finalreview, qa
+    try:
+        return qa.check(vid)
+    except jobs.QuotaWait:
+        now = db.video(vid)
+        db.set_video(vid, meta=json.dumps(dict(json.loads(now["meta"] or "{}"),
+                                               review_waits=finalreview.cut_sig(now["path"]))))
+        raise
+
+
 def validating(v, ctx):
     from studio import picfix, qa, video
+    _out_of_calls(v)
     picfix.clear(v["id"])                     # a redo round (below) is used by exactly one render
     video.metadata(v["id"])
-    r = qa.check(v["id"])
+    r = _checked(v["id"])
     fr = json.loads(db.video(v["id"])["meta"] or "{}").get("final_review")
     if fr and picfix.request(v["id"], fr):
         # Connor's pick 1 (2026-12-14): the scenes the final review flagged for their pictures are redone and the
@@ -279,6 +304,42 @@ def recheck(video_id):
                        f"re-renders them and checks it again by itself.")
     err = (db.video(video_id)["error"] or "").replace("Permanent: ", "")
     return state, f"Video {video_id} still doesn't pass: {err[:400]}"
+
+
+def promote(video_id):
+    """A held test Short that turned out well becomes a real one, when Connor asks for it (2026-12-21: eight finished
+    Shorts had been sitting unused). The rendered video goes through the same quality checks as every real Short (no
+    re-render); only a full pass makes it "ready", and from there the posting slots, publish mode and channel guard are
+    the usual ones. Anything else leaves it held. Returns (new state or None, message)."""
+    import os
+    from studio import qa, video
+    from studio.__main__ import TEST_HOLD
+    v = db.video(video_id)
+    if not v or v["state"] != "rejected" or v["error"] != TEST_HOLD:
+        return None, f"Video {video_id} isn't a held test Short; nothing done."
+    if not v["path"] or not os.path.isfile(v["path"]):
+        return None, f"Video {video_id}'s rendered video is gone; nothing done."
+    other = v["topic_id"] and db.one("SELECT id, state FROM videos WHERE topic_id=? AND id!=? AND state NOT IN "
+                                     "('failed','rejected') ORDER BY id DESC LIMIT 1", v["topic_id"], video_id)
+    if other:
+        return None, f"Video {other['id']} ({other['state']}) is already a real Short of the same idea; nothing done."
+    video.metadata(video_id)
+    r = qa.check(video_id)
+    if not r["ok"]:
+        why = "; ".join(f"{c['name']} ({c['detail']})" for c in r["failed"][:4])
+        return "rejected", f"Video {video_id} stays held, it doesn't pass the checks for a real Short: {why[:400]}"
+    with db.transaction() as c:
+        n = c.execute("UPDATE videos SET state='ready', stage_done='validating', owner=NULL, attempts=0, error=NULL, "
+                      "error_kind=NULL, not_before=0, finished=NULL, updated=?, state_since=? WHERE id=? AND "
+                      "state='rejected' AND error=?", (time.time(), time.time(), video_id, TEST_HOLD)).rowcount
+    if not n:
+        return None, f"Video {video_id} changed during the checks; nothing done."
+    if v["topic_id"]:
+        topics.set_status(v["topic_id"], "in_production", video_id=video_id, script_status="passed",
+                          publish_status="ready")
+    db.insert("INSERT INTO decisions(t, area, decision, evidence) VALUES(?,?,?,?)", time.time(), "publish",
+              f"held test Short {video_id} made a real one", json.dumps({"title": v["title"]}))
+    return "ready", f"Video {video_id} passed every check: it's ready and goes out on the normal schedule."
 
 
 def register():
