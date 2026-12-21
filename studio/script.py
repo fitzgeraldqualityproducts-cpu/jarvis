@@ -198,6 +198,39 @@ def _facts(topic):
     return [s for s in topic["sources"] if s.get("verdict") == "reachable"]
 
 
+# Short 117 (2026-12-20): the idea's "about as much as 100 elephants" (Short 116 kept it) was lost between the idea
+# and the script: the writer followed the twist ("how many of your own bodyweights") and dropped it. A strong
+# comparison the idea names (a number of everyday things you can picture) is handed to the writer to keep.
+COMPARISON = re.compile(r"\b((?:(?:about|roughly|nearly|almost|over|more than|as (?:much|heavy|big|tall|long|wide|fast|"
+                        r"loud|hot|bright) as|weighs?(?: about)?|equals?)\s+){0,3}(\d[\d,]*|a hundred|a thousand|"
+                        r"a million|a billion)\s+((?:[a-z]+\s+)?[a-z]{3,}s))\b", re.I)
+COMPARISON_SKIP = {"times", "people", "years", "days", "hours", "minutes", "seconds", "percent", "degrees", "ways",
+                   "things", "steps", "facts", "reasons", "parts", "pieces", "units", "kinds", "types"}
+
+
+def idea_comparison(topic):
+    """The idea's strongest everyday comparison ("about as much as 100 elephants"), or ""."""
+    from studio import video
+    text = " ".join(str((topic or {}).get(k) or "") for k in ("hook", "title"))
+    for m in COMPARISON.finditer(text):
+        noun = m.group(3).split()[-1].lower()
+        if noun in COMPARISON_SKIP or noun in video.UNITS or noun.rstrip("s") in video.UNITS:
+            continue
+        return " ".join(m.group(1).split())
+    return ""
+
+
+def comparison_text(topic):
+    """The writer's note to keep that comparison, or ""."""
+    cmp_ = idea_comparison(topic)
+    if not cmp_:
+        return ""
+    return (f"\n\nKEEP THE IDEA'S COMPARISON: the idea pictures the answer as \"{cmp_}\". Keep that picture in the "
+            "script (best in the payoff line or right after it, said once), unless the facts above can't back its "
+            "number: then use the closest everyday comparison the facts do back. A personal twist (your own weight) "
+            "may come too, but never instead of it.")
+
+
 def newcomer_text(topic, facts):
     """The writer's "say these first" list: the background facts the idea's rating said a newcomer needs, each with
     the fact id that states it (topics.background found them for free). "" when the idea has none."""
@@ -450,7 +483,7 @@ def write(topic, feedback=None, previous=None, only_originality=False, keep_orig
             learned += goldset.prompt_text()
         except Exception:
             pass
-    newcomer = newcomer_text(topic, facts)
+    newcomer = newcomer_text(topic, facts) + comparison_text(topic)
     prompt = f"""Write a YouTube Short script. Channel: {d.get('name', '')}. Positioning: {plan.get('positioning', '')}.
 Audience: {plan.get('audience', 'curious US adults')}. Style: {plan.get('style', 'calm, clear, conversational')}.
 Topic: {topic['title']}

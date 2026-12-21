@@ -1572,7 +1572,7 @@ def _answer_on_screen(lines, huds, diagrams=None):
         ov = (diagrams or {}).get(k) or {}
         shown = _t(ov.get("right") if ov.get("kind") == "equation" else ov.get("value"))
         if shown and re.search(r"\d", shown):
-            return relative_answer(commas(shown, "")[:24], ov.get("label") or "")
+            return relative_answer(commas(shown, "")[:24], ov.get("label") or "", _t(lines[k].get("text")))
     if not huds:
         return ""
     if k is not None and (heard(lines[k].get("text")) or (diagrams or {}).get(k)):
@@ -1580,13 +1580,14 @@ def _answer_on_screen(lines, huds, diagrams=None):
         # value), so the card took an earlier line's counter and read "440 mph". A payoff that says its own number
         # or has its own diagram is never answered by another line's counter: end_card uses the payoff's number.
         own_ok = isinstance(own, dict) and _t(own.get("value")) and not own.get("carried")
-        return relative_answer(commas(_t(own["value"]), own.get("label") or "")[:24], own.get("label") or "") \
-            if own_ok else ""
+        return relative_answer(commas(_t(own["value"]), own.get("label") or "")[:24], own.get("label") or "",
+                               _t(lines[k].get("text"))) if own_ok else ""
     order = ([k] if k is not None else []) + list(range(len(lines) - 2, 0, -1))
     for i in order:
         h = huds[i] if 0 <= i < len(huds) else None
         if isinstance(h, dict) and _t(h.get("value")) and not h.get("carried"):
-            return relative_answer(commas(_t(h["value"]), h.get("label") or "")[:24], h.get("label") or "")
+            return relative_answer(commas(_t(h["value"]), h.get("label") or "")[:24], h.get("label") or "",
+                                   _t(lines[i].get("text")) if 0 <= i < len(lines) else "")
     return ""
 
 
@@ -1598,11 +1599,35 @@ COMPARATIVE = re.compile(r"^(colder|hotter|warmer|cooler|faster|slower|more|less
 PER = re.compile(r"^(per|each|every|a|an)\s+(\w+)", re.I)
 
 
-def relative_answer(value, label):
+THAN = re.compile(r"^(\w+)\s+than\b", re.I)
+
+
+def _counts_things(value, line=""):
+    """True when value is a count of things ("7,000 of you", "100 elephants"), not an amount in a unit ("71.5 °C"),
+    or when the spoken line puts the comparison before the number ("more than 7,000")."""
+    v = _t(value)
+    m = re.match(r"^[-+]?[\d.,]+\s*(\S*)", v)
+    if not m:
+        return False
+    from studio import video
+    tail = m.group(1).strip(" ,.;:").lower()
+    if tail and tail not in video.UNITS:
+        return True
+    num = re.escape(v.split()[0]) if v.split() else ""
+    return bool(num) and bool(re.search(rf"\b(?:{COMPARATIVE.pattern[1:]})\s+than\s+(?:about\s+|nearly\s+)?{num}",
+                                       str(line or ""), re.I))
+
+
+def relative_answer(value, label, line=""):
     """The end card's number with the word that says what kind of number it is: "71.5 °C colder" for a counter
-    labelled "colder than the ground", "6.5 °C per km" for "per kilometer climbed"; else the value as it is."""
+    labelled "colder than the ground", "6.5 °C per km" for "per kilometer climbed"; else the value as it is.
+    Short 117 (cloud weight, 2026-12-20): "That water weighs more than 7,000 of you!" came out as "7,000 of you more":
+    a count of things ("7,000 of you", "100 elephants") compared with "more than" is said that way round: "more than
+    7,000 of you". line: the spoken line (it also decides for a bare number: "more than 7,000")."""
     v, lab = _t(value), " ".join(str(label or "").split()).lower()
     m = COMPARATIVE.match(lab)
+    if m and THAN.match(lab) and _counts_things(v, line) and m[1] not in v.lower():
+        return f"{m[1]} than {v}"
     if m and m[1] not in v.lower():
         return f"{v} {m[1]}"
     m = PER.match(lab)

@@ -16,7 +16,7 @@ type Mark = {frac: number; text: string; label: string};
 type GasState = {press: number; spread: number; heat: number};
 type Overlay = {kind: 'bars' | 'equation' | 'steps' | 'wave' | 'measure' | 'thermo' | 'orbit' | 'level' | 'gas' | 'count' | 'forces'
   | 'crowd' | 'shape';
-  n?: number; shape?: 'cube' | 'sphere'; side?: string; pull?: string; push?: string; icon?: string; x: number; y: number; w: number; h: number;
+  n?: number; each?: string; shape?: 'cube' | 'sphere'; side?: string; pull?: string; push?: string; icon?: string; x: number; y: number; w: number; h: number;
   a0?: number; a1?: number; marker?: 'far' | 'near' | 'none'; split?: boolean;
   labels?: {lamp?: string; you?: string; ball?: string; marker?: string}; litText?: string; darkText?: string;
   items?: (Bar | string)[]; terms?: string[]; right?: string; note?: string; log?: boolean;
@@ -344,6 +344,10 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
   // the payoff's value: as big as fits the room beside (or above) its drawing
   const answerSize = (text: string | undefined, room: number, plain: number) =>
     ov.answer ? Math.max(plain, Math.min(170, room / Math.max(1, String(text || '').length * 0.68))) : plain;
+  // Short 117: the drawings that are the picture (shape, forces, crowd) get a tall card (edit.BIG_BOX) and draw
+  // everything in it bigger, so they read on a phone
+  const tall = ov.h >= 600;
+  const labelSize = tall ? 56 : ov.h >= 450 ? 48 : 40;
   if (ov.kind === 'bars') {
     const bars = (ov.items || []) as Bar[];
     const row = (ov.h - 52 - (ov.note ? 30 : 0)) / Math.max(1, bars.length);
@@ -544,7 +548,7 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
     // Shorts 115/116 (Connor's pick, 2026-12-20): "as heavy as 100 elephants" was only said. The things fill a grid
     // one by one (fast, about a second and a half whatever the count), then the total pops in beside them.
     const n = Math.max(2, Math.min(100, ov.n || 2));
-    const gridW = Math.min(ov.w - 300, 520);
+    const gridW = tall ? ov.w - 330 : Math.min(ov.w - 300, 520);
     const gridH = ov.h - 70;
     let cols = Math.max(2, Math.ceil(Math.sqrt((n * gridW) / gridH)));
     for (const c of [cols, cols - 1, cols + 1, cols - 2, cols + 2]) {   // full rows when the count allows (100 -> 10 x 10)
@@ -570,8 +574,10 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
           <div style={{...big(true), fontSize: answerSize(ov.value, ov.w - 68 - cols * cell - 26, 130),
             color: p.palette.amber, opacity: Math.min(1, pop * 1.4), transform: `scale(${0.6 + 0.4 * pop})`,
             transformOrigin: 'left center'}}>{ov.value}</div>
-          {ov.label ? <div style={{fontFamily: SANS, fontWeight: 700, fontSize: ov.h >= 450 ? 48 : 40, letterSpacing: '0.03em',
+          {ov.label ? <div style={{fontFamily: SANS, fontWeight: 700, fontSize: labelSize, letterSpacing: '0.03em',
             maxWidth: ov.w - cols * cell - 100, marginTop: 4}}>{ov.label}</div> : null}
+          {ov.each ? <div style={{fontFamily: SANS, fontWeight: 700, fontSize: tall ? 40 : 32, color: p.palette.cyan,
+            marginTop: 10, opacity: k}}>each <span style={{color: p.palette.amber}}>{glyph}</span> = {ov.each}</div> : null}
         </div>
       </div>
     );
@@ -579,7 +585,8 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
   if (ov.kind === 'shape') {
     // Short 116: "picture a cube of cloud a kilometer across" drawn as it is said: the cube's edges draw in, its size
     // runs along the bottom edge, then the number about it (the weight) pops in beside it. A sphere: circle + equator.
-    const size = Math.min(ov.h - 70, 340);
+    const size = tall ? Math.min(ov.h - 120, Math.round(ov.w * 0.55)) : Math.min(ov.h - 70, 340);
+    const stroke = tall ? 8 : 6;
     const k = interpolate(t, [0.2, 1.4], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp',
       easing: (x) => 1 - Math.pow(1 - x, 2)});
     const pop = spring({frame: frame - Math.round(1.5 * fps), fps, config: {damping: 10, stiffness: 160},
@@ -596,11 +603,11 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
     const cube = edges.map((e, i) => {
       const part = Math.max(0, Math.min(1, k * edges.length - i));
       return <line key={i} x1={e[0]} y1={e[1]} x2={e[0] + (e[2] - e[0]) * part} y2={e[1] + (e[3] - e[1]) * part}
-        stroke="white" strokeWidth={6} strokeLinecap="round" opacity={len(e) > 0 ? 1 : 0} />;
+        stroke="white" strokeWidth={stroke} strokeLinecap="round" opacity={len(e) > 0 ? 1 : 0} />;
     });
     const r = size * 0.42;
     const sphere = <g>
-      <circle cx={size / 2} cy={size / 2} r={r} fill="rgba(255,255,255,0.08)" stroke="white" strokeWidth={6}
+      <circle cx={size / 2} cy={size / 2} r={r} fill="rgba(255,255,255,0.08)" stroke="white" strokeWidth={stroke}
         strokeDasharray={2 * Math.PI * r} strokeDashoffset={2 * Math.PI * r * (1 - k)} />
       <ellipse cx={size / 2} cy={size / 2} rx={r} ry={r * 0.28} fill="none" stroke="rgba(255,255,255,0.6)"
         strokeWidth={4} opacity={k} />
@@ -614,14 +621,14 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
               fill="rgba(255,255,255,0.08)" opacity={k} /> : null}{cube}</g>}
           </svg>
           <div style={{position: 'absolute', left: 0, top: sideY, width: ov.shape === 'sphere' ? size : a + 20,
-            textAlign: 'center', fontFamily: SANS, fontWeight: 700, fontSize: 40, color: p.palette.cyan,
+            textAlign: 'center', fontFamily: SANS, fontWeight: 700, fontSize: tall ? 58 : 40, color: p.palette.cyan,
             opacity: k}}>{ov.side}</div>
         </div>
         <div style={{display: 'flex', flexDirection: 'column', opacity: Math.min(1, pop * 1.4),
           transform: `scale(${0.6 + 0.4 * pop})`, transformOrigin: 'left center'}}>
-          {ov.label ? <div style={{fontFamily: SANS, fontWeight: 700, fontSize: ov.h >= 450 ? 48 : 40,
+          {ov.label ? <div style={{fontFamily: SANS, fontWeight: 700, fontSize: labelSize,
             letterSpacing: '0.03em', maxWidth: ov.w - size - 100}}>{ov.label}</div> : null}
-          {ov.value ? <div style={{...big(true), fontSize: Math.min(96, answerSize(ov.value, 2 * (ov.w - 68 - size - 26), 96)),
+          {ov.value ? <div style={{...big(true), fontSize: Math.min(tall ? 110 : 96, answerSize(ov.value, 2 * (ov.w - 68 - size - 26), tall ? 84 : 96)),
             color: p.palette.amber, marginTop: 8, maxWidth: ov.w - 68 - size - 26, lineHeight: 1.05}}>{ov.value}</div> : null}
         </div>
       </div>
@@ -632,8 +639,10 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
     // e.g. "gravity") points down at full length, the push arrow (cyan, e.g. "air pushing back") grows up until it
     // matches; then they're balanced and the label/value pops in beside them.
     const svgH = ov.h - 60;
-    const boxW = 340;
-    const cx = 70;
+    const boxW = tall ? 450 : 340;
+    const cx = tall ? 90 : 70;
+    const thick = tall ? 22 : 16;
+    const head = tall ? 34 : 26;
     const cy = svgH / 2;
     const full = svgH / 2 - 44;
     const run = Math.max(0.8, Math.min(span - 0.8, 1.6));
@@ -643,15 +652,15 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
     const pop = spring({frame: frame - Math.round((0.3 + run) * fps), fps, config: {damping: 10, stiffness: 160},
       durationInFrames: 14});
     const arrow = (dir: 1 | -1, len: number, col: string) => {
-      const y0 = cy + dir * 34;
+      const y0 = cy + dir * (tall ? 44 : 34);
       const y1 = y0 + dir * Math.max(0, len);
       return <g>
-        <line x1={cx} y1={y0} x2={cx} y2={y1 - dir * 18} stroke={col} strokeWidth={16} strokeLinecap="round" />
-        <polygon points={`${cx - 26},${y1 - dir * 22} ${cx + 26},${y1 - dir * 22} ${cx},${y1 + dir * 8}`} fill={col} />
+        <line x1={cx} y1={y0} x2={cx} y2={y1 - dir * 18} stroke={col} strokeWidth={thick} strokeLinecap="round" />
+        <polygon points={`${cx - head},${y1 - dir * 22} ${cx + head},${y1 - dir * 22} ${cx},${y1 + dir * 8}`} fill={col} />
       </g>;
     };
     const side = (text: string | undefined, col: string, y: number) => text ? <div style={{position: 'absolute',
-      left: cx + 56, top: y, width: boxW - cx - 56, fontFamily: SANS, fontWeight: 700, fontSize: 32, color: col,
+      left: cx + 60, top: y, width: boxW - cx - 60, fontFamily: SANS, fontWeight: 700, fontSize: tall ? 48 : 32, color: col,
       lineHeight: 1.1}}>{text}</div> : null;
     return (
       <div style={{...panel, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 20}}>
@@ -659,14 +668,14 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
           <svg width={boxW} height={svgH} style={{position: 'absolute', left: 0, top: 0}}>
             {arrow(1, full * pullIn, p.palette.amber)}
             {arrow(-1, full * k, p.palette.cyan)}
-            <circle cx={cx} cy={cy} r={30} fill="white" />
+            <circle cx={cx} cy={cy} r={tall ? 40 : 30} fill="white" />
           </svg>
           {side(ov.push, p.palette.cyan, 18)}
-          {side(ov.pull, p.palette.amber, svgH - 80)}
+          {side(ov.pull, p.palette.amber, svgH - (tall ? 120 : 80))}
         </div>
         <div style={{display: 'flex', flexDirection: 'column', opacity: Math.min(1, pop * 1.4),
           transform: `scale(${0.6 + 0.4 * pop})`, transformOrigin: 'left center'}}>
-          {ov.label ? <div style={{fontFamily: SANS, fontWeight: 700, fontSize: ov.h >= 450 ? 48 : 40,
+          {ov.label ? <div style={{fontFamily: SANS, fontWeight: 700, fontSize: labelSize,
             letterSpacing: '0.03em', maxWidth: ov.w - boxW - 90}}>{ov.label}</div> : null}
           {ov.value ? <div style={{...big(true), fontSize: answerSize(ov.value, ov.w - 68 - boxW - 20, 96),
             color: p.palette.amber, marginTop: 8, whiteSpace: 'nowrap'}}>{ov.value}</div> : null}

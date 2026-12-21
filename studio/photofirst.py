@@ -15,6 +15,10 @@ can't show those. No Claude call. Config "photo_first": false turns it off.
 """
 import re
 
+CROWD_WORDS = (r"\b(crowds?|(?:packed )?(?:stadiums?|arenas?|stands|squares?|streets?)(?: (?:full|packed|filled) "
+               r"(?:of|with) (?:tiny |small |cheering )?(?:people|fans))|packed (?:stadiums?|arenas?|stands|squares?|"
+               r"streets?)|audiences?|spectators|throngs?)\b")
+
 # (key, what the scene's picture words say, Pixabay search, [(word every Commons title must have, Commons search)])
 THINGS = [
     ("airliner", r"\b(jet ?liners?|airliners?|passenger (?:jets?|planes?)|jet planes?|jets?(?![- ]streams?)|air ?planes?|planes?|"
@@ -47,6 +51,9 @@ THINGS = [
     ("waterfall", r"\bwaterfalls?\b", "waterfall", [("waterfall", "waterfall")]),
     ("canyon", r"\bcanyons?\b", "canyon", [("canyon", "canyon")]),
     ("forest", r"\b(forests?|rainforests?)\b", "forest trees", [("forest", "forest")]),
+    # Short 117 (cloud weight, 2026-12-20): the payoff's painted "packed stadium full of tiny people" came out
+    # distorted (stills check: major). A crowd is a real photo first, the payoff included (see prepare)
+    ("crowd", CROWD_WORDS, "stadium crowd", [("crowd", "crowd stadium"), ("crowd", "crowd of people")]),
 ]
 _RX = [(key, re.compile(rx, re.I), pix, commons) for key, rx, pix, commons in THINGS]
 KEYS = {key for key, *_ in THINGS}
@@ -89,7 +96,8 @@ def want(scene, line=""):
     if not isinstance(scene, dict) or scene.get("real") or scene.get("footage_only"):
         return ""
     words = " ".join(str(scene.get(f) or "") for f in ("art",)).strip()
-    if not words or COMPOSITE.search(words):
+    # "a stadium full of people" is one photo of a crowd, not a combination of things
+    if not words or COMPOSITE.search(re.sub(CROWD_WORDS, " ", words, flags=re.I)):
         return ""
     key = thing_of(words)
     if not key:
@@ -107,7 +115,9 @@ def prepare(scenes, lines=(), skip=()):
     out, notes = [], []
     for k, sc in enumerate(scenes or []):
         try:
-            key = "" if k in set(skip or ()) else want(sc, lines[k] if k < len(lines) else "")
+            key = want(sc, lines[k] if k < len(lines) else "")
+            if k in set(skip or ()) and key != "crowd":
+                key = ""                           # the payoff keeps its painting, unless it's a crowd (Short 117)
             if key:
                 sc = dict(sc, real=key, photo_first=True)
                 notes.append(f"scene {k + 1}: real photo of {key} first")

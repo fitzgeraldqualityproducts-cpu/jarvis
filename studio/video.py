@@ -73,8 +73,10 @@ TEMPLATES = {
              "value}  shape 'cube' or 'sphere'; side = its size as said (e.g. '1 km'); label = what fills it (e.g. "
              "'cloud'); value = the number said about it with its unit (e.g. '1.1 million lb'), or ''",
     "crowd": "a crowd of the same thing filling the card one by one, then the total: {value, label, icon}  value = "
-             "how many, a whole number 2-100 the narrator says (e.g. '100'); label = what they are (e.g. 'elephants'); "
-             "icon one of elephant, person, car, bus, house, whale, plane, ball, cup (e.g. 'elephant')",
+             "how many, the whole number the narrator says (e.g. '100' or '7,000'; past 100 each figure stands for 10, "
+             "100, 1,000...); label = what they are (e.g. 'elephants', 'of you'); "
+             "icon one of elephant, person, car, bus, house, whale, plane, ball, cup (e.g. 'elephant'; 'person' for "
+             "people or 'you')",
 }
 
 
@@ -293,7 +295,7 @@ def _valid(s):
 
 
 COUNT_MAX = 24
-CROWD_MAX = 100
+CROWD_MAX = 10 ** 12     # Short 117: past 100 the crowd is drawn scaled (edit.crowd_scale), so 7,000 of you fits
 SHAPES = ("cube", "sphere")
 CROWD_ICONS = ("elephant", "person", "car", "bus", "house", "whale", "plane", "ball", "cup")
 
@@ -484,8 +486,8 @@ def plan(script_row, local=None):
     if drawings_on():
         tmpl += ("\nA line that asks the viewer to picture or imagine a shape of a stated size (\"picture a cube of "
                  "cloud a kilometer across\") shows that shape with the shape diagram, and a line that says how many of "
-                 "something it equals (\"as heavy as 100 elephants\") shows them with the crowd diagram: the voice "
-                 "describes it, so the screen draws it.")
+                 "something it equals (\"as heavy as 100 elephants\", \"more than 7,000 of you\") shows them with the "
+                 "crowd diagram: the voice describes it, so the screen draws it.")
     if forces_on():
         tmpl += ("\nA line where one force balances or fights another (air pushing back on a falling raindrop, "
                  "thrust against gravity) shows it with the forces diagram.")
@@ -940,7 +942,10 @@ def _replan(claude, prompt, ans, scenes, same):
     return ans, scenes
 
 
-_BESIDE = re.compile(r",?\s+\b(?:beside|next to|near|alongside|in front of|behind|orbiting|surrounded by)\b.*$", re.I)
+# Short 117: "a small adult in a red jacket, seen from behind" lost "behind" and kept a dangling "seen from": a "from"
+# right before the word is how the thing is seen, not something beside it
+_BESIDE = re.compile(r"(?<!\bfrom),?\s+\b(?:beside|next to|near|alongside|in front of|behind|orbiting|surrounded by)\b.*$",
+                     re.I)
 
 
 def _hero(ans):
@@ -1935,19 +1940,33 @@ def _toks(x):
     return re.sub(r"[^a-z0-9.]+", " ", x).split()
 
 
-def no_echo_labels(hud_list, lines):
+def _echoes(text, line):
+    said = " " + " ".join(_toks(line)) + " "
+    words = _toks(text)
+    return bool(words) and all(f" {w} " in said or f" {w.rstrip('s')} " in said for w in words)
+
+
+IDEA_LABEL_WORDS = 4
+
+
+def no_echo_labels(hud_list, lines, scenes=None):
     """The header's label dropped (its number stays) on a scene whose caption already says every word of it: the
     final review called "28 BILLION SWITCHES" over a caption saying the same thing duplicate text (Shorts 94, 101,
-    weekly failure review 2026-12-20). The hook is left to hook_header."""
+    weekly failure review 2026-12-20). The hook is left to hook_header.
+    Short 117 (2026-12-20): "Say you weigh 150 pounds." left "150 lb" with no label at all (its label "YOU" was
+    dropped), a number about nothing. A number left bare is labelled with what the scene is about (its planned
+    "idea", "your weight") when that is short and the caption doesn't already say it."""
     out = list(hud_list or [])
     for k in range(1, min(len(out), len(lines or []))):
         h = out[k]
-        if not isinstance(h, dict) or not h.get("label"):
+        if not isinstance(h, dict) or h.get("carried"):
             continue
-        said = " " + " ".join(_toks(lines[k])) + " "
-        words = _toks(h["label"])
-        if words and all(f" {w} " in said or f" {w.rstrip('s')} " in said for w in words):
-            out[k] = dict(h, label="")
+        if h.get("label") and _echoes(h["label"], lines[k]):
+            h = out[k] = dict(h, label="")
+        if not h.get("label") and "num" in h and scenes and k < len(scenes) and isinstance(scenes[k], dict):
+            idea = " ".join(str(scenes[k].get("idea") or "").split())
+            if idea and len(idea.split()) <= IDEA_LABEL_WORDS and not _echoes(idea, lines[k]):
+                out[k] = dict(h, label=phrase_label(idea, IDEA_LABEL_WORDS).upper())
     return out
 
 
@@ -2047,16 +2066,26 @@ def answer_size(value):
     return 150 if n <= 8 else 120 if n <= 12 else 96
 
 
-def answer_card(hud_list, beats):
+def answer_card(hud_list, beats, lines=None):
     """The payoff line's own number becomes the answer card: drawn big (answer_size), with the word that says what kind
-    of number it is ("71.5 °C colder"), and held through the whole payoff line (no 2.5 s fade)."""
+    of number it is ("71.5 °C colder"), and held through the whole payoff line (no 2.5 s fade).
+    Short 117: a count compared with "more than" keeps the number whole ("7,000 of you", never "7,000 of you more"):
+    its label, right above it, says "MORE THAN" (lines: the spoken lines, to tell which way round it was said)."""
     from studio import rules
     out = list(hud_list or [])
     k = next((i for i, b in enumerate(beats or []) if b == "payoff"), None)
     if k is None or not 0 < k < len(out) or not isinstance(out[k], dict) or out[k].get("carried"):
         return out
     h = dict(out[k], answer=True)
-    h["value"] = rules.relative_answer(h.get("value") or "", h.get("label") or "")
+    line = (lines or [])[k] if lines and k < len(lines) else ""
+    rel = rules.relative_answer(h.get("value") or "", h.get("label") or "", line)
+    m = rules.THAN.match(rel)
+    if m and rel.lower().endswith(str(h.get("value") or "").lower()):
+        lab = str(h.get("label") or "")
+        h["label"] = f"{m.group(1)} than".upper() if lab.isupper() or not lab else \
+            re.match(r"^\s*\w+\s+than\b", lab, re.I).group(0).strip()           # "MORE THAN, IN WATER WEIGHT" -> "MORE THAN"
+    else:
+        h["value"] = rel
     h.pop("holdFor", None)
     out[k] = h
     return out
@@ -2654,8 +2683,11 @@ def _depth_moves(raws, enh, starts, folder, pal, used, scenes=None, shot_raws=No
     def one(k, j, rp, e, cam, seconds):
         _shaded, img, shade = art.prepare(rp, pal, "hud", hd=e.get("hd"), parts=True)
         name = f"move_{k + 1:02d}.mp4" if j == 0 else f"move_{k + 1:02d}_{j + 1}.mp4"
+        sc = scenes[k] if k < len(scenes) and isinstance(scenes[k], dict) else {}
+        shot = (sc.get("shots") or [])[j] if j < len(sc.get("shots") or []) else {}
+        person = art.shows_person({"art": (shot.get("art") if isinstance(shot, dict) else "") or sc.get("art")})
         return motion.depth_clip(img, motion.load_depth(e["depth"]), seconds, k + j, folder / name, FPS, shade,
-                                 camera=cam if (j or len(plan[k]) > 1) else None)
+                                 camera=cam if (j or len(plan[k]) > 1) else None, keep_near=person)
     # each move is its own clip, so drawing a few at once gives the very same clips, sooner
     with ThreadPoolExecutor(max_workers=max(1, MOVE_WORKERS)) as pool:
         jobs_ = {(k, j): pool.submit(one, k, j, r, e, cam, secs) for k, parts in plan.items()
@@ -2993,13 +3025,13 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
     hud_list = huds(scenes, lines) if look == "hud" else None
     if hud_list and lines:
         hud_list = hook_header(hud_list, lines[0])
-        hud_list = no_echo_labels(hud_list, lines)
+        hud_list = no_echo_labels(hud_list, lines, scenes)
     if hud_list and eng["edit"] == "lively" and _art_mod().shots_on():
         hud_list = no_double_numbers(hud_list, edit.overlays(scenes, look))
     if hud_list and core_look:
         hud_list = rules.hud_hold(hud_list)                 # big numbers held 2-2.5 s, then they step aside
     if hud_list:                                            # the payoff's answer: the biggest thing on screen
-        hud_list = answer_card(hud_list, edit.beats_of(st["lines"], len(scenes)))
+        hud_list = answer_card(hud_list, edit.beats_of(st["lines"], len(scenes)), lines)
     progress("Drawing the scenes")
     imgs, boxes, stills = [], [], []
     if record:

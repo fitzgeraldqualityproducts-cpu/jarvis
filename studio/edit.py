@@ -260,13 +260,19 @@ def overlay(scene):
         return {"kind": "count", "n": int(n), "value": _fmt(n), "label": _short(scene.get("label"), 40),
                 "icon": icon if icon in COUNT_ICONS else "star", **ANSWER_BOX}   # Short 113: big enough to read
     if t == "crowd":
-        # Short 116 (Connor's pick, 2026-12-20): "as heavy as 100 elephants" drawn as 100 elephants
+        # Short 116 (Connor's pick, 2026-12-20): "as heavy as 100 elephants" drawn as 100 elephants.
+        # Short 117: "more than 7,000 of you" drew nothing (only 2-100 fit): a bigger crowd is drawn scaled, one
+        # figure for every 10, 100, 1,000... ("each = 100"), never more than CROWD_FIGURES figures.
         n = _num(scene.get("value"))
-        if n is None or not float(n).is_integer() or not 2 <= n <= 100:
+        if n is None or not float(n).is_integer() or n < 2:
+            return None
+        each = crowd_scale(n)
+        if not each:
             return None
         icon = str(scene.get("icon") or "").lower()
-        return {"kind": "crowd", "n": int(n), "value": _fmt(n), "label": _short(scene.get("label"), 40),
-                "icon": icon if icon in CROWD_ICONS else "ball", **ANSWER_BOX}
+        return {"kind": "crowd", "n": int(math.ceil(n / each)), "each": _fmt(each) if each > 1 else "",
+                "value": _fmt(n), "label": _short(scene.get("label"), 40),
+                "icon": icon if icon in CROWD_ICONS else "ball", **BIG_BOX}
     if t == "shape":
         # Short 116: "picture a cube of cloud a kilometer across" drawn edge by edge with its size
         side = _short(scene.get("side"), 14)
@@ -274,14 +280,14 @@ def overlay(scene):
         if not side or shape not in ("cube", "sphere"):
             return None
         return {"kind": "shape", "shape": shape, "side": side, "label": _short(scene.get("label"), 30),
-                "value": _short(scene.get("value"), 16), **ANSWER_BOX}
+                "value": _short(scene.get("value"), 16), **BIG_BOX}
     if t == "forces":
         # Short 114 (raindrop, Connor's pick 2): gravity down, air up, the up arrow growing until they match
         pull, push = _short(scene.get("pull"), 24), _short(scene.get("push"), 24)
         if not pull or not push:
             return None
         return {"kind": "forces", "pull": pull, "push": push, "label": _short(scene.get("label"), 30),
-                "value": _short(scene.get("value"), 14), **OVERLAY}
+                "value": _short(scene.get("value"), 14), **BIG_BOX}
     if t == "orbit":
         return orbit_overlay(scene)
     if t == "measure":
@@ -479,7 +485,25 @@ def opening_tease(ovs, beats, title_box):
 COUNT_ICONS = ("sun", "lap", "beat", "day", "drop", "star")
 CROWD_ICONS = ("elephant", "person", "car", "bus", "house", "whale", "plane", "ball", "cup")
 ANSWER_BOX = {"x": 80, "y": 570, "w": 850, "h": 500}     # the payoff's diagram: bigger, still above the captions
+# Short 117 (cloud weight, 2026-12-20): the cube (850 x 500) and forces (850 x 360) cards were too small to read on a
+# phone. The drawings that ARE the picture (shape, forces, crowd) get the whole space between the counter (it ends
+# about y 440) and the captions (they start about y 1240), and draw everything inside bigger (Short.tsx).
+BIG_BOX = {"x": 80, "y": 460, "w": 850, "h": 680}
+BIG_KINDS = ("forces", "crowd", "shape")
 ANSWER_KINDS = ("thermo", "level", "measure", "equation", "count", "forces", "crowd", "shape")
+CROWD_FIGURES = 100      # at most this many figures in a crowd; a bigger number is drawn scaled ("each = 100")
+CROWD_TOP = 10 ** 12     # past this a crowd of figures says nothing
+
+
+def crowd_scale(n):
+    """How many each figure of a crowd of n stands for: 1 up to CROWD_FIGURES, else the smallest power of ten that
+    brings it to CROWD_FIGURES figures or fewer (7,000 -> 100: 70 figures). 0 when n is out of range."""
+    if n is None or n < 2 or n > CROWD_TOP:
+        return 0
+    each = 1
+    while math.ceil(n / each) > CROWD_FIGURES:
+        each *= 10
+    return each
 
 
 def answer_overlay(ovs, beats, lines=None):
@@ -501,7 +525,8 @@ def answer_overlay(ovs, beats, lines=None):
         return {**ovs, k: {**ov, "items": items, **ANSWER_BOX, "answer": True}}
     if ov.get("kind") not in ANSWER_KINDS:
         return ovs
-    return {**ovs, k: {**ov, **ANSWER_BOX, "answer": True}}
+    box = BIG_BOX if ov.get("kind") in BIG_KINDS else ANSWER_BOX      # never smaller than the drawing already is
+    return {**ovs, k: {**ov, **box, "answer": True}}
 
 
 def overlay_box(ov):

@@ -326,10 +326,10 @@ def test_shape_and_crowd_scenes_validate_and_become_answer_cards():
     crowd = {"type": "crowd", "value": "100", "label": "elephants", "icon": "elephant"}
     cube = {"type": "shape", "shape": "cube", "side": "1 km", "label": "cloud", "value": "1.1 million lb"}
     assert video._valid(crowd) and video._valid(cube)
-    assert not video._valid(dict(crowd, value="250")) and not video._valid(dict(cube, shape="pyramid"))
+    assert video._valid(dict(crowd, value="7,000")) and not video._valid(dict(cube, shape="pyramid"))
     assert {"crowd", "shape"} <= video.DEMO_TYPES
     ov = edit.overlay(crowd)
-    assert ov["kind"] == "crowd" and ov["n"] == 100 and ov["icon"] == "elephant" and ov["h"] == edit.ANSWER_BOX["h"]
+    assert ov["kind"] == "crowd" and ov["n"] == 100 and ov["icon"] == "elephant" and ov["h"] == edit.BIG_BOX["h"]
     assert edit.overlay(dict(crowd, icon="dragon"))["icon"] == "ball"
     ov = edit.overlay(cube)
     assert ov["kind"] == "shape" and ov["side"] == "1 km" and ov["value"] == "1.1 million lb"

@@ -79,7 +79,32 @@ def segment(t, span):
     return j, max(0.0, t) - j * SEGMENT
 
 
-def lively_maps(depth, t, span, index, W=1080, H=1920, grid=None):
+# Short 117 (2026-12-20): "Say you weigh 150 pounds" sat over a person standing at the bottom of the picture, and the
+# camera pushed in towards the middle until the person was out of shot while their "150 lb" was still up. A picture
+# that shows a person pushes in towards its nearest things instead (the person, or the ground they stand on).
+NEAR_SHARE = 0.1          # the nearest tenth of the picture (by its depth map) is what the camera keeps
+FOCUS_X = (0.3, 0.7)      # how far the focus may move from the middle (share of width / height)
+FOCUS_Y = (0.35, 0.82)
+
+
+def near_focus(depth):
+    """(x, y) shares of the picture to push in towards: the middle of its nearest things. FOCUS when it can't tell."""
+    try:
+        d = np.asarray(depth, dtype=np.float32)
+        if float(d.max()) - float(d.min()) < 1e-3:
+            return FOCUS
+        h, w = d.shape[:2]
+        k = max(1, int(d.size * NEAR_SHARE))
+        top = np.argpartition(d.ravel(), d.size - k)[d.size - k:]
+        top = top[d.ravel()[top] > float(d.min())] if (d.ravel()[top] > float(d.min())).any() else top
+        ys, xs = np.unravel_index(top, d.shape)
+        return (round(min(FOCUS_X[1], max(FOCUS_X[0], float(xs.mean()) / w)), 3),
+                round(min(FOCUS_Y[1], max(FOCUS_Y[0], float(ys.mean()) / h)), 3))
+    except Exception:
+        return FOCUS
+
+
+def lively_maps(depth, t, span, index, W=1080, H=1920, grid=None, focus=None):
     """cv2.remap maps for the lively camera at t seconds into a scene: framing j of the picture, moving at
     LIVELY_ZOOM / LIVELY_DRIFT per second (the move turns with each framing). t=0 is exactly the picture."""
     j, u = segment(t, span)
@@ -91,7 +116,8 @@ def lively_maps(depth, t, span, index, W=1080, H=1920, grid=None):
     ddy = LIVELY_DRIFT * sp * u * sy
     s = base * (1.0 + LIVELY_ZOOM * sp * u * near)
     edge = 1.0 + (abs(ddx) / W + abs(ddy) / H) * 2.2
-    cx, cy = FOCUS[0] * W, FOCUS[1] * H
+    fx, fy = focus or FOCUS
+    cx, cy = fx * W, fy * H
     mx = cx + (xs - cx) / (s * edge) - ox - ddx * (near - 0.5)
     my = cy + (ys - cy) / (s * edge) - oy - ddy * (near - 0.5)
     return mx.astype(np.float32), my.astype(np.float32)
@@ -139,7 +165,7 @@ def move_for(index, camera=None):
     return BY_CAMERA.get(str(camera or "").lower()) or MOVES[index % len(MOVES)]
 
 
-def frame_maps(depth, k, move, W=1080, H=1920, grid=None, steady=False):
+def frame_maps(depth, k, move, W=1080, H=1920, grid=None, steady=False, focus=None):
     """cv2.remap maps for progress k (0..1) of a move: each output pixel looks back to where it came from.
     steady: the same speed all the way (the lively camera) instead of easing in and out."""
     _, zoom, dx, dy = move
@@ -147,7 +173,8 @@ def frame_maps(depth, k, move, W=1080, H=1920, grid=None, steady=False):
     e = min(1.0, max(0.0, k)) if steady else _ease(k)
     near = FAR_SHARE + (1 - FAR_SHARE) * depth          # how strongly this pixel follows the camera
     s = 1.0 + zoom * e * near
-    cx, cy = FOCUS[0] * W, FOCUS[1] * H
+    fx, fy = focus or FOCUS
+    cx, cy = fx * W, fy * H
     # an overall zoom that keeps the frame's edges covered while things shift sideways
     edge = 1.0 + (abs(dx) / W + abs(dy) / H) * 2.2 * e
     mx = cx + (xs - cx) / (s * edge) - dx * e * (near - 0.5)
@@ -172,7 +199,7 @@ def stretch(depth, maps):
     return worst
 
 
-def whole_objects(depth, seconds, index, move, steady, W=1080, H=1920, grid=None):
+def whole_objects(depth, seconds, index, move, steady, W=1080, H=1920, grid=None, focus=None):
     """The depth map with its near/far difference reduced just enough that no object tears during the move. The
     camera moves as fast as before; only how far near things slide past far ones changes. Smooth scenes (a beach, a
     landscape) come back as they were."""
@@ -185,9 +212,9 @@ def whole_objects(depth, seconds, index, move, steady, W=1080, H=1920, grid=None
                 j0 = j
             t += 0.05
         at = ends + [max(0.0, seconds - 1e-3)]
-        each = [lambda d, t=t: lively_maps(d, t, seconds, index, W, H, grid) for t in at]
+        each = [lambda d, t=t: lively_maps(d, t, seconds, index, W, H, grid, focus) for t in at]
     else:
-        each = [lambda d: frame_maps(d, 1.0, move, W, H, grid)]
+        each = [lambda d: frame_maps(d, 1.0, move, W, H, grid, focus=focus)]
     worst = max(stretch(depth, f) for f in each)
     if worst <= TEAR_LIMIT:
         return depth
@@ -195,9 +222,10 @@ def whole_objects(depth, seconds, index, move, steady, W=1080, H=1920, grid=None
     return (mid + (depth - mid) * (TEAR_LIMIT / worst)).astype(np.float32)
 
 
-def depth_clip(img, depth, seconds, index, out, fps=30, shade=None, camera=None):
+def depth_clip(img, depth, seconds, index, out, fps=30, shade=None, camera=None, keep_near=False):
     """Writes the scene's camera move to out (MP4, no sound). img: PIL RGB W x H (unshaded); depth: load_depth();
     shade: the cinematic look's (H, W, 1) shade, put on after the move so it stays behind the counter and caption.
+    keep_near: the picture shows a person: the camera pushes in towards its nearest things (near_focus).
     Returns out."""
     import cv2
     from clipper import media
@@ -208,7 +236,8 @@ def depth_clip(img, depth, seconds, index, out, fps=30, shade=None, camera=None)
     move = move_for(index, camera)
     steady = camera_mode() == "lively"
     n = max(1, int(math.ceil(seconds * fps)))
-    depth = whole_objects(depth, seconds, index, move, steady, W, H, grid)
+    focus = near_focus(depth) if keep_near else None
+    depth = whole_objects(depth, seconds, index, move, steady, W, H, grid, focus)
     keep = None if shade is None else (1.0 - shade)
     enc = media.h264_args(17)                 # the graphics card's encoder when it works, else the processor
     proc = media.popen(["-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}", "-r", fps, "-i", "-",
@@ -220,9 +249,9 @@ def depth_clip(img, depth, seconds, index, out, fps=30, shade=None, camera=None)
                 fr = a
             else:
                 if steady:
-                    mx, my = lively_maps(depth, f / fps, seconds, index, W, H, grid)
+                    mx, my = lively_maps(depth, f / fps, seconds, index, W, H, grid, focus)
                 else:
-                    mx, my = frame_maps(depth, f / max(1, n - 1), move, W, H, grid)
+                    mx, my = frame_maps(depth, f / max(1, n - 1), move, W, H, grid, focus=focus)
                 fr = cv2.remap(a, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT101)
             if keep is not None:
                 fr = np.clip(fr.astype(np.float32) * keep, 0, 255).astype(np.uint8)
