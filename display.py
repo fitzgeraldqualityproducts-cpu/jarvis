@@ -290,7 +290,10 @@ class _Handler(BaseHTTPRequestHandler):
             code, body, ctype = dashboard.handle(self.path)
         except Exception as e:
             code, body, ctype = 500, json.dumps({"error": f"{type(e).__name__}: {e}"}).encode(), "application/json"
-        self._send(code, body, ctype)
+        try:
+            self._send(code, body, ctype)
+        except (ConnectionError, TimeoutError):
+            pass                              # the browser closed the tab or moved on: nothing to answer
         return True
 
     def _send(self, code, body, ctype):

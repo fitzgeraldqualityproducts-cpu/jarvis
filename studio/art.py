@@ -569,8 +569,11 @@ def raw_pictures(video_id, scenes, lines, look="diagram", first_light=None):
         else:
             want.append((i, dict(w, out=str(out))))
     if want:
+        ahead = peak_ahead(video_id, scenes, lines, look, first_light, refs, folder)
+        if any(w.get("ref") for w in ahead) != any(w.get("ref") for _, w in want):
+            ahead = []                             # a reference picture loads an extra part: never mixed in for these
         with engines.heavy(_label()):
-            ans = engines.run("sdxl", "sdxl_worker", _job([w for _, w in want]))
+            ans = engines.run("sdxl", "sdxl_worker", _job([w for _, w in want] + ahead))
         errors = []
         for (i, w), r in zip(want, ans.get("images") or []):
             if r.get("ok") and Path(w["out"]).exists():
@@ -580,6 +583,24 @@ def raw_pictures(video_id, scenes, lines, look="diagram", first_light=None):
         if not have and errors:                    # say why, so the report shows the real reason
             raise engines.EngineError(f"{MODELS[model_name()]['label']} made no pictures: {errors[0][:240]}")
     return have
+
+
+def peak_ahead(video_id, scenes, lines, look, first_light, refs, folder):
+    """The peak scene's PEAK_TAKES extra takes fit() always asks for, painted in the first job (2026-12-21: they used
+    to load the picture model a second time). Same words, seeds and file names, so fit() finds them ready."""
+    if not fit_on():
+        return []
+    out = []
+    for i, sc in enumerate(scenes):
+        if not isinstance(sc, dict) or not sc.get("peak"):
+            continue
+        p = prompt(sc, lines[i] if i < len(lines) else "", look, light=first_light if i == 0 else None)
+        for t in range(1, PEAK_TAKES + 1):
+            w = _with_ref({"prompt": p, "seed": int(video_id) * 100 + i + 1000 * t}, sc, refs)
+            f = folder / f"art_{i + 1:02d}_{_rkey(w)}.png"
+            if not f.exists():
+                out.append(dict(w, out=str(f)))
+    return out
 
 
 # ---------- one reference picture per returning object (IP-Adapter, config "object_ref") ----------

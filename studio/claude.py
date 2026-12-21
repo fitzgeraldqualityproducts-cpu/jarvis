@@ -345,14 +345,19 @@ def _show(images):
     return rel, copies
 
 
-def ask(prompt, timeout=300, web=False, purpose="", images=(), model=None):
-    """Claude's answer as text. images: picture files Claude looks at (with the Read tool, nothing else).
-    model: a Claude model for this call only (None = this computer's usual one)."""
-    guard.allow("claude.ask", purpose or prompt[:120], record=False)
+def check_cap():
+    """Raises QuotaWait when today's studio calls are used up."""
     cap = config.general()["claude_calls_per_day"]
     if used_today() >= cap:
         # look again in 30 minutes (no Claude call is spent on a look), so raising the cap frees it soon
         raise QuotaWait(f"the studio has used today's {cap} Claude calls", min(_tomorrow(), time.time() + 1800))
+
+
+def ask(prompt, timeout=300, web=False, purpose="", images=(), model=None):
+    """Claude's answer as text. images: picture files Claude looks at (with the Read tool, nothing else).
+    model: a Claude model for this call only (None = this computer's usual one)."""
+    guard.allow("claude.ask", purpose or prompt[:120], record=False)
+    check_cap()
     if RUNNER is _claude:
         _shared_budget()
     db.put(f"claude_calls_{_today()}", used_today() + 1)

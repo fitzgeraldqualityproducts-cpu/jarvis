@@ -2546,11 +2546,12 @@ NO_CLAUDE = False       # set by `sample --style`: a re-render in another pictur
 
 
 def _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, look="diagram", stock=False,
-                  first_light=None):
+                  first_light=None, only=None):
     """The pictures are judged before anything is drawn on them (config stills_check, on by default). A picture
     with a major problem is replaced: by a free stock clip's picture (stock: this Short may use footage), else (for a
     NASA photo) by the picture painted for the scene before the photo took its place, else by a repaint, and only
-    then by a plain background (Connor, 2026-12-04: Short 58 had 4 of 7 scenes empty). Its extra AI shots are dropped. No Claude call beyond the check itself."""
+    then by a plain background (Connor, 2026-12-04: Short 58 had 4 of 7 scenes empty). Its extra AI shots are dropped. No Claude call beyond the check itself.
+    only: judge just these scenes (a redo round: the others already passed the review)."""
     from studio import art, finalreview
     if NO_CLAUDE:
         used["stills"] = "skipped (a style re-render makes no Claude calls)"
@@ -2558,7 +2559,8 @@ def _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, loo
     from studio import picfix
     peak = picfix.peak_scene(video_id, len(scenes))
     try:
-        res = finalreview.stills_check(video_id, raws, lines, photos, peak=peak)
+        res = finalreview.stills_check(video_id, raws if only is None else {k: raws[k] for k in raws if k in only},
+                                       lines, photos, peak=peak)
     except Exception as e:                        # (a used-up daily cap included: the after-render review still runs)
         used["stills"] = f"not checked ({str(e)[:160]})"
         return
@@ -2947,7 +2949,8 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
     lines = [ln["text"] for ln in st["lines"]]
     lines[0] = row["hook"]
     progress("Timing every word")
-    words, timing = word_times(src_voice, " ".join(lines), align=eng["align"])
+    from studio import keptpics
+    words, timing = keptpics.timed_words(folder, src_voice, " ".join(lines), eng["align"], word_times)
     used["align"] = timing["method"] + (f" ({timing['note']})" if timing.get("note") else "")
     if "scenes" not in meta:
         progress("Planning the visuals")
@@ -2996,64 +2999,91 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
         try:
             from studio import art
             from studio import picmemory
-            scenes, learned_notes = picmemory.prepare(video_id, scenes, lines)
-            if learned_notes:                     # rejected pictures teach the next Short (Connor, 2026-12-14)
-                used["picture_memory"] = "; ".join(learned_notes)[:400]
-            if footage_mod_photos_on():           # jets, chips, mountains...: a real photo first (pick 1, 2026-12-18)
-                from studio import photofirst, picfix as _pf
-                pk = _pf.peak_scene(video_id, len(scenes))
-                scenes, first_notes = photofirst.prepare(scenes, lines, skip={pk} if pk is not None else ())
-                if first_notes:
-                    used["photo_first"] = "; ".join(first_notes)[:400]
-            raws = art.raw_pictures(video_id, scenes, lines, look, first_light=test_set.get("first_frame"))
-            if raws and art.fit_on():
-                progress("Checking every picture fits its line (OpenCLIP)")
-                try:
-                    raws, fitrep = art.fit(video_id, scenes, lines, raws, look, first_light=test_set.get("first_frame"))
-                    still_broken = {k - 1 for k in fitrep.get("still_broken") or []}
-                    picmemory.note_fit(video_id, scenes, lines, fitrep)
-                    if art.harden_on():
-                        progress("Checking the pictures match each other and look sharp (OpenCLIP)")
-                        raws, hard = art.harden(video_id, scenes, lines, raws, look)
-                        picmemory.note_harden(video_id, scenes, lines, hard)
-                        hard_still = {int(x) - 1: ", ".join(map(str, v)) if isinstance(v, (list, tuple)) else str(v)
-                                      for x, v in (hard.get("still") or {}).items() if str(x).isdigit()}
-                        used["harden"] = (f"retaken {hard['retaken'] or 'none'}"
-                                          + (f", still off {hard['still']}" if hard.get("still") else "")
-                                          + (f" ({hard['error']})" if hard.get("error") else ""))
-                    used["fit"] = (f"OpenCLIP: lowest {min(fitrep['scores'].values()):.2f}, "
-                                   f"retaken {fitrep['retaken'] or 'none'}, plain {fitrep['plain'] or 'none'}")
-                    used["fit_scores"] = ", ".join(f"scene {k} {v:.2f}" for k, v in sorted(fitrep["scores"].items()))
-                except Exception as e:
-                    used["fit"] = f"not checked ({str(e)[:160]})"
-            if raws and footage_mod_photos_on():
-                photos = _real_photos(video_id, scenes, raws, used, broken=still_broken, lines=lines, look=look)
-            from studio import engines as _eng, space
-            if raws and (space.bodies_on() or space.count_on()):
-                progress("Drawing planets and counts from real photos")
-                space.apply(video_id, scenes, lines, raws, photos, used,
-                            _eng.outputs_dir("videos", str(video_id), "space"))
-            from studio import picfix
-            if raws:                                  # mistake-proof pictures (Connor's picks 1-4, 2026-12-14)
-                failing = {k: "broken after its retakes" for k in still_broken if k not in photos}
-                failing.update({k: f"{why} after its retakes" for k, why in hard_still.items() if k not in photos})
-                picfix.replace_failing(video_id, scenes, lines, raws, photos, failing, used, look)
-                picfix.check_keys(video_id, scenes, lines, raws, photos, used, look)
-                picfix.apply_redo(video_id, scenes, lines, raws, photos, used, look, meta)
-                picfix.fix_dark(video_id, scenes, lines, raws, photos, used, look)
-                picfix.fix_lettering(video_id, scenes, lines, raws, photos, used, look)
-                picfix.peak_takes(video_id, scenes, lines, raws, photos, used, look)
-            if raws:
-                _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, look=look,
-                              stock=look == "hud" and eng["footage"] == "pexels" and footage_ready(),
-                              first_light=test_set.get("first_frame"))
+            kept = keptpics.load(folder, row["id"], meta, len(scenes)) if record else None
+            redone = None                         # a redo round: only these scenes' pictures may change
+            if kept:                              # it starts from the exact pictures the review saw (2026-12-21)
+                progress("Keeping the reviewed pictures, redoing only the flagged ones")
+                scenes, raws, photos = kept["scenes"], kept["raws"], kept["photos"]
+                used.update({k: v for k, v in kept["used"].items() if k not in used})
+                from studio import picfix
+                if kept["done"]:                  # this round's render was cut off after its pictures were done
+                    redone = set()
+                    used["kept_pictures"] = "this round's pictures were already redone"
+                else:
+                    redone = keptpics.redo(
+                        video_id, scenes, lines, raws, photos, folder, used, look, meta,
+                        lambda only: _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, look=look,
+                                                   stock=look == "hud" and eng["footage"] == "pexels"
+                                                   and footage_ready(),
+                                                   first_light=test_set.get("first_frame"), only=only))
+            else:
+                scenes, learned_notes = picmemory.prepare(video_id, scenes, lines)
+                if learned_notes:                     # rejected pictures teach the next Short (Connor, 2026-12-14)
+                    used["picture_memory"] = "; ".join(learned_notes)[:400]
+                if footage_mod_photos_on():           # jets, chips, mountains...: a real photo first (pick 1, 2026-12-18)
+                    from studio import photofirst, picfix as _pf
+                    pk = _pf.peak_scene(video_id, len(scenes))
+                    scenes, first_notes = photofirst.prepare(scenes, lines, skip={pk} if pk is not None else ())
+                    if first_notes:
+                        used["photo_first"] = "; ".join(first_notes)[:400]
+                raws = art.raw_pictures(video_id, scenes, lines, look, first_light=test_set.get("first_frame"))
+                if raws and art.fit_on():
+                    progress("Checking every picture fits its line (OpenCLIP)")
+                    try:
+                        raws, fitrep = art.fit(video_id, scenes, lines, raws, look, first_light=test_set.get("first_frame"))
+                        still_broken = {k - 1 for k in fitrep.get("still_broken") or []}
+                        picmemory.note_fit(video_id, scenes, lines, fitrep)
+                        if art.harden_on():
+                            progress("Checking the pictures match each other and look sharp (OpenCLIP)")
+                            raws, hard = art.harden(video_id, scenes, lines, raws, look)
+                            picmemory.note_harden(video_id, scenes, lines, hard)
+                            hard_still = {int(x) - 1: ", ".join(map(str, v)) if isinstance(v, (list, tuple)) else str(v)
+                                          for x, v in (hard.get("still") or {}).items() if str(x).isdigit()}
+                            used["harden"] = (f"retaken {hard['retaken'] or 'none'}"
+                                              + (f", still off {hard['still']}" if hard.get("still") else "")
+                                              + (f" ({hard['error']})" if hard.get("error") else ""))
+                        used["fit"] = (f"OpenCLIP: lowest {min(fitrep['scores'].values()):.2f}, "
+                                       f"retaken {fitrep['retaken'] or 'none'}, plain {fitrep['plain'] or 'none'}")
+                        used["fit_scores"] = ", ".join(f"scene {k} {v:.2f}" for k, v in sorted(fitrep["scores"].items()))
+                    except Exception as e:
+                        used["fit"] = f"not checked ({str(e)[:160]})"
+                if raws and footage_mod_photos_on():
+                    photos = _real_photos(video_id, scenes, raws, used, broken=still_broken, lines=lines, look=look)
+                from studio import engines as _eng, space
+                if raws and (space.bodies_on() or space.count_on()):
+                    progress("Drawing planets and counts from real photos")
+                    space.apply(video_id, scenes, lines, raws, photos, used,
+                                _eng.outputs_dir("videos", str(video_id), "space"))
+                from studio import picfix
+                if raws:                                  # mistake-proof pictures (Connor's picks 1-4, 2026-12-14)
+                    failing = {k: "broken after its retakes" for k in still_broken if k not in photos}
+                    failing.update({k: f"{why} after its retakes" for k, why in hard_still.items() if k not in photos})
+                    picfix.replace_failing(video_id, scenes, lines, raws, photos, failing, used, look)
+                    picfix.check_keys(video_id, scenes, lines, raws, photos, used, look)
+                    picfix.apply_redo(video_id, scenes, lines, raws, photos, used, look, meta)
+                    picfix.fix_dark(video_id, scenes, lines, raws, photos, used, look)
+                    picfix.fix_lettering(video_id, scenes, lines, raws, photos, used, look)
+                    picfix.peak_takes(video_id, scenes, lines, raws, photos, used, look)
+                if raws:
+                    _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, look=look,
+                                  stock=look == "hud" and eng["footage"] == "pexels" and footage_ready(),
+                                  first_light=test_set.get("first_frame"))
             pk = peak_line(row, st)
             if raws and core_look and end_on_peak(scenes, raws, photos, pk):
                 used["ending"] = "the comment line keeps the peak's picture (no cut to another picture before the end card)"
             if raws:
                 ending = {len(scenes) - 1} if used.get("ending") and not right_before_end(pk, len(scenes)) else set()
-                picfix.fix_repeats(video_id, scenes, raws, photos, used, folder, allowed=ending)
-                picfix.fix_lookalikes(video_id, scenes, lines, raws, photos, used, look, allowed=ending)
+                if redone is None:
+                    picfix.fix_repeats(video_id, scenes, raws, photos, used, folder, allowed=ending)
+                    picfix.fix_lookalikes(video_id, scenes, lines, raws, photos, used, look, allowed=ending)
+                else:                             # the ending follows the peak's picture, so it may change with it
+                    may = redone | ({len(scenes) - 1} if used.get("ending") else set())
+                    fixed = picfix.fix_repeats(video_id, scenes, raws, photos, used, folder, allowed=ending, only=may)
+                    if redone:
+                        picfix.fix_lookalikes(video_id, scenes, lines, raws, photos, used, look, allowed=ending,
+                                              only=redone - {k - 1 for k in fixed})
+                if record:
+                    keptpics.save(folder, row["id"], meta, scenes, raws, photos, used)
             blank = sorted(set(art.blank_scenes(raws)) | {k + 1 for k in range(len(scenes)) if raws and k not in raws})
             if blank:                             # said loudly: the QA check "every scene has a picture" fails
                 used["blank_scenes"] = blank

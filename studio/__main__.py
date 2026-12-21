@@ -26,6 +26,8 @@
               description and notes (pack <video id>; also saved as pack.md next to the Short)
   recheck     re-runs the quality checks on a real Short that failed only at QA, using its rendered video
               (recheck <video id>; no re-render); a pass makes it ready for the normal posting schedule
+  promote     makes a held test Short a real one, only on Connor's yes (promote <video id>; no re-render): it must pass
+              every check, then goes out on the normal posting schedule
   approve     lets a Short held for your review (originality 5/10, everything else strong) go out like any
               other (approve --video <id>); without it, a held Short never goes out by itself
   test        a held test Short in one go: waits while a real Short is mid-step (--wait <minutes>, default 30,
@@ -375,7 +377,7 @@ def _script(argv):
     if "--topic" in argv:
         t = topics.topic(int(argv[argv.index("--topic") + 1]))
     else:
-        nxt = topics.pick_next()
+        nxt = topics.pick_next(later=topics.tested_only()) if "--fresh" in argv else topics.pick_next()
         t = topics.topic(nxt["id"]) if nxt else None
     if not t:
         print("No ideas ready. Double-click Find Video Ideas first.")
@@ -671,6 +673,11 @@ def _test(argv):
                 db.set_video(vid, state="rejected", error=TEST_HOLD, error_kind="permanent", owner=None,
                              finished=time.time())
                 print(f"Video {vid} held: {TEST_HOLD}.")
+        try:
+            from studio import topics
+            topics.release_tested()                # its idea can still become a real Short
+        except Exception as e:
+            print(f"(the test's idea stays marked as used: {str(e)[:100]})")
         db.put("test_pause", None)
         if not was:
             jobs.resume()
@@ -1001,6 +1008,15 @@ def main(argv):
         state, msg = pipeline.recheck(int(argv[1]))
         print(msg)
         return 0 if state in ("ready", "rendering") else 1
+    elif cmd == "promote":
+        from studio import pipeline
+        if len(argv) < 2 or not argv[1].isdigit():
+            print("Which held test Short? For example: promote 94")
+            return 1
+        health.startup()
+        state, msg = pipeline.promote(int(argv[1]))
+        print(msg)
+        return 0 if state == "ready" else 1
     elif cmd == "approve":
         return _approve(argv)
     elif cmd == "experiment":

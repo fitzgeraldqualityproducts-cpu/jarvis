@@ -62,20 +62,8 @@ def _add(checks, name, ok, detail=""):
 
 def blank_stretches(path, every=1.0):
     """Seconds sampled where the picture is (nearly) one flat colour."""
-    import cv2
-    cap = cv2.VideoCapture(str(path))
-    fps = cap.get(cv2.CAP_PROP_FPS) or 30
-    n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
-    bad, step = [], max(1, int(fps * every))
-    for f in range(0, n, step):
-        cap.set(cv2.CAP_PROP_POS_FRAMES, f)
-        ok, fr = cap.read()
-        if not ok:
-            continue
-        if float(np.std(fr)) < 4.0:
-            bad.append(round(f / fps, 1))
-    cap.release()
-    return bad
+    from studio import frames
+    return [round(t, 1) for t, fr in frames.sampled(path, every, rounded=False) if float(np.std(fr)) < 4.0]
 
 
 STATIC_DIFF = 1.0        # frames half a second apart that differ less than this (0-255 average) count as still
@@ -91,17 +79,11 @@ def _small(fr):
 
 def still_stretches(path, every=0.5):
     """[(start s, seconds)] where the picture hardly changes for longer than STATIC_MAX."""
-    import cv2
-    cap = cv2.VideoCapture(str(path))
-    fps = cap.get(cv2.CAP_PROP_FPS) or 30
-    n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
-    step, prev, run0, out = max(1, int(round(fps * every))), None, None, []
-    for f in range(0, n, step):
-        cap.set(cv2.CAP_PROP_POS_FRAMES, f)
-        ok, fr = cap.read()
-        if not ok:
-            continue
-        cur, t = _small(fr), f / fps
+    from studio import frames
+    fps, n = frames.size(path)
+    prev, run0, out = None, None, []
+    for t, fr in frames.sampled(path, every):
+        cur = _small(fr)
         if prev is not None and float(np.mean(np.abs(cur - prev))) < STATIC_DIFF:
             run0 = t - every if run0 is None else run0
         else:
@@ -111,7 +93,6 @@ def still_stretches(path, every=0.5):
         prev = cur
     if run0 is not None and prev is not None and (n - 1) / fps - run0 > STATIC_MAX:
         out.append((round(run0, 1), round((n - 1) / fps - run0, 1)))
-    cap.release()
     return out
 
 
@@ -150,20 +131,11 @@ def ending_quiet(path, after=None):
 def picture_holds(path, every=0.25, end=None):
     """[(start s, seconds)] for each stretch longer than HOLD_MAX where the picture underneath never changes (no cut,
     no new shot), however much the camera drifts. end: stop there (the end card)."""
-    import cv2
-    cap = cv2.VideoCapture(str(path))
-    fps = cap.get(cv2.CAP_PROP_FPS) or 30
-    n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+    from studio import frames
+    fps, n = frames.size(path)
     last = (n - 1) / fps if end is None else min((n - 1) / fps, float(end))
-    step, prev, since, out = max(1, int(round(fps * every))), None, 0.0, []
-    for f in range(0, n, step):
-        t = f / fps
-        if t > last:
-            break
-        cap.set(cv2.CAP_PROP_POS_FRAMES, f)
-        ok, fr = cap.read()
-        if not ok:
-            continue
+    prev, since, out = None, 0.0, []
+    for t, fr in frames.sampled(path, every, end=last):
         cur = _small(fr)
         for a, b in TEXT_BANDS:
             cur[a:b, :] = 0
@@ -174,7 +146,6 @@ def picture_holds(path, every=0.25, end=None):
         prev = cur
     if last - since > HOLD_MAX:
         out.append((round(since, 1), round(last - since, 1)))
-    cap.release()
     return out
 
 
@@ -512,18 +483,8 @@ def export_problems(info, rep=None, scenes=None, black=None, want=(1080, 1920), 
 
 def black_frames(path, every=0.5, level=8.0):
     """Seconds sampled where the picture is (nearly) black."""
-    import cv2
-    cap = cv2.VideoCapture(str(path))
-    fps = cap.get(cv2.CAP_PROP_FPS) or 30
-    n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
-    out, step = [], max(1, int(fps * every))
-    for f in range(0, n, step):
-        cap.set(cv2.CAP_PROP_POS_FRAMES, f)
-        ok, fr = cap.read()
-        if ok and float(fr.mean()) < level:
-            out.append(round(f / fps, 1))
-    cap.release()
-    return out
+    from studio import frames
+    return [round(t, 1) for t, fr in frames.sampled(path, every, rounded=False) if float(fr.mean()) < level]
 
 
 def visual_mode():

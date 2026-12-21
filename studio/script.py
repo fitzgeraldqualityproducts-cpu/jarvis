@@ -1723,8 +1723,11 @@ def _overlap(a, b):
 
 def similar_script(text, video_id=None):
     """(score, video_id) of the most similar earlier passed script."""
+    from studio.__main__ import TEST_HOLD
     best = (0.0, None)
-    for r in db.q("SELECT video_id, body FROM scripts WHERE status='passed' AND video_id IS NOT ?", video_id):
+    # a held test never reached a viewer, so the real Short of the same idea isn't a remake of it (2026-12-21)
+    for r in db.q("SELECT video_id, body FROM scripts WHERE status='passed' AND video_id IS NOT ? AND (video_id IS NULL "
+                  "OR video_id NOT IN (SELECT id FROM videos WHERE state='rejected' AND error=?))", video_id, TEST_HOLD):
         s = _overlap(text, r["body"] or "")
         if s > best[0]:
             best = (round(s, 2), r["video_id"])
