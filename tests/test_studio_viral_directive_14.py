@@ -99,7 +99,7 @@ def test_a_long_scene_gets_a_second_closer_shot(monkeypatch, tmp_path):
     monkeypatch.setattr(art, "prepare", lambda rp, pal, look, hd=None, parts=False: (None, rp, None))
     monkeypatch.setattr(motion, "load_depth", lambda p: p)
 
-    def clip(img, dep, seconds, seed, out, fps, shade, camera=None):
+    def clip(img, dep, seconds, seed, out, fps, shade, camera=None, **_kw):
         made.append((str(img), str(dep), round(seconds, 2)))
         out.write_bytes(b"x")
         return out
