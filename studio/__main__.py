@@ -73,6 +73,7 @@
   sample      makes a side-by-side sample with the upgraded tools from a finished Short (--video <id>):
               its voice and video next to the current ones; changes nothing and uploads nothing.
               --footage: a Short planned before stock footage existed gets footage searches (one Claude call)
+  --new-writer (test, script): this run only, scripts by the short rulebook on Opus 5.6 (studio/writer.py)
   --new-looks (video, sample): this run only, with the looks that wait for Connor's OK (storyboard shots, the
               wave/ruler/demonstration diagrams, bold captions, 768x1344 pictures); the saved settings are not changed
   --style 3d|real (with --new-looks: test, video, sample): this run only, the picture style; "3d" = clean 3D
@@ -238,6 +239,17 @@ def _new_looks(argv):
     return True
 
 
+def _new_writer(argv):
+    """--new-writer (test, script): the short rulebook and its own Claude model for this run only (studio/writer.py),
+    until Connor approves a sample. Config is not changed."""
+    if "--new-writer" not in argv:
+        return False
+    from studio import writer
+    writer.FORCE = True
+    print(f"New writer on for this run only: the short rulebook, written by {writer.model() or 'the usual model'}.")
+    return True
+
+
 STYLES = ("3d", "real")
 
 
@@ -359,6 +371,7 @@ def _script(argv):
     import subprocess
     from studio import data_dir, db, narration, script, topics
     health.startup()
+    _new_writer(argv)
     if "--topic" in argv:
         t = topics.topic(int(argv[argv.index("--topic") + 1]))
     else:
@@ -589,7 +602,8 @@ def _test(argv):
     import threading
     from studio import db, jobs
     health.startup()
-    rest = [a for a in argv[1:] if a != "--new-looks"]
+    rest = [a for a in argv[1:] if a not in ("--new-looks", "--new-writer")]
+    _new_writer(argv)
     wait = TEST_WAIT_MINUTES
     if "--wait" in rest:
         i = rest.index("--wait")

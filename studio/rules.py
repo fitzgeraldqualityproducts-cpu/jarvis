@@ -336,6 +336,9 @@ def cta_type(text):
     if t.endswith("?") and re.search(r"\b(would you|which would|do you|could you|will you|are you|which one|"
                                      r"you rather|your pick|you'd)\b", low) and re.search(r"\bor\b", low):
         return "binary"
+    from studio import writer
+    if writer.on() and writer.lands(t):            # the new writer ends on a plain statement that lands the answer
+        return "loop"
     return None
 
 
