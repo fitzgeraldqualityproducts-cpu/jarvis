@@ -274,20 +274,36 @@ def overlay(scene):
                 "value": _fmt(n), "label": _short(scene.get("label"), 40),
                 "icon": icon if icon in CROWD_ICONS else "ball", **BIG_BOX}
     if t == "shape":
-        # Short 116: "picture a cube of cloud a kilometer across" drawn edge by edge with its size
+        # Short 116: "picture a cube of cloud a kilometer across" drawn edge by edge with its size.
+        # Upgrade 4 (Short 117): a cube is a volume: all three sides are labelled (Short.tsx), its volume shows when
+        # the voice says it ("volume", set by rules.heard_only) and its front face splits into smaller cubes
         side = _short(scene.get("side"), 14)
         shape = str(scene.get("shape") or "cube").lower()
         if not side or shape not in ("cube", "sphere"):
             return None
         return {"kind": "shape", "shape": shape, "side": side, "label": _short(scene.get("label"), 30),
-                "value": _short(scene.get("value"), 16), **BIG_BOX}
+                "value": _short(scene.get("value"), 16), **({"volume": _short(scene["volume"], 22)}
+                                                             if scene.get("volume") and shape == "cube" else {}),
+                **BIG_BOX}
+    if t == "inside":
+        # upgrade 4 (Short 117): "each cubic meter of cloud holds half a gram of water" over another cloud. A
+        # see-through cube of the size said fills with tiny dots (droplets, grains, molecules), then the amount pops in
+        side = _short(scene.get("side"), 14)
+        if not side or not _short(scene.get("label"), 30):
+            return None
+        return {"kind": "inside", "side": side, "label": _short(scene.get("label"), 30),
+                "value": _short(scene.get("value"), 18), **BIG_BOX}
     if t == "forces":
-        # Short 114 (raindrop, Connor's pick 2): gravity down, air up, the up arrow growing until they match
+        # Short 114 (raindrop, Connor's pick 2): gravity down, air up, the up arrow growing until they match.
+        # Upgrade 4 (Short 117): "held" draws the mechanism, many small drops held up by rising air while a big one
+        # forms and falls ("fall": what happens to it), instead of one dot between two arrows
         pull, push = _short(scene.get("pull"), 24), _short(scene.get("push"), 24)
         if not pull or not push:
             return None
+        held = str(scene.get("held")).lower() in ("true", "1", "yes")
         return {"kind": "forces", "pull": pull, "push": push, "label": _short(scene.get("label"), 30),
-                "value": _short(scene.get("value"), 14), **BIG_BOX}
+                "value": _short(scene.get("value"), 14),
+                **({"held": True, "fall": _short(scene.get("fall"), 30)} if held else {}), **BIG_BOX}
     if t == "orbit":
         return orbit_overlay(scene)
     if t == "measure":
@@ -489,10 +505,33 @@ ANSWER_BOX = {"x": 80, "y": 570, "w": 850, "h": 500}     # the payoff's diagram:
 # phone. The drawings that ARE the picture (shape, forces, crowd) get the whole space between the counter (it ends
 # about y 440) and the captions (they start about y 1240), and draw everything inside bigger (Short.tsx).
 BIG_BOX = {"x": 80, "y": 460, "w": 850, "h": 680}
-BIG_KINDS = ("forces", "crowd", "shape")
-ANSWER_KINDS = ("thermo", "level", "measure", "equation", "count", "forces", "crowd", "shape")
+BIG_KINDS = ("forces", "crowd", "shape", "inside")
+ANSWER_KINDS = ("thermo", "level", "measure", "equation", "count", "forces", "crowd", "shape", "inside")
 CROWD_FIGURES = 100      # at most this many figures in a crowd; a bigger number is drawn scaled ("each = 100")
 CROWD_TOP = 10 ** 12     # past this a crowd of figures says nothing
+
+
+CUBE_UNITS = {   # a side's unit -> (the volume's unit as shown, how many of it per side**3)
+    "km": ("m³", 1e9), "kilometer": ("m³", 1e9), "kilometers": ("m³", 1e9), "kilometre": ("m³", 1e9),
+    "m": ("liters", 1e3), "meter": ("liters", 1e3), "meters": ("liters", 1e3), "metre": ("liters", 1e3),
+    "cm": ("cm³", 1.0), "mi": ("cubic miles", 1.0), "mile": ("cubic miles", 1.0), "miles": ("cubic miles", 1.0),
+    "ft": ("cubic feet", 1.0), "foot": ("cubic feet", 1.0), "feet": ("cubic feet", 1.0)}
+BIG_NAMES = ((1e12, "trillion"), (1e9, "billion"), (1e6, "million"))
+
+
+def cube_volume(side):
+    """(value, text) for a cube with this side ("1 km" -> (1e9, "1 billion m³")); None when the side isn't a plain
+    length. The volume shows only when the voice says it (rules.heard_only)."""
+    m = re.match(r"^\s*(\d[\d,]*(?:\.\d+)?|a|an|one)\s*([a-z]+)\s*$", str(side or "").lower())
+    if not m or m.group(2) not in CUBE_UNITS:
+        return None
+    n = 1.0 if m.group(1) in ("a", "an", "one") else float(m.group(1).replace(",", ""))
+    unit, per = CUBE_UNITS[m.group(2)]
+    v = n ** 3 * per
+    for big, name in BIG_NAMES:
+        if v >= big:
+            return v, f"{_fmt(v / big)} {name} {unit}"
+    return v, f"{_fmt(v)} {unit}"
 
 
 def crowd_scale(n):

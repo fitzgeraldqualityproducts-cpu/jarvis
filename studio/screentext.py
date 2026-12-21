@@ -139,9 +139,11 @@ def _runs(times, every):
     return [t for i, t in enumerate(ts) if i + 1 < len(ts) and ts[i + 1] - t <= every * 1.5 + 1e-6]
 
 
-def check(path, expected, pictures=(), size=(1080, 1920), every=0.5, reader=None, seen=None):
+def check(path, expected, pictures=(), size=(1080, 1920), every=0.5, reader=None, seen=None, spoken=()):
     """The finished video's text against what the Short should show. expected: every string the Short may put on
-    screen (narration, titles, labels, end card). pictures: the source pictures, whose own writing is skipped."""
+    screen (narration, titles, labels, end card). pictures: the source pictures, whose own writing is skipped.
+    spoken: the narration's sentences; with them, a text block whose words come from one sentence in another order
+    ("7,000 of you / more") and two blocks saying the same number with their own words at once block too (upgrade 4)."""
     W, H = size
     reader = reader or ocr
     exp = [norm(e) for e in expected if norm(e)]
@@ -194,8 +196,71 @@ def check(path, expected, pictures=(), size=(1080, 1920), every=0.5, reader=None
     for text, ts in under.items():
         if _runs(ts, every):
             advice.append(f"\"{text}\" sits under YouTube's buttons ({_runs(ts, every)[0]:g} s)")
+    for text, ts in blocks_problems(by_t, spoken, pic_text).items():
+        if _runs(ts, every):
+            block.append(f"{text} at {_runs(ts, every)[0]:g} s")
     stray = [{"text": text, "t": _runs(ts, every)[0]} for text, ts in wrong.items() if _runs(ts, every)]
     return {"block": block[:6], "advice": advice[:4], "lines": len(rows), "samples": len(by_t), "stray": stray[:6]}
+
+
+def blocks(rows):
+    """One sample's OCR lines joined into text blocks: lines of about the same height stacked right under each other
+    and sharing some width are one caption or one card ("7,000 of you" over "more"). Different sizes (a small
+    label over a big number) stay apart. Returns [{"text", "box"}] top to bottom."""
+    rows = sorted(rows, key=lambda r: r["box"][1])
+    out = []
+    for r in rows:
+        b = r["box"]
+        h = max(1.0, b[3] - b[1])
+        best = None
+        for blk in out:
+            last = blk["last"]
+            lh = max(1.0, last[3] - last[1])
+            gap = b[1] - last[3]
+            # lower-case words without tall letters ("more") read ~half as tall as "7,000 of you"; a small label
+            # over a big number is ~3x smaller and stays apart. OCR boxes of stacked lines may touch or overlap a little
+            if max(h, lh) / min(h, lh) <= 2.3 and -0.5 * min(h, lh) <= gap <= 0.5 * min(h, lh) and \
+                    min(b[2], last[2]) - max(b[0], last[0]) > 0 and (best is None or abs(gap) < best[0]):
+                best = (abs(gap), blk)
+        if best:
+            blk = best[1]
+            blk["text"] += " " + r["text"].strip()
+            blk["box"] = (min(blk["box"][0], b[0]), blk["box"][1], max(blk["box"][2], b[2]), b[3])
+            blk["last"] = b
+        else:
+            out.append({"text": r["text"].strip(), "box": tuple(b), "last": tuple(b)})
+    return [{"text": x["text"], "box": x["box"]} for x in out]
+
+
+def blocks_problems(by_t, spoken=(), pic_text=()):
+    """{problem: [times]} for jumbled blocks and repeated information (upgrade 4, Short 117)."""
+    from studio import screenplan
+    out = {}
+    if not spoken:
+        return out
+    for t, rs in by_t.items():
+        bl = [b for b in blocks(rs) if not (pic_text and matches(norm(b["text"]), pic_text))]
+        for b in bl:
+            if screenplan.out_of_order(b["text"], spoken):
+                out.setdefault(f"\"{b['text'][:40]}\" puts the script's words in the wrong order", []).append(t)
+        for i in range(len(bl)):
+            for j in range(i + 1, len(bl)):
+                a, c = bl[i], bl[j]
+                same = screenplan.numbers(a["text"]) & screenplan.numbers(c["text"])
+                wa = [w for w in screenplan.toks(a["text"]) if not screenplan.NUM.search(w)]
+                wc = [w for w in screenplan.toks(c["text"]) if not screenplan.NUM.search(w)]
+                # a counter holding "150 lb" beside its caption is the number hold; two phrases with the same number
+                # ("7,000 of you more" and "than 7,000 of you!") are the same information twice
+                if same and len(wa) >= 2 and len(wc) >= 2:
+                    out.setdefault(f"\"{a['text'][:24]}\" and \"{c['text'][:24]}\" show the same number twice", []).append(t)
+    return out
+
+
+def sentences(*texts):
+    out = []
+    for t in texts:
+        out += [x.strip() for x in re.split(r"(?<=[.!?])\s+", str(t or "")) if x.strip()]
+    return out
 
 
 def lettering(path, reader=None):

@@ -767,6 +767,10 @@ def heard(text):
     for m in re.finditer(r"\b(a|an|one)\s+(hundred|thousand|million|billion|trillion)\b", t, re.I):
         w = m.group(2).lower()
         out.append((SCALE_WORDS.get(w, 100.0), ""))
+    # upgrade 4: "a kilometer wide", "each cubic meter", "per liter" say one of that unit (a drawing's "1 km" side)
+    if re.search(r"\b(a|an|one|each|every|per)\s+(?:(?:cubic|square)\s+)?(?:kilo|centi|milli)?(?:met(?:er|re)|mile|foot|"
+                 r"inch|lit(?:er|re)|gram|pound|ton(?:ne)?|second|minute|hour|day|week|year|yard)s?\b", t, re.I):
+        out.append((1.0, ""))
     for m in HEARD_WORD.finditer(t):
         w = m.group(2).lower()
         if w in MULTIPLE:
@@ -885,6 +889,19 @@ def heard_only(line, scene, before=""):
         vals = _screen_values(sc.get("value"))
         if vals and not all(is_heard(v, said) for v, _ in vals):
             notes.append(f"took \"{_t(sc.get('value'))}\" off the shape diagram: the voice never says it")
+            sc = dict(sc, value="")
+        from studio import edit
+        vol = edit.cube_volume(sc.get("side")) if str(sc.get("shape") or "cube").lower() == "cube" else None
+        if vol and is_heard(vol[0], said):            # upgrade 4: "fills a billion of them" -> "1 billion m³"
+            sc = dict(sc, volume=vol[1])
+    elif t == "inside":
+        # the cube's size and what fills it must be said (upgrade 4); an unsaid amount comes off, the drawing stays
+        side = _screen_values(sc.get("side"))
+        if side and not all(is_heard(v, said) for v, _ in side):
+            return plain(f"the drawing \"{_t(sc.get('side'))}\""), notes
+        vals = _screen_values(sc.get("value"))
+        if vals and not all(is_heard(v, said) for v, _ in vals):
+            notes.append(f"took \"{_t(sc.get('value'))}\" off the drawing: the voice never says it")
             sc = dict(sc, value="")
     elif t == "forces":
         # the arrows need no number; a number shown with them must be said, else it comes off
@@ -1438,7 +1455,7 @@ _CAT_WORDS = (
                      r"wide|panorama)\b"),
 )
 DIAGRAMS = ("equation", "compare", "scale", "steps", "measure", "wave", "temperature", "level", "orbit", "number",
-            "count", "forces", "shape", "crowd")
+            "count", "forces", "shape", "crowd", "inside")
 
 
 def category(sc, shot=None):

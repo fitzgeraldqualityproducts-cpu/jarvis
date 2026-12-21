@@ -66,12 +66,19 @@ TEMPLATES = {
     "forces": "a push against a pull on one thing, two arrows: {pull, push, label, value}  pull = what pulls it "
               "(e.g. 'gravity'), push = what pushes back (e.g. 'air pushing back'); the push arrow grows until it "
               "matches the pull; label = what happens once they match (e.g. 'top speed'); value = the number the "
-              "narrator says for it with its unit (e.g. '20 mph'), or '' when none is said",
+              "narrator says for it with its unit (e.g. '20 mph'), or '' when none is said; held = true when MANY "
+              "small things stay up while the push holds them (droplets in rising air) and fall = what happens to a "
+              "big one (e.g. 'big drops fall as rain'), drawn as many dots held up and one big drop falling",
     # Shorts 115/116 (Connor's pick, 2026-12-20): "picture a cloud cube a kilometer across" and "about 100
     # elephants" were only said; the screen kept showing plain clouds
     "shape": "a shape the narrator asks you to picture, drawn line by line with its size: {shape, side, label, "
              "value}  shape 'cube' or 'sphere'; side = its size as said (e.g. '1 km'); label = what fills it (e.g. "
-             "'cloud'); value = the number said about it with its unit (e.g. '1.1 million lb'), or ''",
+             "'cloud'); value = the number said about it with its unit (e.g. '1.1 million lb'), or ''; a cube's "
+             "three sides are all labelled, and its volume shows when the narrator says it",
+    # upgrade 4 (Short 117): "each cubic meter of cloud holds half a gram of water" showed another cloud
+    "inside": "what fills one small unit of something, drawn as a see-through cube that fills with tiny dots: {side, "
+              "label, value}  side = the cube's size as said (e.g. '1 m'); label = what the dots are (e.g. 'water "
+              "droplets'); value = how much is in it, as said, with its unit (e.g. 'half a gram')",
     "crowd": "a crowd of the same thing filling the card one by one, then the total: {value, label, icon}  value = "
              "how many, the whole number the narrator says (e.g. '100' or '7,000'; past 100 each figure stands for 10, "
              "100, 1,000...); label = what they are (e.g. 'elephants', 'of you'); "
@@ -289,6 +296,8 @@ def _valid(s):
         if t == "crowd":
             n = _num(s["value"])
             return n is not None and float(n).is_integer() and 2 <= n <= CROWD_MAX
+        if t == "inside":
+            return bool(str(s["side"]).strip()) and bool(str(s.get("label") or "").strip())
     except (KeyError, TypeError, ValueError):
         return False
     return False
@@ -479,7 +488,7 @@ def plan(script_row, local=None):
     from studio import art as _art
     tmpl = "\n".join(f"- {k}: {v}" for k, v in TEMPLATES.items()
                      if (k not in NEW_TEMPLATES or _art.shots_on()) and (k != "count" or count_on())
-                     and (k != "forces" or forces_on()) and (k not in ("shape", "crowd") or drawings_on()))
+                     and (k != "forces" or forces_on()) and (k not in ("shape", "crowd", "inside") or drawings_on()))
     if count_on():                              # the new diagrams wait for Connor's OK
         tmpl += ("\nA line that says how many times something happens in a stretch of time (five sunrises in "
                  "eight hours, 16 laps a day, 100,000 heartbeats) shows it with the count diagram.")
@@ -487,10 +496,13 @@ def plan(script_row, local=None):
         tmpl += ("\nA line that asks the viewer to picture or imagine a shape of a stated size (\"picture a cube of "
                  "cloud a kilometer across\") shows that shape with the shape diagram, and a line that says how many of "
                  "something it equals (\"as heavy as 100 elephants\", \"more than 7,000 of you\") shows them with the "
-                 "crowd diagram: the voice describes it, so the screen draws it.")
+                 "crowd diagram: the voice describes it, so the screen draws it. A line that says how much of "
+                 "something is in one small unit (\"each cubic meter of cloud holds half a gram of water\", \"a liter "
+                 "of air holds...\") shows it with the inside diagram, not another picture of the whole thing.")
     if forces_on():
         tmpl += ("\nA line where one force balances or fights another (air pushing back on a falling raindrop, "
-                 "thrust against gravity) shows it with the forces diagram.")
+                 "thrust against gravity) shows it with the forces diagram; when many small things are held up "
+                 "(cloud droplets in rising air, dust in wind) set held true and say in fall what happens to a big one.")
     from studio import lessons
     learned = lessons.advice("video")
     from studio import picmemory
@@ -964,7 +976,7 @@ def _hero(ans):
 # scene in a row and about a third of the Short; the payoff and the last line always show the main subject.
 STANDIN_SHARE = 0.35
 DEMO_TYPES = {"equation", "compare", "scale", "steps", "wave", "measure", "temperature", "orbit", "level", "count", "forces",
-              "shape", "crowd"}
+              "shape", "crowd", "inside"}
 SUBJECT_VIEWS = ("wide shot, a new angle", "closer view, filling the frame", "seen from a different side, wide",
                  "in its real setting, wide shot")
 
@@ -1710,6 +1722,7 @@ def _even_groups(d, f, words, idx):
     only 1-2 words when the line is long enough to avoid it."""
     if not idx:
         return []
+    from studio import screenplan
     least = MIN_GROUP if len(idx) >= 2 * MIN_GROUP else 1
     for strict in (True, False):
         for n in range(max(1, math.ceil(len(idx) / BOLD_WORDS)), len(idx) + 1):
@@ -1718,11 +1731,18 @@ def _even_groups(d, f, words, idx):
             cuts, prev = [], 0
             for c in range(1, n):
                 b = round(c * len(idx) / n)
-                for cand in (b, b - 1, b + 1):
+                # upgrade 4 (Short 117: "That water weighs more" / "than 7,000 of you!"): the break goes where the
+                # phrase ends (screenplan.break_cost), up to two words from the even split
+                best = None
+                for cand in (b, b - 1, b + 1, b - 2, b + 2):
                     ok = not strict or (cand - prev >= least and len(idx) - cand >= least * (n - c))
-                    if ok and prev < cand < len(idx) and re.search(r"[.,;:!?]$", words[idx[cand - 1]]["w"]):
-                        b = cand
-                        break
+                    if ok and prev < cand < len(idx):
+                        cost = screenplan.break_cost(words[idx[cand - 1]]["w"], words[idx[cand]]["w"]) + \
+                            abs(cand - b) * 1.25
+                        if best is None or cost < best[0]:
+                            best = (cost, cand)
+                if best:
+                    b = best[1]
                 b = max(prev + 1, min(b, len(idx) - (n - c)))
                 # a number never ends a page away from its unit (Short 103: "air cools 6.5" / "degrees Celsius
                 # per kilometer climbed."): the number moves to the next page, with its unit
@@ -3257,6 +3277,15 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                     cap_props = {"pages": pages_, "keywords": [], "caption": dict(LINE_CAPTION, maxLines=3), "look": "hud"}
             else:
                 cap_props, cap_boxes = _caption_props(words, pal)
+            screen_rep = None
+            if look == "hud":
+                # upgrade 4 (Short 117): every caption, counter, card and diagram on one timeline before the render
+                from studio import screenplan
+                if screenplan.mode():
+                    pages_, hud_list, ovs, screen_rep = screenplan.plan(
+                        cap_props["pages"], cap_props["caption"], starts, hud_list, ovs, card, lines[0], lines)
+                    cap_props["pages"] = pages_
+                    used["screen_plan"] = screen_rep
             props = {"fps": FPS, "width": W, "height": H, "duration": round(end, 3), "audio": padded.name,
                      "words": [{"w": w["w"], "s": float(w["s"]), "e": float(w["e"])} for w in words],
                      "palette": {k: pal[k] for k in ("cyan", "amber", "text", "background")},
@@ -3282,7 +3311,8 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
             tmp.replace(out)
             used["encoder"] = (rr or {}).get("encoder", "libx264")
             shown = {i for p in cap_props["pages"] for i in p["words"]}
-            rep = {"caption_boxes": cap_boxes, "caption_words_shown": len(shown)}
+            rep = {"caption_boxes": cap_boxes, "caption_words_shown": len(shown),
+                   **({"screen_plan": screen_rep} if screen_rep else {})}
             used["compose"] = "Remotion (animated captions)"
         except Exception as e:
             used["compose"] = f"classic (Remotion wasn't used: {str(e)[:200]})"

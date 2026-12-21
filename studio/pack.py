@@ -99,6 +99,8 @@ def build(video_id):
     else:
         out["description"] = ""
     out["claims"] = claim_ledger(video_id, checks, lines)
+    from studio import calcledger            # upgrade 4: every number of the maths, re-run on its own
+    out["calculations"] = calcledger.ledger(st.get("model"), lines, checks.get("claims"))
     out["viral"] = mechanism(checks, lines)
     out["notes"] = notes(checks, st, rep, meta)
     perf = meta.get("performance")
@@ -248,6 +250,16 @@ def markdown(p):
                 out.append(f"  Note: {c['note']}")
             if c.get("added_word"):
                 out.append("  Jarvis added a word so it isn't said as more certain than it is.")
+    if p.get("calculations"):
+        out += ["", "## Calculation ledger"]
+        for c in p["calculations"]:
+            val = "?" if c.get("value") is None else f"{c['value']:g}"
+            out.append(f"- {c['claim']}: {val} {c.get('unit') or ''} ({c['status']}; from {c.get('source') or '?'})")
+            if c.get("formula"):
+                out.append(f"  Formula: {c['formula']}" + (f" = {c['recalculated']:.4g} re-run" if
+                                                            c.get("recalculated") is not None else ""))
+            if c.get("assumptions"):
+                out.append("  Assumes: " + "; ".join(c["assumptions"]))
     out += ["", "## Notes on the creative choices"] + [f"- {x}" for x in p["notes"] or ["(none)"]]
     if p.get("performance"):
         pf = p["performance"]

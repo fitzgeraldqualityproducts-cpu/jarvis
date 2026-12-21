@@ -319,7 +319,10 @@ explanation afterwards):
    term or assumption before the line that introduces it. The working stays in the model and "calcs" (the hidden
    maths): unit changes, constants (gravity's 9.8, the speed of light), well-known references and numbers from the
    facts are never read out. Your own assumed or example value is said once, with why it is fair, in a few words
-   ("say it's 0.1 mm thick, about a sheet of paper"; never the stiff aside "my pick"). Never use a technical label (a band name like
+   ("say it's 0.1 mm thick, about a sheet of paper"; never the stiff aside "my pick"). A volume or area you work
+   out is said with its shape and every side ("a cube of cloud a kilometer on each side"), never one size alone ("a
+   kilometer wide"); a value that varies (a content, density or average) is said as typical ("a typical puffy cloud
+   holds about..."). Never use a technical label (a band name like
    "Ks", an abbreviation, a term of art) unless a line before says in plain words what it is; plain words are
    better. Two different quantities (a sheet's length and a street's, material used and material
    left) never share a number or a word. The last line's answer follows from the lines before it and answers the
