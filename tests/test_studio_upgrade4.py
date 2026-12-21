@@ -252,3 +252,40 @@ def test_real_photo_is_judged_by_its_name_not_the_long_description(monkeypatch, 
                       "light": "faint sunlight"}}
     got = video._photos_that_fit([sc], {0: (tmp_path / "p.png", {})})
     assert 0 in got and seen[0][0] == "a photo of Voyager 1" and "Neptune" not in " ".join(seen[0])
+
+
+def test_a_blue_ultraviolet_sun_is_not_natural_but_a_blue_neptune_is(tmp_path):
+    from PIL import Image
+    from studio import space
+    blue, warm = tmp_path / "uv.png", tmp_path / "sun.png"
+    Image.new("RGB", (64, 64), (40, 80, 220)).save(blue)
+    Image.new("RGB", (64, 64), (250, 190, 60)).save(warm)
+    assert not space.natural(blue, "sun") and space.natural(warm, "sun") and space.natural(blue, "neptune")
+
+
+def test_a_named_probe_with_no_fitting_photo_gets_nasas_own_view(monkeypatch, tmp_path):
+    from studio import art, footage
+    asked = []
+
+    def photo(q, folder, used=()):
+        asked.append(q)
+        return (tmp_path / "v.png", {"id": "art1"}) if "artist concept" in q else (None, None)
+    monkeypatch.setattr(footage, "photo", photo)
+    monkeypatch.setattr(art, "framed_photo", lambda src, out, info=None, **k: None)
+    monkeypatch.setattr(video, "_photos_that_fit", lambda scenes, c: dict(c))
+    scenes = [{"real": "Voyager 1", "art": "the Voyager 1 probe far from the Sun"},
+              {"real": "Grand Canyon", "art": "the Grand Canyon at dusk"}]
+    seen = set()
+    got = video._craft_views(scenes, {0: "a.png", 1: "b.png"}, {}, {}, tmp_path, seen)
+    assert list(got) == [0] and asked == ["Voyager 1 spacecraft artist concept"] and "art1" in seen
+
+
+def test_the_opening_picture_is_not_lent_while_others_are_left(monkeypatch, tmp_path):
+    from studio import art
+    picked = []
+    monkeypatch.setattr(art, "stand_in_index", lambda scenes, pool, k: (picked.append(sorted(pool)), min(pool))[1])
+    monkeypatch.setattr(art, "reframe", lambda src, out, k: out)
+    raws = {0: "launch.png", 1: "a.png", 2: "b.png", 3: "bad.png"}
+    how = {}
+    video._stand_ins([{}] * 4, raws, {}, [3], how, tmp_path)
+    assert picked == [[1, 2]] and how[3].startswith("a nearby")

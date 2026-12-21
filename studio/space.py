@@ -68,7 +68,7 @@ LINE_KIND = [(re.compile(p, re.I), b) for p, b in (
     (r"\b(gas giants?|giant planets?)\b", "jupiter"),
     (r"\b(ocean|water) (?:world|planet)s?\b", "uranus"))]
 QUERIES = {"moon": ["full moon", "moon full disk"], "earth": ["blue marble earth", "earth full disk", "earth"],
-           "sun": ["sun full disk", "sun"], "saturn": ["saturn cassini", "saturn"],
+           "sun": ["sun visible light", "sun full disk", "sun"], "saturn": ["saturn cassini", "saturn"],
            "jupiter": ["jupiter full disk", "jupiter"]}
 STARS = 420                 # stars on the field
 NUM_WORDS = {w: i for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen "
@@ -240,6 +240,24 @@ def vivid(path):
     return round(float(contrast + colour), 3)
 
 
+WARM = ("sun", "mars", "venus", "jupiter", "saturn", "mercury", "io")   # bodies that are never blue to the eye
+
+
+def natural(path, body=""):
+    """False for a false-colour picture of a body that is warm-coloured to the eye (Short 118's Sun was NASA's
+    ultraviolet one, PIA21740, deep blue): its lit pixels are more blue than red. Other bodies always pass."""
+    if body not in WARM:
+        return True
+    from PIL import Image
+    with Image.open(path) as im:
+        a = np.asarray(im.convert("RGB").resize((160, 160)), dtype=np.float32)
+    lit = a[a.mean(-1) > 40]
+    if lit.size == 0:
+        return True
+    r, g, b = lit[:, 0].mean(), lit[:, 1].mean(), lit[:, 2].mean()
+    return bool(r >= b and not (g > 1.25 * r and g > 1.25 * b))      # not blue, not ultraviolet green
+
+
 def judge(name, opening=False):
     """The photo chooser for footage.photo: a body's photo must show it whole (best: biggest, most vivid); an
     opening photo of anything else is the most vivid of the first few. None: the first usable photo, as before."""
@@ -248,7 +266,7 @@ def judge(name, opening=False):
     b = body_word(name) if is_body(name) else ""
     if b:
         def score(p):
-            if not whole(p, b):
+            if not whole(p, b) or not natural(p, b):
                 return None
             d = disc(p) or {}
             return vivid(p) + min(0.5, float(d.get("share") or 0))
