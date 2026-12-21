@@ -361,7 +361,14 @@ picture and let the camera move. Change shots only where a sentence ends, a numb
 back to the opening subject is good for the payoff or the ending when it now shows the answer (the raindrop lands
 gently on the palm again, now that we know why). Example for "why don't raindrops hurt": palm close-up as the drop
 lands; the same drop falling with no air, drawn as a what-if; its speed climbing on a readout; air streaming past
-the drop; air's push matching gravity, speed levelling off; the drop landing gently on the palm again."""
+the drop; air's push matching gravity, speed levelling off; the drop landing gently on the palm again.
+Plan the pictures as ONE visual chain before choosing any: for every scene also give "sees" (what the viewer sees,
+under 10 words), "changes" (what changes on screen from the scene before) and "leads_to" (how it hands over to the
+next scene). Each step zooms into, opens out of or transforms the last one. Example for "how heavy is a cloud": the
+cloud up close; inside it, tiny droplets drifting (an inside diagram of one cubic meter); that cubic meter grows into
+a cube a kilometer on each side (shape diagram); the cube's water as a crowd of people (crowd diagram); rising air
+holding the droplets up while a big drop falls (forces, held). Never three pictures in a row of the same subject from
+the same view: a new idea gets a new way to show it."""
 
 
 def meaning_on():
@@ -408,6 +415,42 @@ def repeats(scenes):
     """The scenes the re-plan counts as repeats: the same picture (alike), and with scene_meaning on also the
     scenes that teach nothing new (same_idea)."""
     return sorted(set(alike(scenes)) | (set(same_idea(scenes)) if meaning_on() else set()))
+
+
+RUN_VIEWS = ("close-up, filling the frame", "seen from inside it, close", "seen from far below, wide",
+             "seen from above, looking down")
+RUN_MAX = 2              # at most this many pictures in a row of one subject from the same kind of view
+
+
+def same_view_runs(scenes):
+    """Scenes (0-based) that are the 3rd, 4th... picture in a row of the same subject with no diagram between them
+    (Short 117: a cloud in 12 of 15 sampled frames, each line a new idea). Continuity is fine; the same view isn't."""
+    out, run, prev = [], 0, None
+    for i, sc in enumerate(scenes or []):
+        if not isinstance(sc, dict) or str(sc.get("type") or "") in DEMO_TYPES or str(sc.get("type")) == "number":
+            run, prev = 0, None
+            continue
+        w = _art_words(sc)
+        if prev and w and len(prev & w) / max(1, min(len(prev), len(w))) >= ALIKE_REDO:
+            run += 1
+        else:
+            run = 1
+        prev = w or prev
+        if run > RUN_MAX:
+            out.append(i)
+    return out
+
+
+def vary_views(scenes):
+    """Each scene of a same-view run (same_view_runs) seen a new way: a close-up, from inside, from below, from
+    above, unless the planner already named its view. Free: only the picture words change."""
+    out = [dict(sc) if isinstance(sc, dict) else sc for sc in scenes or []]
+    for n, i in enumerate(same_view_runs(out)):
+        art = str(out[i].get("art") or "")
+        if art and not re.search(r"close-up|close up|from (inside|above|below|behind|space)|aerial|macro|wide shot",
+                                 art, re.I):
+            out[i]["art"] = f"{art.rstrip('. ')}, {RUN_VIEWS[n % len(RUN_VIEWS)]}"
+    return out
 
 
 LOCAL_PLAN = None          # tests swap this: prompt -> the local brain's JSON answer (dict) or None
@@ -678,6 +721,8 @@ Lines:
         scenes = standin_limit(scenes, lines, [str(ln.get("beat") or "") for ln in st.get("lines") or []],
                                ans.get("subject"), _hero(ans), topic=lines[0] if lines else "")
         scenes = hook_real(scenes, lines[0] if lines else "")
+        if meaning_on():
+            scenes = vary_views(scenes)          # upgrade 4: never three same-view pictures of one subject in a row
     out = []
     for i, line in enumerate(lines):
         s = scenes[i] if i < len(scenes) else None

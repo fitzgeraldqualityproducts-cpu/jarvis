@@ -164,6 +164,30 @@ def shape_check(model, lines):
     return []
 
 
+def repair(draft):
+    """Free fix for a shape gap: "a cloud a kilometer wide" -> "a cloud a kilometer on each side" (the cube the maths
+    assumed). Changes draft["lines"] in place; returns [{"line", "before", "after"}]."""
+    model = draft.get("model") if isinstance(draft.get("model"), dict) else None
+    lines = draft.get("lines") or []
+    out = []
+    for it in shape_check(model, lines) if model else []:
+        k = it["line"] - 1
+        ln = lines[k] if 0 <= k < len(lines) else None
+        text = str(ln.get("text") if isinstance(ln, dict) else ln or "")
+        m = ONE_SIDE.search(text)
+        if not m or m.group(1).lower() not in ("wide", "across", "long", "tall", "high", "deep"):
+            continue
+        new = text[:m.start(1)] + "on each side" + text[m.end(1):]
+        if isinstance(ln, dict):
+            lines[k] = dict(ln, text=new)
+        else:
+            lines[k] = new
+        out.append({"line": it["line"], "before": text, "after": new})
+    if out:
+        draft["lines"] = lines
+    return out
+
+
 def typical_check(model, lines):
     """A sourced value that varies (a content, density, average) said as if exact. Advice only."""
     from studio import narrative

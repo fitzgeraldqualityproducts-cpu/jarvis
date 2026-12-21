@@ -97,6 +97,13 @@ def out_of_order(text, lines):
     return jumbled
 
 
+def reads_on(text, lines):
+    """True when a label that ends on a joining word reads on into its number as the voice says it ("MORE THAN" +
+    "7,000 of you" is "more than 7,000 of you"); "WATER IN" + "Half a gram" is said nowhere."""
+    ws = toks(text)
+    return bool(ws) and any(_subseq(ws, toks(ln.get("text") if isinstance(ln, dict) else ln)) for ln in lines or [])
+
+
 # ---------- the timeline ----------
 
 def _caption_box(text, caption, size=None):
@@ -185,8 +192,9 @@ def resolve(items, lines=None):
     items = [dict(it) for it in items]
     fixes = []
     for it in items:
-        whole = f"{it.get('label', '')} {it.get('value', '')}".strip()     # a label reads on into its number
-        if it["kind"] in GRAPHICS and it.get("label") and (dangling(whole) or out_of_order(whole, lines)):
+        whole = f"{it.get('label', '')} {it.get('value', '')}".strip()
+        if it["kind"] in GRAPHICS and it.get("label") and (dangling(whole) or out_of_order(whole, lines) or
+                                                           (dangling(it["label"]) and not reads_on(whole, lines))):
             fixes.append({"do": "relabel", "ref": it["ref"], "to": "",
                           "why": f"label \"{it['label']}\" doesn't read as a phrase from the script"})
             it["text"], it["label"] = it["value"], ""

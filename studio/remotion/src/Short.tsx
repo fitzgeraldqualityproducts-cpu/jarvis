@@ -586,7 +586,8 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
   if (ov.kind === 'shape') {
     // Short 116: "picture a cube of cloud a kilometer across" drawn as it is said: the cube's edges draw in, its size
     // runs along the bottom edge, then the number about it (the weight) pops in beside it. A sphere: circle + equator.
-    const size = tall ? Math.min(ov.h - 120, Math.round(ov.w * 0.55)) : Math.min(ov.h - 70, 340);
+    const size = Math.round((tall ? Math.min(ov.h - 120, Math.round(ov.w * 0.55)) : Math.min(ov.h - 70, 340)) *
+      (ov.volume ? 0.84 : 1));                 // room for the volume line under it
     const stroke = tall ? 8 : 6;
     const k = interpolate(t, [0.2, 1.4], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp',
       easing: (x) => 1 - Math.pow(1 - x, 2)});
@@ -614,6 +615,10 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
         strokeWidth={4} opacity={k} />
     </g>;
     const sideY = ov.shape === 'sphere' ? size / 2 + r + 6 : y0 + a + 14;
+    const volume = ov.volume ? <div style={{position: 'absolute', left: 0, right: 0, bottom: tall ? 30 : 14,
+      textAlign: 'center', fontFamily: SANS, fontWeight: 700, fontSize: tall ? 50 : 38, color: p.palette.cyan,
+      opacity: interpolate(t, [1.5, 2.3], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'})}}>
+      {ov.side} × {ov.side} × {ov.side} = {ov.volume}</div> : null;
     // upgrade 4 (Short 117): a cube is a volume, so its height and depth are labelled too, and once drawn its front
     // face splits into smaller cubes (a 10 x 10 grid) while the volume ("= 1 billion m³") comes in
     const sideFont = tall ? 46 : 34;
@@ -652,9 +657,9 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
             letterSpacing: '0.03em', maxWidth: ov.w - size - 100}}>{ov.label}</div> : null}
           {ov.value ? <div style={{...big(true), fontSize: Math.min(tall ? 110 : 96, answerSize(ov.value, 2 * (ov.w - 68 - size - 26), tall ? 84 : 96)),
             color: p.palette.amber, marginTop: 8, maxWidth: ov.w - 68 - size - 26, lineHeight: 1.05}}>{ov.value}</div> : null}
-          {ov.volume ? <div style={{fontFamily: SANS, fontWeight: 700, fontSize: tall ? 52 : 38, color: p.palette.cyan,
-            marginTop: 10, opacity: split, whiteSpace: 'nowrap'}}>= {ov.volume}</div> : null}
+
         </div>
+        {volume}
       </div>
     );
   }
@@ -756,12 +761,12 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
                 fill={p.palette.amber} opacity={0.3 + 0.7 * grow} />
               <circle cx={bx} cy={by} r={br} fill={p.palette.amber} />
             </svg>
-            <div style={{position: 'absolute', left: W2 * 0.18 + 34, bottom: 6, fontFamily: SANS, fontWeight: 700,
-              fontSize: tall ? 40 : 30, color: p.palette.cyan, opacity: upK}}>{ov.push}</div>
           </div>
           <div style={{display: 'flex', flexDirection: 'column', gap: 10}}>
+            <div style={{fontFamily: SANS, fontWeight: 700, fontSize: tall ? 44 : 34, color: p.palette.cyan,
+              opacity: upK}}>↑ {ov.push}</div>
             <div style={{fontFamily: SANS, fontWeight: 700, fontSize: tall ? 44 : 34, color: p.palette.amber,
-              opacity: 0.3 + 0.7 * grow}}>{ov.pull}</div>
+              opacity: 0.3 + 0.7 * grow}}>↓ {ov.pull}</div>
             {ov.fall ? <div style={{fontFamily: SANS, fontWeight: 700, fontSize: labelSize, maxWidth: ov.w - W2 - 90,
               opacity: Math.min(1, pop * 1.4)}}>{ov.fall}</div> : null}
             {ov.label && !ov.fall ? <div style={{fontFamily: SANS, fontWeight: 700, fontSize: labelSize,

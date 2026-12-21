@@ -103,7 +103,8 @@ CATEGORIES = ("wide surface", "close detail", "orbital/diagram", "scale referenc
 CTA_TYPES = {"natural": "natural yes/no question", "comment": "comment the number or answer", "overunder": "\"over or under?\" question",
              "series": "series tease (with a comment ask)", "binary": "binary choice question",
              "challenge": "challenge question",
-             "opinion": "opinion question"}       # "opinion": older Shorts only (the directive allows a binary choice)
+             "opinion": "opinion question",
+             "loop": "ending that lands the answer (restates the surprise or loops back to the hook)"}       # "opinion": older Shorts only (the directive allows a binary choice)
 
 ROBOTIC = ("delve", "fascinating", "in conclusion", "it's important to note", "it is important to note",
            "it's worth noting", "it is worth noting", "let's explore", "let's dive", "dive into", "embark",
@@ -115,7 +116,9 @@ ROBOTIC = ("delve", "fascinating", "in conclusion", "it's important to note", "i
            # the lightning sample (video 91, 2026-12-16): "my pick, so about 1,100 flashes!" sounded robotic
            "my pick", "i'll pick", "i picked", "my choice")
 GENERIC_CTA = ("like and subscribe", "subscribe for more", "follow for more", "hit the like", "smash that",
-               "don't forget to", "let me know in the comments", "thanks for watching")
+               "don't forget to", "let me know in the comments", "thanks for watching",
+               # upgrade 4 (Short 117 ended "Did you guess that? Comment yes or no."): an ask that says nothing
+               "comment yes or no", "yes or no?", "did you guess that?", "did you know that?")
 STIFF = (("it is", "it's"), ("do not", "don't"), ("does not", "doesn't"), ("you are", "you're"),
          ("that is", "that's"), ("there is", "there's"), ("cannot", "can't"), ("we are", "we're"),
          ("is not", "isn't"), ("would not", "wouldn't"), ("will not", "won't"))
@@ -227,7 +230,14 @@ LONE_ASK = re.compile(r"[.!?,]\s*(guess|comment|vote)[.!?]*$", re.I)
 # Connor's third directive (2026-12-10) allows three endings only: a direct "guess" / "comment your answer", over or
 # under, and a Part 2 curiosity gap that invites a guess. The fourth (2026-12-10, after the Saturn sample) puts a
 # binary choice to comment first ("Comment HOLD or FALL APART"); "would you rather" and "bet you can't" stay out.
-ALLOWED_CTA = ("binary", "comment", "overunder", "series", "natural")
+ALLOWED_CTA = ("binary", "comment", "overunder", "series", "natural", "loop")
+# Upgrade 4 (Connor picked it, 2026-12-21): "only include a call to action when it naturally contributes; prefer endings
+# that reinforce the surprising result or loop back to the opening". A last line that lands the answer as a statement
+# ("So that fluffy cloud is carrying more than 7,000 people's worth of water.") is an ending of its own, no ask needed.
+LOOP_END = re.compile(r"^(?!.*\?)(?=.*(\d|\b(so|that's why|that's how|which is why|next time|now you know|every time|"
+                      r"and that's|so yes|so no|the answer|one|half|twice|million|billion|thousand|hundred)\b))"
+                      r"[^?]{8,120}[.!]$", re.I)
+VAGUE_OBJECT = re.compile(r"\b(guess|expect|know|think|believe)(ed)?\s+(that|it|this)\s*\?", re.I)
 # The Iteration 2 upgrade (Connor, 2026-12-17): "No unnecessary engagement requests"; his example ending is "Would you
 # have guessed it gets that cold?". A short yes/no question about the viewer's own guess or expectation is a natural
 # ending (it still invites a one-word comment). Open questions ("what do you think?") stay banned.
@@ -237,15 +247,16 @@ NATURAL_END = re.compile(r"^(would|did|could|do) you (have )?(guess|guessed|expe
 # the critic and the code's own message (the judge still called a lone series tease fine, and the writer was told
 # "under 14 words" while the code allowed 16).
 CTA_MAX_WORDS = 16
-CTA_RULE = (f"one of four types only, under {CTA_MAX_WORDS} words: a binary choice with two short picks the script "
-            "already set up (\"Comment HOLD or FALL APART\", the best), a direct guess or comment ask (\"How many did "
-            "you guess? Comment it\"), over or under (\"Over or under 1,000? Comment your guess\"), or a Part 2 "
-            "curiosity gap that also asks for a guess in real words (\"Part 2 explains why it collapses first. "
-            "Comment your guess\"), or a natural yes/no question about the viewer's own guess (\"Would you have guessed it "
-            "gets that cold?\")")
+CTA_RULE = (f"under {CTA_MAX_WORDS} words. Best: an ending that lands the answer to the hook's question, restating the "
+            "surprise or looping back to the opening (\"So that fluffy cloud carries over 7,000 people's worth of "
+            "water.\"); a call to action only when it adds something specific: a binary choice with two short picks "
+            "the script already set up (\"Comment HOLD or FALL APART\"), a direct guess ask (\"How many did you guess? Comment it\"), over "
+            "or under with the real number (\"Over or under 1,000? Comment your guess\"), a Part 2 curiosity gap that also asks for a guess in "
+            "real words, or a natural question naming what was surprising (\"Would you have guessed it gets that "
+            "cold?\")")
 CTA_BANNED = ("a Part 2 tease alone or with a lone \"Guess.\", \"would you rather\", \"bet you can't\", \"which one "
-              "shocked you more\", a soft or open question (\"what do you think?\", \"let me know\"), \"like and "
-              "subscribe\" or \"follow for more\"")
+              "shocked you more\", a soft or open question (\"what do you think?\", \"let me know\"), a generic "
+              "ask (\"Did you guess that?\", \"Comment yes or no\"), \"like and subscribe\" or \"follow for more\"")
 # "Comment HOLD or FALL APART." / "Hold or fall apart? Comment which." : two short picks to type back
 BINARY_ASK = re.compile(r"^(comment|vote|type|drop)\s+(?:\S+\s+){0,3}?\S+\s+or\s+(?:\S+\s*){1,4}[.!]*$", re.I)
 BINARY_Q = re.compile(r"\bor\b[^?]{0,40}\?\s*(comment|vote|type|drop)\b", re.I)
@@ -320,6 +331,8 @@ def cta_type(text):
         return "comment"
     if NATURAL_END.match(t):
         return "natural"
+    if LOOP_END.match(t) and not re.match(r"(comment|type|drop|vote|like|subscribe|follow)\b", low):
+        return "loop"
     if t.endswith("?") and re.search(r"\b(would you|which would|do you|could you|will you|are you|which one|"
                                      r"you rather|your pick|you'd)\b", low) and re.search(r"\bor\b", low):
         return "binary"
@@ -333,13 +346,16 @@ def cta_problems(text):
     probs = [f"generic call to action \"{g}\"" for g in GENERIC_CTA if g in low]
     kind = cta_type(t)
     if not kind or kind not in ALLOWED_CTA:
-        probs.append("the last line must be a CTA, " + CTA_RULE + "; never " + CTA_BANNED)
+        probs.append("the last line must be an ending or a CTA, " + CTA_RULE + "; never " + CTA_BANNED)
     elif kind == "binary" and (re.search(r"\bwould you rather\b", low) or not ASKS.search(t)):
         probs.append("a binary choice must ask for a comment with two short picks the viewer can type back "
                      "(\"Comment HOLD or FALL APART\"), never \"would you rather\"")
     elif kind == "series" and not tease_asks(t):
         probs.append("a Part 2 tease alone isn't enough: it must also ask for a guess in real words (\"...comment "
                      "your guess\"), not a lone \"Guess.\"")
+    elif kind == "natural" and VAGUE_OBJECT.search(t):
+        probs.append("\"Did you guess that?\" says nothing: name what was surprising (\"Would you have guessed a "
+                     "cloud outweighs 7,000 people?\") or end on the answer itself")
     elif kind == "comment" and not (re.search(r"\d", t) or re.search(r"[\"“'‘][^\"”'’]+[\"”'’]", t) or
                                     re.search(r"\b(if|your guess|guess|guessed|yes or no|which)\b", low) or
                                     GUESS_THEN_COMMENT.match(t)):
@@ -1307,8 +1323,8 @@ name, 6 = one clear flaw, 5 or less = it doesn't work yet. A script that does wh
 mark down for things the brief rules out, like length or a missing second idea): "critic": {"hook": how hard
 the best hook stops a scrolling thumb in its first 4 words, "pacing": does every line move on at a spoken
 rhythm with no dead or stiff spot, natural flowing spoken English (a run of tiny choppy sentences is a 6),
-"cta": is the LAST line one clear, specific call to
-action, """ + CTA_RULE + """? Anything else (""" + CTA_BANNED + """) is a 4, "note": for any score under 8, quote the exact line
+"cta": is the LAST line a clear ending that lands the answer or one specific call
+to action, """ + CTA_RULE + """? Anything else (""" + CTA_BANNED + """) is a 4, "note": for any score under 8, quote the exact line
 and say the fix in one sentence; otherwise ""}.
 Also rate each title option: "titles": {"0": 0-10} (would it make a viewer tap, honestly?).
 """ + VIRAL_ASK
