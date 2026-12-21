@@ -2382,40 +2382,6 @@ def _spare_photos(scenes, cands, fits, folder, seen):
     return out
 
 
-CRAFT_QUERIES = ("{} spacecraft artist concept", "{} spacecraft model", "{} spacecraft")
-
-
-def _craft_views(scenes, raws, cands, fits, folder, seen):
-    """{scene: (framed photo, info)} for a named machine (a probe, rocket, telescope: not a planet) that got no
-    fitting photo: NASA's own artist's view or a photo of its model, before any copied scene (Short 118: Voyager 1
-    never appeared, and 5 s of launch smoke stood in for it). Still only when OpenCLIP says it shows the thing."""
-    from studio import art, footage, space
-    out = {}
-    for k, sc in enumerate(scenes):
-        name = sc.get("real") if isinstance(sc, dict) else None
-        if not name or k in fits or k not in raws or space.is_body(name):
-            continue
-        if not art.CRAFT.search(" ".join([str(name)] + [str(sc.get(f) or "") for f in ("art", "look")])):
-            continue                                         # a place or an animal: no "artist concept" of it
-        for q in CRAFT_QUERIES:
-            try:
-                path, info = footage.photo(q.format(name), folder, used=seen)
-                if not path:
-                    continue
-                framed = Path(folder) / f"framed_{k + 1:02d}_{info['id']}_hd.png"
-                frame = {}
-                art.framed_photo(path, framed, info=frame)
-                info = dict({x: v for x, v in info.items() if x != "others"}, frame=frame)
-                if _photos_that_fit(scenes, {k: (framed, info)}):
-                    out[k] = (framed, info)
-                    seen.add(info["id"])
-                    print(f"[studio] scene {k + 1}: {name}: NASA's own view of it ({q.format(name)})")
-                    break
-            except Exception as e:
-                print(f"(craft view for scene {k + 1} skipped: {str(e)[:100]})")
-    return out
-
-
 def footage_spares():
     from studio import footage
     return footage.PHOTO_SPARES
@@ -2508,14 +2474,6 @@ def _real_photos(video_id, scenes, raws, used, broken=None, lines=(), look="diag
         if not path:
             missing.append(name)
             continue
-        from studio import space
-        body = space.body_word(name) if space.is_body(name) else ""
-        try:
-            if body and not space.natural(path, body):        # Short 118's deep-blue ultraviolet Sun
-                missing.append(f"{name} (only a false-colour photo)")
-                continue
-        except Exception:
-            pass
         seen.add(info["id"])
         out = folder / f"framed_{k + 1:02d}_{info['id']}_hd.png"
         frame = {}
@@ -2529,7 +2487,6 @@ def _real_photos(video_id, scenes, raws, used, broken=None, lines=(), look="diag
         cands[k] = (out, dict(info, frame=frame))
     fits = _photos_that_fit(scenes, cands)
     fits.update(_spare_photos(scenes, cands, fits, folder, seen))
-    fits.update(_craft_views(scenes, raws, cands, fits, folder, seen))
     missing += [f"{scenes[k]['real']} (the photo didn't show it)" for k in cands if k not in fits]
     for k, (out, info) in fits.items():
         got[k] = dict({x: v for x, v in info.items() if x != "others"}, painted=raws[k])
@@ -2699,8 +2656,7 @@ def _stand_ins(scenes, raws, photos, which, how, folder, avoid=(), video_id=None
     Short 114 (raindrop, Connor's pick 1, 2026-12-20): the stills check threw out four hand pictures and all four
     became the one surviving palm, shown closer. Now one good picture fills in for at most STANDIN_LENDS other
     scenes (config "standin_lends"), a real photo is looked for first, and the opening only borrows a picture when
-    nothing else is left. Short 118: the opening's own picture is lent to a later scene only when it is the last
-    good picture left, so a launch photo isn't copied into scenes about the far-away probe."""
+    nothing else is left."""
     from studio import art
     good = {j: raws[j] for j in raws if j not in which and j not in set(avoid or ())}
     try:
@@ -2713,8 +2669,6 @@ def _stand_ins(scenes, raws, photos, which, how, folder, avoid=(), video_id=None
             how[k] = "a real photo of its own thing"
             continue
         free = {j: p for j, p in good.items() if lent.get(j, 0) < lends_max}
-        if k > 0 and len(free) > 1:          # Short 118: the opening's launch smoke stood in for Voyager twice
-            free.pop(0, None)
         pool = free if free else good                         # nothing left to lend: as before, never plain
         src = art.stand_in_index(scenes, pool, k)
         src = art.nearest(pool, k) if src is None else src
