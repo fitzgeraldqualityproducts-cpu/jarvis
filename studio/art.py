@@ -420,15 +420,24 @@ def shapeless(thing):
     return bool(SHAPELESS.search(str(thing or "")))
 
 
+def is_person(thing):
+    """True for a "thing" that is a person ("a small adult in a plain red jacket")."""
+    return bool(PERSON.search(POV.sub(" ", str(thing or ""))))
+
+
 def returning(scenes):
     """The fixed looks (scene "things") painted in two or more scenes, in order of first use. A scene whose picture
     is a real place or photo (setting_of) doesn't count: the thing isn't painted there. Shapeless things (weather,
-    sky, light) are left out: a reference picture of one is a blob on a backdrop."""
+    sky, light) are left out: a reference picture of one is a blob on a backdrop.
+    People are left out too (Short 117, 2026-12-20): the person's reference picture was a figure alone on plain grey,
+    asked to be "empty of people", and the pictures that followed it pasted a cut-out person onto a grey wall
+    (stills check: major) or lost the huge cloud the person stood under. A person keeps one look from the words."""
     seen = {}
     for sc in scenes:
         if not isinstance(sc, dict) or setting_of(sc):
             continue
-        for th in dict.fromkeys(str(t) for t in sc.get("things") or [] if str(t).strip() and not shapeless(t)):
+        for th in dict.fromkeys(str(t) for t in sc.get("things") or [] if str(t).strip() and not shapeless(t)
+                                and not is_person(t)):
             seen[th] = seen.get(th, 0) + 1
     return [th for th, n in seen.items() if n >= 2]
 
@@ -977,14 +986,20 @@ def fit_shots(scenes, lines, shots):
     if not shots or not fit_on():
         return shots, {}
     keys = sorted(shots)
-    texts = [f"{' '.join(str(lines[i] if i < len(lines) else '').split())[:200]}. "
-             f"{scenes[i]['shots'][j].get('shows') or scenes[i]['shots'][j].get('art')}"[:300] for i, j in keys]
+    texts = []
+    for i, j in keys:
+        sh = scenes[i]['shots'][j]
+        ts = [f"{' '.join(you_as_person(lines[i] if i < len(lines) else '').split())[:200]}. "
+              f"{sh.get('shows') or sh.get('art')}"[:300]]
+        if shows_person({"art": sh.get("art") or scenes[i].get("art")}) and sh.get("art"):
+            ts.append(str(sh["art"])[:300])          # Short 117: a person shot that shows its own planned picture fits
+        texts.append(ts)
     try:
-        sims = clip_scores([shots[k] for k in keys], texts)
+        got = fit_scores([shots[k] for k in keys], texts)
     except Exception:
         return shots, {}
     lo = _cfg_num("picture_fit_min", FIT_MIN)
-    score = {k: float(sims[n][n]) for n, k in enumerate(keys)}
+    score = {k: got[n] for n, k in enumerate(keys)}
     bad = set()
     if drawability_on() and broken_on():          # an egg-shaped or doubled planet, a melted jet: dropped too
         things = [hard_subject(_with_look(scenes[i]['shots'][j].get('art') or "", scenes[i])) for i, j in keys]
@@ -1055,6 +1070,45 @@ def line_text(scene, line):
     if op:
         return f"{op}. {' '.join(str(line).split())[:160]}"[:300]
     return f"{' '.join(str(line).split())[:200]}. {subject(scene, line)}"[:300]
+
+
+# Short 117 (cloud weight, 2026-12-20): "Could one cloud outweigh thousands of you?" and "Did you guess that?" were
+# checked as written. OpenCLIP can't tell that "you" is the person in the picture, and a question about the viewer
+# matches no picture, so the red-jacket person shots scored 0.07 and 0.09 and were thrown out. The line is checked
+# with "you" read as "a person", and a picture with a person in it also counts as fitting when it shows its own
+# planned picture (the planner wrote that picture for the line).
+YOU = re.compile(r"\b(you(?:rself)?|your(?:s)?)\b", re.I)
+
+
+def you_as_person(line):
+    """A line with "you"/"your" read as "a person"/"a person's", for the words check."""
+    return YOU.sub(lambda m: "a person's" if m.group(1).lower().startswith("your") and
+                   m.group(1).lower() != "yourself" else "a person", str(line or ""))
+
+
+def fit_texts(scene, line):
+    """The words a scene's picture may fit: its line (with "you" as "a person"), and for a picture with a person in
+    it, its own planned picture too."""
+    out = [line_text(scene, you_as_person(line))]
+    if shows_person(scene):
+        own = " ".join(str(scene.get("opening") or "").split()) or subject(scene, "")
+        if own and own not in out:
+            out.append(own[:300])
+    return out
+
+
+def fit_scores(images, text_sets):
+    """[best OpenCLIP score of image n with any of text_sets[n]] in one call."""
+    flat, cols = [], []
+    for ts in text_sets:
+        cols.append(list(range(len(flat), len(flat) + len(ts))))
+        flat += list(ts)
+    sims = clip_scores(images, flat)
+    out = []
+    for n, row in enumerate(sims):
+        got = [float(row[c]) for c in cols[n] if c < len(row)]
+        out.append(max(got) if got else float(row[n]) if n < len(row) else 0.0)
+    return out
 
 
 def must_show(scenes, i, order=None):
@@ -1277,9 +1331,9 @@ def fit(video_id, scenes, lines, raws, look="diagram", first_light=None):
     finds broken is retaken the same way, and a take only wins when it isn't broken. Returns (raws, report
     {"scores", "retaken", "plain", "broken"?})."""
     order = sorted(raws)
-    texts = [line_text(scenes[i], lines[i] if i < len(lines) else "") for i in order]
-    sims = clip_scores([raws[i] for i in order], texts)
-    score = {i: float(sims[k][k]) for k, i in enumerate(order)}
+    texts = [fit_texts(scenes[i], lines[i] if i < len(lines) else "") for i in order]
+    first = fit_scores([raws[i] for i in order], texts)
+    score = {i: first[k] for k, i in enumerate(order)}
     lo, floor = _cfg_num("picture_fit_min", FIT_MIN), _cfg_num("picture_fit_floor", FIT_FLOOR)
     thing = dict(zip(order, _things(scenes, lines, order)))
     bad = {}
@@ -1315,7 +1369,8 @@ def fit(video_id, scenes, lines, raws, look="diagram", first_light=None):
                 engines.run("sdxl", "sdxl_worker", _job(todo))
         takes = [(i, out) for i, out, _ in want if out.exists()]
         if takes:
-            s2 = clip_scores([o for _, o in takes], [texts[order.index(i)] for i, _ in takes])
+            f2 = fit_scores([o for _, o in takes], [texts[order.index(i)] for i, _ in takes])
+            s2 = [[0.0] * k + [v] for k, v in enumerate(f2)]          # s2[k][k]: take k's best fit
             b2 = [(False, 0.0)] * len(takes)
             if any(thing[i] for i, _ in takes):
                 try:
@@ -1508,8 +1563,9 @@ def harden(video_id, scenes, lines, raws, look="diagram"):
         takes = [(i, out) for i, out, _ in want if out.exists()]
         if takes:
             s2 = clip_scores([o for _, o in takes], texts)
-            fit2 = clip_scores([o for _, o in takes], [line_text(scenes[i], lines[i] if i < len(lines) else "")
-                                                       for i, _ in takes])
+            f2s = fit_scores([o for _, o in takes], [fit_texts(scenes[i], lines[i] if i < len(lines) else "")
+                                                     for i, _ in takes])
+            fit2 = [[0.0] * n + [v] for n, v in enumerate(f2s)]
             lo = _cfg_num("picture_fit_min", FIT_MIN)
             for n, (i, out) in enumerate(takes):
                 f2 = _harden_fails(scenes, i, s2[n], cols, best)
