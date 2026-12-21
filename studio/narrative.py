@@ -1293,6 +1293,8 @@ def evaluate(draft, story=None, facts=None):
     from studio import demo
     issues += demo.check(lines, model)            # a hands-on model shows the real science (Short 35)
     issues += demo.cycles(lines)                  # a period says which cycle it is (27.3 vs 29.53 days)
+    from studio import calcledger
+    issues += calcledger.check(dict(draft, lines=lines))   # a volume from one length, a varying value as exact (upgrade 4)
     found, parts = judged(story, lines)
     issues += found
     for it in issues:
@@ -1301,7 +1303,7 @@ def evaluate(draft, story=None, facts=None):
             it["sentence"] = texts[n - 1]
         if n and 0 < n <= len(lines) and isinstance(lines[n - 1], dict):
             it.setdefault("beat", lines[n - 1].get("beat"))
-        cause, fix = ROOT.get(it["kind"]) or demo.ROOT.get(it["kind"], ("", ""))
+        cause, fix = ROOT.get(it["kind"]) or demo.ROOT.get(it["kind"]) or calcledger.ROOT.get(it["kind"], ("", ""))
         it.setdefault("root_cause", cause)
         it.setdefault("fix", fix)
     derived = sum(1 for c in draft.get("calcs") or [] if isinstance(c, dict))

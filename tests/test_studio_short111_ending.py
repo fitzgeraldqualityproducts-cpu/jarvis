@@ -14,8 +14,9 @@ def test_every_example_in_the_ending_rule_passes_the_code():
 
 
 def test_the_endings_that_were_turned_down_now_pass():
-    for t in ("How many did you guess? Comment it.", "Would you have guessed that many? Comment yes or no.",
-              "Would you have guessed that small? Comment yes or no.", "Is that more than you expected? Comment yes or no."):
+    # upgrade 4 (Connor, 2026-12-21): "Comment yes or no" is now a generic ask and is turned down (see
+    # test_studio_upgrade4); the guess ask stays
+    for t in ("How many did you guess? Comment it.",):
         assert rules.cta_problems(t) == [], t
         assert rules.critic({"critic": {"hook": 8, "pacing": 7, "cta": 7}}, t)[0]["cta"] == 7
 

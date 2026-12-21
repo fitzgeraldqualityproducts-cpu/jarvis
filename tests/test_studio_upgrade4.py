@@ -1,0 +1,217 @@
+"""Upgrade 4 (Short 117, cloud weight, 2026-12-21): one plan for all on-screen text, phrase-end captions, the finished
+video's duplicate/jumbled text check, the calculation ledger, labelled 3D drawings, same-view runs and endings."""
+import math
+
+from studio import calcledger, edit, narrative, rules, screenplan, screentext, video
+
+CAPTION = {"y": 0.66, "left": 80, "width": 850, "size": 66, "lineHeight": 1.15}
+LINE_117 = "That water weighs more than 7,000 of you!"
+LINES_117 = ["Could one cloud outweigh thousands of you?", "Say you weigh 150 pounds.",
+             "Each cubic meter of cloud holds half a gram of water.", "A cloud a kilometer wide fills a billion of them.",
+             LINE_117, "Rising warm air holds it all up.", "Did you guess that? Comment yes or no."]
+
+
+# ---------- 1: one plan for every piece of text ----------
+
+def _plan_117(value="7,000 of you", label="MORE THAN"):
+    starts = [0, 2.5, 5, 8.5, 11.5, 14.6, 17, 20.9]
+    pages = [{"s": 11.5, "e": 12.8, "text": "That water weighs", "words": [0, 1, 2]},
+             {"s": 12.8, "e": 14.6, "text": "more than 7,000 of you!", "words": [3, 4, 5, 6, 7]}]
+    huds = [None] * 7
+    huds[4] = {"label": label, "value": value, "answer": True}
+    return screenplan.plan(pages, CAPTION, starts, huds, {}, None, "", LINES_117)
+
+
+def test_answer_card_takes_over_the_caption_that_says_its_number():
+    pages, huds, _, rep = _plan_117()
+    assert pages[1]["text"] == "" and pages[1]["words"]          # hidden, its timing kept
+    assert pages[0]["text"] == "That water weighs"
+    assert huds[4]["value"] == "7,000 of you" and huds[4]["label"] == "MORE THAN"   # reads on: "MORE THAN 7,000 of you"
+    assert not rep["left"]
+
+
+def test_jumbled_card_from_short_117_is_never_drawn():
+    _, huds, _, rep = _plan_117(value="7,000 of you more", label="MORE THAN, IN WATER WEIGHT")
+    assert huds[4] is None
+    assert any("wrong order" in f for f in rep["fixes"])
+
+
+def test_a_label_that_dangles_is_dropped_but_its_number_stays():
+    items = screenplan.timeline([], CAPTION, [0, 2, 4], [None, {"label": "WATER IN", "value": "Half a gram"}])
+    items, fixes = screenplan.resolve(items, ["Each cubic meter holds half a gram of water."])
+    assert fixes and fixes[0]["do"] == "relabel"
+    assert screenplan.dangling("MORE THAN, IN") and not screenplan.dangling("MORE THAN 7,000 of you")
+
+
+def test_a_diagram_that_runs_into_the_caption_moves_up_or_steps_aside():
+    starts = [0, 2, 4]
+    pages = [{"s": 2, "e": 4, "text": "a caption long enough to wrap onto a second line here", "words": [0]}]
+    low = {1: {"kind": "count", "x": 80, "y": 900, "w": 850, "h": 330, "label": "laps", "value": "5"}}
+    _, _, ovs, rep = screenplan.plan(pages, CAPTION, starts, [None, None], low, None, "", [])
+    assert ovs[1]["y"] < 900 and not rep["left"]
+    huge = {1: {"kind": "count", "x": 80, "y": 220, "w": 850, "h": 1000, "label": "laps", "value": "5"}}
+    _, _, ovs, rep = screenplan.plan(pages, CAPTION, starts, [None, None], huge, None, "", [])
+    assert 1 not in ovs
+
+
+def test_one_supporting_graphic_at_a_time():
+    starts = [0, 2, 4]
+    huds = [None, {"label": "LAPS", "value": "5 laps"}]
+    ovs = {1: {"kind": "count", "x": 80, "y": 570, "w": 850, "h": 500, "label": "laps", "value": "5"}}
+    _, huds2, ovs2, rep = screenplan.plan([], CAPTION, starts, huds, ovs, None, "", ["It runs 5 laps."])
+    assert huds2[1] is None and 1 in ovs2 and not rep["left"]
+
+
+def test_problems_flags_an_unresolved_clash():
+    items = screenplan.timeline([{"s": 0, "e": 2, "text": "than 7,000 of you!", "words": [0]}], CAPTION, [0, 2],
+                                [{"label": "", "value": "7,000 of you more", "answer": True}])
+    left = screenplan.problems(items, [LINE_117])
+    assert any("same number" in p for p in left) and any("phrase" in p for p in left)
+
+
+# ---------- 2: captions break where the phrase ends ----------
+
+def _groups(sentence):
+    from PIL import Image, ImageDraw
+    d = ImageDraw.Draw(Image.new("RGB", (8, 8)))
+    f = video._black(video.BOLD_CAPTION["size"])
+    ws = [{"w": w} for w in sentence.split()]
+    return [" ".join(ws[i]["w"] for i in g) for g in video._even_groups(d, f, ws, list(range(len(ws))))]
+
+
+def test_captions_never_split_more_than_or_a_number_from_its_word():
+    assert _groups(LINE_117) == ["That water weighs", "more than 7,000 of you!"]
+    for g in _groups("Each cubic meter of cloud holds half a gram of water."):
+        assert not screenplan.dangling(g)
+    assert screenplan.break_cost("more", "than") == 6 and screenplan.break_cost("water.", "It") == 0
+
+
+# ---------- 3: the finished video's text, read back ----------
+
+def _rows(t, lines):
+    return [{"t": t, "text": x, "box": b, "score": 0.99} for x, b in lines]
+
+
+SEEN_117 = {13.0: _rows(13.0, [("MORE THAN, IN WATER WEIGHT", (82, 268, 877, 320)), ("7,000 of you", (69, 317, 759, 464)),
+                               ("more", (85, 455, 366, 530)), ("than 7,000 of you!", (116, 1216, 888, 1327))]),
+            20.0: _rows(20.0, [("7,000 of you", (161, 531, 921, 721)), ("more", (386, 685, 694, 770)),
+                               ("Did you guess that?", (173, 815, 908, 913)), ("Comment yes or no.", (169, 893, 912, 992))])}
+
+
+def test_video_check_catches_short_117_duplicate_and_jumbled_text():
+    found = screentext.blocks_problems(SEEN_117, screentext.sentences(*LINES_117))
+    assert any("wrong order" in k for k in found)
+    assert any("same number twice" in k for k in found)
+
+
+def test_video_check_lets_a_number_hold_beside_its_caption():
+    ok = {3.0: _rows(3.0, [("150 lb", (90, 280, 400, 380)), ("Say you weigh 150 pounds.", (120, 1216, 880, 1330))]),
+          5.0: _rows(5.0, [("WATER IN 1 CUBIC METER", (90, 270, 700, 320)), ("Half a gram", (90, 330, 640, 430)),
+                           ("Each cubic meter of cloud holds", (110, 1216, 890, 1330))])}
+    assert screentext.blocks_problems(ok, screentext.sentences(*LINES_117)) == {}
+
+
+def test_check_blocks_the_jumbled_card_when_it_holds_two_samples():
+    rows = [dict(r, t=t) for t in (12.5, 13.0) for r in SEEN_117[13.0]]
+    res = screentext.check("unused.mp4", LINES_117 + ["7,000 of you more", "MORE THAN, IN WATER WEIGHT"], seen=rows,
+                           reader=lambda p: [], spoken=screentext.sentences(*LINES_117))
+    assert any("wrong order" in b for b in res["block"])
+
+
+# ---------- 4: the calculation ledger (cloud regression) ----------
+
+CLOUD = {"question": "how heavy is the water in one cloud", "premise": "water droplets in a puffy cloud",
+         "assumptions": [{"what": "the cloud is a cube 1 km on each side", "why": "a round size"},
+                         {"what": "a person weighs 150 lb", "why": "a typical adult"}],
+         "quantities": [{"name": "w", "means": "water content of a cumulus cloud", "value": 0.5, "unit": "g/m^3",
+                         "from": "F1"},
+                        {"name": "V", "means": "cloud volume", "value": 1e9, "unit": "m^3", "from": "calc"},
+                        {"name": "p", "means": "one person's weight", "value": 150, "unit": "lb", "from": "example"}],
+         "formula": {"expr": "w*V/p"}, "result": {"value": 7349, "unit": ""}, "answer": "more than 7,000 people"}
+
+
+def test_cloud_numbers_recalculate_independently():
+    kg = dict(CLOUD, formula={"expr": "w*V"}, result={"value": 500000, "unit": "kg"})
+    lb = dict(CLOUD, formula={"expr": "w*V"}, result={"value": 1.1e6, "unit": "lb"})
+    assert math.isclose(calcledger.rerun(kg)[0], 500000, rel_tol=1e-6)
+    assert math.isclose(calcledger.rerun(lb)[0], 1.1023e6, rel_tol=1e-3)
+    people, ok, _ = calcledger.rerun(CLOUD)
+    assert ok and 7300 <= people <= 7400
+    led = calcledger.ledger(CLOUD, LINES_117, [{"url": "https://www.usgs.gov/water-science-school/science/how-much-does-a-cloud-weigh"}])
+    res = led[-1]
+    assert res["status"] == "verified" and res["inputs"] == ["w", "V", "p"] and len(res["assumptions"]) == 2
+    assert led[0]["source"].startswith("https://www.usgs.gov") and res["line"] == 5    # "more than 7,000" rounds 7,349
+
+
+def test_wrong_result_or_units_is_a_mismatch():
+    bad = dict(CLOUD, result={"value": 70000, "unit": ""})
+    assert calcledger.ledger(bad, LINES_117)[-1]["status"] == "mismatch"
+    wrong_dims = dict(CLOUD, result={"value": 7349, "unit": "m"})
+    assert calcledger.ledger(wrong_dims, LINES_117)[-1]["status"] == "mismatch"
+
+
+def test_a_width_alone_is_not_a_volume():
+    issues = calcledger.check({"model": CLOUD, "lines": [{"text": t} for t in LINES_117]})
+    shape = [i for i in issues if i["kind"] == "shape"]
+    assert shape and shape[0]["hard"] and shape[0]["line"] == 4
+    assert any(i["kind"] == "typical" and not i["hard"] for i in issues)
+    fixed = list(LINES_117)
+    fixed[2] = "A typical puffy cloud holds about half a gram of water per cubic meter."
+    fixed[3] = "Picture a cube of cloud a kilometer on each side: that's a billion cubic meters."
+    assert calcledger.check({"model": CLOUD, "lines": [{"text": t} for t in fixed]}) == []
+
+
+def test_shape_gap_is_fixed_for_free_and_noted_in_loose_mode():
+    from studio import strictness
+    assert "shape" not in strictness.STORY_KINDS_STRICT              # Connor's loose rules stay as they are
+    res = narrative.evaluate({"lines": [{"text": t} for t in LINES_117], "model": CLOUD})
+    assert any("one size" in a for a in res["advice"]) or any(i["kind"] == "shape" for i in res["issues"])
+    draft = {"lines": [{"text": t} for t in LINES_117], "model": CLOUD}
+    fixed = calcledger.repair(draft)
+    assert fixed and draft["lines"][3]["text"] == "A cloud a kilometer on each side fills a billion of them."
+    assert not calcledger.shape_check(CLOUD, draft["lines"])
+
+
+# ---------- 5: drawings ----------
+
+def test_cube_shows_its_volume_only_when_said():
+    assert edit.cube_volume("1 km") == (1e9, "1 billion m³")
+    said, _ = rules.heard_only("Picture a cube of cloud a kilometer on each side: a billion cubic meters.",
+                               {"type": "shape", "shape": "cube", "side": "1 km", "label": "cloud", "value": ""})
+    assert said.get("volume") == "1 billion m³" and edit.overlay(said)["volume"] == "1 billion m³"
+    quiet, _ = rules.heard_only("Picture a cube of cloud a kilometer on each side.",
+                                {"type": "shape", "shape": "cube", "side": "1 km", "label": "cloud", "value": ""})
+    assert quiet["type"] == "shape" and "volume" not in quiet
+
+
+def test_inside_and_held_up_drawings():
+    sc, _ = rules.heard_only("A typical puffy cloud holds about half a gram of water per cubic meter.",
+                             {"type": "inside", "side": "1 m", "label": "water droplets", "value": "half a gram"})
+    ov = edit.overlay(sc)
+    assert ov["kind"] == "inside" and ov["value"] == "half a gram" and ov["h"] == edit.BIG_BOX["h"]
+    f = edit.overlay({"type": "forces", "pull": "gravity", "push": "rising air", "held": True,
+                      "fall": "big drops fall as rain"})
+    assert f["held"] and f["fall"] == "big drops fall as rain"
+    assert "inside" in rules.DIAGRAMS and "inside" in video.DEMO_TYPES
+
+
+# ---------- 6: the picture chain ----------
+
+def test_three_same_view_pictures_in_a_row_get_new_views():
+    clouds = [{"type": "picture", "art": "a towering white cumulus cloud over green fields"} for _ in range(4)]
+    assert video.same_view_runs(clouds) == [2, 3]
+    out = video.vary_views(clouds)
+    assert out[0]["art"] == clouds[0]["art"] and out[2]["art"] != out[3]["art"]
+    mixed = clouds[:2] + [{"type": "inside", "side": "1 m", "label": "droplets"}] + clouds[2:]
+    assert video.same_view_runs(mixed) == []
+
+
+# ---------- 7: endings ----------
+
+def test_generic_endings_fail_and_an_answer_ending_passes():
+    assert rules.cta_problems("Comment yes or no.")
+    assert rules.cta_problems("Did you guess that?")
+    land = "So that fluffy cloud carries over 7,000 people's worth of water."
+    assert rules.cta_type(land) == "loop" and rules.cta_problems(land) == []
+    assert rules.cta_problems("Would you have guessed a cloud outweighs 7,000 people?") == []
+    assert rules.cta_problems("Would you have guessed that many? Comment yes or no.")

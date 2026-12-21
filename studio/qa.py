@@ -500,7 +500,7 @@ def export_problems(info, rep=None, scenes=None, black=None, want=(1080, 1920), 
     need = {"bars": ("items",), "equation": ("terms", "right"), "steps": ("items",), "wave": ("geo",),
             "measure": ("value",), "thermo": ("value", "frac"), "level": ("value", "frac"), "gas": ("stages", "start"),
             "orbit": ("a0", "a1", "labels"), "count": ("n", "value"), "forces": ("pull", "push"),
-            "crowd": ("n", "value"), "shape": ("shape", "side")}
+            "crowd": ("n", "value"), "shape": ("shape", "side"), "inside": ("side", "label")}
     for k, ov in (rep.get("overlays") or {}).items():
         miss = [f for f in need.get(ov.get("kind"), ("?",)) if ov.get(f) in (None, "", [], {})]
         if ov.get("kind") not in need or miss:
@@ -579,7 +579,8 @@ def screen_read(checks, video_id, v, meta, path):
         pics = [a["path"] for a in db.q("SELECT path FROM assets WHERE video_id=? AND kind IN ('art:scene', "
                                         "'photo:scene') ORDER BY id", video_id) if a["path"] and os.path.isfile(a["path"])]
         exp = screentext.expected_texts(meta, dict(row) if row else None, v.get("title"), handle)
-        res = screentext.check(path, exp, pics)
+        res = screentext.check(path, exp, pics,
+                               spoken=screentext.sentences(row["hook"], row["body"]) if row else ())
     except Exception as e:
         _add(checks, "words on screen read back", True, f"not checked ({str(e)[:120]})")
         return

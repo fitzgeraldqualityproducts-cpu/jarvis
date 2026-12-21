@@ -54,7 +54,7 @@ def test_four_cta_types_only():
     assert rules.cta_type("Comment 14.8 if this surprised you.") == "comment"
     assert rules.cta_type("What would you do?") is None                       # a soft, open question is banned
     assert rules.cta_problems("Over or under 1,000? Comment your guess.") == []
-    assert any("four types" in p for p in rules.cta_problems("What do you think?"))
+    assert any("must be an ending or a CTA" in p for p in rules.cta_problems("What do you think?"))   # upgrade 4 wording
     assert rules.cta_problems("Would you rather have 15 days of sun or 15 days of night?")   # out since 2026-12-10
 
 

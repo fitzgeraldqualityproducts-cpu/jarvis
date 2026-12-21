@@ -15,7 +15,8 @@ type Bar = {label: string; v: number; frac: number; text: string; top: boolean; 
 type Mark = {frac: number; text: string; label: string};
 type GasState = {press: number; spread: number; heat: number};
 type Overlay = {kind: 'bars' | 'equation' | 'steps' | 'wave' | 'measure' | 'thermo' | 'orbit' | 'level' | 'gas' | 'count' | 'forces'
-  | 'crowd' | 'shape';
+  | 'crowd' | 'shape' | 'inside';
+  volume?: string; held?: boolean; fall?: string;
   n?: number; each?: string; shape?: 'cube' | 'sphere'; side?: string; pull?: string; push?: string; icon?: string; x: number; y: number; w: number; h: number;
   a0?: number; a1?: number; marker?: 'far' | 'near' | 'none'; split?: boolean;
   labels?: {lamp?: string; you?: string; ball?: string; marker?: string}; litText?: string; darkText?: string;
@@ -585,7 +586,8 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
   if (ov.kind === 'shape') {
     // Short 116: "picture a cube of cloud a kilometer across" drawn as it is said: the cube's edges draw in, its size
     // runs along the bottom edge, then the number about it (the weight) pops in beside it. A sphere: circle + equator.
-    const size = tall ? Math.min(ov.h - 120, Math.round(ov.w * 0.55)) : Math.min(ov.h - 70, 340);
+    const size = Math.round((tall ? Math.min(ov.h - 120, Math.round(ov.w * 0.55)) : Math.min(ov.h - 70, 340)) *
+      (ov.volume ? 0.84 : 1));                 // room for the volume line under it
     const stroke = tall ? 8 : 6;
     const k = interpolate(t, [0.2, 1.4], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp',
       easing: (x) => 1 - Math.pow(1 - x, 2)});
@@ -613,13 +615,38 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
         strokeWidth={4} opacity={k} />
     </g>;
     const sideY = ov.shape === 'sphere' ? size / 2 + r + 6 : y0 + a + 14;
+    const volume = ov.volume ? <div style={{position: 'absolute', left: 0, right: 0, bottom: tall ? 30 : 14,
+      textAlign: 'center', fontFamily: SANS, fontWeight: 700, fontSize: tall ? 50 : 38, color: p.palette.cyan,
+      opacity: interpolate(t, [1.5, 2.3], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'})}}>
+      {ov.side} × {ov.side} × {ov.side} = {ov.volume}</div> : null;
+    // upgrade 4 (Short 117): a cube is a volume, so its height and depth are labelled too, and once drawn its front
+    // face splits into smaller cubes (a 10 x 10 grid) while the volume ("= 1 billion m³") comes in
+    const sideFont = tall ? 46 : 34;
+    const split = interpolate(t, [1.5, 2.3], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
+    const grid = ov.shape === 'cube' ? Array.from({length: 9}, (_, i) => {
+      const f = (i + 1) / 10;
+      return <g key={`g${i}`} opacity={0.45 * split}>
+        <line x1={x0 + a * f} y1={y0} x2={x0 + a * f} y2={y0 + a} stroke="white" strokeWidth={2} />
+        <line x1={x0} y1={y0 + a * f} x2={x0 + a} y2={y0 + a * f} stroke="white" strokeWidth={2} />
+      </g>;
+    }) : null;
+    const cubeSides = ov.shape === 'cube' ? <>
+      <div style={{position: 'absolute', left: -sideFont * 0.2, top: y0 + a / 2, transform: 'translate(-100%, -50%)',
+        fontFamily: SANS, fontWeight: 700, fontSize: sideFont, color: p.palette.cyan, opacity: k, whiteSpace: 'nowrap'}}>
+        {ov.side}</div>
+      <div style={{position: 'absolute', left: x0 + a + d + 10, top: y0 - d - sideFont * 0.55,
+        fontFamily: SANS, fontWeight: 700, fontSize: sideFont, color: p.palette.cyan, opacity: k, whiteSpace: 'nowrap'}}>
+        {ov.side}</div>
+    </> : null;
     return (
       <div style={{...panel, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 26}}>
-        <div style={{position: 'relative', width: size, height: size + 50, flexShrink: 0}}>
+        <div style={{position: 'relative', width: size, height: size + 50, flexShrink: 0,
+          marginLeft: ov.shape === 'cube' ? sideFont * 2.1 : 0}}>
           <svg width={size} height={size + 10} style={{position: 'absolute', left: 0, top: 0}}>
             {ov.shape === 'sphere' ? sphere : <g>{ov.shape === 'cube' ? <polygon points={`${x0},${y0} ${x0 + a},${y0} ${x0 + a},${y0 + a} ${x0},${y0 + a}`}
-              fill="rgba(255,255,255,0.08)" opacity={k} /> : null}{cube}</g>}
+              fill="rgba(255,255,255,0.08)" opacity={k} /> : null}{grid}{cube}</g>}
           </svg>
+          {cubeSides}
           <div style={{position: 'absolute', left: 0, top: sideY, width: ov.shape === 'sphere' ? size : a + 20,
             textAlign: 'center', fontFamily: SANS, fontWeight: 700, fontSize: tall ? 58 : 40, color: p.palette.cyan,
             opacity: k}}>{ov.side}</div>
@@ -630,6 +657,63 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
             letterSpacing: '0.03em', maxWidth: ov.w - size - 100}}>{ov.label}</div> : null}
           {ov.value ? <div style={{...big(true), fontSize: Math.min(tall ? 110 : 96, answerSize(ov.value, 2 * (ov.w - 68 - size - 26), tall ? 84 : 96)),
             color: p.palette.amber, marginTop: 8, maxWidth: ov.w - 68 - size - 26, lineHeight: 1.05}}>{ov.value}</div> : null}
+
+        </div>
+        {volume}
+      </div>
+    );
+  }
+  if (ov.kind === 'inside') {
+    // upgrade 4 (Short 117): "each cubic meter of cloud holds half a gram of water" showed another cloud. A see-through
+    // cube of the size said draws in, fills with tiny drifting dots (droplets, grains, molecules), then the amount pops in.
+    const size = tall ? Math.min(ov.h - 140, Math.round(ov.w * 0.52)) : Math.min(ov.h - 70, 330);
+    const a = size * 0.66;
+    const d = size * 0.26;
+    const sideFont = tall ? 44 : 32;
+    const x0 = Math.round(sideFont * 2.2);
+    const y0 = d + 10;
+    const k = interpolate(t, [0.1, 0.9], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
+    const fill = interpolate(t, [0.7, 2.0], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
+    const pop = spring({frame: frame - Math.round(2.0 * fps), fps, config: {damping: 10, stiffness: 160},
+      durationInFrames: 14});
+    const N = 140;
+    const dots = Array.from({length: N}, (_, i) => {
+      const rx = ((i * 73) % 97) / 97;
+      const ry = ((i * 41) % 89) / 89;
+      const rz = ((i * 29) % 83) / 83;
+      const drift = Math.sin(t * 1.3 + i) * 3;
+      const x = x0 + rx * a + rz * d;
+      const y = y0 + ry * a - rz * d + drift;
+      return <circle key={i} cx={x} cy={y} r={(tall ? 4.5 : 3.5) * (0.7 + 0.6 * rz)} fill={p.palette.cyan}
+        opacity={i < fill * N ? 0.55 + 0.45 * rz : 0} />;
+    });
+    const edges: [number, number, number, number][] = [
+      [x0, y0, x0 + a, y0], [x0 + a, y0, x0 + a, y0 + a], [x0 + a, y0 + a, x0, y0 + a], [x0, y0 + a, x0, y0],
+      [x0, y0, x0 + d, y0 - d], [x0 + a, y0, x0 + a + d, y0 - d], [x0 + a, y0 + a, x0 + a + d, y0 + a - d],
+      [x0 + d, y0 - d, x0 + a + d, y0 - d], [x0 + a + d, y0 - d, x0 + a + d, y0 + a - d]];
+    return (
+      <div style={{...panel, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 26}}>
+        <div style={{position: 'relative', width: x0 + a + d + 10, height: size + 50, flexShrink: 0}}>
+          <svg width={x0 + a + d + 10} height={size + 10} style={{position: 'absolute', left: 0, top: 0}}>
+            <polygon points={`${x0},${y0} ${x0 + a},${y0} ${x0 + a},${y0 + a} ${x0},${y0 + a}`}
+              fill="rgba(255,255,255,0.06)" opacity={k} />
+            {dots}
+            {edges.map((e, i) => <line key={i} x1={e[0]} y1={e[1]} x2={e[2]} y2={e[3]} stroke="white"
+              strokeWidth={tall ? 6 : 5} strokeLinecap="round" opacity={k} strokeDasharray={i >= 4 ? '1 0' : undefined} />)}
+          </svg>
+          <div style={{position: 'absolute', left: x0, top: y0 + a + 12, width: a, textAlign: 'center', fontFamily: SANS,
+            fontWeight: 700, fontSize: sideFont, color: p.palette.cyan, opacity: k}}>{ov.side}</div>
+          <div style={{position: 'absolute', left: x0 - 8, top: y0 + a / 2, transform: 'translate(-100%, -50%)',
+            fontFamily: SANS, fontWeight: 700, fontSize: sideFont, color: p.palette.cyan, opacity: k,
+            whiteSpace: 'nowrap'}}>{ov.side}</div>
+        </div>
+        <div style={{display: 'flex', flexDirection: 'column'}}>
+          <div style={{fontFamily: SANS, fontWeight: 700, fontSize: labelSize, letterSpacing: '0.03em', opacity: fill,
+            maxWidth: ov.w - size - 120}}>{ov.label}</div>
+          {ov.value ? <div style={{...big(true), fontSize: Math.min(tall ? 110 : 90, answerSize(ov.value, ov.w - 68 - size - 56, 96)),
+            color: p.palette.amber, marginTop: 8, maxWidth: ov.w - 68 - size - 56, lineHeight: 1.05,
+            opacity: Math.min(1, pop * 1.4), transform: `scale(${0.6 + 0.4 * pop})`, transformOrigin: 'left center'}}>
+            {ov.value}</div> : null}
         </div>
       </div>
     );
@@ -638,6 +722,59 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
     // Short 114 (raindrop, Connor's pick 2): push vs pull. The thing sits in the middle; the pull arrow (amber,
     // e.g. "gravity") points down at full length, the push arrow (cyan, e.g. "air pushing back") grows up until it
     // matches; then they're balanced and the label/value pops in beside them.
+    if (ov.held) {
+      // upgrade 4 (Short 117): the mechanism, not one dot between two arrows. Many tiny drops drift in the card while
+      // rising air (cyan arrows, from below) holds them up against gravity (amber arrow); then two drops merge into a
+      // bigger one that rising air can't hold, and it falls out of the bottom ("fall": e.g. "big drops fall as rain")
+      const W2 = tall ? 470 : 360;
+      const H2 = ov.h - 60;
+      const drops = Array.from({length: 46}, (_, i) => {
+        const rx = ((i * 61) % 97) / 97;
+        const ry = ((i * 37) % 89) / 89;
+        return <circle key={i} cx={30 + rx * (W2 - 60)} cy={40 + ry * (H2 * 0.55) + Math.sin(t * 2 + i) * 6}
+          r={tall ? 6 : 5} fill="white" opacity={0.85} />;
+      });
+      const upK = interpolate(t, [0.2, 1.0], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
+      const grow = interpolate(t, [1.2, 2.0], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
+      const fallT = interpolate(t, [2.0, Math.max(2.6, Math.min(span - 0.2, 3.2))], [0, 1],
+        {extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: (x) => x * x});
+      const bx = W2 * 0.55;
+      const by = 40 + H2 * 0.3 + fallT * (H2 * 0.62);
+      const br = (tall ? 8 : 6) + grow * (tall ? 16 : 12);
+      const upArrow = (x: number, i: number) => <g key={`u${i}`} opacity={upK}>
+        <line x1={x} y1={H2 - 10} x2={x} y2={H2 - 10 - (H2 * 0.3) * upK} stroke={p.palette.cyan} strokeWidth={tall ? 12 : 9}
+          strokeLinecap="round" />
+        <polygon points={`${x - 20},${H2 - 4 - (H2 * 0.3) * upK} ${x + 20},${H2 - 4 - (H2 * 0.3) * upK} ${x},${H2 - 34 - (H2 * 0.3) * upK}`}
+          fill={p.palette.cyan} />
+      </g>;
+      const pop = spring({frame: frame - Math.round(2.4 * fps), fps, config: {damping: 10, stiffness: 160},
+        durationInFrames: 14});
+      return (
+        <div style={{...panel, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 20}}>
+          <div style={{position: 'relative', width: W2, height: H2, flexShrink: 0, overflow: 'hidden'}}>
+            <svg width={W2} height={H2} style={{position: 'absolute', left: 0, top: 0}}>
+              {drops}
+              {[0.18, 0.82].map((f, i) => upArrow(W2 * f, i))}
+              <line x1={bx} y1={by + br + 6} x2={bx} y2={by + br + 6 + 70 * (0.4 + 0.6 * grow)} stroke={p.palette.amber}
+                strokeWidth={tall ? 10 : 8} strokeLinecap="round" opacity={0.3 + 0.7 * grow} />
+              <polygon points={`${bx - 16},${by + br + 70 * (0.4 + 0.6 * grow)} ${bx + 16},${by + br + 70 * (0.4 + 0.6 * grow)} ${bx},${by + br + 26 + 70 * (0.4 + 0.6 * grow)}`}
+                fill={p.palette.amber} opacity={0.3 + 0.7 * grow} />
+              <circle cx={bx} cy={by} r={br} fill={p.palette.amber} />
+            </svg>
+          </div>
+          <div style={{display: 'flex', flexDirection: 'column', gap: 10}}>
+            <div style={{fontFamily: SANS, fontWeight: 700, fontSize: tall ? 44 : 34, color: p.palette.cyan,
+              opacity: upK}}>↑ {ov.push}</div>
+            <div style={{fontFamily: SANS, fontWeight: 700, fontSize: tall ? 44 : 34, color: p.palette.amber,
+              opacity: 0.3 + 0.7 * grow}}>↓ {ov.pull}</div>
+            {ov.fall ? <div style={{fontFamily: SANS, fontWeight: 700, fontSize: labelSize, maxWidth: ov.w - W2 - 90,
+              opacity: Math.min(1, pop * 1.4)}}>{ov.fall}</div> : null}
+            {ov.label && !ov.fall ? <div style={{fontFamily: SANS, fontWeight: 700, fontSize: labelSize,
+              maxWidth: ov.w - W2 - 90, opacity: Math.min(1, pop * 1.4)}}>{ov.label}</div> : null}
+          </div>
+        </div>
+      );
+    }
     const svgH = ov.h - 60;
     const boxW = tall ? 450 : 340;
     const cx = tall ? 90 : 70;

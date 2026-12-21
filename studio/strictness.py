@@ -27,6 +27,8 @@ IDEA_LOOSE = {"fun_min": 4, "steps_max": 3, "jargon_max": 3, "original_at": 4, "
 LOOSE_REVIEW_MIN = 5          # the final-cut review's overall score a loose Short needs
 NUMBER_TOLERANCE = 0.10       # a contradicted number this close to the source's is a note when loose
 STORY_KINDS_STRICT = ("model_result", "units", "model")    # story-check kinds that still stop a loose script
+# upgrade 4: a volume said as one length ("shape") stops only a strict script; a loose one gets it fixed for free
+# (calcledger.repair: "a kilometer wide" -> "a kilometer on each side") and a note for the rewrite
 LESSON = "advisory (loose): "
 
 

@@ -40,7 +40,7 @@ def _secs():
 CLICKBAIT = ("you won't believe", "you wont believe", "shocking", "insane", "mind-blowing", "mind blowing",
              "nobody is talking about", "they don't want you to know", "100% true", "in this video", "hey guys",
              "make sure to subscribe", "wait for it", "gone wrong")
-HOOK_WEIGHTS = {"curiosity": 0.3, "clarity": 0.2, "specificity": 0.2, "honesty": 0.2, "speed": 0.1,
+HOOK_WEIGHTS = {"curiosity": 0.3, "clarity": 0.2, "specificity": 0.2, "honesty": 0.2, "speed": 0.1, "visual": 0.1,
                 "proven": 0.2}            # "proven": vs this channel's best-holding openings (only once there are some)
 ANSWERED_MIN = 4                        # the payoff must answer the hook's question at least this well (0-10)
 PROVEN_WEAK = 5                         # a chosen hook rated under this against the best openings gets an editor note
@@ -268,8 +268,8 @@ LOOP_ENDING = """and a LOOP ending: the last line must lead straight back into t
   so when the Short repeats it plays as one continuous thought (for example the last line sets up the hook's
   question again, or ends mid-thought that the hook completes). No outro, no "like and subscribe"."""
 # Connor's core rules (2026-11-27): hook -> setup -> key insight or calculation -> punchline answer -> CTA.
-CTA_ENDING = """and a CTA as the last line. The CTA is """ + rules.CTA_RULE + """, said the way a person
-  talks, and it must clearly push the viewer to comment. Never """ + rules.CTA_BANNED + """. ONE primary big
+CTA_ENDING = """and an ending as the last line that resolves the hook's question. The ending is """ + rules.CTA_RULE + """, said
+  the way a person talks. Never """ + rules.CTA_BANNED + """. ONE primary big
   number: the payoff's; other numbers only as the inputs it needs.
 - Say the subject's name (Saturn, the Moon, LEGO) in the hook or the very next sentence, so a viewer knows what
   it's about within 3 seconds; a riddle hook ("a planet lighter than your bathwater?") names it straight after.
@@ -327,7 +327,10 @@ explanation afterwards):
    term or assumption before the line that introduces it. The working stays in the model and "calcs" (the hidden
    maths): unit changes, constants (gravity's 9.8, the speed of light), well-known references and numbers from the
    facts are never read out. Your own assumed or example value is said once, with why it is fair, in a few words
-   ("say it's 0.1 mm thick, about a sheet of paper"; never the stiff aside "my pick"). Never use a technical label (a band name like
+   ("say it's 0.1 mm thick, about a sheet of paper"; never the stiff aside "my pick"). A volume or area you work
+   out is said with its shape and every side ("a cube of cloud a kilometer on each side"), never one size alone ("a
+   kilometer wide"); a value that varies (a content, density or average) is said as typical ("a typical puffy cloud
+   holds about..."). Never use a technical label (a band name like
    "Ks", an abbreviation, a term of art) unless a line before says in plain words what it is; plain words are
    better. Two different quantities (a sheet's length and a street's, material used and material
    left) never share a number or a word. The last line's answer follows from the lines before it and answers the
@@ -1849,8 +1852,8 @@ spot, mixing up a wavelength and half of it, or a cause that isn't the real caus
 statement. Any calculation in the narration must follow from the line before it. When a claim is uncertain or
 debated, the line must say so plainly; a guess stated as a fact is "unsupported".
 {FAIR_READING}{EVENT_CHECK}{CERTAINTY_ASK}{rejected_ask(video_id)}
-Rate each hook 0-10 on curiosity, clarity, specificity, honesty (10 = fully delivered by the script, no bait) and
-speed (gets to the point at once).{proven_txt}
+Rate each hook 0-10 on curiosity, clarity, specificity, honesty (10 = fully delivered by the script, no bait),
+speed (gets to the point at once) and visual (the opening picture can show what it says).{proven_txt}
 Also: {loop_ask}, "rehook" 0-10 (does the middle keep a drifting viewer
 watching until the payoff?), "question" (the one
 question the hook raises, in your words), "answered" 0-10 (does the payoff answer exactly that question plainly,
@@ -1869,7 +1872,7 @@ published or updated date if it shows one (YYYY-MM-DD), else "". Give "note" onl
 
 JSON only: {{"claims": [{{"line": 1, "verdict": "supported|standard|unsupported|wrong", "fact": "F1",
 "quote": "...", "confidence": 0.9, "source_date": "", "status": "established"}}, {{"line": 2, "verdict": "unsupported", "note": "...", "status": "estimate"}}],
-"hooks": {{"0": {{"curiosity": 0, "clarity": 0, "specificity": 0, "honesty": 0, "speed": 0{proven_key}{strength_key}}}}},
+"hooks": {{"0": {{"curiosity": 0, "clarity": 0, "specificity": 0, "honesty": 0, "speed": 0, "visual": 0{proven_key}{strength_key}}}}},
 "loop": 0, "rehook": 0, "question": "...", "answered": 0, "bare_numbers": [], "originality": 0, "originality_fix": "...", "inauthentic_risk": "low", "problems": ["..."]{story_shape}{critic_shape}}}""", timeout=900, web=web,
         purpose=f"fact-check: {topic['title']}" if web else f"fact-check (no web): {topic['title']}")
     if not isinstance(ans, dict):
@@ -2089,6 +2092,11 @@ def _judged(draft, ans, video_id, rechecked=None, facts=None):
         texts = [str(ln.get("text") or "") for ln in draft.get("lines") or []]
         problems += [f"editor: line {h['line']} is only true for some cases: now says \"{h['after'][:120]}\""
                      for h in narrowed]
+    from studio import calcledger                # upgrade 4: "a kilometer wide" -> "a kilometer on each side" (the cube assumed)
+    shaped = calcledger.repair(draft)
+    if shaped:
+        problems += [f"editor: line {h['line']} now says the shape the maths assumes: \"{h['after'][:120]}\""
+                     for h in shaped]
     hedged = certainty.apply(draft, claims)
     if hedged:
         texts = [str(ln.get("text") or "") for ln in draft.get("lines") or []]
