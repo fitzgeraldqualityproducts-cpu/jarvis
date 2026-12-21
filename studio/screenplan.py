@@ -71,8 +71,25 @@ def toks(text):
     return re.findall(r"[a-z0-9]+(?:'[a-z]+)?(?:\.\d+)?", t)
 
 
+NAMED = re.compile(r"\b([A-Z][a-z]+)[- ](\d+)\b(?![.,]\d)(?:\s*([%°]|[A-Za-z]+))?")   # "Voyager 1 messages"
+COUNTERS = {"day", "week", "month", "year", "part", "step", "level", "chapter", "phase", "page", "number", "no",
+            "round", "lap", "game", "season", "episode", "test", "video", "short", "line", "scene", "figure"}
+UNIT_AFTER = {"d", "day", "days", "h", "hr", "hrs", "hour", "hours", "min", "mins", "minute", "minutes", "s", "sec",
+              "second", "seconds", "km", "m", "cm", "mm", "mi", "mile", "miles", "ft", "feet", "kg", "g", "lb", "lbs",
+              "ton", "tons", "mph", "kph", "times", "x", "percent", "light", "au"}
+
+
 def numbers(text):
-    return {w for w in toks(text) if NUM.search(w)}
+    """The quantities a text shows. A number that is part of a name ("Voyager 1", "Apollo 11", "Falcon 9": a
+    capitalised word right before it, no unit after it) isn't one (Short 118's false "same number twice")."""
+    t = str(text or "")
+    named = [m.group(2) for m in NAMED.finditer(t) if m.group(1).lower() not in COUNTERS
+             and (m.group(3) or "").lower() not in UNIT_AFTER and m.group(3) not in ("%", "°")]
+    out = {w for w in toks(t) if NUM.search(w)}
+    for n in named:
+        if len(re.findall(rf"(?<![\d.,]){re.escape(n)}(?![\d.,])", t)) == named.count(n):
+            out.discard(n)
+    return out
 
 
 def _subseq(small, big):
@@ -300,6 +317,27 @@ def plan(pages, caption, starts, hud_list=None, overlays=None, card=None, title=
     pages, hud_list, overlays = apply(fixes, pages, hud_list, overlays)
     return pages, hud_list, overlays, {"items": len(items), "fixes": [f["why"] for f in fixes][:12],
                                        "left": problems(items, lines)[:8]}
+
+
+def value_time(ov, words, s0, s1):
+    """Seconds after s0 when the voice says the diagram's number (its answer: an equation's right side, else its
+    value), from the voice's own word timings; None when it isn't said in [s0, s1). Short 118: "= 173" popped in on
+    the card's timer about 2 s before the narrator said "173" (one line held both the sunlight time and the answer)."""
+    from studio import rules
+    if not isinstance(ov, dict):
+        return None
+    vals = rules._screen_values(ov.get("right") if ov.get("kind") == "equation" else ov.get("value"))
+    if not vals:
+        return None
+    target = vals[0][0]
+    ws = [w for w in words or [] if s0 - 0.05 <= float(w.get("s") or 0) < s1]
+    def says(a, b):
+        return rules.is_heard(target, rules.heard(" ".join(str(w.get("w") or "") for w in ws[a:b])))
+    for n in (1, 2, 3, 4):                 # the shortest run of words that says it ("173", "a billion"), earliest first
+        for i in range(len(ws) - n + 1):
+            if says(i, i + n) and (n == 1 or not says(i + 1, i + n)):
+                return round(max(0.0, float(ws[i]["s"]) - s0), 3)
+    return None
 
 
 def mode():

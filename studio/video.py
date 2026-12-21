@@ -2393,12 +2393,29 @@ def _photos_that_fit(scenes, cands):
     if not cands or not art.fit_on():
         return cands
     ks = sorted(cands)
+    # Short 118: with rich picture descriptions on, a real photo was compared with ~300 characters of setting ("drifting
+    # beyond Neptune, deep black space, the Sun a tiny dot") and Voyager 1 and the Sun were both turned down. The floor
+    # was measured against the short "art" line, so a real photo is judged by its name and that short line, best of two
+    names = [f"a photo of {scenes[k]['real']}" for k in ks]
+    shorts = [short_subject(scenes[k]) or scenes[k]["real"] for k in ks]
     try:
-        sims = art.clip_scores([cands[k][0] for k in ks], [art.subject(scenes[k], "") or scenes[k]["real"] for k in ks])
+        sims = art.clip_scores([cands[k][0] for k in ks], names + shorts)
     except Exception:
         return cands
     floor = art._cfg_num("photo_fit_floor", PHOTO_FLOOR)
-    return {k: cands[k] for n, k in enumerate(ks) if float(sims[n][n]) >= floor}
+    n_ = len(ks)
+
+    def best(n):
+        row = sims[n] if n < len(sims) else []
+        got = [float(row[j]) for j in (n, n_ + n) if j < len(row)]
+        return max(got) if got else 0.0
+    return {k: cands[k] for n, k in enumerate(ks) if best(n) >= floor}
+
+
+def short_subject(scene):
+    """The planner's short "art" line (5-12 words), never the rich description: the OpenCLIP floors for photos and
+    stock clips were measured against it (Short 118)."""
+    return " ".join(str(scene.get("art") or "").split())[:160] if isinstance(scene, dict) else ""
 
 
 def _same_craft(scene, name):
@@ -2535,7 +2552,7 @@ def _stills_fit(scenes, got):
         return got
     try:
         sims = art.clip_scores([p for _, p, _ in got],
-                               [f"{scenes[k].get('footage')}. {art.subject(scenes[k], '')}"[:300] for k, _, _ in got])
+                               [f"{scenes[k].get('footage')}. {short_subject(scenes[k]) or art.subject(scenes[k], '')}"[:300] for k, _, _ in got])
     except Exception:
         return got
     floor = art._cfg_num("footage_fit_floor", FOOTAGE_FLOOR)
@@ -2845,7 +2862,7 @@ def _footage_fits(scenes, got, folder, report=None):
         if not ok or not cv2.imwrite(str(f), fr):
             return got, []
         frames.append(f)
-    texts = [f"{scenes[k].get('footage')}. {art.subject(scenes[k], '')}"[:300] for k, _, _ in got]
+    texts = [f"{scenes[k].get('footage')}. {short_subject(scenes[k]) or art.subject(scenes[k], '')}"[:300] for k, _, _ in got]
     try:
         sims = art.clip_scores(frames, texts)
     except Exception:
@@ -3371,6 +3388,15 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                         cap_props["pages"], cap_props["caption"], starts, hud_list, ovs, card, lines[0], lines)
                     cap_props["pages"] = pages_
                     used["screen_plan"] = screen_rep
+                    for k, ov in list(ovs.items()):
+                        # the diagram's number pops when the voice says it (Short 118's early "= 173"); its clock starts
+                        # when the card comes in (textAt)
+                        if not 0 < k < len(starts) - 1:
+                            continue
+                        at = screenplan.value_time(ov, words, starts[k], starts[k + 1])
+                        wait = text_wait(cap_props.get("pages"), starts[k], starts[k + 1]) or 0
+                        if at is not None and at - wait > 0.6:
+                            ovs[k] = dict(ov, valueAt=round(at - wait, 3))
             props = {"fps": FPS, "width": W, "height": H, "duration": round(end, 3), "audio": padded.name,
                      "words": [{"w": w["w"], "s": float(w["s"]), "e": float(w["e"])} for w in words],
                      "palette": {k: pal[k] for k in ("cyan", "amber", "text", "background")},
