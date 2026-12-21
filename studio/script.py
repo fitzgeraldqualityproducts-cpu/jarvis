@@ -250,6 +250,14 @@ def newcomer_text(topic, facts):
             "\"background\" if you write a model:\n" + "\n".join(rows))
 
 
+def _drawable():
+    try:
+        from studio import video
+        return video.drawable_list() or "a big number, side-by-side bars"
+    except Exception:
+        return "a big number, side-by-side bars"
+
+
 def _niche():
     from studio import topics
     d = topics.niche() or {}
@@ -607,7 +615,10 @@ Rules:
   "rehook", "payoff" (the punchline answer: the line that lands the surprising result; exactly one) or "loop" (the
   last line{', the CTA' if rules.on() else ''}). The beats drive the edit: the
   payoff gets the big on-screen moment and the narrator leans on it.
-- "visual" says what the screen shows for that line (diagram, chart, number, map, simple animation; no footage).
+- "visual" says what the screen shows for that line, as one of: the REAL thing a camera would see (name it and how
+  it looks, where it is and what is happening: "a towering white cumulus cloud over flat farmland", "the space
+  station crossing a sunrise over Earth"), or one of the drawings the studio can make: {_drawable()}. Never a map,
+  a chart or words alone, and never only a mood. A line you can't give a visual like that should change.
 Also write 5 different hooks (each could replace line 1) and 3 title options (under 60 characters, honest).{story_first}{learned}{fix}
 
 {{shape}}"""

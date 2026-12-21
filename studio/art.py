@@ -113,7 +113,134 @@ def _job(images):
     w, h = gen_size()
     images = [dict(i, prompt=unbranded(i["prompt"])) if isinstance(i, dict) and isinstance(i.get("prompt"), str) else i
               for i in images]                   # fix 3: no brand names, no logos (the picture's cache key stays)
+    if budget_on():                              # every picture's words fit what the model reads (2026-12-21)
+        fitted = []
+        for i in images:
+            if isinstance(i, dict) and isinstance(i.get("prompt"), str):
+                text, people = fit_prompt(i["prompt"], m)
+                i = dict(i, prompt=text)
+                if people:
+                    i["allow_people"] = True     # the worker leaves people/faces/hands off its "don't draw" list
+            fitted.append(i)
+        images = fitted
     return {"images": images, "width": w, "height": h, "steps": MODELS[m]["steps"], "model": m}
+
+
+# ---------- what the picture model actually reads (2026-12-21, thread "Improve planner and writer for better visuals") ----
+# SDXL reads a prompt through CLIP, which keeps only the first 77 tokens (75 words-pieces plus start and end) and
+# silently drops the rest. A space scene with its fixed look and world measured 113 tokens: everything after "no
+# logos or brand" was never read, including "one single perfectly round sphere, not stretched" and "empty of
+# people". So each prompt is rebuilt in order of importance: the picture's own words, then the protections (round,
+# silhouette, crowd, empty, sharp), then the style, then the "no text / no logos / no people" words; when it is
+# still too long the style's extra words go first, then those three. With RealVisXL those last words are left out altogether: its
+# "don't draw" list (the negative prompt, which it obeys at guidance 1.5) already has text, logos and people.
+# A comma piece that only repeats words said earlier ("a white cumulus cloud" twice: art + fixed look) is dropped.
+# Config "prompt_budget": false turns this off.
+PROMPT_BUDGET = 68       # estimated tokens; the estimate runs ~6% high on average, so the real count stays under 75
+NEGATIVE_COVERS = ("realvis",)     # models whose negative prompt is obeyed (guidance > 0)
+NO_TEXT = "no text"
+MIN_PIECE = 5            # a fixed look or world is shortened from its end, never below this many words
+
+
+def budget_on():
+    try:
+        from studio import config
+        return config.general().get("prompt_budget", True) is not False
+    except Exception:
+        return True
+
+
+def clip_tokens(text):
+    """About how many CLIP tokens a text takes (common words 1, long words more, each mark 1)."""
+    n = 0
+    for m in re.finditer(r"[A-Za-z]+|\d|[^\sA-Za-z\d]", str(text or "")):
+        w = m.group(0)
+        n += (1 + -(-(len(w) - 7) // 4) if len(w) > 7 else 1) if w[0].isalpha() else 1
+    return n
+
+
+def _tails():
+    return [t for t in (ROUND_TAIL, HARD_TAIL, CROWD_TAIL, EMPTY_TAIL, SHARP_TAIL, REF_TAIL,
+                        "one single whole planet, centered, not stretched", *FIX_TAILS.values(), *FRAMINGS_TEXT,
+                        *COMPOSE.values()) if t]
+
+
+def _style_pieces():
+    seen = []
+    for st in STYLE.values():
+        for piece in st.split(", "):
+            if piece != NO_TEXT and piece not in seen:
+                seen.append(piece)
+    return seen
+
+
+_STOP = {"a", "an", "the", "of", "and", "with", "in", "on", "at", "to", "its", "it", "from", "by", "for", "one", "seen"}
+
+
+def _content(t):
+    return {w for w in re.findall(r"[a-z0-9]+", t.lower()) if w not in _STOP}
+
+
+def fit_prompt(p, model=None):
+    """(prompt rebuilt to fit what the model reads, True if the picture is about people). See PROMPT_BUDGET."""
+    model = model or model_name()
+    text = " ".join(str(p or "").split())
+    found_tails = []
+    for t in sorted(_tails(), key=len, reverse=True):
+        if t in text:
+            found_tails.append((text.index(t), t))
+            text = text.replace(t, ", ")
+    style_set, style, flags, pieces, said = set(_style_pieces()), [], {}, [], set()
+    if NO_LOGOS in text:
+        flags["logos"] = True
+        text = text.replace(NO_LOGOS, ", ")
+    flag_of = {NO_PEOPLE: "people", NO_TEXT: "text"}
+    for seg in (x.strip(" ,") for x in re.split(r",(?=\s|$)", text)):
+        if not seg:
+            continue
+        if seg in flag_of:
+            flags[flag_of[seg]] = True
+        elif seg in style_set:
+            if seg not in style:
+                style.append(seg)
+        else:
+            words = _content(seg)
+            if pieces and len(words) >= 2 and words <= said:
+                continue                               # only repeats what an earlier piece said
+            pieces.append(seg)
+            said |= words
+    tails = [t for _, t in sorted(found_tails)]
+    subject_text = ", ".join(pieces)
+    people = CROWD_TAIL in tails or bool(PERSON.search(POV.sub(" ", subject_text)))
+    covered = model in NEGATIVE_COVERS
+    extras = []
+    if flags.get("text") and not covered:
+        extras.append(NO_TEXT)
+    if flags.get("people") and not people and not covered:
+        extras.append(NO_PEOPLE)
+    if flags.get("logos") and not covered:
+        extras.append(NO_LOGOS)
+
+    def build():
+        return ", ".join([x for x in [subject_text, *tails, *style, *extras] if x])
+
+    drop = [NO_PEOPLE, NO_LOGOS, NO_TEXT]
+    while clip_tokens(build()) > PROMPT_BUDGET:
+        gone = next((d for d in drop if d in extras), None)
+        if len(style) > 1:
+            style.pop()                                # the first style piece ("photorealistic photograph") stays
+        elif gone:
+            extras.remove(gone)                        # SDXL-Turbo ignores the "don't draw" list: these go last
+        else:
+            longest = max(range(1, len(pieces)), key=lambda k: len(pieces[k].split()), default=None)
+            if longest is None or len(pieces[longest].split()) <= MIN_PIECE:
+                break                                  # the picture's own words are never cut below this
+            cut = pieces[longest].split()[:-1]           # a fixed look or world keeps its start
+            while len(cut) > 3 and cut[-1].lower() in _STOP:
+                cut = cut[:-1]                         # never ends on "with" or "and"
+            pieces[longest] = " ".join(cut)
+            subject_text = ", ".join(pieces)
+    return build(), people
 
 
 def _label(what="AI pictures"):
@@ -127,7 +254,7 @@ def _label(what="AI pictures"):
 HARD = re.compile(r"\b(jets?|planes?|aircraft|airliners?|airplanes?|helicopters?|drones?|cars?|trucks?|buses|bus|"
                   r"trains?|locomotives?|bicycles?|bikes?|motorcycles?|ships?|boats?|submarines?|rockets?|"
                   r"rovers?|shuttles?|engines?|turbines?|machines?|"
-                  r"probes?|spacecraft|space ?ships?|satellites?|landers?|orbiters?|capsules?|"
+                  r"probes?|spacecraft|space ?ships?|space ?stations?|satellites?|landers?|orbiters?|capsules?|"
                   r"robots?|gadgets?|phones?|smartphones?|computers?|laptops?|keyboards?|clocks?|watches|"
                   r"cameras?|telescopes?|microscopes?|guns?|hands?|fingers?|faces?|people|person|crowds?|"
                   r"instruments?|guitars?|pianos?|tools?|wheels?|gears?)\b", re.I)
@@ -211,8 +338,91 @@ def drawability_on():
 
 
 def subject(scene, line):
+    rich = rich_subject(scene) if rich_on() else ""
+    if rich:
+        return rich
     s = " ".join(str(scene.get("art") or "").split())[:160] if isinstance(scene, dict) else ""
     return s or " ".join(str(line).split())[:160]
+
+
+# ---------- richer picture descriptions (2026-12-21, Connor: "make them write more descriptive") ----------
+# The planner used to give each picture one 5-12 word "art" sentence. With config "rich_pictures" on it also fills
+# a short form, "picture": {"thing": the main thing and its visible parts, "doing": what is happening, "where": the
+# place, "framing": wide | medium | close, "light": the light or time of day, "scale": one thing of known size
+# beside it}. The code puts them together in the order the picture model weighs most (the thing first) and inside
+# what it reads (fit_prompt). "art" stays the short summary every check uses. The fixed "wide angle" of the
+# photo-real style becomes the scene's own framing, and a scene whose number card sits in the middle of the screen
+# asks for its subject in the top third. OFF until Connor approves a sample; on for `--new-looks` test Shorts.
+RICH_KEYS = ("thing", "doing", "where", "light")
+FRAMING_WORDS = {"wide": "wide establishing shot, the whole scene in view",
+                 "medium": "medium shot, the subject filling about half the frame",
+                 "close": SHARP_TAIL}
+FRAMINGS_TEXT = (FRAMING_WORDS["wide"], FRAMING_WORDS["medium"])
+CARD_TYPES = {"compare", "scale", "equation", "steps", "wave", "measure"}    # a card in the middle of the screen
+COMPOSE = {"card": "subject high in the top third, open sky or plain ground below"}
+CATEGORY_FRAMING = {"wide surface": "wide", "scale reference": "wide", "starfield": "wide",
+                    "close detail": "close", "lighting change": "medium", "orbital/diagram": "wide"}
+
+
+def rich_on():
+    try:
+        from studio import config
+        return config.general().get("rich_pictures", False) is True
+    except Exception:
+        return False
+
+
+def _part(pic, k, most=80):
+    return " ".join(str(pic.get(k) or "").split())[:most].strip(" ,.")
+
+
+def rich_subject(scene):
+    """The planner's picture form put together ("a towering white cumulus cloud, drifting slowly, over flat green
+    farmland, bright midday sun, a red barn below for scale"), or "" when the scene has none."""
+    pic = scene.get("picture") if isinstance(scene, dict) else None
+    if not isinstance(pic, dict) or not _part(pic, "thing"):
+        return ""
+    parts = [_part(pic, k) for k in RICH_KEYS]
+    sc = _part(pic, "scale", 60)
+    if sc and sc.lower() not in ("none", "n/a", "-"):
+        parts.append(sc if re.match(r"(?i)(with|beside|next to|near|below|above)\b", sc) else f"beside {sc}")
+    return ", ".join(x for x in parts if x and x.lower() not in ("none", "n/a", "-"))[:300]
+
+
+def rich_thing(scene):
+    """The rich form's main thing (with its fixed look), so a cloud "under the midday sun" or a station "over the
+    dark side of Earth" isn't drawn as "one single perfectly round sphere" (the round-planet words are for pictures
+    OF a planet). "" without the form (rich_pictures off)."""
+    if not rich_on():
+        return ""
+    pic = scene.get("picture") if isinstance(scene, dict) else None
+    thing = _part(pic, "thing") if isinstance(pic, dict) else ""
+    lk = " ".join(str(scene.get("look") or "").split()) if thing else ""
+    return f"{thing}, {lk}" if lk else thing
+
+
+def framing_of(scene, shot=None):
+    """wide | medium | close for this picture: the shot's category, else the planner's picture form, else ""."""
+    cat = str((shot or {}).get("category") or "").lower() if isinstance(shot, dict) else ""
+    if cat in CATEGORY_FRAMING:
+        return CATEGORY_FRAMING[cat]
+    pic = scene.get("picture") if isinstance(scene, dict) else None
+    f = str((pic or {}).get("framing") or "").lower().strip() if isinstance(pic, dict) else ""
+    return f if f in FRAMING_WORDS else ""
+
+
+def framed_style(style, scene, shot=None):
+    """The style with its fixed "wide angle" swapped for this picture's own framing, plus the top-third ask when a
+    number card covers the middle (rich_pictures only)."""
+    if not rich_on():
+        return style
+    f = framing_of(scene, shot)
+    out = style
+    if f and "wide angle" in out:
+        out = out.replace("wide angle", FRAMING_WORDS[f] if f != "close" else FRAMING_WORDS["medium"])
+    if isinstance(scene, dict) and str(scene.get("type") or "") in CARD_TYPES and COMPOSE["card"] not in out:
+        out = f"{out}, {COMPOSE['card']}"
+    return out
 
 
 # Grok's tenth directive (2026-12-10): "when showing vast scale or emptiness, make the emptiness feel extreme (tiny
@@ -302,7 +512,8 @@ def prompt(scene, line, look="diagram", light=None):
     tail = f", {NO_PEOPLE}" if isinstance(scene, dict) and scene.get("look") is not None else ""
     words = _with_look(subject(scene, line), scene)
     crowd = is_crowd(subject(scene, line))
-    thing = hard_subject(words) if drawability_on() and not crowd else ""
+    basis = rich_thing(scene) or words        # rich form: only the main thing, never "lit by the midday Sun"
+    thing = hard_subject(basis) if drawability_on() and not crowd else ""
     if crowd:
         tail = f", {CROWD_TAIL}"
     if thing:
@@ -313,7 +524,7 @@ def prompt(scene, line, look="diagram", light=None):
     if known:                                       # "perfectly round sphere" would wipe Saturn's rings off
         tail = f", {known}" + (tail.replace(ROUND_TAIL, "one single whole planet, centered, not stretched")
                                if "ring" in known else tail)
-    style = style_for(look)
+    style = framed_style(style_for(look), scene)
     words, close = no_macro(american_football(_with_look(subject(scene, line), scene)))
     if close:
         tail = f", {SHARP_TAIL}" + tail
@@ -957,7 +1168,7 @@ def shot_pictures(video_id, scenes, look="diagram"):
             what, close = no_macro(american_football(what))
             what = f"{what}, {SHARP_TAIL}" if close else what
             crowd = is_crowd(sh.get("art"))
-            p = (f"{what}, {style_for(look)}"
+            p = (f"{what}, {framed_style(style_for(look), sc, sh)}"
                  + (f", {CROWD_TAIL}" if crowd else
                     (f", {HARD_TAIL}" if drawability_on() and hard_subject(what) else "")
                     + (f", {NO_PEOPLE}" if sc.get("look") is not None else "")))
