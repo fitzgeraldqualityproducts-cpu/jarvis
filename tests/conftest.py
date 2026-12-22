@@ -73,6 +73,8 @@ def clipper_home(tmp_path, monkeypatch):
     from studio import space
     for name in ("bodies_on", "count_on"):                   # nor --better-pictures
         monkeypatch.setattr(space, name, getattr(space, name))
+    from studio import opening
+    monkeypatch.setattr(opening, "FORCE", False)             # nor the opening's second photo
     from studio import picmemory
     monkeypatch.setattr(picmemory, "on", picmemory.on)      # nor picture memory
     from studio import script

@@ -2630,10 +2630,16 @@ def _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, loo
         used["stills"] = "skipped (a style re-render makes no Claude calls)"
         return
     from studio import picfix
+    from studio import opening
     peak = picfix.peak_scene(video_id, len(scenes))
+    n, second = len(scenes), opening.second(photos) if only is None or 0 in only else None
+    look_at = raws if only is None else {k: raws[k] for k in raws if k in only}
+    said, real = lines, photos
+    if second:                                    # the opening's second photo is judged with the rest, as one more scene
+        look_at, real = {**look_at, n: second[0]}, {**photos, n: second[1]}
+        said = (list(lines) + [""] * n)[:n] + [lines[0] if lines else ""]
     try:
-        res = finalreview.stills_check(video_id, raws if only is None else {k: raws[k] for k in raws if k in only},
-                                       lines, photos, peak=peak)
+        res = finalreview.stills_check(video_id, look_at, said, real, peak=peak)
     except jobs.QuotaWait as e:
         _wait_for_claude(video_id, e)
         used["stills"] = f"not checked ({str(e)[:160]})"
@@ -2643,6 +2649,9 @@ def _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, loo
         return
     if res is None:
         return
+    if second and res["bad"].pop(n, None):
+        opening.drop(photos)
+        used["opening_second"] = "turned down by the stills check"
     bad, how = sorted(res["bad"]), {}
     asked = _asked_for(video_id, scenes, bad, res.get("instead"), raws, photos, how, folder)
     clips = _stock_stills(scenes, [k for k in bad if k not in how and k not in asked], folder) if stock and bad else {}
@@ -3220,6 +3229,9 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                     picfix.fix_lettering(video_id, scenes, lines, raws, photos, used, look)
                     picfix.peak_takes(video_id, scenes, lines, raws, photos, used, look)
                 if raws:
+                    from studio import opening
+                    if opening.find(scenes, raws, photos, _eng.outputs_dir("videos", str(video_id), "photos")):
+                        used["opening_second"] = "the opening changes to another real photo of the same thing"
                     _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, look=look,
                                   stock=look == "hud" and eng["footage"] == "pexels" and footage_ready(),
                                   first_light=test_set.get("first_frame"))
@@ -3259,6 +3271,8 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                     every = max(every, MEANING_HOLD)
                 scenes = art.fill_shots(scenes, spans, skip=set(photos), every=every)
                 scenes, crops = art.photo_shots(scenes, raws, spans, photos, folder, every=every)
+                from studio import opening
+                scenes, crops = opening.shots(scenes, photos, spans, crops)
                 used["more_pictures"] = (f"{sum(len(sc.get('shots') or []) for sc in scenes if isinstance(sc, dict))}"
                                          f" storyboard shots for {len(scenes)} scenes")
             if raws and depth:                             # hard-to-draw subjects: crops of the checked picture
@@ -3329,10 +3343,13 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
     if record:
         db.run("DELETE FROM assets WHERE video_id=? AND (origin='generated' OR kind IN "
                "('photo:scene', 'footage:still'))", video_id)
-        from studio import art, footage as _fm
-        for k, bp in bg_paths.items():
-            if k in photos:
-                ph = photos[k]
+        from studio import art, footage as _fm, opening
+        shown, shown_info = dict(bg_paths), dict(photos)
+        if (0, 1) in shot_raws and opening.second(photos):        # credited like any other real photo
+            shown[-1], shown_info[-1] = opening.second(photos)
+        for k, bp in shown.items():
+            if k in shown_info:
+                ph = shown_info[k]
                 if ph.get("still"):                          # a frame of a stock clip: its own library's licence
                     site = ph.get("source") or "pexels"
                     db.insert("INSERT INTO assets(video_id, kind, path, origin, source_url, license, attribution, sha256, "

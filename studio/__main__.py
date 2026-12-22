@@ -232,6 +232,8 @@ def _new_looks(argv):
     video.meaning_on = lambda: True         # system upgrade 2026-12-20: pictures planned by what each one teaches
     video.forces_on = lambda: True          # Short 114, pick 2: the push-vs-pull arrows
     video.drawings_on = lambda: True        # Shorts 115/116: the shape and crowd drawings
+    from studio import opening
+    opening.FORCE = True                    # 2026-12-22: a second real photo in the opening
     art.rich_on = lambda: True              # 2026-12-21: richer picture descriptions, framing per shot
     _style(argv)
     print("New looks on for this run only: storyboard shots, wave/ruler/demonstration diagrams, bold captions, real "
@@ -436,7 +438,7 @@ def _script(argv):
     return 0
 
 
-PICTURE_LINES = ("space", "photos", "detail", "sharpen", "fit", "harden", "failing_replaced", "key_check",
+PICTURE_LINES = ("space", "photos", "opening_second", "detail", "sharpen", "fit", "harden", "failing_replaced", "key_check",
                  "review_redo", "repeats", "stills", "blank_scenes")
 
 
