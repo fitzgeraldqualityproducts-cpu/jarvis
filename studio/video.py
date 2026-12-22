@@ -23,7 +23,7 @@ from pathlib import Path
 
 import numpy as np
 
-from studio import config, data_dir, db, guard
+from studio import config, data_dir, db, guard, jobs
 
 W, H, FPS = 1080, 1920, 30
 BOX = {"x0": 80, "x1": W - 150, "y0": 250, "y1": 1150}       # visuals; captions sit below, Shorts UI around
@@ -2584,6 +2584,21 @@ def _stills_fit(scenes, got):
 NO_CLAUDE = False       # set by `sample --style`: a re-render in another picture style asks Claude nothing
 
 
+class StillsWait(jobs.QuotaWait):
+    """The pictures of a real Short can't be judged yet: Claude's limit is reached."""
+
+
+def _wait_for_claude(video_id, e):
+    """Raises StillsWait for a real Short, whose render then starts again (its pictures are kept) when Claude is back.
+    Short 122 (2026-12-21) hit the plan's 5-hour limit here, went on unchecked and showed a thick lock of hair for "as
+    thin as a hair". A test render goes on as before: somebody is waiting for it, and it is held anyway."""
+    v = db.video(video_id)
+    if not v or v["state"] != "rendering" or db.get("test_pause"):
+        return
+    db.set_video(video_id, meta=json.dumps(dict(json.loads(v["meta"] or "{}"), stills_wait=True)))
+    raise StillsWait(f"the pictures wait for Claude's check: {str(e)[:160]}", getattr(e, "until", None))
+
+
 def _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, look="diagram", stock=False,
                   first_light=None, only=None):
     """The pictures are judged before anything is drawn on them (config stills_check, on by default). A picture
@@ -2600,7 +2615,11 @@ def _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, loo
     try:
         res = finalreview.stills_check(video_id, raws if only is None else {k: raws[k] for k in raws if k in only},
                                        lines, photos, peak=peak)
-    except Exception as e:                        # (a used-up daily cap included: the after-render review still runs)
+    except jobs.QuotaWait as e:
+        _wait_for_claude(video_id, e)
+        used["stills"] = f"not checked ({str(e)[:160]})"
+        return
+    except Exception as e:                        # (the after-render review still runs)
         used["stills"] = f"not checked ({str(e)[:160]})"
         return
     if res is None:
@@ -3252,6 +3271,8 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
             if look == "hud" and len(bgs) < len(scenes):
                 raise engines.EngineError(f"only {len(bgs)} of {len(scenes)} pictures came out")
             used["images"] = f"SDXL-Turbo: {len(bgs)} of {len(scenes)} scenes"
+        except StillsWait:
+            raise
         except Exception as e:
             bgs, bg_paths = {}, {}
             used["images"] = f"drawn backgrounds (the AI pictures weren't used: {str(e)[:200]})"
