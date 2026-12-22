@@ -30,14 +30,22 @@ def _config_mode():
 mode = _config_mode          # tests swap this (it's "off" in tests unless a test turns it on)
 
 
+CARD_FADE = 0.3              # the end card fades in over 0.25 s: a frame from inside it shows two layers of text at once
+                             # (Short 124: "the caption covers a faded diagram", though the diagram was clear)
+
+
 def moments(rep, duration):
     """[(seconds, line index or None)]: the first frame, then 80% into each line (at most MAX_FRAMES)."""
     starts = [float(x) for x in rep.get("line_starts") or []]
+    card = float((((rep.get("core_rules") or {}).get("end_card")) or {}).get("start") or 0)
     out = [(0.0, None)]
     for k in range(len(starts) - 1):
         a, b = starts[k], starts[k + 1]
         if b - a > 0.3:
-            out.append((round(a + 0.8 * (b - a), 2), k))   # after the counter has landed (it counts over 70%)
+            t = a + 0.8 * (b - a)                          # after the counter has landed (it counts over 70%)
+            if card and card - 0.1 < t < card + CARD_FADE:  # half-faded into the end card: look just before it
+                t = max(a, card - 0.1)
+            out.append((round(t, 2), k))
     if len(out) == 1:                                  # no line times: evenly through the video
         out += [(round(duration * f, 2), None) for f in (0.2, 0.4, 0.6, 0.8)]
     if len(out) > MAX_FRAMES:
