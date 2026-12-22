@@ -43,6 +43,10 @@ THINGS = [
      [("ship", "ship at sea")]),
     ("telescope", r"\btelescopes?\b", "telescope", [("telescope", "telescope dome")]),
     ("microscope", r"\bmicroscopes?\b", "microscope laboratory", [("microscope", "microscope")]),
+    # what Shorts compare weights and sizes with. Short 116's "about a hundred elephants" showed only clouds
+    ("elephant", r"\belephants?\b", "elephant herd", [("elephants", "African elephants herd"), ("elephant", "African elephant")]),
+    ("whale", r"\b(?:blue |humpback |sperm )?whales?\b", "whale ocean", [("whale", "humpback whale breaching")]),
+    ("school bus", r"\bschool bus(?:es)?\b", "yellow school bus", [("school bus", "yellow school bus")]),
     # Short 127 (2026-12-22): a Short about the Great Pyramid showed sand dunes, because only "desert" was known here
     ("pyramid", r"\b(?:(?:great |egyptian |giza |ancient |stone )+pyramids?|pyramids? (?:of|at) (?:giza|egypt|khufu|cheops)|"
                 r"pyramids?)\b", "great pyramid giza", [("Great Pyramid", "Great Pyramid of Giza"), ("Pyramid Giza", "Pyramid Giza")]),
