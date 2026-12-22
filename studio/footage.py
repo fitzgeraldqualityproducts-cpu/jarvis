@@ -314,6 +314,18 @@ def _names(word, text):
     return re.search(start + r"[^a-z0-9]*".join(parts) + end, text) is not None
 
 
+CREDIT = re.compile(r"\bcredits?:\s*([^.;\n]{0,120})", re.I)
+COMPANY = re.compile(r"\b(spacex|space x|boeing|northrop|grumman|ball|lockheed|martin|blue origin|rocket lab|raytheon|maxar|"
+                     r"digitalglobe|getty|reuters|associated press|esa|jaxa|eso|roscosmos)\b", re.I)
+
+
+def not_nasas(text):
+    """Does a NASA item credit someone else? "Credit: NASA/Chris Gunn" is NASA's own (every credit after a space was
+    refused by mistake, James Webb's photos among them, 2026-12-22); one shared with a company or another agency is
+    left alone, since the free-to-use rule may not cover their part."""
+    return any(not m.group(1).lower().startswith("nasa") or COMPANY.search(m.group(1)) for m in CREDIT.finditer(text or ""))
+
+
 def nasa_photo_candidates(answer, name, used=(), loose=False):
     """NASA image results of this named thing (every word of the name in the title), not talks or someone else's
     material, closest titles first."""
@@ -326,7 +338,7 @@ def nasa_photo_candidates(answer, name, used=(), loose=False):
         low = text.lower()
         if not nid or f"nasa_{nid}" in used or d.get("media_type") not in (None, "image") or not it.get("href") \
                 or _NASA_SKIP.search(low) or _NASA_PHOTO_SKIP.search(low) or NASA_RENDER.search(low) \
-                or re.search(r"credit[s]?:\s*(?!nasa)", low):
+                or not_nasas(low):
             continue
         # whole words only: "Electron" (the rocket) matched "electronic" and brought back an F-15 (Short 54).
         # In the TITLE (Grok's eighth directive, 2026-12-10): a photo that only mentions "Great Pyramid" in its

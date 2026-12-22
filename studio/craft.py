@@ -15,10 +15,13 @@ ROCKET = re.compile(r"\b(launch(?:es|ed|ing)?|lift(?:s|ed|ing)?[- ]?off|blast(?:
                     r"fairings?|encapsulat\w*|launchpad|titan (?:iii|iv|3|4)|atlas v|centaur)\b", re.I)
 IN_TITLE = re.compile(r"\b(spacecraft|probe|model|rover|lander|orbiter|telescope|selfie|self-portrait)\b", re.I)
 # not the machine: a map with a speck of it on it, or one part of it
-MAPS = re.compile(r"\b(heliosheath|heliosphere|heliopause|stagnation|magnetospher\w*|magnetotail|bow shock|map|chart|diagram|"
+MAPS = re.compile(r"\b(heliosheath|heliosphere|heliopause|stagnation|magnetospher\w*|magnetotail|map|chart|diagram|"
                   r"timeline|trajector\w*|locations?|antenna|solar arrays?|instruments?|mirrors?|close-?up|"
                   r"logo|patch|poster|infographic)\b", re.I)
-LETTERS = 12              # a picture with more printed letters than this (its own "NASA" aside) is a labelled one
+LETTERS = 12              # a drawing with more printed letters than this (its own "NASA" aside) is a labelled one
+WIDE = 0.3                # in a photo only a line this much of its width counts: a title, not the signs on a wall
+MARGIN = 0.06             # how much more a picture must look like a spacecraft than like anything else: on the PC every
+                          # good one had 0.078 or more, a map with a speck on it 0.054 and a far-off capsule 0.036
 HULL = re.compile(r"nasa|unitedstates|usa|esa|jpl")
 SHOWS = ("a spacecraft with a dish antenna and solar panels floating in space", "a space probe", "a robotic rover on a planet",
          "a space telescope in orbit")
@@ -75,7 +78,7 @@ def candidates(answer, name, drawn):
         nid, title = str(d.get("nasa_id") or ""), str(d.get("title") or "")
         low = f" {title} {d.get('description', '')} ".lower()
         if not nid or d.get("media_type") not in (None, "image") or not it.get("href") or not titled(title, name) \
-                or ROCKET.search(title) or MAPS.search(title) or footage._NASA_SKIP.search(low) or re.search(r"credit[s]?:\s*(?!nasa)", low):
+                or ROCKET.search(title) or MAPS.search(title) or footage._NASA_SKIP.search(low) or footage.not_nasas(low):
             continue
         art = bool(footage.NASA_RENDER.search(low))
         if art != drawn or not (art or IN_TITLE.search(title)):
@@ -111,7 +114,7 @@ def views(name, folder):
                 try:
                     path = footage.nasa_file(c, folder, dark_ok=True)     # its black edges are space, not a scan's
                     path = path and fill_frame(path, Path(path).with_name(Path(path).stem + "_craft.jpg"))
-                    if path and labelled(path):
+                    if path and labelled(path, drawn):
                         path = None
                 except Exception as e:
                     print(f"(picture {c['id']} of {name} skipped: {str(e)[:80]})")
@@ -123,12 +126,22 @@ def views(name, folder):
     return shown
 
 
-def labelled(path):
-    """Does the picture have writing printed on it (labels, a title), more than a machine carries on its side?"""
+def labelled(path, drawn=True):
+    """Does the picture have writing printed on it (labels, a title)? A machine may carry its name, and a photo of one
+    being built may show signs and racks (Cassini's "BLDG. 179")."""
+    from PIL import Image
     from studio import screentext
     if screentext.mode() == "off" or not screentext.available():
         return False
-    said = re.sub(r"[^a-z0-9]", "", "".join(screentext.lettering(path)).lower())
+    try:
+        with Image.open(path) as im:
+            width = im.width
+        lines = [(t, b) for t, b, sc in screentext.ocr(str(path)) if sc >= screentext.MIN_SCORE]
+    except Exception:
+        return False
+    if not drawn:
+        lines = [(t, b) for t, b in lines if b[2] - b[0] >= WIDE * width]
+    said = re.sub(r"[^a-z0-9]", "", "".join(t for t, _ in lines).lower())
     return len(HULL.sub("", said)) > LETTERS
 
 
@@ -136,14 +149,14 @@ def _that_show_it(got):
     from studio import art
     if not got:
         return []
-    scores = [0.0] * len(got)
+    scores = [MARGIN] * len(got)
     if art.fit_on():
         try:
             sims = art.clip_scores([p for p, _, _ in got], list(SHOWS + NOT_SHOWS))
             scores = [max(r[:len(SHOWS)]) - max(r[len(SHOWS):]) for r in sims]
         except Exception as e:                               # no picture check: the titles alone decide
             print(f"(spacecraft pictures not checked: {str(e)[:80]})")
-    keep = [(d, -s, i) for i, ((_, _, d), s) in enumerate(zip(got, scores)) if s >= 0]
+    keep = [(d, -s, i) for i, ((_, _, d), s) in enumerate(zip(got, scores)) if s >= MARGIN]
     return [got[i][:2] for _, _, i in sorted(keep)]
 
 

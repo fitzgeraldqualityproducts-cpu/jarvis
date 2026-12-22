@@ -119,14 +119,36 @@ def test_a_photo_of_a_rover_in_a_bright_room_is_left_alone(tmp_path):
     assert Image.open(craft.fill_frame(tmp_path / "r.png", tmp_path / "o.jpg")).size == (900, 700)
 
 
-def test_printed_labels_are_refused_but_a_name_on_the_hull_is_not(monkeypatch):
+def test_printed_labels_are_refused_but_a_hull_name_or_a_wall_sign_is_not(monkeypatch, tmp_path):
     from studio import screentext
+    p = tmp_path / "x.png"
+    Image.new("RGB", (1000, 1000)).save(p)
     monkeypatch.setattr(screentext, "mode", lambda: "block")
     monkeypatch.setattr(screentext, "available", lambda: True)
-    monkeypatch.setattr(screentext, "lettering", lambda p: ["Stagnation region", "Inner edge"])
-    assert craft.labelled("x.png")
-    monkeypatch.setattr(screentext, "lettering", lambda p: ["NASA", "United States"])
-    assert not craft.labelled("x.png")
+
+    def reads(*lines):
+        monkeypatch.setattr(screentext, "ocr", lambda path: [(t, (0, 0, w, 20), 0.99) for t, w in lines])
+    reads(("Stagnation region", 120), ("Inner edge", 90))
+    assert craft.labelled(p, drawn=True)
+    reads(("NASA", 80), ("United States", 200))
+    assert not craft.labelled(p, drawn=True)
+    reads(("S/C POWER", 90), ("CASSINI", 70), ("BLDG. 179", 80))
+    assert not craft.labelled(p, drawn=False)
+    reads(("UBBLE SPACE TELESC", 950))
+    assert craft.labelled(p, drawn=False)
+
+
+def test_a_map_that_only_just_looks_like_a_spacecraft_is_refused(monkeypatch):
+    n, m = len(craft.SHOWS), len(craft.NOT_SHOWS)
+    monkeypatch.setattr(art, "fit_on", lambda: True)
+    monkeypatch.setattr(art, "clip_scores", lambda ps, ts: [[0.31] * n + [0.256] * m, [0.28] * n + [0.202] * m])
+    assert craft._that_show_it([("map", {}, True), ("rover", {}, False)]) == [("rover", {})]
+
+
+def test_credits():
+    assert not footage.not_nasas("the mirror. credit: nasa/chris gunn") and not footage.not_nasas("image credit: nasa/jpl-caltech")
+    assert not footage.not_nasas("no credit line")
+    assert footage.not_nasas("credit: spacex") and footage.not_nasas("credit: nasa/northrop grumman/ball")
 
 
 def test_the_dark_picture_rule_keeps_a_probe_on_black_space(monkeypatch, tmp_path):
