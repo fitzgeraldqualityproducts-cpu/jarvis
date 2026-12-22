@@ -808,6 +808,10 @@ Lines:
         things = _objects(ans if isinstance(ans, dict) else {})
         world = _world(ans if isinstance(ans, dict) else {})
         things += imagined_things(lines, scenes, things)
+        # a drop of water gets no fixed look: it was put in front of every picture's own words (Short 115)
+        things = [(w, lk) for w, lk in things if not _art.WATER_BITS.search(f"{lk} {' '.join(sorted(w))}")]
+        if hero and _art.WATER_BITS.search(str(hero[1])):
+            hero = None
         said = " ".join(lines).lower()
         if hero and not any(w in said or w.rstrip("s") in said for w in hero[0]):
             hero = None                            # a subject the narration never names (test 39's observatory
