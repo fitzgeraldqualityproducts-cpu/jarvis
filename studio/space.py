@@ -570,6 +570,8 @@ def apply(video_id, scenes, lines, raws, photos, used, folder):
     for k, sc in enumerate(scenes):
         if k not in raws or not isinstance(sc, dict):
             continue
+        if (photos.get(k) or {}).get("shows") == "craft":   # Voyager's own picture, though the line names the Sun
+            continue
         try:
             line = lines[k] if k < len(lines) else ""
             cnt = count_of(line) if count_on() else None
