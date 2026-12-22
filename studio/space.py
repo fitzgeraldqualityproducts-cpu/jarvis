@@ -258,6 +258,18 @@ def natural(path, body=""):
     return bool(r >= b and not (g > 1.25 * r and g > 1.25 * b))      # not blue, not ultraviolet green
 
 
+WRITING = 3.0            # off a photo's score for writing in it: it is used only when there is no clean one
+
+
+def _written(path):
+    """Numbers or words printed on a photo (Short 127, 2026-12-22, opened on a Sun with a "57" in the corner)."""
+    try:
+        from studio import screentext
+        return screentext.mode() != "off" and screentext.available() and bool(screentext.lettering(path))
+    except Exception:
+        return False
+
+
 def judge(name, opening=False):
     """The photo chooser for footage.photo: a body's photo must show it whole (best: biggest, most vivid); an
     opening photo of anything else is the most vivid of the first few. None: the first usable photo, as before."""
@@ -269,7 +281,7 @@ def judge(name, opening=False):
             if not whole(p, b) or not natural(p, b):
                 return None
             d = disc(p) or {}
-            return vivid(p) + min(0.5, float(d.get("share") or 0))
+            return vivid(p) + min(0.5, float(d.get("share") or 0)) - (WRITING if _written(p) else 0.0)
         return score
     if opening:
         return vivid
@@ -338,6 +350,28 @@ def glowing_sun(rgb, lit):
     level = np.interp(at, [0, max(1.0, lo), max(lo + 1, hi)], [0, 105, 245])
     lut = np.stack([np.interp(level, [p for p, _c in SUN_RAMP], [c[n] for _p, c in SUN_RAMP]) for n in range(3)], -1)
     return np.clip(lut, 0, 255).astype(np.uint8)[g]
+
+
+def sun_colours(path, name):
+    """A framed photo of the Sun in the orange people know, like the cut-out one (Short 127 opened on a murky brown Sun
+    and went on with a dark red one). Anything else is left alone. Never raises."""
+    try:
+        if body_word(name) != "sun":
+            return False
+        from PIL import Image
+        with Image.open(path) as im:
+            a = np.asarray(im.convert("RGB"))
+        lit = a.mean(-1) > 28
+        if lit.mean() < 0.02 or (a[..., 2] > a[..., 0])[lit].mean() > 0.05:
+            return False                           # a sunrise over land or sea keeps its own colours
+        out = glowing_sun(a, lit)
+        if out is a:
+            return False
+        out = np.where(lit[..., None], out, a)
+        Image.fromarray(out).save(path)
+        return True
+    except Exception:
+        return False
 
 
 def _cut(src, out, body=""):
