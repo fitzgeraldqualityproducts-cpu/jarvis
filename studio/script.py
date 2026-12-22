@@ -3323,12 +3323,13 @@ BROKEN_PICTURE = re.compile(r"glitch|melted|warped|deformed|distorted|garbled|ma
 
 
 def broken_hold_on():
-    """Config "hold_broken_pictures": a Short that passed but still shows a clearly broken picture waits for Connor."""
+    """Config "hold_broken_pictures" (on, Connor's choice 2026-12-22): a Short that passed but still shows a clearly broken
+    picture waits for their thumbs up."""
     try:
         from studio import config
-        return config.general().get("hold_broken_pictures", False) is True
+        return config.general().get("hold_broken_pictures", True) is not False
     except Exception:
-        return False
+        return True
 
 
 def _broken_picture(v):
