@@ -1,0 +1,66 @@
+"""Claude for the channel builder: Claude Code on Connor's plan, through studio/claude.py, so every call counts against
+the studio's one daily limit. At most "claude_per_day" of them are the builder's, and "studio_reserve" calls stay free
+for HussUniversity until it has a finished Short waiting. When there's no room the work waits; nothing is ever paid."""
+import datetime
+import time
+
+from builder import db, options
+
+INTRO = ("This job is for a different channel from the usual science one: a new YouTube Shorts channel with its own "
+         "format and subject, described below. Follow this message, not science habits.\n\n")
+
+
+def _key():
+    return f"claude_{datetime.date.today().isoformat()}"
+
+
+def used():
+    return int(db.get(_key(), 0) or 0)
+
+
+def _studio_wants():
+    """True while HussUniversity still needs today's calls (it's on and has no finished Short waiting)."""
+    try:
+        from studio import autopilot, config
+        if not config.enabled():
+            return False
+        s = autopilot.status()
+        return bool(s["on"]) and s["ready"] < 1
+    except Exception:
+        return True
+
+
+def room():
+    """(True, "") or (False, why) for one more call now."""
+    from studio import claude, config
+    o = options.all()
+    if used() >= o["claude_per_day"]:
+        return False, f"today's {o['claude_per_day']} Claude calls for this module are used"
+    cap = config.general()["claude_calls_per_day"]
+    keep = o["studio_reserve"] if _studio_wants() else 0
+    if claude.used_today() >= cap - keep:
+        return False, "HussUniversity needs the rest of today's Claude calls" if keep else "today's Claude calls are used up"
+    return True, ""
+
+
+def text(prompt, purpose, images=(), web=False, timeout=600):
+    from studio import claude
+    from studio.jobs import QuotaWait
+    ok, why = room()
+    if not ok:
+        raise QuotaWait(why, time.time() + 1800)
+    db.put(_key(), used() + 1)
+    return claude.ask(INTRO + prompt, timeout=timeout, web=web, purpose="channel builder " + purpose, images=images)
+
+
+def data(prompt, purpose, images=(), web=False, timeout=600):
+    """Claude's answer as JSON; one more try when it isn't valid."""
+    from clipper import llm
+    from studio.jobs import Transient
+    ask = prompt + "\n\nAnswer with ONLY the JSON."
+    for _ in range(2):
+        try:
+            return llm.parse_json(text(ask, purpose, images, web, timeout))
+        except llm.LLMError:
+            ask = prompt + "\n\nYour last answer wasn't valid JSON. Answer with ONLY the JSON, nothing else."
+    raise Transient("Claude's answer wasn't valid JSON twice")
