@@ -274,6 +274,30 @@ def test_a_later_pass_lifts_a_stop_for_failures_only(studio_home):  # noqa: F811
     assert not autopilot.clear_streak() and autopilot.halted()
 
 
+def test_a_stop_for_failures_still_tries_one_short_a_day(studio_home, monkeypatch):  # noqa: F811
+    from studio import autopilot, config, db, guard, jobs, topics
+    config.set_values(autopilot=True, enabled=True, allow_windows=True)
+    monkeypatch.setattr(guard, "locked_channel", lambda: "UCx")
+    monkeypatch.setattr(topics, "niche", lambda: {"name": "science"})
+    monkeypatch.setattr(topics, "pool", lambda now=None: [{"id": 1}])
+    monkeypatch.setattr(jobs, "paused", lambda: False)
+    now = time.time()
+    for k in range(config.general()["stop_after_failures"]):
+        db.insert("INSERT INTO videos(title, state, idem_key) VALUES(?,?,?)", "v", "failed", f"auto-x-{k}")
+    assert autopilot.maybe_make(now) is None and autopilot.halted()["streak"]      # it stops, as before
+    assert autopilot.maybe_make(now + 3600) is None
+    vid = autopilot.maybe_make(now + 21 * 3600)
+    assert vid and autopilot.halted()                                              # one try, still stopped
+    db.set_video(vid, state="failed")
+    assert autopilot.maybe_make(now + 22 * 3600) is None                           # failed: not before tomorrow
+    vid = autopilot.maybe_make(now + 43 * 3600)
+    db.set_video(vid, state="ready")
+    autopilot.maybe_make(now + 44 * 3600)
+    assert not autopilot.halted()                                                  # passed: making Shorts again
+    autopilot.halt("a tool isn't working")
+    assert not autopilot.daily_try(now + 99 * 3600)                                # other stops never retry
+
+
 # ---------- a held test made real on Connor's yes ----------
 
 def test_promote_needs_a_full_pass_and_no_twin(studio_home, monkeypatch, tmp_path):  # noqa: F811
