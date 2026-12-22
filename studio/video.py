@@ -2915,6 +2915,41 @@ def _stand_ins(scenes, raws, photos, which, how, folder, avoid=(), video_id=None
             how[k] += " (every good picture already lent)"
 
 
+EVERYDAY_FLOOR = 0.26    # an everyday photo is one of millions, so it must show its scene better than a NASA photo has to
+#                          (PHOTO_FLOOR): on the PC the right ones scored 0.26-0.36, a misty field for "heavy rain" 0.21 and
+#                          a child's legs for "an old dog asleep" 0.23
+
+
+def _everyday_photo(sc, k, folder, used):
+    """(framed photo, info) of the Pixabay photo, and the part of it, that shows the scene best, or None when none shows it
+    well enough or the picture check can't run (then nothing says the photo is right). One picture check for them all."""
+    from studio import art, photofirst
+    if not art.fit_on():
+        return None
+    tries = []
+    for _q, path, info in photofirst.everyday(sc.get("art"), folder, used):
+        for side in (0.5, 0.15, 0.85):
+            out, frame = Path(folder) / f"framed_{k + 1:02d}_{info['id']}_{round(side * 100)}_hd.png", {}
+            try:
+                art.framed_photo(path, out, info=frame, side=side)
+            except Exception:                     # a photo that can't be framed
+                break
+            tries.append((out, dict(info, frame=frame)))
+            if float(frame.get("kept") or 0) > art.CROP_KEEP:      # nearly all of it is in the frame: one crop is enough
+                break
+    if not tries:
+        return None
+    try:
+        sims = art.clip_scores([p for p, _i in tries], [short_subject(sc)])
+    except Exception:
+        return None
+    best = max(range(len(tries)), key=lambda n: float(sims[n][0]))
+    ok = float(sims[best][0]) >= art._cfg_num("everyday_photo_floor", EVERYDAY_FLOOR)
+    print(f"[studio] scene {k + 1}: best of {len(tries)} everyday photo crops scored {float(sims[best][0]):.3f}"
+          f"{'' if ok else ', not used'}")
+    return tries[best] if ok else None
+
+
 def _photo_instead(video_id, scenes, k, raws, photos, folder, any_thing=False):
     """A real photo for scene k when its picture is about a thing photofirst knows (a jet, a mountain) and OpenCLIP
     says the photo shows the scene. any_thing: else a Wikimedia Commons photo of the picture's main thing ("hand
@@ -2939,6 +2974,13 @@ def _photo_instead(video_id, scenes, k, raws, photos, folder, any_thing=False):
             if isinstance(sc.get("shots"), list):
                 sc["shots"] = sc["shots"][:1]
             return True
+        if any_thing and not key:                        # an egg in a saucepan: Pixabay knows it, Commons' titles don't
+            hit = _everyday_photo(sc, k, pf, used_ids) if photofirst.on() else None
+            if hit:
+                photos[k], raws[k] = dict(hit[1], painted=raws.get(k)), hit[0]
+                if isinstance(sc.get("shots"), list):
+                    sc["shots"] = sc["shots"][:1]
+                return True
         if key:
             path, info = photofirst.find(key, pf, used=used_ids)
         else:
