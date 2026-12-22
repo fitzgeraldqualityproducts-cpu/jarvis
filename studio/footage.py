@@ -651,6 +651,26 @@ class _Best:
 PHOTO_SPARES = 2          # runners-up kept for the picture check: the best 3 are tried, not just the brightest
 
 
+def nasa_file(c, folder, dark_ok=False):
+    """The downloaded picture of one search result, or None when it can't be had or isn't fit to show."""
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    files = [u for u in _nasa_get(c["manifest"]) or [] if isinstance(u, str)]
+    jpg = sorted((u for u in files if any(u.lower().endswith(o) for o in PHOTO_ORDER)),
+                 key=lambda u: next(i for i, o in enumerate(PHOTO_ORDER) if u.lower().endswith(o)))
+    out = folder / f"{c['id']}.jpg"
+    for u in jpg:
+        if out.exists():
+            break
+        try:
+            _download(u.replace("http://", "https://", 1), out)
+        except Exception:
+            continue
+    if out.exists() and photo_problem(out, dark_ok=dark_ok):
+        out.unlink(missing_ok=True)       # a survey strip or a scan with black edges: try the next one
+    return out if out.exists() else None
+
+
 def _nasa_photo(name, folder, used=(), query=None, accept=None, most=4, body=False, loose=False):
     try:
         folder = Path(folder)
@@ -658,23 +678,9 @@ def _nasa_photo(name, folder, used=(), query=None, accept=None, most=4, body=Fal
         ans = _nasa_get(NASA_API + "?" + urllib.parse.urlencode({"q": str(query or name)[:100], "media_type": "image"}))
         best = _Best(accept)
         for c in nasa_photo_candidates(ans, name, used, loose=loose)[:most]:
-            files = [u for u in _nasa_get(c["manifest"]) or [] if isinstance(u, str)]
-            jpg = sorted((u for u in files if any(u.lower().endswith(o) for o in PHOTO_ORDER)),
-                         key=lambda u: next(i for i, o in enumerate(PHOTO_ORDER) if u.lower().endswith(o)))
-            out = folder / f"{c['id']}.jpg"
-            for u in jpg:
-                if out.exists():
-                    break
-                try:
-                    _download(u.replace("http://", "https://", 1), out)
-                except Exception:
-                    continue
-            if out.exists():
-                bad = photo_problem(out, dark_ok=body)
-                if not bad and best.offer(out, c):
-                    return out, c
-                if bad:
-                    out.unlink(missing_ok=True)   # a survey strip or a scan with black edges: try the next one
+            out = nasa_file(c, folder, dark_ok=body)
+            if out and best.offer(out, c):
+                return out, c
         if best.pick:
             return best.pick
         return None, f"NASA: no photo of \"{name}\" fit to show"

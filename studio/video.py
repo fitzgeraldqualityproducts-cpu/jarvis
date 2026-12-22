@@ -2398,11 +2398,29 @@ def footage_spares():
     return footage.PHOTO_SPARES
 
 
+def _false_colour(scene, cand):
+    """A Sun or warm planet shown in colours nobody sees (Shorts 118 and 124: NASA's deep-blue ultraviolet Sun), going
+    by the thing's name or the Sun in the photo's title."""
+    from studio import space
+    try:
+        name = str(scene.get("real") or "") if isinstance(scene, dict) else ""
+        body = space.body_word(name) if space.is_body(name) else ""
+        if not body and re.search(r"\b(sun|solar disk)\b", str((cand[1] or {}).get("title") or ""), re.I):
+            body = "sun"
+        return bool(body) and not space.natural(cand[0], body)
+    except Exception:
+        return False
+
+
 def _photos_that_fit(scenes, cands):
-    """The NASA photos OpenCLIP says show their scene; all of them when it can't run."""
+    """The NASA photos OpenCLIP says show their scene; all of them when it can't run. Never a blue ultraviolet Sun, and
+    a picture already checked to show the scene's spacecraft (studio/craft.py) isn't judged twice."""
     from studio import art
+    cands = {k: c for k, c in cands.items() if not _false_colour(scenes[k], c)}
+    sure = {k: c for k, c in cands.items() if (c[1] or {}).get("shows") == "craft"}
+    cands = {k: c for k, c in cands.items() if k not in sure}
     if not cands or not art.fit_on():
-        return cands
+        return {**cands, **sure}
     ks = sorted(cands)
     # Short 118: with rich picture descriptions on, a real photo was compared with ~300 characters of setting ("drifting
     # beyond Neptune, deep black space, the Sun a tiny dot") and Voyager 1 and the Sun were both turned down. The floor
@@ -2412,7 +2430,7 @@ def _photos_that_fit(scenes, cands):
     try:
         sims = art.clip_scores([cands[k][0] for k in ks], names + shorts)
     except Exception:
-        return cands
+        return {**cands, **sure}
     floor = art._cfg_num("photo_fit_floor", PHOTO_FLOOR)
     n_ = len(ks)
 
@@ -2420,7 +2438,7 @@ def _photos_that_fit(scenes, cands):
         row = sims[n] if n < len(sims) else []
         got = [float(row[j]) for j in (n, n_ + n) if j < len(row)]
         return max(got) if got else 0.0
-    return {k: cands[k] for n, k in enumerate(ks) if best(n) >= floor}
+    return {**{k: cands[k] for n, k in enumerate(ks) if best(n) >= floor}, **sure}
 
 
 def short_subject(scene):
@@ -2474,14 +2492,14 @@ def _real_photos(video_id, scenes, raws, used, broken=None, lines=(), look="diag
     """Swaps in a real NASA photo (whole, framed) for every scene whose storyboard names a specific real thing,
     so an AI picture never stands in for it. {scene: photo info}. Scenes without a photo that shows the thing keep
     their picture; a swapped scene's own picture is kept in its info ("painted") in case the photo is thrown out."""
-    from studio import art, engines, footage
+    from studio import art, craft, engines
     folder = engines.outputs_dir("videos", str(video_id), "photos")
     cands, got, missing, seen = {}, {}, [], set()
     for k, sc in enumerate(scenes):
         name = sc.get("real") if isinstance(sc, dict) else None
         if not name or k not in raws:
             continue
-        path, info = footage.photo(name, folder, used=seen, opening=k == 0)
+        path, info = craft.photo(sc, name, folder, used=seen, opening=k == 0)
         if not path:
             missing.append(name)
             continue
@@ -2693,12 +2711,12 @@ def _asked_for(video_id, scenes, bad, want, raws, photos, how, folder):
 def _named_photo(video_id, scenes, k, name, raws, photos):
     """True when a real photo of this named thing went into scene k (OpenCLIP says it shows it). Never raises."""
     try:
-        from studio import art, engines, footage
+        from studio import art, craft, engines, footage
         if not footage.photos_on():
             return False
         pf = engines.outputs_dir("videos", str(video_id), "photos")
         used = {str(v.get("id")) for v in photos.values() if isinstance(v, dict)}
-        path, info = footage.photo(name, pf, used=used, opening=k == 0)
+        path, info = craft.photo(scenes[k], name, pf, used=used, opening=k == 0)
         if not path:
             return False
         out, frame = pf / f"framed_{k + 1:02d}_{info['id']}_hd.png", {}
@@ -2738,7 +2756,8 @@ def _stand_ins(scenes, raws, photos, which, how, folder, avoid=(), video_id=None
     Short 114 (raindrop, Connor's pick 1, 2026-12-20): the stills check threw out four hand pictures and all four
     became the one surviving palm, shown closer. Now one good picture fills in for at most STANDIN_LENDS other
     scenes (config "standin_lends"), a real photo is looked for first, and the opening only borrows a picture when
-    nothing else is left."""
+    nothing else is left. Short 118: the opening's own picture is lent to a later scene only when it is the last
+    good picture left, so a launch photo isn't copied into scenes about the far-away probe."""
     from studio import art
     good = {j: raws[j] for j in raws if j not in which and j not in set(avoid or ())}
     try:
@@ -2751,6 +2770,8 @@ def _stand_ins(scenes, raws, photos, which, how, folder, avoid=(), video_id=None
             how[k] = "a real photo of its own thing"
             continue
         free = {j: p for j, p in good.items() if lent.get(j, 0) < lends_max}
+        if k > 0 and len(free) > 1:          # Short 118: the opening's launch smoke stood in for Voyager twice
+            free.pop(0, None)
         pool = free if free else good                         # nothing left to lend: as before, never plain
         src = art.stand_in_index(scenes, pool, k)
         src = art.nearest(pool, k) if src is None else src
@@ -2772,14 +2793,17 @@ def _photo_instead(video_id, scenes, k, raws, photos, folder, any_thing=False):
     says the photo shows the scene. any_thing: else a Wikimedia Commons photo of the picture's main thing ("hand
     catching raindrops"), still only when OpenCLIP says it shows the scene. True when one went in. Never raises."""
     try:
-        from studio import art, engines, footage, photofirst
+        from studio import art, craft, engines, footage, photofirst
         sc = scenes[k] if k < len(scenes) and isinstance(scenes[k], dict) else {}
         key = photofirst.thing_of(sc.get("art") or "")
+        probe = any_thing and craft.is_probe(sc)         # Short 124: the Sun stood in for Voyager
         if not footage.photos_on() or not (key or any_thing):
             return False
         pf = engines.outputs_dir("videos", str(video_id), "photos")
         used_ids = {str(v.get("id")) for v in photos.values() if isinstance(v, dict)}
-        if key:
+        if probe:
+            path, info = craft.photo(sc, sc["real"], pf, used=used_ids)
+        elif key:
             path, info = photofirst.find(key, pf, used=used_ids)
         else:
             key = art.main_thing(sc.get("art") or "")
@@ -3296,7 +3320,8 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                           "created) VALUES(?,?,?,?,?,?,?,?,?)", video_id, "photo:scene", str(bp), "stock", ph["page"],
                           (f"{ph.get('licence') or 'free licence'} (Wikimedia Commons)" if commons
                            else _fm.LICENCES["pixabay"] if pixabay else _fm.LICENCES["nasa"]),
-                          (ph.get("credit") if commons or pixabay else f"Photo: NASA ({ph['title'][:80]})"), _sha(bp),
+                          (ph.get("credit") if commons or pixabay else
+                            f"{'Illustration' if ph.get('drawn') else 'Photo'}: NASA ({ph['title'][:80]})"), _sha(bp),
                           time.time())
                 continue
             db.insert("INSERT INTO assets(video_id, kind, path, origin, source_url, license, attribution, sha256, created) "
