@@ -263,6 +263,27 @@ def lettering(path, reader=None):
     return [t.strip() for t, _b, sc in found if sc >= MIN_SCORE and len(re.sub(r"\W", "", norm(t))) >= 2]
 
 
+CLIP_EVERY = 0.7         # seconds between the moments of a stock clip that are read
+
+
+def clip_lettering(path, every=CLIP_EVERY, reader=None):
+    """The writing burned into a video clip ([] when there is none, or when it can't be read). Short 119
+    (2026-12-21) played two NASA explainer videos whose own subtitles ran across the screen, cut off at the edges.
+    Stops at the first moment with writing: one is enough to turn the clip down."""
+    if mode() == "off" or (reader is None and not available()):
+        return []
+    from studio import frames
+    reader = reader or ocr
+    try:
+        for _t, fr in frames.sampled(path, every):
+            found = [t.strip() for t, _b, sc in reader(fr) if sc >= MIN_SCORE and len(re.sub(r"\W", "", norm(t))) >= 2]
+            if found:
+                return found
+    except Exception:
+        pass
+    return []
+
+
 def expected_texts(meta, row=None, title=None, handle=None):
     """Every string the Short may show: narration, its lines, title, handle, and every string in the scenes,
     storyboard and render report (labels, counters, end card)."""
