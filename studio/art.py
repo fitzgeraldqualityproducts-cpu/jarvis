@@ -1016,13 +1016,15 @@ def _space_edges(im, share=0.6):
     return float((edges < 25).mean()) >= share
 
 
-def framed_photo(src, out, W=PHOTO_W, H=PHOTO_H, info=None, whole=False):
+def framed_photo(src, out, W=PHOTO_W, H=PHOTO_H, info=None, whole=False, scan=True):
     """A real photo for a portrait scene at full 1080x1920 (no shrinking and re-enlarging), cropped to fill the
     frame; a whole planet, moon or Sun (whole=True) that a crop would cut in half is shown whole on black space.
-    Raises ValueError for a photo with missing-data lines. info (a dict) gets what was done. Returns out."""
+    Raises ValueError for a photo with missing-data lines. info (a dict) gets what was done. Returns out.
+    scan=False: the photo was checked for those lines as it came, and has been brightened since (studio/craft.py):
+    black gaps between a probe's lit struts then read as missing lines, and three good Voyager views were refused."""
     from PIL import Image
     im = Image.open(src).convert("RGB")
-    drop = photo_dropouts(im)
+    drop = photo_dropouts(im) if scan else 0.0
     if drop > DROPOUT_MAX:
         raise ValueError(f"the photo has missing-data lines ({drop:.2%} of it)")
     k = max(W / im.width, H / im.height)

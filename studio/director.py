@@ -27,7 +27,7 @@ THE GOAL: with the sound off, someone should be able to follow the story and fee
 
 WHO MAKES THE PICTURES
 - A photo-real picture model paints them. It is good at landscapes, skies, oceans, streets, rooms, animals, everyday objects, and one clear subject in good light. It is bad at anything with writing on it, hands and faces up close, exact counts, named machines, see-through or invisible things, two scales in one frame, and ideas (it can't paint "sound", "gravity" or "173 times").
-- Real photos exist for named things: planets, the Moon, spacecraft, telescopes, aircraft, landmarks. Put the exact name in "real" and that photo is used. Always do this for planets seen whole and for any named machine, and give "setting" (the place without the thing) as the fallback for machines.
+- Real photos exist for named things: planets, the Moon, spacecraft, telescopes, aircraft, landmarks. Put the exact name in "real" and that photo is used. Always do this for planets seen whole and for any named machine, and give "setting" (the place without the thing) as the fallback for machines. A line about a spacecraft shows the spacecraft itself, never its launch rocket, unless the line is about the launch.
 - Diagrams are drawn exactly, with correct labels, as a card in the middle of the picture. Anything about a number, a size, a distance, a comparison or an invisible process belongs in a diagram, not in paint. When a card is up, the picture behind it is calm, with its subject in the top third.
 
 HOW TO PLAN
@@ -72,7 +72,7 @@ DIAGRAMS = {
     "level": '{from, to, unit, label, marks}: a height or depth gauge that climbs or drops',
     "temperature": '{value, unit, label, low, high, from, marks}: a thermometer that moves',
     "count": '{value, label, icon}: a repeat counted out, 2-24 (icon sun, lap, beat, day, drop or star)',
-    "crowd": '{value, label, icon}: that many things filling the card, any number (icon elephant, person, car, bus, house, whale, plane, ball or cup)',
+    "crowd": '{value, label, icon}: that many things filling the card, any number, only when the line counts these very things (icon elephant, person, car, bus, house, whale, plane, ball or cup), never trips, times or hours',
     "shape": '{shape, side, label, value}: a cube or sphere of a stated size',
     "inside": '{side, label, value}: what fills one small unit of something',
     "forces": '{pull, push, label, value, held, fall}: a push against a pull (held true when many small things are kept up)',

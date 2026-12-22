@@ -48,6 +48,20 @@ def is_probe(scene, name=None):
     return name.lower() in thing.lower() and bool(PROBE.search(thing))
 
 
+def not_its_rocket(scene, line):
+    """The plan's scene, with the spacecraft itself when it asked for its launch rocket under a line that isn't about the
+    launch ("It's a seventies space probe beyond the planets" got "Voyager 1 launch" in Short 124)."""
+    name = str(scene.get("real") or "") if isinstance(scene, dict) else ""
+    if not name or ROCKET.search(str(line or "")) or not ROCKET.search(name):
+        return scene
+    name = " ".join(ROCKET.sub(" ", name).split()).strip(" ,-")
+    if not (KNOWN.search(name) or PROBE.search(name)):
+        return scene
+    out = {k: v for k, v in scene.items() if k not in ("picture", "footage", "shots")}
+    return dict(out, real=name, art=f"{name} gliding through deep space, bright sunlight on it",
+                setting="deep space with sharp bright stars")
+
+
 def is_launch(info):
     """Is this photo of the rocket, going by its title?"""
     return bool(ROCKET.search(str((info or {}).get("title") or "")))

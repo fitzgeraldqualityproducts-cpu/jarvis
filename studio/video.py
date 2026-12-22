@@ -322,8 +322,22 @@ def _valid(s):
 
 COUNT_MAX = 24
 CROWD_MAX = 10 ** 12     # Short 117: past 100 the crowd is drawn scaled (edit.crowd_scale), so 7,000 of you fits
+CROWD_WORDS = {"person": r"person|people|human|men|women|child|kid|adult|student|crowd|you\b", "plane": r"plane|jet|airliner|747",
+               "ball": r"ball", "house": r"house|home", "cup": r"cup|mug", "bus": r"bus", "car": r"\bcars?\b"}
 SHAPES = ("cube", "sphere")
 CROWD_ICONS = ("elephant", "person", "car", "bus", "house", "whale", "plane", "ball", "cup")
+
+
+def real_crowd(sc, line=""):
+    """A crowd is drawn only of things it has a picture for. The second make of Short 124 drew "173 trips" of sunlight
+    as 18 soccer balls, "each = 10" (180): anything else shows its number big instead."""
+    if not isinstance(sc, dict) or sc.get("type") != "crowd":
+        return sc
+    icon = str(sc.get("icon") or "").lower()
+    if icon in CROWD_ICONS and re.search(CROWD_WORDS.get(icon, icon), f"{sc.get('label') or ''} {line}", re.I):
+        return sc
+    label = " ".join(str(sc.get("label") or "").split())
+    return dict({k: v for k, v in sc.items() if k != "icon"}, type="number", unit=str(sc.get("unit") or ""), label=label)
 
 
 def drawings_on():
@@ -779,7 +793,7 @@ Lines:
         if s.get("type") == "headline":                  # never a headline that stops on a bare number ("About four")
             s = dict(s, text=with_unit(s["text"], line))
         out.append(s)
-    from studio import rules as _rules
+    from studio import craft, rules as _rules
     if out:
         out[0] = hook_scene(lines[0], out[0])
         if story and isinstance(ans, dict):
@@ -815,7 +829,7 @@ Lines:
         sc_i, heard_notes = _rules.heard_only(lines[i], sc_i, " ".join(lines[:i]))
         for n in heard_notes:
             print(f"[studio] scene {i + 1}: {n}")
-        out[i] = screen_commas(_rules.spoken_scale(lines[i], sc_i))
+        out[i] = craft.not_its_rocket(real_crowd(screen_commas(_rules.spoken_scale(lines[i], sc_i)), lines[i]), lines[i])
         for words, lk in ([hero] if hero is not None and hero[1] else []) + things:
             if lk and _said(lines[i], words) and not _mentions(out[i], words) and out[i].get("art") \
                     and not out[i].get("real") and not out[i].get("away"):
@@ -2489,32 +2503,46 @@ def reuse_photos(scenes, raws, got, broken, video_id=None, lines=(), look="diagr
     return done
 
 
+FRAME_TRIES = 3          # photos of one thing tried for a scene when the one found can't be framed
+
+
+def _framed_next(sc, name, folder, k, used, whole=False):
+    """(framed photo, info) of the named thing for scene k, or (None, why). A photo that can't be framed is followed by
+    the next one of the same thing (the second make of Short 124 gave up after the first). used (a set) gets the ids."""
+    from studio import art, craft
+    why = ""
+    for _ in range(FRAME_TRIES):
+        path, info = craft.photo(sc, name, folder, used=used, opening=k == 0)
+        if not path or info["id"] in used:
+            break
+        used.add(info["id"])
+        out, frame = Path(folder) / f"framed_{k + 1:02d}_{info['id']}_hd.png", {}
+        try:
+            art.framed_photo(path, out, info=frame, whole=whole, scan=info.get("shows") != "craft")
+            return out, dict(info, frame=frame)
+        except Exception as e:
+            why = f" ({str(e)[:60]})" if isinstance(e, ValueError) else ""
+    return None, why
+
+
 def _real_photos(video_id, scenes, raws, used, broken=None, lines=(), look="diagram"):
     """Swaps in a real NASA photo (whole, framed) for every scene whose storyboard names a specific real thing,
     so an AI picture never stands in for it. {scene: photo info}. Scenes without a photo that shows the thing keep
     their picture; a swapped scene's own picture is kept in its info ("painted") in case the photo is thrown out."""
-    from studio import art, craft, engines
+    from studio import art, engines
     folder = engines.outputs_dir("videos", str(video_id), "photos")
     cands, got, missing, seen = {}, {}, [], set()
     for k, sc in enumerate(scenes):
         name = sc.get("real") if isinstance(sc, dict) else None
         if not name or k not in raws:
             continue
-        path, info = craft.photo(sc, name, folder, used=seen, opening=k == 0)
-        if not path:
-            missing.append(name)
+        # full 1080x1920, refused when it has missing-data lines; a whole planet or Sun is shown whole on black
+        # space, except on the first frame, which must never open on an empty dark half (Video 35)
+        out, info = _framed_next(sc, name, folder, k, seen, whole=bool(k > 0 and art.ROUND.search(str(name))))
+        if not out:
+            missing.append(name + info)
             continue
-        seen.add(info["id"])
-        out = folder / f"framed_{k + 1:02d}_{info['id']}_hd.png"
-        frame = {}
-        try:
-            # full 1080x1920, refused when it has missing-data lines; a whole planet or Sun is shown whole on black
-            # space, except on the first frame, which must never open on an empty dark half (Video 35)
-            art.framed_photo(path, out, info=frame, whole=bool(k > 0 and art.ROUND.search(str(name))))
-        except Exception as e:
-            missing.append(name + (f" ({str(e)[:60]})" if isinstance(e, ValueError) else ""))
-            continue
-        cands[k] = (out, dict(info, frame=frame))
+        cands[k] = (out, info)
     fits = _photos_that_fit(scenes, cands)
     fits.update(_spare_photos(scenes, cands, fits, folder, seen))
     missing += [f"{scenes[k]['real']} (the photo didn't show it)" for k in cands if k not in fits]
@@ -2731,16 +2759,14 @@ def _asked_for(video_id, scenes, bad, want, raws, photos, how, folder):
 def _named_photo(video_id, scenes, k, name, raws, photos):
     """True when a real photo of this named thing went into scene k (OpenCLIP says it shows it). Never raises."""
     try:
-        from studio import art, craft, engines, footage
+        from studio import art, engines, footage
         if not footage.photos_on():
             return False
         pf = engines.outputs_dir("videos", str(video_id), "photos")
         used = {str(v.get("id")) for v in photos.values() if isinstance(v, dict)}
-        path, info = craft.photo(scenes[k], name, pf, used=used, opening=k == 0)
-        if not path:
+        out, info = _framed_next(scenes[k], name, pf, k, used, whole=bool(k > 0 and art.ROUND.search(str(name))))
+        if not out:
             return False
-        out, frame = pf / f"framed_{k + 1:02d}_{info['id']}_hd.png", {}
-        art.framed_photo(path, out, info=frame, whole=bool(k > 0 and art.ROUND.search(str(name))))
         sc = dict(scenes[k], real=name, art=name)
         sc.pop("picture", None)
         if k not in _photos_that_fit({k: sc}, {k: (out, info)}):
@@ -2750,7 +2776,7 @@ def _named_photo(video_id, scenes, k, name, raws, photos):
         sc.pop("footage", None)
         painted = (photos.get(k) or {}).get("painted") or raws.get(k)
         scenes[k] = sc
-        photos[k] = dict({x: v for x, v in info.items() if x != "others"}, frame=frame, painted=painted)
+        photos[k] = dict({x: v for x, v in info.items() if x != "others"}, painted=painted)
         raws[k] = out
         return True
     except Exception:
@@ -2823,8 +2849,14 @@ def _photo_instead(video_id, scenes, k, raws, photos, folder, any_thing=False):
         pf = engines.outputs_dir("videos", str(video_id), "photos")
         used_ids = {str(v.get("id")) for v in photos.values() if isinstance(v, dict)}
         if probe:
-            path, info = craft.photo(sc, sc["real"], pf, used=used_ids)
-        elif key:
+            out, info = _framed_next(sc, sc["real"], pf, k, used_ids)
+            if not out or k not in _photos_that_fit({k: sc}, {k: (out, info)}):
+                return False
+            photos[k], raws[k] = dict(info, painted=raws.get(k)), out
+            if isinstance(sc.get("shots"), list):
+                sc["shots"] = sc["shots"][:1]
+            return True
+        if key:
             path, info = photofirst.find(key, pf, used=used_ids)
         else:
             key = art.main_thing(sc.get("art") or "")

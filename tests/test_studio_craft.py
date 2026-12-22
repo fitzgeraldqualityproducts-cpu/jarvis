@@ -175,3 +175,61 @@ def test_the_plain_name_is_searched_only_when_nothing_else_was_found(nasa, monke
     assert [i["id"] for _, i in craft.views("James Webb Space Telescope", nasa)] == ["nasa_e000349"]
     asked.clear()
     assert craft.views("Voyager 1", nasa) and "Voyager 1" not in asked
+
+
+def _struts(p):
+    """A lit truss with thin black gaps: what the missing-lines test sees in a brightened Voyager view."""
+    a = np.full((1920, 1080, 3), 4, np.uint8)
+    a[600:1200, 200:900] = 180
+    a[600:1200:12, 200:900] = 0
+    Image.fromarray(a).save(p)
+    return p
+
+
+def test_a_brightened_view_is_framed_and_a_refused_photo_is_followed_by_the_next(monkeypatch, tmp_path):
+    p = _struts(tmp_path / "v.png")
+    with pytest.raises(ValueError):
+        art.framed_photo(p, tmp_path / "o.png")
+    ok = tmp_path / "ok.png"
+    Image.new("RGB", (1080, 1920), (90, 90, 90)).save(ok)
+    offers = [(p, {"id": "a"}), (ok, {"id": "b"})]
+    monkeypatch.setattr(craft, "photo", lambda sc, name, f, used=(), opening=False:
+                        next((o for o in offers if o[1]["id"] not in used), (None, "none")))
+    used = set()
+    out, info = video._framed_next(SC, "Voyager 1", tmp_path, 1, used)
+    assert out and info["id"] == "b" and used == {"a", "b"}
+    offers[:] = [(p, {"id": "c", "shows": "craft"})]
+    assert video._framed_next(SC, "Voyager 1", tmp_path, 1, set())[1]["id"] == "c"
+
+
+def test_the_planet_step_leaves_a_spacecraft_picture_alone(monkeypatch, tmp_path):
+    from studio import space
+    monkeypatch.setattr(space, "bodies_on", lambda: True)
+    monkeypatch.setattr(space, "count_on", lambda: False)
+    monkeypatch.setattr(space, "pair", lambda sc: None)
+    monkeypatch.setattr(space, "scene_bodies", lambda sc, line: [("sun", True)])
+    drawn = []
+    monkeypatch.setattr(space, "draw_bodies", lambda *a, **k: (drawn.append(1), (None, "x"))[1])
+    raws = {0: "a.png", 1: "b.png"}
+    space.apply(1, [SC, SC], ["173 times farther than the Sun."] * 2, raws, {0: {"shows": "craft"}}, {}, tmp_path)
+    assert len(drawn) == 1                                    # only scene 2, which has no spacecraft picture
+
+
+def test_the_probe_replaces_its_launch_rocket_unless_the_line_is_about_the_launch():
+    sc = {"type": "headline", "text": "A seventies probe", "real": "Voyager 1 launch", "art": "Voyager 1's rocket climbing",
+          "picture": {"thing": "rocket"}, "shots": [{"art": "rocket"}]}
+    got = craft.not_its_rocket(sc, "It's a seventies space probe beyond the planets.")
+    assert got["real"] == "Voyager 1" and craft.is_probe(got) and "picture" not in got and got["text"] == sc["text"]
+    assert craft.not_its_rocket(sc, "It launched in 1977.") is sc
+    falcon = {"real": "Falcon 9 rocket", "art": "a rocket"}
+    assert craft.not_its_rocket(falcon, "It is taller than a house.") is falcon
+
+
+def test_a_crowd_is_only_drawn_of_things_it_has_a_picture_for():
+    trips = {"type": "crowd", "value": 173, "label": "sunlight trips in one day", "icon": "ball", "art": "a balcony"}
+    assert video.real_crowd(trips, "173 of those trips fill a day.") == {
+        "type": "number", "value": 173, "unit": "", "label": "sunlight trips in one day", "art": "a balcony"}
+    you = {"type": "crowd", "value": 7000, "label": "", "icon": "person"}
+    assert video.real_crowd(you, "It weighs more than 7,000 of you.") is you
+    whales = {"type": "crowd", "value": 30, "label": "blue whales", "icon": "whale"}
+    assert video.real_crowd(whales, "") is whales
