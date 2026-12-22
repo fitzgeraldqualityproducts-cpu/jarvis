@@ -206,6 +206,11 @@ def validating(v, ctx):
 def ready(v, ctx):
     from studio import publish
     held = script.held_for_review(v["id"])
+    if held and script._broken_picture(v):
+        from studio import health
+        health.notify(f"broken_picture_{v['id']}", f"Short {v['id']} ({v.get('title') or 'untitled'}) is finished, but "
+                      f"{script._broken_picture(v)}. It waits for your thumbs up; say \"approve the held Short\" to let it "
+                      f"go out, or leave it and it never goes out by itself.", "info")
     if held:                                  # an originality-5 pass: never goes out until Connor approves it
         raise jobs.Wait(held, time.time() + 6 * 3600)
     m = publish.mode()
