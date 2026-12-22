@@ -184,6 +184,16 @@ def _untrack_data():
     return tracked
 
 
+def _wait_for_job(new, state, manual):
+    """The answer of _check while something is being made: nothing is changed, and the update goes in afterwards."""
+    if new in state.get("skip", []):             # asked for by hand: still wanted when the wait is over
+        state["skip"] = [s for s in state["skip"] if s != new]
+        _save(state)
+    _waiting.set()
+    print(f"(update: {new[:8]} waits until nothing is being made)")
+    return ("There's an update. I'll install it as soon as what I'm making is finished." if manual else None), False
+
+
 def _check(manual):
     if _ready.is_set():
         return "I've already installed an update. I'll restart to load it as soon as we're done talking.", True
@@ -200,18 +210,15 @@ def _check(manual):
         return None, False
     _installing.set()                            # first this, then the look, so no job slips in
     if _in_use():
-        if new in state.get("skip", []):         # asked for by hand: still wanted when the wait is over
-            state["skip"] = [s for s in state["skip"] if s != new]
-            _save(state)
-        _waiting.set()
-        print(f"(update: {new[:8]} waits until nothing is being made)")
-        return ("There's an update. I'll install it as soon as what I'm making is finished." if manual else None), False
+        return _wait_for_job(new, state, manual)
     selfedit.ensure_repo()                       # snapshot anything changed since
     _untrack_data()                              # databases are never part of an update
     old = _out("rev-parse", "HEAD")
     before = _selftest(None)                     # how well everything works now, to compare with
     if not state.get("render_ok"):               # first time only: can this version build a Short at all?
         _render_test(state, baseline=True)
+    if _in_use():                                # the self-check takes about a minute, and a test Short is a program of its
+        return _wait_for_job(new, state, manual)  # own that can start meanwhile (Short 127's re-make, 2026-12-22)
     news = _summary(old, new)
     print(f"(update: installing {new[:8]}: {'; '.join(news)})")
     msg = "Update: " + ("; ".join(news) or new[:8])
