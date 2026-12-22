@@ -207,6 +207,7 @@ def screen_numbers(scenes):
 
 def script_numbers(row):
     """Every number in the fact-checked script: its lines, hook and checked calculations (with their results)."""
+    from studio import rules
     st = json.loads(row["structure"] or "{}") if row else {}
     bag = [row["hook"] if row else "", row["body"] if row else ""]
     bag += [ln.get("text", "") for ln in st.get("lines") or []]
@@ -219,6 +220,7 @@ def script_numbers(row):
                 out.add(round(float(m.group(1).replace(",", "")) * _SCALE[m.group(2).lower()], 6))
             except ValueError:
                 pass
+        out.update(rules.decades(x))               # "seventies" said, "1970s" on screen
     return out
 
 
