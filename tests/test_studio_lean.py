@@ -144,19 +144,21 @@ def test_visuals_are_planned_while_narrating(monkeypatch):
               "VALUES(?,?,?,?,?,?,?,?,?)", vid, 1, "[]", "The Moon is 384,400 km away.", "x", json.dumps(body), "{}",
               "passed", time.time())
     scenes = [{"type": "number", "value": "384,400", "label": "km"}, {"type": "headline", "text": "30 Earths"}]
-    order = []
+    order, planning, narrated = [], threading.Event(), threading.Event()    # each waits for the other: no guessed pauses
 
     def runner(prompt, timeout, web):
         order.append("plan-start")
-        time.sleep(0.2)
+        planning.set()
+        narrated.wait(20)
         order.append("plan-end")
         return json.dumps(scenes)
     monkeypatch.setattr(claude, "RUNNER", runner)
     from studio import narration
 
     def narrate(text, out, video_id):
-        time.sleep(0.05)
+        planning.wait(20)
         order.append("narrated")
+        narrated.set()
         raise narration.NarrationError("stop here")
     monkeypatch.setattr(narration, "narrate", narrate)
     with pytest.raises(Exception):
