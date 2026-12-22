@@ -7,9 +7,8 @@ import time
 
 from builder import data_dir
 
-STAGES = ("writing", "voice", "visuals", "rendering", "checking", "ready", "uploading", "processing", "review",
-          "scheduled")
-FINAL = ("published", "failed", "rejected")
+STAGES = ("writing", "voice", "visuals", "rendering", "checking", "ready")
+FINAL = ("posted", "failed", "rejected")
 
 MIGRATIONS = ["""
     CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT);
@@ -21,17 +20,12 @@ MIGRATIONS = ["""
     CREATE TABLE tasks (id INTEGER PRIMARY KEY, project_id INTEGER, kind TEXT, target INTEGER, args TEXT DEFAULT '{}',
         status TEXT DEFAULT 'queued', attempts INTEGER DEFAULT 0, not_before REAL DEFAULT 0, owner TEXT, heartbeat REAL DEFAULT 0,
         note TEXT, error TEXT, created REAL, updated REAL);
-    CREATE TABLE channels (project_id INTEGER PRIMARY KEY, youtube_id TEXT UNIQUE, title TEXT, handle TEXT, confirmed INTEGER
-        DEFAULT 0, locked_at REAL);
     CREATE TABLE ideas (id INTEGER PRIMARY KEY, project_id INTEGER, title TEXT, hook TEXT, angle TEXT, category TEXT,
         why TEXT, status TEXT DEFAULT 'new', video_id INTEGER, created REAL);
     CREATE TABLE videos (id INTEGER PRIMARY KEY, project_id INTEGER, idea_id INTEGER, key TEXT UNIQUE, sample INTEGER DEFAULT 0,
         state TEXT, attempts INTEGER DEFAULT 0, not_before REAL DEFAULT 0, owner TEXT, heartbeat REAL DEFAULT 0, title TEXT,
         script TEXT, meta TEXT DEFAULT '{}', checks TEXT DEFAULT '[]', path TEXT, seconds REAL, approved INTEGER DEFAULT 0,
         note TEXT, error TEXT, created REAL, updated REAL);
-    CREATE TABLE uploads (video_id INTEGER PRIMARY KEY, channel_id TEXT, session_url TEXT, youtube_id TEXT UNIQUE,
-        privacy TEXT, publish_at REAL, attempts INTEGER DEFAULT 0, created REAL, updated REAL);
-    CREATE TABLE numbers (id INTEGER PRIMARY KEY, video_id INTEGER, t REAL, data TEXT);
     CREATE TABLE log (id INTEGER PRIMARY KEY, t REAL, project_id INTEGER, level TEXT, msg TEXT, told INTEGER DEFAULT 0);
     CREATE INDEX videos_state ON videos(state);
     CREATE INDEX tasks_status ON tasks(status)

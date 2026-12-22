@@ -8,16 +8,16 @@ from builder import ask, blueprint, data_dir, db
 
 FIELDS = ("name", "handle", "description", "niche", "audience", "categories", "personality", "visual_identity",
           "profile_picture", "banner", "video_format", "series", "production", "why", "example_titles", "risk")
-PROMPT = """Develop three clearly different concepts for a NEW faceless YouTube Shorts channel built on the format below.
+PROMPT = """Develop three clearly different concepts for a NEW TikTok channel of 3D cartoon stories built on the format below.
 The format stays; the subject is chosen fresh for lasting audience interest, endless original ideas and what this studio
-can make (AI voice, AI illustrations, stock clips, free photos, text cards and motion graphics on a home PC; no actors,
-no filmed presenter, no game or film clips). Don't default to the reference's own subject. It was: {subject}.
+can make (an AI voice and simple 3D cartoon people, places and things drawn in Blender on a home PC). The star of every
+video is Gus: an egg-headed man with an orange hair tuft and moustache, a mustard shirt and suspenders. Swearing is fine. Don't default to the reference's own subject. It was: {subject}.
 
 {brief}
 
-Avoid: general science facts (Connor's other channel does that), medical, legal or money advice, politics, real private
+Avoid: general science facts, medical, legal or money advice, politics, real private
 people, true crime about living people, content for children, copyrighted characters, brands. Videos must differ from each
-other in substance: YouTube doesn't pay for interchangeable template videos.{avoid}
+other in substance.{avoid}
 
 JSON: {{"concepts": [3 of {{"name": "1-3 words, not an existing big channel", "handle": "letters and numbers, no @",
 "description": "channel description, 2-4 sentences", "niche", "audience", "categories": [4-6], "personality",
@@ -67,8 +67,6 @@ def choose(project_id, index):
     p = db.project(project_id)
     if not 0 <= index < len(p["concepts"]):
         raise ValueError("that channel idea isn't there any more")
-    if db.one("SELECT 1 FROM channels WHERE project_id=? AND confirmed=1", project_id):
-        raise ValueError("this project already has its YouTube channel; start a new project for another idea")
     c = p["concepts"][index]
     db.update("projects", project_id, concept=c, name=c["name"], status="chosen")
     db.run("DELETE FROM ideas WHERE project_id=? AND status='new'", project_id)
@@ -87,7 +85,7 @@ def brand(project_id, c, bp):
 
 
 def description(c):
-    return (c["description"].strip() + "\n\nNarration is AI-generated, and many pictures are too.")[:1000]
+    return (c["description"].strip() + "\n\nThe voice is AI-generated.")[:1000]
 
 
 def strategy(c, bp):
@@ -132,7 +130,7 @@ Banner line: {c['banner']}
 ## How it runs
 {c['production']}
 
-Every video is original: new words, a synthetic voice, and pictures made for it or free to use. Nothing from the reference
+Every video is original: new words, a synthetic voice, and 3D scenes made for it. Nothing from the reference
 video is shown or repeated. Hard for this setup: {'; '.join(bp['hard_to_copy']) or 'nothing found'}.
 """
 

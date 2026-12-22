@@ -1,34 +1,26 @@
-"""TikTok to YouTube Channel Builder: turns one TikTok Connor saves into a new, separate YouTube Shorts channel.
+"""Cartoon TikTok maker: studies one TikTok Connor saves and makes original 3D cartoon stories in that format.
 
     reference video -> measured + looked at -> FORMAT BLUEPRINT -> three channel ideas (Connor picks one)
-    -> guided channel setup + channel lock -> ideas -> script -> checks -> voice -> pictures -> render
-    -> quality gate -> YouTube -> numbers -> careful improvements -> repeat
+    -> story ideas -> script -> checks -> voice -> Blender -> captions and sound -> quality gate -> ready-to-post folder
 
-It is a separate module: its own database, its own YouTube sign-in and its own channel lock. It never changes
-HussUniversity (studio/) or the clipper, and it can never post to HussUniversity or @sauce2010 (guard.py). It borrows
-their tools (voice, picture, music and video engines, transcription, Google client), so nothing is installed twice.
+Connor posts the videos himself (his pick, 2026-12-22): TikTok's posting API keeps videos from unreviewed apps private and
+doesn't accept tools made for one's own accounts. Nothing here signs in anywhere or uploads anything.
 
 HussUniversity always goes first: heavy work here waits whenever the studio has a Short to build, and Claude calls come
 out of the studio's own daily limit, at most "claude_per_day" of them (budgeting in ask.py).
 
 Modules:
-    db        studio_data/builder/builder.db: projects, references, tasks, ideas, videos, channels, numbers, log
-    options   the settings Connor can change on the page (kept in the database)
-    guard     the channel lock and the never-publish list
-    ask       Claude Code on Connor's plan, inside the shared daily limit
-    intake    a TikTok file (or a link's public details)
-    analyze   measures the reference: cuts, camera, colours, captions, voice, music, timing
-    blueprint the structured format blueprint, from the measurements plus one look by Claude
-    concept   three channel ideas, the chosen one's strategy document and artwork
-    channel   the guided YouTube setup, sign-in and identity check
-    original  similarity checks against the reference and against earlier videos
-    write     video ideas, scripts and the script quality gate
-    make      voice, visuals, captions, sound and the render
-    check     the finished video's quality gate
-    publish   uploads to the verified channel only, never twice
-    learn     the channel's numbers and one careful change at a time
-    worker    the background worker, retries and recovery after a restart
-    api       what the page (/builder) shows and its buttons
+    db              studio_data/builder/builder.db: projects, references, tasks, ideas, videos, log
+    options         the settings Connor can change on the page (kept in the database)
+    ask             Claude Code on Connor's plan, inside the shared daily limit
+    intake          a TikTok file (or a link's public details)
+    analyze         measures the reference: cuts, camera, colours, captions, voice, music, timing
+    blueprint       the structured format blueprint, from the measurements plus one look by Claude
+    concept         three channel ideas and the chosen one's strategy document and artwork
+    original        similarity checks against the reference and against earlier videos
+    write           story ideas, scripts and the script quality gate
+    blender_worker  draws the shots (runs inside the blender environment)
+    compose         frames + voice + sounds + captions -> the finished video
 
 Data lives in studio_data/builder/, which updates and self-edits already never touch."""
 from pathlib import Path
