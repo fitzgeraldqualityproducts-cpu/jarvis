@@ -39,14 +39,18 @@ def _video(vid):
     v = db.video(vid)
     s, meta = v["script"], v["meta"]
     return {**{k: v[k] for k in ("id", "title", "state", "note", "error", "seconds", "sample", "checks", "views", "created", "not_before")},
-            "step": STEPS.get(v["state"], v["state"]), "has_video": bool(v["path"]),
+            "step": STEPS.get(v["state"], v["state"]), "has_video": bool(v["path"]), "working": bool(v["owner"]),
+            "drawn": v["state"] in worker.ACTIVE and bool(media("live", vid)),
             "script": s and {"title": s["title"], "text": write.spoken(s), "caption": worker.caption(s),
                              "scenes": [{"place": x["place"], "say": x["say"], "shows": [t["shows"] for t in x["shots"]]} for x in s["scenes"]]},
             "judge": meta.get("judge"), "look": meta.get("look"), "sound": meta.get("sound"), "timing": meta.get("timing")}
 
 
 def media(kind, vid):
-    """The file for a video's preview or cover, or None."""
+    """The file for a video's preview or cover, or the newest finished drawing of one being made ("live"). None if there is none."""
+    if kind == "live":
+        drawn = sorted((video_dir(vid) / "shots").glob("*/f*.jpg")) if db.one("SELECT 1 FROM videos WHERE id=?", vid) else []
+        return drawn[-2] if len(drawn) > 1 else None           # the very newest may still be half written
     f = video_dir(vid) / ("video.mp4" if kind == "video" else "ready/cover.jpg")
     return f if db.one("SELECT 1 FROM videos WHERE id=?", vid) and f.is_file() else None
 
@@ -158,6 +162,14 @@ def _stop(req):
     return "Stopped." + (" The video being made was dropped." if n else "")
 
 
+def _auto_off(req):
+    """No new videos by itself; one that's being made is still finished (unlike _stop)."""
+    p = _p(req)
+    db.update("projects", p["id"], running="stopped")
+    busy = db.one(f"SELECT 1 FROM videos WHERE project_id=? AND state IN {worker.ACTIVE}", p["id"])
+    return "Off." + (" The one being made will still be finished." if busy else "")
+
+
 def _approve(req):
     v = _v(req, "ready", "held")
     db.update("projects", v["project_id"], sample_ok=1)
@@ -220,7 +232,7 @@ def _options(req):
     return f"Saved: up to {o['videos_per_day']} a day, {o['min_seconds']} to {o['max_seconds']} seconds long."
 
 
-ACTIONS = {"link": _link, "concepts": _concepts, "choose": _choose, "ideas": _ideas, "make": _make, "run": _run, "stop": _stop,
+ACTIONS = {"link": _link, "concepts": _concepts, "choose": _choose, "ideas": _ideas, "make": _make, "run": _run, "stop": _stop, "auto_off": _auto_off,
            "approve": _approve, "posted": _posted, "reject": _reject, "retry": _retry, "rescript": _rescript, "folder": _folder,
            "pause": _pause(True), "resume": _pause(False), "options": _options,
            "install": lambda _: _queue("install", None, "Downloading Blender. It's about 430 MB, so this takes a few minutes.")}
