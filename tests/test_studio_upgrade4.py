@@ -69,6 +69,57 @@ def test_problems_flags_an_unresolved_clash():
     assert any("same number" in p for p in left) and any("phrase" in p for p in left)
 
 
+def _drawn(pages, huds, ovs):
+    """What the video check reads: each caption, and each graphic with its label."""
+    out = [p["text"] for p in pages if p["text"]]
+    out += [f"{h.get('label', '')} {h.get('value', '')}" for h in huds if h]
+    return out + [t for o in ovs.values() for t in (o.get("label", ""), o.get("value", ""))]
+
+
+def test_a_counter_or_diagram_never_repeats_the_caption_beside_it():
+    # Short 94: the label goes, the number hold stays
+    pages = [{"s": 0, "e": 3, "text": "a second to 25,", "words": [0]}]
+    huds = [{"label": "IN 25 SECONDS, PLANET-WIDE", "value": "1,100 flashes"}]
+    pages, huds, ovs, rep = screenplan.plan(pages, CAPTION, [0, 3], huds, {}, None, "", [])
+    assert huds[0]["value"] == "1,100 flashes" and not huds[0]["label"] and pages[0]["text"] and not rep["left"]
+    # Short 94's opening: a counter's label over the hook title
+    _, huds, _, _ = screenplan.plan([], CAPTION, [0, 3], [{"label": "COUNT ALONG OUT LOUD", "value": "25 seconds"}], {},
+                                    None, "Count to 25... how many times does lightning flash?", [])
+    assert huds[0]["value"] == "25 seconds" and not huds[0]["label"]
+    # Short 85: a diagram's label; the diagram itself stays
+    ov = {1: {"kind": "measure", "x": 80, "y": 560, "w": 850, "h": 380, "label": "sound: 761 miles an hour",
+              "value": "93,000,000 miles"}}
+    pages = [{"s": 2, "e": 5, "text": "Sound travels at 761 miles an hour", "words": [0]}]
+    pages, _, ovs, rep = screenplan.plan(pages, CAPTION, [0, 2, 5], [None, None], ov, None, "", [])
+    assert ovs[1]["value"] == "93,000,000 miles" and not ovs[1]["label"] and pages[0]["text"] and not rep["left"]
+
+
+def test_a_wordy_number_shows_once():
+    pages = [{"s": 0, "e": 3, "text": "about 44 flashes every second", "words": [0]}]
+    p2, huds, _, rep = screenplan.plan(pages, CAPTION, [0, 3], [{"label": "", "value": "44 flashes per second"}], {},
+                                       None, "", [])
+    assert huds[0] is None and p2[0]["text"] and not rep["left"]
+    ov = {0: {"kind": "count", "x": 80, "y": 560, "w": 850, "h": 380, "label": "", "value": "44 flashes per second"}}
+    p2, _, ovs, rep = screenplan.plan(pages, CAPTION, [0, 3], [None], ov, None, "", [])
+    assert 0 in ovs and p2[0]["text"] == "" and p2[0]["words"] and not rep["left"]
+
+
+def test_what_the_plan_lets_through_the_video_check_accepts():
+    for label, value in (("COUNT ALONG", "25 seconds"), ("", "25 times a day"), ("ONE LAP", "25"), ("IN 25 DAYS", "7 laps")):
+        pages = [{"s": 0, "e": 3, "text": "it takes 25 days or 7 laps", "words": [0]}]
+        pages, huds, ovs, rep = screenplan.plan(pages, CAPTION, [0, 3], [{"label": label, "value": value}], {}, None, "", [])
+        shown = _drawn(pages, huds, ovs)
+        assert not any(screenplan.twice(a, b) for i, a in enumerate(shown) for b in shown[i + 1:]), shown
+        assert not rep["left"]
+
+
+def test_a_blink_of_overlap_keeps_the_label():
+    pages = [{"s": 0, "e": 2.1, "text": "a second to 25,", "words": [0]}]
+    _, huds, _, _ = screenplan.plan(pages, CAPTION, [0, 2, 5], [None, {"label": "IN 25 SECONDS TOTAL", "value": "9"}], {},
+                                    None, "", [])
+    assert huds[1]["label"]
+
+
 # ---------- 2: captions break where the phrase ends ----------
 
 def _groups(sentence):
