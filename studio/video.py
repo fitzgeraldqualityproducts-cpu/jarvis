@@ -631,7 +631,8 @@ When the scene type draws a diagram (compare, scale, equation, steps, wave, meas
 middle of the screen: keep the picture's subject in the top third, with open sky, ground or water below it.
 Honesty: AI pictures show places and objects. Never a staged "experiment result", a measurement reading, a
 chart or a lab photo, as if it were recorded evidence. A demonstration or measurement is drawn as a diagram
-(the scene "type"), never faked as a photo.
+(the scene "type"), never faked as a photo. Two things a line only compares or counts together stay apart: never
+lightning striking the desk in "tap your desk to 25, and that's 1,100 flashes" (Short 94), only the flashes.
 Everyday comparisons: when a line uses a stand-in ("a ball circling you, a lamp across the room"), the picture
 shows the REAL thing it stands for (the Moon lit by the Sun), since the words already carry the comparison, and
 the scene type (steps, compare) draws the stand-in's logic. Picture makers can't stage props: a room, a lamp or
@@ -2625,6 +2626,11 @@ def _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, loo
     if res is None:
         return
     bad, how = sorted(res["bad"]), {}
+    for k, sc in enumerate(scenes):               # its extra shots are then crops of the new picture (hard_shot_crops)
+        if isinstance(sc, dict) and (only is None or k in only):
+            sc.pop("swapped", None)
+            if k in bad:
+                sc["swapped"] = True
     asked = _asked_for(video_id, scenes, bad, res.get("instead"), raws, photos, how, folder)
     clips = _stock_stills(scenes, [k for k in bad if k not in how and k not in asked], folder) if stock and bad else {}
     painted = {k: photos[k]["painted"] for k in bad if k not in clips and k not in how and k not in asked and (photos.get(k) or {}).get("painted")
@@ -3236,8 +3242,8 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                 scenes, hard = art.hard_shot_crops(scenes, raws, photos, folder)
                 if hard:
                     crops = {**crops, **hard}
-                    used["hard_shots"] = (f"{len(hard)} extra shot(s) of a hard-to-draw subject are closer crops of its "
-                                          "checked picture, not new paintings")
+                    used["hard_shots"] = (f"{len(hard)} extra shot(s) of a hard-to-draw subject or a swapped picture are "
+                                          "closer crops of the checked picture, not new paintings")
             if raws and depth and (art.shots_on() or motion.camera_mode() == "lively") and any(
                     isinstance(sc, dict) and len(sc.get("shots") or []) > 1 for sc in scenes):
                 progress("Painting the extra shots the storyboard asks for")
@@ -3657,8 +3663,9 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
     meta["render"] = rep
     from studio import picfix as _pf_best
     if not _pf_best.pending(meta):                        # a fresh render (not a redo round): an older kept cut is stale
-        meta.pop("best_cut", None)
-        meta.pop("kept_best", None)
+        # ...and so are an older make's redo rounds: the re-made Short 94 got no redo for a major picture fault
+        for old in ("best_cut", "kept_best", "redo_round", "redo_history", "peak_round", "text_redo_round"):
+            meta.pop(old, None)
     db.set_video(video_id, path=str(out), duration=round(end, 2), meta=json.dumps(meta))
     media.save_jpeg(imgs[0], folder / "thumb.jpg", width=540)
     try:                                                      # the Short's own cover (Canva template layout)

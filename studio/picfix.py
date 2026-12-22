@@ -26,7 +26,8 @@ from pathlib import Path
 PICTURE = re.compile(r"\b(picture|image|photo|visual|shows?|shown|showing|planet|moon|earth|blurr?y|soft|smear\w*|"
                      r"painterly|glitch\w*|deformed|distorted|melted|garbled|off[- ]topic|unrelated|irrelevant|generic|"
                      r"wrong|same (?:picture|image|photo|shot)|repeat\w*|reused|static|still|black|blank|empty|dark|"
-                     r"egg|squashed|twisted|creepy|fake|cartoon|scene|background|nothing (?:shows|illustrates)|logos?|brand)\b", re.I)
+                     r"egg|squashed|twisted|creepy|fake|cartoon|scene|background|nothing (?:shows|illustrates)|logos?|brand|"
+                     r"unrealistic|impossible|real \w+ (?:doesn'?t|don'?t|can'?t|couldn'?t|wouldn'?t|never))\b", re.I)
 # fix 4 (master upgrade, 2026-12-17): "The caption box covers the chip" (video 101 frames 1-2). The caption sits at
 # 66-70% of the height, so the picture's main thing is moved up out of its way.
 COVERED = re.compile(r"\bcaptions?(?: box| text| band)?\s+(?:\w+\s+){0,2}(?:covers?|covering|sits? (?:on|over|across)|"

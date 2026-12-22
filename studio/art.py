@@ -1151,15 +1151,16 @@ def hard_shots_on():
 
 def hard_shot_crops(scenes, raws, photos, folder):
     """(scenes, {(scene, shot): crop path}): every painted extra shot of a hard-to-draw scene becomes a closer crop
-    of that scene's own (already checked) picture. Scenes with a real photo are left to photo_shots. Never raises."""
-    if not hard_shots_on():
-        return scenes, {}
+    of that scene's own (already checked) picture. So does every one of a scene whose picture the stills check turned
+    down ("swapped"): they are painted from the same words after the check, and Short 94 (2026-12-21) got lightning
+    crawling along a table back that way. Scenes with a real photo are left to photo_shots. Never raises."""
+    hard_on = hard_shots_on()
     out, crops = [], {}
     folder = Path(folder)
     for i, sc in enumerate(scenes):
         shots = sc.get("shots") if isinstance(sc, dict) else None
         if (not isinstance(shots, list) or len(shots) < 2 or i in (photos or {}) or i not in (raws or {})
-                or not hard_scene(sc) or all(isinstance(sh, dict) and sh.get("crop") for sh in shots[1:])):
+                or not (sc.get("swapped") or hard_on and hard_scene(sc)) or all(isinstance(sh, dict) and sh.get("crop") for sh in shots[1:])):
             out.append(sc)
             continue
         try:

@@ -48,6 +48,41 @@ def test_hard_subjects_get_crops_of_their_checked_picture(studio_home, tmp_path)
     assert art.hard_shot_crops(scenes, {0: pic}, {0: {"query": "jet"}}, tmp_path)[1] == {}
 
 
+def test_a_swapped_picture_gets_crops_not_new_paintings(studio_home, tmp_path):  # noqa: F811
+    """Short 94 (2026-12-21): the check swapped scene 4's picture, then its extra shot was painted from the turned-down
+    words, unchecked: lightning crawling along a wooden table."""
+    from studio import art, config
+    pic = tmp_path / "storm.png"
+    Image.new("RGB", (64, 112), (40, 50, 90)).save(pic)
+    sc = {"art": "a storm over a field", "shots": [{"art": "a storm"}]}
+    for mode in ("crop", "paint"):                             # also when hard subjects are painted the old way
+        config.set_values(hard_shots=mode)
+        filled = art.fill_shots([dict(sc, swapped=True), sc], [6, 6], every=2)
+        out, crops = art.hard_shot_crops(filled, {0: pic, 1: pic}, {}, tmp_path)
+        assert crops and {i for i, _ in crops} == {0} and all(sh.get("crop") for sh in out[0]["shots"][1:])
+        assert out[1] == filled[1] and len(out[1]["shots"]) > 1
+
+
+def test_the_check_marks_the_scenes_it_swaps(studio_home, monkeypatch, tmp_path):  # noqa: F811
+    from studio import finalreview, video
+    monkeypatch.setattr(video, "NO_CLAUDE", False)
+    monkeypatch.setattr(video, "recheck_on", lambda: False)
+    monkeypatch.setattr(finalreview, "stills_check", lambda *a, **k: {"bad": {1: "impossible"}, "problems": [], "instead": {}})
+    old = tmp_path / "painted.png"
+    Image.new("RGB", (64, 112), (90, 50, 90)).save(old)
+    scenes = [{"art": "a", "swapped": True}, {"art": "b", "shots": [{"art": "b"}, {"art": "b2"}]}]
+    raws, photos = {0: old, 1: tmp_path / "photo.png"}, {1: {"painted": old}}
+    video._stills_check(1, scenes, ["x", "y"], raws, photos, tmp_path, {}, {})
+    assert "swapped" not in scenes[0] and scenes[1]["swapped"] and len(scenes[1]["shots"]) == 1 and raws[1] == old
+
+
+def test_impossible_nature_counts_as_a_picture_fault():
+    from studio import picfix
+    fr = {"frame_lines": [None, 0, 1], "problems": [
+        {"frame": 3, "severity": "major", "issue": "A bolt crawls along a table. Real lightning doesn't do that"}]}
+    assert list(picfix.flagged(fr, 2)) == [1]
+
+
 def test_the_old_way_is_one_setting_away(studio_home, tmp_path):  # noqa: F811
     from studio import art, config
     config.set_values(hard_shots="paint")
