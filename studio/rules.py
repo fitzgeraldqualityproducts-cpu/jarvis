@@ -257,6 +257,15 @@ CTA_RULE = (f"under {CTA_MAX_WORDS} words. Best: an ending that lands the answer
 CTA_BANNED = ("a Part 2 tease alone or with a lone \"Guess.\", \"would you rather\", \"bet you can't\", \"which one "
               "shocked you more\", a soft or open question (\"what do you think?\", \"let me know\"), a generic "
               "ask (\"Did you guess that?\", \"Comment yes or no\"), \"like and subscribe\" or \"follow for more\"")
+# What both judges are asked about the last line. They used to be asked for "one clear call to action", so plain
+# endings, which the writer is told to write, were marked 4 for having no ask, and the advice was often the banned
+# "Comment yes or no" (Short 128 stopped for it after two rewrites; 121 and 126 lost a rewrite to it).
+ENDING_ASK = ("does the LAST line close the Short well? It should be " + CTA_RULE + " A plain statement that lands the "
+              "answer, or what it means, is a complete ending: never mark it down for having no call to action, "
+              "question or comment ask. Give 5 or less only when the line leaves the answer hanging, brings in "
+              "something new that it doesn't explain, contradicts the line before, or is a joke or an order; and 4 "
+              "for " + CTA_BANNED + ". If you suggest a better last line, make it a plain sentence that lands the "
+              "answer, never one of those")
 # "Comment HOLD or FALL APART." / "Hold or fall apart? Comment which." : two short picks to type back
 BINARY_ASK = re.compile(r"^(comment|vote|type|drop)\s+(?:\S+\s+){0,3}?\S+\s+or\s+(?:\S+\s*){1,4}[.!]*$", re.I)
 BINARY_Q = re.compile(r"\bor\b[^?]{0,40}\?\s*(comment|vote|type|drop)\b", re.I)
@@ -1390,8 +1399,7 @@ name, 6 = one clear flaw, 5 or less = it doesn't work yet. A script that does wh
 mark down for things the brief rules out, like length or a missing second idea): "critic": {"hook": how hard
 the best hook stops a scrolling thumb in its first 4 words, "pacing": does every line move on at a spoken
 rhythm with no dead or stiff spot, natural flowing spoken English (a run of tiny choppy sentences is a 6),
-"cta": is the LAST line a clear ending that lands the answer or one specific call
-to action, """ + CTA_RULE + """? Anything else (""" + CTA_BANNED + """) is a 4, "note": for any score under 8, quote the exact line
+"cta": """ + ENDING_ASK + """, "note": for any score under 8, quote the exact line
 and say the fix in one sentence; otherwise ""}.
 Also rate each title option: "titles": {"0": 0-10} (would it make a viewer tap, honestly?).
 """ + VIRAL_ASK
@@ -1430,7 +1438,7 @@ def critic(ans, last_line="", lines=None):
                          ("; tighten the rhythm: every line one new thing, short spoken sentences" if "pacing" in low
                           else "") +
                          ("; " + "; ".join(pacing) if pacing and ("pacing" in low or "cta" in low) else "") +
-                         ("; end on a CTA, " + CTA_RULE if "cta" in low else ""))
+                         ("; fix the last line: it should be " + CTA_RULE if "cta" in low else ""))
     return out, probs + vprobs
 
 

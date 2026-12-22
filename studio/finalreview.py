@@ -163,7 +163,8 @@ def review(video_id):
         phone_ask = ("PHONE CHECK: imagine scrolling past this on a phone. \"phone\": \"stops_scroll\" true/false "
                      "(would frames 1-2, the first 3 seconds, stop a scrolling viewer?), \"why\" (one short reason), "
                      "\"awkward\" (any narration line that still sounds stiff or AI-written, quoted; [] if none), "
-                     "\"cta_clear\" true/false (is the last line one clear, specific call to action?).\n")
+                     "\"cta_clear\" true/false (does the last line close the Short clearly? A plain statement that "
+                     "lands the answer counts; it needs no call to action).\n")
         phone_shape = ', "phone": {"stops_scroll": true, "why": "...", "awkward": [], "cta_clear": true}'
         # Grok's sixth directive (2026-12-10): "is the peak supported by a powerful, clean visual?" A note only
         k_peak = next((i for i, b in enumerate(beats) if b == "payoff"), None)
