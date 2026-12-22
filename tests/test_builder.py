@@ -258,6 +258,19 @@ def test_the_claude_limit_can_be_raised_to_a_hundred_and_no_further():
     assert options.save({"claude_per_day": 500})["claude_per_day"] == 100 and options.DEFAULTS["claude_per_day"] == 15
 
 
+def test_papers_screens_and_held_pages_are_drawn_as_written():
+    from builder import stage
+    shot = stage.tidy({"cast": [{"who": "boss", "spot": "middle", "does": "hold", "holds": "paper", "text": "POTATOE"}],
+                       "things": [{"kind": "papers", "spot": "middle", "size": 2}], "camera": {"shot": "low"}}, "office")
+    a, b = stage.carry([{"place": "office", "shots": [shot, dict(shot, things=[])]}])[0]["shots"]
+    o = stage.order(b, "office", False, 2, "x")
+    assert o["cast"][0]["text"] == "POTATOE" and o["cast"][0]["holds"] == {"paper": "R"}
+    assert o["props"][0]["kind"] == "papers" and o["props"][0]["before"] == 2 and o["camera"]["shot"] == "medium"       # the pile stays
+    email = stage.tidy({"things": [{"kind": "screen", "spot": "left desk", "text": "POTATOE"}], "camera": {"shot": "thing", "on": "left desk"}}, "office")
+    o = stage.order(stage.carry([{"place": "office", "shots": [email]}])[0]["shots"][0], "office", False, 1, "x")
+    assert o["camera"]["shot"] == "screen" and o["props"][0]["text"] == "POTATOE"
+
+
 def test_choppy_writing_is_noticed():
     assert write.choppy("You grab a slipper. You swing. You miss. You do not miss the lamp.")
     assert write.choppy("So you grab a slipper, take the biggest swing of your life, and miss it completely, but you do destroy the lamp.") is None

@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 import bpy
-from mathutils import Vector
+from mathutils import Euler, Vector
 
 MATS = {}
 
@@ -647,6 +647,27 @@ def sign(at, parent=None, rot=(0, 0, 0), color="#fff6df", words="SORRY"):
     return e
 
 
+def paper(at, parent=None, rot=(0, 0, 0), color="#fdfcf6", words=""):
+    """A printed page, held up so people can read it."""
+    e = empty(at, parent, rot)
+    box((.34, .008, .42), (0, 0, .16), mat(color, .85), e, bevel=.002)
+    if words:
+        text(words, min(.09, .46 / max(4, len(words))), (0, -.008, .25), mat("#c8202c", .7), e, depth=.001)
+    for i in range(5 if words else 8):
+        box((.24 - .05 * (i % 3 == 2), .002, .012), (0, -.006, .17 - i * .034 + (0 if words else .12)), mat("#8a90a0", .8), e, bevel=0)
+    return e
+
+
+def screen(at, parent=None, rot=(0, 0, 0), color="#ffffff", words="OOPS"):
+    """What's on an office computer, big enough to read: an email to everyone."""
+    e = empty((at[0], at[1] + .185, 1.05), parent, rot)
+    box((.56, .008, .32), (0, 0, 0), mat(color, .5, glow=.5), e, bevel=0)
+    box((.56, .008, .06), (0, -.003, .13), mat("#3568d4", .5, glow=.3), e, bevel=0), text("TO: EVERYONE", .036, (0, -.009, .13), mat("#ffffff", .5, glow=.5), e, depth=.001)
+    text(words, min(.13, .78 / max(4, len(words))), (0, -.008, .01), mat("#c8202c", .6), e, depth=.001)
+    box((.13, .006, .045), (.18, -.003, -.12), mat("#3568d4", .5, glow=.3), e, bevel=0), text("SENT", .028, (.18, -.008, -.12), mat("#ffffff", .5, glow=.5), e, depth=.001)
+    return e
+
+
 def boxes(at, parent=None, rot=(0, 0, 0), color="#c89355"):
     e = empty(at, parent, rot)
     for x, y, z, a in ((-.22, 0, .19, .1), (.2, .05, .19, -.15), (0, 0, .55, .25)):
@@ -769,6 +790,39 @@ def flood(level, color, n, before=0.0, z=0.0, wide=(14, 18)):
         key(b, "location", 0, b.location[:]), key(b, "location", n, (b.location[0] + r.uniform(-.2, .2), b.location[1], z + level + .005))
 
 
+def papers(level, n, before=0.0, seconds_seed=6, wide=(6.0, 5.4, .2, -.7), count=2600):
+    """Loose sheets piling up over the whole floor, from `before` to `level` metres deep, with a few still in the air."""
+    r, w, d, cx, cy = random.Random(seconds_seed), wide[0], wide[1], wide[2], wide[3]
+    white, grey = mat("#fbfaf4", .9), mat("#dfe3ea", .9)
+    slab = box((w, d, 1), (cx, cy, -.56 + max(before, .02)), grey, bevel=0)
+    verts, faces = [], []
+
+    def sheet(x, y, z, tilt):
+        a, b, c = r.uniform(0, 6.3), r.uniform(-tilt, tilt), r.uniform(-tilt, tilt)
+        turn = Euler((b, c, a)).to_matrix()
+        k = len(verts)
+        verts.extend((turn @ Vector((sx * .105, sy * .148, 0))) + Vector((x, y, z)) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1)))
+        faces.append((k, k + 1, k + 2, k + 3))
+    for _ in range(count):
+        sheet(cx + r.uniform(-w / 2, w / 2), cy + r.uniform(-d / 2, d / 2), r.uniform(-.07, .03), .45)
+    me = bpy.data.meshes.new("papers")
+    me.from_pydata(verts, [], faces)
+    me.materials.append(white), me.materials.append(grey)
+    for i, p in enumerate(me.polygons):
+        p.material_index = 1 if i % 4 == 0 else 0
+    heap = bpy.data.objects.new("papers", me)
+    bpy.context.collection.objects.link(heap)
+    for o, dz in ((heap, 0), (slab, -.56)):
+        x, y = o.location[:2]
+        key(o, "location", 0, (x, y, dz + max(before, .02))), key(o, "location", n, (x, y, dz + level))
+    for _ in range(26):                                                # still fluttering down
+        x, y, z = cx + r.uniform(-1.6, 1.6), r.uniform(-.2, 1.5), level + r.uniform(.5, 2.3)
+        o = box((.21, .297, .003), (x, y, z), white, bevel=0)
+        key(o, "location", 0, (x, y, z)), key(o, "location", n, (x + r.uniform(-.3, .3), y, max(level, z - .55 * n)))
+        a = [r.uniform(-1, 1) for _ in range(3)]
+        key(o, "rotation_euler", 0, a), key(o, "rotation_euler", n, [q + r.uniform(-1.5, 1.5) for q in a])
+
+
 def crowd(at, color=None, rows=4, seed=2, n=2.0):
     """People far enough away to be simple, bouncing."""
     r = random.Random(seed)
@@ -797,13 +851,13 @@ def toast(at, parent=None, rot=(0, 0, 0), color="#5a3420"):
 # what stands or lies somewhere: (maker, natural colour)
 THINGS = {"bottle": bottle, "glass": glass, "slipper": slipper, "bucket": bucket, "phone": phone, "pan": pan, "hammer": hammer, "pizza": pizza,
           "money": money, "cake": cake, "sign": sign, "boxes": boxes, "ladder": ladder, "cat": cat, "duck": duck, "hole": hole, "car": car,
-          "police car": police_car, "truck": truck, "toast": toast}
+          "police car": police_car, "truck": truck, "toast": toast, "paper": paper, "screen": screen}
 # how each is held: where it sits in the hand, and how it's turned
 HOLDS = {"bottle": ((0, -.05, -.1), (math.pi * .5, 0, 0)), "glass": ((0, -.05, -.1), (math.pi * .5, 0, 0)),
          "slipper": ((0, -.02, -.17), (math.pi * .5, 0, math.pi)), "phone": ((0, -.055, -.05), (math.pi * .5, 0, 0)),
          "bucket": ((0, 0, -.33), (0, 0, 0)), "pan": ((0, .0, -.3), (-math.pi * .5, 0, 0)), "hammer": ((0, -.13, -.04), (math.pi * .5, 0, 0)),
          "money": ((0, -.08, -.05), (.4, 0, 0)), "pizza": ((0, -.2, -.05), (math.pi * .5, 0, 0)), "cake": ((0, -.2, -.07), (math.pi * .5, 0, 0)),
-         "sign": ((0, .0, -.05), (math.pi * .5, 0, 0)), "duck": ((0, -.1, -.05), (math.pi * .5, 0, 0)), "cat": ((0, -.18, -.1), (math.pi * .5, 0, 0))}
+         "sign": ((0, .0, -.05), (math.pi * .5, 0, 0)), "paper": ((0, -.06, -.06), (math.pi * .5, 0, 0)), "duck": ((0, -.1, -.05), (math.pi * .5, 0, 0)), "cat": ((0, -.18, -.1), (math.pi * .5, 0, 0))}
 
 
 # ------------------------------------------------------------------------------------------ places
@@ -1059,8 +1113,10 @@ def camera(spec, people, n, W, H):
         base = Vector((*getattr(p, "home", p.root.location[:2]), 0)) if p else Vector((0, 0, 0))
         h = p.c["height"] if p else 1
     dist, height, aim, lens = {"wide": (4.0, 1.5, .85, 30), "medium": (2.45, 1.2, .98, 36), "close": (1.75, 1.42, 1.33, 42),
-                               "low": (2.2, .35, 1.0, 28), "high": (3.0, 2.7, .6, 30), "two": (3.4, 1.3, .92, 34), "far": (9.0, 2.1, 1.6, 32), "sky": (9.5, 7.5, .3, 34), "thing": (1.35, .75, 0, 42)}[spec.get("shot", "medium")]
+                               "low": (2.2, .35, 1.0, 28), "high": (3.0, 2.7, .6, 30), "two": (3.4, 1.3, .92, 34), "far": (9.0, 2.1, 1.6, 32), "sky": (9.5, 7.5, .3, 34), "thing": (1.35, .75, 0, 42), "screen": (1.3, .5, 0, 42)}[spec.get("shot", "medium")]
     a, dist = math.radians(spec.get("angle", 0)), dist * spec.get("back", 1)
+    if spec.get("shot") == "sky":
+        height *= spec.get("back", 1)
     target = base + Vector((0, 0, aim * (h or 1)))
     pos = base + Vector((math.sin(a) * dist, -math.cos(a) * dist, height if h else height))
     c.lens, c.sensor_fit, c.sensor_height = lens, "VERTICAL", 36
@@ -1112,10 +1168,11 @@ def build(shot, job):
                 at, rot = (0, 0, min(at[1], -.1) - .06), (math.pi, 0, 0)
             elif c.get("does") == "call":                      # flat to the camera, so it reads as a phone
                 rot = (0, 0, 0)
+            kw = {"words": c["text"]} if c.get("text") and item in ("sign", "paper") else {}
             if side == "both":                                 # carried in front of the belly
-                THINGS[item]((0, -.5, .2), p.spine)
+                THINGS[item]((0, -.5, .2), p.spine, **kw)
             else:
-                THINGS[item](at, p.hand[side], rot)
+                THINGS[item](at, p.hand[side], rot, **kw)
         if c.get("mess"):
             r, m = random.Random(9), mat(shot.get("tint", "#8c1026"), .4, coat=.4)
             for _ in range(int(16 * c["mess"])):
@@ -1127,10 +1184,10 @@ def build(shot, job):
         k = x["kind"]
         kw = {"color": x["color"]} if x.get("color") else {}
         if k in THINGS:
-            if k in ("sign", "truck") and x.get("text"):
+            if k in ("sign", "truck", "paper", "screen") and x.get("text"):
                 kw["words"] = x["text"]
             e = THINGS[k](x["at"], rot=tuple(x.get("rot", (0, 0, 0))), **({} if k == "glass" else kw))
-            e.scale = (x.get("size", 1),) * 3
+            e.scale = (x.get("size", 1) if k != "screen" else 1,) * 3
             if x.get("drives"):
                 key(e, "location", 0, (x["at"][0] + x["drives"], x["at"][1], x["at"][2])), key(e, "location", min(n, .8), tuple(x["at"]))
             if x.get("pops"):
@@ -1148,6 +1205,9 @@ def build(shot, job):
         elif k == "flood":
             flood(.16 * x.get("size", 1), x.get("color") or "#4aa3df", n, .16 * x.get("before", 0),
                   wide={"town": (70, 70), "street": (40, 19)}.get(shot["set"], (14, 9)))
+        elif k == "papers":
+            wide, count = {"town": ((16, 16, 0, 3), 9000), "street": ((13, 9, 0, -1.2), 7500)}.get(shot["set"], ((6.0, 5.4, .2, -.7), 2600))
+            papers(.36 * x.get("size", 1), n, .36 * x.get("before", 0), x.get("seed", 6), wide, count)
         elif k == "jet":
             jet(x["at"], x.get("color") or "#4aa3df", n, x.get("size", 1))
         elif k == "crowd":

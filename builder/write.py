@@ -87,7 +87,7 @@ people or groups, no minors, no instructions for anything dangerous.
 JSON: {{"title": "under 70 characters", "story": "the whole spoken text", "scenes": [{{"beat": "beat name", "place": "", "night":
 true, "panic": 1-5 (1 = "this is fine", 5 = screaming; it climbs through the story, and may drop for the last joke), "sfx": "whoosh|pop|hit|rise|none", "shots": [{{"say": "this shot's words, exactly as in the story", "camera": {{"shot",
 "move", "on": "person or spot"}}, "cast": [{{"who", "spot", "does", "mood", "becomes": "a second mood, or empty", "holds",
-"facing", "mess": 0-1}}], "things": [{{"kind", "spot", "size", "color", "text", "enters"}}], "gone": [], "lamp_falls": false}}]}}],
+"facing", "text": "on the sign or paper they hold", "mess": 0-1 (food splashed on them)}}], "things": [{{"kind", "spot", "size", "color", "text", "enters"}}], "gone": [], "lamp_falls": false}}]}}],
 "strong": [8-15 single words from the story to colour in the captions], "music": "10-20 words: instrumental, mood", "caption":
 "TikTok caption, 1-2 short sentences, no swearing", "hashtags": [3-5 without #]}}{fix}"""
 
