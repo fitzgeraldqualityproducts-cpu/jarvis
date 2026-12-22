@@ -582,7 +582,7 @@ YEAR_WORDS = ("ad", "ce", "bc", "bce")
 def commas(text, label=""):
     """On-screen text with thousands separators: "375000" -> "375,000", "3600 m" -> "3,600 m" (the LEGO sample,
     2026-12-08). A year stays as it is ("1969", "in 2023"): a whole number from 1000 to 2100 with no unit, a year
-    word after it, or "year" in its label."""
+    word after it, or "year" in its label. So does a decade ("1970s": Short 124 showed "1,970s")."""
     s = str(text if text is not None else "")
 
     def one(m):
@@ -595,6 +595,9 @@ def commas(text, label=""):
             return n
         unit = re.match(r"\s*([A-Za-z%°]+)", after)
         unit = unit.group(1).lower() if unit else ""
+        if len(whole) == 4 and not dec and whole[3] == "0" and 1000 <= int(whole) <= 2100 and \
+                re.match(r"['\u2019]?s\b", after):
+            return n
         if len(whole) == 4 and not dec and 1000 <= int(whole) <= 2100 and (
                 not unit or unit in YEAR_WORDS or "year" in str(label).lower()):
             return n
@@ -765,6 +768,16 @@ HEARD_DIGITS = re.compile(r"(\d[\d,]*(?:\.\d+)?)(?:\s*(thousand|million|billion|
                           re.I)
 
 
+DECADES = {w: 1900 + 10 * i for i, w in enumerate(
+    "twenties thirties forties fifties sixties seventies eighties nineties".split(), 2)}
+DECADE_WORD = re.compile(r"\b(" + "|".join(DECADES) + r")\b", re.I)
+
+
+def decades(text):
+    """[1970.0] for a line that says "seventies": the screen may show it as "1970s" (Short 124 failed for it)."""
+    return [float(DECADES[m.group(1).lower()]) for m in DECADE_WORD.finditer(_t(text))]
+
+
 def heard(text):
     """[(value, phrase)] for every number a line says: digits (with "billion" and the like applied, and kept as
     written too), percents (also as a share), number words and multiples ("twice", "half"). phrase is the
@@ -802,7 +815,7 @@ def heard(text):
         out.append((float(v), phrase))
         if w == "half":
             out.append((50.0, ""))                  # "half" stands for 50% as well
-    return out
+    return out + [(v, "") for v in decades(t)]
 
 
 def is_heard(value, said):
