@@ -11,9 +11,12 @@ FIELDS = ("name", "handle", "description", "niche", "audience", "categories", "p
 PROMPT = """Develop three clearly different concepts for a NEW TikTok channel of 3D cartoon stories built on the format below.
 The format stays; the subject is chosen fresh for lasting audience interest, endless original ideas and what this studio
 can make (an AI voice and simple 3D cartoon people, places and things drawn in Blender on a home PC). The star of every
-video is Gus: an egg-headed man with an orange hair tuft and moustache, a mustard shirt and suspenders. Swearing is fine. Don't default to the reference's own subject. It was: {subject}.
+video is Gus: a young man with messy blond hair, a teal hoodie, jeans and red sneakers. Swearing is fine. Don't default to the reference's own subject. It was: {subject}.
 
 {brief}
+
+Use American English words and spelling. The drawable places are an ordinary home, office, store, street and town, so a concept
+that needs other places (space, castles, underwater) can't be made.
 
 Avoid: general science facts, medical, legal or money advice, politics, real private
 people, true crime about living people, content for children, copyrighted characters, brands. Videos must differ from each
@@ -89,7 +92,7 @@ def description(c):
 
 
 def strategy(c, bp):
-    p = bp["production"]
+    p = blueprint.numbers(bp)
     li = lambda xs: "\n".join(f"- {x}" for x in xs) or "- none"      # noqa: E731
     return f"""# {c['name']}: channel strategy
 

@@ -24,7 +24,7 @@ PLACES = {
     "town": {"about": "the whole town seen from above (nobody stands here: use it for floods, fires, smoke, crowds)",
              "spots": {"middle": (0, 2.4, 0), "left": (-3.6, 3.7, .2), "right": (3.0, 3.7, .2), "far": (1.0, 8, .3)}},
 }
-CAST = {"gus": "the star: egg-headed man, orange hair tuft and moustache, mustard shirt, suspenders", "wife": "his wife",
+CAST = {"gus": "the star: young man, messy blond hair, teal hoodie, jeans, red sneakers", "wife": "his wife",
         "neighbor": "old neighbour in a pink robe and curlers", "cop": "police officer", "worker": "worker in a helmet",
         "boss": "his boss in a dark suit"}
 DOES = ("stand", "wave", "panic", "scream", "pour", "hips", "hold", "stumble", "swat", "raise", "point", "walk", "run", "facepalm", "shrug",

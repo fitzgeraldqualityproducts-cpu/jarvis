@@ -139,6 +139,30 @@ def test_a_good_script_passes_and_a_weak_one_is_rewritten(monkeypatch):
     assert len(asked) == 4 and "funnier ending" in asked[2]
 
 
+def test_a_rewrite_that_got_worse_is_dropped_for_the_better_draft(monkeypatch):
+    _, vid = _project()
+    six, four = (dict(FINE, scores=dict.fromkeys(write.SCORES, n), fixes=[f"fix {n}"]) for n in (6, 4))
+    worse = _script("There is one mosquito in your kitchen now,", "so you grab a slipper and you miss it sadly.")
+    asked = _answers(monkeypatch, [GOOD, six, worse, four, GOOD, FINE])
+    write.write(vid)
+    assert "miss it badly" in asked[4] and "miss it sadly" not in asked[4] and "fix 6" in asked[4]
+
+
+def test_the_writer_is_not_told_the_references_story_or_to_write_short():
+    pid, _ = _project()
+    bp = db.project(pid)["blueprint"]
+    bp["rules"] = ["Keep sentences short", "Use short declarative sentences", "A new picture for every thought", "Open on a drunken accident"]
+    text = write.blueprint.brief(bp)
+    assert "every thought" in text and "Keep sentences short" not in text and "declarative" not in text and "drunken accident" not in text
+
+
+def test_the_same_picture_twice_is_seen_from_somewhere_else():
+    shot = {"camera": {"shot": "close"}, "cast": [{"who": "gus", "does": "shrug"}]}
+    s = write.tidy({"scenes": [{"place": "kitchen", "shots": [dict(shot, say="one"), dict(shot, say="two")]}]})
+    a, b = s["scenes"][0]["shots"]
+    assert stage.text(a) != stage.text(b)
+
+
 def test_an_unsafe_script_never_passes(monkeypatch):
     _, vid = _project()
     _answers(monkeypatch, [GOOD, dict(FINE, unsafe=["a slur"])] * 3)
@@ -178,9 +202,68 @@ def test_a_video_comes_out_vertical_with_sound(tmp_path):
 
 
 # ------------------------------------------------------------------------------------------ the story's own rules
+def test_tiktoks_own_closing_screen_is_not_part_of_the_format():
+    from builder import blueprint
+    bp = {"formula": "f", "beats": [{"name": "Hook", "from": 0, "to": .9, "job": "grabs"}, {"name": "End card", "from": .9, "to": 1, "job": "logo"}],
+          "rules": ["Swear freely", "Finish on a search-bar end card"], "hook_templates": ["You ___"], "audio": {"narration": "fast"},
+          "story": {"hook": "a", "suspense": "b", "payoff": "c", "ending": "d", "call_to_action": "search bar at the end"},
+          "production": {"voice": {"tone": "dry"}, "words": 200, "seconds": 80, "pace": 3.3, "shot_s": 1.4, "hook_words": 12}}
+    text = blueprint.brief(bp)
+    assert "Swear freely" in text and "call to action: none" in text and "search" not in text.lower() and "end card" not in text.lower()
+
+
+def test_the_references_own_story_is_never_an_idea():
+    pid = db.insert("projects", name="t")
+    db.insert("refs", project_id=pid, measured={}, blueprint={"subject": "a red wine stain on a white couch that spreads to a whole town"})
+    assert not original.new_idea(pid, "You Drown the Couch Cleaning One Wine Stain", "You spill red wine on your best friend's white couch")
+    assert original.new_idea(pid, "The Reply-All That Shut Down the City", "You hit reply-all on the company email")
+
+
+def test_each_scene_is_acted_with_its_own_panic(tmp_path, monkeypatch):
+    from builder import make
+    from clipper import media
+    from studio import engines, narration, video, voicecheck
+    jobs = []
+
+    def fake(tool, worker, job, timeout):
+        jobs.append(job)
+        parts, pos, wav = [], 0, []
+        for i, s in enumerate(job["segments"]):
+            n = 24000 * (i + 1)
+            wav.append(np.full(n, .1 * (i + 1), np.float32))
+            parts.append({"seg": i, "text": s["text"], "start": pos, "end": pos + n})
+            pos += n
+        media.write_wav(Path(job["out"]), np.concatenate(wav), 24000)
+        return {"parts": parts, "rate": 24000}
+    monkeypatch.setattr(engines, "RUNNER", fake)
+    monkeypatch.setattr(voicecheck, "on", lambda: False)
+    monkeypatch.setattr(narration, "SYNTH", lambda t, v, s: (np.zeros(24000, np.float32) + .1, 24000))
+    monkeypatch.setattr(video, "word_times", lambda *a, **k: ([], {"method": "even spread"}))
+    said = make.voice({"scenes": [{"say": "that is fine", "panic": 1}, {"say": "oh no it is him", "panic": 5}]}, tmp_path)
+    feel = [s["exaggeration"] for s in jobs[0]["segments"]]
+    assert feel[0] < feel[1] and "reference" in jobs[0] and not (tmp_path / "acted.wav").exists()
+    assert 3.0 < said["seconds"] < 4.2 and .9 < said["words"][3][0] < 1.3          # the second scene starts after the first
+
+
+def test_an_older_blueprint_follows_the_new_voice():
+    from builder import blueprint
+    old = {"production": {"seconds": 80.0, "words": 253, "pace": 3.3}}
+    p = blueprint.numbers(old)
+    assert p["pace"] == blueprint.PACE and p["words"] == round(80 * blueprint.PACE * .96) and old["production"]["words"] == 253
+
+
 def test_choppy_writing_is_noticed():
     assert write.choppy("You grab a slipper. You swing. You miss. You do not miss the lamp.")
     assert write.choppy("So you grab a slipper, take the biggest swing of your life, and miss it completely, but you do destroy the lamp.") is None
+
+
+def test_panicked_blurts_are_not_choppy_and_the_panic_climbs():
+    calm = "You hit send on the email and the whole company can read exactly what you think of your boss. "
+    assert not write.choppy(calm + "Oh no. Oh no, no, no. " + calm + "It's him!")
+    assert write.choppy(calm + "You run. You fall. " + calm)
+    shot = {"say": "one two", "cast": [{"who": "gus"}]}
+    s = write.tidy({"scenes": [{"place": "kitchen", "shots": [shot]}, {"place": "office", "shots": [shot]}, {"place": "town", "panic": 9, "shots": [shot]}]})
+    assert [x["panic"] for x in s["scenes"]] == [1, 2, 5]
 
 
 def test_a_fallen_lamp_and_a_fire_stay():
@@ -221,7 +304,7 @@ def studio_box(monkeypatch):
     monkeypatch.setattr(worker, "_why", [0.0, None])
     worker._stop.clear()
     from builder import options
-    options.save({"draw_height": 320, "draw_fps": 10, "min_seconds": 10, "max_seconds": 15})
+    options.save({"draw_height": 320, "draw_fps": 10, "min_seconds": 15, "max_seconds": 15})
     return drawn
 
 

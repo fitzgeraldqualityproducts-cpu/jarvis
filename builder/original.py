@@ -13,6 +13,9 @@ STOP = set("a an and are as at be but by for from had has have he her his i if i
            "the their them then there they this to was we were what when which who why will with you your how".split())
 
 
+EVERYDAY = {w[:6] for w in "whole entire town city world house home street friend neighbor person mistake accident tiny small one drunk".split()}
+
+
 def words(text):
     return re.findall(r"[a-z0-9]+", str(text).lower().replace("'", ""))
 
@@ -70,11 +73,12 @@ def problems(project_id, hook, text, video_id=None):
     return out
 
 
-def new_idea(project_id, title, angle=""):
+def new_idea(project_id, title, hook=""):
     """False when an idea is the reference's own subject, or one the channel already has."""
     for r in db.q("SELECT measured, blueprint FROM refs WHERE project_id=?", project_id):
         subject = (db.loads(r["blueprint"], {}) or {}).get("subject") or ""
-        if subject and same_topic(subject, title) >= 0.8:
+        same = (topic_words(subject) & topic_words(f"{title} {hook}")) - EVERYDAY
+        if subject and (same_topic(subject, title) >= 0.8 or len(same) >= 3):          # "red wine on a white couch" again, retitled
             return False
     return all(same_topic(i["title"], title) < SAME_IDEA for i in
                db.q("SELECT title FROM ideas WHERE project_id=? ORDER BY id DESC LIMIT 300", project_id))
