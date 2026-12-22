@@ -43,6 +43,9 @@ THINGS = [
      [("ship", "ship at sea")]),
     ("telescope", r"\btelescopes?\b", "telescope", [("telescope", "telescope dome")]),
     ("microscope", r"\bmicroscopes?\b", "microscope laboratory", [("microscope", "microscope")]),
+    # Short 127 (2026-12-22): a Short about the Great Pyramid showed sand dunes, because only "desert" was known here
+    ("pyramid", r"\b(?:(?:great |egyptian |giza |ancient |stone )+pyramids?|pyramids? (?:of|at) (?:giza|egypt|khufu|cheops)|"
+                r"pyramids?)\b", "great pyramid giza", [("Great Pyramid", "Great Pyramid of Giza"), ("Pyramid Giza", "Pyramid Giza")]),
     # scenery the model smears into paint (Short 103's sea, Short 105's mountain)
     ("mountain", r"\b(snow[- ]capped (?:mountains?|peaks?)|mountains?|mountain peaks?|summits?)\b",
      "mountain peak snow", [("mountain", "mountain peak")]),
@@ -79,13 +82,32 @@ def on():
         return True
 
 
+# "a stone temple in the desert" is about the temple: the scenery is only where it stands. "A wide view over the
+# mountains" or "sunrise above the sea" is about the scenery.
+_WHERE = re.compile(r"\b(?:in|on|at|over|across|above|against|behind|near|beside|amid|from|under|by|around)"
+                    r"(?: [\w'-]+){0,4} $", re.I)
+_VIEW = re.compile(r"\b(?:an?|the|of|and|with|very|wide|aerial|close|close-up|distant|real|photo|photograph|picture|view|shot|"
+                   r"scene|landscape|panorama|sun|sunlight|sunrise|sunset|dawn|dusk|sky|skies|clouds?|light|morning|evening|night|"
+                   r"golden|bright|warm|soft|dramatic|beautiful|huge|vast|looking|flying|high|low|down|out)\b", re.I)
+
+
+def _background(text, m):
+    """True when this scenery word only says where the picture's thing is."""
+    before = text[:m.start()]
+    w = _WHERE.search(before)
+    return bool(w and re.search(r"[a-z]{3}", _VIEW.sub(" ", before[:w.start()]), re.I))
+
+
 def thing_of(text):
-    """The key of the thing a picture's words are about (the one named first), or ""."""
-    best = None
+    """The key of the thing a picture's words are about (the one named first; a place only when no thing is), or ""."""
+    best, text = None, str(text or "")
     for key, rx, _p, _c in _RX:
-        m = rx.search(str(text or ""))
-        if m and (best is None or m.start() < best[0]):
-            best = (m.start(), key)
+        m = rx.search(text)
+        if not m or key in SCENERY and _background(text, m):
+            continue
+        rank = (key in SCENERY, m.start())
+        if best is None or rank < best[0]:
+            best = (rank, key)
     return best[1] if best else ""
 
 
@@ -121,7 +143,7 @@ def prepare(scenes, lines=(), skip=()):
     for k, sc in enumerate(scenes or []):
         try:
             key = want(sc, lines[k] if k < len(lines) else "")
-            if k in set(skip or ()) and key != "crowd":
+            if k in set(skip or ()) and key not in ("crowd", "pyramid"):
                 key = ""                           # the payoff keeps its painting, unless it's a crowd (Short 117)
             if key:
                 sc = dict(sc, real=key, photo_first=True)
@@ -136,6 +158,11 @@ def crop_thing(name):
     """The machine a found photo is of, for its crop (art.crop_side), or "": scenery fills the whole photo."""
     key = str(name or "").strip().lower()
     return key if key in KEYS and key not in SCENERY and key != "crowd" else ""
+
+
+def also_known(name):
+    """The thing whose own searches find a named thing its name alone didn't ("Great Pyramid of Giza"), or ""."""
+    return "pyramid" if re.search(r"\bgreat pyramid\b|\bpyramids?\b.*\b(?:giza|khufu|cheops)\b", str(name or ""), re.I) else ""
 
 
 def is_generic(name):
@@ -165,7 +192,8 @@ NOT_A_PHOTO = re.compile(r"\b(illustration|render(?:ing)?|3d|cgi|drawing|cartoon
                          r"artificial intelligence|digital|abstract|futuristic|cyber\w*|neon|glow\w*|hologram\w*|"
                          r"background|wallpaper|concept|binary|matrix|sci-?fi|fantasy|graphic|vector|design)\b")
 # things Pixabay mostly answers with renders: Wikimedia Commons (real photos of real processors) is tried first
-COMMONS_FIRST = {"computer chip", "satellite"}
+# (and for the pyramids, where the title says which one it is)
+COMMONS_FIRST = {"computer chip", "satellite", "pyramid"}
 
 
 def pixabay_photo(key, query, folder, used=()):
