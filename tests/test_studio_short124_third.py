@@ -97,13 +97,6 @@ def test_a_dull_sun_glows_and_a_bright_one_is_left_alone():
     assert space.glowing_sun(bright, np.ones((20, 20), bool)) is bright
 
 
-def test_nasas_dishes_stand_in_when_pixabay_has_none(tmp_path, monkeypatch):
-    from studio import footage
-    monkeypatch.setattr(photofirst, "pixabay_photo", lambda *a, **k: (None, "none"))
-    monkeypatch.setattr(footage, "_nasa_photo", lambda name, *a, **k: (tmp_path / "d.jpg", {"id": k["query"]}))
-    assert photofirst.find("radio dish", tmp_path)[1]["id"] == "Deep Space Network antenna"
-
-
 def test_a_wide_photos_crop_goes_where_the_thing_is(tmp_path, monkeypatch):
     from studio import art
     a = np.zeros((450, 1600, 3), np.uint8)

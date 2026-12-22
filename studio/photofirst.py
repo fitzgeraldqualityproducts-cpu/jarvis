@@ -245,11 +245,6 @@ def find(name, folder, used=()):
         if got:
             return got, w
         why.append(w)
-    if key == "radio dish":                       # NASA's own dishes, the ones that talk to its spacecraft
-        got, w = footage._nasa_photo("antenna", folder, used, query="Deep Space Network antenna")
-        if got:
-            return got, w
-        why.append(w)
     if key not in COMMONS_FIRST:
         got, w = from_commons()
         if got:
