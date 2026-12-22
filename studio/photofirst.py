@@ -272,6 +272,19 @@ def searches(art_words):
     return [" ".join(words[:n]) for n in range(len(words), 1, -1)] or ([words[0]] if words else [])
 
 
+def colourless(path):
+    """True for a black-and-white photo: between two colour pictures it looks like a mistake (a coffee mug, 2026-12-22)."""
+    from PIL import Image
+    try:
+        px = sorted(max(p) - min(p) for p in Image.open(path).convert("RGB").resize((64, 64)).getdata())
+        return px[int(len(px) * 0.98)] < COLOUR_MIN
+    except Exception:
+        return False
+
+
+COLOUR_MIN = 14                 # the most colourful 2% of a photo has at least this much colour (0-255)
+
+
 def everyday(art_words, folder, used=(), most=6, upright=False):
     """[(search, path, info)]: Pixabay photos that may show an everyday picture, two per search, for the picture check to
     choose from. Short 129 (2026-12-22, boiling an egg): the painted eggs failed, Commons has no photo titled "brown egg
@@ -290,7 +303,7 @@ def everyday(art_words, folder, used=(), most=6, upright=False):
                     break
                 tried.add(info["id"])
                 tags = str(info.get("title") or "").split("(", 1)[-1].lower()
-                if not any(w in tags for w in main if len(w) > 2 and w not in _LOOKS and w != "heavy"):
+                if not any(w in tags for w in main if len(w) > 2 and w not in _LOOKS and w != "heavy") or colourless(path):
                     continue
                 out.append((q, path, info))
                 got += 1

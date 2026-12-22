@@ -2971,7 +2971,7 @@ def _everyday_photo(sc, k, folder, used):
         except Exception:
             return None
         best = max(range(len(tries)), key=lambda n: sims[n] - tries[n][2])
-        ok = sims[best] >= floor
+        ok = sims[best] - tries[best][2] >= floor
         print(f"[studio] scene {k + 1}: best of {len(tries)} {'upright' if upright else 'wide'} everyday photo crops scored "
               f"{sims[best]:.3f}{'' if ok else ', not used'}")
         if ok:

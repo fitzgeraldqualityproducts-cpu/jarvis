@@ -43,6 +43,15 @@ def test_an_upright_photo_goes_before_a_wide_one_that_scores_higher(monkeypatch,
     assert video._everyday_photo({"art": EGG}, 0, tmp_path, set())[1]["id"] == "wide"
 
 
+def test_a_black_and_white_photo_is_not_used(tmp_path):
+    from PIL import Image
+    Image.effect_noise((300, 400), 60).convert("RGB").save(tmp_path / "grey.jpg")
+    colour = Image.effect_noise((300, 400), 60).convert("RGB")
+    colour.paste((200, 40, 30), (100, 100, 200, 200))
+    colour.save(tmp_path / "colour.jpg")
+    assert photofirst.colourless(tmp_path / "grey.jpg") and not photofirst.colourless(tmp_path / "colour.jpg")
+
+
 def test_a_side_crop_that_wins_narrowly_loses_to_the_middle(monkeypatch, tmp_path):
     _pixabay(monkeypatch, tmp_path, {"jar": "egg"}, {"jar": 0.3})
     monkeypatch.setattr(art, "clip_scores", lambda ps, texts: [[0.3 if "_50_" in p.name else 0.31] for p in ps])
