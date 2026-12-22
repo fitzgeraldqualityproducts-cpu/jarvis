@@ -82,10 +82,10 @@ def test_a_counter_or_diagram_never_repeats_the_caption_beside_it():
     huds = [{"label": "IN 25 SECONDS, PLANET-WIDE", "value": "1,100 flashes"}]
     pages, huds, ovs, rep = screenplan.plan(pages, CAPTION, [0, 3], huds, {}, None, "", [])
     assert huds[0]["value"] == "1,100 flashes" and not huds[0]["label"] and pages[0]["text"] and not rep["left"]
-    # Short 94's opening: a counter's label over the hook title
+    # Short 94's opening: the question in big letters says 25 itself, so no counter over it
     _, huds, _, _ = screenplan.plan([], CAPTION, [0, 3], [{"label": "COUNT ALONG OUT LOUD", "value": "25 seconds"}], {},
                                     None, "Count to 25... how many times does lightning flash?", [])
-    assert huds[0]["value"] == "25 seconds" and not huds[0]["label"]
+    assert huds[0] is None
     # Short 85: a diagram's label; the diagram itself stays
     ov = {1: {"kind": "measure", "x": 80, "y": 560, "w": 850, "h": 380, "label": "sound: 761 miles an hour",
               "value": "93,000,000 miles"}}

@@ -2758,8 +2758,8 @@ def _stand_ins(scenes, raws, photos, which, how, folder, avoid=(), video_id=None
     scenes (config "standin_lends"), a real photo is looked for first, and the opening only borrows a picture when
     nothing else is left. Short 118: the opening's own picture is lent to a later scene only when it is the last
     good picture left, so a launch photo isn't copied into scenes about the far-away probe."""
-    from studio import art
-    good = {j: raws[j] for j in raws if j not in which and j not in set(avoid or ())}
+    from studio import art, crops
+    good = crops.least_cropped({j: raws[j] for j in raws if j not in which and j not in set(avoid or ())})
     try:
         lends_max = int(config.general().get("standin_lends", STANDIN_LENDS))
     except Exception:

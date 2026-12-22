@@ -1387,20 +1387,19 @@ def nearest(raws, i):
 
 def reframe(src, out, k=0):
     """A closer crop of a picture (another part of it, scaled back to the same size), so a scene that borrows a
-    neighbour's picture doesn't show the exact same frame twice. Returns out, or src when it can't be read."""
+    neighbour's picture doesn't show the exact same frame twice. Returns out, or src when it can't be read
+    or is as close as it can go without blurring (crops.py)."""
     try:
-        from PIL import Image
-        img = Image.open(src)
-        if img.mode not in ("RGB", "L", "I", "I;16"):
-            img = img.convert("RGB")
-        w, h = img.size
-        cw, ch = int(w / REFRAME_ZOOM), int(h / REFRAME_ZOOM)
-        x = (w - cw) * (0 if k % 3 == 0 else 2 if k % 3 == 1 else 1) // 2
-        y = (h - ch) // 2
-        img.crop((x, y, x + cw, y + ch)).resize((w, h), Image.LANCZOS).save(out)
-        return out
+        from studio import crops
+        box = _closer_box(src, k)
+        return crops.save(src, out, box) if box else src
     except Exception:
         return src
+
+
+def _closer_box(src, k):
+    from studio import crops
+    return crops.plan(src, REFRAME_ZOOM, ((0, 0.5), (1, 0.5), (0.5, 0.5)), k)
 
 
 REFRAME_ZOOM = 1.3       # a borrowed picture is shown 1.3x closer, on another part of it
@@ -1412,13 +1411,15 @@ def closer(raw, e, folder, k):
     try:
         if not (e or {}).get("depth"):
             return None
+        from studio import crops
         folder = Path(folder)
-        got = reframe(raw, folder / f"closer_{k + 1:02d}{Path(str(raw)).suffix or '.png'}", k + 1)
-        if Path(str(got)) == Path(str(raw)):
+        box = _closer_box(raw, k + 1)              # one part for all three, chosen on the picture itself
+        if not box:
             return None
-        out = {"depth": str(reframe(e["depth"], folder / f"closer_{k + 1:02d}_depth.png", k + 1))}
+        got = crops.save(raw, folder / f"closer_{k + 1:02d}{Path(str(raw)).suffix or '.png'}", box)
+        out = {"depth": str(crops.save(e["depth"], folder / f"closer_{k + 1:02d}_depth.png", box))}
         if e.get("hd"):
-            out["hd"] = str(reframe(e["hd"], folder / f"closer_{k + 1:02d}_hd.png", k + 1))
+            out["hd"] = str(crops.save(e["hd"], folder / f"closer_{k + 1:02d}_hd.png", box))
         return got, out
     except Exception:
         return None
@@ -1435,7 +1436,8 @@ def no_blank(scenes, raws, i, folder, keep=None, any_thing=False):
     if j is None and keep is not None:
         return keep, "kept_weak"
     if j is None:
-        j = nearest(raws, i)
+        from studio import crops
+        j = nearest(crops.least_cropped({n: p for n, p in raws.items() if n != i}), i)
     if j is None:
         return plain(Path(folder) / f"plain_{i + 1:02d}.png"), "plain"
     return reframe(raws[j], Path(folder) / f"standin_{i + 1:02d}.png", i), "stand_in"

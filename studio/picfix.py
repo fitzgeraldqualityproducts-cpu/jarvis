@@ -818,17 +818,12 @@ ZOOMS = (1.6, 1.45, 1.8)
 
 
 def closer_part(src, out, k):
-    """Another part of the picture, closer (1.45-1.8x), at full size: different enough not to read as a repeat."""
-    from PIL import Image
+    """Another part of the picture, closer (1.45-1.8x), at full size: different enough not to read as a repeat.
+    None when it can't be read, or is as close as it can go without blurring (crops.py)."""
     try:
-        img = Image.open(src).convert("RGB")
-        w, h = img.size
-        z = ZOOMS[k % len(ZOOMS)]
-        cw, ch = int(w / z), int(h / z)
-        spots = ((0, 0), (w - cw, h - ch), (w - cw, 0), (0, h - ch), ((w - cw) // 2, (h - ch) // 2))
-        x, y = spots[k % len(spots)]
-        img.crop((x, y, x + cw, y + ch)).resize((w, h), Image.LANCZOS).save(out)
-        return Path(out)
+        from studio import crops
+        box = crops.plan(src, ZOOMS[k % len(ZOOMS)], ((0, 0), (1, 1), (1, 0), (0, 1), (0.5, 0.5)), k)
+        return Path(crops.save(src, out, box)) if box else None
     except Exception:
         return None
 

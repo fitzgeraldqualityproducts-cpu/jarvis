@@ -27,8 +27,11 @@ RAIL++-M, ~0.6 GB to D:), so a real machine or place gets its true shape in the 
 "model": "lightning" uses SDXL-Lightning 4-step (ByteDance, CreativeML Open RAIL++-M) on top of SDXL 1.0 base
 (~7 GB to D:): sharper than SDXL-Turbo at the same 4 steps. OFF until Connor approves a sample (config "art_model")."""
 import json
+import os
 import sys
+import threading
 import time
+from pathlib import Path
 
 pin, pout = sys.argv[1], sys.argv[2]
 job = json.load(open(pin))
@@ -43,12 +46,103 @@ def without_people(neg):
     for scale): people, faces and hands come off it, or the model fights the picture's own words (2026-12-21)."""
     return ", ".join(w for w in neg.split(", ") if w not in ("people", "face", "hands"))
 
+
+# ---------- reading the model off a hard drive in one go (2026-12-22) ----------
+# On Connor's PC the model lives on a hard drive. Loading it there asks for many small pieces at once, which slows a
+# hard drive to a third of its speed: a load took ~2 min, against ~20 s when Windows still had the files in memory.
+# So the files are first read start to finish, one at a time, in the order they are loaded (while torch is still being
+# imported). This only fills the system's own file cache: the model and its pictures are the same.
+WARM_SPARE = 2.0         # GB of memory left alone; files that don't fit in the rest are read the usual way
+
+
+def model_files(hub, model, half=True, refs=False, guides=False):
+    """The weight files this job will load, in loading order, out of the Hugging Face cache folder `hub`."""
+    end = ".fp16.safetensors" if half else ".safetensors"
+    main = {"realvis": "SG161222/RealVisXL_V5.0_Lightning", "lightning": "stabilityai/stable-diffusion-xl-base-1.0"
+            }.get(model, "stabilityai/sdxl-turbo")
+    want = [("madebyollin/sdxl-vae-fp16-fix", "diffusion_pytorch_model.safetensors")]
+    if guides:
+        want.append(("diffusers/controlnet-canny-sdxl-1.0-small", "diffusion_pytorch_model.safetensors"))
+    if model == "lightning":
+        want.append(("ByteDance/SDXL-Lightning", "sdxl_lightning_4step_unet.safetensors"))
+    want += [(main, "text_encoder/model" + end), (main, "text_encoder_2/model" + end)]
+    if model != "lightning":
+        want.append((main, "unet/diffusion_pytorch_model" + end))
+    if refs:
+        want += [("h94/IP-Adapter", "models/image_encoder/model.safetensors"),
+                 ("h94/IP-Adapter", "sdxl_models/ip-adapter-plus_sdxl_vit-h.safetensors")]
+    out = []
+    for repo, name in want:
+        home = Path(hub) / ("models--" + repo.replace("/", "--"))
+        try:                                       # the version in use, as from_pretrained picks it
+            f = home / "snapshots" / (home / "refs" / "main").read_text().strip() / name
+            if f.is_file():
+                out.append(f)
+        except OSError:
+            pass
+    return out
+
+
+def free_ram_gb():
+    """Memory Windows can still hand out (its file cache included), or None elsewhere: only Connor's PC needs this."""
+    if sys.platform != "win32":
+        return None
+    import ctypes
+
+    class Mem(ctypes.Structure):
+        _fields_ = [("size", ctypes.c_ulong), ("load", ctypes.c_ulong)] + [
+            (n, ctypes.c_ulonglong) for n in ("total", "avail", "total_page", "avail_page", "total_virtual",
+                                              "avail_virtual", "avail_ext")]
+    m = Mem()
+    m.size = ctypes.sizeof(m)
+    return m.avail / 2 ** 30 if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)) else None
+
+
+def read_ahead(files, room_gb, said):
+    """Reads the files once, start to finish, as long as they fit in room_gb. Never raises."""
+    t, done = time.time(), 0
+    try:
+        buf = bytearray(8 << 20)
+        for f in files:
+            size = os.path.getsize(f)
+            if done + size > room_gb * 2 ** 30:
+                break
+            with open(f, "rb", buffering=0) as h:
+                while h.readinto(buf):
+                    pass
+            done += size
+    except Exception:
+        pass
+    said.update(gb=round(done / 2 ** 30, 1), seconds=round(time.time() - t, 1))
+
+
+def start_read_ahead(said):
+    try:
+        free = free_ram_gb()
+        if free is None:
+            return None
+        hub = os.environ.get("HF_HUB_CACHE") or os.path.join(
+            os.environ.get("HF_HOME") or os.path.join(os.path.expanduser("~"), ".cache", "huggingface"), "hub")
+        files = model_files(hub, MODEL, True, any(im.get("ref") for im in job["images"]),
+                            any(im.get("guide") for im in job["images"]))
+        th = threading.Thread(target=read_ahead, args=(files, free - WARM_SPARE, said), daemon=True)
+        th.start()
+        return th
+    except Exception:
+        return None
+
+
+warm = {}
+warming = start_read_ahead(warm)
+
 try:
     import torch
     from diffusers import AutoencoderKL, AutoPipelineForText2Image
     t0 = time.time()
     cuda = torch.cuda.is_available()
     dtype = torch.float16 if cuda else torch.float32
+    if warming is not None:
+        warming.join()                             # two readers at once would slow the drive down again
     vae = AutoencoderKL.from_pretrained("madebyollin/sdxl-vae-fp16-fix", torch_dtype=dtype)
     guides = [im for im in job["images"] if im.get("guide")]
     guide_error, controlnet = None, None
@@ -179,7 +273,7 @@ try:
         if cuda:
             torch.cuda.empty_cache()
         out.append({"out": im["out"], "ok": err is None, **({"error": err[:300]} if err else {})})
-    json.dump({"images": out, "model": MODEL, **({"ref_error": ref_error} if ref_error else {}),
+    json.dump({"images": out, "model": MODEL, **({"read_ahead": warm} if warm else {}), **({"ref_error": ref_error} if ref_error else {}),
                **({"guide_error": guide_error} if guide_error else {}), "device": (torch.cuda.get_device_name(0) + f" ({mode})") if cuda else "cpu",
                "took": round(time.time() - t0, 1)}, open(pout, "w"))
 except Exception as e:
