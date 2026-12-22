@@ -561,3 +561,23 @@ def test_nothing_here_can_upload_or_touch_a_youtube_channel():
     for f in WORKER.parent.glob("*.py"):
         src = f.read_text(encoding="utf-8")
         assert not re.search(r"start_upload|send_file|studio\.publish|ytauth|import publish", src), f.name
+
+
+def test_painted_roofs_astronauts_and_megaphones_are_drawn():
+    def one(place, cast, things, cam):
+        return stage.order(stage.carry([{"place": place, "shots": [stage.tidy({"cast": cast, "things": things, "camera": cam}, place)]}])[0]["shots"][0],
+                           place, True, 1.5, "out")
+    paint = {"kind": "paint", "text": "POTATOE"}
+    town = one("town", [], [paint], {"shot": "high", "move": "pull"})
+    assert town["props"][0]["text"] == "POTATOE" and town["camera"]["shot"] == "sky" and town["camera"]["back"] < 1      # near enough to read
+    up = one("space", [{"who": "astronaut", "spot": "left", "does": "point"}], [paint], {"shot": "wide", "on": "middle"})
+    assert up["set"] == "space" and up["cast"][0]["who"] == "astronaut" and up["camera"]["angle"] == 0
+    cop = one("street", [{"who": "cop", "does": "announce", "holds": "megaphone"}], [], {"shot": "medium"})
+    assert cop["cast"][0]["does"] == "announce" and cop["cast"][0]["holds"] == {"megaphone": "R"}
+    assert one("office", [], [{"kind": "printer", "spot": "right", "text": "FASTER"}], {"shot": "medium"})["props"][0]["text"] == "FASTER"
+
+
+def test_no_paper_flies_in_front_of_an_email_that_must_be_read():
+    x = stage.tidy({"things": [{"kind": "screen", "spot": "left desk", "text": "POTATOE"}, {"kind": "papers"}], "camera": {"shot": "thing", "on": "left desk"}}, "office")
+    o = stage.order(x, "office", True, 1.5, "out")
+    assert o["camera"]["shot"] == "screen" and [p["kind"] for p in o["props"]] == ["screen"]
