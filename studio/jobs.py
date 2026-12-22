@@ -289,6 +289,25 @@ def testing():
         return False
 
 
+BUILD = ("generating_audio", "rendering", "validating")
+BETWEEN = 30 * 60          # a Short whose last step ended longer ago than this is stuck, not between two steps
+
+
+def mid_short():
+    """True while a Short is between its voice, render and check steps: an update lets it finish first, so one version
+    makes it from start to end (Short 125, 2026-12-22, got an update 5 seconds after its voice was done). A paused
+    studio, or a Short that waits for its next try, doesn't hold an update up. Only the updater's install asks this: the
+    restart doesn't, since no new step starts between the two."""
+    try:
+        if not config.enabled() or db.get("paused", False):
+            return False
+        now = time.time()
+        return bool(db.one(f"SELECT 1 FROM videos WHERE state IN ({','.join('?' * len(BUILD))}) AND not_before<=? AND "
+                           "updated>=?", *BUILD, now, now - BETWEEN))
+    except Exception:
+        return False
+
+
 LIGHT = ("researching", "scripting", "fact_checking")   # Claude and web work only: fine while the clipper runs
 NETWORK = ("ready", "uploading", "processing", "scheduled")   # uploads and YouTube checks: no graphics card and
 # little memory, so a scheduled upload isn't held up by the clipper (PC, 2026-12-03: #21 sat in 'uploading' past

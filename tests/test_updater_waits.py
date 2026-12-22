@@ -76,8 +76,28 @@ def test_a_test_short_counts_as_being_made(studio_home):  # noqa: F811
     assert not jobs.working()
 
 
+def test_an_update_waits_between_the_steps_of_a_short(studio_home):  # noqa: F811
+    import time
+    from studio import config, db, jobs
+    config.set_values(enabled=True)
+    vid = jobs.create(idem_key="a")
+    assert not jobs.mid_short()                                                # only being written: nothing to mix
+    db.set_video(vid, state="rendering", updated=time.time())
+    assert jobs.mid_short() and not jobs.working()                             # the restart itself never waits for it
+    db.set_video(vid, not_before=time.time() + 600)                            # waits for its next try
+    assert not jobs.mid_short()
+    db.set_video(vid, not_before=0)
+    jobs.pause()
+    assert not jobs.mid_short()
+    jobs.resume()
+    db.run("UPDATE videos SET updated=? WHERE id=?", time.time() - jobs.BETWEEN - 5, vid)       # stuck
+    assert not jobs.mid_short()
+    db.set_video(vid, state="ready", updated=time.time())
+    assert not jobs.mid_short()
+
+
 def test_jarvis_tells_both_sides():
     from conftest import ROOT
     src = (ROOT / "jarvis.py").read_text(encoding="utf-8")
-    assert "in_use=lambda: workforce.busy() or nightschool.busy() or background_busy()" in src
+    assert "in_use=lambda: workforce.busy() or nightschool.busy() or background_busy() or mid_short()" in src
     assert "studio_jobs.start(lambda: is_busy() or updater.holding())" in src

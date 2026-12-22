@@ -50,9 +50,9 @@ RULES = [
     ("stock_phrase", "script", r"stock phrase",
      "Drafts were dropped {n} time(s) for stock explainer phrases: say the re-hook and transitions in your own words."),
     ("too_long", "script", r"\d+ words; it must be .*cut|words; it must be \d+-\d+.*cut",
-     "Scripts ran too long {n} time(s) recently: aim for 85-95 words in total, counting the hook."),
+     "Scripts ran too long {n} time(s) recently: aim for the middle of the range you are given, counting the hook."),
     ("too_short", "script", r"words; it must be .*add",
-     "Scripts ran too short {n} time(s): aim for 75-95 words."),
+     "Scripts ran too short {n} time(s): aim for the middle of the range you are given."),
     ("originality", "script", r"originality \d+(\.\d+)?/10|mass-produced template|too close to the script",
      "Scripts were judged unoriginal {n} time(s), usually 5/10 for the standard textbook explanation: build the whole "
      "Short around ONE concrete, unusual image (a specific object, place or everyday moment) that carries the "
