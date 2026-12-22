@@ -219,6 +219,32 @@ def test_the_references_own_story_is_never_an_idea():
     assert original.new_idea(pid, "The Reply-All That Shut Down the City", "You hit reply-all on the company email")
 
 
+def test_each_scene_is_acted_with_its_own_panic(tmp_path, monkeypatch):
+    from builder import make
+    from clipper import media
+    from studio import engines, narration, video, voicecheck
+    jobs = []
+
+    def fake(tool, worker, job, timeout):
+        jobs.append(job)
+        parts, pos, wav = [], 0, []
+        for i, s in enumerate(job["segments"]):
+            n = 24000 * (i + 1)
+            wav.append(np.full(n, .1 * (i + 1), np.float32))
+            parts.append({"seg": i, "text": s["text"], "start": pos, "end": pos + n})
+            pos += n
+        media.write_wav(Path(job["out"]), np.concatenate(wav), 24000)
+        return {"parts": parts, "rate": 24000}
+    monkeypatch.setattr(engines, "RUNNER", fake)
+    monkeypatch.setattr(voicecheck, "on", lambda: False)
+    monkeypatch.setattr(narration, "SYNTH", lambda t, v, s: (np.zeros(24000, np.float32) + .1, 24000))
+    monkeypatch.setattr(video, "word_times", lambda *a, **k: ([], {"method": "even spread"}))
+    said = make.voice({"scenes": [{"say": "that is fine", "panic": 1}, {"say": "oh no it is him", "panic": 5}]}, tmp_path)
+    feel = [s["exaggeration"] for s in jobs[0]["segments"]]
+    assert feel[0] < feel[1] and "reference" in jobs[0] and not (tmp_path / "acted.wav").exists()
+    assert 3.0 < said["seconds"] < 4.2 and .9 < said["words"][3][0] < 1.3          # the second scene starts after the first
+
+
 def test_choppy_writing_is_noticed():
     assert write.choppy("You grab a slipper. You swing. You miss. You do not miss the lamp.")
     assert write.choppy("So you grab a slipper, take the biggest swing of your life, and miss it completely, but you do destroy the lamp.") is None
