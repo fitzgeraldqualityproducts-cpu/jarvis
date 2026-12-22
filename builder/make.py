@@ -1,0 +1,235 @@
+"""From a passed script to a finished video: voice, timing, drawing, sound, captions. Every step leaves its result in the
+video's folder, so after a crash or restart it goes on from the last finished one (drawing: from the last finished frame)."""
+import hashlib
+import json
+import shutil
+
+import numpy as np
+
+from builder import blender, compose, db, options, stage, video_dir
+
+VOICE, SPEED = "am_fenrir", 1.18         # the voice Connor approved (2026-12-22)
+RATE = 48000
+GAP = 0.10                               # a breath between scenes
+END = 0.7                                # the last picture holds this long after the last word
+BATCH_S = 6.0                            # seconds of cartoon drawn per turn on the graphics card, so the studio never waits long
+
+
+def _digest(x):
+    return hashlib.sha1(json.dumps(x, sort_keys=True).encode()).hexdigest()[:12]
+
+
+def _done(path, digest, value=None):
+    """Reads (or writes) a step's result, tied to what it was made from."""
+    if value is None:
+        try:
+            got = json.loads(path.read_text(encoding="utf-8"))
+            return got["value"] if got["for"] == digest else None
+        except (OSError, ValueError, KeyError):
+            return None
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"for": digest, "value": value}), encoding="utf-8")
+    tmp.replace(path)
+    return value
+
+
+def voice(script, folder):
+    """voice.wav plus when each word is said: {"seconds", "words": [[from, to, word]], "how"}."""
+    from clipper import media
+    from studio import narration, video, voicecheck
+    says = [s["say"] for s in script["scenes"]]
+    key, note = _digest([says, VOICE, SPEED]), folder / "voice.json"
+    got = _done(note, key)
+    if got and (folder / "voice.wav").exists():
+        return got
+    parts, spans, t = [], [], 0.0
+    for i, say in enumerate(says):
+        x, rate = narration._synth(voicecheck.spoken(say), VOICE, SPEED)
+        x = np.asarray(narration.tidy(x, rate), dtype=np.float32).reshape(-1)
+        loud = np.flatnonzero(np.abs(x) > .01)
+        if not len(loud):
+            raise blender.BlenderError("the voice came out silent")
+        x = x[max(0, loud[0] - int(.02 * rate)):loud[-1] + int(.06 * rate)]
+        x = np.interp(np.arange(int(len(x) * RATE / rate)) * rate / RATE, np.arange(len(x)), x)
+        spans.append((t, t + len(x) / RATE))
+        parts += [x, np.zeros(int((END if i == len(says) - 1 else GAP) * RATE))]
+        t = sum(map(len, parts)) / RATE
+    wav = np.concatenate(parts)
+    media.write_wav(folder / "voice.wav", wav, RATE)
+    words, how = [], "heard"
+    text = " ".join(says)
+    try:
+        timed, info = video.word_times(folder / "voice.wav", text)
+        words = [[float(w["s"]), float(w["e"]), w["w"]] for w in timed]
+        how = str(info.get("method") if isinstance(info, dict) else info)[:80]
+        if how.startswith("even spread"):                       # nothing was heard: the estimate per scene is closer
+            words = []
+        elif len(words) != len(text.split()) or any(b[0] < a[0] - .02 for a, b in zip(words, words[1:])):
+            words = []
+    except Exception as e:
+        how = f"estimated ({type(e).__name__})"
+    if not words:
+        words = [w for say, (a, b) in zip(says, spans) for w in estimate(say, a, b)]
+        how = how if how.startswith("estimated") else "estimated by word length"
+    return _done(note, key, {"seconds": round(len(wav) / RATE, 3), "words": words, "how": how})
+
+
+def estimate(say, a, b):
+    """Word times by length, for when the voice can't be listened back to."""
+    ws = say.split()
+    n = np.cumsum([0] + [len(w) + 1.5 + (2.5 if w[-1] in ".?!," else 0) for w in ws]) / sum(
+        len(w) + 1.5 + (2.5 if w[-1] in ".?!," else 0) for w in ws)
+    return [[round(a + n[i] * (b - a), 3), round(a + n[i + 1] * (b - a), 3), w] for i, w in enumerate(ws)]
+
+
+def timeline(script, said, fps):
+    """The script's shots with damage carried on and exact lengths: each cut lands as its first word starts, on a whole frame."""
+    out, k = [], 0
+    for s in stage.carry(script["scenes"]):
+        for j, x in enumerate(s["shots"]):
+            t = 0.0 if not out else said["words"][min(k, len(said["words"]) - 1)][0] - .04
+            out.append(dict(x, place=s["place"], night=s["night"], from_=t, sfx=s["sfx"] if j == 0 else "none"))
+            k += len(x["say"].split())
+    frames = [round(x["from_"] * fps) for x in out] + [round(said["seconds"] * fps)]
+    for i in range(1, len(frames)):                            # never shorter than a third of a second
+        frames[i] = max(frames[i], frames[i - 1] + max(4, fps // 3))
+    for x, a, b in zip(out, frames, frames[1:]):
+        x["from_"], x["seconds"] = a / fps, (b - a) / fps
+    return out
+
+
+def draw(shots, folder, beat=lambda s: None):
+    """Every shot's frames, a few seconds of cartoon at a time. Returns the folders in order."""
+    from studio import engines
+    o = options.all()
+    fps, h = o["draw_fps"], o["draw_height"]
+    w = h * 9 // 16 // 2 * 2
+    orders, todo = [], []
+    for i, x in enumerate(shots):
+        out = folder / "shots" / f"{i:03d}"
+        order = stage.order(x, x["place"], x["night"], x["seconds"], out, seed=i)
+        key = _digest([{k: v for k, v in order.items() if k != "out"}, w, h, fps, _worker_version()])
+        mark, want = out / "drawn.json", round(x["seconds"] * fps)
+        have = sorted(out.glob("f*.jpg"))
+        begun = _done(out / "begun.json", key)
+        if not (_done(mark, key) and len(have) >= want):
+            if not begun:
+                shutil.rmtree(out, ignore_errors=True)
+            elif have:
+                have[-1].unlink()                              # the frame being written when it stopped may be half a picture
+            out.mkdir(parents=True, exist_ok=True)
+            _done(out / "begun.json", key, True)
+            todo.append((i, order, key))
+        orders.append(out)
+    total = len(shots)
+    while todo:
+        batch, secs = [], 0.0
+        while todo and (not batch or secs + todo[0][1]["seconds"] <= BATCH_S):
+            batch.append(todo.pop(0))
+            secs += batch[-1][1]["seconds"]
+        beat(f"Drawing shot {batch[0][0] + 1} of {total}")
+        with engines.heavy("the cartoon (Blender)"):
+            blender.draw([b[1] for b in batch], w, h, fps, o["draw_samples"])
+        for i, order, key in batch:
+            if len(list(orders[i].glob("f*.jpg"))) < round(order["seconds"] * fps):
+                raise blender.BlenderError(f"shot {i + 1} came out short")
+            _done(orders[i] / "drawn.json", key, True)
+    return orders
+
+
+def _worker_version():
+    return hashlib.sha1(blender.WORKER.read_bytes()).hexdigest()[:8]
+
+
+def effects(shots, seconds):
+    """Sound effects from the pictures: whooshes at scene changes, a thump when something falls, fire crackling, a mosquito."""
+    from studio import sound
+    n = int(seconds * RATE)
+    t, rng = np.arange(n) / RATE, np.random.default_rng(4)
+    cues = []
+    out = np.zeros(n, dtype=np.float32)
+    burning, buzzing, water = np.zeros(n), np.zeros(n), np.zeros(n)
+    for x in shots:
+        a, b = int(x["from_"] * RATE), int((x["from_"] + x["seconds"]) * RATE)
+        kind = {"pop": "pop", "hit": "payoff", "rise": "rehook", "whoosh": "cut"}.get(x["sfx"])
+        if kind:
+            cues.append({"t": x["from_"], "kind": kind})
+        if x.get("lamp") == "falls" or any(k["enters"] == "drops" for k in x["things"]) or any(c["does"] in ("fall", "swat") for c in x["cast"]):
+            cues.append({"t": x["from_"] + .4, "kind": "payoff"})
+        kinds = {k["kind"] for k in x["things"]}
+        for name, track in (("fire", burning), ("mosquito", buzzing), ("flood", water)):
+            if name in kinds:
+                track[a:b] = 1
+    soft = lambda e: np.convolve(e[::480], np.ones(8) / 8, "same").repeat(480)[:n] if n > 4800 else e      # noqa: E731
+    if burning.any():
+        pops = (rng.random(n) > .9995) * rng.uniform(-1, 1, n)
+        out += _pad(soft(burning), n) * (.14 * np.convolve(pops, np.exp(-np.arange(200) / 40), "same") + .09 * np.convolve(rng.normal(0, 1, n), np.ones(90) / 90, "same"))
+    if water.any():
+        out += _pad(soft(water), n) * .10 * np.convolve(rng.normal(0, 1, n), np.ones(60) / 60, "same") * (1 + .5 * np.sin(2 * np.pi * .7 * t))
+    if buzzing.any():
+        f = 620 + 40 * np.sin(2 * np.pi * 3.1 * t) + 25 * np.sin(2 * np.pi * 7.3 * t)
+        ph = 2 * np.pi * np.cumsum(f) / RATE
+        out += _pad(soft(buzzing), n) * .028 * (np.sin(ph) + .5 * np.sign(np.sin(ph)))
+    fx = sound.track(cues, seconds)
+    if fx is not None:
+        m = min(n, len(fx))
+        out[:m] += fx[:m]
+    return out.astype(np.float32)
+
+
+def _pad(x, n):
+    return np.pad(x, (0, max(0, n - len(x))))[:n]
+
+
+def soundtrack(script, shots, said, folder, vid):
+    """Voice + effects (+ music when the music tool is installed), at TikTok's usual loudness."""
+    from clipper import media
+    from studio import engines, music
+    n = said["seconds"]
+    v, rate = media.read_wav(folder / "voice.wav")
+    v = _pad(v[:, 0], int(n * RATE))
+    mix = v + effects(shots, n)[:len(v)]
+    media.write_wav(folder / "mix.wav", mix / max(1.0, float(np.abs(mix).max())), RATE)
+    src, note = folder / "mix.wav", "no music (its tool isn't installed)"
+    if script["music"] and engines.installed("acestep") and options.all()["music"]:
+        try:
+            raw = folder / f"music_{_digest([script['music'], n])}.wav"
+            if not raw.exists():
+                with engines.heavy("background music (ACE-Step)"):
+                    engines.run("acestep", "acestep_worker", {"caption": script["music"] + ", instrumental, no vocals", "duration": n + 3.5,
+                                                              "out": str(raw), "seed": int(vid) * 7 + 3, "bpm": None})
+            src, note = music.mix(folder / "mix.wav", raw, n, folder / "mixed.wav"), "with music"
+        except Exception as e:                                 # music is a bonus: a video without it is still good
+            note = f"no music ({str(e)[:120]})"
+    media.run(["-y", "-i", src, "-af", "loudnorm=I=-15:TP=-1.5:LRA=11", "-ar", RATE, folder / "sound.wav"])
+    return folder / "sound.wav", note
+
+
+def captions(script, said):
+    """[[from, to, word, strong]]: each word stays until the next one, or a moment after a pause begins."""
+    from builder import original
+    strong, ws = set(script.get("strong") or []), said["words"]
+    out = []
+    for i, (a, b, w) in enumerate(ws):
+        until = ws[i + 1][0] if i + 1 < len(ws) else said["seconds"]
+        out.append([a, min(until, b + .45), w, any(x in strong for x in original.words(w))])
+    return out
+
+
+def make(video_id, beat=lambda s: None):
+    """The finished video's path. Safe to call again after a stop."""
+    v = db.video(video_id)
+    script, folder, o = v["script"], video_dir(video_id), options.all()
+    beat("Recording the voice")
+    said = voice(script, folder)
+    shots = timeline(script, said, o["draw_fps"])
+    folders = draw(shots, folder, beat)
+    beat("Mixing the sound")
+    wav, note = soundtrack(script, shots, said, folder, video_id)
+    beat("Putting the video together")
+    out = compose.video([{"frames": f, "seconds": x["seconds"], "fps": o["draw_fps"]} for f, x in zip(folders, shots)],
+                        captions(script, said), wav, folder / "video.mp4")
+    db.update("videos", video_id, path=str(out), seconds=said["seconds"])
+    db.merge_meta(video_id, sound=note, timing=said["how"], shots=[{"from": x["from_"], "seconds": x["seconds"], "say": x["say"],
+                                                                    "place": x["place"], "shows": x["shows"]} for x in shots])
+    return out

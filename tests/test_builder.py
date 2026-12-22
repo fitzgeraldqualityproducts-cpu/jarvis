@@ -1,0 +1,461 @@
+"""The cartoon TikTok maker (builder/): from a TikTok to a video ready to post, with stand-ins for Blender, the voice and Claude."""
+import ast
+import json
+import re
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from builder import compose, db, original, stage, write
+from studio import claude, jobs
+
+WORKER = Path(__file__).resolve().parent.parent / "builder" / "blender_worker.py"
+
+
+@pytest.fixture(autouse=True)
+def fresh(tmp_path, monkeypatch):
+    monkeypatch.setenv("JARVIS_STUDIO_DATA", str(tmp_path))
+    db.reset_connections()
+    yield
+    db.reset_connections()
+
+
+def _dict_keys(name):
+    for n in ast.parse(WORKER.read_text(encoding="utf-8")).body:
+        if isinstance(n, ast.Assign) and n.targets[0].id == name:
+            return {k.value for k in n.value.keys}
+
+
+def test_everything_the_writer_may_ask_for_can_be_drawn():
+    src = WORKER.read_text(encoding="utf-8")
+    assert set(stage.CAST) == _dict_keys("CAST")
+    assert set(stage.MOODS) == _dict_keys("MOODS")
+    assert set(stage.PLACES) == _dict_keys("SETS")
+    assert set(stage.OBJECTS) == _dict_keys("THINGS")
+    assert set(stage.HOLDS) == _dict_keys("HOLDS")
+    drawn = set(re.findall(r'k == "(\w+)"', src))
+    assert set(stage.THINGS) - set(stage.OBJECTS) <= drawn
+    for w in stage.DOES + stage.CAMERAS + stage.MOVES:
+        assert f'"{w}"' in src or w in ("stand", "wide"), w
+
+
+def test_a_shot_keeps_only_what_exists():
+    x = {"camera": {"shot": "drone"}, "cast": [{"who": "gus", "does": "fly"}, {"who": "batman"}], "things": [{"kind": "dragon"}]}
+    s = stage.tidy(x, "living_room")
+    assert [c["who"] for c in s["cast"]] == ["gus"] and s["cast"][0]["does"] == "stand" and s["things"] == []
+    assert stage.tidy({"cast": [{"who": "batman"}]}, "living_room") is None
+    assert stage.tidy(x, "moon") is None
+
+
+def test_two_people_never_stand_in_the_same_spot():
+    s = stage.tidy({"cast": [{"who": "gus", "spot": "middle"}, {"who": "cop", "spot": "middle"}]}, "living_room")
+    a, b = stage.order(s, "living_room", True, 1.5, "out")["cast"]
+    assert abs(a["at"][0] - b["at"][0]) >= .55
+
+
+def _order(place, **kw):
+    return stage.order(stage.tidy({"place": place, **kw}, place), place, False, 2.0, "x")
+
+
+def test_a_truck_never_parks_between_the_camera_and_the_people():
+    things = [{"kind": "truck", "spot": "road", "text": "FIRE"}]
+    cast = [{"who": "gus", "spot": "middle", "does": "stand"}]
+    near = _order("street", cast=cast, things=things, camera={"shot": "medium", "on": "gus"})
+    far = _order("street", cast=cast, things=things, camera={"shot": "far"})
+    assert not near["props"] and [p["kind"] for p in far["props"]] == ["truck"]
+    assert far["props"][0]["at"][0] - far["cast"][0]["at"][0] > 2
+
+
+def test_the_camera_stays_above_the_water_and_fits_both_people():
+    spots = stage.PLACES["kitchen"]["spots"]
+    wet = _order("kitchen", cast=[{"who": "gus", "spot": "middle", "does": "stand"}],
+                things=[{"kind": "flood", "spot": "front"}], camera={"shot": "low", "on": "gus"})
+    assert wet["camera"]["shot"] == "medium"
+    two = _order("kitchen", cast=[{"who": "gus", "spot": s, "does": "stand"} if s == "left" else {"who": "wife", "spot": s, "does": "stand"}
+                                 for s in spots if s in ("left", "right")], things=[], camera={"shot": "medium", "on": "gus"})
+    xs = [c["at"][0] for c in two["cast"]]
+    assert len(xs) == 2 and .5 < max(xs) - min(xs) <= 1.51 and two["camera"]["on"][0] == pytest.approx(sum(xs) / 2, abs=.01)
+
+
+def test_words_nobody_heard_are_timed_scene_by_scene(tmp_path, monkeypatch):
+    from builder import make
+    from studio import narration, video
+    monkeypatch.setattr(video, "word_times", lambda *a, **k: ([{"s": 0, "e": .1, "w": w} for w in "one two three four".split()], {"method": "even spread"}))
+    monkeypatch.setattr(narration, "SYNTH", lambda t, v, s: (np.zeros(24000, np.float32) + .1, 24000))
+    said = make.voice({"scenes": [{"say": "one two"}, {"say": "three four"}]}, tmp_path)
+    assert said["how"].startswith("estimated") and said["words"][2][0] >= 1.0          # the second scene's words start in the second scene
+
+
+def test_copying_the_reference_is_caught():
+    pid = db.insert("projects", name="t")
+    words = "you spilled the paint on the brand new floor and now the whole house is ruined forever"
+    db.insert("refs", project_id=pid, measured={"transcript": words, "story": {"hook": "you spilled the paint on"}})
+    assert original.problems(pid, "You spilled the paint on yourself", "something else entirely")
+    assert original.problems(pid, "A new line", "well the brand new floor and now the whole street")
+    assert original.problems(pid, "One mosquito", "you grab a slipper and miss it completely") == []
+
+
+def _shot(say, camera="low", **more):
+    return {"say": say, "camera": {"shot": camera}, "cast": [{"who": "gus", "does": "swat", "holds": "slipper"}], "shows": "the swing", **more}
+
+
+def _project():
+    prod = {"seconds": 8, "words": 18, "pace": 2.6, "shot_s": 2.0, "hook_words": 10, "voice": {"tone": "dry"}}
+    bp = {"formula": "f", "beats": [], "rules": ["r"], "hook_templates": ["h"], "production": prod, "subject": "paint",
+          "story": dict.fromkeys(("hook", "suspense", "payoff", "ending", "call_to_action"), "x"), "audio": {"narration": "n"}}
+    c = {k: "x" for k in ("name", "niche", "audience", "categories", "personality", "video_format", "series")}
+    pid = db.insert("projects", name="t", blueprint=bp, concept=c)
+    iid = db.insert("ideas", project_id=pid, title="Mosquito", hook="One mosquito", angle="a", category="home")
+    return pid, db.insert("videos", project_id=pid, idea_id=iid, key="k1", state="writing")
+
+
+def _answers(monkeypatch, answers):
+    asked = []
+
+    def fake(prompt, timeout, web):
+        asked.append(prompt)
+        return json.dumps(answers[min(len(asked), len(answers)) - 1])
+    monkeypatch.setattr(claude, "RUNNER", fake)
+    return asked
+
+
+def _script(*says):
+    cams = ("low", "close", "wide")
+    return {"title": "Mosquito", "scenes": [{"beat": "b", "place": "living_room", "night": True, "sfx": "whoosh",
+                                             "shots": [_shot(x, cams[i % 3]) for i, x in enumerate(says)]}],
+            "strong": ["Slipper!"], "caption": "One bug.", "hashtags": ["#fun"]}
+
+
+GOOD = _script("There is one mosquito in your house tonight,", "so you grab a slipper and you miss it badly.")
+FINE = {"scores": dict.fromkeys(write.SCORES, 8), "unsafe": [], "fixes": []}
+
+
+def test_a_good_script_passes_and_a_weak_one_is_rewritten(monkeypatch):
+    _, vid = _project()
+    weak = dict(FINE, scores=dict.fromkeys(write.SCORES, 5), fixes=["funnier ending"])
+    asked = _answers(monkeypatch, [GOOD, weak, GOOD, FINE])
+    assert write.write(vid)["title"] == "Mosquito"
+    assert len(asked) == 4 and "funnier ending" in asked[2]
+
+
+def test_an_unsafe_script_never_passes(monkeypatch):
+    _, vid = _project()
+    _answers(monkeypatch, [GOOD, dict(FINE, unsafe=["a slur"])] * 3)
+    with pytest.raises(jobs.Permanent):
+        write.write(vid)
+
+
+def test_a_script_of_the_wrong_length_is_sent_back(monkeypatch):
+    _, vid = _project()
+    asked = _answers(monkeypatch, [_script("Too short"), GOOD, FINE])
+    write.write(vid)
+    assert "spoken words" in asked[1]
+
+
+def test_swear_words_are_starred_on_screen():
+    assert compose.starred("fucking") == "f*cking" and compose.starred("Shit.") == "S*it." and compose.starred("lamp") == "lamp"
+
+
+def test_a_video_comes_out_vertical_with_sound(tmp_path):
+    import cv2
+    from clipper import media
+    for k in range(2):
+        d = tmp_path / f"s{k}"
+        d.mkdir()
+        for i in range(12):
+            cv2.imwrite(str(d / f"f{i + 1:04d}.jpg"), np.full((192, 108, 3), 60 + 90 * k, np.uint8))
+    wav = tmp_path / "a.wav"
+    media.write_wav(wav, np.sin(np.arange(96000) / 20) * .3, 48000)
+    shots = [{"frames": tmp_path / f"s{k}", "seconds": 1.0, "fps": 12} for k in range(2)]
+    out = compose.video(shots, [[0.2, 0.8, "fucking", True]], wav, tmp_path / "v.mp4")
+    p = media.probe(out)
+    assert (p["width"], p["height"]) == (1080, 1920) and abs(p["duration"] - 2) < .15
+    shots[1]["seconds"] = 5
+    with pytest.raises(media.MediaError):
+        compose.video(shots, [], wav, tmp_path / "w.mp4")
+    assert not (tmp_path / "w.mp4").exists()
+
+
+# ------------------------------------------------------------------------------------------ the story's own rules
+def test_choppy_writing_is_noticed():
+    assert write.choppy("You grab a slipper. You swing. You miss. You do not miss the lamp.")
+    assert write.choppy("So you grab a slipper, take the biggest swing of your life, and miss it completely, but you do destroy the lamp.") is None
+
+
+def test_a_fallen_lamp_and_a_fire_stay():
+    fire = {"kind": "fire", "spot": "table", "size": 1}
+    raw = [_shot("a", lamp_falls=True, things=[fire]), _shot("b", "close"), _shot("c", "wide", gone=["fire"])]
+    shots = stage.carry([{"place": "living_room", "shots": [stage.tidy(x, "living_room") for x in raw]}])[0]["shots"]
+    assert [x["lamp"] for x in shots] == ["falls", "down", "down"]
+    assert [[t["kind"] for t in x["things"]] for x in shots] == [["fire"], ["fire"], []]
+    assert stage.order(shots[1], "living_room", True, 1, "o")["lamp_falls"] < 0
+
+
+# ------------------------------------------------------------------------------------------ the whole way, with stand-ins
+@pytest.fixture
+def studio_box(monkeypatch):
+    """A fake voice, a fake Blender (each shot a moving box of its own colour) and quiet surroundings."""
+    import cv2
+    from builder import blender, worker
+    from studio import engines, narration, video
+    drawn = []
+
+    def synth(text, voice, speed):
+        n = int(24000 * .3 * len(text.split()))
+        return (np.sin(np.arange(n) / 12) * .4).astype(np.float32), 24000
+
+    def draw(job):
+        for k, x in enumerate(job["shots"]):
+            drawn.append(x["out"])
+            for i in range(round(x["seconds"] * job["fps"])):
+                f = np.full((job["H"], job["W"], 3), (90, 60 + 20 * (len(drawn) % 6), 120), np.uint8)
+                cv2.rectangle(f, (5 + i * 3 % 60, 20), (50 + i * 3 % 60, 120), (240, 240, 240), -1)
+                cv2.imwrite(str(Path(x["out"]) / f"f{i + 1:04d}.jpg"), f)
+        return {"clips": [{"ok": True, "out": x["out"]} for x in job["shots"]]}
+    monkeypatch.setattr(narration, "SYNTH", synth)
+    monkeypatch.setattr(video, "TRANSCRIBE", lambda p: [])
+    monkeypatch.setattr(blender, "RUNNER", draw)
+    monkeypatch.setattr(engines, "installed", lambda t: False)
+    monkeypatch.setattr(worker, "_studio_first", lambda: None)
+    monkeypatch.setattr(worker, "_why", [0.0, None])
+    worker._stop.clear()
+    from builder import options
+    options.save({"draw_height": 320, "draw_fps": 10, "min_seconds": 10, "max_seconds": 15})
+    return drawn
+
+
+def _reference(path):
+    """Six seconds of three coloured, moving scenes with a tone."""
+    import cv2
+    from clipper import media
+    wav = path.with_suffix(".wav")
+    media.write_wav(wav, np.sin(np.arange(48000 * 6) / 20) * .3, 48000)
+    w = media.FrameWriter(path, 180, 320, 15, audio=wav)
+    for i in range(90):
+        f = np.full((320, 180, 3), ((200, 60, 60), (60, 200, 60), (60, 60, 200))[i // 30], np.uint8)
+        cv2.circle(f, (30 + i % 30 * 4, 160), 20, (255, 255, 255), -1)
+        w.write(f)
+    w.close()
+    return path
+
+
+BLUEPRINT = {"formula": "You make one mistake and every fix is worse.", "subject": "paint on a floor",
+             "beats": [{"name": "mistake", "from": 0, "to": .2, "job": "hook"}, {"name": "worse", "from": .2, "to": 1, "job": "grow"}],
+             "rules": ["each fix is bigger"], "hook_templates": ["You ___ and now ___"], "voice": {"presentation": "male", "tone": "dry"},
+             "story": {"hook": "a mistake"}, "engagement": {"why_it_works": "it keeps growing"}}
+
+
+def _concept(i):
+    return {"name": f"Oops {i}", "handle": f"oops{i}", "description": "Small mistakes.", "niche": "home disasters", "audience": "adults",
+            "categories": ["home"], "personality": "dry", "visual_identity": "bright", "colors": ["#101418", "#ffb020", "#5ce1ff"],
+            "profile_picture": "gus", "banner": "It got worse", "video_format": "story", "series": [], "production": "daily", "why": "relatable",
+            "example_titles": ["One mosquito"], "risk": "sameness"}
+
+
+def _brain(calls, look=None):
+    """Claude, by what he's asked."""
+    names = ["mosquito in the bedroom", "toaster trouble", "parking ticket", "neighbour's cat", "birthday cake", "leaking tap"]
+
+    def fake(prompt, timeout, web):
+        for key, ans in (("Reverse-engineer", BLUEPRINT), ("three clearly different concepts", {"concepts": [_concept(i) for i in range(3)]}),
+                         ("story ideas for this channel", {"ideas": [{"title": n, "hook": n, "angle": n, "category": str(i)} for i, n in enumerate(names)]}),
+                         ("Write one 3D cartoon story", STORY), ("strict editor", FINE), ("last check before", look or {"score": 8, "problems": []})):
+            if key in prompt:
+                calls.append(key)
+                return json.dumps(ans)
+        raise AssertionError(prompt[:200])
+    return fake
+
+
+STORY = _script("There is exactly one mosquito in your house tonight, and it has chosen you,", "so you grab a slipper, take the biggest swing of your life",
+                "and miss the mosquito completely, but you do absolutely destroy the lamp.")
+
+
+def _run_until_idle(limit=40):
+    from builder import worker
+    n = 0
+    while worker.tick():
+        n += 1
+        assert n < limit
+
+
+def test_from_a_tiktok_to_a_video_ready_to_post(tmp_path, monkeypatch, studio_box):
+    from builder import api, concept, video_dir
+    from studio import branding, goldset
+    calls = []
+    monkeypatch.setattr(claude, "RUNNER", _brain(calls))
+    monkeypatch.setattr(goldset, "TRANSCRIBE", lambda p: [{"w": "Paint", "s": .2, "e": .6}, {"w": "everywhere.", "s": .7, "e": 1.3}], raising=False)
+    monkeypatch.setattr(branding, "check_handle", lambda h: "unknown")
+    f = _reference(tmp_path / "ref.mp4")
+    with open(f, "rb") as fh:
+        res = api.upload(fh, f.stat().st_size, "My TikTok.mp4")
+    assert res["ok"], res
+    pid = res["project"]
+    _run_until_idle()
+    p = db.project(pid)
+    assert p["status"] == "pick" and len(p["concepts"]) == 3, db.q("SELECT * FROM tasks")
+    assert p["blueprint"]["editing"]["cuts"] == 2
+    assert not api.action({"action": "make", "project": pid})["ok"], "nothing is made before a channel is picked"
+    assert api.action({"action": "choose", "project": pid, "index": 1})["ok"]
+    assert set(concept.files(pid)) == {"profile.png", "banner.png", "description.txt", "strategy.md"}
+    _run_until_idle()
+    assert not db.q("SELECT id FROM videos"), "nothing is made by itself before Connor says yes to a sample"
+    assert not api.action({"action": "run", "project": pid})["ok"]
+    assert api.action({"action": "make", "project": pid})["ok"]
+    _run_until_idle()
+    v = db.video(db.one("SELECT id FROM videos")["id"])
+    assert v["state"] == "ready", (v["state"], v["error"], v["checks"])
+    ready = video_dir(v["id"]) / "ready"
+    assert (ready / "caption.txt").read_text(encoding="utf-8") == "One bug. #fun"
+    assert (ready / "Mosquito.mp4").stat().st_size > 10000 and (ready / "cover.jpg").exists()
+    said, ids = api.news()
+    assert "ready to post" in said and ids
+    json.dumps(api.state(), default=str)
+    # after his yes it goes on by itself, but never past the daily number
+    assert api.action({"action": "approve", "video": v["id"]})["ok"] and api.action({"action": "run", "project": pid})["ok"]
+    _run_until_idle()
+    assert db.one("SELECT COUNT(*) n FROM videos")["n"] == 1
+    api.action({"action": "options", "options": {"videos_per_day": 2}})
+    _run_until_idle()
+    rows = db.q("SELECT idea_id, state FROM videos")
+    assert len(rows) == 2 and len({r["idea_id"] for r in rows}) == 2
+
+
+def _made(monkeypatch, look=None):
+    """A project with a script that passed, ready to be drawn."""
+    _, vid = _project()
+    monkeypatch.setattr(claude, "RUNNER", _brain([], look))
+    db.update("videos", vid, script=write.tidy(STORY), state="making", title="Mosquito")
+    return vid
+
+
+def test_a_crash_while_drawing_goes_on_from_the_last_finished_shot(monkeypatch, studio_box):
+    from builder import blender, worker
+    vid = _made(monkeypatch)
+    real, n = blender.RUNNER, []
+
+    def dies(job):
+        n.append(1)
+        if len(n) == 2:
+            raise blender.BlenderError("the power went out")
+        return real(job)
+    monkeypatch.setattr(blender, "RUNNER", dies)
+    from builder import make
+    monkeypatch.setattr(make, "BATCH_S", 1.0)                      # one shot at a time
+    assert worker.tick()
+    v = db.video(vid)
+    assert v["state"] == "making" and v["attempts"] == 1 and v["not_before"] > 0 and v["owner"] is None
+    db.update("videos", vid, not_before=0, owner="gone", heartbeat=0)
+    assert worker.recover() == 1
+    _run_until_idle()
+    assert db.video(vid)["state"] == "ready"
+    assert len(studio_box) == len(set(studio_box)) == 3, "no shot was drawn twice"
+
+
+def test_two_workers_never_take_the_same_job(monkeypatch, studio_box):
+    from builder import worker
+    vid = _made(monkeypatch)
+    assert worker._claim("videos", "state='making'") == vid
+    assert worker._claim("videos", "state='making'") is None
+
+
+def test_one_idea_never_becomes_two_videos():
+    import sqlite3
+    from builder import worker
+    pid, vid = _project()
+    idea = db.one("SELECT idea_id FROM videos WHERE id=?", vid)["idea_id"]
+    worker.new_video(pid, idea_id=idea)
+    with pytest.raises(sqlite3.IntegrityError):
+        worker.new_video(pid, idea_id=idea)
+
+
+def test_husss_shorts_go_first(monkeypatch, studio_box):
+    from builder import worker
+    vid = _made(monkeypatch)
+    monkeypatch.setattr(worker, "_studio_first", lambda: "HussUniversity's Short goes first")
+    assert not worker.tick() and db.video(vid)["state"] == "making" and not studio_box
+
+
+def test_a_broken_video_is_kept_back(monkeypatch, studio_box):
+    from builder import worker
+    bad = {"score": 4, "problems": [{"shot": 2, "level": "major", "what": "gus is missing"}]}
+    vid = _made(monkeypatch, bad)
+    _run_until_idle()
+    v = db.video(vid)
+    assert v["state"] == "held" and "gus is missing" in v["checks"][0]
+    assert worker.caption(v["script"]).startswith("One bug.")
+
+
+def test_a_frozen_black_silent_video_fails_the_technical_check(tmp_path):
+    from builder import check
+    from clipper import media
+    wav = tmp_path / "s.wav"
+    media.write_wav(wav, np.zeros(48000 * 4), 48000)
+    w = media.FrameWriter(tmp_path / "v.mp4", 1080, 1920, 10, audio=wav)
+    for _ in range(40):
+        w.write(np.zeros((1920, 1080, 3), np.uint8))
+    w.close()
+    why = " ".join(check.technical(tmp_path / "v.mp4", 4.0, [[0, 1, "a"], [1, 2, "b"], [2, 3, "c"]]))
+    assert "black" in why and "stands still" in why and "quiet" in why
+
+
+def test_todays_claude_calls_run_out_without_losing_anything(monkeypatch, studio_box):
+    from builder import options, worker
+    _, vid = _project()
+    options.save({"claude_per_day": 0})
+    db.run("UPDATE projects SET not_ideas_before=9e12")
+    assert worker.tick()
+    v = db.video(vid)
+    assert v["state"] == "writing" and v["attempts"] == 0 and v["note"].startswith("Waiting")
+
+
+def test_files_that_are_no_video_are_refused(tmp_path):
+    from builder import api
+    import io
+    res = api.upload(io.BytesIO(b"hello" * 100), 500, "note.mp4")
+    assert not res["ok"] and not db.q("SELECT id FROM projects")
+
+
+def test_a_tiktok_link_is_read_but_never_downloaded(monkeypatch):
+    from builder import api, intake
+    monkeypatch.setattr(intake, "FETCH", lambda url: {"title": "Wine", "author_name": "x"})
+    res = api.action({"action": "link", "link": "https://www.tiktok.com/@a/video/123"})
+    assert res["ok"] and "Save video" in res["message"]
+    assert not api.action({"action": "link", "link": "https://evil.example/tiktok.com"})["ok"]
+
+
+def test_the_page_and_its_buttons(monkeypatch):
+    import threading
+    import urllib.error
+    import urllib.request
+    from http.server import ThreadingHTTPServer
+    import display
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), display._Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+
+    def post(headers):
+        r = urllib.request.Request(base + "/cartoons/action", b'{"action": "pause"}', headers)
+        return json.loads(urllib.request.urlopen(r, timeout=10).read())
+    try:
+        assert b"Cartoon TikTok Channel Builder" in urllib.request.urlopen(base + "/cartoons", timeout=10).read()
+        st = json.loads(urllib.request.urlopen(base + "/cartoons/state", timeout=10).read())
+        assert st["projects"] == [] and st["token"] == display.TOKEN
+        for path in ("/cartoons/video/1", "/cartoons/brand/1/..%2f..%2fbuilder.db", "/cartoons/nope"):
+            with pytest.raises(urllib.error.HTTPError):
+                urllib.request.urlopen(base + path, timeout=10)
+        with pytest.raises(urllib.error.HTTPError):
+            post({})
+        with pytest.raises(urllib.error.HTTPError):
+            post({"X-Jarvis-Token": display.TOKEN, "Origin": "https://evil.example"})
+        assert post({"X-Jarvis-Token": display.TOKEN})["ok"] and db.get("paused") is True
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_nothing_here_can_upload_or_touch_a_youtube_channel():
+    for f in WORKER.parent.glob("*.py"):
+        src = f.read_text(encoding="utf-8")
+        assert not re.search(r"start_upload|send_file|studio\.publish|ytauth|import publish", src), f.name
