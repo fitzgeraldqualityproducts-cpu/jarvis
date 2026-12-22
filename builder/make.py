@@ -8,11 +8,11 @@ import numpy as np
 
 from builder import blender, compose, db, options, stage, video_dir
 
-VOICE = {"am_puck": .55, "am_onyx": .45} # Kokoro voices and how much of each
+VOICE = {"am_liam": 1.0}                 # Kokoro voices and how much of each
 SPEED, PITCH = 1.05, 1.0                 # pitch 1.06 = 6% higher, at the same speed
 # Chatterbox acts the lines out in the sound of a Kokoro mix, with more feeling the higher the scene's panic (1 to 5).
 # None = Kokoro reads them itself. "sound" None = Chatterbox's own voice.
-ACT = {"sound": {"am_puck": .55, "am_onyx": .45}, "feeling": (.7, .85, 1.0, 1.15, 1.3), "cfg_weight": .5, "gap": .15}
+ACT = {"sound": {"am_liam": 1.0}, "feeling": (.8, .95, 1.1, 1.3, 1.5), "cfg_weight": .5, "gap": .2}
 SOUND_CLIP = ("Oh no. Oh no, no, no! What did I just do? Okay, stay calm, stay calm, nobody saw that, right? "
               "Oh my god, somebody definitely saw that!")
 RATE = 48000
