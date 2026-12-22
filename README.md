@@ -608,4 +608,5 @@ on the display. It is off until you switch it on, and it never posts anything.
 HussUniversity's Shorts always go first, and this uses at most 15 of the 40 Claude calls a day. If the PC stops
 half way, the video carries on from the last finished shot. Everything is kept in the studio's data folder
 under `builder/` (set `JARVIS_STUDIO_DATA` to move that folder; nothing else needs setting, and there are no keys).
-No costs: Blender, Kokoro (voice) and ffmpeg are free, and the music and sound effects are made in code.
+No costs: Blender, Kokoro (voice) and ffmpeg are free, and sound effects are made in code.
+Background music comes from the studio's own music tool when that is installed; without it, videos have no music.
