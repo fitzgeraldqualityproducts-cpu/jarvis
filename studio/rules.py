@@ -985,6 +985,9 @@ def heard_only(line, scene, before=""):
                 if vals and not is_heard(vals[0][0], said):
                     it = dict(it, hide=True)
                     notes.append(f"hid the bar value {_t(it.get('value'))} {_t(sc.get('unit'))}: the voice never says it")
+                elif vals and vals[0][0] == 1 and _t(sc.get("unit")).lower() in ("times", "x") and not it.get("hide"):
+                    it = dict(it, hide=True)      # the thing compared with: "1 times" (Short 124)
+                    notes.append("hid the bar value 1 times: it is what the other bar is compared with")
             items.append(it)
         sc["items"] = items
     for f in ("label", "sub", "text"):

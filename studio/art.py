@@ -1016,12 +1016,41 @@ def _space_edges(im, share=0.6):
     return float((edges < 25).mean()) >= share
 
 
-def framed_photo(src, out, W=PHOTO_W, H=PHOTO_H, info=None, whole=False, scan=True):
+CROP_KEEP = 0.62         # a crop that keeps less of a wide photo than this looks for its thing first
+CROP_GAIN = 0.01         # ...and moves off the middle only for a clearly better match
+
+
+def crop_side(im, thing, W=PHOTO_W, H=PHOTO_H):
+    """Where across a wide photo the upright crop goes, 0 (left) to 1 (right): where OpenCLIP sees the thing best. The
+    middle (0.5) without a thing or a clear winner. A free photo of a radio dish stood right of the centre and the middle
+    crop cut it in half (2026-12-22). Never raises."""
+    w = im.height * W / H
+    if not thing or not fit_on() or w >= CROP_KEEP * im.width:
+        return 0.5
+    import tempfile
+    try:
+        spots = (0.5, 0.0, 0.25, 0.75, 1.0)
+        with tempfile.TemporaryDirectory() as d:
+            paths = []
+            for n, s in enumerate(spots):
+                x = round(s * (im.width - w))
+                p = Path(d) / f"crop_{n}.jpg"
+                im.crop((x, 0, round(x + w), im.height)).resize((432, 768)).save(p, quality=92)
+                paths.append(p)
+            got = [float(r[0]) for r in clip_scores(paths, [f"a photo of a whole {thing}, in the middle of the picture"])]
+        best = max(range(len(spots)), key=lambda n: got[n])
+        return spots[best] if got[best] >= got[0] + CROP_GAIN else 0.5
+    except Exception:
+        return 0.5
+
+
+def framed_photo(src, out, W=PHOTO_W, H=PHOTO_H, info=None, whole=False, scan=True, thing=""):
     """A real photo for a portrait scene at full 1080x1920 (no shrinking and re-enlarging), cropped to fill the
     frame; a whole planet, moon or Sun (whole=True) that a crop would cut in half is shown whole on black space.
     Raises ValueError for a photo with missing-data lines. info (a dict) gets what was done. Returns out.
     scan=False: the photo was checked for those lines as it came, and has been brightened since (studio/craft.py):
-    black gaps between a probe's lit struts then read as missing lines, and three good Voyager views were refused."""
+    black gaps between a probe's lit struts then read as missing lines, and three good Voyager views were refused.
+    thing: what the photo is of ("radio dish"), so the crop of a wide one keeps it in the frame."""
     from PIL import Image
     im = Image.open(src).convert("RGB")
     drop = photo_dropouts(im) if scan else 0.0
@@ -1030,7 +1059,8 @@ def framed_photo(src, out, W=PHOTO_W, H=PHOTO_H, info=None, whole=False, scan=Tr
     k = max(W / im.width, H / im.height)
     keep = min(1.0, (W / k) / im.width) * min(1.0, (H / k) / im.height)
     bg = im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS)
-    bg = bg.crop(((bg.width - W) // 2, (bg.height - H) // 2, (bg.width - W) // 2 + W, (bg.height - H) // 2 + H))
+    left = round(crop_side(im, thing, W, H) * (bg.width - W)) if thing else (bg.width - W) // 2
+    bg = bg.crop((left, (bg.height - H) // 2, left + W, (bg.height - H) // 2 + H))
     fill = 1.0
     # Grok's eighth directive (2026-12-10): the Sun/pyramid sample showed wide photos at the top over a big blurred
     # copy of themselves. Now a photo fills the screen; only a whole planet, moon or Sun (whole=True), which a crop
