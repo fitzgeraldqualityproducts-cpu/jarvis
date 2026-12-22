@@ -102,3 +102,20 @@ def test_nasas_dishes_stand_in_when_pixabay_has_none(tmp_path, monkeypatch):
     monkeypatch.setattr(photofirst, "pixabay_photo", lambda *a, **k: (None, "none"))
     monkeypatch.setattr(footage, "_nasa_photo", lambda name, *a, **k: (tmp_path / "d.jpg", {"id": k["query"]}))
     assert photofirst.find("radio dish", tmp_path)[1]["id"] == "Deep Space Network antenna"
+
+
+def test_a_wide_photos_crop_goes_where_the_thing_is(tmp_path, monkeypatch):
+    from studio import art
+    a = np.zeros((450, 1600, 3), np.uint8)
+    a[:, 1020:1250] = (255, 255, 255)                                    # the thing, right of the middle
+    Image.fromarray(a).save(tmp_path / "wide.png")
+    monkeypatch.setattr(art, "fit_on", lambda: True)
+    monkeypatch.setattr(art, "clip_scores", lambda ps, texts: [
+        [0.2 + 0.1 * float((np.asarray(Image.open(p).convert("L")) > 128).mean())] for p in ps])
+    art.framed_photo(tmp_path / "wide.png", tmp_path / "out.png", thing="radio dish", scan=False)
+    assert (np.asarray(Image.open(tmp_path / "out.png").convert("L")) > 128).mean() > 0.6
+    monkeypatch.setattr(art, "clip_scores", lambda ps, texts: pytest.fail("no thing: the middle, unasked"))
+    art.framed_photo(tmp_path / "wide.png", tmp_path / "mid.png", scan=False)
+    assert (np.asarray(Image.open(tmp_path / "mid.png").convert("L")) > 128).mean() == 0
+    assert photofirst.crop_thing("radio dish") == "radio dish" and photofirst.crop_thing("beach") == ""
+    assert photofirst.crop_thing("Voyager 1") == ""

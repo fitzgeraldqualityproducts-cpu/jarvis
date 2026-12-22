@@ -132,6 +132,12 @@ def prepare(scenes, lines=(), skip=()):
     return out, notes
 
 
+def crop_thing(name):
+    """The machine a found photo is of, for its crop (art.crop_side), or "": scenery fills the whole photo."""
+    key = str(name or "").strip().lower()
+    return key if key in KEYS and key not in SCENERY and key != "crowd" else ""
+
+
 def is_generic(name):
     return str(name or "").strip().lower() in KEYS
 
