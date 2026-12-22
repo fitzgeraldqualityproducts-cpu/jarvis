@@ -215,3 +215,40 @@ def test_generic_endings_fail_and_an_answer_ending_passes():
     assert rules.cta_type(land) == "loop" and rules.cta_problems(land) == []
     assert rules.cta_problems("Would you have guessed a cloud outweighs 7,000 people?") == []
     assert rules.cta_problems("Would you have guessed that many? Comment yes or no.")
+
+
+# ---------- Short 118 (Voyager 1) bugs ----------
+
+def test_a_number_in_a_name_is_not_a_quantity():
+    assert screenplan.numbers("Voyager 1 messages take") == set()
+    assert screenplan.numbers("ONE-WAY MESSAGE TIME 1 d") == {"1"}
+    assert screenplan.numbers("Apollo 11 landed 1 day later") == {"1"}
+    assert screenplan.numbers("Day 1 begins") == {"1"}
+    seen = {9.5: _rows(9.5, [("ONE-WAY MESSAGE TIME 1 d", (82, 268, 877, 320)),
+                              ("Voyager 1 messages take", (116, 1216, 888, 1327))])}
+    assert screentext.blocks_problems(seen, ["Voyager 1 messages take a day."]) == {}
+
+
+def test_a_diagram_number_pops_when_the_voice_says_it():
+    words = [{"w": w, "s": 9.3 + 0.3 * i} for i, w in enumerate(
+        "Sunlight takes about eight and a third minutes to reach you, so Voyager is 173 times farther".split())]
+    ov = {"kind": "equation", "terms": ["1 day", "÷", "8⅓ min"], "right": "173"}
+    at = screenplan.value_time(ov, words, 9.3, 15.0)
+    assert at is not None and 3.5 < at < 4.5
+    assert screenplan.value_time({"kind": "count", "value": "5"}, words, 9.3, 15.0) is None
+
+
+def test_real_photo_is_judged_by_its_name_not_the_long_description(monkeypatch, tmp_path):
+    from studio import art
+    monkeypatch.setattr(art, "fit_on", lambda: True)
+    seen = []
+
+    def clip(ims, texts):
+        seen.append(list(texts))
+        return [[0.24 if t.startswith("a photo of") else 0.12 for t in texts] for _ in ims]
+    monkeypatch.setattr(art, "CLIP_SCORE", clip)
+    sc = {"real": "Voyager 1", "art": "the Voyager 1 probe in deep space",
+          "picture": {"thing": "Voyager 1 probe", "doing": "drifting", "where": "far beyond Neptune, deep black space",
+                      "light": "faint sunlight"}}
+    got = video._photos_that_fit([sc], {0: (tmp_path / "p.png", {})})
+    assert 0 in got and seen[0][0] == "a photo of Voyager 1" and "Neptune" not in " ".join(seen[0])
