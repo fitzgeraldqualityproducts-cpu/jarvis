@@ -2229,10 +2229,32 @@ def answer_card(hud_list, beats, lines=None):
     return out
 
 
+SMALL_NUMBERS = {w: i for i, w in enumerate("one two three four five six seven eight nine ten eleven twelve".split(), 1)}
+THING_ANSWER = re.compile(r"^(?:(?:just |only )?(?:about|around|nearly|almost|roughly|over|under) )?(?:just |only )?"
+                          r"(an?|\d[\d,]*|" + "|".join(SMALL_NUMBERS) + r") ([a-z][a-z'-]*(?: [a-z][a-z'-]*)?)[.!]?$", re.I)
+
+
+def thing_answer(scenes, lines, beats):
+    """An answer that is a number of things ("About one pyramid") becomes the payoff's number card, "1 pyramid", drawn as
+    big as any other answer. As a headline it was only read in the caption (Short 127: "the answer doesn't stand out").
+    Only when the line says it. Changes the scene in place."""
+    k = next((i for i, b in enumerate(beats or []) if b == "payoff"), None)
+    if not k or k >= min(len(scenes), len(lines or [])) or not isinstance(scenes[k], dict) or scenes[k].get("type") != "headline":
+        return scenes
+    m = THING_ANSWER.match(" ".join(str(scenes[k].get("text") or "").split()))
+    if not m or f" {m.group(1)} {m.group(2)} ".lower() not in f" {re.sub(r'[^A-Za-z0-9, ]+', ' ', lines[k])} ".lower().replace(", ", " "):
+        return scenes
+    w = m.group(1).lower()
+    n = "1" if w in ("a", "an") else str(SMALL_NUMBERS.get(w, m.group(1)))
+    scenes[k].update(type="number", value=n, unit=m.group(2), label=str(scenes[k].get("label") or ""))
+    return scenes
+
+
 def counters(scenes, lines, script_lines, eng, core_look):
     """The counter each scene really shows in the cinematic look (None: none): huds() after every rule that takes one
     away or changes it."""
     from studio import edit, rules
+    scenes = thing_answer(scenes, lines, edit.beats_of(script_lines, len(scenes)))
     out = huds(scenes, lines)
     if out and lines:
         out = hook_header(out, lines[0])
