@@ -182,12 +182,20 @@ def order(shot, place, night, seconds, out, seed=0):
         back = min(1.6, max(1.0, (max(xs) - min(xs) + 1.1) / (1.75 if view == "two" else 2.35)))      # both of them fit, arms and all
     if view != "far" and place == "street":
         props = [p for p in props if p["kind"] not in BIG]
+    big = [p for p in props if p["kind"] in BIG]
+    if big and view == "far":                                       # one vehicle at a time, with the people beside it, not behind it
+        keep = max(big, key=lambda p: (p["kind"] == "truck", p.get("start", 0)))
+        props = [p for p in props if p["kind"] not in BIG or p is keep]
+        side = -1 if keep["at"][0] >= 0 else 1
+        for i, c in enumerate(cast):
+            c["at"][0] = side * (1.35 - .75 * i)
     if view == "thing":                                             # damage from before doesn't drift in front of a close look
         props = [p for p, t in zip(props, shot["things"]) if t.get("start", 0) or t["kind"] != "smoke" or list(spots[t["spot"]]) == focus] or props
     if view in ("far", "sky"):
         focus = [0, .4, 0] if view == "far" else [0, 2.4, 0]
+    move = "still" if cam["move"] == "slide" and any(c["does"] in ("walk", "run") for c in cast) else cam["move"]      # or they'd leave the picture
     out = {"set": place, "night": night, "seconds": seconds, "out": str(out), "cast": cast, "props": props, "seed": seed,
-           "camera": {"shot": view, "move": cam["move"], "on": focus, "angle": 0 if view in ("far", "sky") else (-14, 10, -6, 16)[seed % 4],
+           "camera": {"shot": view, "move": move, "on": focus, "angle": 0 if view in ("far", "sky") else (-14, 10, -6, 16)[seed % 4],
                       "back": back}}
     if shot.get("lamp"):
         out["lamp_falls"] = .3 if shot["lamp"] == "falls" else -.7

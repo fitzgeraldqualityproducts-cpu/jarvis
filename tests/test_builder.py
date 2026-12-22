@@ -64,6 +64,7 @@ def test_a_truck_never_parks_between_the_camera_and_the_people():
     near = _order("street", cast=cast, things=things, camera={"shot": "medium", "on": "gus"})
     far = _order("street", cast=cast, things=things, camera={"shot": "far"})
     assert not near["props"] and [p["kind"] for p in far["props"]] == ["truck"]
+    assert far["props"][0]["at"][0] - far["cast"][0]["at"][0] > 2
 
 
 def test_the_camera_stays_above_the_water_and_fits_both_people():

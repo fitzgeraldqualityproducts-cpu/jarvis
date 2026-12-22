@@ -746,11 +746,12 @@ def jet(at, color, n, size=1.0, seed=5):
             key(o, "location", k * .1, (at[0] + side * u, at[1] - far * u, z)), key(o, "scale", k * .1, (1, 1.3, 1))
 
 
-def flood(level, color, n, before=0.0, z=0.0, wide=(14, 9)):
+def flood(level, color, n, before=0.0, z=0.0, wide=(14, 18)):
     """Liquid rising over the whole floor, from `before` to `level` metres deep."""
     before = max(before, .03)                                       # never level with the floor: the two would flicker black
-    o = box((*wide, 1), (0, -.6, z - .5 + before), mat(color, .08, coat=1), bevel=0)
-    key(o, "location", 0, (0, -.6, z - .5 + before)), key(o, "location", n, (0, -.6, z - .5 + level))
+    y = 3.9 - wide[1] / 2 if wide[1] < 20 else -.6                  # stops at the back wall indoors, runs past the camera in front
+    o = box((*wide, 1), (0, y, z - .5 + before), mat(color, .08, coat=1), bevel=0)
+    key(o, "location", 0, (0, y, z - .5 + before)), key(o, "location", n, (0, y, z - .5 + level))
     r = random.Random(4)
     for i in range(26):
         b = ball(r.uniform(.02, .06), (r.uniform(-2.2, 2.4), r.uniform(-1.6, 1.4), z + before), mat("#ffffff", .1, coat=1), seg=14)
@@ -1135,7 +1136,7 @@ def build(shot, job):
             smoke(x["at"], x.get("size", 1), n, x.get("seed", 1), x.get("color") or "#8b8892")
         elif k == "flood":
             flood(.16 * x.get("size", 1), x.get("color") or "#4aa3df", n, .16 * x.get("before", 0),
-                  wide={"town": (70, 70), "street": (40, 9)}.get(shot["set"], (14, 9)))
+                  wide={"town": (70, 70), "street": (40, 19)}.get(shot["set"], (14, 9)))
         elif k == "jet":
             jet(x["at"], x.get("color") or "#4aa3df", n, x.get("size", 1))
         elif k == "crowd":
