@@ -660,6 +660,7 @@ dramatic picture, never a repeat of an earlier one."""
                      "the marker shows where it sits, the line about turning shows one whole circle (to 'cycle'), and a "
                      "line saying the spot is lit or dark ends with the ball where that is true. Its labels say what "
                      "each object stands for.")
+    demo_only = demo_note
     peak = peak_line(script_row, st)
     if story and peak is not None and 0 < peak < len(lines):
         demo_note += "\n" + peak_note(peak, lines[peak])
@@ -724,8 +725,17 @@ Lines:
          '"art": "...", ' + (RICH_SHAPE if _art.rich_on() else '') + '"footage": "...", "real": "", "setting": "", "away": false, "purpose": "...", "shots": [{"art": "...", "camera": "push-in", '
          '"shows": "..."}], "transition": "cut", "sfx": "none"}]}' if story else
          '\n\nJSON array with exactly one object per line, in order, e.g. [{"type": "headline", "text": "..."}]')
+    using = {}
+    from studio import director
+    directed = bool(story) and director.on()
+    if directed:                                   # the short rulebook on its own model, off until Connor OKs a sample
+        offered = {k for k in TEMPLATES if f"\n- {k}: " in "\n" + tmpl}
+        extra = demo_only + (("\n" + mine) if mine else "")
+        prompt = director.plan_prompt(lines, [ln.get("visual", "") for ln in st["lines"]], calcs, offered,
+                                      prompt[prompt.rindex("\n\nJSON object:"):], peak=peak, extra=extra)
+        using = director.using()
     scenes, ans = [], None
-    if (local_plan_on() if local is None else local) and story:   # local brain drafts; Claude only if it fails
+    if not directed and (local_plan_on() if local is None else local) and story:   # local brain drafts; Claude only if it fails
         got = local_plan(prompt)
         ok, why = plan_ok(got, lines, calcs)
         print(f"[studio] visual plan by the local brain: {'used' if ok else 'not used, ' + why}")
@@ -735,7 +745,7 @@ Lines:
             raise RuntimeError(f"the local brain's plan didn't pass the checks: {why}")
     try:
         if not scenes:
-            ans = claude.ask_json(prompt, timeout=300, web=False, purpose="visual plan")
+            ans = claude.ask_json(prompt, timeout=300, web=False, purpose="visual plan", **using)
             if isinstance(ans, dict):
                 scenes = ans.get("scenes") if isinstance(ans.get("scenes"), list) else []
             else:
@@ -745,7 +755,7 @@ Lines:
                 print(f"[studio] visual plan: scenes {', '.join(str(i + 1) for i in same)} repeat an earlier picture; "
                       "asking once for different ones")
                 try:
-                    ans, scenes = _replan(claude, prompt, ans, scenes, same)
+                    ans, scenes = _replan(claude, prompt, ans, scenes, same, **using)
                 except Exception as e:                 # the first plan still works (out of calls, a bad answer)
                     print(f"(second visual plan skipped: {str(e)[:120]})")
     except QuotaWait:
@@ -755,8 +765,9 @@ Lines:
     except Exception:
         scenes = []
     if story and isinstance(ans, dict) and scenes:
-        scenes = standin_limit(scenes, lines, [str(ln.get("beat") or "") for ln in st.get("lines") or []],
-                               ans.get("subject"), _hero(ans), topic=lines[0] if lines else "")
+        if not directed:
+            scenes = standin_limit(scenes, lines, [str(ln.get("beat") or "") for ln in st.get("lines") or []],
+                                   ans.get("subject"), _hero(ans), topic=lines[0] if lines else "")
         scenes = hook_real(scenes, lines[0] if lines else "")
         if meaning_on():
             scenes = vary_views(scenes)          # upgrade 4: never three same-view pictures of one subject in a row
@@ -1023,7 +1034,7 @@ def alike(scenes):
     return out
 
 
-def _replan(claude, prompt, ans, scenes, same):
+def _replan(claude, prompt, ans, scenes, same, **using):
     """One more try at a plan whose pictures repeat: (answer, scenes), whichever plan repeats less."""
     again = claude.ask_json(
         prompt + "\n\nYour last plan showed nearly the same picture for scenes "
@@ -1032,7 +1043,7 @@ def _replan(claude, prompt, ans, scenes, same):
         + "\nPlan it again. Give each of those scenes the action or thing its own line is about, so no two look alike"
         + (" and each one teaches something the scene before didn't (a new way of showing the next idea)."
            if meaning_on() else "."),
-        timeout=300, web=False, purpose="visual plan")
+        timeout=300, web=False, purpose="visual plan", **using)
     new = again.get("scenes") if isinstance(again, dict) else None
     if isinstance(new, list) and len(new) == len(scenes) and all(_valid(x) for x in new) and len(repeats(new)) < len(same):
         return again, new
@@ -2595,14 +2606,17 @@ def _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, loo
     if res is None:
         return
     bad, how = sorted(res["bad"]), {}
-    clips = _stock_stills(scenes, bad, folder) if stock and bad else {}
-    painted = {k: photos[k]["painted"] for k in bad if k not in clips and (photos.get(k) or {}).get("painted")
+    asked = _asked_for(video_id, scenes, bad, res.get("instead"), raws, photos, how, folder)
+    clips = _stock_stills(scenes, [k for k in bad if k not in how and k not in asked], folder) if stock and bad else {}
+    painted = {k: photos[k]["painted"] for k in bad if k not in clips and k not in how and k not in asked and (photos.get(k) or {}).get("painted")
                and not Path(photos[k]["painted"]).name.startswith("plain_")}
-    left = [k for k in bad if k not in clips and k not in painted and k < len(scenes)]
+    left = [k for k in bad if k not in clips and k not in painted and k not in how and k < len(scenes)]
     no_ref = {k for k in left if picfix.BROKEN.search(str(res["bad"].get(k) or ""))}
     fresh, why = art.repaint(video_id, scenes, lines, left, look, first_light=first_light,
-                             no_ref=no_ref) if left else ({}, "")
+                             no_ref=no_ref, **({"as_is": asked} if asked else {})) if left else ({}, "")
     for k in bad:
+        if k in how:                                             # already the real photo the check asked for
+            continue
         photos.pop(k, None)
         if k in clips:
             raws[k], photos[k] = clips[k]
@@ -2621,7 +2635,7 @@ def _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, loo
     # four broken jets were swapped for repaints that came out broken too, and only the after-render review saw it,
     # costing a 15-30 minute redraw round. One more call, only when something was swapped in.
     again = {}
-    redo = {k: raws[k] for k in bad if how.get(k) in ("stock", "its painted picture", "repainted") and k in raws}
+    redo = {k: raws[k] for k in bad if how.get(k) in ("stock", "its painted picture", "repainted", ASKED_PHOTO) and k in raws}
     if redo and recheck_on():
         try:
             res2 = finalreview.stills_check(video_id, redo, lines, photos, peak=peak, name="stills_recheck")
@@ -2648,6 +2662,61 @@ def _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, loo
     used["stills"] = ("stills check: " + ("replaced scene(s) " + ", ".join(f"{k + 1} ({how[k]})" for k in bad)
                                           if res["bad"] else "no major problems") + (f" ({why})" if why else "") +
                       (f", {len(res['problems'])} note(s)" if res["problems"] else ""))
+
+
+ASKED_PHOTO = "the real photo the check asked for"
+
+
+def _asked_for(video_id, scenes, bad, want, raws, photos, how, folder):
+    """Follows the picture check's "instead" (studio/director.py) for the scenes it turned down: a named real photo goes
+    in at once (noted in `how`); a description to paint becomes the scene's picture. Returns the scenes to paint word
+    for word. A photo that isn't found leaves the scene to the usual replacements. Never raises."""
+    paint = set()
+    for k in bad:
+        w = (want or {}).get(k)
+        if not isinstance(w, dict) or k >= len(scenes) or not isinstance(scenes[k], dict):
+            continue
+        if w.get("real"):
+            if _named_photo(video_id, scenes, k, w["real"], raws, photos):
+                how[k] = ASKED_PHOTO
+        elif w.get("paint"):
+            sc = scenes[k]
+            sc["art"] = w["paint"]
+            for old in ("picture", "real", "setting", "footage"):    # they describe the picture that was turned down
+                sc.pop(old, None)
+            if isinstance(sc.get("shots"), list) and sc["shots"] and isinstance(sc["shots"][0], dict):
+                sc["shots"] = [dict(sc["shots"][0], art=w["paint"])]
+            paint.add(k)
+    return paint
+
+
+def _named_photo(video_id, scenes, k, name, raws, photos):
+    """True when a real photo of this named thing went into scene k (OpenCLIP says it shows it). Never raises."""
+    try:
+        from studio import art, engines, footage
+        if not footage.photos_on():
+            return False
+        pf = engines.outputs_dir("videos", str(video_id), "photos")
+        used = {str(v.get("id")) for v in photos.values() if isinstance(v, dict)}
+        path, info = footage.photo(name, pf, used=used, opening=k == 0)
+        if not path:
+            return False
+        out, frame = pf / f"framed_{k + 1:02d}_{info['id']}_hd.png", {}
+        art.framed_photo(path, out, info=frame, whole=bool(k > 0 and art.ROUND.search(str(name))))
+        sc = dict(scenes[k], real=name, art=name)
+        sc.pop("picture", None)
+        if k not in _photos_that_fit({k: sc}, {k: (out, info)}):
+            return False
+        if isinstance(sc.get("shots"), list):
+            sc["shots"] = sc["shots"][:1]
+        sc.pop("footage", None)
+        painted = (photos.get(k) or {}).get("painted") or raws.get(k)
+        scenes[k] = sc
+        photos[k] = dict({x: v for x, v in info.items() if x != "others"}, frame=frame, painted=painted)
+        raws[k] = out
+        return True
+    except Exception:
+        return False
 
 
 def recheck_on():

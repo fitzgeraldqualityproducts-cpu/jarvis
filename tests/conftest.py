@@ -78,6 +78,8 @@ def clipper_home(tmp_path, monkeypatch):
     from studio import script
     from studio import writer
     monkeypatch.setattr(writer, "FORCE", False)             # nor the new script writer (--new-writer)
+    from studio import director
+    monkeypatch.setattr(director, "FORCE", False)           # nor the new picture planner (--new-planner)
     monkeypatch.setattr(script, "number_check_on", lambda: False)   # other tests' fake Claude answers stay as they are
     monkeypatch.setattr(script, "lookup_on", lambda: False)         # (test_studio_make_sense switches these back on)
     monkeypatch.setattr(script, "polish_on", lambda: False)

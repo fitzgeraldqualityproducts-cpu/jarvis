@@ -291,7 +291,8 @@ def image_sheet(paths, out):
 
 
 def stills_check(video_id, pictures, lines, photos=(), peak=None, name="stills_check"):
-    """{"bad": {scene index: issue}, "problems": [...], "sheet": path} for the scene pictures {index: path}.
+    """{"bad": {scene index: issue}, "problems": [...], "sheet": path, "instead": {scene index: the replacement asked
+    for, see director.instead}} for the scene pictures {index: path}.
     One Claude call (the Read tool only, to open the sheet). None when switched off or there are no pictures.
     peak: the payoff scene's index; its picture is judged on whether it shows the reveal (Connor's pick 5,
     2026-12-18: the second redraw round of Shorts 103 and 105 was only for a weak payoff picture)."""
@@ -309,8 +310,13 @@ def stills_check(video_id, pictures, lines, photos=(), peak=None, name="stills_c
         said += (f"\nScene {order.index(peak) + 1} is the payoff, the moment the Short reveals its answer. Call its "
                  "picture \"major\" if a viewer couldn't tell from it alone what is being revealed (a generic or "
                  "unrelated scene, the thing too small to see, or the comparison not shown).")
+    from studio import director
+    directed = director.on()                       # the short check on its own model (off until Connor OKs a sample)
+    prompt = director.check_prompt([lines[k] if k < len(lines) else "" for k in order],
+                                   photos={n for n, k in enumerate(order) if k in photos},
+                                   peak=order.index(peak) if peak in order else None) if directed else ""
     ans = claude.ask_json(
-        f"""You check the background pictures of a science YouTube Short BEFORE it is put together. The picture is a
+        prompt or f"""You check the background pictures of a science YouTube Short BEFORE it is put together. The picture is a
 sheet of {len(order)} scene backgrounds, numbered in order. Captions, numbers and diagrams are drawn on top later, so
 judge only the picture itself.
 
@@ -328,8 +334,8 @@ icing dripping like blood, distorted faces: always "major"), or a logo or brand.
 and it hurts trust or understanding; small style preferences are "minor". If everything is fine, give no problems.
 
 JSON only: {{"problems": [{{"scene": 2, "issue": "what is wrong, briefly", "severity": "minor|major"}}]}}""",
-        timeout=300, purpose=f"stills check: video {video_id}", images=[out])
-    probs, bad = [], {}
+        timeout=300, purpose=f"stills check: video {video_id}", images=[out], **(director.using() if directed else {}))
+    probs, bad, want = [], {}, {}
     for p in (ans.get("problems") if isinstance(ans, dict) else None) or []:
         if not isinstance(p, dict) or not str(p.get("issue") or "").strip() or not str(p.get("scene", "")).isdigit():
             continue
@@ -340,7 +346,9 @@ JSON only: {{"problems": [{{"scene": 2, "issue": "what is wrong, briefly", "seve
         probs.append({"scene": n, "issue": str(p["issue"])[:200], "severity": sev})
         if sev == "major":
             bad[order[n - 1]] = str(p["issue"])[:200]
-    return {"bad": bad, "problems": probs[:12], "sheet": out}
+            if directed and director.instead(p):
+                want[order[n - 1]] = director.instead(p)
+    return {"bad": bad, "problems": probs[:12], "sheet": out, "instead": want}
 
 
 # The story check's answers that mean a problem, how bad, and how it is said (Iteration 2 upgrade, 2026-12-17).

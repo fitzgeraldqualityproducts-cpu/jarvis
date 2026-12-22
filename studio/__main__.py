@@ -76,6 +76,8 @@
               its voice and video next to the current ones; changes nothing and uploads nothing.
               --footage: a Short planned before stock footage existed gets footage searches (one Claude call)
   --new-writer (test, script): this run only, scripts by the short rulebook on Opus 5.6 (studio/writer.py)
+  --new-planner (test, video): this run only, pictures planned and checked by the short rulebook on Opus 5.6
+              (studio/director.py)
   --new-looks (video, sample): this run only, with the looks that wait for Connor's OK (storyboard shots, the
               wave/ruler/demonstration diagrams, bold captions, 768x1344 pictures); the saved settings are not changed
   --style 3d|real (with --new-looks: test, video, sample): this run only, the picture style; "3d" = clean 3D
@@ -249,6 +251,18 @@ def _new_writer(argv):
     from studio import writer
     writer.FORCE = True
     print(f"New writer on for this run only: the short rulebook, written by {writer.model() or 'the usual model'}.")
+    return True
+
+
+def _new_planner(argv):
+    """--new-planner (test, video): pictures planned and checked by the short rulebook on its own Claude model for this
+    run only (studio/director.py), until Connor approves a sample. Config is not changed."""
+    if "--new-planner" not in argv:
+        return False
+    from studio import director
+    director.FORCE = True
+    print("New picture planner on for this run only: the short rulebook and picture check, by "
+          f"{director.model() or 'the usual model'}.")
     return True
 
 
@@ -460,6 +474,7 @@ def _video(argv):
     import subprocess
     from studio import db, qa, video
     _new_looks(argv)
+    _new_planner(argv)
     if "--video" in argv:
         vid = int(argv[argv.index("--video") + 1])
     else:
@@ -604,8 +619,9 @@ def _test(argv):
     import threading
     from studio import db, jobs
     health.startup()
-    rest = [a for a in argv[1:] if a not in ("--new-looks", "--new-writer")]
+    rest = [a for a in argv[1:] if a not in ("--new-looks", "--new-writer", "--new-planner")]
     _new_writer(argv)
+    _new_planner(argv)
     wait = TEST_WAIT_MINUTES
     if "--wait" in rest:
         i = rest.index("--wait")
