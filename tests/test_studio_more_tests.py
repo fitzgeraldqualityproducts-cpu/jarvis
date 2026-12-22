@@ -110,3 +110,21 @@ def test_a_broken_answer_is_never_read_as_one_of_its_pieces():
         with pytest.raises(llm.LLMError):
             llm.parse_json(bad)
     assert llm.parse_json('see [note] then {"a": 1}') == {"a": 1}
+
+
+def test_a_short_started_after_the_length_test_ended_is_a_normal_one(studio_home, monkeypatch):
+    """Short 125 (2026-12-22): its idea had a place in the stopped very short test, so it was written at 35 words."""
+    import time
+    from studio import db, experiments, jobs, rules, script
+    monkeypatch.setattr(script, "WORDS_MIN", 52)
+    monkeypatch.setattr(script, "WORDS_MAX", 57)
+    experiments.start("very_short", now=time.time() - 100)
+    experiments.instruction({"id": 1})                               # the very short arm
+    old = jobs.create(topic_id=1, idem_key="old")
+    db.set_video(old, created=time.time() - 50)
+    experiments.stop(now=time.time() - 20)
+    with experiments.applied(1):
+        assert rules.words() == (33, 43)                             # begun during the test: finished the same way
+    jobs.create(topic_id=1, idem_key="new")
+    with experiments.applied(1):
+        assert rules.words() == rules.WORDS and script._aim() == "53-56"

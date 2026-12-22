@@ -162,10 +162,19 @@ def instruction(topic):
     return f"EXPERIMENT ({spec['variable']}, arm \"{arm}\"): {say}" if say else ""
 
 
+def _begun_after(row, topic_id):
+    """True when this idea's newest Short was started after the experiment ended. Short 125 (2026-12-22) got an idea
+    that had been given a place in the very short test before Connor stopped it, so it came out at 35 words and failed."""
+    if row["status"] == "running" or not row["ended"]:
+        return False
+    v = db.one("SELECT MAX(created) t FROM videos WHERE topic_id=?", topic_id)
+    return bool(v and v["t"] and v["t"] > row["ended"])
+
+
 def arm_for(topic_id, assign=False):
     """(experiment name, arm, arm spec) this topic belongs to, or None. A topic already in an experiment keeps its
     arm after that experiment ends, so a Short started in the test is finished the same way (a ~20 s Short isn't
-    held to 35-45 s halfway through). assign=True (the render) gives a topic an arm in a running test that changes
+    held to 35-45 s halfway through); a Short started after the end is a normal one. assign=True (the render) gives a topic an arm in a running test that changes
     the render (music, first frame); a test of the writing gives arms out only when the script is written."""
     if topic_id is None or _testing():
         return None
@@ -178,7 +187,7 @@ def arm_for(topic_id, assign=False):
         spec = CATALOG.get(row["name"])
         res = json.loads(row["result"] or "{}")
         arm = (res.get("assign") or {}).get(key)
-        if spec and arm in spec["arms"]:
+        if spec and arm in spec["arms"] and not _begun_after(row, topic_id):
             return row["name"], arm, _arm_spec(spec, arm)
     r = running() if assign else None
     spec = CATALOG.get(r["name"]) if r else None

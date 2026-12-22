@@ -32,6 +32,13 @@ def _wr():
     return tuple(o["words"]) if o and o.get("words") else (WORDS_MIN, WORDS_MAX)
 
 
+def _aim():
+    """The word count a writer is told to aim for: just inside the limits. ("5 over the least, 3 under the most" was
+    written for a 20-word range; with 52-57 it read "57-54".)"""
+    lo, hi = _wr()
+    return f"{lo + 1}-{hi - 1}"
+
+
 def _secs():
     lo, hi = rules.seconds()
     return f"{lo:g}-{hi:g} seconds"
@@ -505,7 +512,7 @@ FACTS YOU MAY USE (nothing else; never invent numbers, dates, names or quotes):
 {fact_list}{newcomer}
 
 Rules:
-- {_wr()[0]}-{_wr()[1]} words in total (aim for {_wr()[0] + 5}-{_wr()[1] - 2}; count them before answering),
+- {_wr()[0]}-{_wr()[1]} words in total (aim for {_aim()}; count them before answering),
   read aloud by one narrator (no stage directions in the text).
 - Structure: hook (line 1, at most {HOOK_MAX_WORDS} words, said in under {rules.HOOK_BY:g} seconds, its question
   word or number in the first {HOOK_GRAB_WORDS} words; no warm-up like "did you know" or "in this video"). The hook
@@ -1341,7 +1348,7 @@ def _fit_length(draft, n):
     """Asks Claude to shorten (or lengthen) the lines to fit, keeping every fact id, number and calc."""
     from studio import claude
     goal = "Cut" if n > _wr()[1] else "Add"
-    target = f"{_wr()[1] - 10}-{_wr()[1] - 3}" if n > _wr()[1] else f"{_wr()[0] + 5}-{_wr()[1] - 5}"
+    target = _aim()
     fitted = _local_fit(draft, n, goal, target)        # on this computer first, checked before it's used
     if fitted:
         return fitted
@@ -3419,7 +3426,7 @@ flagged line so it no longer needs it (plain words instead of jargon like a band
 line the fact-checker marked wrong is reworded to its correction. If the conclusion doesn't follow, reword the
 payoff line (the line before the last) so it answers the opening question plainly from the lines before it. A
 value you add must come from the facts below; never a new number. Every other line stays exactly as it is,
-word for word. The script is {n} words; when you are done it must be {_wr()[0] + 5}-{_wr()[1] - 3} words
+word for word. The script is {n} words; when you are done it must be {_aim()} words
 (count them, the hook included: a script over {_wr()[1]} is stopped). If an added line would push it over,
 shorten or delete a line that explains nothing (a teaser or a restatement), never a step of the explanation,
 the payoff or the last line.
