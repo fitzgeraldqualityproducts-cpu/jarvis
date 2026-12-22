@@ -352,8 +352,8 @@ def act(p, does, n):
             F[s].rotation_euler = (0, x[s] * 1.75, 0)
         swing(S, 0, [(0, 0), (.2, -.12), (n, -.1)])
     elif does == "hold":
-        A["R"].rotation_euler = (-.75, .15, 0)
-        F["R"].rotation_euler = (-1.15, 0, .3)
+        A["R"].rotation_euler = (-.45, .5, 0)
+        F["R"].rotation_euler = (-1.25, 0, -.25)
         swing(S, 1, [(0, -.04), (n / 2, .05), (n, -.03)])
     elif does == "stumble":
         swing(S, 1, [(0, 0), (.15, .28), (.45, -.2), (n, .05)])
@@ -598,7 +598,7 @@ def pan(at, parent=None, rot=(0, 0, 0), color="#2c2c33"):
 
 def hammer(at, parent=None, rot=(0, 0, 0), color="#d8382c"):
     e = empty(at, parent, rot)
-    tube(.015, .3, (0, 0, 0), mat("#b98044", .7), e), tube(.036, .15, (0, 0, .15), mat(color, .35), e, (math.pi / 2, 0, 0))
+    tube(.015, .3, (0, 0, 0), mat("#b98044", .7), e), tube(.045, .19, (0, 0, .15), mat(color, .35), e, (0, math.pi / 2, 0))
     return e
 
 
@@ -748,6 +748,7 @@ def jet(at, color, n, size=1.0, seed=5):
 
 def flood(level, color, n, before=0.0, z=0.0, wide=(14, 9)):
     """Liquid rising over the whole floor, from `before` to `level` metres deep."""
+    before = max(before, .03)                                       # never level with the floor: the two would flicker black
     o = box((*wide, 1), (0, -.6, z - .5 + before), mat(color, .08, coat=1), bevel=0)
     key(o, "location", 0, (0, -.6, z - .5 + before)), key(o, "location", n, (0, -.6, z - .5 + level))
     r = random.Random(4)
@@ -1095,6 +1096,10 @@ def build(shot, job):
             p.talk(0, n, 7)
         for item, side in (c.get("holds") or {}).items():
             at, rot = HOLDS[item]
+            if c.get("does") == "raise" and item not in ("pizza", "slipper", "pan", "bucket"):      # the hand is upside down up there
+                at, rot = (0, 0, min(at[1], -.1) - .06), (math.pi, 0, 0)
+            elif c.get("does") == "call":                      # flat to the camera, so it reads as a phone
+                rot = (0, 0, 0)
             if side == "both":                                 # carried in front of the belly
                 THINGS[item]((0, -.5, .2), p.spine)
             else:
