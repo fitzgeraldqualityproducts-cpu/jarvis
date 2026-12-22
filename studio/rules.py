@@ -818,6 +818,36 @@ def heard(text):
     return out + [(v, "") for v in decades(t)]
 
 
+SMALL_NUM = {w: v for w, v in WORD_NUM.items() if v < 100 and w != "dozen"}
+SPELLED = re.compile(r"\b(?:" + "|".join(sorted(list(SMALL_NUM) + ["hundred"] + list(SCALE_WORDS), key=len, reverse=True)) +
+                     r")\b(?:(?:[\s-]+|\s+and\s+)(?:" + "|".join(sorted(list(SMALL_NUM) + ["hundred", "point"] +
+                                                                   list(SCALE_WORDS), key=len, reverse=True)) +
+                     r")\b)+", re.I)
+
+
+def spelled(text):
+    """[(value, "")] for each number of several words, read whole: "twenty-five thousand" is 25,000, "one point five
+    million" 1,500,000. (heard() reads them word by word, plus one word and its scale.)"""
+    out = []
+    for m in SPELLED.finditer(_t(text)):
+        total, part, dec = 0.0, 0.0, None
+        for w in re.findall(r"[a-z]+", m.group(0).lower()):
+            if w == "and":
+                continue
+            if w == "point":
+                dec = 1
+            elif w in SCALE_WORDS:
+                total, part, dec = total + (part or 1) * SCALE_WORDS[w], 0.0, None
+            elif w == "hundred":
+                part = (part or 1) * 100
+            elif dec:
+                part, dec = part + SMALL_NUM[w] / 10 ** dec, dec + 1
+            else:
+                part += SMALL_NUM[w]
+        out.append((round(total + part, 6), ""))
+    return out
+
+
 def is_heard(value, said):
     """True when the number `value` (a float) is one of the heard [(value, phrase)], within SAID_CLOSE."""
     for v, _ in said:

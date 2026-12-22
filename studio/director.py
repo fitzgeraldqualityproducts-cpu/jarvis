@@ -27,7 +27,7 @@ THE GOAL: with the sound off, someone should be able to follow the story and fee
 
 WHO MAKES THE PICTURES
 - A photo-real picture model paints them. It is good at landscapes, skies, oceans, streets, rooms, animals, everyday objects, and one clear subject in good light. It is bad at anything with writing on it, hands and faces up close, exact counts, named machines, see-through or invisible things, two scales in one frame, and ideas (it can't paint "sound", "gravity" or "173 times").
-- Real photos exist for named things: planets, the Moon, spacecraft, telescopes, aircraft, landmarks. Put the exact name in "real" and that photo is used. Always do this for planets seen whole and for any named machine, and give "setting" (the place without the thing) as the fallback for machines. A line about a spacecraft shows the spacecraft itself, never its launch rocket, unless the line is about the launch.
+- Real photos exist for named things: planets, the Moon, spacecraft, telescopes, aircraft, landmarks. Put the exact name in "real" and that photo is used: the one the script means ("Great Pyramid of Giza", not "pyramid"). Always do this for planets seen whole and for any named machine, and give "setting" (the place without the thing) as the fallback for machines. A line about a spacecraft shows the spacecraft itself, never its launch rocket, unless the line is about the launch.
 - Diagrams are drawn exactly, with correct labels, as a card in the middle of the picture. Anything about a number, a size, a distance, a comparison or an invisible process belongs in a diagram, not in paint. When a card is up, the picture behind it is calm, with its subject in the top third.
 
 HOW TO PLAN
@@ -36,7 +36,8 @@ HOW TO PLAN
 3. Build a chain from one to the other: each picture answers "and then what?" from the one before. If two scenes could swap places, or share a picture, change one.
 4. Turn each comparison into something you can see: the same thing beside something of known size, before and after, near and far. The Short's real subject still fills at least half the scenes.
 5. For every picture ask: could a photographer take this photo, and would a stranger say what it is in one second? If not, use a real photo or a diagram.
-6. The last scene returns to the subject and shows how it looks now that we know the answer.
+6. On the payoff line, what the line lands on is the biggest thing on screen, in its own words. If the answer is a thing ("one pyramid"), the picture is that thing and there is no number card; a bare number that needs explaining is wrong there.
+7. The last scene returns to the subject and shows how it looks now that we know the answer.
 
 DIAGRAMS YOU CAN USE ("type" and its fields)
 {templates}

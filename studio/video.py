@@ -2229,6 +2229,23 @@ def answer_card(hud_list, beats, lines=None):
     return out
 
 
+def counters(scenes, lines, script_lines, eng, core_look):
+    """The counter each scene really shows in the cinematic look (None: none): huds() after every rule that takes one
+    away or changes it."""
+    from studio import edit, rules
+    out = huds(scenes, lines)
+    if out and lines:
+        out = hook_header(out, lines[0])
+        out = no_echo_labels(out, lines, scenes)
+    if out and eng["edit"] == "lively" and _art_mod().shots_on():
+        out = no_double_numbers(out, edit.overlays(scenes, "hud"))
+    if out and core_look:
+        out = rules.hud_hold(out)                           # big numbers held 2-2.5 s, then they step aside
+    if out:                                                 # the payoff's answer: the biggest thing on screen
+        out = answer_card(out, edit.beats_of(script_lines, len(scenes)), lines)
+    return out
+
+
 def draw_cinematic(bg, hud, pal, title="", bold=False):
     """A cinematic scene still: the picture, the counter (final value) and, on the hook, the question.
     Returns (PIL image, bounding box of what was drawn)."""
@@ -2973,10 +2990,11 @@ def long_shot_on():
 
 
 def _depth_moves(raws, enh, starts, folder, pal, used, scenes=None, shot_raws=None, shot_enh=None, marks=None,
-                 sents=None):
+                 sents=None, counter=None):
     """{scene: {"video", "kind", "shots"?}}: a camera move through each picture that has a depth map
     (studio/motion.py). A scene with extra storyboard shots gets a move per shot, each over its part of the scene,
-    with the storyboard's camera; "shots" lists [{"at", "video"}] for the 2nd and 3rd."""
+    with the storyboard's camera; "shots" lists [{"at", "video"}] for the 2nd and 3rd.
+    counter: the scenes that show a counter (None: shade all of them for one)."""
     from concurrent.futures import ThreadPoolExecutor
     from studio import art, motion
     scenes, shot_raws, shot_enh = scenes or [], shot_raws or {}, shot_enh or {}
@@ -3006,7 +3024,8 @@ def _depth_moves(raws, enh, starts, folder, pal, used, scenes=None, shot_raws=No
                     at[m]) for m, (j, r, e, cam) in enumerate(parts)]
 
     def one(k, j, rp, e, cam, seconds):
-        _shaded, img, shade = art.prepare(rp, pal, "hud", hd=e.get("hd"), parts=True)
+        _shaded, img, shade = art.prepare(rp, pal, "hud", hd=e.get("hd"), parts=True,
+                                          counter=counter is None or k in counter)
         name = f"move_{k + 1:02d}.mp4" if j == 0 else f"move_{k + 1:02d}_{j + 1}.mp4"
         sc = scenes[k] if k < len(scenes) and isinstance(scenes[k], dict) else {}
         shot = (sc.get("shots") or [])[j] if j < len(sc.get("shots") or []) else {}
@@ -3077,16 +3096,17 @@ def _footage_fits(scenes, got, folder, report=None):
     return keep, [g[0] + 1 for i, g in enumerate(got) if float(sims[i][i]) < floor]
 
 
-def _footage_moves(video_id, scenes, starts, folder, used, record, first=()):
+def _footage_moves(video_id, scenes, starts, folder, used, record, first=(), counter=None):
     """{scene: {"video", "kind"}}: real stock clips (Pexels, Pixabay or NASA) for the scenes the planner gave a
-    footage search. first: scenes already showing a stock picture, which play their clip whatever the share."""
+    footage search. first: scenes already showing a stock picture, which play their clip whatever the share.
+    counter: the scenes that show a counter (None: shade all of them for one)."""
     from studio import art, footage, screentext
     if not footage.ready():
         used["footage"] = "none (no footage library: run Connect Stock Footage)"
         return {}
     spans = [starts[k + 1] - starts[k] for k in range(len(scenes))]
     out, why, seen, libs, got = {}, [], {}, [], []
-    shade, wordy = None, set()
+    shades, wordy = {}, set()
     for k in footage.pick_scenes(scenes, spans, first=first):
         if scenes[k].get("look"):
             # this scene shows the Short's own main subject (one fixed look): a stock clip of something
@@ -3105,9 +3125,12 @@ def _footage_moves(video_id, scenes, starts, folder, used, record, first=()):
             # a clip used again starts further in, so the same shot never plays twice
             start = max(0.0, min(seen.get(info["id"], info.get("skip") or 0.0), info["duration"] - need - 0.2))
             try:
-                shade = shade or footage.shade_png(art.hud_shade(W, H), folder / "shade.png")
-                p = footage.scene_clip(src, need, folder / f"footage_{k + 1:02d}.mp4", shade, W, H, FPS, start=start,
-                                       layout=info.get("layout") or "cover")
+                has = counter is None or k in counter
+                if has not in shades:
+                    shades[has] = footage.shade_png(art.hud_shade(W, H, has),
+                                                    folder / ("shade.png" if has else "shade_plain.png"))
+                p = footage.scene_clip(src, need, folder / f"footage_{k + 1:02d}.mp4", shades[has], W, H, FPS,
+                                       start=start, layout=info.get("layout") or "cover")
             except Exception as e:
                 why.append(str(e)[:120])
                 break
@@ -3374,8 +3397,9 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
             used["picture_size"] = [art.gen_size()[0], art.gen_size()[1]]
             if art.set_grade(list(raws.values()) + list((shot_raws or {}).values())) is not None:
                 used["grade"] = "one shared colour grade across every picture"
+            has = counters(scenes, lines, st["lines"], eng, core_look) if look == "hud" else []
             for k, rp in sorted(raws.items()):
-                bgs[k] = art.prepare(rp, pal, look, hd=enh.get(k, {}).get("hd"))
+                bgs[k] = art.prepare(rp, pal, look, hd=enh.get(k, {}).get("hd"), counter=bool(k < len(has) and has[k]))
                 bg_paths[k] = folder / f"bg_{k + 1:02d}.png"
                 bgs[k].save(bg_paths[k])
             if look == "hud" and len(bgs) < len(scenes):
@@ -3398,16 +3422,7 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
     for i, sc in enumerate(scenes):            # a re-make uses its saved plan, which may be from before this rule (Short 85)
         if isinstance(sc, dict) and i < len(lines or []):
             sc.update(rules.spoken_scale(lines[i], sc))
-    hud_list = huds(scenes, lines) if look == "hud" else None
-    if hud_list and lines:
-        hud_list = hook_header(hud_list, lines[0])
-        hud_list = no_echo_labels(hud_list, lines, scenes)
-    if hud_list and eng["edit"] == "lively" and _art_mod().shots_on():
-        hud_list = no_double_numbers(hud_list, edit.overlays(scenes, look))
-    if hud_list and core_look:
-        hud_list = rules.hud_hold(hud_list)                 # big numbers held 2-2.5 s, then they step aside
-    if hud_list:                                            # the payoff's answer: the biggest thing on screen
-        hud_list = answer_card(hud_list, edit.beats_of(st["lines"], len(scenes)), lines)
+    hud_list = counters(scenes, lines, st["lines"], eng, core_look) if look == "hud" else None
     progress("Drawing the scenes")
     imgs, boxes, stills = [], [], []
     if record:
@@ -3502,10 +3517,11 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
             box["error"] = e
         finally:
             db.close_thread()                      # this helper thread's own database connection
+    with_counter = {k for k, h in enumerate(hud_list or []) if h}
     moves = {}                                               # scene -> {"video", "kind"} for the cinematic look
     if look == "hud" and eng["compose"] == "remotion" and eng["footage"] == "pexels":
         moves.update(_footage_moves(video_id, scenes, starts, folder, used, record,
-                                    first=[k for k, ph in photos.items() if ph.get("still")]))
+                                    first=[k for k, ph in photos.items() if ph.get("still")], counter=with_counter))
     worker = None
     if eng["music"] == "acestep":
         progress("Making the background music (ACE-Step)")
@@ -3516,7 +3532,7 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
             with timings.step("camera moves (depth)"):
                 moves.update({k: v for k, v in _depth_moves(raws, enh, starts, folder, pal, used, scenes, shot_raws,
                                                             shot_enh, phrase_marks(lines, words, starts),
-                                                            sentence_marks(lines, words, starts)).items()
+                                                            sentence_marks(lines, words, starts), with_counter).items()
                              if k not in moves})
     finally:
         if worker:

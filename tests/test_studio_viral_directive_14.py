@@ -96,7 +96,7 @@ def test_a_long_scene_gets_a_second_closer_shot(monkeypatch, tmp_path):
     Image.fromarray(a).save(raw)
     Image.fromarray((np.arange(200 * 120).reshape(200, 120) % 65535).astype("uint16")).save(depth)
     made = []
-    monkeypatch.setattr(art, "prepare", lambda rp, pal, look, hd=None, parts=False: (None, rp, None))
+    monkeypatch.setattr(art, "prepare", lambda rp, pal, look, hd=None, parts=False, counter=True: (None, rp, None))
     monkeypatch.setattr(motion, "load_depth", lambda p: p)
 
     def clip(img, dep, seconds, seed, out, fps, shade, camera=None, **_kw):
