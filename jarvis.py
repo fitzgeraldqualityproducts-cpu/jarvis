@@ -1539,6 +1539,15 @@ def background_busy():
         return False
 
 
+def mid_short():
+    """A Short is between two of its steps: an update waits until it is finished."""
+    try:
+        from studio import jobs as studio_jobs
+        return studio_jobs.mid_short()
+    except Exception:
+        return False
+
+
 def typed_loop():
     """Answers what's typed into the display's "Type to Jarvis" box, just like speech."""
     while True:
@@ -1672,7 +1681,7 @@ def main():
     if "--text" not in sys.argv:
         workforce.recover()                                   # a project cut off by the last restart
         updater.start(lambda: is_busy() or workforce.busy() or nightschool.busy() or background_busy(),
-                      restart_jarvis, in_use=lambda: workforce.busy() or nightschool.busy() or background_busy())
+                      restart_jarvis, in_use=lambda: workforce.busy() or nightschool.busy() or background_busy() or mid_short())
         updater.verify_on_start(restart_jarvis, is_busy)      # after an update: check the new version works
         learn.start(is_busy)
         start_clipper()
