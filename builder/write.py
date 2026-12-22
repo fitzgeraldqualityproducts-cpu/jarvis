@@ -32,12 +32,29 @@ FLOW = """HOW IT MUST SOUND: one person telling a friend a ridiculous story, out
 like a list of captions, rewrite it.
 - Sentences run into each other: because, so, but, which, until, and now. Each one picks up what the last one left behind.
 - Mix long rolling sentences with a short one now and then for the punch. Never two very short sentences in a row.
+- Present tense, told to "you". Never say the name gus, never "you're drunk", and no repeated catchword ("wait", "so" every time).
+- One chain of cause and effect: every step happens BECAUSE of the last fix. At most five steps, so each one lands.
 - Say the specific funny thing (what it cost, who saw it, what gus tells people), not "it gets worse" or "chaos".
 - American English words and spelling (apartment, sweater, buddy), and the last line belongs to the story: no goodbye, no "follow".
 - Contractions, plain words, no narrator talk ("little did you know"), no rhetorical questions in the middle.
 Clunky: "You grab a slipper. You swing. You miss. You do not miss the lamp."
 Flows: "So you grab a slipper, take the biggest swing of your life, and miss the mosquito completely, but you do absolutely
 destroy the lamp." """
+# A story Connor watched and liked (2026-12-22). It shows the writer the sound to aim for.
+LIKED = """THE SOUND TO AIM FOR. This one was a success. Learn how it flows, builds and turns; never reuse its events, jokes or lines:
+You burn one slice of toast, and that would be completely fine, except your landlord swore that if that smoke alarm goes off
+one more time, you're out on the street. So you panic and grab a hammer, because nobody can hear an alarm that's in pieces,
+and you swing it so hard that you miss the alarm completely and go straight through the water pipe. Now, the good news is the
+toast is out. The bad news is your kitchen's filling up like a fucking bathtub, so you open the door to let the water out,
+and it leaves, very politely, straight into your neighbor's living room. She's standing there in her robe, up to her knees,
+holding her cat, and you tell her it's a free pool, because honestly, what else are you going to say? So she calls the cops.
+The cops show up, see a river coming out of your front door, and call the fire department, who hear the word fire and send
+the biggest truck they've got, which would be great, except your street is a lake now, so the truck doesn't really park, it
+floats. It floats right through the supermarket, so now everyone's in there grabbing free pizza, and a guy you've never met
+is hugging you and calling you a hero. By the morning the entire town is underwater, the lights are out from here to the
+airport, and here comes your landlord, wading up the road in his good suit, and you're thinking, okay, that's it, I live in a
+box now. But he looks at the town, he looks at you, and he says, well, at least the goddamn smoke alarm didn't go off. And
+somewhere behind you, very quietly, the toaster pops."""
 SCRIPT_PROMPT = """Write one 3D cartoon story for this TikTok channel: {channel}
 
 {brief}
@@ -45,6 +62,8 @@ SCRIPT_PROMPT = """Write one 3D cartoon story for this TikTok channel: {channel}
 IDEA: {idea}
 
 {flow}
+
+{liked}
 
 THE STAGE. Use only these; nothing else can be drawn:
 {menu}
@@ -71,6 +90,12 @@ JUDGE_PROMPT = """You are the strict editor of this channel. Check the script ag
 
 SCRIPT:
 {script}
+
+This is how a good one sounds, for comparison (another story, so don't ask for its events):
+{liked}
+
+Long rolling sentences are wanted here; never ask for shorter ones. Judge the idea the script has: don't ask for the plot, accident or
+objects of the video the format came from.
 
 Score 1-10 (8 = ready to film): logic, flow (read aloud, is it one person
 telling a story, or choppy captions?), progression (does each step top the last, by its own logic?), funny, clarity, hook, ending,
@@ -145,6 +170,12 @@ def tidy(ans):
                            "sfx": s.get("sfx") if s.get("sfx") in ("whoosh", "pop", "hit", "rise") else "none"})
     if not scenes:
         raise Transient("the script came back empty")
+    last = None
+    for s in scenes:
+        for x in s["shots"]:
+            if stage.text(x) == last:                        # the same picture twice in a row: look at it from somewhere else
+                x["camera"]["shot"] = {"close": "medium", "medium": "close", "wide": "medium", "low": "close", "thing": "wide", "high": "medium"}.get(x["camera"]["shot"], "wide")
+            last = stage.text(x)
     return {"title": str(ans.get("title") or "").strip()[:95], "scenes": scenes, "music": str(ans.get("music") or "")[:200],
             "strong": [w for x in ans.get("strong") or [] for w in original.words(x)][:20],
             "caption": str(ans.get("caption") or "").strip()[:300],
@@ -211,7 +242,7 @@ def write(video_id, beat=lambda s: None):
             draft = tidy(ask.data(SCRIPT_PROMPT.format(
                 channel=concept.text(p), brief=blueprint.brief(bp), learned=_learned(p),
                 idea=json.dumps({k: idea[k] for k in ("title", "hook", "angle", "category")}),
-                menu=stage.menu(), flow=FLOW, words=prod["words"], shot_words=max(3, round(prod["shot_s"] * prod["pace"])),
+                menu=stage.menu(), flow=FLOW, liked=LIKED, words=prod["words"], shot_words=max(3, round(prod["shot_s"] * prod["pace"])),
                 fix=fix), "script"))
             db.update("videos", video_id, script=draft, title=draft["title"])
         notes = problems(p, draft, video_id)
@@ -220,6 +251,12 @@ def write(video_id, beat=lambda s: None):
             beat("Checking the script")
             verdict = judge(bp, draft)
             notes = verdict["fixes"]
+            best = db.video(video_id)["meta"].get("best")
+            if notes and best and best["average"] > verdict["average"]:      # the rewrite made it worse: go on from the better one
+                draft, notes, verdict = best["script"], best["fixes"], best["judge"]
+                db.update("videos", video_id, script=draft, title=draft["title"])
+            elif notes:
+                db.merge_meta(video_id, best={"average": verdict["average"], "script": draft, "fixes": notes, "judge": verdict})
         db.merge_meta(video_id, rewrites=turn + 1, fix=notes, judge=verdict)
         if not notes:
             return draft
@@ -230,7 +267,7 @@ def write(video_id, beat=lambda s: None):
 def judge(bp, script):
     """{"scores", "average", "fixes"}: fixes is empty only when it passed."""
     show = {"title": script["title"], "scenes": [{k: s[k] for k in ("beat", "place", "shots")} for s in script["scenes"]]}
-    ans = ask.data(JUDGE_PROMPT.format(brief=blueprint.brief(bp), script=json.dumps(show)), "script check")
+    ans = ask.data(JUDGE_PROMPT.format(brief=blueprint.brief(bp), liked=LIKED, script=json.dumps(show)), "script check")
     raw = ans.get("scores") if isinstance(ans, dict) and isinstance(ans.get("scores"), dict) else {}
     try:
         scores = {k: min(10.0, max(0.0, float(raw[k]))) for k in SCORES}

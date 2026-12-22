@@ -139,6 +139,30 @@ def test_a_good_script_passes_and_a_weak_one_is_rewritten(monkeypatch):
     assert len(asked) == 4 and "funnier ending" in asked[2]
 
 
+def test_a_rewrite_that_got_worse_is_dropped_for_the_better_draft(monkeypatch):
+    _, vid = _project()
+    six, four = (dict(FINE, scores=dict.fromkeys(write.SCORES, n), fixes=[f"fix {n}"]) for n in (6, 4))
+    worse = _script("There is one mosquito in your kitchen now,", "so you grab a slipper and you miss it sadly.")
+    asked = _answers(monkeypatch, [GOOD, six, worse, four, GOOD, FINE])
+    write.write(vid)
+    assert "miss it badly" in asked[4] and "miss it sadly" not in asked[4] and "fix 6" in asked[4]
+
+
+def test_the_writer_is_not_told_the_references_story_or_to_write_short():
+    pid, _ = _project()
+    bp = db.project(pid)["blueprint"]
+    bp["rules"] = ["Keep sentences short", "Use short declarative sentences", "A new picture for every thought", "Open on a drunken accident"]
+    text = write.blueprint.brief(bp)
+    assert "every thought" in text and "Keep sentences short" not in text and "declarative" not in text and "drunken accident" not in text
+
+
+def test_the_same_picture_twice_is_seen_from_somewhere_else():
+    shot = {"camera": {"shot": "close"}, "cast": [{"who": "gus", "does": "shrug"}]}
+    s = write.tidy({"scenes": [{"place": "kitchen", "shots": [dict(shot, say="one"), dict(shot, say="two")]}]})
+    a, b = s["scenes"][0]["shots"]
+    assert stage.text(a) != stage.text(b)
+
+
 def test_an_unsafe_script_never_passes(monkeypatch):
     _, vid = _project()
     _answers(monkeypatch, [GOOD, dict(FINE, unsafe=["a slur"])] * 3)

@@ -179,6 +179,16 @@ MOODS = {   # brow lift, brow tilt, eye open, mouth width, mouth open, mouth cur
 BROW_Y = -.168
 
 
+def ring(at, radius, thick, m, parent=None, rot=(math.pi / 2, 0, 0)):
+    bpy.ops.mesh.primitive_torus_add(major_radius=radius, minor_radius=thick, major_segments=40, minor_segments=12)
+    o = bpy.context.object
+    o.data.materials.append(m)
+    for f in o.data.polygons:
+        f.use_smooth = True
+    o.parent, o.location, o.rotation_euler = parent, at, rot
+    return o
+
+
 class Person:
     """Joints are empties; actions turn them. Facing -Y (toward the camera)."""
 
@@ -202,6 +212,18 @@ class Person:
                          (-1, .168, .545), (0, .1, .592), (1, .168, .545), (1, .204, .47), (1, .236 * b, .32), (1, .256 * b, .2),
                          (1, .262 * b, .1), (1, .252 * b, .02))], .021, m, self.spine)
             tube(.253 * b, .05, (0, 0, .015), m, self.spine)
+        if c.get("tie"):
+            m = mat(c["tie"], .6)
+            for x in (-1, 1):
+                box((.085, .02, .05), (x * .05, -.142, .553), mat("#ffffff", .7), self.spine, (.5, x * .5, 0), bevel=.008)
+            box((.05, .04, .045), (0, -.17, .52), m, self.spine, (.35, 0, 0), bevel=.012)
+            ribbon([(0, y, z) for y, z in ((-.172, .515), (-.205, .45), (-.222 * b - .025, .36), (-.24 * b - .02, .27), (-.25 * b - .012, .2))], .034, m, self.spine)
+        if c.get("hood"):
+            m = mat(c["top"], .8)
+            ring((0, .035, .545), .135, .05, m, self.spine, (0, 0, 0))
+            box((.24, .03, .12), (0, -.252 * b, .13), m, self.spine, bevel=.012)
+            for x in (-1, 1):
+                tube(.0085, .15, (x * .05, -.205, .43), mat("#ffffff", .7), self.spine, (.3, 0, 0))
         self.neck = empty((0, 0, .56), self.spine)
         self._head(c, skin)
         self.arm, self.fore, self.hand, self.leg, self.shin = {}, {}, {}, {}, {}
@@ -225,29 +247,66 @@ class Person:
 
     def _head(self, c, skin):
         h = self.head = empty((0, 0, .0), self.neck)
+        h.scale = c.get("head", (1, 1, 1))                         # rounder, taller or wider than the usual egg
         # a long egg, wider at the jaw
         lathe([(.02, -.03), (.13, -.02), (.205, .07), (.21, .17), (.185, .29), (.15, .38), (.08, .44), (.01, .455)], (0, 0, 0), skin, h)
         for x in (-1, 1):
             ball((.03, .045, .06), (x * .205, .01, .17), skin, h)
         ball((.05, .062, .05), (0, -.215, .165), mat(_warm(c["skin"]), .45), h)
         self.lid, self.eye, self.brow = {}, {}, {}
+        self.brow_y = BROW_Y - c.get("brow_out", 0)                  # in front of a fringe or a hat
         for side, x in (("L", 1), ("R", -1)):
             e = self.eye[side] = empty((x * .075, -.158, .262), h)
             ball((.062, .042, .072), (0, 0, 0), mat("#ffffff", .25, coat=.6), e)
             self.lid[side] = empty((0, -.012, 0), e)
             ball((.026, .016, .034), (-x * .008, -.032, 0), mat("#17130f", .2, coat=1), self.lid[side])
             ball((.008, .006, .009), (-x * .008 + .009, -.047, .013), mat("#ffffff", .2, glow=1), self.lid[side])
-            self.brow[side] = empty((x * .078, BROW_Y, .356), h, (0, 0, x * .3))
-            box((.095, .026, .024), (0, 0, 0), mat(c["hair"] if c["style"] not in ("curlers", "helmet") else "#4a3a30", .8), self.brow[side], bevel=.011)
-        self.mouth = empty((0, -.192, .062), h, (.12, 0, 0))
+            self.brow[side] = empty((x * .078, self.brow_y, .356), h, (0, 0, x * .3))
+            box((.095, .026, .024), (0, 0, 0), mat(c.get("brows") or (c["hair"] if c["style"] not in ("curlers", "helmet") else "#4a3a30"), .8), self.brow[side], bevel=.011)
+        self.mouth = empty((0, -.25 if c.get("beard") else -.192, .062), h, (.12, 0, 0))
         self.inner = ball((1, .035, 1), (0, 0, 0), mat("#4a1218", .6), self.mouth)
         self.teeth = box((1, .02, .2), (0, -.028, .62), mat("#ffffff", .3), self.inner, bevel=0)
         hair = mat(c["hair"], .8)
         if c.get("stache"):
             for x in (-1, 1):
                 ball((.082, .034, .034), (x * .062, -.218, .108), hair, h, (0, x * .32, x * .25))
+        if c.get("beard"):                                         # a full one, from ear to ear and under the mouth
+            m = mat(c["beard"], .85)
+            for i in range(15):
+                a = math.radians(-98 + i * 14)
+                side = abs(i - 7) / 7
+                ball((.062, .05, .07 + .02 * (1 - side)), (math.sin(a) * .2, -math.cos(a) * .185, .02 + .12 * side ** 2), m, h, (0, 0, a), seg=18)
+            for x in (-1, 1):
+                ball((.068, .03, .026), (x * .052, -.212, .112), m, h, (0, x * .3, x * .25))
+        if c.get("glasses"):
+            m = mat(c["glasses"], .3, coat=.5)
+            for x in (-1, 1):
+                ring((x * .083, -.222, .262), .077, .0105, m, h)
+                box((.012, .24, .014), (x * .185, -.1, .268), m, h, (0, 0, x * -.28), bevel=.004)
+            box((.03, .012, .012), (0, -.232, .268), m, h, bevel=.004)
         st = c["style"]
-        if st == "tuft":
+        if st == "mop":                                            # a big messy fringe
+            r = random.Random(5)
+            ball((.222, .215, .17), (0, .035, .335), hair, h)
+            for i in range(17):
+                a = math.radians(-125 + i * 15.6)
+                ball((.05, .042, .088), (math.sin(a) * .185, -math.cos(a) * .165, .375 + r.uniform(-.02, .025)), hair, h, (.35 * math.cos(a), r.uniform(-.45, .45), a), seg=16)
+            for x, z, t in ((-.07, .5, -.5), (.02, .525, .15), (.1, .49, .6)):
+                ball((.04, .04, .085), (x, .02, z), hair, h, (0, t, 0), seg=16)
+        elif st == "curly":
+            r = random.Random(8)
+            for i in range(46):
+                a, k = r.uniform(0, 2 * math.pi), r.uniform(.0, 1.0)
+                q = .21 * math.sqrt(1 - k * k * .92)
+                x, y, z = math.sin(a) * q, .04 + math.cos(a) * q * .9, .35 + .17 * k
+                if y > -.1 or z > .42:
+                    ball(r.uniform(.05, .072), (x, y, z), hair, h, seg=14)
+        elif st == "beanie":
+            m = mat(c["hat"], .95)
+            lathe([(.206, .36), (.21, .40), (.2, .47), (.14, .54), (.05, .575), (.01, .58)], (0, .01, 0), m, h)
+            lathe([(.18, .372), (.212, .374), (.218, .4), (.212, .43), (.18, .435)], (0, .01, 0), mat(c["hat2"], .95), h)
+            ball(.05, (0, .01, .605), mat(c["hat2"], .95), h)
+        elif st == "tuft":
             for i, (x, y, z, r) in enumerate(((0, -.02, .5, .0), (-.045, .0, .485, -.5), (.045, .0, .485, .5), (.0, .05, .485, .1))):
                 ball((.032, .032, .085), (x, y, z), hair, h, (.25, r, 0))
             for x in (-1, 1):
@@ -282,7 +341,7 @@ class Person:
             for side, x in (("L", 1), ("R", -1)):
                 if last:
                     key(self.brow[side], "location", tt, .356 + lift, 2)
-                    key(self.brow[side], "location", tt, BROW_Y + lift * .8, 1)          # the head slopes back up there
+                    key(self.brow[side], "location", tt, self.brow_y + lift * .8, 1)          # the head slopes back up there
                     key(self.brow[side], "rotation_euler", tt, -x * tilt, 1)
                     key(self.eye[side], "scale", tt, eye, 2)
                 else:
