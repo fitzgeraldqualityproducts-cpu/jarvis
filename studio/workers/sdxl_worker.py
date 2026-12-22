@@ -36,7 +36,8 @@ from pathlib import Path
 pin, pout = sys.argv[1], sys.argv[2]
 job = json.load(open(pin))
 NEGATIVE = "text, letters, words, numbers, watermark, logo, brand mark, trademark, signature, caption, blurry, people, face, hands"
-NEGATIVE_REALVIS = (NEGATIVE + ", deformed, distorted, disfigured, broken, melted, twisted, extra parts, missing "
+# "a person on a beach" came out nearly undressed (Short 127, 2026-12-22): said first, so it is never cut off the end
+NEGATIVE_REALVIS = ("nudity, swimwear, " + NEGATIVE + ", deformed, distorted, disfigured, broken, melted, twisted, extra parts, missing "
                     "parts, bad proportions, low quality, worst quality, jpeg artifacts, cartoon, sketch")
 MODEL = job.get("model") or "turbo"
 

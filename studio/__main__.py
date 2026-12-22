@@ -28,6 +28,8 @@
               (recheck <video id>; no re-render); a pass makes it ready for the normal posting schedule
   promote     makes a held test Short a real one, only on Connor's yes (promote <video id>; no re-render): it must pass
               every check, then goes out on the normal posting schedule
+  hold        takes a finished Short that passed out of the posting line (hold <video id>), to be re-made or promoted
+              later; its idea stays its own (--let-go: gives the idea back for a new Short)
   approve     lets a Short held for your review (originality 5/10, everything else strong) go out like any
               other (approve --video <id>); without it, a held Short never goes out by itself
   test        a held test Short in one go: waits while a real Short is mid-step (--wait <minutes>, default 30,
@@ -234,6 +236,8 @@ def _new_looks(argv):
     video.drawings_on = lambda: True        # Shorts 115/116: the shape and crowd drawings
     from studio import openphoto
     openphoto.FORCE = True                    # 2026-12-22: a second real photo in the opening
+    from studio import panels
+    panels.FORCE = True                       # 2026-12-22: "two pyramids" shown twice
     art.rich_on = lambda: True              # 2026-12-21: richer picture descriptions, framing per shot
     _style(argv)
     print("New looks on for this run only: storyboard shots, wave/ruler/demonstration diagrams, bold captions, real "
@@ -438,7 +442,7 @@ def _script(argv):
     return 0
 
 
-PICTURE_LINES = ("space", "photos", "opening_second", "detail", "sharpen", "fit", "harden", "failing_replaced", "key_check",
+PICTURE_LINES = ("space", "photos", "opening_second", "answer_panels", "detail", "sharpen", "fit", "harden", "failing_replaced", "key_check",
                  "review_redo", "repeats", "stills", "blank_scenes")
 
 
@@ -1026,6 +1030,15 @@ def main(argv):
         state, msg = pipeline.recheck(int(argv[1]))
         print(msg)
         return 0 if state in ("ready", "rendering") else 1
+    elif cmd == "hold":
+        from studio import pipeline
+        if len(argv) < 2 or not argv[1].isdigit():
+            print("Which finished Short? For example: hold 129")
+            return 1
+        health.startup()
+        ok, msg = (pipeline.let_go if "--let-go" in argv else pipeline.hold)(int(argv[1]))
+        print(msg)
+        return 0 if ok else 1
     elif cmd == "promote":
         from studio import pipeline
         if len(argv) < 2 or not argv[1].isdigit():

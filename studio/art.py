@@ -1049,13 +1049,13 @@ def crop_side(im, thing, W=PHOTO_W, H=PHOTO_H):
         return 0.5
 
 
-def framed_photo(src, out, W=PHOTO_W, H=PHOTO_H, info=None, whole=False, scan=True, thing=""):
+def framed_photo(src, out, W=PHOTO_W, H=PHOTO_H, info=None, whole=False, scan=True, thing="", side=None):
     """A real photo for a portrait scene at full 1080x1920 (no shrinking and re-enlarging), cropped to fill the
     frame; a whole planet, moon or Sun (whole=True) that a crop would cut in half is shown whole on black space.
     Raises ValueError for a photo with missing-data lines. info (a dict) gets what was done. Returns out.
     scan=False: the photo was checked for those lines as it came, and has been brightened since (studio/craft.py):
     black gaps between a probe's lit struts then read as missing lines, and three good Voyager views were refused.
-    thing: what the photo is of ("radio dish"), so the crop of a wide one keeps it in the frame."""
+    thing: what the photo is of ("radio dish"), so the crop of a wide one keeps it in the frame. side: where the crop goes, 0 (left) to 1."""
     from PIL import Image
     im = Image.open(src).convert("RGB")
     drop = photo_dropouts(im) if scan else 0.0
@@ -1064,7 +1064,9 @@ def framed_photo(src, out, W=PHOTO_W, H=PHOTO_H, info=None, whole=False, scan=Tr
     k = max(W / im.width, H / im.height)
     keep = min(1.0, (W / k) / im.width) * min(1.0, (H / k) / im.height)
     bg = im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS)
-    left = round(crop_side(im, thing, W, H) * (bg.width - W)) if thing else (bg.width - W) // 2
+    if side is None:
+        side = crop_side(im, thing, W, H) if thing else 0.5
+    left = int(side * (bg.width - W))
     bg = bg.crop((left, (bg.height - H) // 2, left + W, (bg.height - H) // 2 + H))
     fill = 1.0
     # Grok's eighth directive (2026-12-10): the Sun/pyramid sample showed wide photos at the top over a big blurred
@@ -1143,7 +1145,8 @@ def photo_shots(scenes, raws, spans, photos, folder, every=EXTRA_EVERY, most=MAX
     out, crops = [], {}
     folder = Path(folder)
     for i, sc in enumerate(scenes):
-        if not isinstance(sc, dict) or i not in photos or i not in raws or i >= len(spans):
+        if not isinstance(sc, dict) or i not in photos or i not in raws or i >= len(spans) \
+                or photos[i].get("panels"):                 # two of a thing (panels.py): a closer crop would show one
             out.append(sc)
             continue
         want = min(most, max(1, int(round(float(spans[i]) / every))))

@@ -36,7 +36,7 @@ HOW TO PLAN
 3. Build a chain from one to the other: each picture answers "and then what?" from the one before. If two scenes could swap places, or share a picture, change one.
 4. Turn each comparison into something you can see: the same thing beside something of known size, before and after, near and far. The Short's real subject still fills at least half the scenes.
 5. For every picture ask: could a photographer take this photo, and would a stranger say what it is in one second? If not, use a real photo or a diagram.
-6. On the payoff line, what the line lands on is the biggest thing on screen, in its own words. If the answer is a thing ("one pyramid"), the picture is that thing and there is no number card; a bare number that needs explaining is wrong there.
+6. On the payoff line, what the line lands on is the biggest thing on screen, in its own words. If the answer is a thing ("one pyramid"), the picture is that thing and "headline" gets just those words, which are drawn big; a bare number that needs explaining is wrong there.
 7. The last scene returns to the subject and shows how it looks now that we know the answer.
 
 DIAGRAMS YOU CAN USE ("type" and its fields)
@@ -46,6 +46,7 @@ Pick "headline" only when nothing fits. The first scene shows the hook's words b
 HONESTY AND SCREEN TEXT
 - Show only numbers the voice has said by then, with the same number and unit, commas in big ones. Labels under 6 words, and they never add a fact the voice doesn't say.
 - Never a painted chart, gauge, experiment or measurement. Those are diagrams.
+- People wear ordinary outdoor or work clothes. Never swimwear or bare skin, so no sunbathers or swimmers.
 - If a line imagines something, show the imagined thing in one believable scene.
 
 THREE SCENES THAT WORK (learn the thinking, don't copy)

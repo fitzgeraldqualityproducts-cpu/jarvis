@@ -933,6 +933,8 @@ def end_on_peak(scenes, raws, photos, peak):
     last = len(scenes) - 1
     if not end_on_peak_on() or peak is None or not 0 < peak < last or peak not in raws or last not in raws:
         return False
+    if (photos.get(peak) or {}).get("panels"):
+        return False                               # two of a thing are the answer, not a backdrop for the next line
     if (photos.get(last) or {}).get("shows") == "craft" and (photos.get(peak) or {}).get("shows") != "craft" \
             and craft.is_probe(scenes[last]):
         return False                               # Short 124: a sunset replaced Voyager on the line about Voyager
@@ -2229,10 +2231,47 @@ def answer_card(hud_list, beats, lines=None):
     return out
 
 
+SMALL_NUMBERS = {w: i for i, w in enumerate("one two three four five six seven eight nine ten eleven twelve".split(), 1)}
+THING_ANSWER = re.compile(r"^(?:(?:just |only )?(?:about|around|nearly|almost|roughly|over|under) )?(?:just |only )?"
+                          r"(an?|\d[\d,]*|" + "|".join(SMALL_NUMBERS) + r") ([a-z][a-z'-]*(?: [a-z][a-z'-]*)?)"
+                          r"(?: (?:lighter|heavier|gone|lost|missing))?[.!]?$", re.I)
+
+
+def answer_things(scenes, lines, beats):
+    """(payoff scene, "2", "Great Pyramids") when the payoff's answer is a number of things and its line says it, else None."""
+    k = next((i for i, b in enumerate(beats or []) if b == "payoff"), None)
+    if not k or k >= min(len(scenes), len(lines or [])) or not isinstance(scenes[k], dict):
+        return None
+    sc = scenes[k]
+    if sc.get("type") == "number" and sc.get("unit"):
+        n, unit = str(sc.get("value") or "").strip(), str(sc["unit"]).strip()
+        words = [n] + [w for w, i in SMALL_NUMBERS.items() if str(i) == n]
+        line = f" {re.sub(r'[^a-z0-9, ]+', ' ', lines[k].lower())} "
+        return (k, n, unit) if any(f" {w} {unit.lower()} " in line for w in words) else None
+    if sc.get("type") != "headline":
+        return None
+    m = THING_ANSWER.match(" ".join(str(sc.get("text") or "").split()))
+    if not m or f" {m.group(1)} {m.group(2)} ".lower() not in f" {re.sub(r'[^A-Za-z0-9, ]+', ' ', lines[k])} ".lower().replace(", ", " "):
+        return None
+    w = m.group(1).lower()
+    return k, "1" if w in ("a", "an") else str(SMALL_NUMBERS.get(w, m.group(1))), m.group(2)
+
+
+def thing_answer(scenes, lines, beats):
+    """An answer that is a number of things ("About one pyramid") becomes the payoff's number card, "1 pyramid", drawn as
+    big as any other answer. As a headline it was only read in the caption (Short 127: "the answer doesn't stand out").
+    Only when the line says it. Changes the scene in place."""
+    got = answer_things(scenes, lines, beats)
+    if got and scenes[got[0]].get("type") == "headline":
+        scenes[got[0]].update(type="number", value=got[1], unit=got[2], label=str(scenes[got[0]].get("label") or ""))
+    return scenes
+
+
 def counters(scenes, lines, script_lines, eng, core_look):
     """The counter each scene really shows in the cinematic look (None: none): huds() after every rule that takes one
     away or changes it."""
     from studio import edit, rules
+    scenes = thing_answer(scenes, lines, edit.beats_of(script_lines, len(scenes)))
     out = huds(scenes, lines)
     if out and lines:
         out = hook_header(out, lines[0])
@@ -2690,10 +2729,11 @@ def _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, loo
     peak = picfix.peak_scene(video_id, len(scenes))
     n, second = len(scenes), openphoto.second(photos) if only is None or 0 in only else None
     look_at = raws if only is None else {k: raws[k] for k in raws if k in only}
-    said, real = lines, photos
+    from studio import panels
+    said, real = panels.said(lines, photos), photos
     if second:                                    # the opening's second photo is judged with the rest, as one more scene
         look_at, real = {**look_at, n: second[0]}, {**photos, n: second[1]}
-        said = (list(lines) + [""] * n)[:n] + [lines[0] if lines else ""]
+        said = (said + [""] * n)[:n] + [lines[0] if lines else ""]
     try:
         res = finalreview.stills_check(video_id, look_at, said, real, peak=peak)
     except jobs.QuotaWait as e:
@@ -2893,6 +2933,41 @@ def _stand_ins(scenes, raws, photos, which, how, folder, avoid=(), video_id=None
             how[k] += " (every good picture already lent)"
 
 
+EVERYDAY_FLOOR = 0.26    # an everyday photo is one of millions, so it must show its scene better than a NASA photo has to
+#                          (PHOTO_FLOOR): on the PC the right ones scored 0.26-0.36, a misty field for "heavy rain" 0.21 and
+#                          a child's legs for "an old dog asleep" 0.23
+
+
+def _everyday_photo(sc, k, folder, used):
+    """(framed photo, info) of the Pixabay photo, and the part of it, that shows the scene best, or None when none shows it
+    well enough or the picture check can't run (then nothing says the photo is right). One picture check for them all."""
+    from studio import art, photofirst
+    if not art.fit_on():
+        return None
+    tries = []
+    for _q, path, info in photofirst.everyday(sc.get("art"), folder, used):
+        for side in (0.5, 0.15, 0.85):
+            out, frame = Path(folder) / f"framed_{k + 1:02d}_{info['id']}_{round(side * 100)}_hd.png", {}
+            try:
+                art.framed_photo(path, out, info=frame, side=side)
+            except Exception:                     # a photo that can't be framed
+                break
+            tries.append((out, dict(info, frame=frame)))
+            if float(frame.get("kept") or 0) > art.CROP_KEEP:      # nearly all of it is in the frame: one crop is enough
+                break
+    if not tries:
+        return None
+    try:
+        sims = art.clip_scores([p for p, _i in tries], [short_subject(sc)])
+    except Exception:
+        return None
+    best = max(range(len(tries)), key=lambda n: float(sims[n][0]))
+    ok = float(sims[best][0]) >= art._cfg_num("everyday_photo_floor", EVERYDAY_FLOOR)
+    print(f"[studio] scene {k + 1}: best of {len(tries)} everyday photo crops scored {float(sims[best][0]):.3f}"
+          f"{'' if ok else ', not used'}")
+    return tries[best] if ok else None
+
+
 def _photo_instead(video_id, scenes, k, raws, photos, folder, any_thing=False):
     """A real photo for scene k when its picture is about a thing photofirst knows (a jet, a mountain) and OpenCLIP
     says the photo shows the scene. any_thing: else a Wikimedia Commons photo of the picture's main thing ("hand
@@ -2917,6 +2992,13 @@ def _photo_instead(video_id, scenes, k, raws, photos, folder, any_thing=False):
             if isinstance(sc.get("shots"), list):
                 sc["shots"] = sc["shots"][:1]
             return True
+        if any_thing and not key:                        # an egg in a saucepan: Pixabay knows it, Commons' titles don't
+            hit = _everyday_photo(sc, k, pf, used_ids) if photofirst.on() else None
+            if hit:
+                photos[k], raws[k] = dict(hit[1], painted=raws.get(k)), hit[0]
+                if isinstance(sc.get("shots"), list):
+                    sc["shots"] = sc["shots"][:1]
+                return True
         if key:
             path, info = photofirst.find(key, pf, used=used_ids)
         else:
@@ -2925,6 +3007,7 @@ def _photo_instead(video_id, scenes, k, raws, photos, folder, any_thing=False):
                 return False
             path, info = footage.commons_photo(key, pf, used=used_ids)
         if not path:
+            print(f"[studio] scene {k + 1}: no real photo of \"{key}\" ({str(info)[:200]})")
             return False
         out = pf / f"framed_{k + 1:02d}_{info['id']}_hd.png"
         frame = {}
@@ -3319,8 +3402,10 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                     picfix.fix_lettering(video_id, scenes, lines, raws, photos, used, look)
                     picfix.peak_takes(video_id, scenes, lines, raws, photos, used, look)
                 if raws:
-                    from studio import openphoto
-                    if openphoto.find(scenes, raws, photos, _eng.outputs_dir("videos", str(video_id), "photos")):
+                    from studio import edit as _edit, openphoto, panels
+                    pf = _eng.outputs_dir("videos", str(video_id), "photos")
+                    panels.apply(scenes, lines, _edit.beats_of(st["lines"], len(scenes)), raws, photos, used, pf)
+                    if openphoto.find(scenes, raws, photos, pf):
                         used["opening_second"] = "the opening changes to another real photo of the same thing"
                     _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, look=look,
                                   stock=look == "hud" and eng["footage"] == "pexels" and footage_ready(),

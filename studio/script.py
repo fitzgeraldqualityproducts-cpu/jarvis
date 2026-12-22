@@ -446,7 +446,7 @@ def write(topic, feedback=None, previous=None, only_originality=False, keep_orig
             critic_fix = ("\n\nThe CRITIC scored its hook, pacing or CTA too low. This "
                           "is a real rewrite of the wording, not a touch-up: cut every line that adds nothing new, "
                           f"keep each line under {rules.PACE_LINE_MAX} words, say the answer plainly in the payoff "
-                          f"line in {rules.PAYOFF_MAX} words or fewer, and end on ONE clear CTA in plain words the "
+                          f"line in {rules.PAYOFF_MAX} words or fewer, and end on ONE clear last line in plain words the "
                           "viewer already knows, " + rules.CTA_RULE + ". Do every line-level fix the critic lists. "
                           "Keep the facts, numbers, calculation and story order.")
         fix = ("\n\nYour previous draft failed review. Fix EVERY problem below and change nothing else that was fine. "
@@ -898,6 +898,23 @@ def early_bar():
         return rules.critic_min()
 
 
+# (metric, US) words for the same kind of size: a cloud "a kilometer on each side" that holds "a million pounds" is fine
+UNIT_PAIRS = [tuple(re.compile(rf"\b(?:{x})\b", re.I) for x in pair) for pair in (
+    (r"kilomet(?:er|re)s?|km|centimet(?:er|re)s?|cm", r"miles?|mph|feet|foot|inch(?:es)?|yards?"),
+    (r"kilograms?|kilos?|kg", r"pounds?|lbs?"), (r"celsius", r"fahrenheit"))]
+
+
+def mixed_units(draft):
+    """A problem text when the spoken lines give the same kind of size in metric and in US units, else "". Short 129 (2026-12-22) said
+    Earth moves "29.78 kilometers" a second and then that it is 8,000 miles wide, so nobody could compare the two."""
+    said = " ".join(str(ln.get("text") or "") for ln in draft.get("lines") or [] if isinstance(ln, dict))
+    m, u = next(((a, b) for a, b in ((x.search(said), y.search(said)) for x, y in UNIT_PAIRS) if a and b), (None, None))
+    if not m:
+        return ""
+    return (f"units: it says both \"{m.group(0)}\" and \"{u.group(0)}\"; say every size, distance and speed in US units, "
+            "rounded the way people talk, and convert in \"calcs\"")
+
+
 def early_problems(draft):
     """judge_early: what the one scoring step found in the picked draft, as problems the rewrite fixes ([] = none).
     The critic's scores and "answered" come from the pick-a-draft call; Connor's core rules are checked by the
@@ -914,7 +931,9 @@ def early_problems(draft):
         out.append("critic: " + ", ".join(f"{k} {ed[k]:g}/10" for k in low) + (f": {note[:200]}" if note else "")
                    + ("; make the hook stop a scroller in its first 4 words" if "hook" in low else "")
                    + ("; " + "; ".join(pacing[:4]) if pacing else "")
-                   + ("; end on a CTA, " + rules.CTA_RULE if "cta" in low else ""))
+                   + ("; fix the last line: it should be " + rules.CTA_RULE if "cta" in low else ""))
+    if rules.on() and mixed_units(draft):
+        out.append(mixed_units(draft))
     out += rules.viral(ed.get("viral"), len(draft.get("lines") or []))[1]   # the virality gate: any "no" -> the one rewrite
     a = ed.get("answered")
     if isinstance(a, (int, float)) and a < EARLY_ANSWERED_MIN:
@@ -1015,8 +1034,7 @@ Also score each draft as the CRITIC, 1-10 each, against this scale, not against 
 Shorts you have read, 8 = clean and ready to film (follows the brief, nothing a viewer would trip on), 7 = one small
 fix you can name, 6 = one clear flaw, 5 or less = it doesn't work yet. "hook" (the draft's best hook: does it stop a
 scrolling thumb in its first 4 words?), "pacing" (every line moves on at a spoken rhythm, no dead or stiff spot,
-natural spoken English), "cta" (is the LAST line one clear call to action, """ + rules.CTA_RULE + """? anything
-else (""" + rules.CTA_BANNED + """) scores 4), "answered" 0-10 (does the payoff answer the hook's question plainly? when the hook asks
+natural spoken English), "cta" (""" + rules.ENDING_ASK + """), "answered" 0-10 (does the payoff answer the hook's question plainly? when the hook asks
 "how cold/fast/far..." the payoff must say the actual amount; a difference ("71.5 degrees colder") or a rate alone
 scores 3 at most) and "note": for any score
 under 8, quote the exact line and say the fix in one sentence; otherwise "".

@@ -49,7 +49,8 @@ THINGS = [
     ("school bus", r"\bschool bus(?:es)?\b", "yellow school bus", [("school bus", "yellow school bus")]),
     # Short 127 (2026-12-22): a Short about the Great Pyramid showed sand dunes, because only "desert" was known here
     ("pyramid", r"\b(?:(?:great |egyptian |giza |ancient |stone )+pyramids?|pyramids? (?:of|at) (?:giza|egypt|khufu|cheops)|"
-                r"pyramids?)\b", "great pyramid giza", [("Great Pyramid", "Great Pyramid of Giza"), ("Pyramid Giza", "Pyramid Giza")]),
+                r"pyramids?)\b", "great pyramid giza", [("Pyramid Khufu", "Pyramid of Khufu"), ("Great Pyramid", "Great Pyramid of Giza"),
+                                                        ("Pyramid Giza", "Pyramid Giza")]),
     # scenery the model smears into paint (Short 103's sea, Short 105's mountain)
     ("mountain", r"\b(snow[- ]capped (?:mountains?|peaks?)|mountains?|mountain peaks?|summits?)\b",
      "mountain peak snow", [("mountain", "mountain peak")]),
@@ -198,6 +199,8 @@ NOT_A_PHOTO = re.compile(r"\b(illustration|render(?:ing)?|3d|cgi|drawing|cartoon
 # things Pixabay mostly answers with renders: Wikimedia Commons (real photos of real processors) is tried first
 # (and for the pyramids, where the title says which one it is)
 COMMONS_FIRST = {"computer chip", "satellite", "pyramid"}
+# Pixabay's tags never say which pyramid it is: twice its photo in Short 127 was Khafre's, the one next to the Great Pyramid
+NO_PIXABAY = {"pyramid"}
 
 
 def pixabay_photo(key, query, folder, used=()):
@@ -240,6 +243,61 @@ def pixabay_photo(key, query, folder, used=()):
         return None, f"Pixabay photo search failed: {str(e)[:100]}"
 
 
+# words that say how a picture looks, not what is in it: a photo search needs only the things
+_LOOKS = set("""a an the one two three some single each its their your of in on at to by for from with and or as into onto over under
+above below beside behind near around through across inside against along up down out off top bottom side front back very small
+tiny little big large huge giant tall long short wide open closed whole half soft gentle gently slowly bright dark warm cool cold
+hot golden silver red orange yellow green blue purple pink brown white black grey gray clear glassy shiny smooth matte wet dry
+light lit sunlit sunny morning evening afternoon dawn dusk midday noon day night daylight sunlight backlit glowing blurred blurry
+background close closeup close-up macro detail view shot photo picture scene wide-angle identical same another other seen showing
+simple clean plain ordinary classic old new beautiful cozy cosy lone resting standing sitting lying placed""".split())
+_NOT_ONE = re.compile(r"\b(as \w+ as|compared|comparison|versus|vs|side by side|cross[- ]section|cut[- ]?away|diagram|cartoon|toy|lego|"
+                      r"miniature|giant|shrunk|split screen|made of|stack(?:ed)? of|tower of)\b", re.I)
+_SPACE = re.compile(r"\b(earths?|sun|stars?|planets?|moons?|space|orbit|spacecraft|probe|rocket)\b", re.I)
+
+
+def searches(art_words):
+    """Pixabay searches for an everyday picture, the most exact first: "One brown egg boiling in a small steel saucepan" ->
+    ["egg boiling steel saucepan", "egg boiling steel", "egg boiling"]. [] for a picture no single photo can show."""
+    text = str(art_words or "")
+    if _NOT_ONE.search(text) or WORLDS.search(text) or _SPACE.search(text):
+        return []
+    # the first part names the thing; what comes after a comma is mostly light and mood
+    words = [w for w in re.findall(r"[a-z]+(?:-[a-z]+)*", text.split(",")[0].lower()) if w not in _LOOKS and len(w) > 2]
+    words = list(dict.fromkeys(words))[:4]
+    return [" ".join(words[:n]) for n in range(len(words), 1, -1)] or ([words[0]] if words else [])
+
+
+def everyday(art_words, folder, used=(), most=6):
+    """[(search, path, info)]: Pixabay photos that may show an everyday picture, two per search, for the picture check to
+    choose from. Short 129 (2026-12-22, boiling an egg): the painted eggs failed, Commons has no photo titled "brown egg
+    boiling in a", and both egg scenes showed Earth instead. A photo whose own tags name neither of the picture's first two
+    things is left out (a misty field came first for "heavy rain hammering walker"). No Claude call. Never raises."""
+    out, tried = [], set(used)
+    try:
+        asks = searches(art_words)
+        main = [w[:-1] if w.endswith("s") else w for w in re.split(r"[ -]", asks[-1])] if asks else []
+        for q in asks:
+            got = 0
+            for _ in range(4):
+                path, info = pixabay_photo(q, q, folder, tried)
+                if not path:
+                    break
+                tried.add(info["id"])
+                tags = str(info.get("title") or "").split("(", 1)[-1].lower()
+                if not any(w in tags for w in main if len(w) > 2 and w not in _LOOKS and w != "heavy"):
+                    continue
+                out.append((q, path, info))
+                got += 1
+                if got == 2 or len(out) >= most:
+                    break
+            if len(out) >= most:
+                break
+    except Exception as e:
+        print(f"(everyday photo search skipped: {str(e)[:100]})")
+    return out
+
+
 def find(name, folder, used=()):
     """(path, info) of a real photo of this thing key ("airliner"), or (None, why): Pixabay first, then Commons
     (and NASA for a satellite or rocket). Never raises."""
@@ -268,7 +326,7 @@ def find(name, folder, used=()):
         got, w = from_commons()
         if got:
             return got, w
-    got, w = pixabay_photo(key, pix, folder, used)
+    got, w = (None, "") if key in NO_PIXABAY else pixabay_photo(key, pix, folder, used)
     if got:
         return got, w
     why.append(w)

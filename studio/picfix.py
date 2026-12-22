@@ -211,6 +211,20 @@ def _helped(meta, fr):
     return before is None or now is None or now > before
 
 
+def _majors(fr):
+    m = (fr or {}).get("major")
+    if isinstance(m, (int, float)):
+        return int(m)
+    return sum(isinstance(p, dict) and p.get("severity") == "major" for p in (fr or {}).get("problems") or [])
+
+
+def _rank(fr):
+    """How good a reviewed cut is, higher first: its score, then fewer major problems. Short 127 (2026-12-22): two cuts
+    both scored 6, and the one with a major problem was kept over the redone one that had none."""
+    s = _score(fr)
+    return None if s is None else (s, -_majors(fr))
+
+
 def keep_best_on():
     return _cfg("keep_best_cut", True) is not False
 
@@ -227,7 +241,7 @@ def remember_cut(video_id, fr):
         score, best = _score(fr), meta.get("best_cut") or {}
         if score is None or not v.get("path") or not Path(v["path"]).is_file():
             return False
-        if best and _score(best) is not None and score <= _score(best):
+        if best and _score(best) is not None and _rank(fr) <= _best_rank(best):
             return False
         src = Path(v["path"])
         folder = src.parent / BEST_DIR
@@ -270,6 +284,11 @@ def _put_asset_rows(video_id, rows):
                       video_id, *[r.get(c) for c in ASSET_COLS])
 
 
+def _best_rank(best):
+    """_rank of a kept cut (its score is kept beside its review)."""
+    return (_score(best), -_majors(best.get("final_review")))
+
+
 def restore_best(video_id):
     """When the latest cut scored lower than the best kept cut, puts the best one back (file, cover, render notes,
     review). True when it did: then QA should run again on it. Never raises."""
@@ -280,12 +299,13 @@ def restore_best(video_id):
         from studio import db
         v = db.video(video_id)
         meta = json.loads(v["meta"] or "{}")
-        best, now = meta.get("best_cut") or {}, _score(meta.get("final_review"))
+        best, last = meta.get("best_cut") or {}, meta.get("final_review")
+        now = _score(last)
         bp = Path(best.get("path") or "")
-        if not best or _score(best) is None or now is None or now > _score(best) or not bp.is_file() \
+        if not best or _score(best) is None or now is None or _rank(last) > _best_rank(best) or not bp.is_file() \
                 or not v.get("path"):
             return False
-        # a tie (Short 115, 2026-12-20: 5 vs 5) keeps the earlier cut: the redo didn't help, and redrawn pictures
+        # a tie, also in major problems (Short 115, 2026-12-20: 5 vs 5), keeps the earlier cut: the redo didn't help, and redrawn pictures
         # can bring new damage the score didn't separate; when the best IS the cut in place there is nothing to do
         import filecmp
         dst = Path(v["path"])
@@ -562,6 +582,9 @@ def apply_redo(video_id, scenes, lines, raws, photos, used, look, meta):
         else:                                     # a lettering redo gets fresh seeds of its own
             got, how = redo(video_id, scenes, lines, k, raws, look, issue=issue,
                             attempt=attempt + 10 if issue.startswith(TEXT_TAG) else attempt)
+        if how != "redone" and own_photo(video_id, scenes, k, raws, photos):
+            done.append(k + 1)
+            continue
         if got and Path(str(got)) != Path(str(old)) and issue.startswith(COVERED_TAG):
             got = lift(got) or got                # the new (drawn) picture's main thing kept clear of the caption too
         if got and Path(str(got)) != Path(str(old)):
@@ -664,6 +687,21 @@ def fix_lettering(video_id, scenes, lines, raws, photos, used, look, reader=None
 
 # ---------- 2: no failing picture kept ----------
 
+def own_photo(video_id, scenes, k, raws, photos):
+    """A real photo of what scene k itself shows, before it borrows another scene's picture: the egg scenes of Short 129
+    (2026-12-22) borrowed Earth three times over. True when one went in. Never raises."""
+    try:
+        from studio import engines, video
+        if not video._photo_instead(video_id, scenes, k, raws, photos, engines.outputs_dir("videos", str(video_id), "art"),
+                                    any_thing=True):
+            return False
+        photos[k].pop("painted", None)            # the painting it replaces failed its checks: never fall back to it
+        _art().not_its_own(scenes[k])
+        return True
+    except Exception:
+        return False
+
+
 def replace_failing(video_id, scenes, lines, raws, photos, failing, used, look):
     """Replaces every picture still failing a check after its retakes (fix 2). failing: {scene index: why}."""
     if keep_failing() or not failing:
@@ -673,6 +711,9 @@ def replace_failing(video_id, scenes, lines, raws, photos, failing, used, look):
     prepaint(video_id, scenes, lines, look, [(k, {"issue": why}) for k, why in sorted(failing.items())])
     for k, why in sorted(failing.items()):
         got, how = redo(video_id, scenes, lines, k, raws, look, issue=why)
+        if how != "redone" and own_photo(video_id, scenes, k, raws, photos):
+            done.append(f"{k + 1} (a real photo of its own thing)")
+            continue
         if got:
             raws[k] = got
             done.append(f"{k + 1} ({how})")
@@ -745,7 +786,8 @@ def fix_dark(video_id, scenes, lines, raws, photos, used, look, only=None):
         except Exception as e:
             print(f"[studio] dark picture check skipped for scene {k + 1}: {str(e)[:80]}")
     if done:
-        used["dark_replaced"] = "almost-black picture(s) replaced: " + ", ".join(done)
+        before = str(used.get("dark_replaced") or "")
+        used["dark_replaced"] = (before + ", " if before else "almost-black picture(s) replaced: ") + ", ".join(done)
         if isinstance(scenes, list):
             for d in done:
                 k = int(d.split(" ")[0]) - 1
@@ -805,6 +847,8 @@ def fix_repeats(video_id, scenes, raws, photos, used, folder, allowed=(), only=N
             if j not in only:
                 continue
             k = j                                 # the new picture is the earlier one: that one moves
+        if (photos.get(k) or {}).get("panels"):   # the same thing two or three times is the point (panels.py)
+            continue
         got = None
         if space.redrawable(photos.get(k)):
             got = space.variant(video_id, scenes, k, 1 + len(done))
@@ -877,7 +921,11 @@ def check_keys(video_id, scenes, lines, raws, photos, used, look):
     if not key_on():
         return []
     from studio import space
-    miss = key_misses(scenes, raws, skip={k for k, i in photos.items() if not space.redrawable(i)})
+    # a picture drawn from real photos of the very thing the scene is about is never swapped for a painting: Short 127's
+    # clean NASA Sun lost to one because its words asked for flares
+    real = {k for k, i in photos.items() if not space.redrawable(i) or
+            k < len(scenes) and isinstance(scenes[k], dict) and space.is_body(scenes[k].get("real"))}
+    miss = key_misses(scenes, raws, skip=real)
     done = []
     prepaint(video_id, scenes, lines, look, [(k, {"extra": key}) for k, key in sorted(miss.items())])
     for k, key in sorted(miss.items()):
@@ -1099,12 +1147,24 @@ def fix_lookalikes(video_id, scenes, lines, raws, photos, used, look="diagram", 
         if not which:
             used["lookalikes"] = f"look-alike pictures in scenes {runs} (real photos or hard-to-draw subjects: kept)"
             return []
-        new, why = art.repaint(video_id, scenes, lines, sorted(set(which)), look)
-        done = []
+        from studio import space
+        done, new, why = [], {}, ""
+        for k in sorted(set(which)):                   # the real Sun or a planet: another view of it, never a painting
+            if k < len(scenes) and isinstance(scenes[k], dict) and space.bodies_on() and space.is_body(scenes[k].get("real")):
+                which = [x for x in which if x != k]
+                pic, info = space.another_view(video_id, scenes, k, lines[k] if k < len(lines) else "")
+                if pic:
+                    raws[k], photos[k] = pic, dict(info, painted=raws[k])
+                    done.append(k + 1)
+        if which:
+            new, why = art.repaint(video_id, scenes, lines, sorted(set(which)), look)
         for k, pic in sorted(new.items()):
             raws[k] = pic
             _art().not_its_own(scenes[k])
             done.append(k + 1)
+        done.sort()
+        if done:                                       # the dark check ran before this, so the new ones get it here
+            fix_dark(video_id, scenes, lines, raws, photos, used, look, only={k - 1 for k in done})
         used["lookalikes"] = (f"scenes {[[k + 1 for k in r] for r in runs]} looked alike for over "
                               f"{_num('lookalike_run', LOOKALIKE_RUN):.0f} s: " +
                               (f"redrawn from another view: {done}" if done else f"not redrawn ({why or 'no take fit'})"))

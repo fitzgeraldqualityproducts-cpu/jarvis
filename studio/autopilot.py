@@ -52,11 +52,16 @@ def resume():
 
 
 def failure_streak():
-    """How many of the most recent finished auto Shorts failed in a row."""
+    """How many of the most recent finished auto Shorts failed in a row. One that passed and was then held by choice
+    (pipeline.hold) counts as passed; a failed one re-made as a held test isn't counted at all."""
+    from studio import pipeline
+    passed = pipeline.held_by_choice()
     n = 0
     after = int(db.get("autopilot_resumed_after", 0) or 0)
-    for r in db.q("SELECT state FROM videos WHERE idem_key LIKE 'auto-%' AND id>? AND state IN ('failed','published',"
-                  "'ready','uploading','processing','scheduled') ORDER BY id DESC LIMIT 20", after):
+    for r in db.q("SELECT id, state FROM videos WHERE idem_key LIKE 'auto-%' AND id>? AND state IN ('failed','published',"
+                  "'ready','uploading','processing','scheduled','rejected') ORDER BY id DESC LIMIT 60", after):
+        if r["state"] == "rejected" and r["id"] not in passed:
+            continue
         if r["state"] != "failed":
             break
         n += 1

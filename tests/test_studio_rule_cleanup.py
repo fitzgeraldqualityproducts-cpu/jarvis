@@ -106,7 +106,7 @@ def test_the_ending_rule_is_worded_the_same_everywhere():
     import inspect
     assert rules.CTA_RULE in script.CTA_ENDING
     assert rules.CTA_RULE in rules.CRITIC_ASK
-    assert "rules.CTA_RULE" in inspect.getsource(script._judge)
+    assert rules.CTA_RULE in rules.ENDING_ASK and "rules.ENDING_ASK" in inspect.getsource(script._judge)
     assert any(rules.CTA_RULE in p for p in rules.cta_problems("What do you think?"))
     assert "under 14 words" not in script.CTA_ENDING
     assert rules.cta_problems("Under 200, or close to a thousand? Comment your guess.") == []
