@@ -1231,7 +1231,10 @@ def release_tested(now=None):
     ideas go back on the list for a real Short; a news idea past its date stays put. Returns how many came back."""
     now = now or time.time()
     n = 0
-    ids = tested_only()
+    from studio import pipeline
+    kept = {r["topic_id"] for r in db.q("SELECT id, topic_id FROM videos WHERE topic_id IS NOT NULL")
+            if r["id"] in pipeline.held_by_choice()}             # waiting to be re-made: the idea is still its own
+    ids = tested_only() - kept
     for r in db.q("SELECT id, fresh_until FROM topics WHERE status='in_production'"):
         if r["id"] in ids and (r["fresh_until"] is None or r["fresh_until"] > now):
             set_status(r["id"], "idea", script_status=None, publish_status=None)
