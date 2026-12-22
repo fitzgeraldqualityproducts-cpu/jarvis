@@ -243,6 +243,50 @@ def pixabay_photo(key, query, folder, used=()):
         return None, f"Pixabay photo search failed: {str(e)[:100]}"
 
 
+# words that say how a picture looks, not what is in it: a photo search needs only the things
+_LOOKS = set("""a an the one two three some single each its their your of in on at to by for from with and or as into onto over under
+above below beside behind near around through across inside against along up down out off top bottom side front back very small
+tiny little big large huge giant tall long short wide open closed whole half soft gentle gently slowly bright dark warm cool cold
+hot golden silver red orange yellow green blue purple pink brown white black grey gray clear glassy shiny smooth matte wet dry
+light lit sunlit sunny morning evening afternoon dawn dusk midday noon day night daylight sunlight backlit glowing blurred blurry
+background close closeup close-up macro detail view shot photo picture scene wide-angle identical same another other seen showing
+simple clean plain ordinary classic old new beautiful cozy cosy lone resting standing sitting lying placed""".split())
+_NOT_ONE = re.compile(r"\b(as \w+ as|compared|comparison|versus|vs|side by side|cross[- ]section|cut[- ]?away|diagram|cartoon|toy|lego|"
+                      r"miniature|giant|shrunk|split screen|made of|stack(?:ed)? of|tower of)\b", re.I)
+_SPACE = re.compile(r"\b(earths?|sun|stars?|planets?|moons?|space|orbit|spacecraft|probe|rocket)\b", re.I)
+
+
+def searches(art_words):
+    """Pixabay searches for an everyday picture, the most exact first: "One brown egg boiling in a small steel saucepan" ->
+    ["egg boiling steel saucepan", "egg boiling steel", "egg boiling"]. [] for a picture no single photo can show."""
+    text = str(art_words or "")
+    if _NOT_ONE.search(text) or WORLDS.search(text) or _SPACE.search(text):
+        return []
+    # the first part names the thing; what comes after a comma is mostly light and mood
+    words = [w for w in re.findall(r"[a-z]+(?:-[a-z]+)*", text.split(",")[0].lower()) if w not in _LOOKS and len(w) > 2]
+    words = list(dict.fromkeys(words))[:4]
+    return [" ".join(words[:n]) for n in range(len(words), 1, -1)] or ([words[0]] if words else [])
+
+
+def everyday(art_words, folder, fits, used=()):
+    """(search, path, info) of the first Pixabay photo of an everyday picture that fits(search, path, info) accepts, or None.
+    Short 129 (2026-12-22, boiling an egg): the painted eggs failed, Commons has no photo titled "brown egg boiling in a",
+    and both egg scenes showed Earth instead. No Claude call. Never raises."""
+    tried = set(used)
+    try:
+        for q in searches(art_words):
+            for _ in range(2):                         # the best two photos of each search
+                path, info = pixabay_photo(q, q, folder, tried)
+                if not path:
+                    break
+                tried.add(info["id"])
+                if fits(q, path, info):
+                    return q, path, info
+    except Exception as e:
+        print(f"(everyday photo search skipped: {str(e)[:100]})")
+    return None
+
+
 def find(name, folder, used=()):
     """(path, info) of a real photo of this thing key ("airliner"), or (None, why): Pixabay first, then Commons
     (and NASA for a satellite or rocket). Never raises."""

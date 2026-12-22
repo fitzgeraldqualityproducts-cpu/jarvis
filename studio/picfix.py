@@ -582,6 +582,9 @@ def apply_redo(video_id, scenes, lines, raws, photos, used, look, meta):
         else:                                     # a lettering redo gets fresh seeds of its own
             got, how = redo(video_id, scenes, lines, k, raws, look, issue=issue,
                             attempt=attempt + 10 if issue.startswith(TEXT_TAG) else attempt)
+        if how != "redone" and own_photo(video_id, scenes, k, raws, photos):
+            done.append(k + 1)
+            continue
         if got and Path(str(got)) != Path(str(old)) and issue.startswith(COVERED_TAG):
             got = lift(got) or got                # the new (drawn) picture's main thing kept clear of the caption too
         if got and Path(str(got)) != Path(str(old)):
@@ -684,6 +687,21 @@ def fix_lettering(video_id, scenes, lines, raws, photos, used, look, reader=None
 
 # ---------- 2: no failing picture kept ----------
 
+def own_photo(video_id, scenes, k, raws, photos):
+    """A real photo of what scene k itself shows, before it borrows another scene's picture: the egg scenes of Short 129
+    (2026-12-22) borrowed Earth three times over. True when one went in. Never raises."""
+    try:
+        from studio import engines, video
+        if not video._photo_instead(video_id, scenes, k, raws, photos, engines.outputs_dir("videos", str(video_id), "art"),
+                                    any_thing=True):
+            return False
+        photos[k].pop("painted", None)            # the painting it replaces failed its checks: never fall back to it
+        _art().not_its_own(scenes[k])
+        return True
+    except Exception:
+        return False
+
+
 def replace_failing(video_id, scenes, lines, raws, photos, failing, used, look):
     """Replaces every picture still failing a check after its retakes (fix 2). failing: {scene index: why}."""
     if keep_failing() or not failing:
@@ -693,6 +711,9 @@ def replace_failing(video_id, scenes, lines, raws, photos, failing, used, look):
     prepaint(video_id, scenes, lines, look, [(k, {"issue": why}) for k, why in sorted(failing.items())])
     for k, why in sorted(failing.items()):
         got, how = redo(video_id, scenes, lines, k, raws, look, issue=why)
+        if how != "redone" and own_photo(video_id, scenes, k, raws, photos):
+            done.append(f"{k + 1} (a real photo of its own thing)")
+            continue
         if got:
             raws[k] = got
             done.append(f"{k + 1} ({how})")
