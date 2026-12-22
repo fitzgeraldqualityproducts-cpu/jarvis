@@ -13,7 +13,7 @@ DEFAULTS = {
     "draw_samples": 24,
     "music": 1,
 }
-LIMITS = {"videos_per_day": (0, 3), "claude_per_day": (0, 40), "studio_reserve": (0, 40), "min_seconds": (10, 180), "max_seconds": (15, 180),
+LIMITS = {"videos_per_day": (0, 3), "claude_per_day": (0, 100), "studio_reserve": (0, 40), "min_seconds": (10, 180), "max_seconds": (15, 180),
           "draw_fps": (8, 30), "draw_height": (320, 1920), "draw_samples": (1, 128), "music": (0, 1)}
 
 
