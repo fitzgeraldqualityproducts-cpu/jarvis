@@ -314,6 +314,18 @@ def _names(word, text):
     return re.search(start + r"[^a-z0-9]*".join(parts) + end, text) is not None
 
 
+CREDIT = re.compile(r"\bcredits?:\s*([^.;\n]{0,120})", re.I)
+COMPANY = re.compile(r"\b(spacex|space x|boeing|northrop|grumman|ball|lockheed|martin|blue origin|rocket lab|raytheon|maxar|"
+                     r"digitalglobe|getty|reuters|associated press|esa|jaxa|eso|roscosmos)\b", re.I)
+
+
+def not_nasas(text):
+    """Does a NASA item credit someone else? "Credit: NASA/Chris Gunn" is NASA's own (every credit after a space was
+    refused by mistake, James Webb's photos among them, 2026-12-22); one shared with a company or another agency is
+    left alone, since the free-to-use rule may not cover their part."""
+    return any(not m.group(1).lower().startswith("nasa") or COMPANY.search(m.group(1)) for m in CREDIT.finditer(text or ""))
+
+
 def nasa_photo_candidates(answer, name, used=(), loose=False):
     """NASA image results of this named thing (every word of the name in the title), not talks or someone else's
     material, closest titles first."""
@@ -326,7 +338,7 @@ def nasa_photo_candidates(answer, name, used=(), loose=False):
         low = text.lower()
         if not nid or f"nasa_{nid}" in used or d.get("media_type") not in (None, "image") or not it.get("href") \
                 or _NASA_SKIP.search(low) or _NASA_PHOTO_SKIP.search(low) or NASA_RENDER.search(low) \
-                or re.search(r"credit[s]?:\s*(?!nasa)", low):
+                or not_nasas(low):
             continue
         # whole words only: "Electron" (the rocket) matched "electronic" and brought back an F-15 (Short 54).
         # In the TITLE (Grok's eighth directive, 2026-12-10): a photo that only mentions "Great Pyramid" in its
@@ -651,6 +663,26 @@ class _Best:
 PHOTO_SPARES = 2          # runners-up kept for the picture check: the best 3 are tried, not just the brightest
 
 
+def nasa_file(c, folder, dark_ok=False):
+    """The downloaded picture of one search result, or None when it can't be had or isn't fit to show."""
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    files = [u for u in _nasa_get(c["manifest"]) or [] if isinstance(u, str)]
+    jpg = sorted((u for u in files if any(u.lower().endswith(o) for o in PHOTO_ORDER)),
+                 key=lambda u: next(i for i, o in enumerate(PHOTO_ORDER) if u.lower().endswith(o)))
+    out = folder / f"{c['id']}.jpg"
+    for u in jpg:
+        if out.exists():
+            break
+        try:
+            _download(u.replace("http://", "https://", 1), out)
+        except Exception:
+            continue
+    if out.exists() and photo_problem(out, dark_ok=dark_ok):
+        out.unlink(missing_ok=True)       # a survey strip or a scan with black edges: try the next one
+    return out if out.exists() else None
+
+
 def _nasa_photo(name, folder, used=(), query=None, accept=None, most=4, body=False, loose=False):
     try:
         folder = Path(folder)
@@ -658,23 +690,9 @@ def _nasa_photo(name, folder, used=(), query=None, accept=None, most=4, body=Fal
         ans = _nasa_get(NASA_API + "?" + urllib.parse.urlencode({"q": str(query or name)[:100], "media_type": "image"}))
         best = _Best(accept)
         for c in nasa_photo_candidates(ans, name, used, loose=loose)[:most]:
-            files = [u for u in _nasa_get(c["manifest"]) or [] if isinstance(u, str)]
-            jpg = sorted((u for u in files if any(u.lower().endswith(o) for o in PHOTO_ORDER)),
-                         key=lambda u: next(i for i, o in enumerate(PHOTO_ORDER) if u.lower().endswith(o)))
-            out = folder / f"{c['id']}.jpg"
-            for u in jpg:
-                if out.exists():
-                    break
-                try:
-                    _download(u.replace("http://", "https://", 1), out)
-                except Exception:
-                    continue
-            if out.exists():
-                bad = photo_problem(out, dark_ok=body)
-                if not bad and best.offer(out, c):
-                    return out, c
-                if bad:
-                    out.unlink(missing_ok=True)   # a survey strip or a scan with black edges: try the next one
+            out = nasa_file(c, folder, dark_ok=body)
+            if out and best.offer(out, c):
+                return out, c
         if best.pick:
             return best.pick
         return None, f"NASA: no photo of \"{name}\" fit to show"

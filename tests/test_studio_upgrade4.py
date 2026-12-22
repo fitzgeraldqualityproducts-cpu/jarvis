@@ -303,3 +303,23 @@ def test_real_photo_is_judged_by_its_name_not_the_long_description(monkeypatch, 
                       "light": "faint sunlight"}}
     got = video._photos_that_fit([sc], {0: (tmp_path / "p.png", {})})
     assert 0 in got and seen[0][0] == "a photo of Voyager 1" and "Neptune" not in " ".join(seen[0])
+
+
+def test_a_blue_ultraviolet_sun_is_not_natural_but_a_blue_neptune_is(tmp_path):
+    from PIL import Image
+    from studio import space
+    blue, warm = tmp_path / "uv.png", tmp_path / "sun.png"
+    Image.new("RGB", (64, 64), (40, 80, 220)).save(blue)
+    Image.new("RGB", (64, 64), (250, 190, 60)).save(warm)
+    assert not space.natural(blue, "sun") and space.natural(warm, "sun") and space.natural(blue, "neptune")
+
+
+def test_the_opening_picture_is_not_lent_while_others_are_left(monkeypatch, tmp_path):
+    from studio import art
+    picked = []
+    monkeypatch.setattr(art, "stand_in_index", lambda scenes, pool, k: (picked.append(sorted(pool)), min(pool))[1])
+    monkeypatch.setattr(art, "reframe", lambda src, out, k: out)
+    raws = {0: "launch.png", 1: "a.png", 2: "b.png", 3: "bad.png"}
+    how = {}
+    video._stand_ins([{}] * 4, raws, {}, [3], how, tmp_path)
+    assert picked == [[1, 2]] and how[3].startswith("a nearby")
