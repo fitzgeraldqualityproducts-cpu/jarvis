@@ -1,0 +1,87 @@
+"""What the third make of the held test Short 124 (Voyager 1, 2026-12-22, 7/10) still got wrong: a blue Sun in place of
+a borrowed Voyager, a sunset over the closing line about Voyager, "1 times" on a bar, and a painted radio dish."""
+import json
+
+import pytest
+
+from studio import craft, edit, photofirst, picfix, rules, space, video
+
+np = pytest.importorskip("numpy")
+Image = pytest.importorskip("PIL.Image")
+
+VOYAGER = {"id": "PIA04495", "shows": "craft", "drawn": True}
+
+
+def _disc(path, rgb):
+    yy, xx = np.mgrid[:200, :200]
+    a = np.zeros((200, 200, 4), np.uint8)
+    a[(yy - 100) ** 2 + (xx - 100) ** 2 < 90 ** 2] = (*rgb, 255)
+    Image.fromarray(a, "RGBA").save(path)
+
+
+def test_nasas_drawing_of_a_probe_is_never_drawn_again_as_a_planet(tmp_path, monkeypatch):
+    assert not space.redrawable(VOYAGER) and space.redrawable({"drawn": True}) and not space.redrawable(None)
+    monkeypatch.setattr(picfix, "repeats", lambda raws, allowed: [(1, 2)])
+    monkeypatch.setattr(space, "variant", lambda *a, **k: pytest.fail("Voyager was drawn again"))
+    monkeypatch.setattr(picfix, "closer_part", lambda src, out, k: out)
+    raws = {1: tmp_path / "v.png", 2: tmp_path / "v.png"}
+    scenes = [{}, {}, {"art": "bright sun over a beach"}]
+    assert picfix.fix_repeats(124, scenes, raws, {1: VOYAGER, 2: dict(VOYAGER)}, {}, tmp_path) == [3]
+    assert raws[2].name == "unrepeat_03.png"
+
+
+def test_a_blue_sun_kept_from_before_is_cut_again(tmp_path, monkeypatch):
+    from studio import footage
+    monkeypatch.setattr(space, "store", lambda: tmp_path)
+    monkeypatch.setattr(space, "pick_on", lambda: True)
+    monkeypatch.setattr(footage, "commons_on", lambda: False)
+    monkeypatch.setattr(footage, "_nasa_photo", lambda *a, **k: (tmp_path / "new.png", {"id": "new"}))
+    monkeypatch.setattr(space, "_cut", lambda src, out, body="": _disc(out, (250, 170, 60)))
+    (tmp_path / "sun.json").write_text(json.dumps({"id": "old"}))
+    _disc(tmp_path / "sun.png", (40, 90, 200))
+    assert space.cutout("sun")[1]["id"] == "new"
+    monkeypatch.setattr(footage, "_nasa_photo", lambda *a, **k: pytest.fail("a good cut-out is kept"))
+    assert space.cutout("sun")[1]["id"] == "new"
+
+
+def test_the_line_about_the_probe_keeps_its_picture():
+    scenes = [{}, {"peak": True}, {"real": "Voyager 1", "art": "Voyager 1 small in space"}]
+    raws, photos = {0: "a", 1: "sunset", 2: "voyager"}, {2: dict(VOYAGER)}
+    assert craft.is_probe(scenes[2])
+    assert not video.end_on_peak(scenes, raws, photos, 1) and raws[2] == "voyager" and 2 in photos
+    scenes[2] = {"art": "a comment bubble"}                       # not about the probe: the peak's picture, as before
+    assert video.end_on_peak(scenes, raws, photos, 1) and raws[2] == "sunset"
+
+
+def test_a_sun_scene_shows_the_sun_not_a_borrowed_probe(tmp_path, monkeypatch):
+    from studio import art
+    monkeypatch.setattr(video, "_photo_instead", lambda *a, **k: False)
+    monkeypatch.setattr(art, "lendable", lambda scenes, pool, k: pool)
+    monkeypatch.setattr(space, "bodies_on", lambda: True)
+    monkeypatch.setattr(space, "draw_bodies", lambda bl, out, **k: (out, [{"id": "sun", "title": "Sun"}]))
+    scenes = [{}, {"real": "Voyager 1", "art": "Voyager 1"}, {"art": "bright sun pouring light onto a beach"},
+              {"art": "a city street"}]
+    raws = {1: "voyager.png"}
+    photos, how = {1: dict(VOYAGER)}, {}
+    video._stand_ins(scenes, raws, photos, [2, 3], how, tmp_path, video_id=124)
+    assert raws[2].name == "standin_space_03.png" and photos[2]["id"] == "sun" and space.redrawable(photos[2])
+    assert raws[3] == "voyager.png" and photos[3]["id"] == "PIA04495"        # no planet named: borrowed, as before
+
+
+def test_times_bars_have_true_lengths_and_no_one_times():
+    sc = {"type": "compare", "unit": "times",
+          "items": [{"label": "To the Sun", "value": 1}, {"label": "To Voyager 1", "value": 173}]}
+    got, _notes = rules.heard_only("So your text goes 173 times farther than the Sun.", sc, "a text to Voyager 1")
+    ov = edit.overlay(got)
+    assert [i["text"] for i in ov["items"]] == ["", "173 times"]
+    assert ov["note"] == "" and ov["items"][0]["frac"] < 0.02 and ov["items"][1]["frac"] == 1
+    far = edit.overlay({"type": "compare", "unit": "km", "items": [{"label": "a", "value": 1}, {"label": "b", "value": 900}]})
+    assert far["note"] == "log scale"                               # other units keep the log scale
+
+
+def test_a_radio_dish_is_a_real_photo_first():
+    assert photofirst.want({"art": "giant radio dish at dawn aimed at the sky"}) == "radio dish"
+    assert photofirst.want({"art": "a satellite dish on a roof"}) == "radio dish"
+    assert photofirst.thing_of("a satellite over Earth") == "satellite"
+    assert photofirst.thing_of("a big telescope dome") == "telescope"
+    assert photofirst.thing_of("Voyager 1 glides toward us, its huge white dish blazing") == ""

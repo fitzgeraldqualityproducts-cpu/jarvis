@@ -925,10 +925,13 @@ def end_on_peak(scenes, raws, photos, peak):
     cake at 14) to an unrelated close-up of the Sun, then the end card jumped back to the cake. The last scene (the
     comment ask) now keeps the peak's picture, which the end card also shows. True when it changed anything.
     Config "end_on_peak": false = the old way."""
-    from studio import art
+    from studio import art, craft
     last = len(scenes) - 1
     if not end_on_peak_on() or peak is None or not 0 < peak < last or peak not in raws or last not in raws:
         return False
+    if (photos.get(last) or {}).get("shows") == "craft" and (photos.get(peak) or {}).get("shows") != "craft" \
+            and craft.is_probe(scenes[last]):
+        return False                               # Short 124: a sunset replaced Voyager on the line about Voyager
     raws[last] = raws[peak]
     photos.pop(last, None)
     if peak in photos:
@@ -2804,7 +2807,7 @@ def _stand_ins(scenes, raws, photos, which, how, folder, avoid=(), video_id=None
     scenes (config "standin_lends"), a real photo is looked for first, and the opening only borrows a picture when
     nothing else is left. Short 118: the opening's own picture is lent to a later scene only when it is the last
     good picture left, so a launch photo isn't copied into scenes about the far-away probe."""
-    from studio import art, crops
+    from studio import art, crops, space
     good = crops.least_cropped({j: raws[j] for j in raws if j not in which and j not in set(avoid or ())})
     try:
         lends_max = int(config.general().get("standin_lends", STANDIN_LENDS))
@@ -2825,6 +2828,11 @@ def _stand_ins(scenes, raws, photos, which, how, folder, avoid=(), video_id=None
         if src is None:
             raws[k], how[k] = art.plain(folder / f"plain_{k + 1:02d}.png"), "plain"
             continue
+        if (photos.get(src) or {}).get("shows") == "craft" and video_id is not None:
+            got, info = space.in_place_of_craft(video_id, scenes, k, folder)
+            if got:
+                raws[k], photos[k], how[k] = got, info, "a real picture of the Sun or planet it names"
+                continue
         lent[src] = lent.get(src, 0) + 1
         if src in photos:                         # a real photo keeps its credit, shown as itself
             raws[k], photos[k], how[k] = raws[src], dict(photos[src]), "a nearby scene's photo"

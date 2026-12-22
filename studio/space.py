@@ -297,7 +297,8 @@ def cutout(body):
         folder = store()
         (folder / "photos").mkdir(parents=True, exist_ok=True)
         png, meta = folder / f"{body}.png", folder / f"{body}.json"
-        if png.exists() and meta.exists():
+        # a cut-out kept from before natural() existed can be a false-colour one (Short 124: a blue Sun): cut again
+        if png.exists() and meta.exists() and (not pick_on() or natural(png, body)):
             return png, json.loads(meta.read_text())
         name = body.capitalize()
         accept = judge(name) or (lambda p: 1.0 if whole(p, body) else None)
@@ -456,6 +457,31 @@ def draw_bodies(bodies, out, seed=0, opening=False, view=0):
         _paste(base, cuts[n], widths[n], fx * W, fy * H)
     base.save(out)
     return out, infos
+
+
+def redrawable(info):
+    """True for a picture this module drew from cut-outs, which variant() can draw again. NASA's own drawing of a
+    spacecraft (craft.py) is marked "drawn" too, but it's a finished picture: Short 124's Voyager became a Sun."""
+    return bool(isinstance(info, dict) and info.get("drawn") and info.get("shows") != "craft")
+
+
+def in_place_of_craft(video_id, scenes, k, folder):
+    """(picture, photo info) of the Sun, planet or moon scene k's own words name, or (None, why): shown instead of
+    borrowing another scene's spacecraft (Short 124: Voyager over "Sunlight reaches you in about eight minutes")."""
+    try:
+        from studio import craft
+        sc = scenes[k] if k < len(scenes) and isinstance(scenes[k], dict) else {}
+        if not bodies_on() or craft.is_probe(sc):
+            return None, "not a planet scene"
+        bl = [(b, n) for b, n, _p in bodies_in(str(sc.get("art") or ""))]
+        if not bl:
+            return None, "no planet, moon or star named"
+        folder = Path(folder)
+        folder.mkdir(parents=True, exist_ok=True)
+        out, infos = draw_bodies(bl, folder / f"standin_space_{k + 1:02d}.png", seed=int(video_id) * 100 + k)
+        return (Path(out), _info(infos, " and ".join(b.capitalize() for b, _n in bl))) if out else (None, infos)
+    except Exception as e:
+        return None, f"{type(e).__name__}: {str(e)[:80]}"
 
 
 def variant(video_id, scenes, k, attempt=1, line=""):
