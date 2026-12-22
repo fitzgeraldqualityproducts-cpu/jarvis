@@ -196,6 +196,50 @@ def advice(area, now=None):
     return "Lessons from this channel's own rejected work (follow them):\n" + "\n".join(f"- {l}" for l in lines)
 
 
+# The new writer and picture planner (studio/writer.py, studio/director.py) leave the long lesson list out, because old lessons
+# contradicted their rules. The reviewer's "next time" notes were lost with it, so a few come back (Connor, 2026-12-22): at most
+# NEXT_MOST, short, and never one that asks for something the rulebooks rule out. Config "next_time_notes": false turns them off.
+NEXT_MOST = 3
+NEXT_CHARS = 180
+CLASH = {
+    "script": re.compile(r"\bcomments?\b|call to action|\bcta\b|subscribe|\bfollow\b|ask (?:the )?viewers?|end (?:on|with) (?:a|an|the)?\s?"
+                         r"(?:\w+ )?question|\bwords?\b.{0,12}\d|\d+ (?:words|seconds)|\bseconds? long|celsius|\u00b0 ?c\b|kilomet|\bkm\b|metric|"
+                         r"on[- ]screen|\bshow the (?:sum|working|maths?|calculation)|do the sum|step by step|\bmore (?:facts|numbers|"
+                         r"detail)|(?:second|another) (?:comparison|example|number)|\bcaptions?\b|\bpictures?\b", re.I),
+    "video": re.compile(r"\b(?:sign|lettering|written|writing|caption|captions|title|headline)\b|split[- ]screen|\bsplit of\b|side[- ]by[- ]side|"
+                        r"\bhands?\b|\bfingers?\b|\bfaces?\b|macro|extreme close|\bdark\b|swim|\blogos?\b|cartoon|illustration|\bpainted chart|"
+                        r"\bnarrat|\bscript\b|\bvoice\b", re.I),
+}
+
+
+def next_time(area, now=None, most=NEXT_MOST):
+    """The final reviewer's newest usable notes on Shorts that scored low, for the new writer ("script") or the new picture
+    planner ("video"); "" when there are none. A long, cut-off or clashing note is left out, never shortened."""
+    try:
+        from studio import config
+        if config.general().get("next_time_notes", True) is False:
+            return ""
+    except Exception:
+        pass
+    since = (now or time.time()) - WINDOW_DAYS * 86400
+    keep = []
+    for x in db.q("SELECT detail FROM lessons WHERE category=? AND t>=? ORDER BY id DESC LIMIT 30",
+                  {"script": "improve_script", "video": "improve_pictures"}[area], since):
+        note = " ".join(x["detail"].split("): ", 1)[-1].split())
+        words = set(re.findall(r"[a-z]{4,}", note.lower()))
+        if not words or len(note) > NEXT_CHARS or CLASH[area].search(note):
+            continue
+        if any(len(words & w) >= 0.6 * min(len(words), len(w)) for _n, w in keep):      # the same advice again
+            continue
+        keep.append((note, words))
+        if len(keep) == most:
+            break
+    if not keep:
+        return ""
+    return ("FROM THE REVIEWER OF OUR LAST SHORTS (each is about another Short: use the idea behind it if it fits this one, never its "
+            "subject, and the rules above win):\n" + "\n".join(f"- {n}" for n, _w in keep))
+
+
 def risk(topic, now=None):
     """Points off an idea whose pillar and type keep failing scripts (capped, fades after 30 days)."""
     since = (now or time.time()) - WINDOW_DAYS * 86400

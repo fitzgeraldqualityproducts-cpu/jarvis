@@ -17,7 +17,7 @@ import operator
 import re
 import time
 
-from studio import db, guard, rules
+from studio import coach, db, guard, rules
 from studio.certainty import ASK as CERTAINTY_ASK      # each claim's "status" (master upgrade fix 1)
 
 WORDS_MIN, WORDS_MAX = rules.WORDS      # Connor's choice (2026-12-10): 52-57 words with a 25 s maximum (ninth directive)
@@ -407,7 +407,7 @@ def _drafts_wanted(feedback, previous):
     return max(1, min(3, n))
 
 
-def write(topic, feedback=None, previous=None, only_originality=False, keep_original=False):
+def write(topic, feedback=None, previous=None, only_originality=False, keep_original=False, coaching=""):
     """A draft: {"hooks": [5], "lines": [{"text", "facts": [ids], "visual", "beat"}], "calcs": [...], "titles": [...]}.
     A first draft is written three ways at once (each built around a different everyday image); the code drops the
     ones that break a hard rule and a short judging call picks the strongest of the rest."""
@@ -466,6 +466,7 @@ def write(topic, feedback=None, previous=None, only_originality=False, keep_orig
                    + (" Build it on the reviewer's own suggestion: " + tips[-1] if tips else "")
                    + "\nThe review said:\n" + "\n".join(f"- {p}" for p in feedback)
                    + "\n\nPrevious draft:\n" + json.dumps(previous)[:6000])
+    fix += coaching                               # the last try of a stuck script (studio/coach.py)
     story_first = _story_first(topic, facts) if _narrative_on() else ""
     ending = CTA_ENDING if rules.on() else LOOP_ENDING
     feedback_tips = ""
@@ -635,7 +636,8 @@ Also write 5 different hooks (each could replace line 1) and 3 title options (un
     from studio import writer
     new_writer = writer.on()
     if new_writer:                                 # the short rulebook (studio/writer.py), off until Connor OKs a sample
-        kept = "".join("\n\n" + str(x).strip() for x in (mine, test, liked, told_as) if str(x or "").strip())
+        later = lessons.next_time("script") if not feedback else ""        # what the reviewer asked future Shorts to do
+        kept = "".join("\n\n" + str(x).strip() for x in (mine, later, test, liked, told_as) if str(x or "").strip())
         prompt = writer.prompt(topic, d.get("name", ""), fact_list, _wr(), newcomer, kept, fix)
     using = {"model": writer.model()} if new_writer and writer.model() else {}
     model_shape = MODEL_SHAPE if story_first else ""
@@ -2749,6 +2751,8 @@ def check_step(topic, video_id=None, max_revisions=MAX_REVISIONS):
         held = hold_near_miss(topic, video_id, max_revisions)
         if held:                                  # only a point or two short: it waits for Connor's thumbs up
             return "passed", held
+        if coach.ask(video_id):
+            return "revise", row
         _trial_outcome(topic, video_id, False)
         topics.set_status(topic["id"], script_status="failed")
         guard.audit("script.failed", True, {"topic": topic["id"], "video": video_id, "repeated": again,
@@ -2761,6 +2765,8 @@ def check_step(topic, video_id=None, max_revisions=MAX_REVISIONS):
         held = hold_near_miss(topic, video_id, max_revisions)
         if held:
             return "passed", held
+        if coach.ask(video_id):
+            return "revise", row
         _trial_outcome(topic, video_id, False)
         topics.set_status(topic["id"], script_status="failed")
         guard.audit("script.failed", True, {"topic": topic["id"], "video": video_id, "problems": rev["hard_problems"][:5]})
@@ -3118,6 +3124,12 @@ def revise_step(topic, video_id=None):
     checks = json.loads(row["checks"] or "{}")
     hard = checks.get("hard_problems") or []
     never = rejected_feedback(video_id)           # claims turned down earlier stay out, reworded or not
+    if coach.due(video_id):                       # stuck: one last rewrite, told what matters most and what was tried
+        orig = checks.get("originality")
+        fixed = write(topic, (checks.get("problems") or hard) + never, _draft_of(row), coaching=coach.advice(video_id, row),
+                      keep_original=isinstance(orig, (int, float)) and orig >= original_min())
+        coach.used(video_id)                      # after the call: a wait for Claude's limit doesn't use the try up
+        return draft_step(topic, video_id, draft=fixed)
     if any(CRITIC_REWRITE.search(h) for h in hard):
         # Connor's critic gate (test 40): a narrow line or story repair keeps every other line word for word, so it
         # can't fix weak pacing or a weak hook. The full rewrite gets every problem, the critic's notes included.
@@ -3339,7 +3351,7 @@ def _broken_picture(v):
         return ""
     fr = json.loads(v.get("meta") or "{}").get("final_review") or {}
     bad = [str(p.get("issue") or "") for p in fr.get("problems") or [] if isinstance(p, dict) and p.get("severity") == "major"
-           and p.get("frame") and BROKEN_PICTURE.search(str(p.get("issue") or ""))]
+           and p.get("frame") and (p["kind"] == "broken" if p.get("kind") else BROKEN_PICTURE.search(str(p.get("issue") or "")))]
     return f"a picture came out broken ({bad[0][:120]})" if bad else ""
 
 

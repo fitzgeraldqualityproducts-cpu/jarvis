@@ -71,6 +71,8 @@
               of its real photo, plus a row that follows the photo's outlines)
   similar     the most alike earlier topics by meaning (to tune "duplicate_meaning_at")
   footage     stock footage (Pixabay/Pexels free key, NASA no key): footage connect (asks for a key) | footage (status)
+  reviewcal   --videos 93,94 [--times 2]: asks the labelled final-cut review about finished Shorts and compares it with
+              the review they got (1 Claude call each; changes nothing)
   checkcal    every picture check run on the scene pictures of reviewed Shorts against what their final reviews
               flagged: catch rates and suggested settings (--videos 80-90); changes nothing, no Claude call
   picmemory   what the studio learned from rejected pictures (subjects, why, which go to a real photo first); no Claude call
@@ -444,6 +446,23 @@ def _script(argv):
 
 PICTURE_LINES = ("space", "photos", "opening_second", "answer_panels", "detail", "sharpen", "fit", "harden", "failing_replaced", "key_check",
                  "review_redo", "repeats", "stills", "blank_scenes")
+
+
+def _reviewcal(argv):
+    """The labelled final-cut review replayed on the Shorts named with --videos (studio/reviewcal.py). Without --videos it
+    makes no call."""
+    from studio import reviewcal
+    if "--videos" not in argv[:-1]:
+        print("Say which Shorts: python -m studio reviewcal --videos 93,94,129 [--times 2]")
+        return 2
+    health.startup()
+    ids = [int(x) for x in argv[argv.index("--videos") + 1].split(",") if x.strip().isdigit()]
+    rows = reviewcal.replay(ids, times=2 if "--times" in argv[:-1] and argv[argv.index("--times") + 1] == "2" else 1)
+    if not rows:
+        return 1
+    print("\n" + "\n".join(reviewcal.summary(rows)))
+    print(f"Saved: {reviewcal.save(rows)}\nNothing was changed.")
+    return 0
 
 
 def _checkcal(argv):
@@ -1238,6 +1257,8 @@ def main(argv):
         return handover.main(argv)
     elif cmd == "engines":
         return _engines(argv)
+    elif cmd == "reviewcal":
+        return _reviewcal(argv)
     elif cmd == "checkcal":
         return _checkcal(argv)
     elif cmd == "sample":

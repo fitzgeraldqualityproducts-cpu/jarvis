@@ -148,6 +148,44 @@ def test_a_rewrite_that_got_worse_is_dropped_for_the_better_draft(monkeypatch):
     assert "miss it badly" in asked[4] and "miss it sadly" not in asked[4] and "fix 6" in asked[4]
 
 
+def test_the_checker_judges_by_the_rules_the_writer_got(monkeypatch):
+    _, vid = _project()
+    asked = _answers(monkeypatch, [GOOD, FINE])
+    write.write(vid)
+    assert all(write.HOUSE in a and "THESE RULES WIN" in a and stage.menu() in a for a in asked)
+
+
+def test_a_note_is_never_cut_in_the_middle_of_a_sentence(monkeypatch):
+    long = "End on the potato. " + "Bring the boss back in before it, holding the email. " * 12
+    assert write._whole(long).endswith("holding the email.") and len(write._whole(long)) <= write.NOTE
+    assert write._whole("word " * 200).endswith("word ...")
+    _, vid = _project()
+    note = "Give the town a reason to paint the roofs. " * 8
+    asked = _answers(monkeypatch, [GOOD, dict(FINE, scores=dict.fromkeys(write.SCORES, 5), fixes=[note]), GOOD, FINE])
+    write.write(vid)
+    assert note.strip() in asked[2]
+
+
+def test_a_stuck_script_gets_one_coached_try(monkeypatch):
+    _, vid = _project()
+    weak = dict(FINE, scores=dict.fromkeys(write.SCORES, 6), fixes=["a better ending"], keep=["the slipper"], biggest="The ending is flat.",
+                example="And the mosquito was a cop.")
+    asked = _answers(monkeypatch, [GOOD, weak, GOOD, weak, GOOD, weak, GOOD, FINE])
+    write.write(vid)
+    assert len(asked) == 8 and not any("STUCK" in a for a in asked[:6])
+    last = asked[6]
+    assert "THIS SCRIPT IS STUCK" in last and "The ending is flat." in last and "the slipper" in last and "was a cop" in last
+    assert last.count("scored 6.0") == 3 and "miss it badly" in last.split("ALREADY TRIED")[1]
+
+
+def test_a_coached_script_that_still_fails_is_dropped(monkeypatch):
+    _, vid = _project()
+    asked = _answers(monkeypatch, [GOOD, dict(FINE, scores=dict.fromkeys(write.SCORES, 5), fixes=["x"])] * 6)
+    with pytest.raises(jobs.Permanent, match="coached try"):
+        write.write(vid)
+    assert len(asked) == 8
+
+
 def test_the_writer_is_not_told_the_references_story_or_to_write_short():
     pid, _ = _project()
     bp = db.project(pid)["blueprint"]
@@ -165,7 +203,7 @@ def test_the_same_picture_twice_is_seen_from_somewhere_else():
 
 def test_an_unsafe_script_never_passes(monkeypatch):
     _, vid = _project()
-    _answers(monkeypatch, [GOOD, dict(FINE, unsafe=["a slur"])] * 3)
+    _answers(monkeypatch, [GOOD, dict(FINE, unsafe=["a slur"])] * 4)
     with pytest.raises(jobs.Permanent):
         write.write(vid)
 
@@ -362,7 +400,7 @@ def _brain(calls, look=None):
     def fake(prompt, timeout, web):
         for key, ans in (("Reverse-engineer", BLUEPRINT), ("three clearly different concepts", {"concepts": [_concept(i) for i in range(3)]}),
                          ("story ideas for this channel", {"ideas": [{"title": n, "hook": n, "angle": n, "category": str(i)} for i, n in enumerate(names)]}),
-                         ("Write one 3D cartoon story", STORY), ("strict editor", FINE), ("last check before", look or {"score": 8, "problems": []})):
+                         ("Write one 3D cartoon story", STORY), ("editor of this channel", FINE), ("last check before", look or {"score": 8, "problems": []})):
             if key in prompt:
                 calls.append(key)
                 return json.dumps(ans)

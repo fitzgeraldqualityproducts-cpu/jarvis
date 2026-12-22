@@ -745,7 +745,8 @@ Lines:
     directed = bool(story) and director.on()
     if directed:                                   # the short rulebook on its own model, off until Connor OKs a sample
         offered = {k for k in TEMPLATES if f"\n- {k}: " in "\n" + tmpl}
-        extra = demo_only + (("\n" + mine) if mine else "")
+        later = lessons.next_time("video")         # what the reviewer asked future Shorts' pictures to do
+        extra = demo_only + (("\n" + mine) if mine else "") + (("\n" + later) if later else "")
         prompt = director.plan_prompt(lines, [ln.get("visual", "") for ln in st["lines"]], calcs, offered,
                                       prompt[prompt.rindex("\n\nJSON object:"):], peak=peak, extra=extra)
         using = director.using()

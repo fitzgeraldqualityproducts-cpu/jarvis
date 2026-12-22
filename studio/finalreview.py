@@ -30,6 +30,36 @@ def _config_mode():
 mode = _config_mode          # tests swap this (it's "off" in tests unless a test turns it on)
 
 
+# Connor, 2026-12-22 ("are jarvis's checks accurate"): the review found faults well, but its score hardly told Shorts apart (11
+# of 13 in a week got 5 or 6). It was asked for a score first, with nothing saying what a 5 or an 8 is, and the redraw and the hold
+# guessed the kind of problem from its wording. The labelled review lists and labels the faults first, then scores them on SCALE.
+# OFF until a replay of finished Shorts (`python -m studio reviewcal`) shows it judges better: config "labelled_review".
+KINDS = {"broken": "warped, melted, doubled, missing or extra parts, something impossible, or garbled writing inside the picture itself",
+         "wrong": "the picture shows the wrong thing, or doesn't show what is being said",
+         "weak": "a clean picture that is blurry, too dark, empty or dull",
+         "repeat": "the same picture as another frame",
+         "text": "the words, numbers, labels, captions or diagrams we put on top",
+         "story": "the script or the answer itself"}
+SCALE = """9-10: as good as the best science Shorts you know; nothing to fix.
+8: clean from start to end: a strong opening, right pictures, an unmistakable answer. Only matters of taste left.
+7: good. Small faults, none of them major.
+6: one major fault, but the opening, the story and the answer still work.
+5: two or more major faults, yet a viewer still gets the point and nothing misleads them.
+3-4: most pictures are broken or wrong, or the answer is missing, unreadable or misleading.
+1-2: a viewer couldn't follow it."""
+
+
+NEXT_LABELLED = ("For NEXT TIME, write each note as a rule for any Short, under 20 words, without this Short's subject or numbers (\"show the "
+                 "thing the answer is about, large, on the payoff line\").\n")
+
+
+def labelled_on():
+    try:
+        return config.general().get("labelled_review", False) is True
+    except Exception:
+        return False
+
+
 CARD_FADE = 0.3              # the end card fades in over 0.25 s: a frame from inside it shows two layers of text at once
                              # (Short 124: "the caption covers a faded diagram", though the diagram was clear)
 
@@ -133,8 +163,6 @@ def review(video_id):
     m = mode()
     if m == "off":
         return None
-    from clipper import media
-    from studio import claude, script
     v = db.video(video_id)
     meta = json.loads(v["meta"] or "{}")
     sig = cut_sig(v.get("path"))
@@ -143,6 +171,26 @@ def review(video_id):
         # the same cut was already reviewed (a better earlier cut put back, pick 2 2026-12-19): no second call
         db.set_video(video_id, meta=json.dumps(dict(meta, final_review=hit)))
         return hit
+    labelled = labelled_on()
+    res = look(video_id, m, labelled)
+    meta = json.loads(db.video(video_id)["meta"] or "{}")
+    cache = dict(list((meta.get("review_cache") or {}).items())[-(CACHE_KEEP - 1):])
+    if sig:
+        cache[sig] = res
+    db.set_video(video_id, meta=json.dumps(dict(meta, final_review=res, review_cache=cache)))
+    if res["major"]:
+        from studio import lessons, topics
+        lessons.record("video", [f"final review: {p['issue']}" for p in res["problems"] if p["severity"] == "major"][:5],
+                       topics.topic(v["topic_id"]) if v.get("topic_id") else None, video_id)
+    return res
+
+
+def look(video_id, m="block", labelled=False, name="final_review.png"):
+    """One review of the finished file, as review() keeps it. Saves nothing but the contact sheet. labelled: see KINDS."""
+    from clipper import media
+    from studio import claude, script
+    v = db.video(video_id)
+    meta = json.loads(v["meta"] or "{}")
     rep = meta.get("render") or {}
     row = script.latest(video_id, "passed")
     struct = json.loads(row["structure"] or "{}").get("lines") or [] if row else []
@@ -150,7 +198,7 @@ def review(video_id):
     beats = [str(ln.get("beat") or "") for ln in struct]
     dur = media.probe(v["path"])["duration"]
     when = moments(rep, dur)
-    out = os.path.join(os.path.dirname(v["path"]), "final_review.png")
+    out = os.path.join(os.path.dirname(v["path"]), name)
     sheet(v["path"], [t for t, _ in when], out)
     said = "\n".join(f"Frame {i + 1} ({t:.1f} s): " + (f'[{beats[k] or "line"}] the narrator is saying "{lines[k]}"'
                                                    if k is not None and k < len(lines)
@@ -178,6 +226,18 @@ def review(video_id):
                           "powerfully and cleanly its picture SHOWS the absurdity (not just illustrates the number), "
                           "and \"peak_why\" (one short reason).\n")
             phone_shape += ', "peak_visual": 0, "peak_why": "..."'
+    story = ('"realistic": true, "story": {"answers_question": true, "slideshow": false, "diagrams_visible": true,\n'
+             '"payoff_clear": true, "ending_natural": true}, "sections": {"hook": "likely holds: ...", "...": "..."}')
+    improve = '"improve": {"script": "...", "pictures": "..."}' + phone_shape
+    if labelled:
+        kinds = "\n".join(f'- "{k}": {what}' for k, what in KINDS.items())
+        shape = (f'Work in this order. FIRST list the problems, most serious first, each with the one "kind" that fits best:\n{kinds}\n'
+                 f'THEN answer the rest, and give "score" LAST, from the problems you just listed, on this scale (use all of it):\n{SCALE}\n\n'
+                 'JSON only: {"problems": [{"frame": 3, "kind": "broken", "issue": "what is wrong, briefly", "severity": "minor|major"}], '
+                 f'{story}, {improve}, "first_frame": 0-10, "visual_hook": 0-10, "score": 0-10}}')
+    else:
+        shape = (f'JSON only: {{"score": 0-10, "first_frame": 0-10, "visual_hook": 0-10,\n{story}, "problems": [{{"frame": 3, '
+                 f'"issue": "what is wrong, briefly",\n"severity": "minor|major"}}], {improve}}}')
     ans = claude.ask_json(
         f"""You are the final editor of a science YouTube Short, checking it before upload. The picture is a contact
 sheet of {len(when)} frames from the finished 1080x1920 video, numbered in order with their times.
@@ -211,22 +271,20 @@ sounds like a person, not a pushy engagement request).
 "visual_hook" scores only what frame 1 SHOWS (the picture and on-screen text, ignoring the narration): would it
 stop a thumb? Then, for each part of the video ({", ".join(SECTIONS)}), give one short guess at whether viewers
 would stay through it and why, from what you see; these are guesses, not measurements.
-NEXT TIME: "improve": {{"script": one concrete change to the WRITING that would lift a future Short like this
+{NEXT_LABELLED if labelled else ""}NEXT TIME: "improve": {{"script": one concrete change to the WRITING that would lift a future Short like this
 one, "pictures": one concrete change to the PICTURES}}, each one short sentence a writer or picture planner can act on
 ("open on the object itself, not a wide landscape"), never "make it better"; "" when there is nothing to change.
 {phone_ask}Say only what you can actually see. "major" means a viewer would notice and it hurts trust or understanding;
 small style preferences are "minor". If everything is fine, give no problems.
 
-JSON only: {{"score": 0-10, "first_frame": 0-10, "visual_hook": 0-10,
-"realistic": true, "story": {{"answers_question": true, "slideshow": false, "diagrams_visible": true,
-"payoff_clear": true, "ending_natural": true}}, "sections": {{"hook": "likely holds: ...", "...": "..."}}, "problems": [{{"frame": 3, "issue": "what is wrong, briefly",
-"severity": "minor|major"}}], "improve": {{"script": "...", "pictures": "..."}}{phone_shape}}}""", timeout=300, purpose=f"final-cut review: video {video_id}", images=[out])
+{shape}""", timeout=300, purpose=f"final-cut review: video {video_id}", images=[out])
     probs = []
     for p in (ans.get("problems") if isinstance(ans, dict) else None) or []:
         if isinstance(p, dict) and str(p.get("issue") or "").strip():
             probs.append({"frame": int(p["frame"]) if str(p.get("frame", "")).isdigit() else None,
                           "issue": str(p["issue"])[:200],
-                          "severity": "major" if str(p.get("severity")).lower() == "major" else "minor"})
+                          "severity": "major" if str(p.get("severity")).lower() == "major" else "minor",
+                          **({"kind": p["kind"]} if labelled and p.get("kind") in KINDS else {})})
     probs += story_problems(ans)
     ph = ans.get("phone") if isinstance(ans, dict) and isinstance(ans.get("phone"), dict) else None
     res = {"score": _num(ans, "score"), "first_frame": _num(ans, "first_frame"),
@@ -246,15 +304,6 @@ JSON only: {{"score": 0-10, "first_frame": 0-10, "visual_hook": 0-10,
            "frame_lines": [k for _t, k in when],          # frame n shows line frame_lines[n-1] (None: first frame)
            "major": sum(p["severity"] == "major" for p in probs), "mode": m, "frames": len(when)}
     res["ok"] = not (m == "block" and res["major"])
-    meta = json.loads(db.video(video_id)["meta"] or "{}")
-    cache = dict(list((meta.get("review_cache") or {}).items())[-(CACHE_KEEP - 1):])
-    if sig:
-        cache[sig] = res
-    db.set_video(video_id, meta=json.dumps(dict(meta, final_review=res, review_cache=cache)))
-    if res["major"]:
-        from studio import lessons, topics
-        lessons.record("video", [f"final review: {p['issue']}" for p in probs if p["severity"] == "major"][:5],
-                       topics.topic(v["topic_id"]) if v.get("topic_id") else None, video_id)
     return res
 
 
