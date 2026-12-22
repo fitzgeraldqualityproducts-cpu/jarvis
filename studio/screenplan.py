@@ -79,10 +79,20 @@ UNIT_AFTER = {"d", "day", "days", "h", "hr", "hrs", "hour", "hours", "min", "min
               "ton", "tons", "mph", "kph", "times", "x", "percent", "light", "au"}
 
 
+def _whole(m):
+    """"93 million" -> "93000000", so it is the same number as "93,000,000"."""
+    from studio import rules
+    if not m.group(2):
+        return m.group(0)
+    v = float(m.group(1).replace(",", "")) * rules.SCALE_WORDS[m.group(2).lower()]
+    return f"{v:.0f}" + (m.group(3) or "")
+
+
 def numbers(text):
     """The quantities a text shows. A number that is part of a name ("Voyager 1", "Apollo 11", "Falcon 9": a
     capitalised word right before it, no unit after it) isn't one (Short 118's false "same number twice")."""
-    t = str(text or "")
+    from studio import rules
+    t = re.sub(rules.HEARD_DIGITS.pattern, _whole, str(text or ""), flags=re.I)
     named = [m.group(2) for m in NAMED.finditer(t) if m.group(1).lower() not in COUNTERS
              and (m.group(3) or "").lower() not in UNIT_AFTER and m.group(3) not in ("%", "°")]
     out = {w for w in toks(t) if NUM.search(w)}
@@ -97,8 +107,10 @@ def twice(a, b):
     over the caption "travels at 761 miles an hour"). A bare number with its unit ("150 lb") beside the caption is
     the number hold and is fine. The finished-video check (screentext) uses this same rule, so what the plan lets
     through is what the check accepts."""
-    def words(t):
-        return sum(1 for w in toks(t) if not NUM.search(w))
+    from studio import rules
+
+    def words(t):                                # ("million" belongs to its number)
+        return sum(1 for w in toks(t) if not NUM.search(w) and w not in rules.SCALE_WORDS)
     return bool(numbers(a) & numbers(b)) and words(a) >= 2 and words(b) >= 2
 
 

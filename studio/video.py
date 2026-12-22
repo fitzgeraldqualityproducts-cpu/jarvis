@@ -815,7 +815,7 @@ Lines:
         sc_i, heard_notes = _rules.heard_only(lines[i], sc_i, " ".join(lines[:i]))
         for n in heard_notes:
             print(f"[studio] scene {i + 1}: {n}")
-        out[i] = screen_commas(sc_i)
+        out[i] = screen_commas(_rules.spoken_scale(lines[i], sc_i))
         for words, lk in ([hero] if hero is not None and hero[1] else []) + things:
             if lk and _said(lines[i], words) and not _mentions(out[i], words) and out[i].get("art") \
                     and not out[i].get("real") and not out[i].get("away"):
@@ -911,6 +911,7 @@ def end_on_peak(scenes, raws, photos, peak):
     cake at 14) to an unrelated close-up of the Sun, then the end card jumped back to the cake. The last scene (the
     comment ask) now keeps the peak's picture, which the end card also shows. True when it changed anything.
     Config "end_on_peak": false = the old way."""
+    from studio import art
     last = len(scenes) - 1
     if not end_on_peak_on() or peak is None or not 0 < peak < last or peak not in raws or last not in raws:
         return False
@@ -920,8 +921,7 @@ def end_on_peak(scenes, raws, photos, peak):
         photos[last] = dict(photos[peak])
     sc = scenes[last]
     if isinstance(sc, dict):
-        if isinstance(sc.get("shots"), list):
-            sc["shots"] = sc["shots"][:1]
+        art.not_its_own(sc)
         sc.pop("footage", None)                    # no stock clip in place of the peak picture
     return True
 
@@ -2644,11 +2644,6 @@ def _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, loo
     if res is None:
         return
     bad, how = sorted(res["bad"]), {}
-    for k, sc in enumerate(scenes):               # its extra shots are then crops of the new picture (hard_shot_crops)
-        if isinstance(sc, dict) and (only is None or k in only):
-            sc.pop("swapped", None)
-            if k in bad:
-                sc["swapped"] = True
     asked = _asked_for(video_id, scenes, bad, res.get("instead"), raws, photos, how, folder)
     clips = _stock_stills(scenes, [k for k in bad if k not in how and k not in asked], folder) if stock and bad else {}
     painted = {k: photos[k]["painted"] for k in bad if k not in clips and k not in how and k not in asked and (photos.get(k) or {}).get("painted")
@@ -2669,8 +2664,8 @@ def _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, loo
             raws[k], how[k] = painted[k], "its painted picture"
         elif k in fresh:
             raws[k], how[k] = fresh[k], "repainted"
-        if k < len(scenes) and isinstance(scenes[k], dict) and isinstance(scenes[k].get("shots"), list):
-            scenes[k]["shots"] = scenes[k]["shots"][:1]
+        if k < len(scenes):
+            art.not_its_own(scenes[k])
     # never a plain background while any good picture exists (Grok's thirteenth directive, 2026-12-11)
     left = [k for k in bad if k not in how]
     _stand_ins(scenes, raws, photos, left, how, folder, video_id=video_id)
@@ -2798,6 +2793,7 @@ def _stand_ins(scenes, raws, photos, which, how, folder, avoid=(), video_id=None
         if k > 0 and len(free) > 1:          # Short 118: the opening's launch smoke stood in for Voyager twice
             free.pop(0, None)
         pool = free if free else good                         # nothing left to lend: as before, never plain
+        pool = art.lendable(scenes, {**pool, **({0: good[0]} if 0 in good else {})}, k)
         src = art.stand_in_index(scenes, pool, k)
         src = art.nearest(pool, k) if src is None else src
         if src is None:
@@ -3173,6 +3169,9 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                                                    and footage_ready(),
                                                    first_light=test_set.get("first_frame"), only=only))
             else:
+                for sc in scenes:                     # a new make: every picture starts as its scene's own
+                    if isinstance(sc, dict):
+                        sc.pop("swapped", None)
                 scenes, learned_notes = picmemory.prepare(video_id, scenes, lines)
                 if learned_notes:                     # rejected pictures teach the next Short (Connor, 2026-12-14)
                     used["picture_memory"] = "; ".join(learned_notes)[:400]
