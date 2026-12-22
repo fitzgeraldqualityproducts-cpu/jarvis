@@ -2508,12 +2508,12 @@ def _stock_stills(scenes, which, folder):
     (a fixed "look") is left out: a similar thing would be the wrong thing (Short 19). Never raises."""
     import cv2
     from PIL import Image, ImageOps
-    from studio import footage
+    from studio import footage, screentext
     got, seen = [], {}
     for k in which:
         sc = scenes[k] if k < len(scenes) and isinstance(scenes[k], dict) else {}
         query = str(sc.get("footage") or "").strip()
-        if not query or sc.get("look"):
+        if not query or sc.get("look") or _pinned(sc):
             continue
         try:
             src, info = footage.fetch(query, STOCK_SECONDS, used=set(seen))
@@ -2533,6 +2533,8 @@ def _stock_stills(scenes, which, folder):
             im = Image.fromarray(cv2.cvtColor(fr, cv2.COLOR_BGR2RGB))
             out = Path(folder) / f"stock_{k + 1:02d}_hd.png"
             ImageOps.fit(im, (W, H), Image.LANCZOS).save(out)
+            if screentext.mode() != "off" and screentext.available() and screentext.lettering(out):
+                continue                                 # a caption burned into the clip (Short 119)
             keep = round(min(1.0, (W / H) / (im.width / im.height)), 3)
             got.append((k, out, dict(info, still=True, title=query, query=query,
                                      frame={"kind": "picture", "size": [im.width, im.height], "fill": 1.0,
@@ -2540,6 +2542,15 @@ def _stock_stills(scenes, which, folder):
         except Exception:
             continue
     return {k: (p, info) for k, p, info in _stills_fit(scenes, got)}
+
+
+PINNED = ("measure",)    # drawings whose labels name what is behind their two ends ("Sun" ... "Earth"): a stock clip
+                         # shows whatever it shows there (Short 119's put "Sun" on the Earth and "Earth" on the Sun)
+CLIP_TRIES = 3           # clips tried for one scene before it keeps its picture
+
+
+def _pinned(scene):
+    return isinstance(scene, dict) and scene.get("type") in PINNED
 
 
 STOCK_SECONDS = 4.0      # a stock clip at least this long is looked for, so the scene can play it too
@@ -2879,35 +2890,45 @@ def _footage_fits(scenes, got, folder, report=None):
 def _footage_moves(video_id, scenes, starts, folder, used, record, first=()):
     """{scene: {"video", "kind"}}: real stock clips (Pexels, Pixabay or NASA) for the scenes the planner gave a
     footage search. first: scenes already showing a stock picture, which play their clip whatever the share."""
-    from studio import art, footage
+    from studio import art, footage, screentext
     if not footage.ready():
         used["footage"] = "none (no footage library: run Connect Stock Footage)"
         return {}
     spans = [starts[k + 1] - starts[k] for k in range(len(scenes))]
     out, why, seen, libs, got = {}, [], {}, [], []
-    shade = None
+    shade, wordy = None, set()
     for k in footage.pick_scenes(scenes, spans, first=first):
         if scenes[k].get("look"):
             # this scene shows the Short's own main subject (one fixed look): a stock clip of something
             # similar would show the wrong thing (Short 19: the space station while the line was about Terra)
             why.append(f"scene {k + 1}: shows the main subject, kept as a picture")
             continue
+        if _pinned(scenes[k]):
+            why.append(f"scene {k + 1}: its drawing names what is behind it, kept as a picture")
+            continue
         need = spans[k] + FADE + 0.1
-        src, info = footage.fetch(scenes[k]["footage"], need, used=set(seen))
-        if not src:
-            why.append(info)
-            continue
-        # a clip used again starts further in, so the same shot never plays twice
-        start = max(0.0, min(seen.get(info["id"], info.get("skip") or 0.0), info["duration"] - need - 0.2))
-        try:
-            shade = shade or footage.shade_png(art.hud_shade(W, H), folder / "shade.png")
-            p = footage.scene_clip(src, need, folder / f"footage_{k + 1:02d}.mp4", shade, W, H, FPS, start=start,
-                                   layout=info.get("layout") or "cover")
-        except Exception as e:
-            why.append(str(e)[:120])
-            continue
-        seen[info["id"]] = start + need
-        got.append((k, p, info))
+        for _ in range(CLIP_TRIES):
+            src, info = footage.fetch(scenes[k]["footage"], need, used=set(seen), **({"skip": wordy} if wordy else {}))
+            if not src:
+                why.append(info)
+                break
+            # a clip used again starts further in, so the same shot never plays twice
+            start = max(0.0, min(seen.get(info["id"], info.get("skip") or 0.0), info["duration"] - need - 0.2))
+            try:
+                shade = shade or footage.shade_png(art.hud_shade(W, H), folder / "shade.png")
+                p = footage.scene_clip(src, need, folder / f"footage_{k + 1:02d}.mp4", shade, W, H, FPS, start=start,
+                                       layout=info.get("layout") or "cover")
+            except Exception as e:
+                why.append(str(e)[:120])
+                break
+            words = screentext.clip_lettering(p)
+            if words:                                    # its own captions would run across ours: try another clip
+                wordy.add(info["id"])
+                why.append(f"scene {k + 1}: a clip had writing in it (\"{words[0][:20]}\")")
+                continue
+            seen[info["id"]] = start + need
+            got.append((k, p, info))
+            break
     fscores = {}
     got, dropped = _footage_fits(scenes, got, folder, fscores)
     if fscores:
