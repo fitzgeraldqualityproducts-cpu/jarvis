@@ -1225,16 +1225,21 @@ def tested_only():
         "HAVING SUM(CASE WHEN state='rejected' AND error=? THEN 0 ELSE 1 END)=0", TEST_HOLD)}
 
 
+def _kept_by_held(now=None):
+    """Ids of ideas that belong to a held Short waiting to be re-made (pipeline.keeping_idea)."""
+    from studio import pipeline
+    holding = pipeline.keeping_idea(now)
+    return {r["topic_id"] for r in db.q("SELECT id, topic_id FROM videos WHERE topic_id IS NOT NULL")
+            if r["id"] in holding}
+
+
 def release_tested(now=None):
     """A held test Short used to keep its idea "in production" for good (2026-12-21: 25 of the best evergreen ideas were
     locked that way, with 5 left to pick from, while new idea searches used 159 Claude calls in three weeks). Those
     ideas go back on the list for a real Short; a news idea past its date stays put. Returns how many came back."""
     now = now or time.time()
     n = 0
-    from studio import pipeline
-    kept = {r["topic_id"] for r in db.q("SELECT id, topic_id FROM videos WHERE topic_id IS NOT NULL")
-            if r["id"] in pipeline.held_by_choice()}             # waiting to be re-made: the idea is still its own
-    ids = tested_only() - kept
+    ids = tested_only() - _kept_by_held(now)
     for r in db.q("SELECT id, fresh_until FROM topics WHERE status='in_production'"):
         if r["id"] in ids and (r["fresh_until"] is None or r["fresh_until"] > now):
             set_status(r["id"], "idea", script_status=None, publish_status=None)
@@ -1283,7 +1288,10 @@ def pick_next(now=None, mark=True, later=()):
     from studio import analytics, lessons, viewers
     now = now or time.time()
     ideas = []
+    kept = _kept_by_held(now)
     for t in pool(now):
+        if t["id"] in kept:                                   # put back on the list before 2026-12-22's fix
+            continue
         orig = _originality(t)
         if orig is not None and orig < original_bar(_fun(t)):   # kept from before the topic-stage check
             if mark:

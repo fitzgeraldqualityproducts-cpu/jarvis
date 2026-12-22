@@ -933,6 +933,8 @@ def end_on_peak(scenes, raws, photos, peak):
     last = len(scenes) - 1
     if not end_on_peak_on() or peak is None or not 0 < peak < last or peak not in raws or last not in raws:
         return False
+    if (photos.get(peak) or {}).get("panels"):
+        return False                               # two of a thing are the answer, not a backdrop for the next line
     if (photos.get(last) or {}).get("shows") == "craft" and (photos.get(peak) or {}).get("shows") != "craft" \
             and craft.is_probe(scenes[last]):
         return False                               # Short 124: a sunset replaced Voyager on the line about Voyager
@@ -2231,22 +2233,37 @@ def answer_card(hud_list, beats, lines=None):
 
 SMALL_NUMBERS = {w: i for i, w in enumerate("one two three four five six seven eight nine ten eleven twelve".split(), 1)}
 THING_ANSWER = re.compile(r"^(?:(?:just |only )?(?:about|around|nearly|almost|roughly|over|under) )?(?:just |only )?"
-                          r"(an?|\d[\d,]*|" + "|".join(SMALL_NUMBERS) + r") ([a-z][a-z'-]*(?: [a-z][a-z'-]*)?)[.!]?$", re.I)
+                          r"(an?|\d[\d,]*|" + "|".join(SMALL_NUMBERS) + r") ([a-z][a-z'-]*(?: [a-z][a-z'-]*)?)"
+                          r"(?: (?:lighter|heavier|gone|lost|missing))?[.!]?$", re.I)
+
+
+def answer_things(scenes, lines, beats):
+    """(payoff scene, "2", "Great Pyramids") when the payoff's answer is a number of things and its line says it, else None."""
+    k = next((i for i, b in enumerate(beats or []) if b == "payoff"), None)
+    if not k or k >= min(len(scenes), len(lines or [])) or not isinstance(scenes[k], dict):
+        return None
+    sc = scenes[k]
+    if sc.get("type") == "number" and sc.get("unit"):
+        n, unit = str(sc.get("value") or "").strip(), str(sc["unit"]).strip()
+        words = [n] + [w for w, i in SMALL_NUMBERS.items() if str(i) == n]
+        line = f" {re.sub(r'[^a-z0-9, ]+', ' ', lines[k].lower())} "
+        return (k, n, unit) if any(f" {w} {unit.lower()} " in line for w in words) else None
+    if sc.get("type") != "headline":
+        return None
+    m = THING_ANSWER.match(" ".join(str(sc.get("text") or "").split()))
+    if not m or f" {m.group(1)} {m.group(2)} ".lower() not in f" {re.sub(r'[^A-Za-z0-9, ]+', ' ', lines[k])} ".lower().replace(", ", " "):
+        return None
+    w = m.group(1).lower()
+    return k, "1" if w in ("a", "an") else str(SMALL_NUMBERS.get(w, m.group(1))), m.group(2)
 
 
 def thing_answer(scenes, lines, beats):
     """An answer that is a number of things ("About one pyramid") becomes the payoff's number card, "1 pyramid", drawn as
     big as any other answer. As a headline it was only read in the caption (Short 127: "the answer doesn't stand out").
     Only when the line says it. Changes the scene in place."""
-    k = next((i for i, b in enumerate(beats or []) if b == "payoff"), None)
-    if not k or k >= min(len(scenes), len(lines or [])) or not isinstance(scenes[k], dict) or scenes[k].get("type") != "headline":
-        return scenes
-    m = THING_ANSWER.match(" ".join(str(scenes[k].get("text") or "").split()))
-    if not m or f" {m.group(1)} {m.group(2)} ".lower() not in f" {re.sub(r'[^A-Za-z0-9, ]+', ' ', lines[k])} ".lower().replace(", ", " "):
-        return scenes
-    w = m.group(1).lower()
-    n = "1" if w in ("a", "an") else str(SMALL_NUMBERS.get(w, m.group(1)))
-    scenes[k].update(type="number", value=n, unit=m.group(2), label=str(scenes[k].get("label") or ""))
+    got = answer_things(scenes, lines, beats)
+    if got and scenes[got[0]].get("type") == "headline":
+        scenes[got[0]].update(type="number", value=got[1], unit=got[2], label=str(scenes[got[0]].get("label") or ""))
     return scenes
 
 
@@ -2712,10 +2729,11 @@ def _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, loo
     peak = picfix.peak_scene(video_id, len(scenes))
     n, second = len(scenes), openphoto.second(photos) if only is None or 0 in only else None
     look_at = raws if only is None else {k: raws[k] for k in raws if k in only}
-    said, real = lines, photos
+    from studio import panels
+    said, real = panels.said(lines, photos), photos
     if second:                                    # the opening's second photo is judged with the rest, as one more scene
         look_at, real = {**look_at, n: second[0]}, {**photos, n: second[1]}
-        said = (list(lines) + [""] * n)[:n] + [lines[0] if lines else ""]
+        said = (said + [""] * n)[:n] + [lines[0] if lines else ""]
     try:
         res = finalreview.stills_check(video_id, look_at, said, real, peak=peak)
     except jobs.QuotaWait as e:
@@ -3384,8 +3402,10 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                     picfix.fix_lettering(video_id, scenes, lines, raws, photos, used, look)
                     picfix.peak_takes(video_id, scenes, lines, raws, photos, used, look)
                 if raws:
-                    from studio import openphoto
-                    if openphoto.find(scenes, raws, photos, _eng.outputs_dir("videos", str(video_id), "photos")):
+                    from studio import edit as _edit, openphoto, panels
+                    pf = _eng.outputs_dir("videos", str(video_id), "photos")
+                    panels.apply(scenes, lines, _edit.beats_of(st["lines"], len(scenes)), raws, photos, used, pf)
+                    if openphoto.find(scenes, raws, photos, pf):
                         used["opening_second"] = "the opening changes to another real photo of the same thing"
                     _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, look=look,
                                   stock=look == "hud" and eng["footage"] == "pexels" and footage_ready(),

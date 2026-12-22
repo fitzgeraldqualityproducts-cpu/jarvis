@@ -1145,7 +1145,8 @@ def photo_shots(scenes, raws, spans, photos, folder, every=EXTRA_EVERY, most=MAX
     out, crops = [], {}
     folder = Path(folder)
     for i, sc in enumerate(scenes):
-        if not isinstance(sc, dict) or i not in photos or i not in raws or i >= len(spans):
+        if not isinstance(sc, dict) or i not in photos or i not in raws or i >= len(spans) \
+                or photos[i].get("panels"):                 # two of a thing (panels.py): a closer crop would show one
             out.append(sc)
             continue
         want = min(most, max(1, int(round(float(spans[i]) / every))))

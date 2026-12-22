@@ -68,3 +68,31 @@ def test_promoting_it_takes_the_mark_off(idea, tmp_path, monkeypatch):
     monkeypatch.setattr(video, "metadata", lambda v: {})
     monkeypatch.setattr(qa, "check", lambda v: {"ok": True, "failed": []})
     assert pipeline.promote(vid)[0] == "ready" and not pipeline.held_by_choice()
+
+
+def test_a_real_short_held_like_a_test_keeps_its_idea_for_two_weeks(idea):
+    """Short 127 was held and re-made as a test, and autopilot made Short 130 from the same idea."""
+    now = time.time()
+    vid = _short(1, "rejected", idea, stage_done="validating", error=TEST_HOLD, finished=now)
+    assert topics.release_tested() == 0 and topics.topic(idea)["status"] == "in_production"
+    assert topics.release_tested(now + 15 * 86400) == 1
+    topics.set_status(idea, "in_production")
+    assert pipeline.let_go(vid)[0] and topics.topic(idea)["status"] == "idea"
+
+
+def test_a_plain_test_short_still_gives_its_idea_back(idea):
+    vid = _short(1, "rejected", idea, stage_done="validating", error=TEST_HOLD, finished=time.time())
+    db.set_video(vid, idem_key="test-1")
+    assert topics.release_tested() == 1 and topics.topic(idea)["status"] == "idea"
+
+
+def test_an_idea_already_put_back_is_not_picked_while_its_short_is_held(idea, monkeypatch):
+    """Short 122's idea was back on the list before this was fixed."""
+    from studio import lessons
+    monkeypatch.setattr(lessons, "usable", lambda t: True)
+    monkeypatch.setattr(topics, "pool", lambda now=None: [topics.topic(idea)])
+    vid = _short(1, "rejected", idea, stage_done="rendering", error=TEST_HOLD, finished=time.time())
+    topics.set_status(idea, "idea")
+    assert topics.pick_next(mark=False) is None
+    pipeline.let_go(vid)
+    assert topics.pick_next(mark=False)["id"] == idea
