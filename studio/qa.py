@@ -220,7 +220,8 @@ def script_numbers(row):
                 out.add(round(float(m.group(1).replace(",", "")) * _SCALE[m.group(2).lower()], 6))
             except ValueError:
                 pass
-        out.update(rules.decades(x))               # "seventies" said, "1970s" on screen
+        # "four million" said, 4,000,000 on screen (Short 127 failed for it); "seventies" said, "1970s" on screen
+        out.update(round(abs(v), 6) for v, _ in rules.heard(x) + rules.spelled(x))
     return out
 
 

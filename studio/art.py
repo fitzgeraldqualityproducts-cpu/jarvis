@@ -2098,10 +2098,11 @@ def grade(img, target=None, strength=GRADE_STRENGTH):
     return Image.fromarray(np.clip(out, 0, 255).astype("uint8"), "RGB")
 
 
-def prepare(raw, pal, look="diagram", W=1080, H=1920, hd=None, parts=False):
+def prepare(raw, pal, look="diagram", W=1080, H=1920, hd=None, parts=False, counter=True):
     """The raw picture as a scene background: covers the frame, softened, dimmed, darker at the top and
     bottom (where the handle and captions sit). In the cinematic look ("hud") the picture stays bright and
-    only a soft shade sits behind the counter and the caption. Returns a PIL RGB image."""
+    only a soft shade sits behind the counter (counter: does this scene show one?) and the caption. Returns a PIL
+    RGB image."""
     from PIL import Image, ImageFilter
     sharp = bool(hd and Path(hd).exists() and (Path(hd) == Path(raw) or fresh(hd, raw)))   # never an old picture's copy
     img = Image.open(hd if sharp else raw).convert("RGB")
@@ -2117,7 +2118,7 @@ def prepare(raw, pal, look="diagram", W=1080, H=1920, hd=None, parts=False):
     img = img.filter(ImageFilter.GaussianBlur(blur))
     if look == "hud":
         a = np.asarray(img).astype(np.float32)
-        shade = hud_shade(W, H)
+        shade = hud_shade(W, H, counter)
         shaded = Image.fromarray(np.clip(a * (1 - shade), 0, 255).astype("uint8"), "RGB")
         return (shaded, img, shade) if parts else shaded
     a = np.asarray(img).astype(np.float32) * DIM
@@ -2137,10 +2138,16 @@ def cover(img, W=1080, H=1920):
     return img.crop((x, y, x + W, y + H))
 
 
-def hud_shade(W=1080, H=1920):
-    """The cinematic look's soft shade (0-0.6) behind the counter and the caption, as an (H, W, 1) array."""
+def hud_shade(W=1080, H=1920, counter=True):
+    """The cinematic look's soft shade (0-0.6) behind the counter and the caption, as an (H, W, 1) array.
+    Short 127's bright skies showed it as a dark smudge top left, in scenes with no counter at all, and a dark band
+    across the middle. So the counter's part is only there when the scene has one, and under the bold type, whose
+    letters carry their own black outline, both parts are lighter and fade out over a longer way."""
+    from studio import video
+    bold = video.type_style() == "bold"
     yy = np.linspace(0, 1, H)[:, None, None]
     xx = np.linspace(0, 1, W)[None, :, None]
-    hud = np.clip(1 - np.hypot((xx - 0.18) / 0.55, (yy - 0.2) / 0.16), 0, 1) * 0.5     # behind the counter
-    cap = np.exp(-((yy - 0.66) / 0.07) ** 2) * 0.42                                   # behind the caption
+    r = np.hypot((xx - 0.18) / 0.55, (yy - 0.2) / 0.16)                               # behind the counter
+    hud = 0 * r if not counter else 0.3 * np.exp(-(r / 0.75) ** 2) if bold else 0.5 * np.clip(1 - r, 0, 1)
+    cap = np.exp(-((yy - 0.66) / (0.11 if bold else 0.07)) ** 2) * (0.18 if bold else 0.42)       # behind the caption
     return np.clip(hud + cap, 0, 0.6).astype(np.float32)
