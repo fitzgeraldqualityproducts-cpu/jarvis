@@ -446,7 +446,7 @@ def write(topic, feedback=None, previous=None, only_originality=False, keep_orig
             critic_fix = ("\n\nThe CRITIC scored its hook, pacing or CTA too low. This "
                           "is a real rewrite of the wording, not a touch-up: cut every line that adds nothing new, "
                           f"keep each line under {rules.PACE_LINE_MAX} words, say the answer plainly in the payoff "
-                          f"line in {rules.PAYOFF_MAX} words or fewer, and end on ONE clear CTA in plain words the "
+                          f"line in {rules.PAYOFF_MAX} words or fewer, and end on ONE clear last line in plain words the "
                           "viewer already knows, " + rules.CTA_RULE + ". Do every line-level fix the critic lists. "
                           "Keep the facts, numbers, calculation and story order.")
         fix = ("\n\nYour previous draft failed review. Fix EVERY problem below and change nothing else that was fine. "
@@ -914,7 +914,7 @@ def early_problems(draft):
         out.append("critic: " + ", ".join(f"{k} {ed[k]:g}/10" for k in low) + (f": {note[:200]}" if note else "")
                    + ("; make the hook stop a scroller in its first 4 words" if "hook" in low else "")
                    + ("; " + "; ".join(pacing[:4]) if pacing else "")
-                   + ("; end on a CTA, " + rules.CTA_RULE if "cta" in low else ""))
+                   + ("; fix the last line: it should be " + rules.CTA_RULE if "cta" in low else ""))
     out += rules.viral(ed.get("viral"), len(draft.get("lines") or []))[1]   # the virality gate: any "no" -> the one rewrite
     a = ed.get("answered")
     if isinstance(a, (int, float)) and a < EARLY_ANSWERED_MIN:
@@ -1015,8 +1015,7 @@ Also score each draft as the CRITIC, 1-10 each, against this scale, not against 
 Shorts you have read, 8 = clean and ready to film (follows the brief, nothing a viewer would trip on), 7 = one small
 fix you can name, 6 = one clear flaw, 5 or less = it doesn't work yet. "hook" (the draft's best hook: does it stop a
 scrolling thumb in its first 4 words?), "pacing" (every line moves on at a spoken rhythm, no dead or stiff spot,
-natural spoken English), "cta" (is the LAST line one clear call to action, """ + rules.CTA_RULE + """? anything
-else (""" + rules.CTA_BANNED + """) scores 4), "answered" 0-10 (does the payoff answer the hook's question plainly? when the hook asks
+natural spoken English), "cta" (""" + rules.ENDING_ASK + """), "answered" 0-10 (does the payoff answer the hook's question plainly? when the hook asks
 "how cold/fast/far..." the payoff must say the actual amount; a difference ("71.5 degrees colder") or a rate alone
 scores 3 at most) and "note": for any score
 under 8, quote the exact line and say the fix in one sentence; otherwise "".
