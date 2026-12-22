@@ -14,10 +14,16 @@ KNOWN = re.compile(r"\b(voyager|pioneer 1[01]|new horizons|cassini|galileo space
 ROCKET = re.compile(r"\b(launch(?:es|ed|ing)?|lift(?:s|ed|ing)?[- ]?off|blast(?:s|ed|ing)?[- ]?off|rockets?|boosters?|"
                     r"fairings?|encapsulat\w*|launchpad|titan (?:iii|iv|3|4)|atlas v|centaur)\b", re.I)
 IN_TITLE = re.compile(r"\b(spacecraft|probe|model|rover|lander|orbiter|telescope|selfie|self-portrait)\b", re.I)
+# not the machine: a map with a speck of it on it, or one part of it
+MAPS = re.compile(r"\b(heliosheath|heliosphere|heliopause|stagnation|magnetospher\w*|magnetotail|bow shock|map|chart|diagram|"
+                  r"timeline|trajector\w*|locations?|antenna|solar arrays?|instruments?|mirrors?|close-?up|"
+                  r"logo|patch|poster|infographic)\b", re.I)
+LETTERS = 12              # a picture with more printed letters than this (its own "NASA" aside) is a labelled one
+HULL = re.compile(r"nasa|unitedstates|usa|esa|jpl")
 SHOWS = ("a spacecraft with a dish antenna and solar panels floating in space", "a space probe", "a robotic rover on a planet",
          "a space telescope in orbit")
 NOT_SHOWS = ("a rocket launching with smoke and flames", "a photo of a planet or moon", "a photo of the Sun",
-             "a diagram or chart with labels", "people in a clean room or at a meeting", "a star field")
+             "a diagram or chart with labels", "a colourful map of a glowing bubble around the Sun in space", "people in a clean room or at a meeting", "a star field")
 MOST = 5                  # pictures downloaded for one kind (real, then artist's views): one OpenCLIP run looks at all
 _found = {}               # (folder, name) -> [(path, info)]: one search for all the scenes about the same machine
 
@@ -54,6 +60,8 @@ def titled(title, name):
     names = [w for w in words if not w.isdigit() and w not in ("spacecraft", "probe", "rover", "the", "nasa")]
     if not names or not all(footage._names(w, low) for w in names):
         return False
+    if nums and re.search(re.escape(names[-1]) + r"s\b", low):          # "Voyagers in ...": a map of both of them
+        return False
     said = re.findall(re.escape(names[-1]) + r"[\s-]*(\d+)\b", low)
     return not (nums and said) or nums[-1] in said
 
@@ -67,7 +75,7 @@ def candidates(answer, name, drawn):
         nid, title = str(d.get("nasa_id") or ""), str(d.get("title") or "")
         low = f" {title} {d.get('description', '')} ".lower()
         if not nid or d.get("media_type") not in (None, "image") or not it.get("href") or not titled(title, name) \
-                or ROCKET.search(title) or footage._NASA_SKIP.search(low) or re.search(r"credit[s]?:\s*(?!nasa)", low):
+                or ROCKET.search(title) or MAPS.search(title) or footage._NASA_SKIP.search(low) or re.search(r"credit[s]?:\s*(?!nasa)", low):
             continue
         art = bool(footage.NASA_RENDER.search(low))
         if art != drawn or not (art or IN_TITLE.search(title)):
@@ -101,14 +109,27 @@ def views(name, folder):
                     continue
                 seen.add(c["id"])
                 try:
-                    path = footage.nasa_file(c, folder)
-                except Exception:
+                    path = footage.nasa_file(c, folder, dark_ok=True)     # its black edges are space, not a scan's
+                    path = path and fill_frame(path, Path(path).with_name(Path(path).stem + "_craft.jpg"))
+                    if path and labelled(path):
+                        path = None
+                except Exception as e:
+                    print(f"(picture {c['id']} of {name} skipped: {str(e)[:80]})")
                     path = None
                 if path:
                     got.append((path, dict(c, shows="craft", drawn=drawn), drawn))
                     n += 1
     _found[key] = shown = _that_show_it(got)
     return shown
+
+
+def labelled(path):
+    """Does the picture have writing printed on it (labels, a title), more than a machine carries on its side?"""
+    from studio import screentext
+    if screentext.mode() == "off" or not screentext.available():
+        return False
+    said = re.sub(r"[^a-z0-9]", "", "".join(screentext.lettering(path)).lower())
+    return len(HULL.sub("", said)) > LETTERS
 
 
 def _that_show_it(got):
@@ -132,10 +153,85 @@ def photo(scene, name, folder, used=(), opening=False):
     from studio import footage
     if not is_probe(scene, name):
         return footage.photo(name, folder, used=used, opening=opening)
-    for path, info in views(name, folder):
-        if info["id"] not in used and Path(path).exists():
-            return path, dict(info)
+    left = [(p, i) for p, i in views(name, folder) if i["id"] not in used and Path(p).exists()]
+    if opening:                                              # the first frame may not be half empty dark screen
+        from studio import picfix
+        left.sort(key=lambda v: picfix.too_dark(v[0], OPEN_DARK))
+    if left:
+        return left[0][0], dict(left[0][1])
     path, info = footage.photo(name, folder, used=used, opening=opening)
     if path and is_launch(info):
         return None, f"only a launch photo of {name}"
     return path, info
+
+
+# ---------- making it fill a phone screen ----------
+
+SPACE = 0.4               # at least this share of near-black pixels: a machine on black space, cropped and lifted
+MAX_CLOSER = 1.6          # how much closer than a full-height crop, and only while the crop stays CROP_MIN px wide
+CROP_MIN = 560
+OPEN_DARK = 0.45          # qa.OPEN_DARK_MAX, with room for the camera move
+
+
+def trimmed(im):
+    """The picture without the white caption strip NASA prints under some shuttle photos ("S125E006922")."""
+    import numpy as np
+    g = np.asarray(im.convert("L").resize((64, im.height)), dtype=np.float32)
+    white = np.median(g, axis=1) > 235
+    n = 0
+    while n < im.height * 0.08 and white[im.height - 1 - n]:
+        n += 1
+    return im.crop((0, 0, im.width, im.height - n - 2)) if n >= 4 else im
+
+
+def machine_box(im):
+    """(x0, y0, x1, y1, cx, cy) of the biggest lit thing on black space (stars are too small to count), or None."""
+    import cv2
+    import numpy as np
+    k = min(1.0, 640 / max(im.size))
+    g = np.asarray(im.convert("L").resize((max(1, round(im.width * k)), max(1, round(im.height * k)))), dtype=np.uint8)
+    if float((g < 45).mean()) < SPACE:
+        return None
+    soft = cv2.GaussianBlur(g, (0, 0), 3)
+    lit = (soft > max(28, float(np.median(soft)) + 14)).astype(np.uint8)
+    lit = cv2.morphologyEx(lit, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
+    n, lab, stats, _ = cv2.connectedComponentsWithStats(lit, connectivity=8)
+    if n < 2:
+        return None
+    # detail tells the machine from a glowing cloud or a planet's smooth edge
+    edge = np.abs(cv2.Laplacian(g, cv2.CV_32F))
+    best = max(range(1, n), key=lambda i: float(edge[lab == i].sum()))
+    x, y, w, h, a = (int(v) for v in stats[best])
+    if a < 0.004 * g.size:
+        return None
+    ys, xs = np.nonzero(lab == best)
+    wt = edge[ys, xs] + 1.0
+    return x / k, y / k, (x + w) / k, (y + h) / k, float((xs * wt).sum() / wt.sum()) / k, float((ys * wt).sum() / wt.sum()) / k
+
+
+def fill_frame(path, out):
+    """Saves the picture to out, ready for a tall phone screen: no caption strip, and a machine on black space centred, close
+    up and bright enough to see (a middle crop cut the probe off, and it read as an almost black picture). Returns out."""
+    import numpy as np
+    from PIL import Image
+    with Image.open(path) as f:
+        im = trimmed(f.convert("RGB"))
+    box = machine_box(im)
+    if box:
+        x0, y0, x1, y1, cx, cy = box
+        h = min(im.height, im.width * 16 / 9)
+        need = max((y1 - y0) * 1.25, (x1 - x0) * 1.15 * 16 / 9)
+        h = min(h, max(need, h / MAX_CLOSER, min(h, CROP_MIN * 16 / 9)))
+        w = h * 9 / 16
+        # all of it when it fits, else around its busiest part (the body and the dish, not the end of a boom)
+        mx, my = ((x0 + x1) / 2 if x1 - x0 <= w else cx), ((y0 + y1) / 2 if y1 - y0 <= h else cy)
+        left, top = min(max(0, mx - w / 2), im.width - w), min(max(0, my - h / 2), im.height - h)
+        im = im.crop((round(left), round(top), round(left + w), round(top + h)))
+        a = np.asarray(im, dtype=np.uint8)
+        top_ = float(np.percentile(a.max(-1), 98))
+        if top_ < 200 or a.mean() < 45:                     # NASA's dim Voyager views: lift the shadows, keep the white
+            x = np.arange(256) / 255.0
+            lut = np.clip(255 * (np.minimum(1.0, x * 255 / max(120.0, top_)) ** 0.7), 0, 255).astype(np.uint8)
+            im = Image.fromarray(lut[a])
+    im.save(out, quality=95)
+    return out

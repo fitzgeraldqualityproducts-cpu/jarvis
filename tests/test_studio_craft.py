@@ -1,6 +1,7 @@
 """A named spacecraft is shown as itself, never by its launch rocket (Shorts 118 and 124; Connor's yes 2026-12-22)."""
+import numpy as np
 import pytest
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from studio import art, craft, footage, video
 
@@ -17,7 +18,9 @@ ITEMS = [_item("PIA21747", "Voyager 1 Launch", "Voyager 1 lifts off on a Titan r
          _item("PIA17462", "Voyager 1 Entering Interstellar Space (Artist Concept)", "An artist's concept."),
          _item("PIA00001", "Voyager 2 at Neptune (Artist Concept)", "An artist's concept."),
          _item("PIA00002", "Voyager 1 Image of Jupiter", "Jupiter seen by Voyager 1."),
-         _item("PIA00003", "Voyager Heliosphere Chart", "Illustration of the heliosphere.")]
+         _item("PIA17033", "Voyagers in the Heliosheath Cropped", "An artist's concept."),
+         _item("PIA15173", "Voyager 1 Encounters Stagnation Region Artist Concept", "An artist's concept."),
+         _item("PIA00003", "Voyager and a Glowing Bubble", "Illustration of the heliosphere.")]
 
 
 @pytest.fixture
@@ -83,3 +86,54 @@ def test_a_checked_spacecraft_picture_is_not_turned_down_later(monkeypatch, tmp_
     Image.new("RGB", (64, 64), (90, 90, 90)).save(p)
     got = video._photos_that_fit([SC, SC], {0: (p, {"shows": "craft"}), 1: (p, {"title": "Voyager 1"})})
     assert set(got) == {0}
+
+
+def _probe_on_space(p, box, size=(1200, 900), level=70, strip=0):
+    im = Image.new("RGB", size, (4, 4, 6))
+    d = ImageDraw.Draw(im)
+    for y in range(box[1], box[3], 12):
+        d.rectangle((box[0], y, box[2], y + 6), fill=(level, level, level))
+    if strip:
+        d.rectangle((0, size[1] - strip, size[0], size[1]), fill=(255, 255, 255))
+    im.save(p)
+    return p
+
+
+def test_a_dim_probe_at_the_side_is_centred_brought_closer_and_lit(tmp_path):
+    p = _probe_on_space(tmp_path / "p.png", (150, 300, 400, 560))
+    out = craft.fill_frame(p, tmp_path / "o.jpg")
+    im = Image.open(out)
+    assert abs(im.width / im.height - 9 / 16) < 0.01
+    a = np.asarray(im.convert("L"))
+    xs = np.nonzero(a.max(0) > 60)[0]
+    assert xs[0] > 5 and xs[-1] < im.width - 5 and a.max() > 110      # all of it in the picture, brighter than 70
+
+
+def test_the_white_caption_strip_is_cut_off(tmp_path):
+    im = Image.open(craft.fill_frame(_probe_on_space(tmp_path / "p.png", (400, 200, 900, 600), strip=24), tmp_path / "o.jpg"))
+    assert np.asarray(im.convert("L"))[-1].max() < 60
+
+
+def test_a_photo_of_a_rover_in_a_bright_room_is_left_alone(tmp_path):
+    Image.new("RGB", (900, 700), (200, 200, 190)).save(tmp_path / "r.png")
+    assert Image.open(craft.fill_frame(tmp_path / "r.png", tmp_path / "o.jpg")).size == (900, 700)
+
+
+def test_printed_labels_are_refused_but_a_name_on_the_hull_is_not(monkeypatch):
+    from studio import screentext
+    monkeypatch.setattr(screentext, "mode", lambda: "block")
+    monkeypatch.setattr(screentext, "available", lambda: True)
+    monkeypatch.setattr(screentext, "lettering", lambda p: ["Stagnation region", "Inner edge"])
+    assert craft.labelled("x.png")
+    monkeypatch.setattr(screentext, "lettering", lambda p: ["NASA", "United States"])
+    assert not craft.labelled("x.png")
+
+
+def test_the_dark_picture_rule_keeps_a_probe_on_black_space(monkeypatch, tmp_path):
+    from studio import picfix
+    monkeypatch.setattr(picfix, "dark", lambda p: 0.6)
+    p = tmp_path / "v.png"
+    p.write_bytes(b"x")
+    raws, photos, used = {0: p}, {0: {"id": "a", "shows": "craft", "painted": str(p)}}, {}
+    picfix.fix_dark(1, [SC], [""], raws, photos, used, "hud")
+    assert 0 in photos and not used
