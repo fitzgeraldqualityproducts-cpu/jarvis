@@ -6,7 +6,7 @@ it. A script that fails is rewritten with the notes, at most twice, then dropped
 import json
 import re
 
-from builder import ask, blueprint, concept, db, original, stage
+from builder import ask, blueprint, concept, db, learn, original, stage
 from studio.jobs import Permanent, Transient
 
 IDEAS = 10
@@ -102,8 +102,9 @@ This is how a good one sounds, for comparison (another story, so don't ask for i
 {liked}
 
 Long rolling sentences are wanted here; never ask for shorter ones. Judge the idea the script has: don't ask for the plot, accident or
-objects of the video the format came from.
-
+objects of the video the format came from. format_match is about structure and pace only: never ask for that video's catchwords, its
+props, a celebration or a closing screen.
+{said}
 Score 1-10 (8 = ready to film): logic, flow (read aloud, is it one person
 telling a story, or choppy captions?), progression (does each step top the last, by its own logic?), funny, clarity, hook, ending,
 format_match, visuals (does every shot show what its words mean, with variety?). "unsafe": anything hateful, sexual,
@@ -251,6 +252,7 @@ def write(video_id, beat=lambda s: None):
     prod = blueprint.numbers(bp)
     meta = v["meta"]
     notes, draft = meta.get("fix") or [], v["script"]
+    example, said = learn.liked(p["id"], LIKED, video_id), learn.said(p["id"])
     for turn in range(int(meta.get("rewrites") or 0), REWRITES + 1):
         if draft is None or notes:
             beat("Writing the script" if draft is None else "Rewriting the script")
@@ -259,17 +261,19 @@ def write(video_id, beat=lambda s: None):
                 fix = ("\n\nYour last draft:\n" + json.dumps(draft) + "\nRewrite it. Keep what works and fix all of this:\n- "
                        + "\n- ".join(notes))
             draft = tidy(ask.data(SCRIPT_PROMPT.format(
-                channel=concept.text(p), brief=blueprint.brief(bp), learned=_learned(p),
+                channel=concept.text(p), brief=blueprint.brief(bp), learned=_learned(p) + learn.for_writer(p["id"]),
                 idea=json.dumps({k: idea[k] for k in ("title", "hook", "angle", "category")}),
-                menu=stage.menu(), flow=FLOW, liked=LIKED, words=prod["words"], shot_words=max(3, round(prod["shot_s"] * prod["pace"])),
+                menu=stage.menu(), flow=FLOW, liked=example, words=prod["words"], shot_words=max(3, round(prod["shot_s"] * prod["pace"])),
                 fix=fix), "script"))
             db.update("videos", video_id, script=draft, title=draft["title"])
         notes = problems(p, draft, video_id)
         verdict = None
         if not notes:
             beat("Checking the script")
-            verdict = judge(bp, draft)
+            verdict = judge(bp, draft, example, said)
             notes = verdict["fixes"]
+        learn.keep(video_id, draft, notes, verdict)
+        if verdict:
             best = db.video(video_id)["meta"].get("best")
             if notes and best and best["average"] > verdict["average"]:      # the rewrite made it worse: go on from the better one
                 draft, notes, verdict = best["script"], best["fixes"], best["judge"]
@@ -278,15 +282,17 @@ def write(video_id, beat=lambda s: None):
                 db.merge_meta(video_id, best={"average": verdict["average"], "script": draft, "fixes": notes, "judge": verdict})
         db.merge_meta(video_id, rewrites=turn + 1, fix=notes, judge=verdict)
         if not notes:
+            learn.passed(video_id, draft)
             return draft
         db.log(f"Script \"{draft['title']}\" needs work: " + "; ".join(notes)[:300], p["id"])
     raise Permanent("the script didn't pass its checks after two rewrites: " + "; ".join(notes)[:400])
 
 
-def judge(bp, script):
+def judge(bp, script, example=LIKED, said=()):
     """{"scores", "average", "fixes"}: fixes is empty only when it passed."""
     show = {"title": script["title"], "scenes": [{k: s[k] for k in ("beat", "place", "panic", "shots")} for s in script["scenes"]]}
-    ans = ask.data(JUDGE_PROMPT.format(brief=blueprint.brief(bp), liked=LIKED, script=json.dumps(show)), "script check")
+    ans = ask.data(JUDGE_PROMPT.format(brief=blueprint.brief(bp), liked=example, script=json.dumps(show),
+                                       said="The channel's owner said about earlier videos (weigh this most): " + " | ".join(said) + "\n" if said else ""), "script check")
     raw = ans.get("scores") if isinstance(ans, dict) and isinstance(ans.get("scores"), dict) else {}
     try:
         scores = {k: min(10.0, max(0.0, float(raw[k]))) for k in SCORES}

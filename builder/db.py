@@ -29,6 +29,12 @@ MIGRATIONS = ["""
     CREATE TABLE log (id INTEGER PRIMARY KEY, t REAL, project_id INTEGER, level TEXT, msg TEXT, told INTEGER DEFAULT 0);
     CREATE INDEX videos_state ON videos(state);
     CREATE INDEX tasks_status ON tasks(status)
+""", """
+    CREATE TABLE drafts (id INTEGER PRIMARY KEY, project_id INTEGER, video_id INTEGER, made_by TEXT, script TEXT, notes TEXT DEFAULT '[]',
+        scores TEXT, average REAL, created REAL);
+    CREATE TABLE examples (id INTEGER PRIMARY KEY, project_id INTEGER, video_id INTEGER, kind TEXT, before TEXT, after TEXT, note TEXT,
+        created REAL);
+    CREATE INDEX drafts_video ON drafts(video_id)
 """]
 
 _conns = {}

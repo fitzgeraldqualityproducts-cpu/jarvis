@@ -9,7 +9,7 @@ import threading
 import time
 import uuid
 
-from builder import blender, check, compose, concept, db, make, options, stage, video_dir, write
+from builder import blender, check, compose, concept, db, learn, make, options, stage, video_dir, write
 
 TRIES = 4
 WAITS = (60, 600, 3600)
@@ -272,6 +272,10 @@ def tick():
             _busy.clear()
         return True
     autopilot()
+    try:
+        learn.weekly()
+    except Exception as e:                                     # a note is never worth stopping a cartoon for
+        db.log(f"The weekly cartoon note didn't get written: {type(e).__name__}: {e}")
     if db.get("paused") or not db.one(f"SELECT 1 FROM videos WHERE state IN {ACTIVE}"):
         return False
     heavy = "'making','checking'" if blender.installed() and not waiting() else "'none'"
