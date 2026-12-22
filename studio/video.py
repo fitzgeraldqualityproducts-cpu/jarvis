@@ -3441,6 +3441,10 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
         except Exception as e:
             used["music"] = f"{used.get('music', 'none')}; the ambient bed failed too: {str(e)[:120]}"
     beats = edit.beats_of(st["lines"], len(scenes))
+    if hud_list and eng["compose"] == "remotion":  # a number never shows before the voice gets to it
+        from studio import screenplan
+        if screenplan.mode():
+            hud_list = screenplan.wait_for_voice(hud_list, words, starts)
     cue_list = edit.cues(starts, beats, hud_list, words)
     if core_look:                                  # a pattern interrupt between 8 and 14 s
         ic = rules.interrupt_cue(starts, beats, words)
@@ -3538,6 +3542,10 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                         wait = text_wait(cap_props.get("pages"), starts[k], starts[k + 1]) or 0
                         if at is not None and at - wait > 0.6:
                             ovs[k] = dict(ov, valueAt=round(at - wait, 3))
+            def comes_in(k):                       # when scene k's counter and card appear, seconds into it
+                wait = text_wait(cap_props.get("pages"), starts[k], starts[k + 1]) or 0
+                own = 0 if k in ovs else float((hud_list[k] or {}).get("textAt") or 0) if hud_list else 0
+                return max(wait, own)
             props = {"fps": FPS, "width": W, "height": H, "duration": round(end, 3), "audio": padded.name,
                      "words": [{"w": w["w"], "s": float(w["s"]), "e": float(w["e"])} for w in words],
                      "palette": {k: pal[k] for k in ("cyan", "amber", "text", "background")},
@@ -3553,9 +3561,7 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                                  **({"overlay": ovs[k]} if k in ovs else {}),
                                  **({"transition": scenes[k]["transition"]}
                                     if scenes[k].get("transition") in ("fade", "zoom") and board_on else {}),
-                                 **({"textAt": text_wait(cap_props.get("pages"), starts[k], starts[k + 1])}
-                                    if look == "hud" and k and text_wait(cap_props.get("pages"), starts[k],
-                                                                         starts[k + 1]) else {})}
+                                 **({"textAt": comes_in(k)} if look == "hud" and k and comes_in(k) else {})}
                                 for k in range(len(scenes))],
                      **({"fx": cue_list} if lively else {})}
             with engines.heavy("Remotion render"):
