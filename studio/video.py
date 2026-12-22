@@ -2804,6 +2804,20 @@ def recheck_on():
 STANDIN_LENDS = 1         # Short 114: how many other scenes one good picture may fill in for
 
 
+def _lent_already(scenes, raws, photos, good):
+    """{scene: how many other scenes show its picture already}. Every call used to start from none, so the one good photo
+    of the Sun went into scene after scene (the re-made Short 85, 2026-12-22, showed it behind nearly every line)."""
+    def same(j, k):
+        if str(raws[j]) == str(raws[k]):
+            return True
+        a, b = photos.get(j), photos.get(k)
+        if isinstance(a, dict) and isinstance(b, dict) and a.get("id") and a.get("id") == b.get("id"):
+            return True
+        sc = scenes[k] if k < len(scenes) and isinstance(scenes[k], dict) else {}
+        return sc.get("lent_from") == j and Path(str(raws[k])).name.startswith("standin_")
+    return {j: sum(1 for k in raws if k != j and same(j, k)) for j in good}
+
+
 def _stand_ins(scenes, raws, photos, which, how, folder, avoid=(), video_id=None):
     """Each scene in which gets a real photo of its own thing when one fits, else the picture of a good nearby scene
     (shown closer), never a plain background while any good picture exists. avoid: scenes whose own pictures aren't
@@ -2819,7 +2833,7 @@ def _stand_ins(scenes, raws, photos, which, how, folder, avoid=(), video_id=None
         lends_max = int(config.general().get("standin_lends", STANDIN_LENDS))
     except Exception:
         lends_max = STANDIN_LENDS
-    lent = {}
+    lent = _lent_already(scenes, raws, photos, good)
     for k in sorted(which, key=lambda k: (k != 0, k)):      # the opening first: it gets the first real photo
         if video_id is not None and _photo_instead(video_id, scenes, k, raws, photos, folder, any_thing=True):
             how[k] = "a real photo of its own thing"
@@ -2840,6 +2854,8 @@ def _stand_ins(scenes, raws, photos, which, how, folder, avoid=(), video_id=None
         else:
             raws[k] = art.reframe(raws[src], folder / f"standin_{k + 1:02d}.png", k)
             how[k] = "a nearby scene's picture, shown closer"
+            if k < len(scenes) and isinstance(scenes[k], dict):
+                scenes[k]["lent_from"] = src
         if not free:
             how[k] += " (every good picture already lent)"
 
@@ -3360,6 +3376,9 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
         used["look"] = "cinematic (the reference style)" if look == "hud" else "diagram"
     opening = {"kind": "photo", **photos[0].get("frame", {})} if 0 in photos else \
         {"kind": "picture" if 0 in bgs else "drawn", "size": list(art_size()) if 0 in bgs else [W, H]}
+    for i, sc in enumerate(scenes):            # a re-make uses its saved plan, which may be from before this rule (Short 85)
+        if isinstance(sc, dict) and i < len(lines or []):
+            sc.update(rules.spoken_scale(lines[i], sc))
     hud_list = huds(scenes, lines) if look == "hud" else None
     if hud_list and lines:
         hud_list = hook_header(hud_list, lines[0])
