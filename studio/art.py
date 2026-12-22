@@ -647,11 +647,16 @@ SHAPELESS = re.compile(r"\b(storms?|thunder ?storms?|thunder ?clouds?|clouds?|cl
                        r"waves?|ocean|sea|waterfalls?|rivers?|floods?|nebula(?:e|s)?|galax(?:y|ies)|dust|sand ?storms?|"
                        r"weather|darkness|shadows?|rainbows?|plasma)\b", re.I)
 
+# Water on its own is the same: Short 115's "clear, glassy water drop" came back in three scenes, its reference picture was a
+# pointed glass teardrop standing on a table, and every drop, and even the umbrella it lands on, copied it
+WATER_BITS = re.compile(r"\b(?:rain|water|dew)[- ]?drop(?:s|lets?)?\b|\bdroplets?\b|\bdrops? of (?:rain|water|dew)\b|"
+                        r"\bsplash(?:es)?\b|\bpuddles?\b|\bbubbles?\b", re.I)
+
 
 def shapeless(thing):
     """True for a "thing" with no outline of its own (a storm, a cloud, the sky): it can't be drawn alone on a plain
     background or cut out of a photo without turning into a blob."""
-    return bool(SHAPELESS.search(str(thing or "")))
+    return bool(SHAPELESS.search(str(thing or "")) or WATER_BITS.search(str(thing or "")))
 
 
 def is_person(thing):

@@ -1,0 +1,53 @@
+"""Cartoon TikTok maker: studies one TikTok Connor saves and makes original 3D cartoon stories in that format.
+
+    reference video -> measured + looked at -> FORMAT BLUEPRINT -> three channel ideas (Connor picks one)
+    -> story ideas -> script -> checks -> voice -> Blender -> captions and sound -> quality gate -> ready-to-post folder
+
+Connor posts the videos himself (his pick, 2026-12-22): TikTok's posting API keeps videos from unreviewed apps private and
+doesn't accept tools made for one's own accounts. Nothing here signs in anywhere or uploads anything.
+
+HussUniversity always goes first: heavy work here waits whenever the studio has a Short to build, and Claude calls come
+out of the studio's own daily limit, at most "claude_per_day" of them (budgeting in ask.py).
+
+Modules:
+    db              studio_data/builder/builder.db: projects, references, tasks, ideas, videos, log
+    options         the settings Connor can change on the page (kept in the database)
+    ask             Claude Code on Connor's plan, inside the shared daily limit
+    intake          a TikTok file (or a link's public details)
+    analyze         measures the reference: cuts, camera, colours, captions, voice, music, timing
+    blueprint       the structured format blueprint, from the measurements plus one look by Claude
+    concept         three channel ideas and the chosen one's strategy document and artwork
+    original        similarity checks against the reference and against earlier videos
+    write           story ideas, scripts and the script quality gate
+    blender_worker  draws the shots (runs inside the blender environment)
+    compose         frames + voice + sounds + captions -> the finished video
+
+Data lives in studio_data/builder/, which updates and self-edits already never touch."""
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def home():
+    from studio import home as studio_home
+    return studio_home() / "builder"
+
+
+def data_dir(*parts):
+    p = home().joinpath(*parts)
+    p.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+def video_dir(video_id):
+    """One video's folder: on the PC's big D: drive when there is one (Connor's storage rule), else with the data."""
+    from studio import videos_base
+    base = videos_base()
+    if base is not None:
+        try:
+            p = base.parent / "builder" / str(int(video_id))
+            p.mkdir(parents=True, exist_ok=True)
+            return p
+        except OSError:
+            pass
+    return data_dir("videos", str(int(video_id)))

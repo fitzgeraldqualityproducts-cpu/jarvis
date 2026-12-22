@@ -699,7 +699,7 @@ def handle(text, _part=False):
         LAST_SELF_EDIT.clear()
         voice.say(do_self_edit(request))
         return True
-    if studio_dashboard_command(t):
+    if studio_dashboard_command(t) or cartoons_command(t):
         return True
     if studio_held_command(t):
         return True
@@ -1199,6 +1199,25 @@ def start_studio():
         print(f"(YouTube business module didn't start: {e})")
 
 
+def start_cartoons():
+    """Starts the cartoon TikTok maker's worker (builder/). It makes nothing by itself until Connor switches it on there."""
+    try:
+        import atexit
+        from builder import worker
+        worker.start(lambda: is_busy() or updater.holding())
+        atexit.register(worker.shutdown, 3)
+    except Exception as e:
+        print(f"(cartoon maker didn't start: {e})")
+
+
+def cartoon_news():
+    try:
+        from builder import api
+        return api.news()
+    except Exception:
+        return None, []
+
+
 def clipper_news():
     """Finished clips, failures and questions from the clipper, as one sentence (or None)."""
     try:
@@ -1224,6 +1243,19 @@ def studio_dashboard_command(t):
         return False
     display.open_page("/studio")
     voice.say("Here's the channel's production line. Every Short moves along it live, from idea to YouTube.")
+    return True
+
+
+CARTOONS_VIEW = re.compile(r"\b(?:show|open|pull up|bring up|let me see)(?: me)?(?: up)? (?:the |my )?(?:cartoons?|tik ?toks?|channel builder)"
+                           r"(?: (?:page|dashboard|maker|builder|channel|videos?))*\b")
+
+
+def cartoons_command(t):
+    """"Open the cartoon page": the cartoon TikTok maker (cartoons.html). True if handled."""
+    if not CARTOONS_VIEW.search(t):
+        return False
+    display.open_page("/cartoons")
+    voice.say("Here's the cartoon maker.")
     return True
 
 
@@ -1462,6 +1494,10 @@ def speak_up_loop():
                     if said and speak_up(said):
                         from studio import health as studio_health
                         studio_health.mark_told(ids)
+                    said, ids = cartoon_news()
+                    if said and speak_up(said):
+                        from builder import api as cartoon_api
+                        cartoon_api.mark_told(ids)
                 n = None if late else workforce.news()
                 if n and speak_up(team_news_words(n)):
                     workforce.told(n[0])
@@ -1529,6 +1565,12 @@ def background_busy():
     try:
         from clipper import jobs as clip_jobs
         if clip_jobs.busy():
+            return True
+    except Exception:
+        pass
+    try:
+        from builder import worker as cartoon_worker
+        if cartoon_worker.working():
             return True
     except Exception:
         pass
@@ -1686,6 +1728,7 @@ def main():
         learn.start(is_busy)
         start_clipper()
         start_studio()
+        start_cartoons()
         nightschool.start(lambda: is_busy() or workforce.busy())
         import recall
         recall.start()
