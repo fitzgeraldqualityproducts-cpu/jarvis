@@ -33,6 +33,9 @@ THINGS = [
     ("smartphone", r"\b(smart ?phones?|mobile phones?|cell ?phones?)\b", "smartphone hand",
      [("smartphone", "smartphone")]),
     ("rocket", r"\b(rocket launch(?:es)?|rockets?)\b", "rocket launch", [("launch", "rocket launch")]),
+    # Short 124 (radio signals): three painted dishes in a row came out warped; Voyager's own "white dish" isn't one
+    ("radio dish", r"\b(radio (?:telescopes?|dish(?:es)?|antennas?)|satellite dish(?:es)?|ground (?:station )?antennas?)\b",
+     "radio telescope dish", [("radio telescope", "radio telescope dish"), ("antenna", "Deep Space Network antenna")]),
     ("satellite", r"\bsatellites?\b", "satellite orbit", [("satellite", "satellite in orbit")]),
     ("car", r"\b(cars?|sedans?)\b", "car road", [("car", "car on road")]),
     ("train", r"\b(trains?|locomotives?)\b", "train railway", [("train", "train")]),
@@ -97,7 +100,9 @@ def want(scene, line=""):
         return ""
     words = " ".join(str(scene.get(f) or "") for f in ("art",)).strip()
     # "a stadium full of people" is one photo of a crowd, not a combination of things
-    if not words or COMPOSITE.search(re.sub(CROWD_WORDS, " ", words, flags=re.I)):
+    # and "a giant radio dish" is simply one: real ones are giant
+    plain = re.sub(r"\bgiant (?=(?:white |steel )?(?:radio|satellite) )", "", re.sub(CROWD_WORDS, " ", words, flags=re.I), flags=re.I)
+    if not words or COMPOSITE.search(plain):
         return ""
     key = thing_of(words)
     if not key:
@@ -125,6 +130,12 @@ def prepare(scenes, lines=(), skip=()):
             pass
         out.append(sc)
     return out, notes
+
+
+def crop_thing(name):
+    """The machine a found photo is of, for its crop (art.crop_side), or "": scenery fills the whole photo."""
+    key = str(name or "").strip().lower()
+    return key if key in KEYS and key not in SCENERY and key != "crowd" else ""
 
 
 def is_generic(name):

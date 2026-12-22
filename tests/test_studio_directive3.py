@@ -119,7 +119,7 @@ def test_sky_photos_use_the_orbit_first_score():
 def test_runner_up_photo_is_tried_when_the_best_is_turned_down(monkeypatch, tmp_path):
     spare = tmp_path / "iss.jpg"
     spare.write_bytes(b"x")
-    monkeypatch.setattr(art, "framed_photo", lambda src, out, info=None, whole=False: out.write_bytes(b"y"))
+    monkeypatch.setattr(art, "framed_photo", lambda src, out, info=None, whole=False, thing="": out.write_bytes(b"y"))
     monkeypatch.setattr(art, "fit_on", lambda: True)
     monkeypatch.setattr(art, "clip_scores", lambda ims, texts: [[0.9]])
     scenes = [{"real": "sunrise from space", "art": "a sunrise seen from orbit"}]

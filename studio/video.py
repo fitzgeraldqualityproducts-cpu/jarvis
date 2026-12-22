@@ -925,10 +925,13 @@ def end_on_peak(scenes, raws, photos, peak):
     cake at 14) to an unrelated close-up of the Sun, then the end card jumped back to the cake. The last scene (the
     comment ask) now keeps the peak's picture, which the end card also shows. True when it changed anything.
     Config "end_on_peak": false = the old way."""
-    from studio import art
+    from studio import art, craft
     last = len(scenes) - 1
     if not end_on_peak_on() or peak is None or not 0 < peak < last or peak not in raws or last not in raws:
         return False
+    if (photos.get(last) or {}).get("shows") == "craft" and (photos.get(peak) or {}).get("shows") != "craft" \
+            and craft.is_probe(scenes[last]):
+        return False                               # Short 124: a sunset replaced Voyager on the line about Voyager
     raws[last] = raws[peak]
     photos.pop(last, None)
     if peak in photos:
@@ -2386,7 +2389,7 @@ def _spare_photos(scenes, cands, fits, folder, seen):
     """{scene: (framed photo, info)} from the runners-up of each photo the picture check turned down (ChatGPT
     directive 3, pick 3: Short 112's brightest sunrise was refused and the orbital ones behind it never tried).
     Never raises."""
-    from studio import art
+    from studio import art, photofirst
     out = {}
     for k in [k for k in cands if k not in fits]:
         for n, spare in enumerate((cands[k][1].get("others") or [])[:footage_spares()]):
@@ -2396,7 +2399,8 @@ def _spare_photos(scenes, cands, fits, folder, seen):
                     continue
                 framed = Path(folder) / f"framed_{k + 1:02d}_{spare.get('id')}_hd.png"
                 frame = {}
-                art.framed_photo(path, framed, info=frame, whole=bool(k > 0 and art.ROUND.search(str(scenes[k]["real"]))))
+                art.framed_photo(path, framed, info=frame, whole=bool(k > 0 and art.ROUND.search(str(scenes[k]["real"]))),
+                                 thing=photofirst.crop_thing(scenes[k]["real"]))
                 info = dict({x: v for x, v in spare.items() if x not in ("path", "others")}, frame=frame)
                 if _photos_that_fit(scenes, {k: (framed, info)}):
                     out[k] = (framed, info)
@@ -2509,7 +2513,7 @@ FRAME_TRIES = 3          # photos of one thing tried for a scene when the one fo
 def _framed_next(sc, name, folder, k, used, whole=False):
     """(framed photo, info) of the named thing for scene k, or (None, why). A photo that can't be framed is followed by
     the next one of the same thing (the second make of Short 124 gave up after the first). used (a set) gets the ids."""
-    from studio import art, craft
+    from studio import art, craft, photofirst
     why = ""
     for _ in range(FRAME_TRIES):
         path, info = craft.photo(sc, name, folder, used=used, opening=k == 0)
@@ -2518,7 +2522,8 @@ def _framed_next(sc, name, folder, k, used, whole=False):
         used.add(info["id"])
         out, frame = Path(folder) / f"framed_{k + 1:02d}_{info['id']}_hd.png", {}
         try:
-            art.framed_photo(path, out, info=frame, whole=whole, scan=info.get("shows") != "craft")
+            art.framed_photo(path, out, info=frame, whole=whole, scan=info.get("shows") != "craft",
+                             thing=photofirst.crop_thing(name))
             return out, dict(info, frame=frame)
         except Exception as e:
             why = f" ({str(e)[:60]})" if isinstance(e, ValueError) else ""
@@ -2827,7 +2832,7 @@ def _stand_ins(scenes, raws, photos, which, how, folder, avoid=(), video_id=None
     scenes (config "standin_lends"), a real photo is looked for first, and the opening only borrows a picture when
     nothing else is left. Short 118: the opening's own picture is lent to a later scene only when it is the last
     good picture left, so a launch photo isn't copied into scenes about the far-away probe."""
-    from studio import art, crops
+    from studio import art, crops, space
     good = crops.least_cropped({j: raws[j] for j in raws if j not in which and j not in set(avoid or ())})
     try:
         lends_max = int(config.general().get("standin_lends", STANDIN_LENDS))
@@ -2848,6 +2853,11 @@ def _stand_ins(scenes, raws, photos, which, how, folder, avoid=(), video_id=None
         if src is None:
             raws[k], how[k] = art.plain(folder / f"plain_{k + 1:02d}.png"), "plain"
             continue
+        if (photos.get(src) or {}).get("shows") == "craft" and video_id is not None:
+            got, info = space.in_place_of_craft(video_id, scenes, k, folder)
+            if got:
+                raws[k], photos[k], how[k] = got, info, "a real picture of the Sun or planet it names"
+                continue
         lent[src] = lent.get(src, 0) + 1
         if src in photos:                         # a real photo keeps its credit, shown as itself
             raws[k], photos[k], how[k] = raws[src], dict(photos[src]), "a nearby scene's photo"
@@ -2892,7 +2902,7 @@ def _photo_instead(video_id, scenes, k, raws, photos, folder, any_thing=False):
             return False
         out = pf / f"framed_{k + 1:02d}_{info['id']}_hd.png"
         frame = {}
-        art.framed_photo(path, out, info=frame)
+        art.framed_photo(path, out, info=frame, thing=photofirst.crop_thing(key))
         if k not in _photos_that_fit({k: dict(sc, real=sc.get("real") or key)}, {k: (out, info)}):
             return False
         photos[k] = dict(info, frame=frame, painted=raws.get(k))
