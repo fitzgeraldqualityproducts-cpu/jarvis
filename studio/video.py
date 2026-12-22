@@ -2925,6 +2925,7 @@ def _photo_instead(video_id, scenes, k, raws, photos, folder, any_thing=False):
                 return False
             path, info = footage.commons_photo(key, pf, used=used_ids)
         if not path:
+            print(f"[studio] scene {k + 1}: no real photo of \"{key}\" ({str(info)[:200]})")
             return False
         out = pf / f"framed_{k + 1:02d}_{info['id']}_hd.png"
         frame = {}

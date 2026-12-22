@@ -16,6 +16,7 @@ the smallest file that is still sharp at 1080x1920, and cuts it to the scene (co
 with the cinematic look's shade behind the counter and caption). At most half the scenes use footage, never the
 hook scene (its first frame must match the loop's last), and the AI picture stays the fallback for each scene.
 Downloads are kept on D:\\Jarvis on the PC, so the same clip is never fetched twice."""
+import hashlib
 import json
 import re
 import time
@@ -401,7 +402,8 @@ COMMONS_GET = None        # tests swap this: url -> JSON
 COMMONS_AGENT = "JarvisStudio/1.0 (personal science Shorts tool; free photos with credit)"
 COMMONS_SKIP = re.compile(r"\b(render(ing)?|artist'?s? (concept|impression|rendering)|illustration|diagram|logo|"
                           r"map|drawing|painting|model|toy|lego|replica|mock-?up|cgi|3d|animation|poster|stamp|"
-                          r"patch|insignia|chart|graph|screenshot)\b", re.I)
+                          r"patch|insignia|chart|graph|screenshot|water-?colou?r|engraving|etching|lithograph|"
+                          r"daguerr?e?otype)\b", re.I)
 
 
 def commons_on():
@@ -464,7 +466,58 @@ def commons_candidates(answer, name, used=()):
 
 def _commons_search(words):
     """Commons' answer to a photo search. "Search is currently too busy" comes back as an answer too, and used to count as
-    no photo (Short 127, 2026-12-22): then the plain search, which is lighter, is tried. Raises when that fails as well."""
+    no photo (Short 127, 2026-12-22): then the plain search, which is lighter, is tried. A good answer is kept on disk: it
+    is used again for COMMONS_KEEP_DAYS, and at any age while Commons is busy (it was for 5 of 7 searches that day).
+    Raises when there is no answer at all."""
+    kept, age = _kept_search(words)
+    if kept and age < COMMONS_KEEP_DAYS:
+        return kept
+    try:
+        ans = _ask_commons(words)
+    except Exception:
+        if kept:
+            return kept
+        raise
+    if (ans.get("query") or {}).get("pages") if isinstance(ans, dict) else False:
+        _keep_search(words, ans)
+    return ans
+
+
+COMMONS_KEEP_DAYS = 14
+
+
+def _search_file(words):
+    """Where the answer to a Commons search is kept, or None (tests that bring their own answers)."""
+    if COMMONS_GET:
+        return None
+    from studio import engines
+    name = re.sub(r"[^a-z0-9]+", "_", str(words).lower()).strip("_")[:60]
+    return engines.outputs_dir("commons_searches") / f"{name}_{hashlib.sha1(str(words).encode()).hexdigest()[:8]}.json"
+
+
+def _kept_search(words):
+    """(the kept answer to this search, its age in days), or (None, 0)."""
+    try:
+        f = _search_file(words)
+        if f and f.is_file():
+            return json.loads(f.read_text(encoding="utf-8")), (time.time() - f.stat().st_mtime) / 86400
+    except Exception:
+        pass
+    return None, 0
+
+
+def _keep_search(words, ans):
+    try:
+        f = _search_file(words)
+        if f:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(json.dumps(ans), encoding="utf-8")
+    except Exception:
+        pass
+
+
+def _ask_commons(words):
+    """One Commons search over the network (see _commons_search)."""
     for n, extra in enumerate((" filetype:bitmap", "")):
         if n:
             time.sleep(BUSY_WAIT)
