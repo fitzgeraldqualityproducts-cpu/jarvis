@@ -30,3 +30,12 @@ def test_short_sentences_come_out_as_before():
     page = "Welcome to the page about stars. The Sun's mean radius is 695,700 km. Contact us for more details."
     assert topics.excerpt(page, "The Sun's mean radius is about 695,700 km.") == "The Sun's mean radius is 695,700 km."
     assert topics.excerpt(page, "Bananas are yellow.") == ""
+
+
+def test_a_value_is_never_cut_off_from_its_label():
+    """NASA's Earth fact sheet writes 9.820 where the fact says 9.82, right where a 300-character piece ends."""
+    page = ("Earth Fact Sheet Bulk parameters Mass (10 24 kg) 5.9722 Volume (10 10 km 3 ) 108.321 Equatorial radius (km) "
+            "6378.137 Polar radius (km) 6356.752 Volumetric mean radius (km) 6371.000 Core radius (km) 3485 Ellipticity "
+            "(Flattening) 0.003353 Mean density (kg/m 3 ) 5513 Surface gravity (mean) (m/s 2 ) 9.820 Surface acceleration "
+            "(eq) (m/s 2 ) 9.780 Escape velocity (km/s) 11.186 GM (x 10 6 km 3 /s 2 ) 0.39860 Bond albedo 0.294 " + ROWS)
+    assert "(m/s 2 ) 9.820" in topics.excerpt(page, "Earth's mean surface gravity is about 9.82 m/s\u00b2.")

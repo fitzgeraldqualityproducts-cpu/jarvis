@@ -318,6 +318,12 @@ def _windows(piece, width):
     return out
 
 
+def _same_nums(text):
+    """The numbers in a text, with 9.820 and 9.82 counted as the same."""
+    return {n.rstrip("0").rstrip(".") if "." in n else n for n in _nums(text)}
+
+
+TAIL = 40                # a cut stretch runs on this far, so a label at its end keeps its value ("gravity (m/s 2 ) 9.820")
 HEADING = 160            # characters of a table's heading shown with a row of it
 
 
@@ -340,12 +346,12 @@ def excerpt(text, claim, n=3, width=300):
     Titan's row in the very NASA table its numbers came from. A row now comes with its columns' heading."""
     if not text:
         return ""
-    nums, words = _nums(claim), {w for w in re.findall(r"[a-z]{4,}", str(claim).lower())}
+    nums, words = _same_nums(claim), {w for w in re.findall(r"[a-z]{4,}", str(claim).lower())}
     pieces = [x.strip() for x in re.split(r"(?<=[.!?])\s+", text) if len(x.strip()) >= 20]
     scored = []
     for i, x in enumerate(pieces):
         for at, w in _windows(x, width):
-            got = len(nums & _nums(w))
+            got = len(nums & _same_nums(w))
             sc = 3 * got + len(words & set(re.findall(r"[a-z]{4,}", w.lower())))
             if sc >= 2:
                 scored.append((sc, i, -at, w, got))
@@ -358,6 +364,9 @@ def excerpt(text, claim, n=3, width=300):
     out = []
     for i, at, w, got in sorted(keep, key=lambda k: (k[0], -k[1])):
         head = _heading(pieces[i], -at, words, w) if got and at and len(pieces[i]) > 1200 else ""
+        if len(pieces[i]) > width:                       # whole words only
+            stop = -at + len(w) + TAIL
+            w = pieces[i][-at:stop].rsplit(" ", 1)[0] if stop < len(pieces[i]) else pieces[i][-at:]
         out.append(f"[table heading: {head}] {w}" if head else w)
     return " … ".join(out)
 
