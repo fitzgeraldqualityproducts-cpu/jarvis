@@ -2393,12 +2393,29 @@ def _photos_that_fit(scenes, cands):
     if not cands or not art.fit_on():
         return cands
     ks = sorted(cands)
+    # Short 118: with rich picture descriptions on, a real photo was compared with ~300 characters of setting ("drifting
+    # beyond Neptune, deep black space, the Sun a tiny dot") and Voyager 1 and the Sun were both turned down. The floor
+    # was measured against the short "art" line, so a real photo is judged by its name and that short line, best of two
+    names = [f"a photo of {scenes[k]['real']}" for k in ks]
+    shorts = [short_subject(scenes[k]) or scenes[k]["real"] for k in ks]
     try:
-        sims = art.clip_scores([cands[k][0] for k in ks], [art.subject(scenes[k], "") or scenes[k]["real"] for k in ks])
+        sims = art.clip_scores([cands[k][0] for k in ks], names + shorts)
     except Exception:
         return cands
     floor = art._cfg_num("photo_fit_floor", PHOTO_FLOOR)
-    return {k: cands[k] for n, k in enumerate(ks) if float(sims[n][n]) >= floor}
+    n_ = len(ks)
+
+    def best(n):
+        row = sims[n] if n < len(sims) else []
+        got = [float(row[j]) for j in (n, n_ + n) if j < len(row)]
+        return max(got) if got else 0.0
+    return {k: cands[k] for n, k in enumerate(ks) if best(n) >= floor}
+
+
+def short_subject(scene):
+    """The planner's short "art" line (5-12 words), never the rich description: the OpenCLIP floors for photos and
+    stock clips were measured against it (Short 118)."""
+    return " ".join(str(scene.get("art") or "").split())[:160] if isinstance(scene, dict) else ""
 
 
 def _same_craft(scene, name):
@@ -2491,12 +2508,12 @@ def _stock_stills(scenes, which, folder):
     (a fixed "look") is left out: a similar thing would be the wrong thing (Short 19). Never raises."""
     import cv2
     from PIL import Image, ImageOps
-    from studio import footage
+    from studio import footage, screentext
     got, seen = [], {}
     for k in which:
         sc = scenes[k] if k < len(scenes) and isinstance(scenes[k], dict) else {}
         query = str(sc.get("footage") or "").strip()
-        if not query or sc.get("look"):
+        if not query or sc.get("look") or _pinned(sc):
             continue
         try:
             src, info = footage.fetch(query, STOCK_SECONDS, used=set(seen))
@@ -2516,6 +2533,8 @@ def _stock_stills(scenes, which, folder):
             im = Image.fromarray(cv2.cvtColor(fr, cv2.COLOR_BGR2RGB))
             out = Path(folder) / f"stock_{k + 1:02d}_hd.png"
             ImageOps.fit(im, (W, H), Image.LANCZOS).save(out)
+            if screentext.mode() != "off" and screentext.available() and screentext.lettering(out):
+                continue                                 # a caption burned into the clip (Short 119)
             keep = round(min(1.0, (W / H) / (im.width / im.height)), 3)
             got.append((k, out, dict(info, still=True, title=query, query=query,
                                      frame={"kind": "picture", "size": [im.width, im.height], "fill": 1.0,
@@ -2523,6 +2542,15 @@ def _stock_stills(scenes, which, folder):
         except Exception:
             continue
     return {k: (p, info) for k, p, info in _stills_fit(scenes, got)}
+
+
+PINNED = ("measure",)    # drawings whose labels name what is behind their two ends ("Sun" ... "Earth"): a stock clip
+                         # shows whatever it shows there (Short 119's put "Sun" on the Earth and "Earth" on the Sun)
+CLIP_TRIES = 3           # clips tried for one scene before it keeps its picture
+
+
+def _pinned(scene):
+    return isinstance(scene, dict) and scene.get("type") in PINNED
 
 
 STOCK_SECONDS = 4.0      # a stock clip at least this long is looked for, so the scene can play it too
@@ -2535,7 +2563,7 @@ def _stills_fit(scenes, got):
         return got
     try:
         sims = art.clip_scores([p for _, p, _ in got],
-                               [f"{scenes[k].get('footage')}. {art.subject(scenes[k], '')}"[:300] for k, _, _ in got])
+                               [f"{scenes[k].get('footage')}. {short_subject(scenes[k]) or art.subject(scenes[k], '')}"[:300] for k, _, _ in got])
     except Exception:
         return got
     floor = art._cfg_num("footage_fit_floor", FOOTAGE_FLOOR)
@@ -2847,7 +2875,7 @@ def _footage_fits(scenes, got, folder, report=None):
         if not ok or not cv2.imwrite(str(f), fr):
             return got, []
         frames.append(f)
-    texts = [f"{scenes[k].get('footage')}. {art.subject(scenes[k], '')}"[:300] for k, _, _ in got]
+    texts = [f"{scenes[k].get('footage')}. {short_subject(scenes[k]) or art.subject(scenes[k], '')}"[:300] for k, _, _ in got]
     try:
         sims = art.clip_scores(frames, texts)
     except Exception:
@@ -2862,35 +2890,45 @@ def _footage_fits(scenes, got, folder, report=None):
 def _footage_moves(video_id, scenes, starts, folder, used, record, first=()):
     """{scene: {"video", "kind"}}: real stock clips (Pexels, Pixabay or NASA) for the scenes the planner gave a
     footage search. first: scenes already showing a stock picture, which play their clip whatever the share."""
-    from studio import art, footage
+    from studio import art, footage, screentext
     if not footage.ready():
         used["footage"] = "none (no footage library: run Connect Stock Footage)"
         return {}
     spans = [starts[k + 1] - starts[k] for k in range(len(scenes))]
     out, why, seen, libs, got = {}, [], {}, [], []
-    shade = None
+    shade, wordy = None, set()
     for k in footage.pick_scenes(scenes, spans, first=first):
         if scenes[k].get("look"):
             # this scene shows the Short's own main subject (one fixed look): a stock clip of something
             # similar would show the wrong thing (Short 19: the space station while the line was about Terra)
             why.append(f"scene {k + 1}: shows the main subject, kept as a picture")
             continue
+        if _pinned(scenes[k]):
+            why.append(f"scene {k + 1}: its drawing names what is behind it, kept as a picture")
+            continue
         need = spans[k] + FADE + 0.1
-        src, info = footage.fetch(scenes[k]["footage"], need, used=set(seen))
-        if not src:
-            why.append(info)
-            continue
-        # a clip used again starts further in, so the same shot never plays twice
-        start = max(0.0, min(seen.get(info["id"], info.get("skip") or 0.0), info["duration"] - need - 0.2))
-        try:
-            shade = shade or footage.shade_png(art.hud_shade(W, H), folder / "shade.png")
-            p = footage.scene_clip(src, need, folder / f"footage_{k + 1:02d}.mp4", shade, W, H, FPS, start=start,
-                                   layout=info.get("layout") or "cover")
-        except Exception as e:
-            why.append(str(e)[:120])
-            continue
-        seen[info["id"]] = start + need
-        got.append((k, p, info))
+        for _ in range(CLIP_TRIES):
+            src, info = footage.fetch(scenes[k]["footage"], need, used=set(seen), **({"skip": wordy} if wordy else {}))
+            if not src:
+                why.append(info)
+                break
+            # a clip used again starts further in, so the same shot never plays twice
+            start = max(0.0, min(seen.get(info["id"], info.get("skip") or 0.0), info["duration"] - need - 0.2))
+            try:
+                shade = shade or footage.shade_png(art.hud_shade(W, H), folder / "shade.png")
+                p = footage.scene_clip(src, need, folder / f"footage_{k + 1:02d}.mp4", shade, W, H, FPS, start=start,
+                                       layout=info.get("layout") or "cover")
+            except Exception as e:
+                why.append(str(e)[:120])
+                break
+            words = screentext.clip_lettering(p)
+            if words:                                    # its own captions would run across ours: try another clip
+                wordy.add(info["id"])
+                why.append(f"scene {k + 1}: a clip had writing in it (\"{words[0][:20]}\")")
+                continue
+            seen[info["id"]] = start + need
+            got.append((k, p, info))
+            break
     fscores = {}
     got, dropped = _footage_fits(scenes, got, folder, fscores)
     if fscores:
@@ -3401,6 +3439,15 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                         cap_props["pages"], cap_props["caption"], starts, hud_list, ovs, card, lines[0], lines)
                     cap_props["pages"] = pages_
                     used["screen_plan"] = screen_rep
+                    for k, ov in list(ovs.items()):
+                        # the diagram's number pops when the voice says it (Short 118's early "= 173"); its clock starts
+                        # when the card comes in (textAt)
+                        if not 0 < k < len(starts) - 1:
+                            continue
+                        at = screenplan.value_time(ov, words, starts[k], starts[k + 1])
+                        wait = text_wait(cap_props.get("pages"), starts[k], starts[k + 1]) or 0
+                        if at is not None and at - wait > 0.6:
+                            ovs[k] = dict(ov, valueAt=round(at - wait, 3))
             props = {"fps": FPS, "width": W, "height": H, "duration": round(end, 3), "audio": padded.name,
                      "words": [{"w": w["w"], "s": float(w["s"]), "e": float(w["e"])} for w in words],
                      "palette": {k: pal[k] for k in ("cyan", "amber", "text", "background")},

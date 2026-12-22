@@ -16,7 +16,7 @@ type Mark = {frac: number; text: string; label: string};
 type GasState = {press: number; spread: number; heat: number};
 type Overlay = {kind: 'bars' | 'equation' | 'steps' | 'wave' | 'measure' | 'thermo' | 'orbit' | 'level' | 'gas' | 'count' | 'forces'
   | 'crowd' | 'shape' | 'inside';
-  volume?: string; held?: boolean; fall?: string;
+  volume?: string; held?: boolean; fall?: string; valueAt?: number;
   n?: number; each?: string; shape?: 'cube' | 'sphere'; side?: string; pull?: string; push?: string; icon?: string; x: number; y: number; w: number; h: number;
   a0?: number; a1?: number; marker?: 'far' | 'near' | 'none'; split?: boolean;
   labels?: {lamp?: string; you?: string; ball?: string; marker?: string}; litText?: string; darkText?: string;
@@ -348,6 +348,8 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
   // Short 117: the drawings that are the picture (shape, forces, crowd) get a tall card (edit.BIG_BOX) and draw
   // everything in it bigger, so they read on a phone
   const tall = ov.h >= 600;
+  // Short 118: a diagram's number pops when the voice says it (valueAt, from the word timings), never earlier
+  const popAt = (sec: number) => (ov.valueAt !== undefined ? Math.max(sec, ov.valueAt) : sec);
   const labelSize = tall ? 56 : ov.h >= 450 ? 48 : 40;
   if (ov.kind === 'bars') {
     const bars = (ov.items || []) as Bar[];
@@ -390,8 +392,8 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
     // the whole sum is up within about a second, so a short shot never shows a half-empty card (the LEGO
     // sample's "crush load ÷" box, 2026-12-08): every term by 0.9 s, the answer right after
     const step = Math.min(0.12, Math.max(0.05, Math.min(span * 0.3, 0.6) / Math.max(1, terms.length)));
-    const rightAt = 0.3 + step * terms.length;
-    const pop = spring({frame: frame - Math.round(rightAt * fps), fps, config: {damping: 10, stiffness: 160},
+    const rightAt = popAt(0.3 + step * terms.length);
+    const pop = spring({frame: frame - Math.round(popAt(rightAt) * fps), fps, config: {damping: 10, stiffness: 160},
       durationInFrames: 14});
     return (
       <div style={{...panel, alignItems: 'center', textAlign: 'center'}}>
@@ -458,7 +460,7 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
     // a thermometer that fills (or drains) to the temperature, its scale marked, the value popping in beside it
     const fill = spring({frame: frame - Math.round(0.25 * fps), fps, config: {damping: 22, stiffness: 70},
       durationInFrames: 26});
-    const pop = spring({frame: frame - Math.round(0.9 * fps), fps, config: {damping: 10, stiffness: 160},
+    const pop = spring({frame: frame - Math.round(popAt(0.9) * fps), fps, config: {damping: 10, stiffness: 160},
       durationInFrames: 14});
     const tubeH = ov.h - 120;
     // Iteration 2 upgrade: with a start ("from", e.g. 59°F at sea level) the liquid starts there and visibly
@@ -514,7 +516,7 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
     const at = (i: number) => -Math.PI / 2 + (2 * Math.PI * (i + 1)) / n;
     const ang = -Math.PI / 2 + 2 * Math.PI * k;
     const lit = Math.floor(k * n + 1e-6);
-    const pop = spring({frame: frame - Math.round((0.3 + run) * fps), fps, config: {damping: 10, stiffness: 160},
+    const pop = spring({frame: frame - Math.round(popAt(0.3 + run) * fps), fps, config: {damping: 10, stiffness: 160},
       durationInFrames: 14});
     const mark = (i: number) => {
       const on = i < lit;
@@ -560,7 +562,7 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
     const run = Math.max(0.8, Math.min(span - 0.8, 1.5));
     const k = interpolate(t, [0.2, 0.2 + run], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
     const shown = Math.ceil(k * n - 1e-6);
-    const pop = spring({frame: frame - Math.round((0.2 + run) * fps), fps, config: {damping: 10, stiffness: 160},
+    const pop = spring({frame: frame - Math.round(popAt(0.2 + run) * fps), fps, config: {damping: 10, stiffness: 160},
       durationInFrames: 14});
     const glyph = CROWD_GLYPH[ov.icon || ''] || '\u25CF';
     return (
@@ -591,7 +593,7 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
     const stroke = tall ? 8 : 6;
     const k = interpolate(t, [0.2, 1.4], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp',
       easing: (x) => 1 - Math.pow(1 - x, 2)});
-    const pop = spring({frame: frame - Math.round(1.5 * fps), fps, config: {damping: 10, stiffness: 160},
+    const pop = spring({frame: frame - Math.round(popAt(1.5) * fps), fps, config: {damping: 10, stiffness: 160},
       durationInFrames: 14});
     const a = size * 0.62;
     const d = size * 0.3;
@@ -674,7 +676,7 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
     const y0 = d + 10;
     const k = interpolate(t, [0.1, 0.9], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
     const fill = interpolate(t, [0.7, 2.0], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
-    const pop = spring({frame: frame - Math.round(2.0 * fps), fps, config: {damping: 10, stiffness: 160},
+    const pop = spring({frame: frame - Math.round(popAt(2.0) * fps), fps, config: {damping: 10, stiffness: 160},
       durationInFrames: 14});
     const N = 140;
     const dots = Array.from({length: N}, (_, i) => {
@@ -747,7 +749,7 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
         <polygon points={`${x - 20},${H2 - 4 - (H2 * 0.3) * upK} ${x + 20},${H2 - 4 - (H2 * 0.3) * upK} ${x},${H2 - 34 - (H2 * 0.3) * upK}`}
           fill={p.palette.cyan} />
       </g>;
-      const pop = spring({frame: frame - Math.round(2.4 * fps), fps, config: {damping: 10, stiffness: 160},
+      const pop = spring({frame: frame - Math.round(popAt(2.4) * fps), fps, config: {damping: 10, stiffness: 160},
         durationInFrames: 14});
       return (
         <div style={{...panel, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 20}}>
@@ -786,7 +788,7 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
     const k = interpolate(t, [0.3, 0.3 + run], [0.15, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp',
       easing: (x) => 1 - Math.pow(1 - x, 2)});
     const pullIn = interpolate(t, [0, 0.3], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
-    const pop = spring({frame: frame - Math.round((0.3 + run) * fps), fps, config: {damping: 10, stiffness: 160},
+    const pop = spring({frame: frame - Math.round(popAt(0.3 + run) * fps), fps, config: {damping: 10, stiffness: 160},
       durationInFrames: 14});
     const arrow = (dir: 1 | -1, len: number, col: string) => {
       const y0 = cy + dir * (tall ? 44 : 34);
@@ -829,7 +831,7 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
       easing: (x) => 1 - Math.pow(1 - x, 3)});
     const f = f0 + ((ov.frac || 0) - f0) * k;
     const y = 10 + gaugeH * (1 - f);
-    const pop = spring({frame: frame - Math.round(1.9 * fps), fps, config: {damping: 10, stiffness: 160},
+    const pop = spring({frame: frame - Math.round(popAt(1.9) * fps), fps, config: {damping: 10, stiffness: 160},
       durationInFrames: 14});
     return (
       <div style={{...panel, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 36}}>
@@ -867,7 +869,7 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
     const inner = ov.w - 68;
     const grow = spring({frame: frame - Math.round(0.3 * fps), fps, config: {damping: 20, stiffness: 80},
       durationInFrames: 24});
-    const pop = spring({frame: frame - Math.round(1.0 * fps), fps, config: {damping: 10, stiffness: 160},
+    const pop = spring({frame: frame - Math.round(popAt(1.0) * fps), fps, config: {damping: 10, stiffness: 160},
       durationInFrames: 14});
     const ticks = Array.from({length: 11}, (_, i) => i);
     return (

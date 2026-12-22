@@ -700,10 +700,11 @@ def _layout(path):
     return "cover", float(info.get("duration") or 0)
 
 
-def fetch(query, seconds, used=()):
+def fetch(query, seconds, used=(), skip=()):
     """(local file, info) for a clip matching the search, downloaded once; or (None, reason). Tries each library
     this computer can use in turn (sources()); info has "source", "credit", "layout" and "skip" (seconds to start
-    in, past a title card)."""
+    in, past a title card). used: clips to avoid while there is another one. skip: clips never to give back (they
+    have writing burned into them)."""
     if not ready():
         return None, "no footage library (run Connect Stock Footage)"
     guard.allow("web.read", f"stock footage search: {query}", record=False)
@@ -714,7 +715,8 @@ def fetch(query, seconds, used=()):
         order = ["nasa"] + [s for s in order if s != "nasa"]
     for site in order:
         try:
-            out, info = _fetch_from(site, query, seconds, used, engines.outputs_dir("footage"))
+            out, info = _fetch_from(site, query, seconds, used, engines.outputs_dir("footage"),
+                                    **({"skip": skip} if skip else {}))
         except Exception as e:
             out, info = None, f"{NAMES[site]} search failed: {str(e)[:100]}"
         if out:
@@ -725,11 +727,12 @@ def fetch(query, seconds, used=()):
     return None, "; ".join(why)
 
 
-def _fetch_from(site, query, seconds, used, folder):
+def _fetch_from(site, query, seconds, used, folder, skip=()):
+    used = set(used) | set(skip)
     if site in ("pexels", "pixabay"):
         answer = _search(query) if site == "pexels" else _pixabay_search(query)
         pick = choose if site == "pexels" else choose_pixabay
-        info = pick(answer, seconds, used, query) or pick(answer, seconds, (), query)   # fresh first, else a used one
+        info = pick(answer, seconds, used, query) or pick(answer, seconds, set(skip), query)   # fresh first, else a used one
         if not info:
             return None, f"{NAMES[site]}: nothing long enough for \"{query}\""
         name = f"pexels_{info['id']}_{info['height']}.mp4" if site == "pexels" else f"{info['id']}_{info['height']}.mp4"
@@ -743,7 +746,7 @@ def _fetch_from(site, query, seconds, used, folder):
         return out, info
     # NASA: a few results in turn; the first that's real footage, long enough and downloads is used
     every = nasa_candidates(_nasa_get(NASA_API + "?" + urllib.parse.urlencode({"q": query[:100], "media_type": "video"})),
-                            query=query)
+                            used=set(skip), query=query)
     cands = ([c for c in every if c["id"] not in used] + [c for c in every if c["id"] in used])[:4]  # fresh first
     for c in cands:
         files, secs = _nasa_files(c, seconds)

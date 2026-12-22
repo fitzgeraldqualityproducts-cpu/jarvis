@@ -377,6 +377,39 @@ VIEWS = [(1.0, (0.5, 0.42), 0), (1.9, (0.30, 0.62), 35), (0.55, (0.66, 0.30), -5
          (0.8, (0.40, 0.25), 200)]
 
 
+PAIR_SPOTS = [(0.27, 0.23), (0.79, 0.23)]     # over the two ends of the ruler (edit.OVERLAY starts at 0.36 of the height)
+PAIR_BIG = 0.42           # the bigger one's width, as a share of the picture: clear of the ruler and of the other one
+
+
+def pair(scene):
+    """[(left body, True), (right body, True)] when a ruler scene measures from one real body to another, else []."""
+    if not isinstance(scene, dict) or scene.get("type") != "measure":
+        return []
+    ends = [str(scene.get(k) or "").strip() for k in ("from", "to")]
+    got = [body_word(e) for e in ends] if all(is_body(e.lower().removeprefix("the ").strip()) for e in ends) else []
+    return [(b, True) for b in got] if len(set(got)) == 2 else []
+
+
+def draw_pair(bodies, out, seed=0, turn=0):
+    """The two bodies a ruler runs between, each above its own end, so its label is right (Short 119 had "Sun" on the
+    Earth and "Earth" on the Sun). True relative sizes, the small one never under a visible dot.
+    Returns (out, [photo infos]) or (None, why)."""
+    from PIL import Image
+    base, infos = star_field(seed), []
+    top = max(SIZES[b] for b, _n in bodies)
+    for (b, _n), (fx, fy) in zip(bodies, PAIR_SPOTS):
+        png, info = cutout(b)
+        if not png:
+            return None, info
+        im = Image.open(png).convert("RGBA")
+        if turn and b != "saturn":
+            im = im.rotate(turn, resample=Image.BICUBIC, expand=False)
+        _paste(base, im, W * max(0.06, PAIR_BIG * SIZES[b] / top), fx * W, fy * H)
+        infos.append(info)
+    base.save(out)
+    return out, infos
+
+
 def draw_bodies(bodies, out, seed=0, opening=False, view=0):
     """A star field with the bodies on it, from their real cut-outs, the biggest in the upper middle. The opening
     picture's main body is drawn huge and low (video 87's opening left the lower half black for 3 s). view > 0:
@@ -411,13 +444,16 @@ def variant(video_id, scenes, k, attempt=1, line=""):
     """The scene's planets drawn again from another view (a flagged or repeated drawn picture). Path or None."""
     try:
         sc = scenes[k]
-        bl = scene_bodies(sc, line) or [(b, n) for b, n, _p in bodies_in(str(sc.get("art") or ""))] \
+        two = pair(sc)
+        bl = two or scene_bodies(sc, line) or [(b, n) for b, n, _p in bodies_in(str(sc.get("art") or ""))] \
             or ([(body_word(sc["real"]), True)] if is_body(sc.get("real")) else [])
         if not bl:
             return None
         from studio import engines
         out = engines.outputs_dir("videos", str(video_id), "space") / f"space_{k + 1:02d}_v{attempt}.png"
-        got, _infos = draw_bodies(bl, out, seed=int(video_id) * 100 + k + 77 * attempt, view=attempt)
+        seed = int(video_id) * 100 + k + 77 * attempt
+        got, _infos = draw_pair(two, out, seed, turn=35 * attempt) if two else \
+            draw_bodies(bl, out, seed=seed, view=attempt)
         return Path(got) if got else None
     except Exception:
         return None
@@ -523,6 +559,13 @@ def apply(video_id, scenes, lines, raws, photos, used, folder):
                 out, infos = draw_count(cnt, folder / f"count_{k + 1:02d}.png", seed=int(video_id) * 100 + k)
                 if out:
                     what = f"{cnt['n']} {cnt['thing']}s vs {cnt['ref']}"
+                else:
+                    notes.append(f"scene {k + 1}: {str(infos)[:80]}")
+            elif bodies_on() and pair(sc):
+                two = pair(sc)
+                out, infos = draw_pair(two, folder / f"space_{k + 1:02d}.png", seed=int(video_id) * 100 + k)
+                if out:
+                    what = " and ".join(b.capitalize() for b, _n in two)
                 else:
                     notes.append(f"scene {k + 1}: {str(infos)[:80]}")
             elif bodies_on() and scene_bodies(sc, line):
