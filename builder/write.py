@@ -213,7 +213,7 @@ def choppy(text):
 
 def problems(project, script, video_id=None):
     """What code can tell is wrong ([] = nothing)."""
-    p = project["blueprint"]["production"]
+    p = blueprint.numbers(project["blueprint"])
     out, text = [], spoken(script)
     n, want = len(text.split()), p["words"]
     if not 0.8 * want <= n <= 1.15 * want:
@@ -248,7 +248,7 @@ def write(video_id, beat=lambda s: None):
     p = db.project(v["project_id"])
     idea = db.one("SELECT * FROM ideas WHERE id=?", v["idea_id"])
     bp = p["blueprint"]
-    prod = bp["production"]
+    prod = blueprint.numbers(bp)
     meta = v["meta"]
     notes, draft = meta.get("fix") or [], v["script"]
     for turn in range(int(meta.get("rewrites") or 0), REWRITES + 1):

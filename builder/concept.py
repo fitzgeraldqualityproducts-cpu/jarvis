@@ -92,7 +92,7 @@ def description(c):
 
 
 def strategy(c, bp):
-    p = bp["production"]
+    p = blueprint.numbers(bp)
     li = lambda xs: "\n".join(f"- {x}" for x in xs) or "- none"      # noqa: E731
     return f"""# {c['name']}: channel strategy
 

@@ -245,6 +245,13 @@ def test_each_scene_is_acted_with_its_own_panic(tmp_path, monkeypatch):
     assert 3.0 < said["seconds"] < 4.2 and .9 < said["words"][3][0] < 1.3          # the second scene starts after the first
 
 
+def test_an_older_blueprint_follows_the_new_voice():
+    from builder import blueprint
+    old = {"production": {"seconds": 80.0, "words": 253, "pace": 3.3}}
+    p = blueprint.numbers(old)
+    assert p["pace"] == blueprint.PACE and p["words"] == round(80 * blueprint.PACE * .96) and old["production"]["words"] == 253
+
+
 def test_choppy_writing_is_noticed():
     assert write.choppy("You grab a slipper. You swing. You miss. You do not miss the lamp.")
     assert write.choppy("So you grab a slipper, take the biggest swing of your life, and miss it completely, but you do destroy the lamp.") is None
@@ -297,7 +304,7 @@ def studio_box(monkeypatch):
     monkeypatch.setattr(worker, "_why", [0.0, None])
     worker._stop.clear()
     from builder import options
-    options.save({"draw_height": 320, "draw_fps": 10, "min_seconds": 10, "max_seconds": 15})
+    options.save({"draw_height": 320, "draw_fps": 10, "min_seconds": 15, "max_seconds": 15})
     return drawn
 
 

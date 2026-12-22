@@ -15,7 +15,7 @@ SECTIONS = {"visual": ("style", "camera", "editing", "transitions", "text_overla
                       "call_to_action"),
             "engagement": ("techniques", "why_it_works")}
 KINDS = ("picture", "footage", "photo", "card")
-PACE = 3.3                      # words a second of the approved voice (make.py), measured on the first sample
+PACE = 2.6                      # words a second of the approved voice (make.py), measured on its sample
 MOTIONS = ("zoom in", "zoom out", "pan", "tilt", "still")
 
 # TikTok adds its own closing screen (logo, username, search bar) to every saved video; it isn't part of anyone's format
@@ -146,6 +146,12 @@ def production(ans, m):
     }
 
 
+def numbers(bp):
+    """The production numbers with today's voice: a blueprint made before a voice change still holds the old voice's pace."""
+    p = bp["production"]
+    return dict(p, pace=PACE, words=int(round(p["seconds"] * PACE * 0.96)))
+
+
 def combine(old, new):
     """A second reference refines the blueprint: the newest one's words lead, the numbers are averaged."""
     if not old:
@@ -162,7 +168,7 @@ def combine(old, new):
 
 def brief(bp):
     """The blueprint as the writer sees it: short, and without the reference's subject."""
-    p = bp["production"]
+    p = numbers(bp)
     beats = "\n".join(f"- {b['name']} ({b['from']:.0%}-{b['to']:.0%}): {b['job']}" for b in bp["beats"]
                       if not OUTRO.search(b["name"] + " " + b["job"]))
     ask_for = bp["story"]["call_to_action"]

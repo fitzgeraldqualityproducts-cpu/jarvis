@@ -8,11 +8,11 @@ import numpy as np
 
 from builder import blender, compose, db, options, stage, video_dir
 
-VOICE = {"am_liam": 1.0}                 # Kokoro voices and how much of each
+VOICE = {"am_liam": .75, "am_fenrir": .25}  # Kokoro voices and how much of each
 SPEED, PITCH = 1.05, 1.0                 # pitch 1.06 = 6% higher, at the same speed
 # Chatterbox acts the lines out in the sound of a Kokoro mix, with more feeling the higher the scene's panic (1 to 5).
 # None = Kokoro reads them itself. "sound" None = Chatterbox's own voice.
-ACT = {"sound": {"am_liam": 1.0}, "feeling": (.8, .95, 1.1, 1.3, 1.5), "cfg_weight": .5, "gap": .2}
+ACT = {"sound": {"am_liam": .75, "am_fenrir": .25}, "feeling": (.8, .9, 1.1, 1.3, 1.5), "cfg_weight": .5, "gap": .2, "seed": 11}
 SOUND_CLIP = ("Oh no. Oh no, no, no! What did I just do? Okay, stay calm, stay calm, nobody saw that, right? "
               "Oh my god, somebody definitely saw that!")
 RATE = 48000
@@ -98,7 +98,7 @@ def _acted(says, panic, act, folder):
             from clipper import media
             x, rate = _mixed(SOUND_CLIP, act["sound"], 1.0)
             media.write_wav(clip, np.asarray(x, dtype=np.float32), rate)
-    job = {"text": " ".join(says), "out": str(raw), "cfg_weight": act["cfg_weight"], "gap": act["gap"], "seed": 7,
+    job = {"text": " ".join(says), "out": str(raw), "cfg_weight": act["cfg_weight"], "gap": act["gap"], "seed": act["seed"],
            "segments": [{"text": s, "exaggeration": act["feeling"][min(5, max(1, p)) - 1], "cfg_weight": act["cfg_weight"]}
                         for s, p in zip(says, panic)], **({"reference": str(clip)} if clip else {})}
     with engines.heavy("the cartoon's voice (Chatterbox)"):
