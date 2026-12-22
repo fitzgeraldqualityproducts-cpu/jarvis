@@ -2920,34 +2920,45 @@ EVERYDAY_FLOOR = 0.26    # an everyday photo is one of millions, so it must show
 #                          a child's legs for "an old dog asleep" 0.23
 
 
+EVERYDAY_OFF_MIDDLE = 0.02   # a crop off a wide photo's middle must beat the middle by this: the side crops won narrowly while
+#                              cutting the thing itself in half (a dog, a honey jar, a guitar; 12-scene check, 2026-12-22)
+
+
 def _everyday_photo(sc, k, folder, used):
-    """(framed photo, info) of the Pixabay photo, and the part of it, that shows the scene best, or None when none shows it
-    well enough or the picture check can't run (then nothing says the photo is right). One picture check for them all."""
+    """(framed photo, info) of the Pixabay photo that shows the scene best, or None when none shows it well enough or the
+    picture check can't run (then nothing says the photo is right). Upright photos first, since they fit a Short whole;
+    a wide one, cropped where it shows the scene best, only when no upright one will do. One picture check a round."""
     from studio import art, photofirst
     if not art.fit_on():
         return None
-    tries = []
-    for _q, path, info in photofirst.everyday(sc.get("art"), folder, used):
-        for side in (0.5, 0.15, 0.85):
-            out, frame = Path(folder) / f"framed_{k + 1:02d}_{info['id']}_{round(side * 100)}_hd.png", {}
-            try:
-                art.framed_photo(path, out, info=frame, side=side)
-            except Exception:                     # a photo that can't be framed
-                break
-            tries.append((out, dict(info, frame=frame)))
-            if float(frame.get("kept") or 0) > art.CROP_KEEP:      # nearly all of it is in the frame: one crop is enough
-                break
-    if not tries:
-        return None
-    try:
-        sims = art.clip_scores([p for p, _i in tries], [short_subject(sc)])
-    except Exception:
-        return None
-    best = max(range(len(tries)), key=lambda n: float(sims[n][0]))
-    ok = float(sims[best][0]) >= art._cfg_num("everyday_photo_floor", EVERYDAY_FLOOR)
-    print(f"[studio] scene {k + 1}: best of {len(tries)} everyday photo crops scored {float(sims[best][0]):.3f}"
-          f"{'' if ok else ', not used'}")
-    return tries[best] if ok else None
+    floor = art._cfg_num("everyday_photo_floor", EVERYDAY_FLOOR)
+    seen = set()
+    for upright in (True, False):
+        tries, used = [], set(used) | seen
+        for _q, path, info in photofirst.everyday(sc.get("art"), folder, used, upright=upright):
+            seen.add(info["id"])
+            for side in ((0.5,) if upright else (0.5, 0.2, 0.8)):
+                out, frame = Path(folder) / f"framed_{k + 1:02d}_{info['id']}_{round(side * 100)}_hd.png", {}
+                try:
+                    art.framed_photo(path, out, info=frame, side=side)
+                except Exception:                     # a photo that can't be framed
+                    break
+                tries.append((out, dict(info, frame=frame), 0.0 if side == 0.5 else EVERYDAY_OFF_MIDDLE))
+                if float(frame.get("kept") or 0) > art.CROP_KEEP:      # nearly all of it is in the frame: one crop is enough
+                    break
+        if not tries:
+            continue
+        try:
+            sims = [float(r[0]) for r in art.clip_scores([t[0] for t in tries], [short_subject(sc)])]
+        except Exception:
+            return None
+        best = max(range(len(tries)), key=lambda n: sims[n] - tries[n][2])
+        ok = sims[best] >= floor
+        print(f"[studio] scene {k + 1}: best of {len(tries)} {'upright' if upright else 'wide'} everyday photo crops scored "
+              f"{sims[best]:.3f}{'' if ok else ', not used'}")
+        if ok:
+            return tries[best][:2]
+    return None
 
 
 def _photo_instead(video_id, scenes, k, raws, photos, folder, any_thing=False):

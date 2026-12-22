@@ -181,13 +181,14 @@ PIXABAY_IMAGES_GET = None      # tests swap this: (query, key) -> Pixabay's JSON
 MIN_SIDE = 900                  # a photo smaller than this on its short side looks soft at 1080 x 1920
 
 
-def _pixabay_images(query, key):
+def _pixabay_images(query, key, upright=False):
     if PIXABAY_IMAGES_GET:
         return PIXABAY_IMAGES_GET(query, key)
     import urllib.parse
     from studio import footage
     return footage._get_json(PIXABAY_IMAGES + "?" + urllib.parse.urlencode(
-        {"key": key, "q": query[:100], "image_type": "photo", "per_page": 20, "safesearch": "true"}))
+        {"key": key, "q": query[:100], "image_type": "photo", "per_page": 20, "safesearch": "true",
+         **({"orientation": "vertical"} if upright else {})}))
 
 
 # Short 110 (2026-12-19, chips): the "real photo first" step found Pixabay pictures, but they were glowing CGI chip
@@ -203,15 +204,16 @@ COMMONS_FIRST = {"computer chip", "satellite", "pyramid"}
 NO_PIXABAY = {"pyramid"}
 
 
-def pixabay_photo(key, query, folder, used=()):
-    """(path, info) of a free Pixabay photo for this search, or (None, why). Never raises."""
+def pixabay_photo(key, query, folder, used=(), upright=False):
+    """(path, info) of a free Pixabay photo for this search, or (None, why). upright: only one taller than it is wide.
+    Never raises."""
     from pathlib import Path
     from studio import footage
     try:
         pk = footage.key("pixabay")
         if not pk:
             return None, "Pixabay: no key"
-        ans = _pixabay_images(query, pk) or {}
+        ans = _pixabay_images(query, pk, **({"upright": True} if upright else {})) or {}
         tried = 0
         for h in ans.get("hits") or []:
             if not isinstance(h, dict) or not h.get("id"):
@@ -219,6 +221,8 @@ def pixabay_photo(key, query, folder, used=()):
             pid = f"pixabay_{h['id']}"
             url = h.get("largeImageURL") or h.get("webformatURL")
             if pid in used or not url or min(int(h.get("imageWidth") or 0), int(h.get("imageHeight") or 0)) < MIN_SIDE:
+                continue
+            if upright and int(h.get("imageHeight") or 0) <= int(h.get("imageWidth") or 0):
                 continue
             tags = str(h.get("tags") or "").lower()
             if str(h.get("type") or "photo").lower() != "photo" or NOT_A_PHOTO.search(tags):
@@ -268,11 +272,12 @@ def searches(art_words):
     return [" ".join(words[:n]) for n in range(len(words), 1, -1)] or ([words[0]] if words else [])
 
 
-def everyday(art_words, folder, used=(), most=6):
+def everyday(art_words, folder, used=(), most=6, upright=False):
     """[(search, path, info)]: Pixabay photos that may show an everyday picture, two per search, for the picture check to
     choose from. Short 129 (2026-12-22, boiling an egg): the painted eggs failed, Commons has no photo titled "brown egg
     boiling in a", and both egg scenes showed Earth instead. A photo whose own tags name neither of the picture's first two
-    things is left out (a misty field came first for "heavy rain hammering walker"). No Claude call. Never raises."""
+    things is left out (a misty field came first for "heavy rain hammering walker"). upright: only
+    photos taller than they are wide, which keep their whole thing in the frame. No Claude call. Never raises."""
     out, tried = [], set(used)
     try:
         asks = searches(art_words)
@@ -280,7 +285,7 @@ def everyday(art_words, folder, used=(), most=6):
         for q in asks:
             got = 0
             for _ in range(4):
-                path, info = pixabay_photo(q, q, folder, tried)
+                path, info = pixabay_photo(q, q, folder, tried, upright=upright)
                 if not path:
                     break
                 tried.add(info["id"])
