@@ -883,8 +883,9 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
           {ticks.map((i) => <line key={i} x1={inner * grow * i / 10} x2={inner * grow * i / 10} y1={30}
             y2={i % 5 === 0 ? 64 : 48} stroke={p.palette.amber} strokeWidth={3} />)}
         </svg>
-        <div style={{display: 'flex', justifyContent: 'space-between', width: inner, fontFamily: SANS, fontSize: 40,
-          opacity: 0.9}}><span>{ov.from}</span><span style={{opacity: grow}}>{ov.to}</span></div>
+        <div style={{display: 'flex', justifyContent: 'space-between', width: inner, fontFamily: SANS, fontSize: 40, lineHeight: 1.1,
+          opacity: 0.9}}><span style={{maxWidth: '48%', textAlign: 'left'}}>{ov.from}</span>
+          <span style={{maxWidth: '48%', textAlign: 'right', opacity: grow}}>{ov.to}</span></div>
       </div>
     );
   }

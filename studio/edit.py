@@ -160,6 +160,16 @@ def _short(v, n):
     return " ".join(str(v or "").split())[:n]
 
 
+def whole_words(v, n):
+    """v in at most n characters, never cut inside a word: Short 129's ruler (2026-12-22) ran from "Earth at the start" to
+    "Earth seven minute"."""
+    text = " ".join(str(v or "").split())
+    return text if len(text) <= n else (text[:n + 1].rsplit(" ", 1)[0] if " " in text[:n + 1] else text[:n]).strip(" ,")
+
+
+END_CHARS = 36           # a ruler's end label: up to two lines of its half of the card
+
+
 def wave_geometry(w, peaks=WAVE_PEAKS, span="gap"):
     """Where a standing wave's peaks sit across a panel w px wide, and the two the span arrow joins:
     {"peaks": [x...], "nodes": [x...], "a": x, "b": x}. Neighbouring peaks are half a wavelength apart, so
@@ -312,11 +322,12 @@ def overlay(scene):
         return orbit_overlay(scene)
     if t == "measure":
         value = _short(scene.get("value"), 14)
-        a, b = _short(scene.get("from"), 18), _short(scene.get("to"), 18)
+        a, b = whole_words(scene.get("from"), END_CHARS), whole_words(scene.get("to"), END_CHARS)
         if not value or not a:
             return None
+        tall = {"y": OVERLAY["y"] - 50, "h": OVERLAY["h"] + 50} if max(len(a), len(b)) > 18 else {}    # its second line
         return {"kind": "measure", "from": a, "to": b, "value": f"{value} {_short(scene.get('unit'), 10)}".strip(),
-                "label": _short(scene.get("label"), 40), **OVERLAY}
+                "label": _short(scene.get("label"), 40), **OVERLAY, **tall}
     return None
 
 

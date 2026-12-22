@@ -938,6 +938,8 @@ def end_on_peak(scenes, raws, photos, peak):
     if (photos.get(last) or {}).get("shows") == "craft" and (photos.get(peak) or {}).get("shows") != "craft" \
             and craft.is_probe(scenes[last]):
         return False                               # Short 124: a sunset replaced Voyager on the line about Voyager
+    if back_to_the_start(scenes, photos, last):
+        return False
     raws[last] = raws[peak]
     photos.pop(last, None)
     if peak in photos:
@@ -947,6 +949,17 @@ def end_on_peak(scenes, raws, photos, peak):
         art.not_its_own(sc)
         sc.pop("footage", None)                    # no stock clip in place of the peak picture
     return True
+
+
+def back_to_the_start(scenes, photos, last):
+    """True when the last scene has its own real photo of the everyday thing the opening showed. Short 129 (2026-12-22)
+    asked how far you travel while your egg boils: the last line's photo of the egg was swapped for the peak's Earth,
+    which had filled the screen for ten seconds already."""
+    if (photos.get(last) or {}).get("source") != "pixabay":
+        return False
+    from studio import photofirst
+    first, end = (photofirst.main_words((scenes[k] or {}).get("art")) for k in (0, last))
+    return bool(first & end)
 
 
 def right_before_end(peak, n_scenes):
@@ -1744,10 +1757,11 @@ def draw_scene(scene, pal, handle="", bg=None):
         for x in (x0 + 40, x1 - 40):
             d.line([(x, ya - 40), (x, ya + 40)], fill=amber, width=8)
         drawn.append((x0 + 40, ya - 40, x1 - 40, ya + 40))
+        from studio.edit import whole_words
         f = _font(46, False)
-        d.text((x0 + 40, ya + 60), str(scene.get("from") or "")[:18], font=f, fill=muted)
-        drawn.append(d.textbbox((x0 + 40, ya + 60), str(scene.get("from") or "")[:18], font=f))
-        to = str(scene.get("to") or "")[:18]
+        d.text((x0 + 40, ya + 60), whole_words(scene.get("from"), 18), font=f, fill=muted)
+        drawn.append(d.textbbox((x0 + 40, ya + 60), whole_words(scene.get("from"), 18), font=f))
+        to = whole_words(scene.get("to"), 18)
         d.text((x1 - 40 - d.textlength(to, font=f), ya + 60), to, font=f, fill=muted)
         put((0, ya - 200), f"{scene['value']} {scene.get('unit') or ''}".strip()[:20], _font(120), amber)
         if scene.get("label"):

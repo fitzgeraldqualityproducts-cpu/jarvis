@@ -82,3 +82,22 @@ def test_a_failing_scene_looks_for_its_own_photo_before_borrowing(monkeypatch):
     picfix.replace_failing(129, [{"art": EGG}, {"art": "x"}], ["a", "b"], raws, photos, {0: "broken", 1: "broken"}, used, "hud")
     assert raws == {0: "egg.jpg", 1: "earth.png"} and "painted" not in photos[0]
     assert used["failing_replaced"].startswith("1 (a real photo of its own thing)")
+
+
+def test_the_ending_goes_back_to_the_openings_own_thing():
+    cup = "Soft-boiled egg in a white egg cup, top cut open showing runny yolk"
+    scenes = [{"art": EGG}, {"art": "Earth"}, {"art": cup}]
+    raws, photos = {0: "pan", 1: "earth", 2: "cup"}, {2: {"source": "pixabay"}}
+    assert not video.end_on_peak(scenes, raws, photos, 1) and raws[2] == "cup"
+    scenes[2]["art"] = "a birthday cake with lit candles"                         # not what the Short opened on
+    assert video.end_on_peak(scenes, raws, photos, 1) and raws[2] == "earth"
+    raws, photos, scenes[2]["art"] = {0: "pan", 1: "earth", 2: "painted cup"}, {}, cup      # only a real photo stays
+    assert video.end_on_peak(scenes, raws, photos, 1)
+
+
+def test_a_rulers_end_labels_are_never_cut_inside_a_word():
+    from studio import edit
+    ov = edit.overlay({"type": "measure", "from": "Earth at the start", "to": "Earth seven minutes later", "value": "8,000",
+                       "unit": "miles"})
+    assert ov["to"] == "Earth seven minutes later" and ov["from"] == "Earth at the start"
+    assert edit.whole_words("Earth seven minutes later", 18) == "Earth seven" and edit.whole_words("Supercalifragilistic", 5) == "Super"
