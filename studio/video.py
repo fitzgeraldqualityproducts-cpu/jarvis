@@ -2917,6 +2917,22 @@ def _photo_instead(video_id, scenes, k, raws, photos, folder, any_thing=False):
             if isinstance(sc.get("shots"), list):
                 sc["shots"] = sc["shots"][:1]
             return True
+        if any_thing and not key:                        # an egg in a saucepan: Pixabay knows it, Commons' titles don't
+            shown = {}
+
+            def fits(q, p, i):
+                to, fr = pf / f"framed_{k + 1:02d}_{i['id']}_hd.png", {}
+                art.framed_photo(p, to, info=fr, thing=q)
+                shown[i["id"]] = (to, fr)
+                return k in _photos_that_fit({k: dict(sc, real=q)}, {k: (to, i)})
+            hit = photofirst.everyday(sc.get("art"), pf, fits, used=used_ids) if photofirst.on() else None
+            if hit:
+                info = hit[2]
+                to, fr = shown[info["id"]]
+                photos[k], raws[k] = dict(info, frame=fr, painted=raws.get(k)), to
+                if isinstance(sc.get("shots"), list):
+                    sc["shots"] = sc["shots"][:1]
+                return True
         if key:
             path, info = photofirst.find(key, pf, used=used_ids)
         else:
