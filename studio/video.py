@@ -2878,6 +2878,9 @@ def _photo_instead(video_id, scenes, k, raws, photos, folder, any_thing=False):
         from studio import art, craft, engines, footage, photofirst
         sc = scenes[k] if k < len(scenes) and isinstance(scenes[k], dict) else {}
         key = photofirst.thing_of(sc.get("art") or "")
+        named = str(sc.get("real") or "").strip()
+        if key in photofirst.SCENERY and named and not photofirst.is_generic(named):
+            key = ""                              # its own thing has a name: the place around it isn't its picture (Short 127)
         probe = any_thing and craft.is_probe(sc)         # Short 124: the Sun stood in for Voyager
         if not footage.photos_on() or not (key or any_thing):
             return False

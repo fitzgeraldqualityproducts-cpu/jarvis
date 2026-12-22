@@ -75,6 +75,31 @@ def fix_words(kinds, subject=""):
     return ", ".join(dict.fromkeys(", ".join(out).split(", "))) if out else ""
 
 
+# Short 116 (2026-12-22): "the top of a towering cloud" was filed as "top of a" and "close detail of a cloud" as "detail
+# of a". Later scenes, one of them the answer's elephants, then looked for real photos of "Top Of A" and "Detail Of A" at
+# NASA, and got a crater, bare ground and old aircraft parts.
+_PART = re.compile(r"^(?:(?:an?|the|one|our|extreme|very|close|closer|wide|upper|lower|far|flat|inner|outer)\s+)*"
+                   r"(?:tops?|bottom|sides?|edges?|details?|parts?|sections?|pieces?|slices?|views?|close-?ups?|insides?|"
+                   r"interior|surface|middle|center|centre|corner|base|rows?|pairs?|groups?|piles?|stacks?|patch|half)\s+of\b\s*",
+                   re.I)
+_LOOSE_END = {"a", "an", "the", "of", "on", "in", "at", "to", "with", "over", "under", "above", "below", "from", "by", "and",
+              "or", "near", "into", "out", "high", "its", "his", "her", "as", "is", "that", "for"}
+
+
+def core(subject):
+    """What a picture's subject is about: "top of a white cloud" -> "white cloud", "table lamp on" -> "table lamp",
+    "top of a" -> ""."""
+    s, was = " ".join(str(subject or "").split()), None
+    while s != was:
+        was, s = s, _PART.sub("", s)
+    words = s.split()
+    while words and words[0].lower() in _LOOSE_END:
+        words = words[1:]
+    while words and words[-1].lower() in _LOOSE_END:
+        words = words[:-1]
+    return " ".join(words)
+
+
 def subject_of(scene, line=""):
     """The picture's subject, short and lower case ("saturn", "table lamp")."""
     if not isinstance(scene, dict):
@@ -83,9 +108,10 @@ def subject_of(scene, line=""):
     if not name:
         try:
             from studio import art
-            name = art.main_thing(art.subject(scene, line))
+            name = art.main_thing(_PART.sub("", art.subject(scene, line)))
         except Exception:
             name = str(scene.get("art") or "")
+        name = core(name) or name                 # its own thing, not "the top of a"
     if not scene.get("real") or str(scene.get("real")).strip().lower() in _thing_keys():
         # "small white airliner", "white jet cruising" -> "airliner" (Connor's pick 2, 2026-12-18)
         thing = _thing(name if scene.get("real") else str(scene.get("art") or line or name)[:160])
@@ -230,7 +256,7 @@ STOP = {"the", "and", "with", "its", "his", "her", "from", "into", "over", "unde
 def matches(subject, text):
     """A past subject applies to a scene when all its main words are in the scene's words ("saturn" in "a giant
     ringed Saturn over a city")."""
-    sw = _words(subject)
+    sw = _words(core(subject))
     if bool(sw) and sw <= _words(text):
         return True
     thing = _thing(subject)
@@ -287,7 +313,11 @@ def prepare(video_id, scenes, lines, now=None):
                 sc["art"] = (str(sc.get("art") or "") + ", " + fix).strip(", ")[:300]
                 notes.append(f"scene {k + 1} ({subj}): {fix}")
             if len(p["videos"]) >= PHOTO_AFTER and not sc.get("real") and not p["worked"]:
-                sc["real"] = _photo_name(subj, now, sc)
+                name = _photo_name(subj, now, sc)
+                if not name:                       # nothing a photo search would understand: it is painted
+                    out.append(sc)
+                    continue
+                sc["real"] = name
                 notes.append(f"scene {k + 1} ({subj}): real photo first (AI got it wrong in {len(p['videos'])} Shorts)")
             out.append(sc)
         except Exception:
@@ -296,13 +326,12 @@ def prepare(video_id, scenes, lines, now=None):
 
 
 def _photo_name(subj, now, sc):
-    """The shortest past subject that matched this scene ("saturn"), as a photo search name."""
-    text = f"{sc.get('art') or ''}"
-    names = sorted({x.get("subject") for x in recent(now) if matches(x.get("subject"), text)}, key=len)
+    """The shortest past subject about this scene's own thing ("saturn"), as a photo search name, or ""."""
+    names = sorted({core(x.get("subject")) for x in recent(now) if matches(x.get("subject"), subj)}, key=len)
     thing = _thing(subj) or next((_thing(n) for n in names if _thing(n)), "")
     if thing:
         return thing                      # a known thing: its own photo search (photofirst.find)
-    return (names[0] if names else subj).title()
+    return (names[0] if names else "").title()
 
 
 def review_kinds(now=None, days=30):

@@ -184,3 +184,40 @@ def test_wired_into_the_render():
     src = Path(video.__file__).read_text()
     assert "picfix.peak_takes(video_id, scenes, lines, raws, photos, used, look)" in src
     assert "finalreview.stills_check(video_id, redo, lines, photos, peak=peak, name=\"stills_recheck\")" in src
+
+
+def test_the_desert_around_a_pyramid_is_not_the_picture():
+    """Short 127 (2026-12-22): the Great Pyramid's line showed a plain sand dune."""
+    from studio import photofirst as pf
+    for words, want in (("the Great Pyramid of Giza in the desert at noon", "pyramid"), ("in the desert, a huge stone pyramid", "pyramid"),
+                        ("a lone oak tree in the desert", ""), ("a lighthouse on a rocky beach", ""),
+                        ("a wide view over the desert", "desert"), ("sunrise above snow-capped mountains", "mountain"),
+                        ("golden sand dunes under a clear sky", "desert"), ("an airliner above the mountains", "airliner")):
+        assert pf.thing_of(words) == want, words
+    out, _ = pf.prepare([{"art": "the Great Pyramid at sunset"}, {"art": "a glacier"}], skip={0, 1})
+    assert out[0]["real"] == "pyramid" and "real" not in out[1]
+    assert not pf.want({"art": "a pyramid made of light"})
+
+
+def test_a_busy_photo_search_is_asked_again(monkeypatch):
+    from studio import footage
+    asked = []
+    busy = {"error": {"code": "cirrussearch-too-busy-error", "info": "Search is currently too busy."}}
+    monkeypatch.setattr(footage, "BUSY_WAIT", 0)
+    monkeypatch.setattr(footage, "COMMONS_GET", lambda url: asked.append(url) or (busy if "filetype" in url else {"query": {}}))
+    assert footage._commons_search("Great Pyramid") == {"query": {}} and len(asked) == 2
+    monkeypatch.setattr(footage, "COMMONS_GET", lambda url: busy)
+    got, why = footage.commons_photo("Great Pyramid", "unused")
+    assert got is None and "busy" in why
+
+
+def test_a_named_thing_is_never_swapped_for_the_place_around_it(monkeypatch, tmp_path):
+    from studio import footage, photofirst as pf, video
+    asked = []
+    monkeypatch.setattr(footage, "photos_on", lambda: True)
+    monkeypatch.setattr(pf, "find", lambda key, *a, **kw: asked.append(key) or (None, "none"))
+    sc = [{"art": "wide desert sand, tiny people at its base", "real": "Meidum temple"},
+          {"art": "the Great Pyramid of Giza at sunrise on flat desert sand, tiny people at its base", "real": "Great Pyramid of Giza"}]
+    assert not video._photo_instead(1, sc, 0, {}, {}, tmp_path) and not asked
+    assert not video._photo_instead(1, sc, 1, {}, {}, tmp_path) and asked == ["pyramid"]
+    assert pf.also_known("Great Pyramid of Giza") == "pyramid" and not pf.also_known("food pyramid")
