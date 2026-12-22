@@ -2774,6 +2774,38 @@ def recheck_on():
 STANDIN_LENDS = 1         # Short 114: how many other scenes one good picture may fill in for
 
 
+LEND_CLOSE = 0.02        # pictures that fit a scene this nearly as well as the best one (the nearest of them is lent)
+
+
+def _lendable(scenes, pool, k, good):
+    """The pictures of pool that fit scene k's own words (OpenCLIP, the floor every scene picture has), so the scene
+    borrows one that shows it. The re-made Short 85 (2026-12-21) borrowed the nearest one: the birthday cake of the
+    "age 14" answer, over "It's 93 million miles". The opening's picture is lent when it fits clearly best. When
+    nothing fits: a picture already seen, and never the answer's, as long as there is another."""
+    from studio import art
+    if len(pool) < 2 and not (0 in good and 0 not in pool and k):
+        return pool
+    all_ = {**pool, 0: good[0]} if k and 0 in good else pool
+    words = short_subject(scenes[k]) if k < len(scenes) else ""
+    if words and art.fit_on():
+        try:
+            ks = sorted(all_)
+            row = art.clip_scores([all_[j] for j in ks], [words])
+            score = {j: float(row[n][0]) - (LEND_CLOSE if j == 0 else 0) for n, j in enumerate(ks)}
+            best = max(score.values())
+            if best >= art._cfg_num("picture_fit_floor", art.FIT_FLOOR):
+                if score.get(0) == best:
+                    return {0: all_[0]}
+                return {j: pool[j] for j in pool if score[j] >= best - LEND_CLOSE}
+        except Exception:
+            pass
+
+    def answer(j):
+        return bool(j < len(scenes) and isinstance(scenes[j], dict) and scenes[j].get("peak"))
+    return ({j: p for j, p in pool.items() if j < k and not answer(j)}
+            or {j: p for j, p in pool.items() if not answer(j)} or pool)
+
+
 def _stand_ins(scenes, raws, photos, which, how, folder, avoid=(), video_id=None):
     """Each scene in which gets a real photo of its own thing when one fits, else the picture of a good nearby scene
     (shown closer), never a plain background while any good picture exists. avoid: scenes whose own pictures aren't
@@ -2798,6 +2830,7 @@ def _stand_ins(scenes, raws, photos, which, how, folder, avoid=(), video_id=None
         if k > 0 and len(free) > 1:          # Short 118: the opening's launch smoke stood in for Voyager twice
             free.pop(0, None)
         pool = free if free else good                         # nothing left to lend: as before, never plain
+        pool = _lendable(scenes, pool, k, good)
         src = art.stand_in_index(scenes, pool, k)
         src = art.nearest(pool, k) if src is None else src
         if src is None:

@@ -107,3 +107,24 @@ def test_the_stills_check_calls_warped_machines_major():
     from studio import finalreview
     src = inspect.getsource(finalreview.stills_check)
     assert "melted, warped, stretched, doubled or fused is always \"major\"" in src
+
+
+def test_a_scene_borrows_a_picture_that_shows_it_never_the_answers(monkeypatch):
+    """Short 85 (2026-12-21): "It's 93 million miles" borrowed the birthday cake of the "age 14" answer."""
+    from studio import art, video
+    scenes = [{"art": "the Sun over a city"}, {"art": "a hallway"}, {"art": "the Sun far from the Earth"},
+              {"art": "a baby in a crib"}, {"art": "a girl with a birthday cake", "peak": True}]
+    good = {0: "sun.png", 1: "hall.png", 3: "crib.png", 4: "cake.png"}
+    pool = {j: p for j, p in good.items() if j}
+    seen = []
+
+    def clip(fits):
+        monkeypatch.setattr(art, "CLIP_SCORE", lambda ims, ts: seen.append(ts) or [[fits[i]] for i in ims])
+    clip({"sun.png": .30, "hall.png": .12, "crib.png": .11, "cake.png": .13})
+    assert video._lendable(scenes, pool, 2, good) == {0: "sun.png"} and seen[0] == ["the Sun far from the Earth"]
+    clip({"sun.png": .24, "hall.png": .24, "crib.png": .23, "cake.png": .13})          # as good without the opening
+    assert video._lendable(scenes, pool, 2, good) == {1: "hall.png", 3: "crib.png"}
+    clip({"sun.png": .11, "hall.png": .12, "crib.png": .11, "cake.png": .13})          # nothing shows it
+    assert video._lendable(scenes, pool, 2, good) == {1: "hall.png"}
+    assert video._lendable(scenes, {3: "crib.png", 4: "cake.png"}, 2, {3: "crib.png", 4: "cake.png"}) == {3: "crib.png"}
+    assert video._lendable(scenes, {4: "cake.png"}, 2, {4: "cake.png"}) == {4: "cake.png"}      # better than a blank
