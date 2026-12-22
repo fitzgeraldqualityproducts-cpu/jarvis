@@ -41,9 +41,10 @@ def engine():
     return _ENGINE[0]
 
 
-def ocr(image):
-    """[(text, (x0, y0, x1, y1), score)] for one picture (a path or a BGR array)."""
-    r = engine()(image)
+def ocr(image, turned=True):
+    """[(text, (x0, y0, x1, y1), score)] for one picture (a path or a BGR array). turned: also look for upside-down
+    writing."""
+    r = engine()(image, use_cls=bool(turned))              # said every time: the engine remembers the last answer
     txts, boxes, scores = getattr(r, "txts", None), getattr(r, "boxes", None), getattr(r, "scores", None)
     if txts is None or boxes is None:
         return []
@@ -54,10 +55,16 @@ def ocr(image):
     return out
 
 
+def upright(image):
+    """ocr() for the Short's own text, which is never upside down. The engine's guess at that turned a good "pounds"
+    over and read "spunod", which failed Short 121 (2026-12-22)."""
+    return ocr(image, turned=False)
+
+
 def read(path, every=0.5, reader=None):
     """Every text line on screen, sampled every `every` seconds."""
     from studio import frames
-    reader = reader or ocr
+    reader = reader or upright
     return [{"t": round(t, 2), "text": text, "box": box, "score": score}
             for t, fr in frames.sampled(path, every) for text, box, score in reader(fr)]
 
@@ -134,7 +141,7 @@ def check(path, expected, pictures=(), size=(1080, 1920), every=0.5, reader=None
     spoken: the narration's sentences; with them, a text block whose words come from one sentence in another order
     ("7,000 of you / more") and two blocks saying the same number with their own words at once block too (upgrade 4)."""
     W, H = size
-    reader = reader or ocr
+    reader = reader or upright             # the pictures too: their lettering has to read the same in both places
     exp = [norm(e) for e in expected if norm(e)]
     exp += [d for d in (_digits(e) for e in exp) if d not in exp]
     pic_text, advice = [], []

@@ -2739,8 +2739,8 @@ def _stand_ins(scenes, raws, photos, which, how, folder, avoid=(), video_id=None
     became the one surviving palm, shown closer. Now one good picture fills in for at most STANDIN_LENDS other
     scenes (config "standin_lends"), a real photo is looked for first, and the opening only borrows a picture when
     nothing else is left."""
-    from studio import art
-    good = {j: raws[j] for j in raws if j not in which and j not in set(avoid or ())}
+    from studio import art, crops
+    good = crops.least_cropped({j: raws[j] for j in raws if j not in which and j not in set(avoid or ())})
     try:
         lends_max = int(config.general().get("standin_lends", STANDIN_LENDS))
     except Exception:
