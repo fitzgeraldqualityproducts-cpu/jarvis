@@ -11,10 +11,10 @@ def test_searches_name_the_things_and_get_shorter():
         assert photofirst.searches(no) == []
 
 
-def _pixabay(monkeypatch, tmp_path, tags, scores):
+def _pixabay(monkeypatch, tmp_path, tags, scores, upright=()):
     """tags: {photo id: its tags}, in Pixabay's order; scores: {photo id: what the picture check says}."""
-    def photo(key, query, folder, used=()):
-        n = next((n for n in tags if n not in used), None)
+    def photo(key, query, folder, used=(), upright=False, tall=tuple(upright)):
+        n = next((n for n in tags if n not in used and (n in tall or not upright)), None)
         return (tmp_path / f"{n}.jpg", {"id": n, "title": f"{key} ({tags[n]})"}) if n else (None, "no more")
     monkeypatch.setattr(photofirst, "pixabay_photo", photo)
     monkeypatch.setattr(photofirst, "on", lambda: True)
@@ -23,7 +23,7 @@ def _pixabay(monkeypatch, tmp_path, tags, scores):
     monkeypatch.setattr(art, "fit_on", lambda: True)
     monkeypatch.setattr(art, "framed_photo", lambda src, out, info=None, side=None, **k: info.update(kept=0.4, side=side))
     monkeypatch.setattr(art, "clip_scores", lambda ps, texts: [
-        [scores[p.name.split("_")[2]] + (0.01 if "_85_" in p.name else 0)] for p in ps])
+        [scores[p.name.split("_")[2]] + (0.03 if "_80_" in p.name else 0.01 if "_20_" in p.name else 0)] for p in ps])
 
 
 def test_a_failed_everyday_picture_becomes_the_photo_that_shows_it_best(monkeypatch, tmp_path):
@@ -31,12 +31,35 @@ def test_a_failed_everyday_picture_becomes_the_photo_that_shows_it_best(monkeypa
              {"pan": 0.27, "best": 0.35})                      # soup is never even scored: its tags name no egg
     scenes, raws, photos = [{"art": EGG, "shots": [{}, {}]}], {0: "broken.png"}, {}
     assert video._photo_instead(129, scenes, 0, raws, photos, tmp_path, any_thing=True)
-    assert photos[0]["id"] == "best" and photos[0]["frame"]["side"] == 0.85       # and the part of it that shows it best
-    assert raws[0].name == "framed_01_best_85_hd.png" and len(scenes[0]["shots"]) == 1
+    assert photos[0]["id"] == "best" and photos[0]["frame"]["side"] == 0.8       # and the part of it that shows it best
+    assert raws[0].name == "framed_01_best_80_hd.png" and len(scenes[0]["shots"]) == 1
+
+
+def test_an_upright_photo_goes_before_a_wide_one_that_scores_higher(monkeypatch, tmp_path):
+    tags, scores = {"wide": "egg", "tall": "egg"}, {"wide": 0.35, "tall": 0.3}
+    _pixabay(monkeypatch, tmp_path, tags, scores, upright=["tall"])
+    assert video._everyday_photo({"art": EGG}, 0, tmp_path, set())[1]["id"] == "tall"
+    scores["tall"] = 0.2                                       # it doesn't show the scene: the wide one after all
+    assert video._everyday_photo({"art": EGG}, 0, tmp_path, set())[1]["id"] == "wide"
+
+
+def test_a_black_and_white_photo_is_not_used(tmp_path):
+    from PIL import Image
+    Image.effect_noise((300, 400), 60).convert("RGB").save(tmp_path / "grey.jpg")
+    colour = Image.effect_noise((300, 400), 60).convert("RGB")
+    colour.paste((200, 40, 30), (100, 100, 200, 200))
+    colour.save(tmp_path / "colour.jpg")
+    assert photofirst.colourless(tmp_path / "grey.jpg") and not photofirst.colourless(tmp_path / "colour.jpg")
+
+
+def test_a_side_crop_that_wins_narrowly_loses_to_the_middle(monkeypatch, tmp_path):
+    _pixabay(monkeypatch, tmp_path, {"jar": "egg"}, {"jar": 0.3})
+    monkeypatch.setattr(art, "clip_scores", lambda ps, texts: [[0.3 if "_50_" in p.name else 0.31] for p in ps])
+    assert video._everyday_photo({"art": EGG}, 0, tmp_path, set())[1]["frame"]["side"] == 0.5
 
 
 def test_a_photo_that_only_nearly_fits_is_not_used(monkeypatch, tmp_path):
-    _pixabay(monkeypatch, tmp_path, {"legs": "child, egg"}, {"legs": 0.23})
+    _pixabay(monkeypatch, tmp_path, {"legs": "child, egg"}, {"legs": 0.22})
     raws, photos = {0: "broken.png"}, {}
     assert not video._photo_instead(129, [{"art": EGG}], 0, raws, photos, tmp_path, any_thing=True)
     assert raws == {0: "broken.png"} and photos == {}
