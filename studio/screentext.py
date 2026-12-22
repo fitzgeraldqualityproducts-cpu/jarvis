@@ -235,12 +235,9 @@ def blocks_problems(by_t, spoken=(), pic_text=()):
         for i in range(len(bl)):
             for j in range(i + 1, len(bl)):
                 a, c = bl[i], bl[j]
-                same = screenplan.numbers(a["text"]) & screenplan.numbers(c["text"])
-                wa = [w for w in screenplan.toks(a["text"]) if not screenplan.NUM.search(w)]
-                wc = [w for w in screenplan.toks(c["text"]) if not screenplan.NUM.search(w)]
                 # a counter holding "150 lb" beside its caption is the number hold; two phrases with the same number
                 # ("7,000 of you more" and "than 7,000 of you!") are the same information twice
-                if same and len(wa) >= 2 and len(wc) >= 2:
+                if screenplan.twice(a["text"], c["text"]):
                     out.setdefault(f"\"{a['text'][:24]}\" and \"{c['text'][:24]}\" show the same number twice", []).append(t)
     return out
 

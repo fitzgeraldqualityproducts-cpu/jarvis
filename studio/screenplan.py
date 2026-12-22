@@ -92,6 +92,16 @@ def numbers(text):
     return out
 
 
+def twice(a, b):
+    """True when two texts on screen say the same number and both add words of their own ("sound: 761 miles an hour"
+    over the caption "travels at 761 miles an hour"). A bare number with its unit ("150 lb") beside the caption is
+    the number hold and is fine. The finished-video check (screentext) uses this same rule, so what the plan lets
+    through is what the check accepts."""
+    def words(t):
+        return sum(1 for w in toks(t) if not NUM.search(w))
+    return bool(numbers(a) & numbers(b)) and words(a) >= 2 and words(b) >= 2
+
+
 def _subseq(small, big):
     it = iter(big)
     return all(any(w == x for x in it) for w in small)
@@ -200,6 +210,7 @@ def _inside(box):
 
 
 GRAPHICS = ("counter", "answer", "diagram")
+READABLE = 0.4         # seconds two texts share the screen before a repeat counts (the video check reads every 0.5 s)
 
 
 def resolve(items, lines=None):
@@ -230,6 +241,31 @@ def resolve(items, lines=None):
                 c["hidden"] = True
                 fixes.append({"do": "hide", "ref": c["ref"],
                               "why": f"caption \"{c['text']}\" repeats the answer card \"{a['text']}\""})
+    # a counter's or diagram's own words beside a caption with the same number (Shorts 85, 94 and 120 were rendered,
+    # then failed for it): the label goes and the number stays; when the number itself comes with a phrase the caption
+    # says, a counter steps aside, and a diagram stays and takes over the caption, as the answer card does
+    for g in items:
+        if g.get("hidden") or g["kind"] not in GRAPHICS:
+            continue
+        for c in items:
+            if c["kind"] not in ("caption", "title") or c.get("hidden") or \
+                    min(g["e"], c["e"]) - max(g["s"], c["s"]) < READABLE:
+                continue
+            label, value = g.get("label", ""), g.get("value", "")
+            if label and (twice(label, c["text"]) or twice(f"{label} {value}", c["text"])):
+                fixes.append({"do": "relabel", "ref": g["ref"], "to": "",
+                              "why": f"label \"{label}\" repeats the caption \"{c['text']}\""})
+                g["text"], g["label"] = value, ""
+            if twice(value, c["text"]):
+                if g["kind"] == "counter":
+                    g["hidden"] = True
+                    fixes.append({"do": "hide", "ref": g["ref"],
+                                  "why": f"counter \"{value}\" repeats the caption \"{c['text']}\""})
+                    break
+                if c["kind"] == "caption":
+                    c["hidden"] = True
+                    fixes.append({"do": "hide", "ref": c["ref"],
+                                  "why": f"caption \"{c['text']}\" repeats the diagram \"{value}\""})
     for g in items:
         if g.get("hidden") or g["kind"] not in GRAPHICS:
             continue
@@ -279,6 +315,9 @@ def problems(items, lines=None):
             if "caption" in (a["kind"], b["kind"]) and "answer" in (a["kind"], b["kind"]) and \
                     numbers(a["text"]) & numbers(b["text"]):
                 out.append(f"\"{a['text'][:24]}\" and \"{b['text'][:24]}\" say the same number at once")
+            elif {a["kind"], b["kind"]} & {"caption", "title"} and {a["kind"], b["kind"]} & set(GRAPHICS) and \
+                    min(a["e"], b["e"]) - max(a["s"], b["s"]) >= READABLE and twice(a["text"], b["text"]):
+                out.append(f"\"{a['text'][:24]}\" and \"{b['text'][:24]}\" say the same number twice")
         same_time = [b for b in live if b["kind"] in GRAPHICS and _together(a, b)]
         if a["kind"] in GRAPHICS and len(same_time) > 1:
             out.append(f"{len(same_time)} graphics at once at {a['s']:.1f} s")
