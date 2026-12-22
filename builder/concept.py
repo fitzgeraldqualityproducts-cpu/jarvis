@@ -15,6 +15,9 @@ video is Gus: an egg-headed man with an orange hair tuft and moustache, a mustar
 
 {brief}
 
+Use American English words and spelling. The drawable places are an ordinary home, office, store, street and town, so a concept
+that needs other places (space, castles, underwater) can't be made.
+
 Avoid: general science facts, medical, legal or money advice, politics, real private
 people, true crime about living people, content for children, copyrighted characters, brands. Videos must differ from each
 other in substance.{avoid}

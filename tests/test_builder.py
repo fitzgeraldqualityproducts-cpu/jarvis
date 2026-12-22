@@ -178,6 +178,16 @@ def test_a_video_comes_out_vertical_with_sound(tmp_path):
 
 
 # ------------------------------------------------------------------------------------------ the story's own rules
+def test_tiktoks_own_closing_screen_is_not_part_of_the_format():
+    from builder import blueprint
+    bp = {"formula": "f", "beats": [{"name": "Hook", "from": 0, "to": .9, "job": "grabs"}, {"name": "End card", "from": .9, "to": 1, "job": "logo"}],
+          "rules": ["Swear freely", "Finish on a search-bar end card"], "hook_templates": ["You ___"], "audio": {"narration": "fast"},
+          "story": {"hook": "a", "suspense": "b", "payoff": "c", "ending": "d", "call_to_action": "search bar at the end"},
+          "production": {"voice": {"tone": "dry"}, "words": 200, "seconds": 80, "pace": 3.3, "shot_s": 1.4, "hook_words": 12}}
+    text = blueprint.brief(bp)
+    assert "Swear freely" in text and "call to action: none" in text and "search" not in text.lower() and "end card" not in text.lower()
+
+
 def test_choppy_writing_is_noticed():
     assert write.choppy("You grab a slipper. You swing. You miss. You do not miss the lamp.")
     assert write.choppy("So you grab a slipper, take the biggest swing of your life, and miss it completely, but you do destroy the lamp.") is None

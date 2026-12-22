@@ -32,6 +32,7 @@ like a list of captions, rewrite it.
 - Sentences run into each other: because, so, but, which, until, and now. Each one picks up what the last one left behind.
 - Mix long rolling sentences with a short one now and then for the punch. Never two very short sentences in a row.
 - Say the specific funny thing (what it cost, who saw it, what gus tells people), not "it gets worse" or "chaos".
+- American English words and spelling (apartment, sweater, buddy), and the last line belongs to the story: no goodbye, no "follow".
 - Contractions, plain words, no narrator talk ("little did you know"), no rhetorical questions in the middle.
 Clunky: "You grab a slipper. You swing. You miss. You do not miss the lamp."
 Flows: "So you grab a slipper, take the biggest swing of your life, and miss the mosquito completely, but you do absolutely
