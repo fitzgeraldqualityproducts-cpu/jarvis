@@ -504,6 +504,9 @@ def run(tool, worker, payload, timeout=None):
         ans = json.loads(pout.read_text())
         if ans.get("error"):
             raise EngineError(f"{tool}: {ans['error'][:300]}")
+        ahead = ans.get("read_ahead") or {}
+        if ahead.get("seconds", 0) >= 5:                 # a second or two means Windows still had it in memory
+            print(f"[studio] read {ahead.get('gb')} GB of the picture model from the drive in {ahead['seconds']:.0f} s")
         return ans
 
 
