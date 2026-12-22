@@ -35,7 +35,7 @@ HOW A GOOD ONE WORKS
 2. Say only what a newcomer needs in order to be surprised.
 3. By about the middle, land the answer: the real amount, in plain words, made physical by ONE comparison the viewer can see or feel.
 4. Then one or two lines that make it hit harder, usually the simple reason it's true.
-5. End on a line that lands the answer again from a new side. Ask for a comment only if there's a real guess to make. Never ask for likes or follows.
+5. End on one plain sentence that says the answer again from a new side and makes sense on its own. Not a joke, a new picture to work out, or an order to the viewer. Ask for a comment only if there's a real guess to make. Never ask for likes or follows.
 
 It should sound like a smart friend telling you something wild across a table: contractions, whole sentences that flow into each other, "you" where it fits. No lecturing, no hype words, no notes, no questions in the middle.
 

@@ -300,19 +300,66 @@ def _nums(text):
     return {n.replace(",", "") for n in re.findall(r"\d[\d,]*(?:\.\d+)?", str(text)) if len(n.replace(",", "")) >= 2}
 
 
+def _windows(piece, width):
+    """A long sentence, or a table read as one endless line, cut into overlapping pieces of up to `width` characters
+    at spaces: [(where it starts, text)]."""
+    if len(piece) <= width:
+        return [(0, piece)]
+    out, at = [], 0
+    while at < len(piece):
+        end = min(len(piece), at + width)
+        if end < len(piece):
+            end = max(piece.rfind(" ", at + width // 2, end), at + width // 2)
+        out.append((at, piece[at:end].strip()))
+        if end >= len(piece):
+            break
+        nxt = piece.find(" ", at + width // 2)
+        at = nxt + 1 if 0 <= nxt < end else end
+    return out
+
+
+HEADING = 160            # characters of a table's heading shown with a row of it
+
+
+def _heading(piece, at, words, shown):
+    """The last stretch of a table before position `at` that says what its columns are: it holds two or more of the
+    claim's words that the row itself doesn't ("Radius (km) Mass (10^20 kg)" for a row that only has numbers)."""
+    need = words - set(re.findall(r"[a-z]{4,}", shown.lower()))
+    hits = [m for m in re.finditer(r"[a-z]{4,}", piece[:at].lower()) if m.group() in need]
+    for j in range(len(hits) - 1, 0, -1):
+        near = [m for m in hits[:j + 1] if hits[j].end() - m.start() <= HEADING]
+        if len({m.group() for m in near}) >= 2:
+            return piece[near[0].start():near[0].start() + HEADING].strip()
+    return ""
+
+
 def excerpt(text, claim, n=3, width=300):
-    """Up to n sentences of the page that share the claim's numbers or words, in page order ("" if none)."""
+    """Up to n stretches of the page that share the claim's numbers or words, in page order ("" if none). A sentence
+    longer than `width` is shown around the part that matches. A table has no full stops, so it reads as one endless
+    sentence: it used to be left out, and Short 123 (2026-12-21) was thrown away because the checker never saw
+    Titan's row in the very NASA table its numbers came from. A row now comes with its columns' heading."""
     if not text:
         return ""
     nums, words = _nums(claim), {w for w in re.findall(r"[a-z]{4,}", str(claim).lower())}
-    sents = [x.strip() for x in re.split(r"(?<=[.!?])\s+", text) if 20 <= len(x.strip()) <= 1200]
+    pieces = [x.strip() for x in re.split(r"(?<=[.!?])\s+", text) if len(x.strip()) >= 20]
     scored = []
-    for i, x in enumerate(sents):
-        sc = 3 * len(nums & _nums(x)) + len(words & set(re.findall(r"[a-z]{4,}", x.lower())))
-        if sc >= 2:
-            scored.append((sc, i))
-    keep = sorted(i for _, i in sorted(scored, reverse=True)[:n])
-    return " … ".join(sents[i][:width] for i in keep)
+    for i, x in enumerate(pieces):
+        for at, w in _windows(x, width):
+            got = len(nums & _nums(w))
+            sc = 3 * got + len(words & set(re.findall(r"[a-z]{4,}", w.lower())))
+            if sc >= 2:
+                scored.append((sc, i, -at, w, got))
+    keep = []
+    for sc, i, at, w, got in sorted(scored, reverse=True):
+        if all(i != j or abs(at - other) >= width for j, other, _w, _g in keep):
+            keep.append((i, at, w, got))
+        if len(keep) >= n:
+            break
+    out = []
+    for i, at, w, got in sorted(keep, key=lambda k: (k[0], -k[1])):
+        head = _heading(pieces[i], -at, words, w) if got and at and len(pieces[i]) > 1200 else ""
+        out.append(f"[table heading: {head}] {w}" if head else w)
+    return " … ".join(out)
 
 
 def excerpts(facts):
