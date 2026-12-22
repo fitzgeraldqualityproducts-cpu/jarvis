@@ -861,6 +861,22 @@ def _said_phrase(value, line_said):
     return ""
 
 
+def spoken_scale(line, scene):
+    """The scene with a big number written the way the voice says it: "93 million", not "93,000,000", when the line says
+    "93 million miles" (Short 85, 2026-12-21, had both on screen at once)."""
+    if not isinstance(scene, dict):
+        return scene
+    said = [(float(m.group(1).replace(",", "")) * SCALE_WORDS[m.group(2).lower()], f"{m.group(1)} {m.group(2).lower()}")
+            for m in HEARD_DIGITS.finditer(_t(line)) if m.group(2)]
+    sc = dict(scene)
+    for f in ("value", "right"):
+        for v, written in _screen_values(sc.get(f)) if said and isinstance(sc.get(f), (str, int, float)) else []:
+            words = next((w for x, w in said if abs(x - v) < 1e-6 * x), None)
+            if words and not re.search(r"[a-z]", written, re.I):
+                sc[f] = _t(sc[f]).replace(written.strip(), words, 1)
+    return sc
+
+
 def heard_only(line, scene, before=""):
     """(scene, notes): the scene with every number the narrator hasn't said yet (in `line` or in `before`, the
     lines already heard) taken off the screen. A number card or equation whose answer isn't said becomes a plain

@@ -1426,6 +1426,48 @@ def closer(raw, e, folder, k):
         return None
 
 
+LEND_CLOSE = 0.02        # pictures that fit a scene this nearly as well as the best one (the nearest of them is lent)
+
+
+def lendable(scenes, pool, k):
+    """The pictures of pool ({scene: path}, never k's own) that fit scene k's own words (OpenCLIP, the floor every scene
+    picture has), so a scene borrows one that shows it. The re-made Short 85 (2026-12-21) borrowed the nearest one: the
+    birthday cake of its "age 14" answer, over "It's 93 million miles". The opening's picture is lent only when it is
+    clearly the best one, or the last one. When nothing fits: a picture already seen, and never the answer's, as long as
+    there is another."""
+    if len(pool) < 2:
+        return pool
+    words = " ".join(str(scenes[k].get("art") or "").split())[:160] \
+        if k < len(scenes) and isinstance(scenes[k], dict) else ""
+    if words and fit_on():
+        try:
+            ks = sorted(pool)
+            row = clip_scores([pool[j] for j in ks], [words])
+            score = {j: float(row[n][0]) - (LEND_CLOSE if j == 0 else 0) for n, j in enumerate(ks)}
+            best = max(score.values())
+            if best >= _cfg_num("picture_fit_floor", FIT_FLOOR):
+                if score.get(0) == best:
+                    return {0: pool[0]}
+                return {j: pool[j] for j in ks if j and score[j] >= best - LEND_CLOSE}
+        except Exception:
+            pass
+    rest = {j: p for j, p in pool.items() if j} or pool
+
+    def answer(j):
+        return bool(j < len(scenes) and isinstance(scenes[j], dict) and scenes[j].get("peak"))
+    return ({j: p for j, p in rest.items() if j < k and not answer(j)}
+            or {j: p for j, p in rest.items() if not answer(j)} or rest)
+
+
+def not_its_own(sc):
+    """Marks a scene whose picture isn't the one painted from its words any more (swapped, borrowed or redone): its extra
+    shots are then crops of the picture it has (hard_shot_crops), never new paintings of the old words."""
+    if isinstance(sc, dict):
+        if isinstance(sc.get("shots"), list):
+            sc["shots"] = sc["shots"][:1]
+        sc["swapped"] = True
+
+
 def no_blank(scenes, raws, i, folder, keep=None, any_thing=False):
     """Grok's thirteenth directive (2026-12-11): no scene ever gets the plain blurred background. The lightning
     sample showed grey blanks on every scene whose picture missed the fit floor. In order: a picture of the same
@@ -1433,12 +1475,15 @@ def no_blank(scenes, raws, i, folder, keep=None, any_thing=False):
     picture, shown closer. any_thing (the peak and the ending, twelfth directive): a picture of the Short's locked
     main thing also beats its own weak take. Returns (picture, how); a plain background only when no picture came
     out at all."""
-    j = stand_in_index(scenes, raws, i, same_only=keep is not None and not any_thing)
+    from studio import crops
+    pool = {n: p for n, p in raws.items() if n != i and not Path(str(p)).name.startswith("plain_")}
+    if keep is None:                              # (a scene with a weak take of its own only takes the same thing)
+        pool = lendable(scenes, crops.least_cropped(pool), i)
+    j = stand_in_index(scenes, pool, i, same_only=keep is not None and not any_thing)
     if j is None and keep is not None:
         return keep, "kept_weak"
     if j is None:
-        from studio import crops
-        j = nearest(crops.least_cropped({n: p for n, p in raws.items() if n != i}), i)
+        j = nearest(pool, i)
     if j is None:
         return plain(Path(folder) / f"plain_{i + 1:02d}.png"), "plain"
     return reframe(raws[j], Path(folder) / f"standin_{i + 1:02d}.png", i), "stand_in"

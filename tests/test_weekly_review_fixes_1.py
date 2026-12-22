@@ -70,7 +70,7 @@ def test_the_check_marks_the_scenes_it_swaps(studio_home, monkeypatch, tmp_path)
     monkeypatch.setattr(finalreview, "stills_check", lambda *a, **k: {"bad": {1: "impossible"}, "problems": [], "instead": {}})
     old = tmp_path / "painted.png"
     Image.new("RGB", (64, 112), (90, 50, 90)).save(old)
-    scenes = [{"art": "a", "swapped": True}, {"art": "b", "shots": [{"art": "b"}, {"art": "b2"}]}]
+    scenes = [{"art": "a"}, {"art": "b", "shots": [{"art": "b"}, {"art": "b2"}]}]
     raws, photos = {0: old, 1: tmp_path / "photo.png"}, {1: {"painted": old}}
     video._stills_check(1, scenes, ["x", "y"], raws, photos, tmp_path, {}, {})
     assert "swapped" not in scenes[0] and scenes[1]["swapped"] and len(scenes[1]["shots"]) == 1 and raws[1] == old
@@ -109,22 +109,39 @@ def test_the_stills_check_calls_warped_machines_major():
     assert "melted, warped, stretched, doubled or fused is always \"major\"" in src
 
 
-def test_a_scene_borrows_a_picture_that_shows_it_never_the_answers(monkeypatch):
+def test_a_scene_borrows_a_picture_that_shows_it_never_the_answers(monkeypatch, tmp_path):
     """Short 85 (2026-12-21): "It's 93 million miles" borrowed the birthday cake of the "age 14" answer."""
-    from studio import art, video
+    from studio import art, picfix
     scenes = [{"art": "the Sun over a city"}, {"art": "a hallway"}, {"art": "the Sun far from the Earth"},
               {"art": "a baby in a crib"}, {"art": "a girl with a birthday cake", "peak": True}]
     good = {0: "sun.png", 1: "hall.png", 3: "crib.png", 4: "cake.png"}
-    pool = {j: p for j, p in good.items() if j}
     seen = []
 
     def clip(fits):
         monkeypatch.setattr(art, "CLIP_SCORE", lambda ims, ts: seen.append(ts) or [[fits[i]] for i in ims])
     clip({"sun.png": .30, "hall.png": .12, "crib.png": .11, "cake.png": .13})
-    assert video._lendable(scenes, pool, 2, good) == {0: "sun.png"} and seen[0] == ["the Sun far from the Earth"]
+    assert art.lendable(scenes, good, 2) == {0: "sun.png"} and seen[0] == ["the Sun far from the Earth"]
     clip({"sun.png": .24, "hall.png": .24, "crib.png": .23, "cake.png": .13})          # as good without the opening
-    assert video._lendable(scenes, pool, 2, good) == {1: "hall.png", 3: "crib.png"}
+    assert art.lendable(scenes, good, 2) == {1: "hall.png", 3: "crib.png"}
     clip({"sun.png": .11, "hall.png": .12, "crib.png": .11, "cake.png": .13})          # nothing shows it
-    assert video._lendable(scenes, pool, 2, good) == {1: "hall.png"}
-    assert video._lendable(scenes, {3: "crib.png", 4: "cake.png"}, 2, {3: "crib.png", 4: "cake.png"}) == {3: "crib.png"}
-    assert video._lendable(scenes, {4: "cake.png"}, 2, {4: "cake.png"}) == {4: "cake.png"}      # better than a blank
+    assert art.lendable(scenes, good, 2) == {1: "hall.png"}
+    assert art.lendable(scenes, {3: "crib.png", 4: "cake.png"}, 2) == {3: "crib.png"}
+    assert art.lendable(scenes, {4: "cake.png"}, 2) == {4: "cake.png"}      # better than a blank
+    # a planet drawn small on black space is dark by nature: it keeps its picture
+    monkeypatch.setattr(picfix, "dark", lambda p: .7)
+    raws, used = {2: "space_03.png"}, {}
+    assert picfix.fix_dark(1, scenes, [""] * 5, raws, {2: {"drawn": True}}, used, "hud") == [] and not used
+
+
+def test_a_big_number_is_written_the_way_it_is_said():
+    from studio import rules, screenplan
+    line = "It's 93 million miles; sound travels 761 miles an hour."
+    got = rules.spoken_scale(line, {"type": "measure", "value": "93,000,000", "unit": "miles"})
+    assert got["value"] == "93 million" and got["unit"] == "miles"
+    assert rules.spoken_scale(line, {"value": 93000000})["value"] == "93 million"
+    assert rules.spoken_scale(line, {"value": "761"})["value"] == "761"
+    assert rules.spoken_scale("93,000,000 miles", {"value": "93,000,000"})["value"] == "93,000,000"
+    assert screenplan.numbers("93 million miles") == screenplan.numbers("93,000,000 miles") == {"93000000"}
+    assert screenplan.numbers("1.5 billion") == {"1500000000"} and screenplan.numbers("Voyager 1 messages") == set()
+    assert not screenplan.twice("93 million miles", "It's 93 million miles")            # the number hold, as before
+    assert screenplan.twice("the Sun: 93 million miles", "It's 93,000,000 miles away")

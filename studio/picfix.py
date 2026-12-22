@@ -53,6 +53,11 @@ def _cfg(key, default):
         return default
 
 
+def _art():
+    from studio import art
+    return art
+
+
 def rounds():
     try:
         return max(0, int(_cfg("review_repair", MAX_ROUNDS)))
@@ -562,8 +567,7 @@ def apply_redo(video_id, scenes, lines, raws, photos, used, look, meta):
         if got and Path(str(got)) != Path(str(old)):
             raws[k] = got
             photos.pop(k, None)
-            if isinstance(scenes[k], dict) and isinstance(scenes[k].get("shots"), list):
-                scenes[k]["shots"] = scenes[k]["shots"][:1]
+            _art().not_its_own(scenes[k])
             done.append(k + 1)
     used["review_redo"] = (f"round {attempt}: redid scene(s) {done}" if done else f"round {attempt}: nothing redone") + \
         f" (flagged {[k + 1 for k in sorted(want)]})"
@@ -712,7 +716,8 @@ def fix_dark(video_id, scenes, lines, raws, photos, used, look, only=None):
             night = str((scenes[k] or {}).get("real") or "").strip().lower() in footage.SKY_PHOTOS \
                 if k < len(scenes) and isinstance(scenes[k], dict) else False
             # a spacecraft on black space (studio/craft.py) is dark by nature too
-            craft = (photos.get(k) or {}).get("shows") == "craft"
+            # and so are a small Sun or planet drawn on black space (Short 85's became a birthday cake)
+            craft = (photos.get(k) or {}).get("shows") == "craft" or (photos.get(k) or {}).get("drawn") is True
             if not too_dark(raws[k], footage.NIGHT_DARK_MAX if (night and k in photos) or craft else None):
                 continue
             painted = (photos.get(k) or {}).get("painted")
@@ -744,8 +749,8 @@ def fix_dark(video_id, scenes, lines, raws, photos, used, look, only=None):
         if isinstance(scenes, list):
             for d in done:
                 k = int(d.split(" ")[0]) - 1
-                if k < len(scenes) and isinstance(scenes[k], dict) and isinstance(scenes[k].get("shots"), list):
-                    scenes[k]["shots"] = scenes[k]["shots"][:1]
+                if k < len(scenes):
+                    _art().not_its_own(scenes[k])
     return done
 
 
@@ -1098,8 +1103,7 @@ def fix_lookalikes(video_id, scenes, lines, raws, photos, used, look="diagram", 
         done = []
         for k, pic in sorted(new.items()):
             raws[k] = pic
-            if isinstance(scenes[k], dict) and isinstance(scenes[k].get("shots"), list):
-                scenes[k]["shots"] = scenes[k]["shots"][:1]
+            _art().not_its_own(scenes[k])
             done.append(k + 1)
         used["lookalikes"] = (f"scenes {[[k + 1 for k in r] for r in runs]} looked alike for over "
                               f"{_num('lookalike_run', LOOKALIKE_RUN):.0f} s: " +
