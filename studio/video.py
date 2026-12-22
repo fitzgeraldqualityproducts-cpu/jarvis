@@ -2393,7 +2393,7 @@ def _spare_photos(scenes, cands, fits, folder, seen):
     """{scene: (framed photo, info)} from the runners-up of each photo the picture check turned down (ChatGPT
     directive 3, pick 3: Short 112's brightest sunrise was refused and the orbital ones behind it never tried).
     Never raises."""
-    from studio import art, photofirst
+    from studio import art, photofirst, space
     out = {}
     for k in [k for k in cands if k not in fits]:
         for n, spare in enumerate((cands[k][1].get("others") or [])[:footage_spares()]):
@@ -2405,6 +2405,7 @@ def _spare_photos(scenes, cands, fits, folder, seen):
                 frame = {}
                 art.framed_photo(path, framed, info=frame, whole=bool(k > 0 and art.ROUND.search(str(scenes[k]["real"]))),
                                  thing=photofirst.crop_thing(scenes[k]["real"]))
+                space.sun_colours(framed, scenes[k]["real"])
                 info = dict({x: v for x, v in spare.items() if x not in ("path", "others")}, frame=frame)
                 if _photos_that_fit(scenes, {k: (framed, info)}):
                     out[k] = (framed, info)
@@ -2517,7 +2518,7 @@ FRAME_TRIES = 3          # photos of one thing tried for a scene when the one fo
 def _framed_next(sc, name, folder, k, used, whole=False):
     """(framed photo, info) of the named thing for scene k, or (None, why). A photo that can't be framed is followed by
     the next one of the same thing (the second make of Short 124 gave up after the first). used (a set) gets the ids."""
-    from studio import art, craft, photofirst
+    from studio import art, craft, photofirst, space
     why = ""
     for _ in range(FRAME_TRIES):
         path, info = craft.photo(sc, name, folder, used=used, opening=k == 0)
@@ -2528,6 +2529,7 @@ def _framed_next(sc, name, folder, k, used, whole=False):
         try:
             art.framed_photo(path, out, info=frame, whole=whole, scan=info.get("shows") != "craft",
                              thing=photofirst.crop_thing(name))
+            space.sun_colours(out, name)
             return out, dict(info, frame=frame)
         except Exception as e:
             why = f" ({str(e)[:60]})" if isinstance(e, ValueError) else ""

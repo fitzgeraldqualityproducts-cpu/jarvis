@@ -112,3 +112,34 @@ def test_a_wide_photos_crop_goes_where_the_thing_is(tmp_path, monkeypatch):
     assert (np.asarray(Image.open(tmp_path / "mid.png").convert("L")) > 128).mean() == 0
     assert photofirst.crop_thing("radio dish") == "radio dish" and photofirst.crop_thing("beach") == ""
     assert photofirst.crop_thing("Voyager 1") == ""
+
+
+def test_a_real_sun_photo_glows_too_and_a_sunrise_keeps_its_colours(tmp_path):
+    """Short 127 (2026-12-22) opened on a murky brown Sun; only the cut-out Sun was made to glow."""
+    import numpy as np
+    from PIL import Image
+    from studio import space
+    rng = np.random.default_rng(1)
+    brown = (np.array([92, 60, 34]) * rng.uniform(0.6, 1.2, (300, 200, 1))).astype(np.uint8)
+    p = tmp_path / "sun.png"
+    Image.fromarray(brown).save(p)
+    assert space.sun_colours(p, "Sun")
+    a = np.asarray(Image.open(p)).reshape(-1, 3).mean(0)
+    assert a[0] > 170 and a[0] > a[1] > a[2]
+    Image.fromarray(brown).save(p)
+    assert not space.sun_colours(p, "Mars")
+    sky = brown.copy()
+    sky[:150] = (90, 130, 200)
+    Image.fromarray(sky).save(p)
+    assert not space.sun_colours(p, "Sun") and (np.asarray(Image.open(p)) == sky).all()
+
+
+def test_a_photo_with_a_number_printed_on_it_comes_last(tmp_path, monkeypatch):
+    from studio import space
+    monkeypatch.setattr(space, "whole", lambda p, b: True)
+    monkeypatch.setattr(space, "natural", lambda p, b="": True)
+    monkeypatch.setattr(space, "disc", lambda p: {"share": 0.5})
+    monkeypatch.setattr(space, "vivid", lambda p: 1.0 if "57" in str(p) else 0.4)
+    monkeypatch.setattr(space, "_written", lambda p: "57" in str(p))
+    score = space.judge("Sun")
+    assert score("clean.jpg") > score("with_57.jpg") > -9

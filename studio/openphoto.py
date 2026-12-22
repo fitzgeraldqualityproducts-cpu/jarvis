@@ -41,7 +41,7 @@ def find(scenes, raws, photos, folder):
     if not on() or not first or first.get("drawn") or first.get("still") or 0 not in raws:
         return False
     try:
-        from studio import art, craft, picfix, video
+        from studio import art, craft, picfix, space, video
         name = str(scenes[0].get("real") or "")
         if not name:
             return False
@@ -56,6 +56,7 @@ def find(scenes, raws, photos, folder):
             out, frame = Path(folder) / f"framed_01b_{i['id']}_hd.png", {}
             try:
                 art.framed_photo(p, out, info=frame, whole=False)
+                space.sun_colours(out, name)
             except ValueError:                    # missing-data lines
                 continue
             i = dict({k: v for k, v in i.items() if k not in ("others", "path")}, frame=frame)

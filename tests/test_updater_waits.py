@@ -46,6 +46,15 @@ def test_an_update_waits_while_something_is_being_made(up, monkeypatch):
     assert up.m.holding()                                                       # until the restart loads it
 
 
+def test_a_test_short_that_starts_during_the_self_check_holds_the_update(up, monkeypatch):
+    """127's re-make, 2026-12-22: the update looked, checked itself for a minute, and went in under the new test."""
+    making = []
+    monkeypatch.setattr(up.m, "_in_use", lambda: bool(making))
+    monkeypatch.setattr(up.m, "_selftest", lambda before, fix=False: (None, None) if fix else making.append(1))
+    assert up.m.check() == (None, False)
+    assert up.did == [] and up.m._waiting.is_set() and not up.m.holding()
+
+
 def test_an_update_asked_for_by_hand_is_still_tried_after_the_wait(up, monkeypatch):
     up.saved["skip"] = ["newsha"]
     monkeypatch.setattr(up.m, "_in_use", lambda: True)
