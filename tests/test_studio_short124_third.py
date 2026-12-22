@@ -85,3 +85,20 @@ def test_a_radio_dish_is_a_real_photo_first():
     assert photofirst.thing_of("a satellite over Earth") == "satellite"
     assert photofirst.thing_of("a big telescope dome") == "telescope"
     assert photofirst.thing_of("Voyager 1 glides toward us, its huge white dish blazing") == ""
+
+
+def test_a_dull_sun_glows_and_a_bright_one_is_left_alone():
+    rng = np.random.default_rng(1)
+    a = np.clip(rng.normal((100, 85, 54), 12, (120, 120, 3)), 0, 255).astype(np.uint8)
+    lit = np.ones((120, 120), bool)
+    r, g, b = space.glowing_sun(a, lit).reshape(-1, 3).mean(0)
+    assert r > 220 and r > g > b and b < 0.5 * r
+    bright = np.full((20, 20, 3), (240, 150, 40), np.uint8)
+    assert space.glowing_sun(bright, np.ones((20, 20), bool)) is bright
+
+
+def test_nasas_dishes_stand_in_when_pixabay_has_none(tmp_path, monkeypatch):
+    from studio import footage
+    monkeypatch.setattr(photofirst, "pixabay_photo", lambda *a, **k: (None, "none"))
+    monkeypatch.setattr(footage, "_nasa_photo", lambda name, *a, **k: (tmp_path / "d.jpg", {"id": k["query"]}))
+    assert photofirst.find("radio dish", tmp_path)[1]["id"] == "Deep Space Network antenna"

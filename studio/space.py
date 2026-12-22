@@ -317,6 +317,29 @@ def cutout(body):
         return None, f"{type(e).__name__}: {str(e)[:160]}"
 
 
+SUN_RAMP = ((0, (0, 0, 0)), (40, (120, 38, 4)), (110, (235, 110, 12)), (180, (255, 180, 45)), (255, (255, 244, 190)))
+
+
+def glowing_sun(rgb, lit):
+    """A Sun picture in the bright orange people know. Telescope pictures of it are dim and coloured by hand (Short
+    124's re-cut one was a murky brown that could pass for a dusty planet): its own light and dark, stretched and put on
+    an orange-to-white scale. One that is already bright and warm is left alone. lit: where the Sun is."""
+    import cv2
+    px = rgb[lit]
+    if px.size == 0:
+        return rgb
+    r, _g, b = (float(px[:, n].mean()) for n in range(3))
+    if r > 170 and r > 1.6 * b:
+        return rgb
+    g = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+    lo, hi = np.percentile(g[lit], 20), np.percentile(g[lit], 99.7)
+    at = np.arange(256, dtype=np.float32)
+    # the darkest fifth (sunspots, the rim) keeps its shade below mid orange, the rest fills the scale up to near white
+    level = np.interp(at, [0, max(1.0, lo), max(lo + 1, hi)], [0, 105, 245])
+    lut = np.stack([np.interp(level, [p for p, _c in SUN_RAMP], [c[n] for _p, c in SUN_RAMP]) for n in range(3)], -1)
+    return np.clip(lut, 0, 255).astype(np.uint8)[g]
+
+
 def _cut(src, out, body=""):
     """The lit body cut out of its photo, with a soft edge, cropped tight around it (square for round bodies)."""
     import cv2
@@ -338,6 +361,8 @@ def _cut(src, out, body=""):
     cv2.drawContours(fill, [c], -1, 1, -1)
     alpha = cv2.GaussianBlur(fill.astype(np.float32) * 255, (0, 0), max(1.0, min(a.shape[:2]) / 600))
     x, y, bw, bh = cv2.boundingRect((fill > 0).astype(np.uint8))
+    if body == "sun":
+        a = glowing_sun(a, fill > 0)
     rgba = np.dstack([a, np.clip(alpha, 0, 255).astype(np.uint8)])[y:y + bh, x:x + bw]
     Image.fromarray(rgba, "RGBA").save(out)
     return out
