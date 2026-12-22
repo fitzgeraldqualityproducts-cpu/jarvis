@@ -132,6 +132,29 @@ def test_ai_tools_need_an_nvidia_card_and_use_the_big_drive(studio_home, monkeyp
     assert "acestep" in engines.MODELS_ON_D and "sdxl" in engines.MODELS_ON_D
 
 
+def test_music_plays_to_the_end_after_the_voice_stops(tmp_path):
+    """GitHub's tests, 2026-12-22: newer ffmpeg sometimes stopped the music as soon as the voice ran out, so the end
+    card was silent. The ducking may never decide where the track ends."""
+    from clipper import media
+    from studio import music
+    n = 48000 * 12
+    t = np.arange(n) / 48000
+    voice = np.where(t < 10, 0.3 * np.sin(2 * np.pi * 220 * t), 0).astype(np.float32)
+    media.write_wav(tmp_path / "v.wav", voice, 48000)
+    media.write_wav(tmp_path / "m.wav", (0.4 * np.sin(2 * np.pi * 330 * np.arange(n * 2) / 48000)).astype(np.float32), 48000)
+    graphs, real = [], media.run
+    try:
+        media.run = lambda args, **kw: (graphs.append([str(a) for a in args]), real(args, **kw))[1]
+        music.mix(tmp_path / "v.wav", tmp_path / "m.wav", 12.0, tmp_path / "mix.wav")
+    finally:
+        media.run = real
+    x, rate = media.read_wav(tmp_path / "mix.wav")
+    assert abs(len(x) / rate - 12.0) < 0.01
+    assert np.sqrt(np.mean(np.asarray(x)[int(11.0 * rate):int(11.4 * rate)] ** 2)) > 0.01       # still playing
+    graph = next(g for a in graphs for g in a if "sidechaincompress" in g)
+    assert "[k]apad[key]" in graph and "apad[m]" in graph and "duration=first" not in graph     # the race itself is rare
+
+
 def test_music_mix_keeps_the_voice_on_top(tmp_path, fake_voice):  # noqa: F811
     from clipper import media
     from studio import music, narration
