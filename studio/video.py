@@ -2782,6 +2782,10 @@ def _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, loo
     if redo and recheck_on():
         try:
             res2 = finalreview.stills_check(video_id, redo, lines, photos, peak=peak, name="stills_recheck")
+        except jobs.QuotaWait as e:               # Short 131's glitched asteroid was a repaint nobody looked at
+            _wait_for_claude(video_id, e)
+            res2 = None
+            used["stills_recheck"] = f"not checked ({str(e)[:120]})"
         except Exception as e:
             res2 = None
             used["stills_recheck"] = f"not checked ({str(e)[:120]})"

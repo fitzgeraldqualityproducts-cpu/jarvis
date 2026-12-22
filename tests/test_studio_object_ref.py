@@ -163,3 +163,27 @@ def test_new_looks_switch_cut_outs_and_outlines_on(monkeypatch):
     assert art.cutout_on() is False and art.guide_on() is False
     cli._new_looks(["video", "--new-looks"])
     assert art.cutout_on() and art.guide_on()
+
+
+def test_a_piece_of_photo_is_never_a_reference(tmp_path, monkeypatch):
+    """Short 131 (2026-12-22): Vesta's surface close-up was "cut out" as a rectangle, and the painted asteroids copied it."""
+    import numpy as np
+    from studio import art
+    from PIL import Image, ImageDraw
+    rock = Image.fromarray(np.random.default_rng(1).integers(140, 250, (300, 400, 3), dtype=np.uint8))
+    slab, ball = Image.new("RGB", (512, 896), (128, 128, 128)), Image.new("RGB", (512, 896), (128, 128, 128))
+    slab.paste(rock, (56, 298))
+    mask = Image.new("L", rock.size, 0)
+    ImageDraw.Draw(mask).ellipse((0, 0, 399, 299), fill=255)
+    ball.paste(rock, (56, 298), mask)
+    slab.save(tmp_path / "slab.png")
+    ball.save(tmp_path / "ball.png")
+    assert art.cutout("x.jpg", tmp_path / "slab.png") is None                       # also one saved before
+    assert art.cutout("x.jpg", tmp_path / "ball.png") == tmp_path / "ball.png"
+
+    def run(tool, worker, job):
+        slab.save(job["images"][0]["out"])
+        return {"images": [{"ok": True}]}
+    monkeypatch.setattr(art.engines, "run", run)
+    monkeypatch.setattr(art.engines, "heavy", lambda *a, **k: __import__("contextlib").nullcontext())
+    assert art.cutout("x.jpg", tmp_path / "new.png") is None

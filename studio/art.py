@@ -760,18 +760,37 @@ def cutout_on():
         return False
 
 
+SLAB_AT = 0.92          # a cut-out filling this much of its own box is a piece of photo (a ball fills 0.79)
+
+
+def slab(path):
+    """Is this cut-out just a rectangle of its photo on the grey? Short 131 (2026-12-22): a close-up of the asteroid Vesta
+    has no outline to cut along, and every asteroid painted after it came out as a glitched slab with a grey border."""
+    try:
+        import numpy as np
+        from PIL import Image
+        with Image.open(path) as im:
+            m = (np.abs(np.asarray(im.convert("RGB"), dtype=np.int16) - 128).max(axis=2) > 6)
+        ys, xs = np.where(m)
+        return bool(len(xs)) and float(m[ys.min():ys.max() + 1, xs.min():xs.max() + 1].mean()) >= SLAB_AT
+    except Exception:
+        return False
+
+
 def cutout(src, out):
     """The main object of a real photo, cut out onto plain grey (gen size), or None. Never raises."""
     try:
         out = Path(out)
         if out.exists():
-            return out
+            return None if slab(out) else out
         w, h = gen_size()
         with engines.heavy(_label("a cut-out of the real photo")):
             ans = engines.run("sdxl", "cutout_worker", {"images": [{"src": str(src), "out": str(out), "w": w, "h": h}]})
         r = (ans.get("images") or [{}])[0]
         if r.get("ok") and out.exists():
-            return out
+            if not slab(out):
+                return out
+            r = {"error": "it is a rectangle of the photo, not an object"}
         print(f"[studio] cut-out of {Path(str(src)).name} not used: {str(r.get('error') or 'no picture')[:120]}")
     except Exception as e:
         print(f"[studio] cut-out skipped: {str(e)[:120]}")
