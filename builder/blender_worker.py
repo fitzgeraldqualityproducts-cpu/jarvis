@@ -668,6 +668,28 @@ def screen(at, parent=None, rot=(0, 0, 0), color="#ffffff", words="OOPS"):
     return e
 
 
+def printer(at, parent=None, rot=(0, 0, 0), color="#eef0f4"):
+    """An office printer that's lost its mind: it rattles and throws pages out."""
+    e, n = empty(at, parent, rot), bpy.context.scene.frame_end / fps()
+    dark = mat("#2b2f3a", .5)
+    body = empty((0, 0, 0), e)
+    box((.78, .6, .5), (0, 0, .27), mat("#c9ced8", .6), body, bevel=.03), box((.84, .64, .34), (0, 0, .7), mat(color, .5), body, bevel=.04)
+    box((.6, .03, .1), (0, -.32, .72), dark, body, bevel=.01), box((.56, .3, .02), (0, -.44, .62), mat("#c9ced8", .6), body, (-.2, 0, 0), .006)
+    box((.6, .4, .05), (0, .05, .9), dark, body, bevel=.015), box((.2, .02, .08), (.26, -.325, .82), mat("#c8202c", .4, glow=1.6), body, bevel=.006)
+    for k in range(int(n / .07) + 2):
+        key(body, "location", k * .07, ((.022, -.018)[k % 2], 0, .03 * (k % 3 == 0)))
+        key(body, "rotation_euler", k * .07, (0, (.03, -.03)[k % 2], 0))
+    r, page = random.Random(3), mat("#fbfaf4", .9)
+    for i in range(int(n / .13) + 1):
+        o, t, x = box((.24, .33, .004), (0, -.4, .72), page, e, bevel=0), i * .13, r.uniform(-.9, .9)
+        for dt, at2, turn in ((0, (0, -.3, .72), (0, 0, 0)), (.2, (x * .5, -.7, 1.25 + r.uniform(0, .4)), (r.uniform(-1, 1), .5, x)),
+                              (.6, (x, -1.0, .05), (r.uniform(-2, 2), 1, x * 2))):
+            key(o, "location", t + dt, at2), key(o, "rotation_euler", t + dt, turn)
+        for tt, v in ((0, .001), (max(0, t - .01), .001), (t + .02, 1)):
+            key(o, "scale", tt, (v, v, v))
+    return e
+
+
 def boxes(at, parent=None, rot=(0, 0, 0), color="#c89355"):
     e = empty(at, parent, rot)
     for x, y, z, a in ((-.22, 0, .19, .1), (.2, .05, .19, -.15), (0, 0, .55, .25)):
@@ -851,7 +873,7 @@ def toast(at, parent=None, rot=(0, 0, 0), color="#5a3420"):
 # what stands or lies somewhere: (maker, natural colour)
 THINGS = {"bottle": bottle, "glass": glass, "slipper": slipper, "bucket": bucket, "phone": phone, "pan": pan, "hammer": hammer, "pizza": pizza,
           "money": money, "cake": cake, "sign": sign, "boxes": boxes, "ladder": ladder, "cat": cat, "duck": duck, "hole": hole, "car": car,
-          "police car": police_car, "truck": truck, "toast": toast, "paper": paper, "screen": screen}
+          "police car": police_car, "truck": truck, "toast": toast, "paper": paper, "screen": screen, "printer": printer}
 # how each is held: where it sits in the hand, and how it's turned
 HOLDS = {"bottle": ((0, -.05, -.1), (math.pi * .5, 0, 0)), "glass": ((0, -.05, -.1), (math.pi * .5, 0, 0)),
          "slipper": ((0, -.02, -.17), (math.pi * .5, 0, math.pi)), "phone": ((0, -.055, -.05), (math.pi * .5, 0, 0)),

@@ -33,9 +33,9 @@ DOES = ("stand", "wave", "panic", "scream", "pour", "hips", "hold", "stumble", "
 MOODS = ("neutral", "happy", "smug", "worried", "shocked", "angry", "dead inside", "scream")
 HOLDS = ("bottle", "glass", "slipper", "phone", "bucket", "pan", "hammer", "money", "pizza", "cake", "sign", "duck", "cat", "paper")
 OBJECTS = ("bottle", "glass", "slipper", "bucket", "phone", "pan", "hammer", "pizza", "money", "cake", "sign", "boxes", "ladder", "cat",
-           "duck", "hole", "car", "police car", "truck", "toast", "paper", "screen")
+           "duck", "hole", "car", "police car", "truck", "toast", "paper", "screen", "printer")
 THINGS = OBJECTS + ("papers", "stain", "fire", "smoke", "mosquito", "tag", "flood", "crowd", "jet")
-STAYS = ("stain", "fire", "smoke", "hole", "flood", "boxes", "ladder", "truck", "police car", "crowd", "jet", "papers")   # damage doesn't undo itself
+STAYS = ("stain", "fire", "smoke", "hole", "flood", "boxes", "ladder", "truck", "police car", "crowd", "jet", "papers", "printer")   # damage doesn't undo itself
 ENTERS = ("drops", "drives", "pops")
 BIG = ("truck", "car", "police car")                  # on the road, between the camera and the people: only in far shots
 CAMERAS = ("wide", "medium", "close", "low", "high", "far", "thing")
@@ -49,7 +49,7 @@ def menu():
     return (f"PLACES:\n{places}\nPEOPLE: " + "; ".join(f"{k} ({v})" for k, v in CAST.items()) +
             f"\nACTIONS: {', '.join(DOES)}\nMOODS: {', '.join(MOODS)}\nCAN HOLD: {', '.join(HOLDS)}"
             f"\nTHINGS: {', '.join(THINGS)}. Each takes size 0.5-3 and color #hex. flood = liquid of any colour over the whole floor, size = "
-            f"how deep; papers = loose sheets piling up over the whole floor, size = how deep (3 = up to the neck); hole = smashed wall (spot wall); jet = liquid bursting from it (same spot); sign, tag, truck, paper and screen show \"text\" (12 letters). screen = the email on an office computer (left desk or right desk, camera thing on that desk). Someone who holds a sign or paper gets \"text\" too; a paper leaves the face free, a sign covers it. Town signs go on roof left, roof right, roof near and far.  enters: drops (falls in), "
+            f"how deep; papers = loose sheets piling up over the whole floor, size = how deep (3 = up to the neck); hole = smashed wall (spot wall); jet = liquid bursting from it (same spot); sign, tag, truck, paper and screen show \"text\" (12 letters). screen = the email on an office computer (left desk or right desk, camera thing on that desk). Someone who holds a sign or paper gets \"text\" too; a paper leaves the face free, a sign covers it. printer = an office printer gone mad, throwing pages. Town signs go on roof left, roof right, roof near and far.  enters: drops (falls in), "
             f"drives (rolls in), pops (jumps up, like toast). Stay until \"gone\" lists them: {', '.join(STAYS)}."
             f"\nLAMP: \"lamp_falls\": true in a living_room shot knocks the lamp over; it stays down."
             f"\nCAMERA: {', '.join(CAMERAS)} (thing = a close look at one thing; far = the whole street, or the town from much higher up); moves: {', '.join(MOVES)}"
