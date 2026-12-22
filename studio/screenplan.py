@@ -252,6 +252,10 @@ def resolve(items, lines=None):
                     min(g["e"], c["e"]) - max(g["s"], c["s"]) < READABLE:
                 continue
             label, value = g.get("label", ""), g.get("value", "")
+            if c["kind"] == "title" and g["kind"] == "counter" and numbers(g["text"]) & numbers(c["text"]):
+                g["hidden"] = True                 # the opening question is big already ("25 seconds" over "Count to 25")
+                fixes.append({"do": "hide", "ref": g["ref"], "why": f"the opening says \"{g['text']}\" itself"})
+                break
             if label and (twice(label, c["text"]) or twice(f"{label} {value}", c["text"])):
                 fixes.append({"do": "relabel", "ref": g["ref"], "to": "",
                               "why": f"label \"{label}\" repeats the caption \"{c['text']}\""})
