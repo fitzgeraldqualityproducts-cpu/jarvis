@@ -308,6 +308,60 @@ def recheck(video_id):
     return state, f"Video {video_id} still doesn't pass: {err[:400]}"
 
 
+HELD_KEY = "held_by_choice"
+
+
+def held_by_choice():
+    """{video id: {"t", "title"}}: finished Shorts that passed and that Connor chose to hold (hold), until promoted or let
+    go. Held by hand before this existed, Short 129 (2026-12-22) counted as if it had never passed: the count of failures
+    in a row went back to 2, and its idea could be written again, which would have blocked it from ever going out."""
+    d = db.get(HELD_KEY)
+    return {int(k): v for k, v in d.items()} if isinstance(d, dict) else {}
+
+
+def _set_held(video_id, what):
+    d = {str(k): v for k, v in held_by_choice().items() if k != int(video_id)}
+    if what:
+        d[str(int(video_id))] = what
+    db.put(HELD_KEY, d)
+
+
+def hold(video_id):
+    """Takes a finished Short that passed its checks out of the posting line, when Connor asks for it: it can be re-made
+    (studio test --video) and promoted later. It still counts as one that passed, and its idea stays its own. One already
+    held as a test Short is only marked. Returns (True or None, message)."""
+    from studio.__main__ import TEST_HOLD
+    v = db.video(video_id)
+    now = time.time()
+    if v and v["state"] == "rejected" and v["error"] == TEST_HOLD and v["stage_done"] == "validating":
+        pass
+    elif v and v["state"] == "ready":
+        with db.transaction() as c:
+            n = c.execute("UPDATE videos SET state='rejected', error=?, error_kind='permanent', owner=NULL, finished=?, "
+                          "updated=?, state_since=? WHERE id=? AND state='ready'",
+                          (TEST_HOLD, now, now, now, video_id)).rowcount
+        if not n:
+            return None, f"Video {video_id} has just moved on (it may be uploading); nothing done."
+    else:
+        return None, (f"Video {video_id} is {v['state'] if v else 'missing'}. Only a finished Short that passed its checks "
+                      "and hasn't started uploading can be held; nothing done.")
+    _set_held(video_id, {"t": now, "title": v["title"]})
+    if v["topic_id"]:
+        topics.set_status(v["topic_id"], "in_production", publish_status="held")
+    db.insert("INSERT INTO decisions(t, area, decision, evidence) VALUES(?,?,?,?)", now, "publish",
+              f"Short {video_id} held by choice", json.dumps({"title": v["title"]}))
+    return True, f"Video {video_id} is held: it won't be posted, and its idea is kept for it. `promote {video_id}` puts it back."
+
+
+def let_go(video_id):
+    """Gives up on a Short held by choice: it stays held, and its idea can be used for a new one."""
+    if int(video_id) not in held_by_choice():
+        return None, f"Video {video_id} isn't held by choice; nothing done."
+    _set_held(video_id, None)
+    topics.release_tested()
+    return True, f"Video {video_id} stays held, and its idea can be used for a new Short."
+
+
 def promote(video_id):
     """A held test Short that turned out well becomes a real one, when Connor asks for it (2026-12-21: eight finished
     Shorts had been sitting unused). The rendered video goes through the same quality checks as every real Short (no
@@ -336,6 +390,7 @@ def promote(video_id):
                       "state='rejected' AND error=?", (time.time(), time.time(), video_id, TEST_HOLD)).rowcount
     if not n:
         return None, f"Video {video_id} changed during the checks; nothing done."
+    _set_held(video_id, None)
     if v["topic_id"]:
         topics.set_status(v["topic_id"], "in_production", video_id=video_id, script_status="passed",
                           publish_status="ready")

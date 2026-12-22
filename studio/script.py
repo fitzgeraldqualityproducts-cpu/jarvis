@@ -898,6 +898,23 @@ def early_bar():
         return rules.critic_min()
 
 
+# (metric, US) words for the same kind of size: a cloud "a kilometer on each side" that holds "a million pounds" is fine
+UNIT_PAIRS = [tuple(re.compile(rf"\b(?:{x})\b", re.I) for x in pair) for pair in (
+    (r"kilomet(?:er|re)s?|km|centimet(?:er|re)s?|cm", r"miles?|mph|feet|foot|inch(?:es)?|yards?"),
+    (r"kilograms?|kilos?|kg", r"pounds?|lbs?"), (r"celsius", r"fahrenheit"))]
+
+
+def mixed_units(draft):
+    """A problem text when the spoken lines give the same kind of size in metric and in US units, else "". Short 129 (2026-12-22) said
+    Earth moves "29.78 kilometers" a second and then that it is 8,000 miles wide, so nobody could compare the two."""
+    said = " ".join(str(ln.get("text") or "") for ln in draft.get("lines") or [] if isinstance(ln, dict))
+    m, u = next(((a, b) for a, b in ((x.search(said), y.search(said)) for x, y in UNIT_PAIRS) if a and b), (None, None))
+    if not m:
+        return ""
+    return (f"units: it says both \"{m.group(0)}\" and \"{u.group(0)}\"; say every size, distance and speed in US units, "
+            "rounded the way people talk, and convert in \"calcs\"")
+
+
 def early_problems(draft):
     """judge_early: what the one scoring step found in the picked draft, as problems the rewrite fixes ([] = none).
     The critic's scores and "answered" come from the pick-a-draft call; Connor's core rules are checked by the
@@ -915,6 +932,8 @@ def early_problems(draft):
                    + ("; make the hook stop a scroller in its first 4 words" if "hook" in low else "")
                    + ("; " + "; ".join(pacing[:4]) if pacing else "")
                    + ("; fix the last line: it should be " + rules.CTA_RULE if "cta" in low else ""))
+    if rules.on() and mixed_units(draft):
+        out.append(mixed_units(draft))
     out += rules.viral(ed.get("viral"), len(draft.get("lines") or []))[1]   # the virality gate: any "no" -> the one rewrite
     a = ed.get("answered")
     if isinstance(a, (int, float)) and a < EARLY_ANSWERED_MIN:

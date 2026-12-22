@@ -543,6 +543,31 @@ def in_place_of_craft(video_id, scenes, k, folder):
         return None, f"{type(e).__name__}: {str(e)[:80]}"
 
 
+def another_view(video_id, scenes, k, line="", attempt=3):
+    """(picture, photo info) of the real Sun, planet or moon scene k is about, drawn from its photos in another view, or
+    (None, ""): shown instead of painting one (Short 127, 2026-12-22, opened on a painted fireball twice)."""
+    try:
+        sc = scenes[k]
+        if not bodies_on() or not is_body(sc.get("real")):
+            return None, ""
+        from studio import engines
+        bl = scene_bodies(sc, line) or [(body_word(sc["real"]), True)]
+        out = engines.outputs_dir("videos", str(video_id), "space") / f"space_{k + 1:02d}_v{attempt}.png"
+        got, infos = draw_bodies(bl, out, seed=int(video_id) * 100 + k + 77 * attempt, opening=k == 0, view=attempt)
+        return (Path(got), _info(infos, " and ".join(b.capitalize() for b, _n in bl))) if got else (None, "")
+    except Exception:
+        return None, ""
+
+
+def _about_a_thing(scene):
+    """True when the scene's real thing is something on Earth that has photos of its own (a pyramid, an elephant): the
+    Sun in the same picture is only its backdrop. Short 127's answer lost its pyramid to a small Sun on black."""
+    from studio import photofirst
+    real = str((scene or {}).get("real") or "").strip().lower()
+    return bool(photofirst.also_known(real) or photofirst.crop_thing(real) and
+                real not in ("satellite", "rocket", "telescope", "radio dish"))
+
+
 def variant(video_id, scenes, k, attempt=1, line=""):
     """The scene's planets drawn again from another view (a flagged or repeated drawn picture). Path or None."""
     try:
@@ -656,6 +681,8 @@ def apply(video_id, scenes, lines, raws, photos, used, folder):
         if k not in raws or not isinstance(sc, dict):
             continue
         if (photos.get(k) or {}).get("shows") == "craft":   # Voyager's own picture, though the line names the Sun
+            continue
+        if _about_a_thing(sc):
             continue
         try:
             line = lines[k] if k < len(lines) else ""

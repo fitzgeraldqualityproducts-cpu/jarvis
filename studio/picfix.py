@@ -786,7 +786,8 @@ def fix_dark(video_id, scenes, lines, raws, photos, used, look, only=None):
         except Exception as e:
             print(f"[studio] dark picture check skipped for scene {k + 1}: {str(e)[:80]}")
     if done:
-        used["dark_replaced"] = "almost-black picture(s) replaced: " + ", ".join(done)
+        before = str(used.get("dark_replaced") or "")
+        used["dark_replaced"] = (before + ", " if before else "almost-black picture(s) replaced: ") + ", ".join(done)
         if isinstance(scenes, list):
             for d in done:
                 k = int(d.split(" ")[0]) - 1
@@ -918,7 +919,11 @@ def check_keys(video_id, scenes, lines, raws, photos, used, look):
     if not key_on():
         return []
     from studio import space
-    miss = key_misses(scenes, raws, skip={k for k, i in photos.items() if not space.redrawable(i)})
+    # a picture drawn from real photos of the very thing the scene is about is never swapped for a painting: Short 127's
+    # clean NASA Sun lost to one because its words asked for flares
+    real = {k for k, i in photos.items() if not space.redrawable(i) or
+            k < len(scenes) and isinstance(scenes[k], dict) and space.is_body(scenes[k].get("real"))}
+    miss = key_misses(scenes, raws, skip=real)
     done = []
     prepaint(video_id, scenes, lines, look, [(k, {"extra": key}) for k, key in sorted(miss.items())])
     for k, key in sorted(miss.items()):
@@ -1140,12 +1145,24 @@ def fix_lookalikes(video_id, scenes, lines, raws, photos, used, look="diagram", 
         if not which:
             used["lookalikes"] = f"look-alike pictures in scenes {runs} (real photos or hard-to-draw subjects: kept)"
             return []
-        new, why = art.repaint(video_id, scenes, lines, sorted(set(which)), look)
-        done = []
+        from studio import space
+        done, new, why = [], {}, ""
+        for k in sorted(set(which)):                   # the real Sun or a planet: another view of it, never a painting
+            if k < len(scenes) and isinstance(scenes[k], dict) and space.bodies_on() and space.is_body(scenes[k].get("real")):
+                which = [x for x in which if x != k]
+                pic, info = space.another_view(video_id, scenes, k, lines[k] if k < len(lines) else "")
+                if pic:
+                    raws[k], photos[k] = pic, dict(info, painted=raws[k])
+                    done.append(k + 1)
+        if which:
+            new, why = art.repaint(video_id, scenes, lines, sorted(set(which)), look)
         for k, pic in sorted(new.items()):
             raws[k] = pic
             _art().not_its_own(scenes[k])
             done.append(k + 1)
+        done.sort()
+        if done:                                       # the dark check ran before this, so the new ones get it here
+            fix_dark(video_id, scenes, lines, raws, photos, used, look, only={k - 1 for k in done})
         used["lookalikes"] = (f"scenes {[[k + 1 for k in r] for r in runs]} looked alike for over "
                               f"{_num('lookalike_run', LOOKALIKE_RUN):.0f} s: " +
                               (f"redrawn from another view: {done}" if done else f"not redrawn ({why or 'no take fit'})"))
