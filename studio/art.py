@@ -366,7 +366,9 @@ CATEGORY_FRAMING = {"wide surface": "wide", "scale reference": "wide", "starfiel
 
 def rich_on():
     try:
-        from studio import config
+        from studio import config, director
+        if director.on():                          # its plans always fill the picture form
+            return True
         return config.general().get("rich_pictures", False) is True
     except Exception:
         return False
@@ -1814,10 +1816,11 @@ def harden(video_id, scenes, lines, raws, look="diagram"):
 REPAINTS = 3            # new pictures tried for a scene whose picture the stills check threw out
 
 
-def repaint(video_id, scenes, lines, which, look="diagram", first_light=None, no_ref=()):
+def repaint(video_id, scenes, lines, which, look="diagram", first_light=None, no_ref=(), as_is=()):
     """({scene: new picture}, why not) for scenes whose picture was thrown out: a simpler picture, one thing seen
     from far away, which SDXL-Turbo breaks less often (Short 58: 9 of 9 planes came out whole, after 4 broken ones).
     OpenCLIP keeps the take that shows its line best; a scene with no take good enough is left out. No Claude call.
+    as_is: scenes whose art is the picture check's own description of what to paint instead, used word for word.
     Never raises."""
     try:
         folder = engines.outputs_dir("videos", str(video_id), "art")
@@ -1828,7 +1831,8 @@ def repaint(video_id, scenes, lines, which, look="diagram", first_light=None, no
             light = first_light if i == 0 else None
             far = dict(scenes[i] if isinstance(scenes[i], dict) else {})
             what = re.sub(r"^(an?|the|one) ", "", subject(far, line), flags=re.I)
-            far["art"] = f"distant view of one small {what}, vast empty background"
+            if i not in as_is:
+                far["art"] = f"distant view of one small {what}, vast empty background"
             for t in range(1, REPAINTS + 1):
                 p = prompt(far, line, look, light=light)
                 seed = int(video_id) * 100 + i + 20000 + 1000 * t          # seeds no other picture uses
