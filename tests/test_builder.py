@@ -541,7 +541,7 @@ def test_the_page_and_its_buttons(monkeypatch):
         r = urllib.request.Request(base + "/cartoons/action", b'{"action": "pause"}', headers)
         return json.loads(urllib.request.urlopen(r, timeout=10).read())
     try:
-        assert b"Cartoon TikTok Channel Builder" in urllib.request.urlopen(base + "/cartoons", timeout=10).read()
+        assert b"Cartoon Dashboard" in urllib.request.urlopen(base + "/cartoons", timeout=10).read()
         st = json.loads(urllib.request.urlopen(base + "/cartoons/state", timeout=10).read())
         assert st["projects"] == [] and st["token"] == display.TOKEN
         for path in ("/cartoons/video/1", "/cartoons/brand/1/..%2f..%2fbuilder.db", "/cartoons/nope"):
@@ -555,6 +555,28 @@ def test_the_page_and_its_buttons(monkeypatch):
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_switching_off_lets_the_video_being_made_finish():
+    from builder import api
+    pid = db.insert("projects", name="Gus", sample_ok=1, running="on")
+    vid = db.insert("videos", project_id=pid, state="making", title="Toast")
+    res = api.action({"action": "auto_off", "project": pid})
+    assert res["ok"] and "finished" in res["message"]
+    assert db.project(pid)["running"] == "stopped" and db.video(vid)["state"] == "making"
+
+
+def test_the_page_shows_the_newest_finished_drawing():
+    from builder import api, video_dir
+    pid = db.insert("projects", name="Gus")
+    vid = db.insert("videos", project_id=pid, state="making", title="Toast")
+    assert api.media("live", vid) is None and api.media("live", 999) is None
+    shot = video_dir(vid) / "shots" / "000"
+    shot.mkdir(parents=True)
+    for i in (1, 2, 3):
+        (shot / f"f{i:04d}.jpg").write_bytes(b"x")
+    assert api.media("live", vid).name == "f0002.jpg", "the last one may still be half written"
+    assert api._video(vid)["drawn"]
 
 
 def test_nothing_here_can_upload_or_touch_a_youtube_channel():

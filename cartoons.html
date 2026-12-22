@@ -3,63 +3,133 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Cartoon TikTok Channel Builder</title>
+<meta name="color-scheme" content="light dark">
+<title>Cartoon Dashboard</title>
 <style>
-@font-face{font-family:Orbitron;font-weight:700;font-display:swap;src:url(/studio/v/orbitron-latin-700-normal.woff2) format("woff2")}
-@font-face{font-family:Rajdhani;font-weight:500;font-display:swap;src:url(/studio/v/rajdhani-latin-500-normal.woff2) format("woff2")}
-@font-face{font-family:Rajdhani;font-weight:700;font-display:swap;src:url(/studio/v/rajdhani-latin-700-normal.woff2) format("woff2")}
-:root{--bg:#070b16;--card:rgba(20,30,54,.72);--line:rgba(92,225,255,.2);--c:#5ce1ff;--v:#a78bfa;--t:#e8f1ff;--m:#9fb0cc;--ok:#5ee6a0;--bad:#ff8a8a;--warn:#ffc45c}
+/* The cartoons bring the colour, so the page itself stays plain: one accent (Gus's teal hoodie), hairlines, no boxes in boxes. */
+@font-face{font-family:Figtree;font-weight:300 900;font-display:swap;src:url(/studio/v/figtree-latin-wght-normal.woff2) format("woff2")}
+:root{--bg:#fff;--soft:#f3f6f6;--ink:#13201f;--mute:#5b6b69;--line:#e2e9e8;--acc:#0b776d;--on:#fff;--tint:#e2f3f1;--bad:#b3322a;--badbg:#fcebe9;--warn:#855208;--warnbg:#fdf1dc;--shade:rgba(15,30,28,.45)}
+@media(prefers-color-scheme:dark){:root{--bg:#101615;--soft:#19211f;--ink:#e9f1ef;--mute:#9aaba8;--line:#28332f;--acc:#58d3c4;--on:#06211d;--tint:#17342f;--bad:#ff9d94;--badbg:#3a1f1d;--warn:#f3c26b;--warnbg:#35290f;--shade:rgba(0,0,0,.65)}}
 *{box-sizing:border-box}
-body{margin:0;background:radial-gradient(1100px 600px at 12% -10%,#13284d 0,transparent 60%),radial-gradient(900px 600px at 100% 0,#2a1d55 0,transparent 55%),var(--bg);background-attachment:fixed;color:var(--t);font:500 17px/1.45 Rajdhani,"Segoe UI",system-ui,sans-serif;min-height:100vh}
-main{max-width:1180px;margin:0 auto;padding:26px 18px 60px}
-h1{font:700 23px/1.2 Orbitron,sans-serif;margin:0}
-h2{font:700 15px/1.2 Orbitron,sans-serif;margin:0 0 12px;color:var(--c)}
-h3{font-size:19px;margin:0 0 4px;font-weight:700}
-p{margin:0 0 8px}.m{color:var(--m)}.sm{font-size:15px}
-header{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:18px}
-header .sp{flex:1}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}
-.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(270px,1fr))}
-.in{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09);border-radius:11px;padding:14px;min-width:0}
-button,.btn{font:700 16px Rajdhani,"Segoe UI",sans-serif;color:var(--t);background:rgba(92,225,255,.1);border:1px solid var(--line);border-radius:9px;padding:8px 14px;cursor:pointer;text-decoration:none;display:inline-block}
-button:hover,.btn:hover{background:rgba(92,225,255,.22)}
-button:focus-visible,a:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--c);outline-offset:2px}
-button.p{background:var(--c);color:#04121c;border-color:var(--c)}button.d{border-color:rgba(255,138,138,.4);background:rgba(255,138,138,.09)}
+[hidden]{display:none!important}
+html{scrollbar-gutter:stable}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.5 Figtree,"Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1080px;margin:0 auto;padding:0 28px}
+h1,h2,h3,p,ol,ul{margin:0;padding:0}
+h1{font-size:19px;font-weight:700;line-height:1.25}
+h2{font-size:20px;font-weight:700;line-height:1.3}
+h3{font-size:16px;font-weight:650;line-height:1.35}
+.mute{color:var(--mute)}.sm{font-size:14px}.bad{color:var(--bad)}.warn{color:var(--warn)}
+.num{font-variant-numeric:tabular-nums}
+.any{overflow-wrap:anywhere}
+.clamp{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+
+button,.btn{font:600 15px/1.2 Figtree,"Segoe UI",system-ui,sans-serif;color:var(--ink);background:var(--soft);border:0;border-radius:10px;min-height:40px;padding:10px 16px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+button:hover,.btn:hover{background:var(--line)}
+button.p,.btn.p{background:var(--acc);color:var(--on)}button.p:hover{filter:brightness(1.08)}
+button.q{background:none;color:var(--mute);padding:10px 8px}button.q:hover{color:var(--ink);background:none}
+button.sure{background:var(--badbg);color:var(--bad);padding:10px 16px}
 button:disabled{opacity:.45;cursor:default}
-.row{display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin-top:10px}
-input,select{font:500 16px Rajdhani,"Segoe UI",sans-serif;color:var(--t);background:#0c1428;border:1px solid var(--line);border-radius:9px;padding:8px 10px;min-width:0}
-.tag{font-size:14px;font-weight:700;border-radius:99px;padding:2px 10px;background:rgba(255,255,255,.08);white-space:nowrap}
-.tag.ready,.tag.posted{background:rgba(94,230,160,.17);color:var(--ok)}.tag.failed{background:rgba(255,138,138,.15);color:var(--bad)}.tag.held{background:rgba(255,196,92,.16);color:var(--warn)}
-.tag.writing,.tag.making,.tag.checking{background:rgba(92,225,255,.15);color:var(--c)}
-.steps{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px;padding:0;list-style:none}
-.steps li{flex:1 1 140px;border-radius:10px;padding:9px 12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);color:var(--m)}
-.steps li.done{color:var(--ok)}.steps li.now{color:var(--t);border-color:var(--c)}
-.vid{display:grid;grid-template-columns:150px 1fr;gap:16px;padding:14px 0;border-top:1px solid rgba(255,255,255,.08)}
-.vid:first-of-type{border-top:0}
-.vid video,.vid .ph{width:150px;aspect-ratio:9/16;border-radius:11px;background:#0c1428;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--m);padding:0;object-fit:cover}
-.err{color:var(--bad)}.warn{color:var(--warn)}
-details{margin-top:9px}summary{cursor:pointer;color:var(--c);font-weight:700}
-pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;margin:8px 0}
-#drop{border:2px dashed var(--line);border-radius:14px;padding:24px;text-align:center}#drop.over{border-color:var(--c);background:rgba(92,225,255,.07)}
-#say{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#142444;border:1px solid var(--c);border-radius:11px;padding:11px 18px;max-width:min(620px,92vw);opacity:0;pointer-events:none;transition:opacity .2s}#say.on{opacity:1}
-.log{max-height:250px;overflow:auto}.log div{padding:3px 0;overflow-wrap:anywhere}
-.sw{display:inline-block;width:26px;height:26px;border-radius:7px;border:1px solid rgba(255,255,255,.25);margin-right:5px}
-dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0}dt{color:var(--m)}dd{margin:0;overflow-wrap:anywhere}
-@media(max-width:560px){.vid{grid-template-columns:96px 1fr}.vid video,.vid .ph{width:96px}}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+input,select{font:inherit;font-size:15px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;min-height:40px;padding:8px 12px;min-width:0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+
+header{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line)}
+.bar{display:flex;align-items:center;gap:12px;padding-top:16px}
+.bar .who{min-width:0;flex:1}
+.av{width:44px;height:44px;border-radius:50%;object-fit:cover;background:var(--tint);color:var(--acc);display:flex;align-items:center;justify-content:center;font-weight:700;flex:none}
+.av.big{width:88px;height:88px;font-size:28px}
+nav{display:flex;gap:24px;margin-top:10px;overflow-x:auto;scrollbar-width:none}
+nav button{background:none;color:var(--mute);border-radius:0;padding:10px 0 12px;border-bottom:2px solid transparent;flex:none}
+nav button:hover{background:none;color:var(--ink)}
+nav button[aria-current=page]{color:var(--ink);border-color:var(--acc)}
+nav button:focus-visible{outline-offset:-2px}
+.auto{background:none;padding:8px 0;gap:10px;color:var(--ink)}.auto:hover{background:none}
+.auto i{width:42px;height:24px;border-radius:12px;background:var(--mute);position:relative;transition:background .15s;flex:none}
+.auto i:after{content:"";position:absolute;width:18px;height:18px;border-radius:50%;background:var(--bg);top:3px;left:3px;transition:left .15s}
+.auto[aria-checked=true] i{background:var(--acc)}.auto[aria-checked=true] i:after{left:21px}
+
+main.wrap{padding-top:32px;padding-bottom:80px}
+section+section{margin-top:48px}
+.head{display:flex;align-items:baseline;gap:12px;justify-content:space-between;flex-wrap:wrap;margin-bottom:16px}
+.note{background:var(--warnbg);color:var(--warn);border-radius:12px;padding:12px 16px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:24px}
+.note.bad{background:var(--badbg);color:var(--bad)}.note.plain{background:var(--tint);color:var(--ink)}
+
+.now{background:var(--soft);border-radius:18px;padding:24px;display:flex;gap:24px;align-items:center}
+.now>div{flex:1;min-width:0}.now h2{margin:2px 0 18px}
+.now button:not(.p):not(.q):not(.sure){background:var(--bg)}
+.now img{width:112px;aspect-ratio:9/16;object-fit:cover;border-radius:12px;background:var(--line);flex:none}
+.now .row{margin-top:18px}
+.idle{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap;width:100%}
+.idle>div{flex:1 1 300px}
+.track{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;list-style:none}
+.track li{font-size:14px;color:var(--mute)}
+.track li:before{content:"";display:block;height:6px;border-radius:3px;margin-bottom:8px;background:linear-gradient(to right,var(--acc) var(--f,0%),var(--line) var(--f,0%))}
+.track .done{--f:100%;color:var(--ink)}.track .cur{color:var(--ink);font-weight:650}
+.track .cur:before{box-shadow:0 0 0 1px var(--acc)}
+
+.item{display:flex;gap:24px;align-items:flex-start}
+.item+.item{margin-top:24px;padding-top:24px;border-top:1px solid var(--line)}
+.item>div{flex:1;min-width:0}.item .row{margin-top:14px}.item p{margin-top:4px}
+.cov{position:relative;display:block;padding:0;border-radius:14px;overflow:hidden;background:var(--soft);aspect-ratio:9/16;width:100%;min-height:0}
+.cov:hover{background:var(--soft)}.cov img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .2s}.cov:hover img{transform:scale(1.03)}
+.item .cov{width:132px;flex:none}
+.len{position:absolute;right:8px;bottom:8px;background:rgba(0,0,0,.62);color:#fff;border-radius:6px;padding:3px 7px;font-size:13px;line-height:1.2}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:28px 18px}
+.tile h3{margin-top:10px}
+.tile .q{padding:4px 0;min-height:32px;justify-content:flex-start;text-align:left}
+.tile form{display:flex;gap:6px;margin-top:6px}.tile input{width:100%}
+.line{display:flex;gap:16px;align-items:center;justify-content:space-between;padding:16px 0}.head+.line{padding-top:0}
+.line+.line{border-top:1px solid var(--line)}.line>div:first-child{flex:1;min-width:0;max-width:68ch}.line .row{flex:none}
+.empty{color:var(--mute);padding:8px 0}
+details summary{cursor:pointer;color:var(--mute);font-weight:600;padding:8px 0}details summary:hover{color:var(--ink)}
+.read{max-width:68ch}.read>*+*{margin-top:10px}.read h3{margin-top:20px}
+.read ol{padding-left:20px}.read li+li{margin-top:8px}
+dl{display:grid;grid-template-columns:minmax(90px,max-content) 1fr;gap:6px 18px;margin:0}dt{color:var(--mute)}dd{margin:0;overflow-wrap:anywhere}
+.drop{border:2px dashed var(--line);border-radius:18px;padding:44px 24px;text-align:center}.drop.over{border-color:var(--acc);background:var(--tint)}
+.drop p{max-width:52ch;margin:8px auto 20px;color:var(--mute)}.drop .row{justify-content:center}
+.pick{display:grid;gap:32px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}.pick p{margin-top:8px}.pick button{margin-top:16px}
+.set{display:grid;gap:14px;max-width:460px}.set label{display:flex;justify-content:space-between;gap:16px;align-items:center}.set input{width:96px;text-align:right}.set button{justify-self:start}
+.log{max-height:420px;overflow:auto}.log div{display:grid;grid-template-columns:128px 1fr;gap:12px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}.log div:first-child{border-top:0}
+
+dialog{border:0;border-radius:20px;padding:0;background:var(--bg);color:var(--ink);width:min(940px,calc(100vw - 32px));max-height:calc(100dvh - 40px);overflow:auto}
+dialog::backdrop{background:var(--shade)}
+.dlg{display:grid;grid-template-columns:300px 1fr;gap:32px;padding:28px}
+.dlg video,.dlg .ph{width:100%;aspect-ratio:9/16;border-radius:14px;background:var(--soft);display:block}
+.dlg .ph{display:flex;align-items:center;justify-content:center;color:var(--mute);padding:16px;text-align:center}
+.dlg.one{grid-template-columns:1fr}
+.dlg .top{display:flex;gap:12px;align-items:flex-start;justify-content:space-between}
+.dlg .sec{margin-top:22px}.dlg .sec>h3{margin-bottom:6px}
+.dlg .sc+.sc{margin-top:12px}
+.x{width:40px;padding:0;flex:none;font-size:20px;font-weight:400}
+#say{position:fixed;left:50%;bottom:24px;transform:translate(-50%,8px);background:var(--ink);color:var(--bg);border:0;border-radius:12px;padding:12px 18px;width:max-content;max-width:min(560px,92vw);opacity:0;pointer-events:none;transition:.2s;margin:0;inset-block-start:auto}
+#say.on{opacity:1;transform:translate(-50%,0)}
+
+@media(max-width:680px){
+  .wrap{padding-left:16px;padding-right:16px}main.wrap{padding-top:20px}section+section{margin-top:40px}
+  .auto span{display:none}
+  .now{padding:18px;gap:16px;align-items:flex-start}.now img{width:72px}
+  .item{gap:16px}.item .cov{width:92px}
+  .grid{grid-template-columns:repeat(2,1fr);gap:24px 12px}
+  .line{align-items:flex-start;flex-direction:column;gap:10px}
+  .track li{font-size:13px}
+  .dlg{grid-template-columns:1fr;padding:18px;gap:18px}.dlg video{width:min(100%,46dvh);margin:0 auto}
+  .dlg .side{order:2}.log div{grid-template-columns:1fr;gap:0}
+}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
-<main>
-<header><h1>Cartoon TikTok Channel Builder</h1><span class="sp"></span><select id="pick" aria-label="Project" hidden></select><button id="newp" hidden>New project</button><button id="pause"></button></header>
-<div id="top"></div>
-<div id="page"><p class="m">Loading…</p></div>
-</main>
-<div id="say" role="status"></div>
+<header><div class="wrap"><div class="bar" id="bar"></div><nav id="tabs" aria-label="Sections"></nav></div></header>
+<main class="wrap"><div id="alerts"></div><div id="page"><p class="empty">Loading…</p></div></main>
+<dialog id="dlg" aria-label="Video"></dialog>
+<div id="say" role="status" popover="manual"></div>
 <input type="file" id="file" accept="video/*,.mp4,.mov,.webm,.mkv" hidden>
 <script>
-let S = null, pid = null, fresh = false, target = null, last = "";
-const $ = id => document.getElementById(id);
+let S = null, pid = null, fresh = false, target = null, tab = location.hash.slice(1) || "videos", shown = null;
+const keys = {}, $ = id => document.getElementById(id);
+const ACTIVE = ["writing", "making", "checking"], isOn = v => ACTIVE.includes(v.state);
+const cur = () => S.projects.find(p => p.id === pid);
 // every text goes in as text, never as HTML: titles and scripts come from Claude and from other people's videos
 function el(tag, props = {}, ...kids) {
   const e = document.createElement(tag);
@@ -67,18 +137,36 @@ function el(tag, props = {}, ...kids) {
     if (v === null || v === undefined || v === false) continue;
     if (k === "on") e.addEventListener("click", v); else if (k === "cls") e.className = v; else e.setAttribute(k, v === true ? "" : v);
   }
-  for (const c of kids.flat()) if (c !== null && c !== undefined && c !== false) e.append(c);
+  e.append(...kids.flat(9).filter(c => c !== null && c !== undefined && c !== false));
   return e;
 }
-function say(t) { $("say").textContent = t; $("say").classList.add("on"); clearTimeout(say.t); say.t = setTimeout(() => $("say").classList.remove("on"), 6000); }
+function say(t) {
+  const s = $("say");
+  s.textContent = t;
+  if (s.showPopover) { if (s.matches(":popover-open")) s.hidePopover(); s.showPopover(); }     // on top of an open video too
+  requestAnimationFrame(() => s.classList.add("on")); clearTimeout(say.t); say.t = setTimeout(() => s.classList.remove("on"), 5000);
+}
 async function act(action, more = {}) {
+  let ok = false;
   try {
     const r = await fetch("/cartoons/action", {method: "POST", headers: {"Content-Type": "application/json", "X-Jarvis-Token": S.token}, body: JSON.stringify({action, ...more})});
-    say((await r.json()).message);
+    const a = await r.json(); ok = a.ok; say(a.message);
   } catch { say("Jarvis isn't answering. Is he running?"); }
-  last = ""; await load();
+  await load(true);
+  return ok;
 }
 const B = (label, action, more, cls, off) => el("button", {cls, disabled: off, on: () => act(action, more)}, label);
+/** A button for something that can't be undone: the first press asks, the second does it. */
+function sure(label, question, action, more) {
+  const b = el("button", {cls: "q"}, label);
+  const calm = () => { b.className = "q"; b.textContent = label; };
+  b.addEventListener("click", () => {
+    if (b.className === "sure") return act(action, more);
+    b.className = "sure"; b.textContent = question; setTimeout(calm, 5000);
+  });
+  return b;
+}
+const copy = (text, what) => navigator.clipboard.writeText(text).then(() => say(what + " copied."), () => say("Couldn't copy it."));
 async function send(f) {
   if (!f) return;
   say("Sending " + f.name + "…");
@@ -86,131 +174,226 @@ async function send(f) {
     const r = await fetch("/cartoons/upload", {method: "POST", headers: {"X-Jarvis-Token": S.token, "X-File-Name": encodeURIComponent(f.name), "X-Project": target || ""}, body: f});
     const a = await r.json(); say(a.message); if (a.ok) { pid = a.project; fresh = false; }
   } catch { say("The file didn't get through. Please try again."); }
-  last = ""; load();
+  load(true);
 }
 $("file").addEventListener("change", e => { send(e.target.files[0]); e.target.value = ""; });
-$("newp").addEventListener("click", () => { fresh = true; last = ""; draw(); });
-$("pick").addEventListener("change", e => { pid = +e.target.value; fresh = false; last = ""; draw(); });
-$("pause").addEventListener("click", () => act(S.paused ? "resume" : "pause"));
+const n = x => Number(x).toLocaleString(), plural = (k, w) => `${n(k)} ${w}${k === 1 ? "" : "s"}`;
+const cap = t => t ? t[0].toUpperCase() + t.slice(1) : "";
+const clock = s => s ? `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, "0")}` : "";
+const when = t => new Date(t * 1000).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"});
 
-function dropBox() {
-  const link = el("input", {placeholder: "or paste a TikTok link", "aria-label": "TikTok link", style: "flex:1 1 230px"});
-  const d = el("div", {id: "drop"}, el("h3", {}, "Add a TikTok whose style you like"),
-    el("p", {cls: "m"}, "Save the video from TikTok (Share, then Save video) and drop it here. Only its format is studied; nothing in it is reused."),
-    el("div", {cls: "row", style: "justify-content:center"}, el("button", {cls: "p", on: () => { target = null; $("file").click(); }}, "Choose a video"), link, el("button", {on: () => act("link", {link: link.value})}, "Check link")));
-  d.addEventListener("dragover", e => { e.preventDefault(); d.classList.add("over"); });
-  d.addEventListener("dragleave", () => d.classList.remove("over"));
-  d.addEventListener("drop", e => { e.preventDefault(); d.classList.remove("over"); target = null; send(e.dataTransfer.files[0]); });
-  return el("div", {cls: "card"}, d);
+/* ---- videos ---- */
+function cover(v) {
+  return el("button", {cls: "cov", "aria-label": "Watch " + (v.title || "video"), on: () => open_(v.id)},
+    v.has_video ? el("img", {src: `/cartoons/cover/${v.id}`, alt: "", loading: "lazy"}) : null, v.seconds ? el("span", {cls: "len num"}, clock(v.seconds)) : null);
 }
-function steps(p) {
-  const list = [["Study the TikTok", !!p.blueprint], ["Pick a channel idea", !!p.concept], ["Approve a sample", !!p.sample_ok], ["Make videos by itself", p.running === "on"]];
-  const now = list.findIndex(x => !x[1]);
-  return el("ol", {cls: "steps"}, list.map(([t, d], i) => el("li", {cls: d ? "done" : i === now ? "now" : ""}, (d ? "✓ " : (i + 1) + ". ") + t)));
+/** Which of the four steps it's on, and how far into that step (0-100). */
+function progress(v) {
+  const note = v.note || "", m = /shot (\d+) of (\d+)/.exec(note);
+  if (v.state === "writing") return [0, 0];
+  if (v.state === "checking") return [3, 0];
+  if (m) return [2, 100 * (m[1] - 1) / m[2]];
+  return /Mixing|Putting/.test(note) ? [2, 100] : v.drawn ? [2, 0] : [1, 0];
 }
-function blueprint(p) {
-  const b = p.blueprint, n = p.refs.map(r => r.measured).filter(Boolean).pop(), pr = b.production;
-  return el("div", {cls: "card"}, el("h2", {}, "Format blueprint"), el("p", {}, b.formula),
-    n ? el("p", {cls: "m"}, `Measured: ${Math.round(n.seconds)} seconds, ${n.cuts} cuts, a new shot every ${n.shot_s} s. Ours: about ${Math.round(pr.seconds)} seconds and ${pr.words} words.`) : null,
-    n && n.problem ? el("p", {cls: "warn"}, "The words couldn't be heard, so the story part is a weaker guess.") : null,
-    el("details", {}, el("summary", {}, "Whole blueprint"),
-      el("h3", {}, "Story beats"), b.beats.map(x => el("p", {}, `${x.name}: ${x.job}`)),
-      el("h3", {}, "Rules"), b.rules.map(x => el("p", {}, "• " + x)),
-      ["visual", "audio", "story"].map(k => [el("h3", {}, k[0].toUpperCase() + k.slice(1)), el("dl", {}, Object.entries(b[k]).flatMap(([a, v]) => [el("dt", {}, a.replaceAll("_", " ")), el("dd", {}, v)]))]),
-      el("h3", {}, "Why it holds attention"), el("p", {}, b.engagement.why_it_works)),
-    el("div", {cls: "row"}, el("button", {on: () => { target = p.id; $("file").click(); }}, "Add another reference")));
+function making(v) {
+  const [at, far] = progress(v), hold = S.paused && !v.working ? "Paused." : !v.working && v.state !== "writing" && S.waiting ? "Waiting: " + S.waiting + "." : null;
+  return el("div", {cls: "now"},
+    v.drawn ? el("img", {src: `/cartoons/live/${v.id}?${Math.floor(Date.now() / 15000)}`, alt: "The newest drawing"}) : null,
+    el("div", {}, el("p", {cls: "mute sm"}, "Making now"), el("h2", {}, v.title || "New story"),
+      el("ol", {cls: "track"}, ["Script", "Voice", "Drawing", "Check"].map((t, i) => el("li", {cls: i < at ? "done" : i === at ? "cur" : "", style: i === at ? `--f:${far}%` : null, "aria-current": i === at ? "step" : null}, t))),
+      el("p", {cls: "sm any " + (hold ? "warn" : "mute"), style: "margin-top:12px"}, hold || v.note || "Starting"),
+      el("div", {cls: "row"}, S.paused ? B("Carry on", "resume", {}, "p") : B("Pause", "pause"), sure("Cancel this video", "Yes, drop it", "reject", {video: v.id}))));
 }
-function concepts(p) {
-  return el("div", {cls: "card"}, el("h2", {}, "Pick your channel"), el("div", {cls: "grid"}, p.concepts.map((c, i) => el("div", {cls: "in"},
-    el("h3", {}, c.name), el("p", {cls: "m sm"}, "@" + c.handle), el("p", {}, c.niche), el("p", {cls: "sm"}, c.why),
-    el("p", {cls: "sm"}, "Stories like: " + c.example_titles.slice(0, 3).join(" · ")), el("p", {cls: "sm warn"}, "Weak spot: " + c.risk),
-    el("div", {cls: "row"}, B("Pick this one", "choose", {project: p.id, index: i}, "p"))))),
-    el("div", {cls: "row"}, B("Three other ideas", "concepts", {project: p.id})));
+function idle(p) {
+  const next = p.ideas[0];
+  return el("div", {cls: "now"}, el("div", {cls: "idle"},
+    el("div", {}, el("h2", {style: "margin:0"}, S.paused ? "Paused" : "Nothing is being made"),
+      el("p", {cls: "mute"}, next ? "Next idea: " + next.title : "Jarvis is thinking up story ideas.")),
+    S.paused ? B("Carry on", "resume", {}, "p") : B(p.sample_ok ? "Make a video" : "Make a sample", "make", {project: p.id}, "p", !next || !S.blender)));
+}
+function ready(v) {
+  const p = cur(), first = v.sample && !p.sample_ok;
+  return el("article", {cls: "item"}, cover(v), el("div", {}, el("h2", {}, v.title),
+    v.look ? el("p", {cls: "mute sm"}, `Final check ${v.look.score}/10`) : null,
+    v.checks.slice(0, 3).map(c => el("p", {cls: "warn sm any"}, c)),
+    first ? el("p", {}, "This is the sample. If you like it, Jarvis can make more like it by himself.") : null,
+    el("div", {cls: "row"}, first ? B("I like it", "approve", {video: v.id}, "p") : null, B("Open folder", "folder", {video: v.id}),
+      v.script ? el("button", {on: () => copy(v.script.caption, "Caption")}, "Copy caption") : null,
+      el("a", {cls: "btn", href: "https://www.tiktok.com/tiktokstudio/upload", target: "_blank", rel: "noopener"}, "Upload to TikTok"),
+      B("Mark as posted", "posted", {video: v.id}, first ? "" : "p"),
+      sure("Turn down", "Yes, turn it down", "reject", {video: v.id}))));
+}
+function viewsForm(v, done) {
+  const i = el("input", {type: "number", min: 0, inputmode: "numeric", "aria-label": "Views of " + v.title, placeholder: "Views", value: v.views});
+  const f = el("form", {}, i, el("button", {cls: "p"}, "Save"));
+  f.addEventListener("submit", async e => { e.preventDefault(); if (i.value === "") return; i.blur(); await act("posted", {video: v.id, views: i.value}); done && done(); });
+  f.addEventListener("keydown", e => { if (e.key === "Escape") { e.stopPropagation(); i.blur(); keys.page = ""; draw(); } });
+  return f;
+}
+function tile(v) {
+  const has = v.views !== null, b = el("button", {cls: "q num", title: "Change the views", on: () => { const f = viewsForm(v); b.replaceWith(f); f.firstChild.focus(); }}, has ? plural(v.views, "view") : "Add views");
+  return el("article", {cls: "tile"}, cover(v), el("h3", {cls: "clamp"}, v.title), b);
+}
+function videos(p) {
+  const by = s => p.videos.filter(v => s.includes(v.state)), on = by(ACTIVE), wait = by(["ready", "held"]), posted = by(["posted"]), failed = by(["failed"]), down = by(["rejected"]);
+  const views = posted.reduce((a, v) => a + (v.views || 0), 0);
+  return [
+    el("section", {}, on.length ? on.map(making) : idle(p)),
+    wait.length ? el("section", {}, el("div", {cls: "head"}, el("h2", {}, "Ready to post")), wait.map(ready)) : null,
+    failed.length ? el("section", {}, el("div", {cls: "head"}, el("h2", {}, "Didn't work")), failed.map(v => el("div", {cls: "line"},
+      el("div", {}, el("h3", {}, v.title), el("p", {cls: "mute sm clamp any"}, cap(v.error))),
+      el("div", {cls: "row"}, B("Try again", "retry", {video: v.id}), el("button", {cls: "q", on: () => open_(v.id)}, "Details"), sure("Remove", "Yes, remove it", "reject", {video: v.id}))))) : null,
+    el("section", {}, el("div", {cls: "head"}, el("h2", {}, "Posted"), posted.length ? el("p", {cls: "mute num"}, plural(posted.length, "video") + ", " + plural(views, "view")) : null),
+      posted.length ? el("div", {cls: "grid"}, posted.map(tile)) : el("p", {cls: "empty"}, "Videos you've put on TikTok show up here with their views.")),
+    down.length ? el("section", {}, el("details", {"data-k": "down"}, el("summary", {}, `Turned down (${down.length})`), down.map(v => el("div", {cls: "line"}, el("div", {}, el("h3", {}, v.title)),
+      el("div", {cls: "row"}, B("Write a new script", "rescript", {video: v.id}), el("button", {cls: "q", on: () => open_(v.id)}, "Details")))))) : null];
+}
+
+/* ---- one video, opened ---- */
+function sayForm(v) {
+  const i = el("input", {type: "text", maxlength: 600, "aria-label": "What you'd change, or what you liked", placeholder: "What would you change?", style: "flex:1;min-width:0"});
+  const f = el("form", {cls: "row"}, i, el("button", {}, "Save"));
+  f.addEventListener("submit", async e => { e.preventDefault(); if (!i.value.trim()) return; const words = i.value; i.blur(); await act("feedback", {video: v.id, words}); });
+  return f;
+}
+function open_(id) { shown = id; keys.dlg = ""; drawDialog(); if (!$("dlg").open) $("dlg").showModal(); }
+$("dlg").addEventListener("close", () => { shown = null; $("dlg").replaceChildren(); });
+$("dlg").addEventListener("click", e => { if (e.target === $("dlg")) $("dlg").close(); });
+function drawDialog() {
+  const v = shown && S.projects.flatMap(p => p.videos).find(x => x.id === shown);
+  if (!v) return;
+  const done = ["ready", "held", "posted"].includes(v.state), vid = v.has_video && !isOn(v);
+  region("dlg", v, () => [el("div", {cls: vid ? "dlg" : "dlg one"},
+    vid ? el("video", {src: `/cartoons/video/${v.id}`, controls: true, preload: "metadata", poster: `/cartoons/cover/${v.id}`}) : null,
+    el("div", {cls: "side"}, el("div", {cls: "top"}, el("div", {}, el("h2", {}, v.title || "New story"),
+        el("p", {cls: "mute sm"}, [v.step, v.seconds && clock(v.seconds), "started " + when(v.created)].filter(Boolean).join(", "))), el("button", {cls: "x", "aria-label": "Close", on: () => $("dlg").close()}, "×")),
+      v.state === "failed" ? el("p", {cls: "bad any sec"}, cap(v.error)) : null,
+      v.checks.length ? el("div", {cls: "sec"}, v.checks.map(c => el("p", {cls: "warn sm any"}, c))) : null,
+      el("div", {cls: "row sec"}, done ? B("Open folder", "folder", {video: v.id}) : null, done && v.script ? el("button", {on: () => copy(v.script.caption, "Caption")}, "Copy caption") : null,
+        v.state === "failed" ? B("Try again", "retry", {video: v.id}) : null,
+        ["ready", "held", "failed", "rejected"].includes(v.state) ? sure("Write a new script", "Yes, start it over", "rescript", {video: v.id}) : null),
+      v.script && !isOn(v) ? el("div", {cls: "sec"}, el("h3", {}, "Your feedback"), v.said.map(t => el("p", {cls: "any"}, t)), sayForm(v)) : null,
+      v.look || v.judge ? el("div", {cls: "sec"}, el("h3", {}, "Scores"), el("dl", {cls: "num"}, v.judge ? [el("dt", {}, "Script"), el("dd", {}, v.judge.average + "/10")] : null, v.look ? [el("dt", {}, "Finished video"), el("dd", {}, v.look.score + "/10")] : null)) : null,
+      v.script ? [el("div", {cls: "sec"}, el("h3", {}, "Caption"), el("p", {cls: "any"}, v.script.caption)),
+        el("div", {cls: "sec"}, el("h3", {}, "Script"), v.script.scenes.map(s => el("div", {cls: "sc"}, el("p", {}, s.say))))] : null))]);
+}
+
+/* ---- ideas, channel, settings ---- */
+function ideas(p) {
+  const busy = p.videos.some(isOn);
+  return [el("section", {}, el("div", {cls: "head"}, el("h2", {}, "Story ideas"), p.ideas.length ? sure("Swap for new ideas", "Yes, replace them all", "ideas", {project: p.id}) : null),
+    busy && p.ideas.length ? el("p", {cls: "mute sm"}, "You can start the next one when the current video is finished.") : null,
+    p.ideas.length ? p.ideas.map(i => el("div", {cls: "line"}, el("div", {}, el("h3", {}, i.title), el("p", {cls: "mute"}, i.hook)),
+      el("div", {cls: "row"}, B("Make this one", "make", {project: p.id, idea: i.id}, "", busy || !S.blender)))) : el("p", {cls: "empty"}, "Jarvis is thinking some up. This takes a few minutes."))];
+}
+const file_ = (p, f) => `/cartoons/brand/${p.id}/${f}`;
+function avatar(p, big) {
+  const cls = "av" + (big ? " big" : "");
+  return p && p.files.includes("profile.png") ? el("img", {cls, src: file_(p, "profile.png"), alt: ""}) : el("span", {cls, "aria-hidden": "true"}, ((p && p.name) || "Cartoons")[0].toUpperCase());
 }
 function channel(p) {
-  const c = p.concept, f = n => `/cartoons/brand/${p.id}/${n}`, has = n => p.files.includes(n);
-  return el("div", {cls: "card"}, el("h2", {}, "Your channel"), el("h3", {}, c.name + "  @" + c.handle), el("p", {}, c.description),
-    el("p", {}, c.colors.map(x => el("span", {cls: "sw", style: "background:" + x, title: x}))),
-    el("details", {}, el("summary", {}, "Set it up on TikTok"),
-      el("p", {}, "1. In the TikTok app: Profile, tap your name at the top, Add account, and sign up with an email or phone number you haven't used there."),
-      el("p", {}, "2. Edit profile: use the name, username, picture and description from here. If the username is taken, add a word to it."),
-      el("p", {}, "3. When a video is ready, open its folder, then tiktok.com, Upload. Drop the video in, paste the caption, switch on the AI-generated label, and post or schedule it.")),
-    el("div", {cls: "row"}, has("profile.png") ? el("a", {cls: "btn", href: f("profile.png"), download: true}, "Profile picture") : null,
-      has("description.txt") ? el("a", {cls: "btn", href: f("description.txt"), target: "_blank"}, "Description") : null,
-      has("strategy.md") ? el("a", {cls: "btn", href: f("strategy.md"), target: "_blank"}, "Strategy") : null));
+  const c = p.concept, has = f => p.files.includes(f);
+  return [el("section", {}, el("div", {cls: "row", style: "gap:20px;margin-bottom:20px;flex-wrap:nowrap"}, avatar(p, true), el("div", {}, el("h2", {}, c.name), el("p", {cls: "mute any"}, "@" + c.handle))),
+      el("div", {cls: "read"}, el("p", {}, c.description), el("div", {cls: "row"}, el("button", {on: () => copy(c.description, "Description")}, "Copy description"),
+        has("profile.png") ? el("a", {cls: "btn", href: file_(p, "profile.png"), download: true}, "Save profile picture") : null,
+        has("strategy.md") ? el("a", {cls: "btn", href: file_(p, "strategy.md"), target: "_blank"}, "Read the strategy") : null))),
+    el("section", {}, el("h2", {}, "Posting on TikTok"), el("div", {cls: "read"}, el("ol", {style: "margin-top:12px"},
+      el("li", {}, "New account: in the TikTok app open Profile, tap your name at the top, then Add account. Use the name, picture and description above."),
+      el("li", {}, "New video: press Open folder and Copy caption, then drop the video into TikTok's upload page and paste the caption."),
+      el("li", {}, "Switch on TikTok's AI-generated label, then post or schedule it."), el("li", {}, "Mark it as posted here, and add its views later. Jarvis uses them to pick better ideas.")))),
+    p.blueprint ? blueprint(p) : null,
+    el("section", {}, el("button", {on: () => { fresh = true; draw(); }}, "Start another channel"))];
 }
-function video(v) {
-  const act_ = ["writing", "making", "checking"].includes(v.state), done = ["ready", "held", "posted"].includes(v.state);
-  const views = el("input", {type: "number", min: 0, placeholder: "views", "aria-label": "Views", style: "width:105px", value: v.views});
-  return el("div", {cls: "vid"},
-    v.has_video && done ? el("video", {src: `/cartoons/video/${v.id}`, controls: true, preload: "none", poster: `/cartoons/cover/${v.id}`}) : el("div", {cls: "ph"}, v.step),
-    el("div", {}, el("h3", {}, v.title || "New story"), el("span", {cls: "tag " + v.state}, v.step), v.sample ? [" ", el("span", {cls: "tag"}, "Sample")] : null, v.seconds ? el("span", {cls: "m sm"}, `  ${Math.round(v.seconds)} s`) : null,
-      act_ && v.note ? el("p", {cls: "m"}, v.note) : null, act_ && ["making", "checking"].includes(v.state) && S.waiting ? el("p", {cls: "warn"}, "Waiting: " + S.waiting + ".") : null,
-      v.state === "failed" ? el("p", {cls: "err"}, v.error) : null, v.checks.map(c => el("p", {cls: "warn sm"}, c)),
-      done && v.look ? el("p", {cls: "m sm"}, `Final check: ${v.look.score}/10. Script: ${v.judge ? v.judge.average : "?"}/10.`) : null,
-      v.script ? el("details", {}, el("summary", {}, "Script and caption"), el("pre", {}, v.script.text), el("p", {cls: "m"}, v.script.caption)) : null,
-      el("div", {cls: "row"},
-        done && v.sample && !cur().sample_ok ? B("I like it", "approve", {video: v.id}, "p") : null,
-        done ? B("Open folder", "folder", {video: v.id}) : null,
-        done && v.script ? el("button", {on: () => navigator.clipboard.writeText(v.script.caption).then(() => say("Caption copied."), () => say("Couldn't copy it."))}, "Copy caption") : null,
-        done ? [views, el("button", {on: () => act("posted", {video: v.id, views: views.value})}, v.state === "posted" ? "Save views" : "Mark as posted")] : null,
-        v.state === "failed" ? B("Try again", "retry", {video: v.id}) : null,
-        ["ready", "held", "failed", "rejected"].includes(v.state) ? B("New script", "rescript", {video: v.id}) : null,
-        act_ || ["ready", "held", "failed"].includes(v.state) ? B(act_ ? "Cancel" : "Turn down", "reject", {video: v.id}, "d") : null)));
-}
-const cur = () => S.projects.find(p => p.id === pid);
-function videos(p) {
-  const making = p.videos.some(v => ["writing", "making", "checking"].includes(v.state));
-  return el("div", {cls: "card"}, el("h2", {}, "Videos"),
-    el("div", {cls: "row", style: "margin:0 0 12px"}, B(p.sample_ok ? "Make one now" : "Make a sample", "make", {project: p.id}, "p", making || !p.ideas.length || !S.blender),
-      p.running === "on" ? B("Stop", "stop", {project: p.id}, "d") : B("Make videos by itself", "run", {project: p.id}, "", !p.sample_ok),
-      making && p.running !== "on" ? B("Stop", "stop", {project: p.id}, "d") : null,
-      el("span", {cls: "m sm"}, p.running === "on" ? `On: up to ${S.options.videos_per_day} a day.` : p.sample_ok ? "Off." : "Say yes to a sample first.")),
-    p.videos.length ? p.videos.map(video) : el("p", {cls: "m"}, "Nothing yet."));
-}
-function ideas(p) {
-  return el("div", {cls: "card"}, el("h2", {}, "Story ideas"), p.ideas.length ? el("div", {cls: "grid"}, p.ideas.map(i => el("div", {cls: "in"}, el("h3", {}, i.title), el("p", {cls: "m sm"}, i.hook),
-    el("div", {cls: "row"}, B("Make this one", "make", {project: p.id, idea: i.id}, "", !S.blender))))) : el("p", {cls: "m"}, "Thinking some up. This takes a few minutes."),
-    el("div", {cls: "row"}, B("New ideas", "ideas", {project: p.id})));
+function blueprint(p) {
+  const b = p.blueprint, m = p.refs.map(r => r.measured).filter(Boolean).pop(), pr = b.production;
+  return el("section", {}, el("h2", {}, "The format"), el("div", {cls: "read", style: "margin-top:12px"}, el("p", {}, b.formula),
+    m ? el("p", {cls: "mute"}, `The TikTok you gave: ${Math.round(m.seconds)} seconds with ${m.cuts} cuts, a new shot every ${m.shot_s} seconds. Yours: about ${Math.round(pr.seconds)} seconds and ${pr.words} words.`) : null,
+    m && m.problem ? el("p", {cls: "warn"}, "Its words couldn't be heard, so the story part is a weaker guess.") : null,
+    el("details", {"data-k": "bp"}, el("summary", {}, "Whole blueprint"), el("div", {cls: "read"},
+      el("h3", {}, "Story beats"), b.beats.map(x => el("p", {}, `${x.name}: ${x.job}`)), el("h3", {}, "Rules"), el("ul", {style: "padding-left:20px"}, b.rules.map(x => el("li", {}, x))),
+      ["visual", "audio", "story"].map(k => [el("h3", {}, k[0].toUpperCase() + k.slice(1)), el("dl", {}, Object.entries(b[k]).map(([a, v]) => [el("dt", {}, a.replaceAll("_", " ")), el("dd", {}, Array.isArray(v) ? v.join(", ") : String(v))]))]),
+      el("h3", {}, "Why it holds attention"), el("p", {}, b.engagement.why_it_works))),
+    el("button", {on: () => { target = p.id; $("file").click(); }}, "Add another TikTok to learn from")));
 }
 function settings() {
-  const f = {videos_per_day: "Videos a day, at most", claude_per_day: "Claude calls a day, at most", min_seconds: "Shortest video (seconds)", max_seconds: "Longest video (seconds)"};
-  const box = {};
-  return el("details", {cls: "card"}, el("summary", {}, "Settings"), Object.entries(f).map(([k, t]) => el("label", {cls: "row"}, box[k] = el("input", {type: "number", value: S.options[k], style: "width:90px"}), t)),
-    el("div", {cls: "row"}, el("button", {on: () => act("options", {options: Object.fromEntries(Object.entries(box).map(([k, e]) => [k, +e.value]))})}, "Save")));
+  const f = {videos_per_day: ["Videos a day, at most", 0, 3], claude_per_day: ["Claude calls a day, at most", 0, 100], min_seconds: ["Shortest video, in seconds", 10, 180], max_seconds: ["Longest video, in seconds", 15, 180]}, box = {};
+  return [el("section", {}, el("h2", {style: "margin-bottom:16px"}, "Settings"), el("div", {cls: "set"},
+      Object.entries(f).map(([k, [t, min, max]]) => el("label", {}, t, box[k] = el("input", {type: "number", min, max, value: S.options[k]}))),
+      el("button", {cls: "p", on: () => act("options", {options: Object.fromEntries(Object.entries(box).filter(([, e]) => e.value !== "").map(([k, e]) => [k, +e.value]))})}, "Save"))),
+    el("section", {}, el("div", {cls: "head"}, el("h2", {}, "Activity"), el("p", {cls: "mute sm num"}, `${S.claude.used} of ${S.claude.max} Claude calls used today`)),
+      S.log.length ? el("div", {cls: "log"}, S.log.map(l => el("div", {}, el("span", {cls: "mute num"}, when(l.t)), el("span", {cls: "any" + (l.level === "error" ? " bad" : "")}, l.msg)))) : el("p", {cls: "empty"}, "Nothing has happened yet."))];
 }
-function top_() {
-  const out = [];
-  const inst = S.tasks.find(t => t.kind === "install" && t.status !== "failed");
-  if (!S.blender) out.push(el("div", {cls: "card"}, el("h2", {}, "One thing to install"), el("p", {}, "Blender is the free 3D program that draws the cartoons. It goes in Jarvis's own folder."), inst ? el("p", {cls: "m"}, inst.note || "Starting…") : B("Install Blender (430 MB)", "install", {}, "p")));
-  for (const t of S.tasks.filter(t => t.kind !== "install" || t.status === "failed").filter(t => t.status !== "failed" || !S.tasks.some(x => x.kind === t.kind && x.project_id === t.project_id && x.id > t.id)).slice(0, 3))
-    out.push(el("div", {cls: "card"}, t.status === "failed" ? el("p", {cls: "err"}, "Didn't work: " + t.error) : el("p", {}, {analyze: "Studying the TikTok", concepts: "Channel ideas"}[t.kind] + ": " + (t.note || "in line") + "…")));
+
+/* ---- setting up a channel ---- */
+function setup(p) {
+  if (!p) {
+    const link = el("input", {placeholder: "or paste a TikTok link", "aria-label": "TikTok link"});
+    const d = el("div", {cls: "drop"}, el("h2", {}, "Add a TikTok whose style you like"),
+      el("p", {}, "In TikTok, tap Share, then Save video, and drop the file here. Only its format is studied. Nothing in it is reused."),
+      el("div", {cls: "row"}, el("button", {cls: "p", on: () => { target = null; $("file").click(); }}, "Choose a video"), link, el("button", {on: () => act("link", {link: link.value})}, "Check link")));
+    d.addEventListener("dragover", e => { e.preventDefault(); d.classList.add("over"); });
+    d.addEventListener("dragleave", () => d.classList.remove("over"));
+    d.addEventListener("drop", e => { e.preventDefault(); d.classList.remove("over"); target = null; send(e.dataTransfer.files[0]); });
+    return [d, S.projects.length ? el("p", {style: "margin-top:16px"}, el("button", {on: () => { fresh = false; draw(); }}, "Back to " + cur().name)) : null];
+  }
+  if (!p.concepts.length) return [el("section", {}, el("h2", {}, p.blueprint ? "Coming up with channel ideas" : "Studying your TikTok"), el("p", {cls: "mute"}, "This takes a few minutes. You can close this page.")), p.blueprint ? blueprint(p) : null];
+  return [el("section", {}, el("div", {cls: "head"}, el("h2", {}, "Pick your channel"), B("Three other ideas", "concepts", {project: p.id})), el("div", {cls: "pick"}, p.concepts.map((c, i) => el("div", {},
+    el("h3", {}, c.name), el("p", {cls: "mute sm any", style: "margin:0"}, "@" + c.handle), el("p", {}, c.niche), el("p", {cls: "sm"}, c.why), el("p", {cls: "sm mute"}, "Stories like " + c.example_titles.slice(0, 3).join("; ")),
+    el("p", {cls: "sm warn"}, "Weak spot: " + c.risk), B("Pick this one", "choose", {project: p.id, index: i}, "p"))))), p.blueprint ? blueprint(p) : null];
+}
+
+/* ---- putting it on the page ---- */
+function alerts() {
+  const out = [], inst = S.tasks.find(t => t.kind === "install" && t.status !== "failed");
+  if (!S.blender) out.push(el("div", {cls: "note plain"}, el("span", {}, "Blender, the free 3D program that draws the cartoons, isn't installed yet."), inst ? el("span", {cls: "mute"}, inst.note || "Starting…") : B("Install Blender (430 MB)", "install", {}, "p")));
+  for (const t of S.tasks.filter(t => (t.kind !== "install" || t.status === "failed") && (t.status !== "failed" || !S.tasks.some(x => x.kind === t.kind && x.project_id === t.project_id && x.id > t.id))).slice(0, 3))
+    out.push(t.status === "failed" ? el("div", {cls: "note bad any"}, "Didn't work: " + t.error) : el("div", {cls: "note plain"}, ({analyze: "Studying the TikTok", concepts: "Channel ideas"}[t.kind] || t.kind) + ": " + (t.note || "in line") + "…"));
   return out;
 }
+/** Redraws one part of the page only when its data changed, and never while Connor is typing, watching or answering there. */
+function region(id, data, build) {
+  const box = $(id), key = JSON.stringify(data);
+  if (key === keys[id]) return;
+  const f = document.activeElement;
+  if (keys[id] && ((f && f.tagName === "INPUT" && box.contains(f)) || [...box.querySelectorAll("video")].some(v => !v.paused) || box.querySelector(".sure"))) return;
+  keys[id] = key;
+  const open = new Set([...box.querySelectorAll("details[open]")].map(d => d.dataset.k)), at = f && box.contains(f) && f.textContent;
+  box.replaceChildren(...build().flat(9).filter(Boolean));
+  box.querySelectorAll("details").forEach(d => { d.open = open.has(d.dataset.k); });
+  if (at) { const b = [...box.querySelectorAll("button")].find(x => x.textContent === at && !x.disabled); if (b) b.focus({preventScroll: true}); }
+}
+function go(t) { tab = t; history.replaceState(null, "", "#" + t); keys.page = ""; draw(); scrollTo(0, 0); }
 function draw() {
   if (!S) return;
-  const busyTyping = document.activeElement && document.activeElement.tagName === "INPUT", playing = [...document.querySelectorAll("video")].some(v => !v.paused);
-  if (last && (busyTyping || playing)) return;
   if (!cur()) pid = S.projects.length ? S.projects[0].id : null;
-  const key = JSON.stringify([S.projects, S.tasks, S.blender, S.paused, S.waiting, S.options, S.log.length && S.log[0], pid, fresh]);
-  if (key === last) return;
-  const open = new Set([...document.querySelectorAll("details[open]>summary")].map(s => s.textContent));
-  last = key;
-  $("pause").textContent = S.paused ? "Carry on" : "Pause";
-  $("newp").hidden = !S.projects.length || fresh; $("pick").hidden = S.projects.length < 2;
-  $("pick").replaceChildren(...S.projects.map(p => el("option", {value: p.id, selected: p.id === pid}, p.name)));
-  const p = cur();
-  $("top").replaceChildren(...top_());
-  $("page").replaceChildren(...(fresh || !p ? [dropBox()] : [steps(p), p.concept ? videos(p) : null, p.concept ? ideas(p) : p.concepts.length ? concepts(p) : null, p.concept ? channel(p) : null, p.blueprint ? blueprint(p) : null]).filter(Boolean),
-    settings(), el("details", {cls: "card"}, el("summary", {}, "Activity"), el("p", {cls: "m sm"}, `Claude calls used today: ${S.claude.used} of ${S.claude.max}.`),
-      el("div", {cls: "log sm"}, S.log.map(l => el("div", {cls: l.level === "error" ? "err" : ""}, new Date(l.t * 1000).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}) + "  " + l.msg)))));
-  document.querySelectorAll("details>summary").forEach(s => { if (open.has(s.textContent)) s.parentElement.open = true; });
+  const p = fresh ? null : cur(), live = p && p.concept;
+  const tabs = live ? {videos: "Videos", ideas: "Ideas", channel: "Channel", settings: "Settings"} : {videos: "Setup", settings: "Settings"};
+  if (!tabs[tab]) tab = "videos";
+  document.title = (live ? p.concept.name : "Cartoon Dashboard") + (live && p.videos.some(isOn) ? " (making a video)" : "");
+  region("bar", [p && [p.id, p.name, p.files, p.running, p.sample_ok, p.concept], S.projects.map(x => x.name), S.options.videos_per_day], () => {
+    const on = live && p.running === "on", pick = S.projects.length > 1 && !fresh ? el("select", {"aria-label": "Channel"}, S.projects.map(x => el("option", {value: x.id, selected: x.id === pid}, x.name))) : null;
+    if (pick) pick.addEventListener("change", () => { pid = +pick.value; keys.page = ""; draw(); });
+    return [avatar(p), el("div", {cls: "who"}, el("h1", {}, live ? p.concept.name : "Cartoon Dashboard"), live ? el("p", {cls: "mute sm any"}, "@" + p.concept.handle) : null), pick,
+      live ? el("button", {cls: "auto", role: "switch", "aria-checked": String(on), "aria-label": "Make videos by itself", disabled: !p.sample_ok && !on,
+        title: p.sample_ok ? `Makes up to ${S.options.videos_per_day} a day by itself. Posting stays with you.` : "Say yes to a sample first.", on: () => act(on ? "auto_off" : "run", {project: p.id})}, el("span", {}, "Make videos by itself"), el("i")) : null];
+  });
+  region("tabs", [tabs, tab], () => Object.entries(tabs).map(([k, t]) => el("button", {"aria-current": k === tab ? "page" : null, on: () => go(k)}, t)));
+  region("alerts", [S.tasks, S.blender], alerts);
+  const busy = p && p.videos.some(v => v.working || v.drawn);
+  region("page", tab === "settings" ? [tab, S.options, S.claude, S.log] : [tab, p, S.blender, S.paused, S.waiting, busy && tab === "videos" && Math.floor(Date.now() / 15000)],
+    () => tab === "settings" ? settings() : !live ? setup(p) : ({videos, ideas, channel})[tab](p));
+  if ($("dlg").open) drawDialog();
 }
-async function load() {
-  try { S = await (await fetch("/cartoons/state")).json(); draw(); }
-  catch { if (!S) $("page").textContent = "Jarvis isn't answering. Start him, then reload this page."; }
+async function load(now) {
+  if (document.hidden && !now) return;
+  try { S = await (await fetch("/cartoons/state")).json(); }
+  catch { if (!S) $("page").textContent = "Jarvis isn't answering. Start him, then reload this page."; return; }
+  if (now) for (const k in keys) if (!$(k).querySelector("video")) $(k).querySelectorAll(".sure").forEach(b => { b.className = "q"; });
+  draw();
 }
-load(); setInterval(load, 3000);
+addEventListener("hashchange", () => { tab = location.hash.slice(1); draw(); });
+document.addEventListener("visibilitychange", () => load());
+load(true); setInterval(load, 3000);
 </script>
 </body>
 </html>
