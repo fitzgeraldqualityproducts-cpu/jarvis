@@ -8,7 +8,8 @@ import numpy as np
 
 from builder import blender, compose, db, options, stage, video_dir
 
-VOICE, SPEED = "am_fenrir", 1.18         # the voice Connor approved (2026-12-22)
+VOICE = {"am_puck": 1.0}                 # Kokoro voices and how much of each
+SPEED, PITCH = 1.18, 1.0                 # pitch 1.06 = 6% higher, at the same speed
 RATE = 48000
 GAP = 0.10                               # a breath between scenes
 END = 0.7                                # the last picture holds this long after the last word
@@ -38,13 +39,13 @@ def voice(script, folder):
     from clipper import media
     from studio import narration, video, voicecheck
     says = [s["say"] for s in script["scenes"]]
-    key, note = _digest([says, VOICE, SPEED]), folder / "voice.json"
+    key, note = _digest([says, VOICE, SPEED, PITCH]), folder / "voice.json"
     got = _done(note, key)
     if got and (folder / "voice.wav").exists():
         return got
     parts, spans, t = [], [], 0.0
     for i, say in enumerate(says):
-        x, rate = narration._synth(voicecheck.spoken(say), VOICE, SPEED)
+        x, rate = _read(voicecheck.spoken(say))
         x = np.asarray(narration.tidy(x, rate), dtype=np.float32).reshape(-1)
         loud = np.flatnonzero(np.abs(x) > .01)
         if not len(loud):
@@ -72,6 +73,19 @@ def voice(script, folder):
         words = [w for say, (a, b) in zip(says, spans) for w in estimate(say, a, b)]
         how = how if how.startswith("estimated") else "estimated by word length"
     return _done(note, key, {"seconds": round(len(wav) / RATE, 3), "words": words, "how": how})
+
+
+def _read(text):
+    """(sound, rate) of one line in the channel's own voice."""
+    from studio import narration
+    voice = next(iter(VOICE))
+    if len(VOICE) > 1 and not narration.SYNTH:
+        voice = sum(share * narration._kokoro().get_voice_style(v) for v, share in VOICE.items()).astype(np.float32)
+    x, rate = narration._synth(text, voice, SPEED / PITCH)
+    x = np.asarray(x, dtype=np.float32).reshape(-1)
+    if PITCH != 1:
+        x = np.interp(np.arange(0, len(x) - 1, PITCH), np.arange(len(x)), x).astype(np.float32)
+    return x, rate
 
 
 def estimate(say, a, b):

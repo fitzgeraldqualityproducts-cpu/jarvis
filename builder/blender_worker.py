@@ -156,9 +156,9 @@ def key(o, what, t, value, axis=None):
 
 # ------------------------------------------------------------------------------------------ people
 CAST = {
-    # Gus, the star: a tall bean of a man with a tuft of orange hair, a big moustache, mustard shirt and suspenders
-    "gus": {"skin": "#f0b48c", "top": "#f2b632", "legs": "#2f6f73", "shoes": "#f6f1e6", "hair": "#d9582b", "style": "tuft",
-            "stache": True, "straps": "#8a3b2a", "height": 1.0, "belly": 1.0},
+    # Gus, the star (Connor picked this look 2026-12-22): messy blond hair, teal hoodie, jeans, red sneakers
+    "gus": {"skin": "#f3bd96", "top": "#2fa7a0", "legs": "#3b4f86", "shoes": "#e8503a", "hair": "#e9b93f", "brows": "#9a6320", "brow_out": .055,
+            "style": "mop", "hood": True, "head": (1.08, 1.05, .93), "height": .98, "belly": .86},
     "wife": {"skin": "#8d5a3b", "top": "#7a5bd0", "legs": "#33304f", "shoes": "#f3c64b", "hair": "#2a1b18", "style": "bun",
              "height": 0.97, "belly": 0.88},
     "neighbor": {"skin": "#f6cfae", "top": "#f08aa5", "legs": "#f08aa5", "shoes": "#ffffff", "hair": "#d8d6dc", "style": "curlers",
@@ -204,20 +204,6 @@ class Person:
         lathe([(.02, -.10), (.17 * b, -.09), (.235 * b, .0), (.245 * b, .10), (.238 * b, .16)], (0, 0, 0), legs, self.hips)
         self.spine = empty((0, 0, .10), self.hips)
         lathe([(.2 * b, .0), (.252 * b, .03), (.25 * b, .16), (.225 * b, .34), (.19, .5), (.13, .585), (.02, .6)], (0, 0, 0), top, self.spine)
-        if c.get("straps"):
-            m = mat(c["straps"], .6)
-            for x in (-1, 1):
-                ribbon([(x * .11, y * math.sqrt(max(.0, rr * rr - .11 ** 2)) , z) for y, rr, z in
-                        ((-1, .252 * b, .02), (-1, .262 * b, .1), (-1, .256 * b, .2), (-1, .236 * b, .32), (-1, .204, .47),
-                         (-1, .168, .545), (0, .1, .592), (1, .168, .545), (1, .204, .47), (1, .236 * b, .32), (1, .256 * b, .2),
-                         (1, .262 * b, .1), (1, .252 * b, .02))], .021, m, self.spine)
-            tube(.253 * b, .05, (0, 0, .015), m, self.spine)
-        if c.get("tie"):
-            m = mat(c["tie"], .6)
-            for x in (-1, 1):
-                box((.085, .02, .05), (x * .05, -.142, .553), mat("#ffffff", .7), self.spine, (.5, x * .5, 0), bevel=.008)
-            box((.05, .04, .045), (0, -.17, .52), m, self.spine, (.35, 0, 0), bevel=.012)
-            ribbon([(0, y, z) for y, z in ((-.172, .515), (-.205, .45), (-.222 * b - .025, .36), (-.24 * b - .02, .27), (-.25 * b - .012, .2))], .034, m, self.spine)
         if c.get("hood"):
             m = mat(c["top"], .8)
             ring((0, .035, .545), .135, .05, m, self.spine, (0, 0, 0))
@@ -254,7 +240,7 @@ class Person:
             ball((.03, .045, .06), (x * .205, .01, .17), skin, h)
         ball((.05, .062, .05), (0, -.215, .165), mat(_warm(c["skin"]), .45), h)
         self.lid, self.eye, self.brow = {}, {}, {}
-        self.brow_y = BROW_Y - c.get("brow_out", 0)                  # in front of a fringe or a hat
+        self.brow_y = BROW_Y - c.get("brow_out", 0)                  # in front of a fringe
         for side, x in (("L", 1), ("R", -1)):
             e = self.eye[side] = empty((x * .075, -.158, .262), h)
             ball((.062, .042, .072), (0, 0, 0), mat("#ffffff", .25, coat=.6), e)
@@ -263,27 +249,10 @@ class Person:
             ball((.008, .006, .009), (-x * .008 + .009, -.047, .013), mat("#ffffff", .2, glow=1), self.lid[side])
             self.brow[side] = empty((x * .078, self.brow_y, .356), h, (0, 0, x * .3))
             box((.095, .026, .024), (0, 0, 0), mat(c.get("brows") or (c["hair"] if c["style"] not in ("curlers", "helmet") else "#4a3a30"), .8), self.brow[side], bevel=.011)
-        self.mouth = empty((0, -.25 if c.get("beard") else -.192, .062), h, (.12, 0, 0))
+        self.mouth = empty((0, -.192, .062), h, (.12, 0, 0))
         self.inner = ball((1, .035, 1), (0, 0, 0), mat("#4a1218", .6), self.mouth)
         self.teeth = box((1, .02, .2), (0, -.028, .62), mat("#ffffff", .3), self.inner, bevel=0)
         hair = mat(c["hair"], .8)
-        if c.get("stache"):
-            for x in (-1, 1):
-                ball((.082, .034, .034), (x * .062, -.218, .108), hair, h, (0, x * .32, x * .25))
-        if c.get("beard"):                                         # a full one, from ear to ear and under the mouth
-            m = mat(c["beard"], .85)
-            for i in range(15):
-                a = math.radians(-98 + i * 14)
-                side = abs(i - 7) / 7
-                ball((.062, .05, .07 + .02 * (1 - side)), (math.sin(a) * .2, -math.cos(a) * .185, .02 + .12 * side ** 2), m, h, (0, 0, a), seg=18)
-            for x in (-1, 1):
-                ball((.068, .03, .026), (x * .052, -.212, .112), m, h, (0, x * .3, x * .25))
-        if c.get("glasses"):
-            m = mat(c["glasses"], .3, coat=.5)
-            for x in (-1, 1):
-                ring((x * .083, -.222, .262), .077, .0105, m, h)
-                box((.012, .24, .014), (x * .185, -.1, .268), m, h, (0, 0, x * -.28), bevel=.004)
-            box((.03, .012, .012), (0, -.232, .268), m, h, bevel=.004)
         st = c["style"]
         if st == "mop":                                            # a big messy fringe
             r = random.Random(5)
@@ -293,24 +262,6 @@ class Person:
                 ball((.05, .042, .088), (math.sin(a) * .185, -math.cos(a) * .165, .375 + r.uniform(-.02, .025)), hair, h, (.35 * math.cos(a), r.uniform(-.45, .45), a), seg=16)
             for x, z, t in ((-.07, .5, -.5), (.02, .525, .15), (.1, .49, .6)):
                 ball((.04, .04, .085), (x, .02, z), hair, h, (0, t, 0), seg=16)
-        elif st == "curly":
-            r = random.Random(8)
-            for i in range(46):
-                a, k = r.uniform(0, 2 * math.pi), r.uniform(.0, 1.0)
-                q = .21 * math.sqrt(1 - k * k * .92)
-                x, y, z = math.sin(a) * q, .04 + math.cos(a) * q * .9, .35 + .17 * k
-                if y > -.1 or z > .42:
-                    ball(r.uniform(.05, .072), (x, y, z), hair, h, seg=14)
-        elif st == "beanie":
-            m = mat(c["hat"], .95)
-            lathe([(.206, .36), (.21, .40), (.2, .47), (.14, .54), (.05, .575), (.01, .58)], (0, .01, 0), m, h)
-            lathe([(.18, .372), (.212, .374), (.218, .4), (.212, .43), (.18, .435)], (0, .01, 0), mat(c["hat2"], .95), h)
-            ball(.05, (0, .01, .605), mat(c["hat2"], .95), h)
-        elif st == "tuft":
-            for i, (x, y, z, r) in enumerate(((0, -.02, .5, .0), (-.045, .0, .485, -.5), (.045, .0, .485, .5), (.0, .05, .485, .1))):
-                ball((.032, .032, .085), (x, y, z), hair, h, (.25, r, 0))
-            for x in (-1, 1):
-                ball((.035, .10, .07), (x * .178, .075, .235), hair, h)
         elif st == "bun":
             lathe([(.02, .47), (.10, .455), (.175, .385), (.215, .27), (.22, .16), (.20, .08)][::-1], (0, .035, .0), hair, h)
             ball(.095, (0, .06, .53), hair, h)
@@ -431,9 +382,10 @@ def act(p, does, n):
         swing(F["R"], 0, [(0, -.6), (.2, -.35), (n, -.3)])
         A["L"].rotation_euler, F["L"].rotation_euler = (.35, -.95, 0), (0, 1.75, 0)
     elif does == "facepalm":
-        swing(A["R"], 0, [(0, -.2), (.25, -2.3), (n, -2.25)])
-        swing(A["R"], 2, [(0, 0), (.25, .55), (n, .55)])
-        swing(F["R"], 0, [(0, -.2), (.25, -1.75), (n, -1.8)])
+        swing(A["R"], 0, [(0, -.2), (.25, -1.55), (n, -1.52)])
+        swing(A["R"], 2, [(0, 0), (.25, .1), (n, .1)])
+        swing(F["R"], 0, [(0, -.2), (.25, -1.4), (n, -1.44)])
+        swing(F["R"], 1, [(0, 0), (.25, -.6), (n, -.6)])
         swing(H, 0, [(0, 0), (.25, .22), (n, .28)])
     elif does == "shrug":
         for s in "LR":
