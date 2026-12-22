@@ -72,3 +72,28 @@ def test_looking_whether_claude_is_back_spends_nothing(studio_home, monkeypatch)
     monkeypatch.setattr(budget, "check", lambda who: (False, "the plan's limit"))
     with pytest.raises(jobs.QuotaWait):
         claude.check_open()
+
+
+@pytest.mark.parametrize("state, waits", [("rendering", True), ("rejected", False)])
+def test_repainted_pictures_wait_for_their_second_look_too(studio_home, monkeypatch, tmp_path, state, waits):  # noqa: F811
+    """Short 131 (2026-12-22): the day's calls ran out between the two looks, and a glitched repaint went in unseen."""
+    from studio import art
+    new = tmp_path / "new.png"
+    new.write_bytes(b"x")
+
+    def look(vid, pics, *a, name="stills_check", **k):
+        if name == "stills_recheck":
+            raise jobs.QuotaWait("today's calls are used", time.time() + 60)
+        return {"bad": {0: "wrong object"}, "problems": []}
+    monkeypatch.setattr(finalreview, "stills_check", look)
+    monkeypatch.setattr(picfix, "peak_scene", lambda *a: None)
+    monkeypatch.setattr(art, "repaint", lambda *a, **k: ({0: new}, ""))
+    monkeypatch.setattr(video, "recheck_on", lambda: True)
+    vid, used, raws = _short(state), {}, {0: tmp_path / "a.png"}
+    go = lambda: video._stills_check(vid, [{"art": "a rock"}], ["a"], raws, {}, tmp_path, used, {})  # noqa: E731
+    if waits:
+        with pytest.raises(video.StillsWait):
+            go()
+    else:
+        go()
+        assert "not checked" in used["stills_recheck"] and raws[0] == new

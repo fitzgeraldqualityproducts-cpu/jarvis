@@ -44,6 +44,8 @@ try:
             m = masks[k].numpy().astype(bool)
             ys, xs = np.where(m)
             x0, x1, y0, y1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
+            if (x0 <= 2) + (y0 <= 2) + (x1 >= W - 2) + (y1 >= H - 2) >= 3:      # a close-up of a surface (Short 131's
+                raise ValueError("no whole object: it runs off the photo")       # Vesta): its cut-out is a slab on grey
             obj = Image.fromarray(np.asarray(src)[y0:y1, x0:x1])
             alpha = Image.fromarray((m[y0:y1, x0:x1] * 255).astype("uint8"))
             w, h = int(im.get("w", 512)), int(im.get("h", 896))

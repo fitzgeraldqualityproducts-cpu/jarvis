@@ -3256,7 +3256,7 @@ def _hold_story_misses():
 
 def held_count(video_id=None):
     return sum(1 for r in db.q("SELECT id FROM videos WHERE id IS NOT ? AND state NOT IN ('published','failed','rejected')",
-                               video_id) if held_for_review(r["id"]))
+                               video_id) if _near_miss_hold(r["id"]))
 
 
 def _hold_summary(items):
@@ -3311,16 +3311,46 @@ def hold_near_miss(topic, video_id, max_revisions=MAX_REVISIONS):
     return row
 
 
-def held_for_review(video_id):
-    """Why this Short is held for Connor (a near miss he hasn't given a thumbs up yet), or None."""
+def _near_miss_hold(video_id):
+    """Why its script was a near miss that waits for a thumbs up, or ""."""
     row = latest(video_id, "passed")
     hold = json.loads(row["checks"] or "{}").get("originality_hold") if row else None
-    if not hold:
-        return None
+    return (hold.get("why") or f"originality {hold.get('originality')}/10") if hold else ""
+
+
+BROKEN_PICTURE = re.compile(r"glitch|melted|warped|deformed|distorted|garbled|malformed|smeared|broken (?:ai|image|picture|photo)",
+                            re.I)
+
+
+def broken_hold_on():
+    """Config "hold_broken_pictures" (on, Connor's choice 2026-12-22): a Short that passed but still shows a clearly broken
+    picture waits for their thumbs up."""
+    try:
+        from studio import config
+        return config.general().get("hold_broken_pictures", True) is not False
+    except Exception:
+        return True
+
+
+def _broken_picture(v):
+    """What the final review called a badly broken picture in a finished Short, or "". The loose rules pass any Short of 5
+    out of 10, whatever is wrong in it: Short 131 (2026-12-22) showed a glitched slab for an asteroid for 3 seconds."""
+    if (v or {}).get("state") != "ready" or not broken_hold_on():
+        return ""
+    fr = json.loads(v.get("meta") or "{}").get("final_review") or {}
+    bad = [str(p.get("issue") or "") for p in fr.get("problems") or [] if isinstance(p, dict) and p.get("severity") == "major"
+           and p.get("frame") and BROKEN_PICTURE.search(str(p.get("issue") or ""))]
+    return f"a picture came out broken ({bad[0][:120]})" if bad else ""
+
+
+def held_for_review(video_id):
+    """Why this Short is held for Connor (a near miss, or a broken picture, without a thumbs up yet), or None."""
     v = db.video(video_id) or {}
     if json.loads(v.get("meta") or "{}").get("review_ok"):
         return None
-    why = hold.get("why") or f"originality {hold.get('originality')}/10"
+    why = _near_miss_hold(video_id) or _broken_picture(v)
+    if not why:
+        return None
     return (f"held for Connor's review: {why}, so it never goes out by itself; "
             f"approve with: studio approve --video {video_id}")
 
