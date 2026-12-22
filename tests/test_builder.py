@@ -224,6 +224,15 @@ def test_choppy_writing_is_noticed():
     assert write.choppy("So you grab a slipper, take the biggest swing of your life, and miss it completely, but you do destroy the lamp.") is None
 
 
+def test_panicked_blurts_are_not_choppy_and_the_panic_climbs():
+    calm = "You hit send on the email and the whole company can read exactly what you think of your boss. "
+    assert not write.choppy(calm + "Oh no. Oh no, no, no. " + calm + "It's him!")
+    assert write.choppy(calm + "You run. You fall. " + calm)
+    shot = {"say": "one two", "cast": [{"who": "gus"}]}
+    s = write.tidy({"scenes": [{"place": "kitchen", "shots": [shot]}, {"place": "office", "shots": [shot]}, {"place": "town", "panic": 9, "shots": [shot]}]})
+    assert [x["panic"] for x in s["scenes"]] == [1, 2, 5]
+
+
 def test_a_fallen_lamp_and_a_fire_stay():
     fire = {"kind": "fire", "spot": "table", "size": 1}
     raw = [_shot("a", lamp_falls=True, things=[fire]), _shot("b", "close"), _shot("c", "wide", gone=["fire"])]

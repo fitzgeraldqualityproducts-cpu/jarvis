@@ -30,8 +30,14 @@ the payoff", "category", "why": "why someone would stay to the end"}}]}}"""
 
 FLOW = """HOW IT MUST SOUND: one person telling a friend a ridiculous story, out loud, without stopping. Read it aloud: if it sounds
 like a list of captions, rewrite it.
+- THE TELLER IS FREAKING OUT, live, as it happens. They start by insisting it's fine, and lose their grip a little more with every
+  step: talking faster, blurting ("oh no", "that's fine, that's totally fine", "the entire goddamn building!"), arguing with
+  themselves, repeating a word they can't believe. Three to six blurts in the whole story, more of them near the end, each one
+  different. It stays easy to follow: the blurts sit between the storytelling sentences, they never replace them.
+  "Okay, that's fine, you can just unplug the internet, except that wasn't the internet, that was the entire goddamn building! And
+  now the elevator's stuck, and somebody's in there, and oh no. Oh no, no, no. It's him!"
 - Sentences run into each other: because, so, but, which, until, and now. Each one picks up what the last one left behind.
-- Mix long rolling sentences with a short one now and then for the punch. Never two very short sentences in a row.
+- Mix long rolling sentences with a short one now and then for the punch. Never two very short sentences in a row, unless they're a blurt.
 - Present tense, told to "you". Never say the name gus, never "you're drunk", and no repeated catchword ("wait", "so" every time).
 - One chain of cause and effect: every step happens BECAUSE of the last fix. At most five steps, so each one lands.
 - Say the specific funny thing (what it cost, who saw it, what gus tells people), not "it gets worse" or "chaos".
@@ -41,7 +47,8 @@ Clunky: "You grab a slipper. You swing. You miss. You do not miss the lamp."
 Flows: "So you grab a slipper, take the biggest swing of your life, and miss the mosquito completely, but you do absolutely
 destroy the lamp." """
 # A story Connor watched and liked (2026-12-22). It shows the writer the sound to aim for.
-LIKED = """THE SOUND TO AIM FOR. This one was a success. Learn how it flows, builds and turns; never reuse its events, jokes or lines:
+LIKED = """THE SOUND TO AIM FOR. This one was a success. Learn how it flows, builds and turns,
+but tell yours with more panic; never reuse its events, jokes or lines:
 You burn one slice of toast, and that would be completely fine, except your landlord swore that if that smoke alarm goes off
 one more time, you're out on the street. So you panic and grab a hammer, because nobody can hear an alarm that's in pieces,
 and you swing it so hard that you miss the alarm completely and go straight through the water pipe. Now, the good news is the
@@ -78,7 +85,7 @@ three or more places. Swear where it makes a line funnier, not in every line: no
 people or groups, no minors, no instructions for anything dangerous.
 
 JSON: {{"title": "under 70 characters", "story": "the whole spoken text", "scenes": [{{"beat": "beat name", "place": "", "night":
-true, "sfx": "whoosh|pop|hit|rise|none", "shots": [{{"say": "this shot's words, exactly as in the story", "camera": {{"shot",
+true, "panic": 1-5 (1 = "this is fine", 5 = screaming; it climbs through the story, and may drop for the last joke), "sfx": "whoosh|pop|hit|rise|none", "shots": [{{"say": "this shot's words, exactly as in the story", "camera": {{"shot",
 "move", "on": "person or spot"}}, "cast": [{{"who", "spot", "does", "mood", "becomes": "a second mood, or empty", "holds",
 "facing", "mess": 0-1}}], "things": [{{"kind", "spot", "size", "color", "text", "enters"}}], "gone": [], "lamp_falls": false}}]}}],
 "strong": [8-15 single words from the story to colour in the captions], "music": "10-20 words: instrumental, mood", "caption":
@@ -167,6 +174,7 @@ def tidy(ans):
         if shots:
             scenes.append({"beat": str(s.get("beat") or "")[:40], "say": " ".join(x["say"] for x in shots), "place": place,
                            "night": bool(s.get("night")), "shots": shots,
+                           "panic": _panic(s.get("panic"), len(scenes)),
                            "sfx": s.get("sfx") if s.get("sfx") in ("whoosh", "pop", "hit", "rise") else "none"})
     if not scenes:
         raise Transient("the script came back empty")
@@ -182,9 +190,20 @@ def tidy(ans):
             "hashtags": [h for h in (re.sub(r"\W", "", str(x)) for x in ans.get("hashtags") or []) if h][:5]}
 
 
+def _panic(v, i):
+    """How much the teller is freaking out in a scene, 1 to 5; climbs by itself when the writer didn't say."""
+    try:
+        return min(5, max(1, int(v)))
+    except (TypeError, ValueError):
+        return min(5, i + 1)
+
+
+BLURT = re.compile(r"!$|^(oh|okay|no|wait|nope|fine|god|jesus|holy|what)\b", re.I)
+
+
 def choppy(text):
     """Why the text would sound clunky read aloud, or None: too many short sentences, or two very short ones together."""
-    n = [len(x.split()) for x in re.split(r"(?<=[.!?])\s+", text) if x.strip()]
+    n = [len(x.split()) for x in re.split(r"(?<=[.!?])\s+", text) if x.strip() and not (len(x.split()) <= 6 and BLURT.search(x.strip()))]
     if len(n) >= 3 and sum(n) / len(n) < 9:
         return f"it sounds choppy: sentences average {sum(n) / len(n):.0f} words; join them into flowing storytelling (12 or more)"
     if any(a <= 4 and b <= 4 for a, b in zip(n, n[1:])):
@@ -266,7 +285,7 @@ def write(video_id, beat=lambda s: None):
 
 def judge(bp, script):
     """{"scores", "average", "fixes"}: fixes is empty only when it passed."""
-    show = {"title": script["title"], "scenes": [{k: s[k] for k in ("beat", "place", "shots")} for s in script["scenes"]]}
+    show = {"title": script["title"], "scenes": [{k: s[k] for k in ("beat", "place", "panic", "shots")} for s in script["scenes"]]}
     ans = ask.data(JUDGE_PROMPT.format(brief=blueprint.brief(bp), liked=LIKED, script=json.dumps(show)), "script check")
     raw = ans.get("scores") if isinstance(ans, dict) and isinstance(ans.get("scores"), dict) else {}
     try:

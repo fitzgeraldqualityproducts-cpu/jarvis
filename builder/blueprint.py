@@ -170,7 +170,7 @@ def brief(bp):
             "\nHOOK PATTERNS (ideas for the shape, write new words): " + " | ".join(bp["hook_templates"]) +
             f"\nSTORY: hook: {bp['story']['hook']}; suspense: {bp['story']['suspense']}; payoff: {bp['story']['payoff']}; "
             f"ending: {bp['story']['ending']}; call to action: {'none' if OUTRO.search(ask_for) else ask_for}"
-            f"\nDELIVERY: {bp['audio']['narration']}; {p['voice']['tone']}"
+            "\nDELIVERY: a teller who is freaking out more and more as it goes wrong (Connor's wish; not the calm voice of the original)"
             f"\nLENGTH: about {p['words']} spoken words ({p['seconds']:.0f} s at {p['pace']} words a second); the picture "
             f"changes about every {p['shot_s']} s; the opening thought (up to the first comma) is at most {p['hook_words'] + 2} words."
             f"\nNOT PART OF THE FORMAT: the story of the video it came from ({bp.get('subject') or 'unknown'}). If a line above names its "
