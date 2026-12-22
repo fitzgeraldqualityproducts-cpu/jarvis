@@ -589,3 +589,23 @@ money, and never posts comments. It's built in phases; the plan is in the Phase 
   there, retries and failures shown on the card. Channel numbers, Partner Program progress, recent uploads,
   what Jarvis did lately and health sit around it. It refreshes every 4 seconds and only reads; it never
   changes anything. If Jarvis isn't running, the double-click serves the page itself (port 8766).
+
+## Cartoon TikTok maker (`builder/`)
+Turns one TikTok you like into the recipe for a new channel of original 3D cartoons, then makes the videos.
+Open it with "Open Cartoon Maker.command" (Mac) or "Open Cartoon Maker.bat" (Windows), or the CARTOONS link
+on the display. It is off until you switch it on, and it never posts anything.
+
+1. **Get the drawing tool.** Press "Install Blender" on the page once (free, about 430 MB).
+2. **Give it a TikTok.** In TikTok use Share, "Save video", then drop that file on the page. A link alone only
+   shows the title and author: TikTok doesn't allow automatic downloads.
+3. **Pick a channel idea.** Jarvis measures the video (cuts, words, pace, story shape) and offers three new
+   ideas that use the format, never the story, words or characters. Pick one.
+4. **Judge a sample.** He writes, voices, draws, edits and checks one video. Approve it, or say what's wrong.
+5. **Switch on automatic making.** One video a day by default. Each finished one lands in the "ready" list
+   with its caption. Upload or schedule it yourself in TikTok Studio, and turn on TikTok's "AI-generated" label.
+   TikTok only lets approved outside apps post publicly, so Jarvis can't do that step.
+
+HussUniversity's Shorts always go first, and this uses at most 15 of the 40 Claude calls a day. If the PC stops
+half way, the video carries on from the last finished shot. Everything is kept in the studio's data folder
+under `builder/` (set `JARVIS_STUDIO_DATA` to move that folder; nothing else needs setting, and there are no keys).
+No costs: Blender, Kokoro (voice) and ffmpeg are free, and the music and sound effects are made in code.

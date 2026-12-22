@@ -19,8 +19,8 @@ PLACES = {
     "store": {"about": "supermarket: full shelves and a checkout", "spots": dict(ROOM, shelves=(0, 1.3, .27), checkout=(1.55, -.15, .95))},
     "street": {"about": "street in front of your house: front door, sidewalk, road, trees, neighbours' houses",
                "spots": {"middle": (0, -.1, 0), "left": (-.95, -.1, 0), "right": (.95, -.1, 0), "far right": (1.95, .1, 0), "front": (.1, -.75, 0),
-                         "front door": (-.3, 2.0, 0), "window": (1.15, 2.85, 1.0), "roof": (.3, 3.6, 3.5), "road left": (-2.7, -2.3, 0),
-                         "road": (1.2, -2.6, 0), "behind": (.2, .9, 0), "in front of face": (-.3, -.5, 1.5)}},
+                         "front door": (-.3, 2.0, 0), "window": (1.15, 2.85, 1.0), "roof": (.3, 3.6, 3.5), "road left": (-1.3, -1.9, 0),
+                         "road": (1.95, -1.85, 0), "behind": (.2, .9, 0), "in front of face": (-.3, -.5, 1.5)}},
     "town": {"about": "the whole town seen from above (nobody stands here: use it for floods, fires, smoke, crowds)",
              "spots": {"middle": (0, 2.4, 0), "left": (-3.6, 3.7, .2), "right": (3.0, 3.7, .2), "far": (1.0, 8, .3)}},
 }
@@ -32,10 +32,11 @@ DOES = ("stand", "wave", "panic", "scream", "pour", "hips", "hold", "stumble", "
 MOODS = ("neutral", "happy", "smug", "worried", "shocked", "angry", "dead inside", "scream")
 HOLDS = ("bottle", "glass", "slipper", "phone", "bucket", "pan", "hammer", "money", "pizza", "cake", "sign", "duck", "cat")
 OBJECTS = ("bottle", "glass", "slipper", "bucket", "phone", "pan", "hammer", "pizza", "money", "cake", "sign", "boxes", "ladder", "cat",
-           "duck", "hole", "car", "police car", "truck")
-THINGS = OBJECTS + ("stain", "fire", "smoke", "mosquito", "tag", "flood", "crowd")
-STAYS = ("stain", "fire", "smoke", "hole", "flood", "boxes", "ladder", "truck", "police car", "crowd")   # damage doesn't undo itself
-ENTERS = ("drops", "drives")
+           "duck", "hole", "car", "police car", "truck", "toast")
+THINGS = OBJECTS + ("stain", "fire", "smoke", "mosquito", "tag", "flood", "crowd", "jet")
+STAYS = ("stain", "fire", "smoke", "hole", "flood", "boxes", "ladder", "truck", "police car", "crowd", "jet")   # damage doesn't undo itself
+ENTERS = ("drops", "drives", "pops")
+BIG = ("truck", "car", "police car")                  # on the road, between the camera and the people: only in far shots
 CAMERAS = ("wide", "medium", "close", "low", "high", "far", "thing")
 MOVES = ("push", "crash", "pull", "slide", "shake")
 TURNS = {"camera": 0, "left": -55, "right": 55, "away": 170}
@@ -47,8 +48,8 @@ def menu():
     return (f"PLACES:\n{places}\nPEOPLE: " + "; ".join(f"{k} ({v})" for k, v in CAST.items()) +
             f"\nACTIONS: {', '.join(DOES)}\nMOODS: {', '.join(MOODS)}\nCAN HOLD: {', '.join(HOLDS)}"
             f"\nTHINGS: {', '.join(THINGS)}. Each takes size 0.5-3 and color #hex. flood = liquid of any colour over the whole floor, size = "
-            f"how deep; hole = smashed wall (spot wall); sign, tag and truck show \"text\" (12 letters). enters: drops (falls in), "
-            f"drives (rolls in). Stay until \"gone\" lists them: {', '.join(STAYS)}."
+            f"how deep; hole = smashed wall (spot wall); jet = liquid bursting from it (same spot); sign, tag and truck show \"text\" (12 letters). enters: drops (falls in), "
+            f"drives (rolls in), pops (jumps up, like toast). Stay until \"gone\" lists them: {', '.join(STAYS)}."
             f"\nLAMP: \"lamp_falls\": true in a living_room shot knocks the lamp over; it stays down."
             f"\nCAMERA: {', '.join(CAMERAS)} (thing = a close look at one thing; far = the whole street); moves: {', '.join(MOVES)}"
             f"\nFACING: {', '.join(TURNS)}")
@@ -84,9 +85,9 @@ def tidy(x, place):
 
 def _thing(t, spots):
     k = t["kind"]
-    home = {"hole": "wall", "police car": "road left", "truck": "road", "car": "road", "mosquito": "in front of face"}.get(k)
+    home = {"hole": "wall", "jet": "wall", "toast": "toaster", "police car": "road left", "truck": "road", "car": "road", "mosquito": "in front of face"}.get(k)
     color = str(t.get("color") or "")
-    return {"kind": k, "spot": home if k == "hole" and home in spots else _pick(t.get("spot"), spots, home if home in spots else "front" if "front" in spots else "middle"),
+    return {"kind": k, "spot": home if k in ("hole", "jet") and home in spots else _pick(t.get("spot"), spots, home if home in spots else "front" if "front" in spots else "middle"),
             "size": min(3.0, max(.3, _num(t.get("size"), 1))), "text": str(t.get("text") or "")[:12],
             "color": color if re.fullmatch(r"#[0-9a-fA-F]{6}", color) else "", "enters": _pick(t.get("enters"), ENTERS, "")}
 
@@ -158,7 +159,7 @@ def order(shot, place, night, seconds, out, seed=0):
         elif t["kind"] == "flood":
             p["before"] = t.get("before", 0)
         if t["enters"]:
-            p[t["enters"]] = True if t["enters"] == "drops" else (-7.0 if spot[0] < 0 else 7.0)
+            p[t["enters"]] = True if t["enters"] in ("drops", "pops") else (-7.0 if spot[0] < 0 else 7.0)
         props.append(p)
     cam, on = shot["camera"], shot["camera"]["on"]
     focus = on if on in CAST else list(spots[on]) if on else (cast[0]["who"] if cast else props[0]["at"])
@@ -167,10 +168,27 @@ def order(shot, place, night, seconds, out, seed=0):
         view = "wide"
     if view == "thing" and any(t["kind"] in ("flood", "crowd", "car", "truck", "police car", "ladder") for t in shot["things"][:1]):
         view = "far" if place == "street" else "wide"               # too big for a close look
+    if view == "low" and any(t["kind"] == "flood" for t in shot["things"]):
+        view = "medium"                                             # a camera at floor height would be under water
+    back = max([1.0] + [1.15 * t["size"] for t in shot["things"] if on and t["spot"] == on]) if view == "thing" else 1.0
+    if view in ("medium", "low", "wide") and len(cast) > 1 and place != "town":
+        xs = [c["at"][0] for c in cast]
+        if max(xs) - min(xs) > 1.5 and view != "wide":              # they talk to each other, not across a hall
+            mid, squeeze = sum(xs) / len(xs), 1.5 / (max(xs) - min(xs))
+            for c in cast:
+                c["at"][0] = round(mid + (c["at"][0] - mid) * squeeze, 3)
+            xs = [c["at"][0] for c in cast]
+        view, focus = "two" if view != "wide" else "wide", [sum(xs) / len(xs), cast[0]["at"][1], 1.0 if view != "wide" else .8]
+        back = min(1.6, max(1.0, (max(xs) - min(xs) + 1.1) / (1.75 if view == "two" else 2.35)))      # both of them fit, arms and all
+    if view != "far" and place == "street":
+        props = [p for p in props if p["kind"] not in BIG]
+    if view == "thing":                                             # damage from before doesn't drift in front of a close look
+        props = [p for p, t in zip(props, shot["things"]) if t.get("start", 0) or t["kind"] != "smoke" or list(spots[t["spot"]]) == focus] or props
     if view in ("far", "sky"):
         focus = [0, .4, 0] if view == "far" else [0, 2.4, 0]
     out = {"set": place, "night": night, "seconds": seconds, "out": str(out), "cast": cast, "props": props, "seed": seed,
-           "camera": {"shot": view, "move": cam["move"], "on": focus, "angle": 0 if view in ("far", "sky") else (-14, 10, -6, 16)[seed % 4]}}
+           "camera": {"shot": view, "move": cam["move"], "on": focus, "angle": 0 if view in ("far", "sky") else (-14, 10, -6, 16)[seed % 4],
+                      "back": back}}
     if shot.get("lamp"):
         out["lamp_falls"] = .3 if shot["lamp"] == "falls" else -.7
     return out

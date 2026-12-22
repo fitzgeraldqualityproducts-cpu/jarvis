@@ -54,6 +54,38 @@ def test_two_people_never_stand_in_the_same_spot():
     assert abs(a["at"][0] - b["at"][0]) >= .55
 
 
+def _order(place, **kw):
+    return stage.order(stage.tidy({"place": place, **kw}, place), place, False, 2.0, "x")
+
+
+def test_a_truck_never_parks_between_the_camera_and_the_people():
+    things = [{"kind": "truck", "spot": "road", "text": "FIRE"}]
+    cast = [{"who": "gus", "spot": "middle", "does": "stand"}]
+    near = _order("street", cast=cast, things=things, camera={"shot": "medium", "on": "gus"})
+    far = _order("street", cast=cast, things=things, camera={"shot": "far"})
+    assert not near["props"] and [p["kind"] for p in far["props"]] == ["truck"]
+
+
+def test_the_camera_stays_above_the_water_and_fits_both_people():
+    spots = stage.PLACES["kitchen"]["spots"]
+    wet = _order("kitchen", cast=[{"who": "gus", "spot": "middle", "does": "stand"}],
+                things=[{"kind": "flood", "spot": "front"}], camera={"shot": "low", "on": "gus"})
+    assert wet["camera"]["shot"] == "medium"
+    two = _order("kitchen", cast=[{"who": "gus", "spot": s, "does": "stand"} if s == "left" else {"who": "wife", "spot": s, "does": "stand"}
+                                 for s in spots if s in ("left", "right")], things=[], camera={"shot": "medium", "on": "gus"})
+    xs = [c["at"][0] for c in two["cast"]]
+    assert len(xs) == 2 and .5 < max(xs) - min(xs) <= 1.51 and two["camera"]["on"][0] == pytest.approx(sum(xs) / 2, abs=.01)
+
+
+def test_words_nobody_heard_are_timed_scene_by_scene(tmp_path, monkeypatch):
+    from builder import make
+    from studio import narration, video
+    monkeypatch.setattr(video, "word_times", lambda *a, **k: ([{"s": 0, "e": .1, "w": w} for w in "one two three four".split()], {"method": "even spread"}))
+    monkeypatch.setattr(narration, "SYNTH", lambda t, v, s: (np.zeros(24000, np.float32) + .1, 24000))
+    said = make.voice({"scenes": [{"say": "one two"}, {"say": "three four"}]}, tmp_path)
+    assert said["how"].startswith("estimated") and said["words"][2][0] >= 1.0          # the second scene's words start in the second scene
+
+
 def test_copying_the_reference_is_caught():
     pid = db.insert("projects", name="t")
     words = "you spilled the paint on the brand new floor and now the whole house is ruined forever"

@@ -62,13 +62,15 @@ def voice(script, folder):
         timed, info = video.word_times(folder / "voice.wav", text)
         words = [[float(w["s"]), float(w["e"]), w["w"]] for w in timed]
         how = str(info.get("method") if isinstance(info, dict) else info)[:80]
-        if len(words) != len(text.split()) or any(b[0] < a[0] - .02 for a, b in zip(words, words[1:])):
+        if how.startswith("even spread"):                       # nothing was heard: the estimate per scene is closer
+            words = []
+        elif len(words) != len(text.split()) or any(b[0] < a[0] - .02 for a, b in zip(words, words[1:])):
             words = []
     except Exception as e:
         how = f"estimated ({type(e).__name__})"
     if not words:
         words = [w for say, (a, b) in zip(says, spans) for w in estimate(say, a, b)]
-        how = how if how.startswith("estimated") else "estimated"
+        how = how if how.startswith("estimated") else "estimated by word length"
     return _done(note, key, {"seconds": round(len(wav) / RATE, 3), "words": words, "how": how})
 
 

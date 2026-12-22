@@ -176,6 +176,9 @@ MOODS = {   # brow lift, brow tilt, eye open, mouth width, mouth open, mouth cur
     "dead inside": (-.005, 0, .45, .11, .01, 0), "scream": (.045, -.35, 1.35, .15, .2, 0)}
 
 
+BROW_Y = -.168
+
+
 class Person:
     """Joints are empties; actions turn them. Facing -Y (toward the camera)."""
 
@@ -234,7 +237,7 @@ class Person:
             self.lid[side] = empty((0, -.012, 0), e)
             ball((.026, .016, .034), (-x * .008, -.032, 0), mat("#17130f", .2, coat=1), self.lid[side])
             ball((.008, .006, .009), (-x * .008 + .009, -.047, .013), mat("#ffffff", .2, glow=1), self.lid[side])
-            self.brow[side] = empty((x * .078, -.186, .356), h)
+            self.brow[side] = empty((x * .078, BROW_Y, .356), h, (0, 0, x * .3))
             box((.095, .026, .024), (0, 0, 0), mat(c["hair"] if c["style"] not in ("curlers", "helmet") else "#4a3a30", .8), self.brow[side], bevel=.011)
         self.mouth = empty((0, -.192, .062), h, (.12, 0, 0))
         self.inner = ball((1, .035, 1), (0, 0, 0), mat("#4a1218", .6), self.mouth)
@@ -279,10 +282,11 @@ class Person:
             for side, x in (("L", 1), ("R", -1)):
                 if last:
                     key(self.brow[side], "location", tt, .356 + lift, 2)
+                    key(self.brow[side], "location", tt, BROW_Y + lift * .8, 1)          # the head slopes back up there
                     key(self.brow[side], "rotation_euler", tt, -x * tilt, 1)
                     key(self.eye[side], "scale", tt, eye, 2)
                 else:
-                    self.brow[side].keyframe_insert("location", index=2, frame=1 + tt * fps())
+                    self.brow[side].keyframe_insert("location", frame=1 + tt * fps())
                     self.brow[side].keyframe_insert("rotation_euler", index=1, frame=1 + tt * fps())
                     self.eye[side].keyframe_insert("scale", index=2, frame=1 + tt * fps())
             if last:
@@ -364,7 +368,7 @@ def act(p, does, n):
         swing(A["L"], 1, [(0, -.3), (.35, -1.1), (.5, -1.5), (n, -1.2)])
     elif does == "raise":       # holds something up, proud of it
         swing(A["R"], 0, [(0, -.3), (.2, -2.6), (n, -2.55)])
-        swing(A["R"], 1, [(0, .2), (.2, .45), (n, .42)])
+        swing(A["R"], 1, [(0, .2), (.2, -.3), (n, -.27)])
         swing(F["R"], 0, [(0, -.6), (.2, -.35), (n, -.3)])
         A["L"].rotation_euler, F["L"].rotation_euler = (.35, -.95, 0), (0, 1.75, 0)
     elif does == "facepalm":
@@ -394,7 +398,7 @@ def act(p, does, n):
             A[s].rotation_euler, F[s].rotation_euler = (-.75, x[s] * .12, 0), (-.85, 0, x[s] * -.25)
         swing(S, 0, [(0, -.1), (n / 2, -.06), (n, -.1)])
     elif does == "call":
-        A["R"].rotation_euler, F["R"].rotation_euler = (-1.0, .75, 0), (-2.1, 0, 0)
+        A["R"].rotation_euler, F["R"].rotation_euler = (-.25, 1.0, 0), (0, 2.5, 0)
         swing(H, 1, [(0, -.1), (n / 2, -.16), (n, -.1)])
     elif does == "point":
         swing(A["R"], 0, [(0, 0), (.15, -1.6), (n, -1.55)])
@@ -406,9 +410,11 @@ def act(p, does, n):
             swing(p.leg[s], 0, pairs)
             swing(p.shin[s], 0, [(t, .1 if v < 0 else .6) for t, v in pairs])
             swing(A[s], 0, [(t, -v * .8) for t, v in pairs])
+        d, x0, y0 = p.root.rotation_euler[2], *p.root.location[:2]
+        go = min(.9, (1.1 if does == "walk" else 2.4) * n)          # passes through its spot, and never through a wall
+        p.home = (x0, y0)
+        p.root.location = (x0 - math.sin(d) * go / 2, y0 + math.cos(d) * go / 2, p.root.location[2])
         key(p.root, "location", 0, p.root.location[:])
-        d = p.root.rotation_euler[2]
-        go = (1.1 if does == "walk" else 2.4) * n
         key(p.root, "location", n, (p.root.location[0] + math.sin(d) * go, p.root.location[1] - math.cos(d) * go, p.root.location[2]))
     else:
         swing(S, 1, [(0, -.02), (n / 2, .03), (n, -.02)])
@@ -727,6 +733,19 @@ def smoke(at, size, n, seed=1, color="#8b8892"):
             key(o, "location", t, (at[0] + math.sin(i * 2.2 + u * 2) * .16 * size, at[1] + math.cos(i * 1.7) * .1 * size, at[2] + u * 1.5 * size))
 
 
+def jet(at, color, n, size=1.0, seed=5):
+    """Liquid bursting out of a wall, all shot long."""
+    r, m = random.Random(seed), mat(color, .1, coat=1)
+    for i in range(70):
+        o, t0, far, side = ball(r.uniform(.025, .07) * size, at, m, seg=12), r.uniform(-.5, 0), r.uniform(.9, 1.5), r.uniform(-.25, .25)
+        for k in range(int((n + .6) / .1) + 1):
+            u = ((k * .1 - t0) % .55) / .55
+            z = at[2] + .25 * size * u - (at[2] + .1) * u * u
+            if u < .19 and k:
+                key(o, "scale", max(0, k * .1 - .02), (0, 0, 0))
+            key(o, "location", k * .1, (at[0] + side * u, at[1] - far * u, z)), key(o, "scale", k * .1, (1, 1.3, 1))
+
+
 def flood(level, color, n, before=0.0, z=0.0, wide=(14, 9)):
     """Liquid rising over the whole floor, from `before` to `level` metres deep."""
     o = box((*wide, 1), (0, -.6, z - .5 + before), mat(color, .08, coat=1), bevel=0)
@@ -755,10 +774,17 @@ def crowd(at, color=None, rows=4, seed=2, n=2.0):
                 key(e, "location", ph + k * .15, at[2] + (.12 if k % 2 else 0), 2)
 
 
+def toast(at, parent=None, rot=(0, 0, 0), color="#5a3420"):
+    e = empty(at, parent, rot)
+    for y in (-.035, .035):
+        box((.15, .025, .15), (0, y, .06), mat(color, .9), e, bevel=.012), box((.125, .027, .12), (0, y, .06), mat("#2f1c14", .95), e, bevel=.01)
+    return e
+
+
 # what stands or lies somewhere: (maker, natural colour)
 THINGS = {"bottle": bottle, "glass": glass, "slipper": slipper, "bucket": bucket, "phone": phone, "pan": pan, "hammer": hammer, "pizza": pizza,
           "money": money, "cake": cake, "sign": sign, "boxes": boxes, "ladder": ladder, "cat": cat, "duck": duck, "hole": hole, "car": car,
-          "police car": police_car, "truck": truck}
+          "police car": police_car, "truck": truck, "toast": toast}
 # how each is held: where it sits in the hand, and how it's turned
 HOLDS = {"bottle": ((0, -.05, -.1), (math.pi * .5, 0, 0)), "glass": ((0, -.05, -.1), (math.pi * .5, 0, 0)),
          "slipper": ((0, -.02, -.17), (math.pi * .5, 0, math.pi)), "phone": ((0, -.055, -.05), (math.pi * .5, 0, 0)),
@@ -985,6 +1011,8 @@ def outside(shot):
         r = random.Random(2)
         for _ in range(60):
             ball(.022, (r.uniform(-7, 9), 15.8, r.uniform(2.5, 10)), mat("#ffffff", 1, glow=5), seg=8)
+    if not night:
+        light("AREA", (0, 3.4, 7), 1500, "#fff4e0", 5, (0, 9, 1))
     for x, c in ((-3.1, "#b9566a"), (.2, "#d99a55"), (3.4, "#5d7fb8")):
         house((x, 9, -.35), c, night)
 
@@ -1011,13 +1039,15 @@ def camera(spec, people, n, W, H):
     on = spec.get("on")
     if isinstance(on, (list, tuple)):
         base, h = Vector(on), 0
+        if spec.get("shot") in ("two", "wide", "medium", "low"):       # a point on the floor to stand people around
+            base, h = Vector((on[0], on[1], 0)), 1
     else:
         p = people.get(on) or next(iter(people.values()), None)
-        base = Vector((p.root.location[0], p.root.location[1], 0)) if p else Vector((0, 0, 0))
+        base = Vector((*getattr(p, "home", p.root.location[:2]), 0)) if p else Vector((0, 0, 0))
         h = p.c["height"] if p else 1
     dist, height, aim, lens = {"wide": (4.0, 1.5, .85, 30), "medium": (2.45, 1.2, .98, 36), "close": (1.75, 1.42, 1.33, 42),
-                               "low": (2.2, .35, 1.0, 28), "high": (3.0, 2.7, .6, 30), "far": (7.5, 1.9, 1.5, 32), "sky": (9.5, 7.5, .3, 34), "thing": (1.35, .75, 0, 42)}[spec.get("shot", "medium")]
-    a = math.radians(spec.get("angle", 0))
+                               "low": (2.2, .35, 1.0, 28), "high": (3.0, 2.7, .6, 30), "two": (3.4, 1.3, .92, 34), "far": (9.0, 2.1, 1.6, 32), "sky": (9.5, 7.5, .3, 34), "thing": (1.35, .75, 0, 42)}[spec.get("shot", "medium")]
+    a, dist = math.radians(spec.get("angle", 0)), dist * spec.get("back", 1)
     target = base + Vector((0, 0, aim * (h or 1)))
     pos = base + Vector((math.sin(a) * dist, -math.cos(a) * dist, height if h else height))
     c.lens, c.sensor_fit, c.sensor_height = lens, "VERTICAL", 36
@@ -1086,6 +1116,10 @@ def build(shot, job):
             e.scale = (x.get("size", 1),) * 3
             if x.get("drives"):
                 key(e, "location", 0, (x["at"][0] + x["drives"], x["at"][1], x["at"][2])), key(e, "location", min(n, .8), tuple(x["at"]))
+            if x.get("pops"):
+                z = x["at"][2]
+                for t, dz in ((0, -.16), (.25, -.16), (.4, .3), (.5, .36), (.6, .3), (.75, -.03), (n + .1, -.03)):
+                    key(e, "location", t, (x["at"][0], x["at"][1], z + dz))
             if x.get("drops"):
                 key(e, "location", 0, (x["at"][0], x["at"][1], x["at"][2] + 2.2)), key(e, "location", min(n, .3), tuple(x["at"]))
         elif k == "stain":
@@ -1097,6 +1131,8 @@ def build(shot, job):
         elif k == "flood":
             flood(.16 * x.get("size", 1), x.get("color") or "#4aa3df", n, .16 * x.get("before", 0),
                   wide={"town": (70, 70), "street": (40, 9)}.get(shot["set"], (14, 9)))
+        elif k == "jet":
+            jet(x["at"], x.get("color") or "#4aa3df", n, x.get("size", 1))
         elif k == "crowd":
             crowd(x["at"], x.get("color"), n=n)
         elif k == "fire":
