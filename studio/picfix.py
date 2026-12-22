@@ -518,6 +518,7 @@ def redo(video_id, scenes, lines, k, raws, look, issue="", extra="", attempt=1):
 def apply_redo(video_id, scenes, lines, raws, photos, used, look, meta):
     """Redoes the scenes the last final review flagged (fix 1). A real or drawn photo that was flagged is dropped
     for a new picture; a drawn planet scene is drawn again from another angle first. Returns scenes redone."""
+    from studio import space
     want = pending(meta)
     if not want:
         return []
@@ -525,7 +526,7 @@ def apply_redo(video_id, scenes, lines, raws, photos, used, look, meta):
     attempt = int((meta or {}).get("redo_round") or 1)
     ahead = []
     for k, issue in sorted(want.items()):         # the same calls as below, painted in one go
-        if k not in raws or (photos.get(k) or {}).get("drawn") or covered_only(issue):
+        if k not in raws or space.redrawable(photos.get(k)) or covered_only(issue):
             continue
         if issue.startswith(PEAK_TAG):
             sc = dict(scenes[k]) if isinstance(scenes[k], dict) else {}
@@ -539,8 +540,7 @@ def apply_redo(video_id, scenes, lines, raws, photos, used, look, meta):
             continue
         old = raws[k]
         info = photos.get(k) or {}
-        if info.get("drawn"):
-            from studio import space
+        if space.redrawable(info):
             got = space.variant(video_id, scenes, k, attempt)
             if got:
                 raws[k] = got
@@ -798,7 +798,7 @@ def fix_repeats(video_id, scenes, raws, photos, used, folder, allowed=(), only=N
     from another angle. Returns the scenes changed. only: change just these scenes (a redo round)."""
     if not repeats_on():
         return []
-    from studio import art
+    from studio import space
     done = []
     for j, k in repeats(raws, allowed):
         if only is not None and k not in only:
@@ -806,8 +806,7 @@ def fix_repeats(video_id, scenes, raws, photos, used, folder, allowed=(), only=N
                 continue
             k = j                                 # the new picture is the earlier one: that one moves
         got = None
-        if (photos.get(k) or {}).get("drawn"):
-            from studio import space
+        if space.redrawable(photos.get(k)):
             got = space.variant(video_id, scenes, k, 1 + len(done))
         if not got:
             got = closer_part(raws[k], Path(folder) / f"unrepeat_{k + 1:02d}.png", k)
@@ -877,7 +876,8 @@ def check_keys(video_id, scenes, lines, raws, photos, used, look):
     take is kept only when it shows the key thing better. Returns scenes changed."""
     if not key_on():
         return []
-    miss = key_misses(scenes, raws, skip={k for k, i in photos.items() if not (i or {}).get("drawn")})
+    from studio import space
+    miss = key_misses(scenes, raws, skip={k for k, i in photos.items() if not space.redrawable(i)})
     done = []
     prepaint(video_id, scenes, lines, look, [(k, {"extra": key}) for k, key in sorted(miss.items())])
     for k, key in sorted(miss.items()):

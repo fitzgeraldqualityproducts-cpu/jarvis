@@ -18,6 +18,7 @@ hook scene (its first frame must match the loop's last), and the AI picture stay
 Downloads are kept on D:\\Jarvis on the PC, so the same clip is never fetched twice."""
 import json
 import re
+import time
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -461,16 +462,30 @@ def commons_candidates(answer, name, used=()):
     return closest_first(out, name)
 
 
+def _commons_search(words):
+    """Commons' answer to a photo search. "Search is currently too busy" comes back as an answer too, and used to count as
+    no photo (Short 127, 2026-12-22): then the plain search, which is lighter, is tried. Raises when that fails as well."""
+    for n, extra in enumerate((" filetype:bitmap", "")):
+        if n:
+            time.sleep(BUSY_WAIT)
+        ans = _commons_get(COMMONS_API + "?" + urllib.parse.urlencode(
+            {"action": "query", "format": "json", "generator": "search", "gsrsearch": words + extra, "gsrnamespace": 6,
+             "gsrlimit": 15, "prop": "imageinfo", "iiprop": "url|size|mime|extmetadata", "iiurlwidth": 1600}))
+        err = ans.get("error") if isinstance(ans, dict) else None
+        if not err:
+            return ans
+    raise RuntimeError(f"Commons is busy ({str((err.get('info') if isinstance(err, dict) else err) or err)[:80]})")
+
+
+BUSY_WAIT = 2.0          # seconds before a busy Commons is asked again
+
+
 def commons_photo(name, folder, used=(), query=None, accept=None, most=4, body=False):
     """(path, info) of a free Wikimedia Commons photo of this named thing, or (None, why). Never raises.
     query: the search words (default: the name); accept: path -> a score (higher is better) or None to refuse it,
     and then the best-scoring of the first `most` usable photos wins."""
     try:
-        q = urllib.parse.urlencode({"action": "query", "format": "json", "generator": "search",
-                                    "gsrsearch": f"{str(query or name)[:80]} filetype:bitmap", "gsrnamespace": 6,
-                                    "gsrlimit": 15, "prop": "imageinfo", "iiprop": "url|size|mime|extmetadata",
-                                    "iiurlwidth": 1600})
-        ans = _commons_get(COMMONS_API + "?" + q)
+        ans = _commons_search(str(query or name)[:80])
         best = _Best(accept)
         for c in commons_candidates(ans, name, used)[:most]:
             out = Path(folder) / f"{c['id']}.jpg"
@@ -622,6 +637,9 @@ def photo(name, folder, used=(), opening=False):
     if got or not commons_on():
         return got, why
     got2, why2 = commons_photo(name, folder, used)
+    if not got2 and photofirst.also_known(name):  # Short 127: "none found for Great Pyramid of Giza"
+        got2, why3 = photofirst.find(photofirst.also_known(name), folder, used)
+        why2 = why3 if got2 else f"{why2}; {why3}"
     return (got2, why2) if got2 else (None, f"{why}; {why2}")
 
 

@@ -925,10 +925,13 @@ def end_on_peak(scenes, raws, photos, peak):
     cake at 14) to an unrelated close-up of the Sun, then the end card jumped back to the cake. The last scene (the
     comment ask) now keeps the peak's picture, which the end card also shows. True when it changed anything.
     Config "end_on_peak": false = the old way."""
-    from studio import art
+    from studio import art, craft
     last = len(scenes) - 1
     if not end_on_peak_on() or peak is None or not 0 < peak < last or peak not in raws or last not in raws:
         return False
+    if (photos.get(last) or {}).get("shows") == "craft" and (photos.get(peak) or {}).get("shows") != "craft" \
+            and craft.is_probe(scenes[last]):
+        return False                               # Short 124: a sunset replaced Voyager on the line about Voyager
     raws[last] = raws[peak]
     photos.pop(last, None)
     if peak in photos:
@@ -2386,7 +2389,7 @@ def _spare_photos(scenes, cands, fits, folder, seen):
     """{scene: (framed photo, info)} from the runners-up of each photo the picture check turned down (ChatGPT
     directive 3, pick 3: Short 112's brightest sunrise was refused and the orbital ones behind it never tried).
     Never raises."""
-    from studio import art
+    from studio import art, photofirst
     out = {}
     for k in [k for k in cands if k not in fits]:
         for n, spare in enumerate((cands[k][1].get("others") or [])[:footage_spares()]):
@@ -2396,7 +2399,8 @@ def _spare_photos(scenes, cands, fits, folder, seen):
                     continue
                 framed = Path(folder) / f"framed_{k + 1:02d}_{spare.get('id')}_hd.png"
                 frame = {}
-                art.framed_photo(path, framed, info=frame, whole=bool(k > 0 and art.ROUND.search(str(scenes[k]["real"]))))
+                art.framed_photo(path, framed, info=frame, whole=bool(k > 0 and art.ROUND.search(str(scenes[k]["real"]))),
+                                 thing=photofirst.crop_thing(scenes[k]["real"]))
                 info = dict({x: v for x, v in spare.items() if x not in ("path", "others")}, frame=frame)
                 if _photos_that_fit(scenes, {k: (framed, info)}):
                     out[k] = (framed, info)
@@ -2509,7 +2513,7 @@ FRAME_TRIES = 3          # photos of one thing tried for a scene when the one fo
 def _framed_next(sc, name, folder, k, used, whole=False):
     """(framed photo, info) of the named thing for scene k, or (None, why). A photo that can't be framed is followed by
     the next one of the same thing (the second make of Short 124 gave up after the first). used (a set) gets the ids."""
-    from studio import art, craft
+    from studio import art, craft, photofirst
     why = ""
     for _ in range(FRAME_TRIES):
         path, info = craft.photo(sc, name, folder, used=used, opening=k == 0)
@@ -2518,7 +2522,8 @@ def _framed_next(sc, name, folder, k, used, whole=False):
         used.add(info["id"])
         out, frame = Path(folder) / f"framed_{k + 1:02d}_{info['id']}_hd.png", {}
         try:
-            art.framed_photo(path, out, info=frame, whole=whole, scan=info.get("shows") != "craft")
+            art.framed_photo(path, out, info=frame, whole=whole, scan=info.get("shows") != "craft",
+                             thing=photofirst.crop_thing(name))
             return out, dict(info, frame=frame)
         except Exception as e:
             why = f" ({str(e)[:60]})" if isinstance(e, ValueError) else ""
@@ -2658,10 +2663,16 @@ def _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, loo
         used["stills"] = "skipped (a style re-render makes no Claude calls)"
         return
     from studio import picfix
+    from studio import openphoto
     peak = picfix.peak_scene(video_id, len(scenes))
+    n, second = len(scenes), openphoto.second(photos) if only is None or 0 in only else None
+    look_at = raws if only is None else {k: raws[k] for k in raws if k in only}
+    said, real = lines, photos
+    if second:                                    # the opening's second photo is judged with the rest, as one more scene
+        look_at, real = {**look_at, n: second[0]}, {**photos, n: second[1]}
+        said = (list(lines) + [""] * n)[:n] + [lines[0] if lines else ""]
     try:
-        res = finalreview.stills_check(video_id, raws if only is None else {k: raws[k] for k in raws if k in only},
-                                       lines, photos, peak=peak)
+        res = finalreview.stills_check(video_id, look_at, said, real, peak=peak)
     except jobs.QuotaWait as e:
         _wait_for_claude(video_id, e)
         used["stills"] = f"not checked ({str(e)[:160]})"
@@ -2671,6 +2682,9 @@ def _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, loo
         return
     if res is None:
         return
+    if second and res["bad"].pop(n, None):
+        openphoto.drop(photos)
+        used["opening_second"] = "turned down by the stills check"
     bad, how = sorted(res["bad"]), {}
     asked = _asked_for(video_id, scenes, bad, res.get("instead"), raws, photos, how, folder)
     clips = _stock_stills(scenes, [k for k in bad if k not in how and k not in asked], folder) if stock and bad else {}
@@ -2795,6 +2809,20 @@ def recheck_on():
 STANDIN_LENDS = 1         # Short 114: how many other scenes one good picture may fill in for
 
 
+def _lent_already(scenes, raws, photos, good):
+    """{scene: how many other scenes show its picture already}. Every call used to start from none, so the one good photo
+    of the Sun went into scene after scene (the re-made Short 85, 2026-12-22, showed it behind nearly every line)."""
+    def same(j, k):
+        if str(raws[j]) == str(raws[k]):
+            return True
+        a, b = photos.get(j), photos.get(k)
+        if isinstance(a, dict) and isinstance(b, dict) and a.get("id") and a.get("id") == b.get("id"):
+            return True
+        sc = scenes[k] if k < len(scenes) and isinstance(scenes[k], dict) else {}
+        return sc.get("lent_from") == j and Path(str(raws[k])).name.startswith("standin_")
+    return {j: sum(1 for k in raws if k != j and same(j, k)) for j in good}
+
+
 def _stand_ins(scenes, raws, photos, which, how, folder, avoid=(), video_id=None):
     """Each scene in which gets a real photo of its own thing when one fits, else the picture of a good nearby scene
     (shown closer), never a plain background while any good picture exists. avoid: scenes whose own pictures aren't
@@ -2804,13 +2832,13 @@ def _stand_ins(scenes, raws, photos, which, how, folder, avoid=(), video_id=None
     scenes (config "standin_lends"), a real photo is looked for first, and the opening only borrows a picture when
     nothing else is left. Short 118: the opening's own picture is lent to a later scene only when it is the last
     good picture left, so a launch photo isn't copied into scenes about the far-away probe."""
-    from studio import art, crops
+    from studio import art, crops, space
     good = crops.least_cropped({j: raws[j] for j in raws if j not in which and j not in set(avoid or ())})
     try:
         lends_max = int(config.general().get("standin_lends", STANDIN_LENDS))
     except Exception:
         lends_max = STANDIN_LENDS
-    lent = {}
+    lent = _lent_already(scenes, raws, photos, good)
     for k in sorted(which, key=lambda k: (k != 0, k)):      # the opening first: it gets the first real photo
         if video_id is not None and _photo_instead(video_id, scenes, k, raws, photos, folder, any_thing=True):
             how[k] = "a real photo of its own thing"
@@ -2825,12 +2853,19 @@ def _stand_ins(scenes, raws, photos, which, how, folder, avoid=(), video_id=None
         if src is None:
             raws[k], how[k] = art.plain(folder / f"plain_{k + 1:02d}.png"), "plain"
             continue
+        if (photos.get(src) or {}).get("shows") == "craft" and video_id is not None:
+            got, info = space.in_place_of_craft(video_id, scenes, k, folder)
+            if got:
+                raws[k], photos[k], how[k] = got, info, "a real picture of the Sun or planet it names"
+                continue
         lent[src] = lent.get(src, 0) + 1
         if src in photos:                         # a real photo keeps its credit, shown as itself
             raws[k], photos[k], how[k] = raws[src], dict(photos[src]), "a nearby scene's photo"
         else:
             raws[k] = art.reframe(raws[src], folder / f"standin_{k + 1:02d}.png", k)
             how[k] = "a nearby scene's picture, shown closer"
+            if k < len(scenes) and isinstance(scenes[k], dict):
+                scenes[k]["lent_from"] = src
         if not free:
             how[k] += " (every good picture already lent)"
 
@@ -2843,6 +2878,9 @@ def _photo_instead(video_id, scenes, k, raws, photos, folder, any_thing=False):
         from studio import art, craft, engines, footage, photofirst
         sc = scenes[k] if k < len(scenes) and isinstance(scenes[k], dict) else {}
         key = photofirst.thing_of(sc.get("art") or "")
+        named = str(sc.get("real") or "").strip()
+        if key in photofirst.SCENERY and named and not photofirst.is_generic(named):
+            key = ""                              # its own thing has a name: the place around it isn't its picture (Short 127)
         probe = any_thing and craft.is_probe(sc)         # Short 124: the Sun stood in for Voyager
         if not footage.photos_on() or not (key or any_thing):
             return False
@@ -2867,7 +2905,7 @@ def _photo_instead(video_id, scenes, k, raws, photos, folder, any_thing=False):
             return False
         out = pf / f"framed_{k + 1:02d}_{info['id']}_hd.png"
         frame = {}
-        art.framed_photo(path, out, info=frame)
+        art.framed_photo(path, out, info=frame, thing=photofirst.crop_thing(key))
         if k not in _photos_that_fit({k: dict(sc, real=sc.get("real") or key)}, {k: (out, info)}):
             return False
         photos[k] = dict(info, frame=frame, painted=raws.get(k))
@@ -3252,6 +3290,9 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                     picfix.fix_lettering(video_id, scenes, lines, raws, photos, used, look)
                     picfix.peak_takes(video_id, scenes, lines, raws, photos, used, look)
                 if raws:
+                    from studio import openphoto
+                    if openphoto.find(scenes, raws, photos, _eng.outputs_dir("videos", str(video_id), "photos")):
+                        used["opening_second"] = "the opening changes to another real photo of the same thing"
                     _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, look=look,
                                   stock=look == "hud" and eng["footage"] == "pexels" and footage_ready(),
                                   first_light=test_set.get("first_frame"))
@@ -3291,6 +3332,8 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                     every = max(every, MEANING_HOLD)
                 scenes = art.fill_shots(scenes, spans, skip=set(photos), every=every)
                 scenes, crops = art.photo_shots(scenes, raws, spans, photos, folder, every=every)
+                from studio import openphoto
+                scenes, crops = openphoto.shots(scenes, photos, spans, crops)
                 used["more_pictures"] = (f"{sum(len(sc.get('shots') or []) for sc in scenes if isinstance(sc, dict))}"
                                          f" storyboard shots for {len(scenes)} scenes")
             if raws and depth:                             # hard-to-draw subjects: crops of the checked picture
@@ -3346,6 +3389,9 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
         used["look"] = "cinematic (the reference style)" if look == "hud" else "diagram"
     opening = {"kind": "photo", **photos[0].get("frame", {})} if 0 in photos else \
         {"kind": "picture" if 0 in bgs else "drawn", "size": list(art_size()) if 0 in bgs else [W, H]}
+    for i, sc in enumerate(scenes):            # a re-make uses its saved plan, which may be from before this rule (Short 85)
+        if isinstance(sc, dict) and i < len(lines or []):
+            sc.update(rules.spoken_scale(lines[i], sc))
     hud_list = huds(scenes, lines) if look == "hud" else None
     if hud_list and lines:
         hud_list = hook_header(hud_list, lines[0])
@@ -3361,10 +3407,13 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
     if record:
         db.run("DELETE FROM assets WHERE video_id=? AND (origin='generated' OR kind IN "
                "('photo:scene', 'footage:still'))", video_id)
-        from studio import art, footage as _fm
-        for k, bp in bg_paths.items():
-            if k in photos:
-                ph = photos[k]
+        from studio import art, footage as _fm, openphoto
+        shown, shown_info = dict(bg_paths), dict(photos)
+        if (0, 1) in shot_raws and openphoto.second(photos):        # credited like any other real photo
+            shown[-1], shown_info[-1] = openphoto.second(photos)
+        for k, bp in shown.items():
+            if k in shown_info:
+                ph = shown_info[k]
                 if ph.get("still"):                          # a frame of a stock clip: its own library's licence
                     site = ph.get("source") or "pexels"
                     db.insert("INSERT INTO assets(video_id, kind, path, origin, source_url, license, attribution, sha256, "

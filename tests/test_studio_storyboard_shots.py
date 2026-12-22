@@ -326,6 +326,32 @@ def test_real_photo_replaces_the_ai_picture_and_is_credited(three, fake_voice, m
     assert "real NASA photos" in meta["upload"]["description"] and "does not endorse" in meta["upload"]["description"]
 
 
+def test_the_openings_second_photo_is_shown_and_credited(three, fake_voice, monkeypatch, tmp_path):  # noqa: F811
+    from PIL import Image
+    from studio import config, db, engines, motion, openphoto
+    from test_studio_video import SCENES, _make
+    _nasa_photo_fakes(monkeypatch, tmp_path)
+    other = tmp_path / "other_hd.png"
+    Image.effect_noise((1080, 1920), 90).convert("RGB").save(other)
+
+    def find(scenes, raws, photos, folder):
+        photos[0]["second"] = {"path": str(other), "info": dict(photos[0], id="B", title="the X-59 from behind")}
+        return True
+    monkeypatch.setattr(openphoto, "find", find)
+    monkeypatch.setattr(openphoto, "MIN_SPAN", 0.5)
+    monkeypatch.setattr(motion, "camera_mode", lambda: "lively")
+    monkeypatch.setattr(engines, "RUNNER", _upgraded_runner([], {}))
+    config.set_values(outputs_dir=str(tmp_path / "D-Jarvis" / "studio"), real_photos=True)
+    engines.use(True, ["images", "look", "compose", "sharpen", "motion"])
+    scenes = [dict(s, art="a white jet in the sky", **({"real": "X-59"} if k == 0 else {})) for k, s in enumerate(SCENES)]
+    vid, states = _make(three, fake_voice, monkeypatch, scenes=scenes)
+    assert states[-1] == "ready", db.video(vid)["error"]
+    used = json.loads(db.video(vid)["meta"])["render"]["engines"]
+    assert "another real photo" in used["opening_second"] and "shot_moves" in used
+    credits = [r["attribution"] for r in db.q("SELECT * FROM assets WHERE video_id=? AND kind='photo:scene'", vid)]
+    assert len(credits) == 2 and any("from behind" in c for c in credits)
+
+
 def test_shot_cuts_land_on_caption_phrases():
     from studio import video
     assert video.shot_times(6.0, 3) == [0.0, 2.0, 4.0]

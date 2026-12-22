@@ -868,6 +868,8 @@ def spoken_scale(line, scene):
         return scene
     said = [(float(m.group(1).replace(",", "")) * SCALE_WORDS[m.group(2).lower()], f"{m.group(1)} {m.group(2).lower()}")
             for m in HEARD_DIGITS.finditer(_t(line)) if m.group(2)]
+    said += [(SCALE_WORDS[m.group(1).lower()], f"1 {m.group(1).lower()}")         # "a billion" (Short 116)
+             for m in re.finditer(r"\b(?:an?|one)\s+(million|billion|trillion)\b", _t(line), re.I)]
     sc = dict(scene)
     for f in ("value", "right"):
         for v, written in _screen_values(sc.get(f)) if said and isinstance(sc.get(f), (str, int, float)) else []:
@@ -985,6 +987,9 @@ def heard_only(line, scene, before=""):
                 if vals and not is_heard(vals[0][0], said):
                     it = dict(it, hide=True)
                     notes.append(f"hid the bar value {_t(it.get('value'))} {_t(sc.get('unit'))}: the voice never says it")
+                elif vals and vals[0][0] == 1 and _t(sc.get("unit")).lower() in ("times", "x") and not it.get("hide"):
+                    it = dict(it, hide=True)      # the thing compared with: "1 times" (Short 124)
+                    notes.append("hid the bar value 1 times: it is what the other bar is compared with")
             items.append(it)
         sc["items"] = items
     for f in ("label", "sub", "text"):

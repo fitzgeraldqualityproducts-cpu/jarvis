@@ -64,3 +64,18 @@ def test_old_final_review_lessons_become_planner_advice(studio_home, monkeypatch
     monkeypatch.setattr(pm, "on", lambda: True)
     adv = pm.planner_advice()
     assert "same picture twice" in adv and "starry space" in adv
+
+
+def test_a_part_of_something_is_never_a_photo_name(studio_home, monkeypatch):  # noqa: F811
+    """Short 116 (2026-12-22): "Top Of A" and "Detail Of A" were looked up at NASA for a Short about a cloud."""
+    from studio import db, picmemory as pm
+    for words, want in (("top of a", ""), ("detail of a", ""), ("the top of a white cloud", "white cloud"),
+                        ("table lamp on", "table lamp"), ("close detail of a cloud", "cloud"), ("saturn", "saturn")):
+        assert pm.core(words) == want, words
+    assert pm.subject_of({"art": "the top of a towering white cloud above farmland"}) == "towering white cloud"
+    monkeypatch.setattr(pm, "on", lambda: True)
+    db.put(pm.KEY, [{"t": 1000.0, "video": v, "subject": s, "kind": "broken", "outcome": "failed"}
+                    for v in (90, 91, 92) for s in ("top of a", "detail of a", "red barn on")])
+    scenes = [{"art": "the top of a towering white cloud"}, {"art": "a red barn on a hill"}]
+    out, notes = pm.prepare(5, scenes, ["", ""], now=2000.0)
+    assert "real" not in out[0] and out[1]["real"] == "Red Barn", notes

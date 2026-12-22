@@ -119,7 +119,7 @@ def test_sky_photos_use_the_orbit_first_score():
 def test_runner_up_photo_is_tried_when_the_best_is_turned_down(monkeypatch, tmp_path):
     spare = tmp_path / "iss.jpg"
     spare.write_bytes(b"x")
-    monkeypatch.setattr(art, "framed_photo", lambda src, out, info=None, whole=False: out.write_bytes(b"y"))
+    monkeypatch.setattr(art, "framed_photo", lambda src, out, info=None, whole=False, thing="": out.write_bytes(b"y"))
     monkeypatch.setattr(art, "fit_on", lambda: True)
     monkeypatch.setattr(art, "clip_scores", lambda ims, texts: [[0.9]])
     scenes = [{"real": "sunrise from space", "art": "a sunrise seen from orbit"}]
@@ -352,6 +352,20 @@ def test_one_good_picture_fills_in_for_one_other_scene_and_the_opening_tries_a_p
     assert "already lent" not in how[0] and "already lent" not in how[1]   # scenes 4 and 5 lend once each
     assert all("already lent" in how[k] for k in (2, 3))   # only then a picture is lent twice
     assert all(k in raws for k in range(4))
+
+
+def test_a_picture_lent_in_an_earlier_round_counts(tmp_path, monkeypatch):
+    # the re-made Short 85: one photo of the Sun behind nearly every line
+    raws = {k: _png(tmp_path / f"a{k}.png", k) for k in range(6)}
+    raws[2] = raws[3] = raws[1]
+    photos = {k: {"id": "sun"} for k in (1, 2, 3)}
+    scenes = [{"art": f"scene {k}"} for k in range(6)]
+    monkeypatch.setattr(video, "_photo_instead", lambda *a, **kw: False)
+    monkeypatch.setattr(art, "stand_in_index", lambda sc, good, k: None)
+    how = {}
+    video._stand_ins(scenes, raws, photos, [4], how, tmp_path, video_id=7)
+    assert scenes[4]["lent_from"] == 5 and "already lent" not in how[4]
+    assert video._lent_already(scenes, raws, photos, raws)[5] == 1       # and the next call knows
 
 
 def test_a_real_photo_of_the_scenes_own_thing_goes_in_instead_of_a_copy(tmp_path, monkeypatch):
