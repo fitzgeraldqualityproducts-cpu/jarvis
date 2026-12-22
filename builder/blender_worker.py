@@ -363,9 +363,39 @@ def act(p, does, n):
         swing(S, 0, [(0, 0), (.35, -.2), (.5, .38), (n, .3)])
         swing(A["L"], 1, [(0, -.3), (.35, -1.1), (.5, -1.5), (n, -1.2)])
     elif does == "raise":       # holds something up, proud of it
-        swing(A["R"], 0, [(0, -.3), (.2, -2.5), (n, -2.45)])
+        swing(A["R"], 0, [(0, -.3), (.2, -2.6), (n, -2.55)])
+        swing(A["R"], 1, [(0, .2), (.2, .45), (n, .42)])
         swing(F["R"], 0, [(0, -.6), (.2, -.35), (n, -.3)])
         A["L"].rotation_euler, F["L"].rotation_euler = (.35, -.95, 0), (0, 1.75, 0)
+    elif does == "facepalm":
+        swing(A["R"], 0, [(0, -.2), (.25, -2.3), (n, -2.25)])
+        swing(A["R"], 2, [(0, 0), (.25, .55), (n, .55)])
+        swing(F["R"], 0, [(0, -.2), (.25, -1.75), (n, -1.8)])
+        swing(H, 0, [(0, 0), (.25, .22), (n, .28)])
+    elif does == "shrug":
+        for s in "LR":
+            swing(A[s], 1, [(0, -x[s] * .2), (.18, -x[s] * .75), (n, -x[s] * .7)])
+            swing(F[s], 1, [(0, 0), (.18, -x[s] * 1.15), (n, -x[s] * 1.1)])
+        swing(H, 1, [(0, 0), (.2, .2), (n, .16)])
+    elif does == "dance":
+        for k in range(int(n / .22) + 2):
+            v = 1 if k % 2 else -1
+            swing(S, 1, [(k * .22, .2 * v)]), swing(p.hips, 1, [(k * .22, -.12 * v)])
+            for s in "LR":
+                swing(A[s], 1, [(k * .22, -x[s] * (2.3 if v * x[s] > 0 else 1.0))])
+                swing(p.leg[s], 0, [(k * .22, -.5 if v * x[s] > 0 else .05)]), swing(p.shin[s], 0, [(k * .22, .8 if v * x[s] > 0 else 0)])
+    elif does == "fall":
+        swing(p.root, 0, [(0, 0), (.12, .08), (.45, -1.45), (.52, -1.36), (.6, -1.45), (n + .7, -1.45)])
+        key(p.root, "location", 0, p.root.location[:]), key(p.root, "location", .45, (*p.root.location[:2], p.root.location[2] + .16))
+        for s in "LR":
+            swing(A[s], 1, [(0, -x[s] * .3), (.2, -x[s] * 2.3), (n, -x[s] * 1.7)])
+    elif does == "carry":
+        for s in "LR":
+            A[s].rotation_euler, F[s].rotation_euler = (-.75, x[s] * .12, 0), (-.85, 0, x[s] * -.25)
+        swing(S, 0, [(0, -.1), (n / 2, -.06), (n, -.1)])
+    elif does == "call":
+        A["R"].rotation_euler, F["R"].rotation_euler = (-1.0, .75, 0), (-2.1, 0, 0)
+        swing(H, 1, [(0, -.1), (n / 2, -.16), (n, -.1)])
     elif does == "point":
         swing(A["R"], 0, [(0, 0), (.15, -1.6), (n, -1.55)])
         F["R"].rotation_euler = (0, 0, 0)
@@ -539,24 +569,236 @@ def world(top, power):
     bg.inputs[0].default_value, bg.inputs[1].default_value = rgb(top), power
 
 
+def bucket(at, parent=None, rot=(0, 0, 0), color="#4aa3df"):
+    e = empty(at, parent, rot)
+    lathe([(.001, 0), (.085, 0), (.09, .01), (.12, .2), (.126, .205), (.115, .2), (.084, .02), (.001, .02)], (0, 0, 0), mat(color, .35), e, smooth=0)
+    bpy.ops.mesh.primitive_torus_add(major_radius=.118, minor_radius=.005)
+    _place(bpy.context.object, (0, 0, .2), mat("#c9ced6", .3, .8), e, (1.15, 0, 0))
+    return e
+
+
+def phone(at, parent=None, rot=(0, 0, 0), color="#22242c"):
+    e = empty(at, parent, rot)
+    box((.075, .014, .15), (0, 0, 0), mat(color, .3), e, bevel=.012), box((.065, .004, .13), (0, -.007, 0), mat("#8fd3ff", .3, glow=.9), e, bevel=0)
+    return e
+
+
+def pan(at, parent=None, rot=(0, 0, 0), color="#2c2c33"):
+    e = empty(at, parent, rot)
+    lathe([(.001, 0), (.11, 0), (.135, .045), (.128, .045), (.105, .01), (.001, .01)], (0, 0, 0), mat(color, .35, .5), e, smooth=0)
+    box((.03, .19, .016), (0, .22, .04), mat("#8a4b2c", .6), e, bevel=.008)
+    return e
+
+
+def hammer(at, parent=None, rot=(0, 0, 0), color="#d8382c"):
+    e = empty(at, parent, rot)
+    tube(.015, .3, (0, 0, 0), mat("#b98044", .7), e), tube(.036, .15, (0, 0, .15), mat(color, .35), e, (math.pi / 2, 0, 0))
+    return e
+
+
+def pizza(at, parent=None, rot=(0, 0, 0), color="#f3c14b"):
+    e = empty(at, parent, rot)
+    lathe([(.001, 0), (.19, 0), (.2, .015), (.18, .03), (.165, .018), (.001, .018)], (0, 0, 0), mat("#d08a3f", .8), e, smooth=1)
+    tube(.166, .008, (0, 0, .021), mat(color, .5), e)
+    for k in range(8):
+        a, d = k * 2.4, .05 + .012 * k
+        tube(.026, .008, (d * math.cos(a), d * math.sin(a), .027), mat("#b8322a", .5), e, seg=20)
+    return e
+
+
+def money(at, parent=None, rot=(0, 0, 0), color="#5fae62"):
+    e, r = empty(at, parent, rot), random.Random(3)
+    for k in range(7):
+        box((.17, .075, .004), (r.uniform(-.02, .02), r.uniform(-.012, .012), k * .006), mat(color if k % 2 else "#7cc47e", .8), e, (0, 0, r.uniform(-.3, .3)), 0)
+    return e
+
+
+def cake(at, parent=None, rot=(0, 0, 0), color="#f59ab5"):
+    e = empty(at, parent, rot)
+    tube(.17, .13, (0, 0, .07), mat(color, .6), e, bevel=.03), tube(.115, .1, (0, 0, .18), mat("#fff3e2", .6), e, bevel=.025)
+    for k in range(5):
+        a = k * 2 * math.pi / 5
+        tube(.007, .07, (.07 * math.cos(a), .07 * math.sin(a), .26), mat("#6cc5e8", .5), e, bevel=0)
+        ball((.009, .009, .016), (.07 * math.cos(a), .07 * math.sin(a), .305), mat("#ffb400", 1, glow=2), e, seg=12)
+    return e
+
+
+def sign(at, parent=None, rot=(0, 0, 0), color="#fff6df", words="SORRY"):
+    e = empty(at, parent, rot)
+    tube(.014, .6, (0, 0, .3), mat("#9a6a3c", .7), e), box((.56, .02, .3), (0, -.02, .68), mat(color, .8), e, bevel=.012)
+    text(words, min(.15, .8 / max(4, len(words))), (0, -.034, .68), mat("#2b2330", .7), e, depth=.002)
+    return e
+
+
+def boxes(at, parent=None, rot=(0, 0, 0), color="#c89355"):
+    e = empty(at, parent, rot)
+    for x, y, z, a in ((-.22, 0, .19, .1), (.2, .05, .19, -.15), (0, 0, .55, .25)):
+        o = box((.38, .36, .36), (x, y, z), mat(color, .85), e, (0, 0, a), .012)
+        box((.06, .365, .365), (0, 0, 0), mat("#e8cf9f", .6), o, bevel=0)
+    return e
+
+
+def ladder(at, parent=None, rot=(0, 0, 0), color="#e9b23a"):
+    e = empty(at, parent, (rot[0] - .14, rot[1], rot[2]))
+    for x in (-.2, .2):
+        box((.045, .045, 2.0), (x, 0, 1.0), mat(color, .5), e, bevel=.012)
+    for k in range(7):
+        tube(.018, .4, (0, 0, .2 + k * .27), mat(color, .5), e, (0, math.pi / 2, 0))
+    return e
+
+
+def cat(at, parent=None, rot=(0, 0, 0), color="#8d8a93"):
+    e, m = empty(at, parent, rot), mat(color, .85)
+    lathe([(.02, .0), (.13, .01), (.14, .09), (.1, .24), (.05, .31), (.01, .32)], (0, 0, 0), m, e, smooth=1)
+    h = empty((0, -.03, .38), e)
+    ball((.115, .1, .098), (0, 0, 0), m, h), ball((.045, .035, .032), (0, -.09, -.03), mat("#f4efe8", .8), h), ball((.013, .01, .01), (0, -.125, -.015), mat("#e2707f", .5), h)
+    for x in (-1, 1):
+        tube(.04, .085, (x * .07, 0, .1), m, h, (0, x * .25, 0), r2=.004)
+        ball((.034, .02, .04), (x * .045, -.083, .022), mat("#e9d85a", .2, coat=1), h), ball((.009, .008, .03), (x * .045, -.104, .022), mat("#15120f", .2), h)
+        ball((.035, .05, .03), (x * .06, -.12, .025), mat("#f4efe8", .8), e)
+    ribbon([(0, .1, .04), (.16, .16, .04), (.24, .08, .14), (.22, .04, .3)], .026, m, e)
+    return e
+
+
+def duck(at, parent=None, rot=(0, 0, 0), color="#ffd22e"):
+    e, m = empty(at, parent, rot), mat(color, .4, coat=.5)
+    ball((.09, .13, .075), (0, 0, .07), m, e), ball(.066, (0, -.07, .18), m, e), ball((.035, .04, .014), (0, -.14, .17), mat("#ef7a1c", .5), e), ball((.03, .05, .04), (0, .12, .11), m, e, (.6, 0, 0))
+    for x in (-1, 1):
+        ball(.011, (x * .03, -.127, .2), mat("#15120f", .2), e)
+    return e
+
+
+def hole(at, parent=None, rot=(0, 0, 0), color="#17131a"):
+    """A smashed hole in the wall behind a spot."""
+    e, r = empty(at, parent, rot), random.Random(8)
+    pts = [(math.cos(k * math.pi / 8) * r.uniform(.2, .36), math.sin(k * math.pi / 8) * r.uniform(.2, .36)) for k in range(16)]
+    for grow, y, c in ((1.22, -.004, "#efe4d2"), (1.0, -.012, color)):
+        me = bpy.data.meshes.new("h")
+        me.from_pydata([(a * grow, y, b * grow) for a, b in pts], [], [tuple(range(16))])
+        o = bpy.data.objects.new("h", me)
+        bpy.context.collection.objects.link(o)
+        _place(o, (0, 0, 0), mat(c, 1), e, (0, 0, 0))
+    return e
+
+
+def car(at, parent=None, rot=(0, 0, 0), color="#d8443a", lights=False):
+    e, m, dark = empty(at, parent, rot), mat(color, .25, coat=1), mat("#1c1c24", .5)
+    box((2.3, 1.05, .42), (0, 0, .42), m, e, bevel=.13, seg=5), box((1.25, .92, .42), (.05, 0, .8), mat("#22303f", .1, coat=1), e, bevel=.13, seg=5)
+    box((1.05, .94, .1), (.05, 0, .98), m, e, bevel=.045)
+    for x in (-.72, .72):
+        for y in (-.5, .5):
+            tube(.23, .16, (x, y, .23), dark, e, (math.pi / 2, 0, 0)), tube(.12, .17, (x, y, .23), mat("#d5d8de", .3, .7), e, (math.pi / 2, 0, 0))
+    for y in (-.34, .34):
+        ball((.03, .09, .06), (-1.14, y, .47), mat("#fff2c4", .3, glow=1.6), e), ball((.03, .08, .05), (1.14, y, .47), mat("#ff3a2a", .3, glow=.8), e)
+    if lights:
+        for y, c in ((-.2, "#ff2a2a"), (.2, "#2f6bff")):
+            b = ball((.07, .13, .06), (.05, y, 1.07), mat(c, .3, glow=2.5), e)
+            for k in range(20):
+                key(b, "scale", k * .15, (1, 1, 1) if (k + (y > 0)) % 2 else (.6, .6, .6))
+    return e
+
+
+def police_car(at, parent=None, rot=(0, 0, 0), color="#f2f4f8"):
+    return car(at, parent, rot, color, True)
+
+
+def truck(at, parent=None, rot=(0, 0, 0), color="#3f7fbf", words=""):
+    e = empty(at, parent, rot)
+    box((2.6, 1.3, 1.45), (.55, 0, 1.12), mat("#f4f1ea", .5), e, bevel=.06), box((.95, 1.2, 1.15), (-1.3, 0, .92), mat(color, .3, coat=1), e, bevel=.12, seg=5)
+    box((.5, 1.21, .4), (-1.42, 0, 1.15), mat("#22303f", .1, coat=1), e, bevel=.06), box((3.6, 1.0, .16), (0, 0, .36), mat("#1c1c24", .6), e)
+    for x in (-1.25, .4, 1.4):
+        for y in (-.56, .56):
+            tube(.29, .2, (x, y, .29), mat("#1c1c24", .6), e, (math.pi / 2, 0, 0)), tube(.14, .21, (x, y, .29), mat("#d5d8de", .3, .7), e, (math.pi / 2, 0, 0))
+    if words:
+        text(words, min(.5, 3.4 / max(5, len(words))), (.55, -.66, 1.15), mat(color, .5), e, depth=.004)
+    return e
+
+
+def smoke(at, size, n, seed=1, color="#8b8892"):
+    r = random.Random(seed)
+    for i in range(12):
+        o, t0 = ball(.15 * size, at, mat(color, 1), seg=18), -r.uniform(0, 1.6)
+        for k in range(int((n + 1.8) / .4) + 1):
+            t = k * .4
+            u = ((t - t0) % 1.7) / 1.7
+            if u < .24 and k:
+                key(o, "scale", max(0, t - .02), (0, 0, 0))
+            key(o, "scale", t, (.35 + 1.1 * u,) * 3)
+            key(o, "location", t, (at[0] + math.sin(i * 2.2 + u * 2) * .16 * size, at[1] + math.cos(i * 1.7) * .1 * size, at[2] + u * 1.5 * size))
+
+
+def flood(level, color, n, before=0.0, z=0.0, wide=(14, 9)):
+    """Liquid rising over the whole floor, from `before` to `level` metres deep."""
+    o = box((*wide, 1), (0, -.6, z - .5 + before), mat(color, .08, coat=1), bevel=0)
+    key(o, "location", 0, (0, -.6, z - .5 + before)), key(o, "location", n, (0, -.6, z - .5 + level))
+    r = random.Random(4)
+    for i in range(26):
+        b = ball(r.uniform(.02, .06), (r.uniform(-2.2, 2.4), r.uniform(-1.6, 1.4), z + before), mat("#ffffff", .1, coat=1), seg=14)
+        key(b, "location", 0, b.location[:]), key(b, "location", n, (b.location[0] + r.uniform(-.2, .2), b.location[1], z + level + .005))
+
+
+def crowd(at, color=None, rows=4, seed=2, n=2.0):
+    """People far enough away to be simple, bouncing."""
+    r = random.Random(seed)
+    for j in range(rows):
+        for i in range(11):
+            x, y, h = at[0] - 2.5 + i * .5 + r.uniform(-.1, .1), at[1] + j * .55 + r.uniform(-.08, .08), r.uniform(.85, 1.1)
+            e, top = empty((x, y, at[2])), mat(color or r.choice(("#e05a4a", "#4a90d0", "#f0b93a", "#62b06a", "#8a62c8", "#f2f0ea")), .8)
+            skin = mat(r.choice(("#f0b48c", "#8d5a3b", "#c98d63", "#f6cfae")), .6)
+            lathe([(.02, 0), (.13, .02), (.17, .4 * h), (.15, .8 * h), (.05, .92 * h), (.01, .93 * h)], (0, 0, 0), top, e, smooth=1, seg=14)
+            ball((.12, .11, .15), (0, 0, 1.05 * h), skin, e, seg=16), ball((.124, .115, .1), (0, .02, 1.12 * h), mat(r.choice(("#2a1b18", "#7a4a2a", "#d8b25a", "#1b1b22")), .9), e, seg=16)
+            for sx in (-1, 1):
+                ball((.035, .035, .2), (sx * .2, 0, .95 * h), skin, e, (0, sx * .35, 0), seg=10)
+                ball((.015, .01, .02), (sx * .045, -.105, 1.07 * h), mat("#15120f", .3), e, seg=8)
+            ph = r.uniform(0, .3)
+            for k in range(int(n / .15) + 2):
+                key(e, "location", ph + k * .15, at[2] + (.12 if k % 2 else 0), 2)
+
+
+# what stands or lies somewhere: (maker, natural colour)
+THINGS = {"bottle": bottle, "glass": glass, "slipper": slipper, "bucket": bucket, "phone": phone, "pan": pan, "hammer": hammer, "pizza": pizza,
+          "money": money, "cake": cake, "sign": sign, "boxes": boxes, "ladder": ladder, "cat": cat, "duck": duck, "hole": hole, "car": car,
+          "police car": police_car, "truck": truck}
+# how each is held: where it sits in the hand, and how it's turned
+HOLDS = {"bottle": ((0, -.05, -.1), (math.pi * .5, 0, 0)), "glass": ((0, -.05, -.1), (math.pi * .5, 0, 0)),
+         "slipper": ((0, -.02, -.17), (math.pi * .5, 0, math.pi)), "phone": ((0, -.055, -.05), (math.pi * .5, 0, 0)),
+         "bucket": ((0, 0, -.33), (0, 0, 0)), "pan": ((0, .0, -.3), (-math.pi * .5, 0, 0)), "hammer": ((0, -.13, -.04), (math.pi * .5, 0, 0)),
+         "money": ((0, -.08, -.05), (.4, 0, 0)), "pizza": ((0, -.2, -.05), (math.pi * .5, 0, 0)), "cake": ((0, -.2, -.07), (math.pi * .5, 0, 0)),
+         "sign": ((0, .0, -.05), (math.pi * .5, 0, 0)), "duck": ((0, -.1, -.05), (math.pi * .5, 0, 0)), "cat": ((0, -.18, -.1), (math.pi * .5, 0, 0))}
+
+
 # ------------------------------------------------------------------------------------------ places
-def living_room(shot):
-    wall, trim = mat("#6fb7ac", .9), mat("#f4efe4", .7)
-    box((7, 7, .1), (0, 0, -.05), mat("#c98f56", .5), bevel=0)
-    for i in range(18):                                              # floor boards
-        box((.012, 7, .004), (-3.5 + i * .4, 0, .001), mat("#9d6a3b", .7), bevel=0)
-    # back wall with a window hole
-    box((2.4, .1, 3), (-2.35, 2, 1.5), wall, bevel=0), box((1.6, .1, 3), (3.0, 2, 1.5), wall, bevel=0)
-    box((7, 7, .1), (0, 0, 3.05), mat("#f7efe0", .9), bevel=0)
-    box((3.35, .1, .95), (.525, 2, .475), wall, bevel=0), box((3.35, .1, .62), (.525, 2, 2.69), wall, bevel=0)
-    box((.1, 7, 3), (-2.6, 0, 1.5), wall, bevel=0), box((.1, 7, 3), (3.2, 0, 1.5), wall, bevel=0)
+def shell(shot, wall, floor, boards=None, window=True):
+    """Floor, ceiling, three walls and (maybe) a big window in the back wall. The front is open, for the camera."""
+    w, trim = mat(wall, .9), mat("#f4efe4", .7)
+    box((7, 7, .1), (0, 0, -.05), mat(floor, .5), bevel=0), box((7, 7, .1), (0, 0, 3.05), mat("#f7efe0", .9), bevel=0)
+    if boards == "wood":
+        for i in range(18):
+            box((.012, 7, .004), (-3.5 + i * .4, 0, .001), mat("#9d6a3b", .7), bevel=0)
+    elif boards == "tiles":
+        for i in range(12):
+            box((.014, 7, .004), (-3.3 + i * .6, 0, .001), mat("#c9c2b4", .7), bevel=0), box((7, .014, .004), (0, -3.3 + i * .6, .001), mat("#c9c2b4", .7), bevel=0)
+    if window:
+        box((2.4, .1, 3), (-2.35, 2, 1.5), w, bevel=0), box((1.6, .1, 3), (3.0, 2, 1.5), w, bevel=0)
+        box((3.35, .1, .95), (.525, 2, .475), w, bevel=0), box((3.35, .1, .62), (.525, 2, 2.69), w, bevel=0)
+        for x in (-1.15, .5, 2.15):
+            box((.08, .16, 1.5), (x, 1.97, 1.68), trim, bevel=.012)
+        for z in (.95, 2.4):
+            box((3.4, .2, .09), (.5, 1.95, z), trim, bevel=.012)
+        outside(shot)
+    else:
+        box((7, .1, 3), (0, 2, 1.5), w, bevel=0)
+    box((.1, 7, 3), (-2.6, 0, 1.5), w, bevel=0), box((.1, 7, 3), (3.2, 0, 1.5), w, bevel=0)
     box((7, .06, .14), (0, 1.93, .07), trim, bevel=.01), box((.06, 7, .14), (-2.53, 0, .07), trim, bevel=.01)
-    # window frame
-    for x in (-1.15, .5, 2.15):
-        box((.08, .16, 1.5), (x, 1.97, 1.68), trim, bevel=.012)
-    for z in (.95, 2.4):
-        box((3.4, .2, .09), (.5, 1.95, z), trim, bevel=.012)
-    outside(shot)
+    night = shot.get("night", True)
+    world("#24346b" if night else "#bfe3ff", .35 if night else .9)
+    light("AREA", (-1.9, -2.4, 2.85), 125, "#ffe3c2" if night else "#fff2e0", 1.8, (0, .4, .8)), light("AREA", (2.6, -1.4, 2.5), 45, "#ffd0a0", 1.4, (0, .5, .9))
+    if window:
+        light("AREA", (.5, 1.8, 2.3), 26 if night else 90, "#7fa2ff" if night else "#ffffff", 1.6, (0, -.5, .8))
+
+
+def living_room(shot):
+    shell(shot, "#6fb7ac", "#c98f56", "wood")
     for x in (-1.45, 2.45):                                          # curtains
         for i in range(6):
             tube(.052, 2.25, (x - .22 + i * .088, 1.83, 1.45), mat("#f6d9c0", .9), bevel=0, seg=20)
@@ -568,14 +810,170 @@ def living_room(shot):
     for a in range(3):
         tube(.022, .34, (1.02 + .3 * math.cos(a * 2.1), .05 + .3 * math.sin(a * 2.1), .17), mat("#6e4224", .5), e, r2=.03)
     lamp((-1.55, 1.0, 0), falls=shot.get("lamp_falls")), plant((1.45, 1.45))
-    for z, c, w in ((1.75, "#ef7f5a", .55), ):
-        box((.03, w, .7), (-2.53, .4, z), mat("#2c2a2a", .5)), box((.035, w - .1, .6), (-2.52, .4, z), mat("#fbf3e2", .8), bevel=0)
-        ball((.012, .15, .15), (-2.5, .4, z + .08), mat(c, .7)), box((.04, .32, .05), (-2.5, .4, z - .17), mat("#2f6f73", .8), bevel=0)
+    box((.03, .55, .7), (-2.53, .4, 1.75), mat("#2c2a2a", .5)), box((.035, .45, .6), (-2.52, .4, 1.75), mat("#fbf3e2", .8), bevel=0)
+    ball((.012, .15, .15), (-2.5, .4, 1.83), mat("#ef7f5a", .7)), box((.04, .32, .05), (-2.5, .4, 1.58), mat("#2f6f73", .8), bevel=0)
+
+
+def kitchen(shot):
+    shell(shot, "#f2c879", "#efe6d6", "tiles")
+    front, top, knob = mat("#3f8f9a", .5), mat("#f6f1e8", .3, coat=.4), mat("#e8c15a", .3, .8)
+    for x in (-1.75, -1.15, .05, .65, 1.25):                         # cupboards under the counter, with a gap for the stove
+        box((.58, .6, .86), (x, 1.55, .43), front, bevel=.02), box((.46, .02, .6), (x, 1.24, .45), mat("#4fa3ae", .5), bevel=.012)
+        ball(.02, (x + .16, 1.215, .66), knob)
+    box((1.24, .66, .06), (-1.45, 1.53, .89), top, bevel=.015), box((1.84, .66, .06), (.65, 1.53, .89), top, bevel=.015)
+    stove = mat("#e9edf0", .25, .2)
+    box((.6, .62, .92), (-.55, 1.54, .46), stove, bevel=.03), box((.46, .02, .4), (-.55, 1.22, .42), mat("#1d2028", .15, coat=1), bevel=.02)
+    box((.44, .03, .03), (-.55, 1.2, .67), mat("#b8bec6", .3, .8), bevel=.012)
+    for x in (-.68, -.42):
+        for y in (1.42, 1.68):
+            tube(.09, .015, (x, y, .925), mat("#23232a", .5))
+    fridge = mat("#e2574c", .3, coat=.7)
+    box((.78, .72, 1.25), (2.35, 1.5, .64), fridge, bevel=.07, seg=5), box((.78, .72, .62), (2.35, 1.5, 1.59), fridge, bevel=.07, seg=5)
+    for z in (.95, 1.5):
+        box((.035, .05, .3), (2.05, 1.12, z), mat("#d5d8de", .25, .9), bevel=.012)
+    for i, c in enumerate(("#7cc47e", "#f5a742", "#5aa7e0")):
+        tube(.06, .14, (1.0 + i * .17, 1.62, .99), mat(c, .5)), tube(.063, .02, (1.0 + i * .17, 1.62, 1.07), mat("#8a5a34", .6))
+    e = empty((-1.45, 1.55, .92))                                    # toaster
+    box((.3, .2, .2), (0, 0, .11), mat("#d5d8de", .2, .9), e, bevel=.05, seg=5), box((.2, .03, .06), (0, 0, .22), mat("#c98a4b", .8), e)
+    tube(.17, .12, (0, .3, 2.55), mat("#f6f1e8", .6), r2=.06), tube(.008, .5, (0, .3, 2.8), mat("#2a2a30", .4), bevel=0)
+    light("POINT", (0, .3, 2.4), 28, "#ffd9a0", .15)
+
+
+def bathroom(shot):
+    shell(shot, "#9fd3e0", "#f2f2ee", "tiles", window=False)
+    for i in range(9):
+        box((7, .012, .012), (0, 1.946, .3 + i * .3), mat("#dff1f5", .5), bevel=0)
+    white, chrome = mat("#ffffff", .15, coat=1), mat("#d5d8de", .15, 1.0)
+    e = empty((-1.0, 1.25, 0))                                       # tub
+    box((1.9, .95, .55), (0, 0, .33), white, e, bevel=.2, seg=8), box((1.6, .68, .06), (0, 0, .6), mat("#8ed3ea", .05, coat=1), e, bevel=.02)
+    tube(.02, .4, (-.75, .4, .8), chrome, e), tube(.018, .2, (-.75, .31, .98), chrome, e, (math.pi / 2, 0, 0))
+    e = empty((1.75, 1.35, 0))                                       # toilet
+    lathe([(.02, 0), (.17, 0), (.14, .15), (.2, .34), (.24, .4), (.23, .44), (.02, .44)], (0, -.12, 0), white, e, smooth=1), box((.5, .22, .45), (0, .25, .62), white, e, bevel=.06, seg=5)
+    ball((.24, .29, .03), (0, -.12, .45), mat("#f3f0e8", .3), e)
+    box((.62, .42, .12), (.55, 1.65, .84), white, bevel=.05, seg=5), tube(.06, .8, (.55, 1.7, .4), white)
+    tube(.015, .16, (.55, 1.78, .97), chrome), box((.62, .03, .8), (.55, 1.93, 1.62), mat("#b98044", .5)), box((.54, .035, .72), (.55, 1.925, 1.62), mat("#dfeef5", .03, 1.0), bevel=0)
+    lathe([(.001, 0), (.6, 0), (.62, .015), (.001, .02)], (.1, .1, 0), mat("#f6b0b8", .95), smooth=0, seg=48)
+    light("POINT", (.55, 1.4, 2.4), 25, "#fff0d8", .2)
+
+
+def office(shot):
+    shell(shot, "#a9b8d6", "#6e7486", None)
+    for x, y in ((-1.35, 1.15), (1.45, 1.15)):
+        box((1.35, .68, .05), (x, y, .74), mat("#d8a86a", .5), bevel=.015)
+        for dx in (-.6, .6):
+            box((.05, .6, .72), (x + dx, y, .36), mat("#3b3f4c", .5), bevel=.01)
+        box((.62, .04, .38), (x, y + .12, 1.05), mat("#1d2028", .3), bevel=.02), box((.56, .01, .32), (x, y + .097, 1.05), mat("#7cc8ff", .3, glow=.8), bevel=0)
+        box((.06, .05, .14), (x, y + .13, .83), mat("#1d2028", .3)), box((.42, .15, .02), (x, y - .15, .775), mat("#ecebe6", .5), bevel=.008)
+        tube(.04, .09, (x + .42, y - .1, .81), mat("#e2574c", .4))
+        box((.44, .42, .08), (x, y - .62, .46), mat("#e28a3a", .8), bevel=.035), box((.44, .07, .46), (x, y - .84, .8), mat("#e28a3a", .8), bevel=.035)
+        tube(.03, .4, (x, y - .62, .24), mat("#2a2a30", .4)), tube(.22, .04, (x, y - .62, .04), mat("#2a2a30", .4), r2=.05)
+    plant((2.6, 1.5))
+    box((.06, .06, 1.1), (-2.2, 1.7, .55), mat("#d8dde4", .4), bevel=0), tube(.16, .36, (-2.25, 1.6, 1.25), mat("#7fc6ec", .1, coat=1)), box((.34, .34, 1.05), (-2.25, 1.6, .53), mat("#eef1f4", .5))
+    for x in (-1.2, 1.2):
+        box((1.2, .3, .04), (x, -.2, 3.0), mat("#ffffff", 1, glow=2.2), bevel=0)
+
+
+def store(shot):
+    shell(shot, "#f4f0e4", "#dcd8cc", "tiles", window=False)
+    r = random.Random(12)
+    goods = ("#e2574c", "#f5a742", "#5aa7e0", "#7cc47e", "#b476d6", "#f3d34a", "#ff8fb0")
+    for x in (-1.65, 0, 1.65):
+        box((1.5, .4, 2.2), (x, 1.72, 1.1), mat("#c7ccd4", .5), bevel=.01)
+        for z in (.25, .75, 1.25, 1.75):
+            box((1.44, .32, .04), (x, 1.4, z), mat("#eceff2", .4), bevel=0)
+            k, c = -.62, r.choice(goods)
+            while k < .62:
+                c = r.choice(goods) if r.random() < .35 else c
+                if r.random() < .5:
+                    tube(.055, .22, (x + k, 1.36, z + .13), mat(c, .4), seg=18)
+                else:
+                    box((.11, .1, .26), (x + k, 1.36, z + .15), mat(c, .6), bevel=.008)
+                k += .145
+    box((1.7, .6, .9), (1.75, -.1, .45), mat("#2f6f73", .5), bevel=.03), box((1.76, .66, .05), (1.75, -.1, .92), mat("#f6f1e8", .3), bevel=.015)
+    box((.34, .3, .2), (1.95, -.05, 1.04), mat("#3b3f4c", .4), bevel=.03), box((.28, .02, .14), (1.95, -.21, 1.18), mat("#8fffb0", .4, glow=.7), rot=(-.3, 0, 0))
+    e = box((2.6, .06, .42), (0, 1.48, 2.55), mat("#e2574c", .5), bevel=.03)
+    text("SUPER STORE", .26, (0, -.035, 0), mat("#ffffff", .5, glow=.6), e, depth=.004)
+    for x in (-1.2, 1.2):
+        box((1.5, .16, .04), (x, .1, 3.0), mat("#ffffff", 1, glow=3), bevel=0)
+
+
+def tree(at, s=1.0):
+    tube(.09 * s, .9 * s, (at[0], at[1], at[2] + .45 * s), mat("#7a4e30", .8), r2=.06 * s)
+    for dx, dz, k in ((0, 1.35, .52), (-.28, 1.1, .38), (.3, 1.15, .36)):
+        ball(k * s, (at[0] + dx * s, at[1] - .05, at[2] + dz * s), mat("#4f9a4e" if dx else "#5cab55", .85), seg=24)
+
+
+def home(x, y, color, night, door="#c8483c"):
+    """A house front up close: door, windows, roof."""
+    m, trim = mat(color, .9), mat("#fbf6ea", .7)
+    box((3.4, 2.4, 3.3), (x, y + 1.2, 1.65), m, bevel=.03), box((3.8, 2.8, .14), (x, y + 1.1, 3.35), trim, bevel=.02)
+    roof = tube(2.75, 1.5, (x, y + 1.2, 4.15), mat("#5d3d52", .8), rot=(0, 0, math.pi / 4), r2=.4, seg=4, bevel=.03)
+    roof.name = "roof"
+    box((.95, .1, 1.85), (x - .6, y, .98), trim, bevel=.02), box((.8, .12, 1.72), (x - .6, y - .01, .9), mat(door, .5), bevel=.03), ball(.035, (x - .32, y - .09, .88), mat("#e8c15a", .3, .8))
+    box((1.2, .6, .12), (x - .6, y - .28, .06), mat("#cfcac0", .8), bevel=.02)
+    for wx, wz, ww in ((.85, 1.35, .95), (-.6, 2.65, .8), (.85, 2.65, .8)):
+        box((ww + .16, .09, .95), (x + wx, y, wz), trim, bevel=.02), box((ww, .1, .8), (x + wx, y - .01, wz), mat("#ffd98a" if night else "#a8d8ef", .15, glow=1.4 if night else 0, coat=0 if night else 1), bevel=.01)
+        box((.05, .12, .8), (x + wx, y - .015, wz), trim, bevel=0)
+
+
+def street(shot):
     night = shot.get("night", True)
-    world("#24346b" if night else "#bfe3ff", .35 if night else .9)
-    light("AREA", (-1.9, -2.4, 2.85), 125, "#ffe3c2", 1.8, (0, .4, .8))
-    light("AREA", (2.6, -1.4, 2.5), 45, "#ffd0a0", 1.4, (0, .5, .9))
-    light("AREA", (.5, 1.8, 2.3), 26 if night else 90, "#7fa2ff" if night else "#ffffff", 1.6, (0, -.5, .8))
+    box((40, 40, .1), (0, 0, -.06), mat("#3e7a4c" if night else "#7cba5c", .95), bevel=0), box((40, 2.6, .1), (0, .35, -.035), mat("#cfcac0", .85), bevel=0)
+    for i in range(26):
+        box((.02, 2.6, .004), (-13 + i, .35, .017), mat("#aaa598", .9), bevel=0)
+    box((40, 4.4, .1), (0, -3.2, -.05), mat("#3b3d48", .9), bevel=0)
+    for i in range(12):
+        box((.9, .12, .006), (-11 + i * 2, -3.2, .002), mat("#f4f0e4", .8), bevel=0)
+    for x, c, d in ((-5.2, "#e9a15b", "#2f6f73"), (.3, "#8fc0d9", "#d8443a"), (5.8, "#e58a8a", "#3b5a9a")):
+        home(x, 3.0, c, night, d)
+    tree((-2.35, 2.2, 0), 1.2), tree((3.1, 2.3, 0), 1.35), tree((8.6, 2.2, 0), 1.2)
+    e = empty((1.75, 1.5, 0))                                        # mailbox and streetlight
+    tube(.03, .95, (0, 0, .47), mat("#8a5a34", .7), e), box((.2, .38, .2), (0, 0, 1.0), mat("#4a78c8", .4), e, bevel=.07)
+    tube(.045, 3.2, (-1.75, 1.45, 1.6), mat("#2f3440", .5)), ball((.16, .16, .13), (-1.75, 1.45, 3.25), mat("#fff0c0", .4, glow=6 if night else 0))
+    sky(night)
+    if night:
+        light("POINT", (-1.75, 1.2, 3.1), 160, "#ffd28a", .2), light("AREA", (2.5, -4, 5), 330, "#9db4ff", 4, (0, .5, .8)), light("AREA", (-3, -3.5, 3), 160, "#ffd9b0", 2.5, (0, .5, .8))
+    else:
+        light("SUN", (4, -5, 8), 4.2, "#fff1d6", .06, (0, .5, 0))
+
+
+def sky(night):
+    world("#24346b" if night else "#a8dcff", .55 if night else 1.0)
+    box((90, .1, 40), (0, 32, 14), mat("#17265f" if night else "#8fd0f5", 1, glow=.6 if night else 1), bevel=0)
+    if night:
+        ball((1.5, .1, 1.5), (6.5, 31.6, 13.5), mat("#fff3cf", 1, glow=2.4))
+        r = random.Random(2)
+        for _ in range(70):
+            ball(.055, (r.uniform(-18, 18), 31.7, r.uniform(6, 26)), mat("#ffffff", 1, glow=5), seg=8)
+    else:
+        for x, z in ((-8, 13), (5, 16), (12, 12)):
+            for dx, k in ((-1.3, 1.0), (0, 1.5), (1.4, 1.1)):
+                ball((k * 1.25, .3, k * .8), (x + dx, 31, z), mat("#ffffff", 1, glow=1), seg=24)
+
+
+def town(shot):
+    """The whole town from above, for when it all gets out of hand."""
+    night, r = shot.get("night", True), random.Random(6)
+    box((60, 60, .1), (0, 10, -.05), mat("#3e7a4c" if night else "#7cba5c", .95), bevel=0)
+    for k in range(-3, 4):
+        box((60, .5, .02), (0, k * 2.6 + 3.7, .0), mat("#3b3d48", .9), bevel=0), box((.5, 60, .02), (k * 3.6 + 1.8, 10, .001), mat("#3b3d48", .9), bevel=0)
+    for j in range(-2, 6):
+        for i in range(-3, 4):
+            for d in (-.72, .72):
+                if (i, j) == (0, 0):
+                    continue
+                x, y, h = i * 3.6 + d, j * 2.6 + 2.4, r.uniform(.55, .8)
+                box((.95, .95, h), (x, y, h / 2), mat(r.choice(("#e9a15b", "#8fc0d9", "#e58a8a", "#f2dc9a", "#a9cf9b")), .9), bevel=.02)
+                tube(.8, .5, (x, y, h + .24), mat(r.choice(("#5d3d52", "#8a4038", "#43506e")), .8), rot=(0, 0, math.pi / 4), r2=.05, seg=4, bevel=.01)
+                box((.2, .02, .2), (x + .2, y - .48, h * .6), mat("#ffd98a" if night else "#a8d8ef", .3, glow=2 if night else 0), bevel=0)
+    for _ in range(26):
+        x, y = r.uniform(-10, 10), r.uniform(-4, 16)
+        ball(.2, (round(x / 3.6) * 3.6, y, .35), mat("#4f9a4e", .85), seg=16)
+    sky(night)
+    if night:
+        light("AREA", (4, -8, 12), 2400, "#9db4ff", 8, (0, 3, 0))
+    else:
+        light("SUN", (4, -5, 8), 4.2, "#fff1d6", .06, (0, .5, 0))
 
 
 def outside(shot):
@@ -601,7 +999,7 @@ def house(at, color, night):
         box((.05, .07, .56), (x + dx, y - 1.02, z + 1.35), mat("#f4efe4", .7), bevel=0)
 
 
-SETS = {"living_room": living_room}
+SETS = {"living_room": living_room, "kitchen": kitchen, "bathroom": bathroom, "office": office, "store": store, "street": street, "town": town}
 
 
 # ------------------------------------------------------------------------------------------ camera
@@ -618,7 +1016,7 @@ def camera(spec, people, n, W, H):
         base = Vector((p.root.location[0], p.root.location[1], 0)) if p else Vector((0, 0, 0))
         h = p.c["height"] if p else 1
     dist, height, aim, lens = {"wide": (4.0, 1.5, .85, 30), "medium": (2.45, 1.2, .98, 36), "close": (1.75, 1.42, 1.33, 42),
-                               "low": (2.2, .35, 1.0, 28), "high": (3.0, 2.7, .6, 30), "thing": (1.35, .75, 0, 42)}[spec.get("shot", "medium")]
+                               "low": (2.2, .35, 1.0, 28), "high": (3.0, 2.7, .6, 30), "far": (7.5, 1.9, 1.5, 32), "sky": (9.5, 7.5, .3, 34), "thing": (1.35, .75, 0, 42)}[spec.get("shot", "medium")]
     a = math.radians(spec.get("angle", 0))
     target = base + Vector((0, 0, aim * (h or 1)))
     pos = base + Vector((math.sin(a) * dist, -math.cos(a) * dist, height if h else height))
@@ -666,8 +1064,11 @@ def build(shot, job):
         if c.get("talks"):
             p.talk(0, n, 7)
         for item, side in (c.get("holds") or {}).items():
-            {"bottle": bottle, "glass": glass, "slipper": slipper}[item]((0, -.05, -.1) if item != "slipper" else (0, -.02, -.17), p.hand[side],
-                                                                          (math.pi * .5, 0, 0) if item != "slipper" else (math.pi * .5, 0, math.pi))
+            at, rot = HOLDS[item]
+            if side == "both":                                 # carried in front of the belly
+                THINGS[item]((0, -.5, .2), p.spine)
+            else:
+                THINGS[item](at, p.hand[side], rot)
         if c.get("mess"):
             r, m = random.Random(9), mat(shot.get("tint", "#8c1026"), .4, coat=.4)
             for _ in range(int(16 * c["mess"])):
@@ -677,14 +1078,27 @@ def build(shot, job):
     wine = mat(shot.get("tint", "#8c1026"), .25, coat=.6)
     for x in shot.get("props") or []:
         k = x["kind"]
-        if k == "bottle":
-            bottle(x["at"], rot=tuple(x.get("rot", (0, 0, 0))))
-        elif k == "glass":
-            glass(x["at"], rot=tuple(x.get("rot", (0, 0, 0))))
+        kw = {"color": x["color"]} if x.get("color") else {}
+        if k in THINGS:
+            if k in ("sign", "truck") and x.get("text"):
+                kw["words"] = x["text"]
+            e = THINGS[k](x["at"], rot=tuple(x.get("rot", (0, 0, 0))), **({} if k == "glass" else kw))
+            e.scale = (x.get("size", 1),) * 3
+            if x.get("drives"):
+                key(e, "location", 0, (x["at"][0] + x["drives"], x["at"][1], x["at"][2])), key(e, "location", min(n, .8), tuple(x["at"]))
+            if x.get("drops"):
+                key(e, "location", 0, (x["at"][0], x["at"][1], x["at"][2] + 2.2)), key(e, "location", min(n, .3), tuple(x["at"]))
         elif k == "stain":
-            stain(x["at"], x.get("r", .2), wine, start=x.get("start", 0), rot=tuple(x.get("rot", (0, 0, 0))))
+            stain(x["at"], x.get("r", .2), mat(x["color"], .25, coat=.6) if x.get("color") else wine, start=x.get("start", 0), rot=tuple(x.get("rot", (0, 0, 0))))
         elif k == "splash":
             splash(x["at"], x["to"], wine, start=x.get("start", 0), last=x.get("last", .5), n=x.get("n", 26))
+        elif k == "smoke":
+            smoke(x["at"], x.get("size", 1), n, x.get("seed", 1), x.get("color") or "#8b8892")
+        elif k == "flood":
+            flood(.16 * x.get("size", 1), x.get("color") or "#4aa3df", n, .16 * x.get("before", 0),
+                  wide={"town": (70, 70), "street": (40, 9)}.get(shot["set"], (14, 9)))
+        elif k == "crowd":
+            crowd(x["at"], x.get("color"), n=n)
         elif k == "fire":
             fire(x["at"], x.get("size", 1), n, x.get("seed", 1), x.get("start", 0))
         elif k == "mosquito":

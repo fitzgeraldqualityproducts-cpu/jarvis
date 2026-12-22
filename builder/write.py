@@ -11,7 +11,7 @@ from studio.jobs import Permanent, Transient
 
 IDEAS = 10
 REWRITES = 2
-SCORES = ("logic", "progression", "engagement", "clarity", "no_repetition", "hook", "ending", "format_match", "visuals")
+SCORES = ("flow", "logic", "progression", "funny", "clarity", "hook", "ending", "format_match", "visuals")
 PASS_EACH, PASS_AVERAGE = 6, 7
 
 IDEA_PROMPT = """Channel: {channel}
@@ -27,27 +27,41 @@ categories. No real people, brands, tragedies or politics. What can be drawn:
 JSON: {{"ideas": [{{"title": "under 70 characters", "hook": "opening line, original words", "angle": "the surprising part and
 the payoff", "category", "why": "why someone would stay to the end"}}]}}"""
 
+FLOW = """HOW IT MUST SOUND: one person telling a friend a ridiculous story, out loud, without stopping. Read it aloud: if it sounds
+like a list of captions, rewrite it.
+- Sentences run into each other: because, so, but, which, until, and now. Each one picks up what the last one left behind.
+- Mix long rolling sentences with a short one now and then for the punch. Never two very short sentences in a row.
+- Say the specific funny thing (what it cost, who saw it, what gus tells people), not "it gets worse" or "chaos".
+- Contractions, plain words, no narrator talk ("little did you know"), no rhetorical questions in the middle.
+Clunky: "You grab a slipper. You swing. You miss. You do not miss the lamp."
+Flows: "So you grab a slipper, take the biggest swing of your life, and miss the mosquito completely, but you do absolutely
+destroy the lamp." """
 SCRIPT_PROMPT = """Write one 3D cartoon story for this TikTok channel: {channel}
 
 {brief}
 {learned}
 IDEA: {idea}
 
+{flow}
+
 THE STAGE. Use only these; nothing else can be drawn:
 {menu}
 
-A shot lasts about {shot_s} s, so a scene of n seconds needs about n/{shot_s} shots, at most 4. Every shot shows what its
-words mean at that moment, and never the same picture twice in a row. A mess, fire or damage stays in later shots.
+First write the whole story as one spoken text of about {words} words. Then cut that exact text into shots of about
+{shot_words} words each (a few more or less where the thought changes); every word belongs to exactly one shot, in order. Group
+shots into scenes by place. Every shot shows what its own words mean at that moment, and never the same picture twice in a row.
+If the words name something that isn't on the lists, show gus reacting to it, or change the words.
 
-The story is told to "you", who is gus. Each fix makes it worse, bigger every time, and the end turns it around. Swear
-where it makes a line funnier, not in every line: no slurs, nothing sexual, nothing cruel about real people or groups, no
-minors, no instructions for anything dangerous. Every sentence is new wording.
+The story is told to "you", who is gus. Each fix makes it worse and bigger, by its own logic, and the end turns it around. Use
+three or more places. Swear where it makes a line funnier, not in every line: no slurs, nothing sexual, nothing cruel about real
+people or groups, no minors, no instructions for anything dangerous.
 
-JSON: {{"title": "under 70 characters", "scenes": [{{"beat": "beat name", "say": "exact spoken words", "place": "", "night":
-true, "sfx": "whoosh|pop|hit|rise|none", "shots": [{{"camera": {{"shot", "move", "on": "person or spot"}}, "cast": [{{"who",
-"spot", "does", "mood", "becomes": "a second mood, or empty", "holds", "facing", "mess": 0-1}}], "things": [{{"kind",
-"spot", "size", "text"}}], "shows": ""}}]}}], "music": "10-20 words: instrumental, mood", "caption": "TikTok caption, 1-2
-short sentences, no swearing", "hashtags": [3-5 without #]}}{fix}"""
+JSON: {{"title": "under 70 characters", "story": "the whole spoken text", "scenes": [{{"beat": "beat name", "place": "", "night":
+true, "sfx": "whoosh|pop|hit|rise|none", "shots": [{{"say": "this shot's words, exactly as in the story", "camera": {{"shot",
+"move", "on": "person or spot"}}, "cast": [{{"who", "spot", "does", "mood", "becomes": "a second mood, or empty", "holds",
+"facing", "mess": 0-1}}], "things": [{{"kind", "spot", "size", "color", "text", "enters"}}], "gone": [], "lamp_falls": false}}]}}],
+"strong": [8-15 single words from the story to colour in the captions], "music": "10-20 words: instrumental, mood", "caption":
+"TikTok caption, 1-2 short sentences, no swearing", "hashtags": [3-5 without #]}}{fix}"""
 
 JUDGE_PROMPT = """You are the strict editor of this channel. Check the script against its format.
 
@@ -56,7 +70,8 @@ JUDGE_PROMPT = """You are the strict editor of this channel. Check the script ag
 SCRIPT:
 {script}
 
-Score 1-10 (8 = ready to film): logic, progression (does each step top the last?), engagement (is it actually funny?), clarity, no_repetition, hook, ending,
+Score 1-10 (8 = ready to film): logic, flow (read aloud, is it one person
+telling a story, or choppy captions?), progression (does each step top the last, by its own logic?), funny, clarity, hook, ending,
 format_match, visuals (does every shot show what its words mean, with variety?). "unsafe": anything hateful, sexual,
 cruel about real people, about minors, or that teaches something dangerous; empty when there is nothing.
 
@@ -64,8 +79,12 @@ JSON: {{"scores": {{...}}, "unsafe": [], "fixes": ["what to change, concretely"]
 
 
 def _learned(project):
-    notes = [n["advice"] for n in project["learned"] if n.get("active")]
-    return "WHAT THIS CHANNEL'S NUMBERS SAY (small changes, keep the format): " + " ".join(notes) + "\n" if notes else ""
+    """What did well so far, from the views Connor typed in. Silent until there are enough videos to mean anything."""
+    rows = db.q("SELECT title, views FROM videos WHERE project_id=? AND state='posted' AND views IS NOT NULL ORDER BY views DESC", project["id"])
+    if len(rows) < 6:
+        return ""
+    show = lambda rs: "; ".join(f"\"{r['title']}\" ({r['views']:,} views)" for r in rs)      # noqa: E731
+    return f"WHAT VIEWERS LIKED (a hint, not a rule; keep the variety): most watched: {show(rows[:3])}. Least: {show(rows[-2:])}.\n"
 
 
 def ideas(project_id):
@@ -105,18 +124,39 @@ def tidy(ans):
         raise Transient("the script came back without scenes")
     scenes = []
     for s in ans["scenes"]:
-        say = " ".join(str(s.get("say") or "").split()) if isinstance(s, dict) else ""
-        if not say:
+        if not isinstance(s, dict):
             continue
         place = s.get("place") if s.get("place") in stage.PLACES else (scenes[-1]["place"] if scenes else next(iter(stage.PLACES)))
-        shots = [t for t in (stage.tidy(x, place) for x in s.get("shots") or []) if t][:4]
-        scenes.append({"beat": str(s.get("beat") or "")[:40], "say": say, "place": place, "night": bool(s.get("night")),
-                       "shots": shots, "sfx": s.get("sfx") if s.get("sfx") in ("whoosh", "pop", "hit", "rise") else "none"})
+        shots = []
+        for x in s.get("shots") or []:
+            say = " ".join(str(x.get("say") or "").split()) if isinstance(x, dict) else ""
+            t = stage.tidy(x, place)
+            if t and say:
+                shots.append(dict(t, say=say))
+            elif say and shots:                              # nothing drawable: its words stay with the shot before
+                shots[-1]["say"] += " " + say
+            elif say:
+                shots.append(dict(stage.tidy({"cast": [{"who": "gus"}]} if place != "town" else {"things": [{"kind": "smoke"}]}, place), say=say))
+        if shots:
+            scenes.append({"beat": str(s.get("beat") or "")[:40], "say": " ".join(x["say"] for x in shots), "place": place,
+                           "night": bool(s.get("night")), "shots": shots,
+                           "sfx": s.get("sfx") if s.get("sfx") in ("whoosh", "pop", "hit", "rise") else "none"})
     if not scenes:
         raise Transient("the script came back empty")
     return {"title": str(ans.get("title") or "").strip()[:95], "scenes": scenes, "music": str(ans.get("music") or "")[:200],
+            "strong": [w for x in ans.get("strong") or [] for w in original.words(x)][:20],
             "caption": str(ans.get("caption") or "").strip()[:300],
             "hashtags": [h for h in (re.sub(r"\W", "", str(x)) for x in ans.get("hashtags") or []) if h][:5]}
+
+
+def choppy(text):
+    """Why the text would sound clunky read aloud, or None: too many short sentences, or two very short ones together."""
+    n = [len(x.split()) for x in re.split(r"(?<=[.!?])\s+", text) if x.strip()]
+    if len(n) >= 3 and sum(n) / len(n) < 9:
+        return f"it sounds choppy: sentences average {sum(n) / len(n):.0f} words; join them into flowing storytelling (12 or more)"
+    if any(a <= 4 and b <= 4 for a, b in zip(n, n[1:])):
+        return "it sounds choppy: two very short sentences in a row; join them into one"
+    return None
 
 
 def problems(project, script, video_id=None):
@@ -126,20 +166,20 @@ def problems(project, script, video_id=None):
     n, want = len(text.split()), p["words"]
     if not 0.8 * want <= n <= 1.15 * want:
         out.append(f"it has {n} spoken words; the format needs {int(want * 0.85)}-{int(want * 1.1)}")
-    first = re.split(r"(?<=[.!?])\s", script["scenes"][0]["say"])[0]
+    first = re.split(r"(?<=[.!?,;:])\s", script["scenes"][0]["say"])[0]          # the opening thought
     if len(first.split()) > p["hook_words"] + 4:
-        out.append(f"the first sentence has {len(first.split())} words; at most {p['hook_words'] + 2}")
+        out.append(f"the opening thought (up to its first comma or full stop) has {len(first.split())} words; at most {p['hook_words'] + 2}")
     if not script["title"]:
         out.append("it has no title")
-    last = None
+    c = choppy(text)
+    if c:
+        out.append(c)
+    last, longest = None, max(2.8 * p["shot_s"], 4.5)
     for i, s in enumerate(script["scenes"], 1):
-        secs = len(s["say"].split()) / p["pace"]
-        if not s["shots"]:
-            out.append(f"scene {i} has nothing to show")
-        elif secs / len(s["shots"]) > max(2.6 * p["shot_s"], 4.5):
-            out.append(f"scene {i} runs about {secs:.0f} s with only {len(s['shots'])} shot(s); the format changes the picture "
-                       f"every {p['shot_s']} s")
         for x in s["shots"]:
+            secs = len(x["say"].split()) / p["pace"]
+            if secs > longest:
+                out.append(f"one shot in scene {i} lasts about {secs:.0f} s (\"{x['say'][:50]}...\"); cut it into shots of about {p['shot_s']} s")
             t = stage.text(x)
             if t == last:
                 out.append(f"scene {i} shows the same picture twice in a row ({t[:60]})")
@@ -167,9 +207,10 @@ def write(video_id, beat=lambda s: None):
                 fix = ("\n\nYour last draft:\n" + json.dumps(draft) + "\nRewrite it. Keep what works and fix all of this:\n- "
                        + "\n- ".join(notes))
             draft = tidy(ask.data(SCRIPT_PROMPT.format(
-                channel=concept.text(p), brief=blueprint.brief(bp), learned=_learned(p), shot_s=prod["shot_s"],
+                channel=concept.text(p), brief=blueprint.brief(bp), learned=_learned(p),
                 idea=json.dumps({k: idea[k] for k in ("title", "hook", "angle", "category")}),
-                menu=stage.menu(), fix=fix), "script"))
+                menu=stage.menu(), flow=FLOW, words=prod["words"], shot_words=max(3, round(prod["shot_s"] * prod["pace"])),
+                fix=fix), "script"))
             db.update("videos", video_id, script=draft, title=draft["title"])
         notes = problems(p, draft, video_id)
         verdict = None
@@ -186,7 +227,7 @@ def write(video_id, beat=lambda s: None):
 
 def judge(bp, script):
     """{"scores", "average", "fixes"}: fixes is empty only when it passed."""
-    show = {"title": script["title"], "scenes": [{k: s[k] for k in ("beat", "say", "place", "shots")} for s in script["scenes"]]}
+    show = {"title": script["title"], "scenes": [{k: s[k] for k in ("beat", "place", "shots")} for s in script["scenes"]]}
     ans = ask.data(JUDGE_PROMPT.format(brief=blueprint.brief(bp), script=json.dumps(show)), "script check")
     raw = ans.get("scores") if isinstance(ans, dict) and isinstance(ans.get("scores"), dict) else {}
     try:

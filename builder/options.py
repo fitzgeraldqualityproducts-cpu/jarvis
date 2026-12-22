@@ -6,9 +6,15 @@ DEFAULTS = {
     "videos_per_day": 1,            # at most this many new videos started a day
     "claude_per_day": 15,           # its share of the studio's daily Claude calls (Connor, 2026-12-22)
     "studio_reserve": 20,           # calls left alone for HussUniversity until it has a finished Short waiting
-    "max_seconds": 180,             # Connor picked 60-90 s; this is the ceiling
+    "min_seconds": 60,              # Connor picked 60-90 seconds (2026-12-22)
+    "max_seconds": 90,
+    "draw_fps": 15,                 # drawings a second; the finished video is 30 frames a second
+    "draw_height": 1280,            # pixels, scaled up to 1920
+    "draw_samples": 24,
+    "music": 1,
 }
-LIMITS = {"videos_per_day": (0, 3), "claude_per_day": (0, 40), "studio_reserve": (0, 40), "max_seconds": (15, 180)}
+LIMITS = {"videos_per_day": (0, 3), "claude_per_day": (0, 40), "studio_reserve": (0, 40), "min_seconds": (10, 180), "max_seconds": (15, 180),
+          "draw_fps": (8, 30), "draw_height": (320, 1920), "draw_samples": (1, 128), "music": (0, 1)}
 
 
 def all():

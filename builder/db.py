@@ -7,14 +7,14 @@ import time
 
 from builder import data_dir
 
-STAGES = ("writing", "voice", "visuals", "rendering", "checking", "ready")
+STAGES = ("writing", "making", "checking", "ready", "held")
 FINAL = ("posted", "failed", "rejected")
 
 MIGRATIONS = ["""
     CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT);
     CREATE TABLE projects (id INTEGER PRIMARY KEY, name TEXT, status TEXT DEFAULT 'new', blueprint TEXT, concepts TEXT DEFAULT '[]',
         concept TEXT, sample_ok INTEGER DEFAULT 0, running TEXT DEFAULT 'stopped', learned TEXT DEFAULT '[]',
-        created REAL, updated REAL);
+        not_ideas_before REAL DEFAULT 0, created REAL, updated REAL);
     CREATE TABLE refs (id INTEGER PRIMARY KEY, project_id INTEGER, path TEXT, link TEXT, details TEXT DEFAULT '{}',
         measured TEXT, blueprint TEXT, status TEXT, created REAL);
     CREATE TABLE tasks (id INTEGER PRIMARY KEY, project_id INTEGER, kind TEXT, target INTEGER, args TEXT DEFAULT '{}',
@@ -24,7 +24,7 @@ MIGRATIONS = ["""
         why TEXT, status TEXT DEFAULT 'new', video_id INTEGER, created REAL);
     CREATE TABLE videos (id INTEGER PRIMARY KEY, project_id INTEGER, idea_id INTEGER, key TEXT UNIQUE, sample INTEGER DEFAULT 0,
         state TEXT, attempts INTEGER DEFAULT 0, not_before REAL DEFAULT 0, owner TEXT, heartbeat REAL DEFAULT 0, title TEXT,
-        script TEXT, meta TEXT DEFAULT '{}', checks TEXT DEFAULT '[]', path TEXT, seconds REAL, approved INTEGER DEFAULT 0,
+        script TEXT, meta TEXT DEFAULT '{}', checks TEXT DEFAULT '[]', path TEXT, seconds REAL, views INTEGER, approved INTEGER DEFAULT 0,
         note TEXT, error TEXT, created REAL, updated REAL);
     CREATE TABLE log (id INTEGER PRIMARY KEY, t REAL, project_id INTEGER, level TEXT, msg TEXT, told INTEGER DEFAULT 0);
     CREATE INDEX videos_state ON videos(state);

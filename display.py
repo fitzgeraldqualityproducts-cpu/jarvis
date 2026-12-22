@@ -22,6 +22,7 @@ from pathlib import Path
 PORT = 8765
 HTML = Path(__file__).with_name("display.html")
 TEAM_HTML = HTML.with_name("team.html")    # the live view of Jarvis's AI team at /team
+BUILDER_HTML = Path(__file__).with_name("cartoons.html")
 CLIPPER_HTML = HTML.with_name("clipper.html")   # the Shorts clipper dashboard at /clipper
 VENDOR = HTML.with_name("vendor")       # the 3D engine (three.js), served to the page
 WINDOWS = sys.platform == "win32"
@@ -296,6 +297,34 @@ class _Handler(BaseHTTPRequestHandler):
             pass                              # the browser closed the tab or moved on: nothing to answer
         return True
 
+    def _builder_get(self):
+        """The cartoon TikTok maker's page (builder/api.py). True if it handled the request."""
+        path = urllib.parse.urlparse(self.path).path
+        if not path.startswith("/cartoons"):
+            return False
+        try:
+            from builder import api
+            part = path.strip("/").split("/")
+            if len(part) == 1:
+                self._send(200, BUILDER_HTML.read_bytes(), "text/html; charset=utf-8")
+            elif part[1:] == ["state"]:
+                self._send(200, api.body(TOKEN), "application/json")
+            elif len(part) == 3 and part[1] in ("video", "cover") and part[2].isdigit() and api.media(part[1], int(part[2])):
+                self._send_file(api.media(part[1], int(part[2])), "video/mp4" if part[1] == "video" else "image/jpeg")
+            elif len(part) == 4 and part[1] == "brand" and part[2].isdigit() and api.brand_file(part[2], part[3]):
+                f = api.brand_file(part[2], part[3])
+                self._send_file(f, "image/png" if f.suffix == ".png" else "text/plain; charset=utf-8")
+            else:
+                self._send(404, b"not found", "text/plain")
+        except (ConnectionError, TimeoutError):
+            pass                              # the browser closed the tab or moved on: nothing to answer
+        except Exception as e:
+            try:
+                self._send(500, json.dumps({"error": f"{type(e).__name__}: {e}"}).encode(), "application/json")
+            except (ConnectionError, TimeoutError):
+                pass
+        return True
+
     def _send(self, code, body, ctype):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
@@ -346,7 +375,7 @@ class _Handler(BaseHTTPRequestHandler):
                 pass
 
     def do_GET(self):
-        if self._clipper_get() or self._studio_get():
+        if self._clipper_get() or self._studio_get() or self._builder_get():
             return
         if self.path.startswith("/state"):
             _last_view[0] = time.time()
@@ -410,6 +439,24 @@ class _Handler(BaseHTTPRequestHandler):
                     res = api.action({"action": "add", "url": res["path"], "count": int(count) if count and count.isdigit() else None,
                                       "length": self.headers.get("X-Clip-Length") or None,
                                       "preset": self.headers.get("X-Clip-Preset") or None})
+            except Exception as e:
+                res = {"ok": False, "message": f"{type(e).__name__}: {e}"}
+            self._send(200, json.dumps(res, default=str).encode(), "application/json")
+            return
+        if self.path.startswith("/cartoons/"):
+            if not ok_origin or self.headers.get("X-Jarvis-Token") != TOKEN:
+                self.send_response(403)
+                self.end_headers()
+                return
+            try:
+                from builder import api
+                n = int(self.headers.get("Content-Length", 0))
+                if self.path == "/cartoons/upload":
+                    pid = self.headers.get("X-Project", "")
+                    res = api.upload(self.rfile, n, urllib.parse.unquote(self.headers.get("X-File-Name", "video.mp4")),
+                                     int(pid) if pid.isdigit() else None)
+                else:
+                    res = api.action(json.loads(self.rfile.read(min(n, 200000)) or b"{}"))
             except Exception as e:
                 res = {"ok": False, "message": f"{type(e).__name__}: {e}"}
             self._send(200, json.dumps(res, default=str).encode(), "application/json")

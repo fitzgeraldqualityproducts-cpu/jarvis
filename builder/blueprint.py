@@ -5,7 +5,7 @@ and transcript once and explains the rest: style, story shape, why it holds atte
 only that video's subject. production() turns both into the limits the writer, the renderer and the checks use."""
 import json
 
-from builder import ask
+from builder import ask, options
 
 SECTIONS = {"visual": ("style", "camera", "editing", "transitions", "text_overlays", "captions", "graphics", "color",
                        "backgrounds", "effects", "footage"),
@@ -14,6 +14,7 @@ SECTIONS = {"visual": ("style", "camera", "editing", "transitions", "text_overla
                       "call_to_action"),
             "engagement": ("techniques", "why_it_works")}
 KINDS = ("picture", "footage", "photo", "card")
+PACE = 3.3                      # words a second of the approved voice (make.py), measured on the first sample
 MOTIONS = ("zoom in", "zoom out", "pan", "tilt", "still")
 
 PROMPT = """Reverse-engineer the FORMAT of this short vertical video so that a new channel can make original videos in the
@@ -101,8 +102,9 @@ def tidy(ans, measured):
 def production(ans, m):
     """The numbers the rest of the module works to."""
     ed, snd, txt = m["editing"], m["sound"], m["screen_text"]
-    secs = _num(m["seconds"], 12, 180, 30)
-    pace = _num(snd.get("pace"), 1.8, 3.6, 2.6)
+    o = options.all()
+    secs = min(o["max_seconds"], max(o["min_seconds"], _num(m["seconds"], 12, 180, 60)))
+    pace = PACE
     mix = ans.get("visual_mix") if isinstance(ans.get("visual_mix"), dict) else {}
     mix = {k: _num(mix.get(k), 0, 1, 0) for k in KINDS}
     total = sum(mix.values())
@@ -116,7 +118,7 @@ def production(ans, m):
     return {
         "seconds": round(secs, 1), "words": int(round(secs * pace * 0.96)), "pace": round(pace, 2),
         "shot_s": round(_num(ed["shot_average_s"], 1.0, 6.0, 2.5), 2),
-        "hook_words": int(_num(snd.get("hook_words"), 4, 22, 12)),
+        "hook_words": int(_num(snd.get("hook_words"), 9, 22, 12)),
         "motions": sorted(cam, key=lambda k: -cam[k]) or ["zoom in"],
         "fade_share": m["picture"]["soft_share"], "mix": mix,
         "art_style": str(ans.get("art_style") or "clean detailed digital illustration, soft light")[:240],
