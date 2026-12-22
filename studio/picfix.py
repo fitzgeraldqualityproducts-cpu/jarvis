@@ -211,6 +211,20 @@ def _helped(meta, fr):
     return before is None or now is None or now > before
 
 
+def _majors(fr):
+    m = (fr or {}).get("major")
+    if isinstance(m, (int, float)):
+        return int(m)
+    return sum(isinstance(p, dict) and p.get("severity") == "major" for p in (fr or {}).get("problems") or [])
+
+
+def _rank(fr):
+    """How good a reviewed cut is, higher first: its score, then fewer major problems. Short 127 (2026-12-22): two cuts
+    both scored 6, and the one with a major problem was kept over the redone one that had none."""
+    s = _score(fr)
+    return None if s is None else (s, -_majors(fr))
+
+
 def keep_best_on():
     return _cfg("keep_best_cut", True) is not False
 
@@ -227,7 +241,7 @@ def remember_cut(video_id, fr):
         score, best = _score(fr), meta.get("best_cut") or {}
         if score is None or not v.get("path") or not Path(v["path"]).is_file():
             return False
-        if best and _score(best) is not None and score <= _score(best):
+        if best and _score(best) is not None and _rank(fr) <= _best_rank(best):
             return False
         src = Path(v["path"])
         folder = src.parent / BEST_DIR
@@ -270,6 +284,11 @@ def _put_asset_rows(video_id, rows):
                       video_id, *[r.get(c) for c in ASSET_COLS])
 
 
+def _best_rank(best):
+    """_rank of a kept cut (its score is kept beside its review)."""
+    return (_score(best), -_majors(best.get("final_review")))
+
+
 def restore_best(video_id):
     """When the latest cut scored lower than the best kept cut, puts the best one back (file, cover, render notes,
     review). True when it did: then QA should run again on it. Never raises."""
@@ -280,12 +299,13 @@ def restore_best(video_id):
         from studio import db
         v = db.video(video_id)
         meta = json.loads(v["meta"] or "{}")
-        best, now = meta.get("best_cut") or {}, _score(meta.get("final_review"))
+        best, last = meta.get("best_cut") or {}, meta.get("final_review")
+        now = _score(last)
         bp = Path(best.get("path") or "")
-        if not best or _score(best) is None or now is None or now > _score(best) or not bp.is_file() \
+        if not best or _score(best) is None or now is None or _rank(last) > _best_rank(best) or not bp.is_file() \
                 or not v.get("path"):
             return False
-        # a tie (Short 115, 2026-12-20: 5 vs 5) keeps the earlier cut: the redo didn't help, and redrawn pictures
+        # a tie, also in major problems (Short 115, 2026-12-20: 5 vs 5), keeps the earlier cut: the redo didn't help, and redrawn pictures
         # can bring new damage the score didn't separate; when the best IS the cut in place there is nothing to do
         import filecmp
         dst = Path(v["path"])

@@ -49,7 +49,8 @@ THINGS = [
     ("school bus", r"\bschool bus(?:es)?\b", "yellow school bus", [("school bus", "yellow school bus")]),
     # Short 127 (2026-12-22): a Short about the Great Pyramid showed sand dunes, because only "desert" was known here
     ("pyramid", r"\b(?:(?:great |egyptian |giza |ancient |stone )+pyramids?|pyramids? (?:of|at) (?:giza|egypt|khufu|cheops)|"
-                r"pyramids?)\b", "great pyramid giza", [("Great Pyramid", "Great Pyramid of Giza"), ("Pyramid Giza", "Pyramid Giza")]),
+                r"pyramids?)\b", "great pyramid giza", [("Pyramid Khufu", "Pyramid of Khufu"), ("Great Pyramid", "Great Pyramid of Giza"),
+                                                        ("Pyramid Giza", "Pyramid Giza")]),
     # scenery the model smears into paint (Short 103's sea, Short 105's mountain)
     ("mountain", r"\b(snow[- ]capped (?:mountains?|peaks?)|mountains?|mountain peaks?|summits?)\b",
      "mountain peak snow", [("mountain", "mountain peak")]),
@@ -198,6 +199,8 @@ NOT_A_PHOTO = re.compile(r"\b(illustration|render(?:ing)?|3d|cgi|drawing|cartoon
 # things Pixabay mostly answers with renders: Wikimedia Commons (real photos of real processors) is tried first
 # (and for the pyramids, where the title says which one it is)
 COMMONS_FIRST = {"computer chip", "satellite", "pyramid"}
+# Pixabay's tags never say which pyramid it is: twice its photo in Short 127 was Khafre's, the one next to the Great Pyramid
+NO_PIXABAY = {"pyramid"}
 
 
 def pixabay_photo(key, query, folder, used=()):
@@ -268,7 +271,7 @@ def find(name, folder, used=()):
         got, w = from_commons()
         if got:
             return got, w
-    got, w = pixabay_photo(key, pix, folder, used)
+    got, w = (None, "") if key in NO_PIXABAY else pixabay_photo(key, pix, folder, used)
     if got:
         return got, w
     why.append(w)

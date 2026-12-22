@@ -46,6 +46,7 @@ Pick "headline" only when nothing fits. The first scene shows the hook's words b
 HONESTY AND SCREEN TEXT
 - Show only numbers the voice has said by then, with the same number and unit, commas in big ones. Labels under 6 words, and they never add a fact the voice doesn't say.
 - Never a painted chart, gauge, experiment or measurement. Those are diagrams.
+- People wear ordinary outdoor or work clothes. Never swimwear or bare skin, so no sunbathers or swimmers.
 - If a line imagines something, show the imagined thing in one believable scene.
 
 THREE SCENES THAT WORK (learn the thinking, don't copy)
