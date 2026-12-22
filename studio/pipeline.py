@@ -326,6 +326,22 @@ def _set_held(video_id, what):
     db.put(HELD_KEY, d)
 
 
+LET_GO_KEY = "ideas_let_go"
+KEEP_IDEA_DAYS = 14
+
+
+def keeping_idea(now=None):
+    """Ids of held Shorts whose idea is still their own: the ones held by choice, and any real (autopilot) Short held to be
+    re-made, for two weeks after its last make. Short 127 (2026-12-22) was held and re-made like a test, so its idea went
+    back on the list and Short 130 was made from the very same one."""
+    from studio.__main__ import TEST_HOLD
+    since = (now or time.time()) - KEEP_IDEA_DAYS * 86400
+    gone = set(db.get(LET_GO_KEY) or [])
+    held = {r["id"] for r in db.q("SELECT id FROM videos WHERE idem_key LIKE 'auto-%' AND state='rejected' AND error=? "
+                                  "AND COALESCE(finished, updated, created, 0)>?", TEST_HOLD, since)}
+    return (held - gone) | set(held_by_choice())
+
+
 def hold(video_id):
     """Takes a finished Short that passed its checks out of the posting line, when Connor asks for it: it can be re-made
     (studio test --video) and promoted later. It still counts as one that passed, and its idea stays its own. One already
@@ -346,6 +362,7 @@ def hold(video_id):
         return None, (f"Video {video_id} is {v['state'] if v else 'missing'}. Only a finished Short that passed its checks "
                       "and hasn't started uploading can be held; nothing done.")
     _set_held(video_id, {"t": now, "title": v["title"]})
+    db.put(LET_GO_KEY, [i for i in db.get(LET_GO_KEY) or [] if i != int(video_id)])
     if v["topic_id"]:
         topics.set_status(v["topic_id"], "in_production", publish_status="held")
     db.insert("INSERT INTO decisions(t, area, decision, evidence) VALUES(?,?,?,?)", now, "publish",
@@ -354,10 +371,11 @@ def hold(video_id):
 
 
 def let_go(video_id):
-    """Gives up on a Short held by choice: it stays held, and its idea can be used for a new one."""
-    if int(video_id) not in held_by_choice():
-        return None, f"Video {video_id} isn't held by choice; nothing done."
+    """Gives up on a held Short: it stays held, and its idea can be used for a new one."""
+    if int(video_id) not in keeping_idea():
+        return None, f"Video {video_id} isn't a held Short that keeps its idea; nothing done."
     _set_held(video_id, None)
+    db.put(LET_GO_KEY, sorted(set(db.get(LET_GO_KEY) or []) | {int(video_id)}))
     topics.release_tested()
     return True, f"Video {video_id} stays held, and its idea can be used for a new Short."
 
