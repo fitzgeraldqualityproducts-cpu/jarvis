@@ -21,7 +21,7 @@ When asked to "update Jarvis" after a PR merge (PC, PowerShell, in the Jarvis fo
 1. Pull main and 2. install dependencies: let Jarvis's own updater do it, so it merges with his local
    edits, runs `uv pip install -r requirements.txt` if it changed, self-checks and rolls back on failure:
    `$s = irm http://127.0.0.1:8765/state; irm -Method Post http://127.0.0.1:8765/say -Headers @{'X-Jarvis-Token'=$s.token} -ContentType 'application/json' -Body '{"text":"update"}'`
-   (same as typing "update" in his box). If he's down (no answer on 8765), ask Connor to open him first.
+   (same as typing "update" in his box). While a Short or clip is being made he installs it once that ends. If he's down (no answer on 8765), ask Connor to open him first.
 3. Restart all Jarvis processes: he restarts himself once idle (he waits for clipper/studio jobs,
    `jarvis.background_busy()`). Never kill him mid-job; if he must be restarted by hand, ask Connor.
 4. Confirm the new commit is running: `git rev-parse --short HEAD` matches the merge commit, `jarvis.log`
