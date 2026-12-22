@@ -272,6 +272,17 @@ def searches(art_words):
     return [" ".join(words[:n]) for n in range(len(words), 1, -1)] or ([words[0]] if words else [])
 
 
+_STATE = set("""soft-boiled hard-boiled boiling boiled cooking steaming sleeping asleep running falling holding pressing
+splashing person people hand hands water table kitchen room street city""".split())
+
+
+def main_words(art_words):
+    """The things a picture is of, for "do these two show the same thing?": {"egg"} for an egg boiling in a pan and for a
+    soft-boiled egg in a cup. Empty for a picture no everyday photo can show."""
+    asks = searches(art_words)
+    return {w[:-1] if w.endswith("s") else w for w in (asks[-1].split() if asks else []) if w not in _STATE}
+
+
 def colourless(path):
     """True for a black-and-white photo: between two colour pictures it looks like a mistake (a coffee mug, 2026-12-22)."""
     from PIL import Image
