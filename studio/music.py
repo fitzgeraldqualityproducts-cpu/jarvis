@@ -93,11 +93,16 @@ def mix(voice, music, end, out):
     off = start_offset(music, end)
     if off:
         print(f"[studio] music: its own fade-out came {off:.1f} s too early; started {off:.1f} s into the track")
-    graph = (f"[0:a]aformat=sample_rates=48000:channel_layouts=stereo,asplit=2[v][key];"
+    # Newer ffmpeg reads the inputs side by side, so the voice can finish a moment before the music has all been read.
+    # The ducking and a duration=first mix both stop right there, which cut the music's end off at random (up to 0.4 s
+    # measured, a wholly silent end card once in GitHub's tests). So both sides of the ducking run on in silence (apad),
+    # and only the last atrim ends the track.
+    graph = (f"[0:a]aformat=sample_rates=48000:channel_layouts=stereo,asplit=2[v][k];[k]apad[key];"
              f"[1:a]aformat=sample_rates=48000:channel_layouts=stereo,atrim={off:.3f}:{off + end:.3f},asetpts=PTS-STARTPTS,"
-             f"volume={LEVEL},afade=t=in:d=0.4,afade=t=out:st={fade_out:.3f}:d=0.6[m];"
+             f"volume={LEVEL},afade=t=in:d=0.4,afade=t=out:st={fade_out:.3f}:d=0.6,apad[m];"
              f"[m][key]sidechaincompress=threshold=0.03:ratio=4:attack=15:release=350[duck];"
-             f"[v][duck]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.84:level=false[out]")
+             f"[v][duck]amix=inputs=2:duration=longest:normalize=0,atrim=0:{end:.3f},"
+             f"alimiter=limit=0.84:level=false[out]")
     media.run(["-y", "-i", str(voice), "-i", str(music), "-filter_complex", graph, "-map", "[out]", "-ar", "48000",
                str(out)])
     return Path(out)
