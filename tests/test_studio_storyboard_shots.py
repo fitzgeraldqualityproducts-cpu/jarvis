@@ -328,7 +328,7 @@ def test_real_photo_replaces_the_ai_picture_and_is_credited(three, fake_voice, m
 
 def test_the_openings_second_photo_is_shown_and_credited(three, fake_voice, monkeypatch, tmp_path):  # noqa: F811
     from PIL import Image
-    from studio import config, db, engines, motion, opening
+    from studio import config, db, engines, motion, openphoto
     from test_studio_video import SCENES, _make
     _nasa_photo_fakes(monkeypatch, tmp_path)
     other = tmp_path / "other_hd.png"
@@ -337,8 +337,8 @@ def test_the_openings_second_photo_is_shown_and_credited(three, fake_voice, monk
     def find(scenes, raws, photos, folder):
         photos[0]["second"] = {"path": str(other), "info": dict(photos[0], id="B", title="the X-59 from behind")}
         return True
-    monkeypatch.setattr(opening, "find", find)
-    monkeypatch.setattr(opening, "MIN_SPAN", 0.5)
+    monkeypatch.setattr(openphoto, "find", find)
+    monkeypatch.setattr(openphoto, "MIN_SPAN", 0.5)
     monkeypatch.setattr(motion, "camera_mode", lambda: "lively")
     monkeypatch.setattr(engines, "RUNNER", _upgraded_runner([], {}))
     config.set_values(outputs_dir=str(tmp_path / "D-Jarvis" / "studio"), real_photos=True)

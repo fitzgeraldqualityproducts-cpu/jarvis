@@ -145,3 +145,20 @@ def test_a_big_number_is_written_the_way_it_is_said():
     assert screenplan.numbers("1.5 billion") == {"1500000000"} and screenplan.numbers("Voyager 1 messages") == set()
     assert not screenplan.twice("93 million miles", "It's 93 million miles")            # the number hold, as before
     assert screenplan.twice("the Sun: 93 million miles", "It's 93,000,000 miles away")
+
+
+def test_a_number_in_words_is_the_same_number():
+    """Short 116 (2026-12-22): "ABOUT 100 ELEPHANTS" over the caption "about a hundred elephants!", "1,000,000,000 m³"
+    over "a billion cubic meters", and "Half a gram" shown before the voice said it."""
+    from studio import rules, screenplan as sp
+    assert sp.numbers("about a hundred elephants!") == {"100"} and sp.numbers("a billion cubic meters") == {"1000000000"}
+    assert sp.numbers("Half a gram") == {"0.5"} and sp.numbers("eleven hundred flashes") == {"1100"}
+    assert sp.numbers("a few hundred, half of them, one of them") == set()
+    assert sp.twice("ABOUT 100 ELEPHANTS", "about a hundred elephants!")
+    assert sp.twice("WATER IN A CLOUD Half a gram", "half a gram per cubic meter")       # the label goes...
+    assert not sp.twice("Half a gram", "half a gram per cubic meter")                    # ...and the number may stay
+    got = rules.spoken_scale("That cube holds a billion cubic meters.", {"value": "1,000,000,000 m³"})
+    assert got["value"] == "1 billion m³"
+    words = [{"w": w, "s": 0.4 * i} for i, w in enumerate("A cloud holds only half a gram per cubic meter".split())]
+    assert sp.value_time({"value": "Half a gram"}, words, 0, 6) == 1.6
+    assert sp.value_time({"value": "1 billion m³"}, [{"w": w, "s": i} for i, w in enumerate("it is a billion now".split())], 0, 6) == 2

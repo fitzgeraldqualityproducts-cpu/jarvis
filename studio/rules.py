@@ -868,6 +868,8 @@ def spoken_scale(line, scene):
         return scene
     said = [(float(m.group(1).replace(",", "")) * SCALE_WORDS[m.group(2).lower()], f"{m.group(1)} {m.group(2).lower()}")
             for m in HEARD_DIGITS.finditer(_t(line)) if m.group(2)]
+    said += [(SCALE_WORDS[m.group(1).lower()], f"1 {m.group(1).lower()}")         # "a billion" (Short 116)
+             for m in re.finditer(r"\b(?:an?|one)\s+(million|billion|trillion)\b", _t(line), re.I)]
     sc = dict(scene)
     for f in ("value", "right"):
         for v, written in _screen_values(sc.get(f)) if said and isinstance(sc.get(f), (str, int, float)) else []:

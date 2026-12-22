@@ -79,20 +79,31 @@ UNIT_AFTER = {"d", "day", "days", "h", "hr", "hrs", "hour", "hours", "min", "min
               "ton", "tons", "mph", "kph", "times", "x", "percent", "light", "au"}
 
 
-def _whole(m):
-    """"93 million" -> "93000000", so it is the same number as "93,000,000"."""
+WORD_SCALE = re.compile(r"\b([a-z]+)\s+(hundred|thousand|million|billion|trillion)\b", re.I)
+HALF_A = re.compile(r"\bhalf\s+an?\s+(?=[a-z])", re.I)
+
+
+def in_digits(text):
+    """The text with its number words in digits, so the same number matches however it is written: "a hundred" and
+    "100", "93 million" and "93,000,000", "half a gram" and "0.5 gram" (Shorts 85 and 116 showed each pair at once)."""
     from studio import rules
-    if not m.group(2):
-        return m.group(0)
-    v = float(m.group(1).replace(",", "")) * rules.SCALE_WORDS[m.group(2).lower()]
-    return f"{v:.0f}" + (m.group(3) or "")
+
+    def scaled(m):
+        if not m.group(2):
+            return m.group(0)
+        return f"{float(m.group(1).replace(',', '')) * rules.SCALE_WORDS[m.group(2).lower()]:.0f}" + (m.group(3) or "")
+
+    def worded(m):
+        w = m.group(1).lower()
+        n = 1 if w in ("a", "an") else rules.WORD_NUM.get(w)
+        return m.group(0) if not n else f"{n * rules.SCALE_WORDS.get(m.group(2).lower(), 100.0):.0f}"
+    return HALF_A.sub("0.5 ", WORD_SCALE.sub(worded, rules.HEARD_DIGITS.sub(scaled, str(text or ""))))
 
 
 def numbers(text):
     """The quantities a text shows. A number that is part of a name ("Voyager 1", "Apollo 11", "Falcon 9": a
     capitalised word right before it, no unit after it) isn't one (Short 118's false "same number twice")."""
-    from studio import rules
-    t = re.sub(rules.HEARD_DIGITS.pattern, _whole, str(text or ""), flags=re.I)
+    t = in_digits(text)
     named = [m.group(2) for m in NAMED.finditer(t) if m.group(1).lower() not in COUNTERS
              and (m.group(3) or "").lower() not in UNIT_AFTER and m.group(3) not in ("%", "°")]
     out = {w for w in toks(t) if NUM.search(w)}
@@ -107,10 +118,8 @@ def twice(a, b):
     over the caption "travels at 761 miles an hour"). A bare number with its unit ("150 lb") beside the caption is
     the number hold and is fine. The finished-video check (screentext) uses this same rule, so what the plan lets
     through is what the check accepts."""
-    from studio import rules
-
     def words(t):                                # ("million" belongs to its number)
-        return sum(1 for w in toks(t) if not NUM.search(w) and w not in rules.SCALE_WORDS)
+        return sum(1 for w in toks(in_digits(t)) if not NUM.search(w))
     return bool(numbers(a) & numbers(b)) and words(a) >= 2 and words(b) >= 2
 
 
@@ -381,7 +390,7 @@ def value_time(ov, words, s0, s1):
     from studio import rules
     if not isinstance(ov, dict):
         return None
-    vals = rules._screen_values(ov.get("right") if ov.get("kind") == "equation" else ov.get("value"))
+    vals = rules._screen_values(in_digits(ov.get("right") if ov.get("kind") == "equation" else ov.get("value")))
     if not vals:
         return None
     target = vals[0][0]

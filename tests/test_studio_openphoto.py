@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from studio import art, craft, finalreview, opening, picfix, video
+from studio import art, craft, finalreview, openphoto, picfix, video
 from test_studio_foundation import studio_home  # noqa: F401
 
 
@@ -17,7 +17,7 @@ def _photo(path, seed, size=(1200, 1600)):
 
 @pytest.fixture
 def short(tmp_path, monkeypatch, studio_home):  # noqa: F811
-    monkeypatch.setattr(opening, "FORCE", True)
+    monkeypatch.setattr(openphoto, "FORCE", True)
     monkeypatch.setattr(art, "fit_on", lambda: False)
     a = art.framed_photo(_photo(tmp_path / "a.jpg", 1), tmp_path / "a_hd.png", info={})
     scenes = [{"real": "lightning", "art": "a storm", "shots": [{"art": "a storm"}]}, {"art": "a cloud"}]
@@ -38,28 +38,28 @@ def test_another_photo_of_the_same_thing_takes_over_halfway(short, monkeypatch):
     copy = _photo(folder / "b.jpg", 1)                                    # the same picture under another name: no
     asked = _found(monkeypatch, (copy, {"id": "B", "title": "copy", "page": "https://x/b"}),
                    (_photo(folder / "c.jpg", 9), {"id": "C", "title": "other", "page": "https://x/c"}))
-    assert opening.find(scenes, raws, photos, folder) and asked == [{"A"}]
-    path, info = opening.second(photos)
+    assert openphoto.find(scenes, raws, photos, folder) and asked == [{"A"}]
+    path, info = openphoto.second(photos)
     assert info["id"] == "C" and "path" not in info and Image.open(path).size == (1080, 1920)
     crops = {(0, 1): "closer.png", (0, 2): "closer2.png", (1, 1): "x.png"}
-    out, got = opening.shots(scenes, photos, [3.6, 3.0], crops)
+    out, got = openphoto.shots(scenes, photos, [3.6, 3.0], crops)
     assert got == {(0, 1): path, (1, 1): "x.png"} and len(out[0]["shots"]) == 2 and out[0]["shots"][1]["crop"]
-    assert opening.shots(scenes, photos, [2.2, 3.0], crops) == (scenes, crops)          # too short for two
+    assert openphoto.shots(scenes, photos, [2.2, 3.0], crops) == (scenes, crops)          # too short for two
     photos.pop(0)
-    assert opening.shots(scenes, photos, [3.6, 3.0], crops) == (scenes, crops)          # it goes with the first
+    assert openphoto.shots(scenes, photos, [3.6, 3.0], crops) == (scenes, crops)          # it goes with the first
 
 
 def test_off_or_nothing_else_leaves_the_opening_alone(short, monkeypatch):
     scenes, raws, photos, folder = short
     _found(monkeypatch, (_photo(folder / "b.jpg", 1), {"id": "B"}))
-    assert not opening.find(scenes, raws, photos, folder) and opening.second(photos) is None
+    assert not openphoto.find(scenes, raws, photos, folder) and openphoto.second(photos) is None
     monkeypatch.setattr(craft, "photo", lambda *a, **k: (None, "none"))
-    assert not opening.find(scenes, raws, photos, folder)
-    monkeypatch.setattr(opening, "FORCE", False)
+    assert not openphoto.find(scenes, raws, photos, folder)
+    monkeypatch.setattr(openphoto, "FORCE", False)
     _found(monkeypatch, (_photo(folder / "c.jpg", 9), {"id": "C"}))
-    assert not opening.find(scenes, raws, photos, folder)
-    monkeypatch.setattr(opening, "FORCE", True)
-    assert not opening.find(scenes, raws, {0: {"id": "S", "drawn": True}}, folder)       # a drawn planet stays
+    assert not openphoto.find(scenes, raws, photos, folder)
+    monkeypatch.setattr(openphoto, "FORCE", True)
+    assert not openphoto.find(scenes, raws, {0: {"id": "S", "drawn": True}}, folder)       # a drawn planet stays
 
 
 def test_the_stills_check_sees_it_and_can_turn_only_it_down(short, monkeypatch):
@@ -76,10 +76,10 @@ def test_the_stills_check_sees_it_and_can_turn_only_it_down(short, monkeypatch):
     before = dict(raws)
     video._stills_check(1, scenes, ["Lightning!", "A cloud."], raws, photos, folder, {}, {})
     assert seen == [([0, 1, 2], ["Lightning!", "A cloud.", "Lightning!"], [0, 2])]
-    assert opening.second(photos) and raws == before
+    assert openphoto.second(photos) and raws == before
     bad[2] = "blurry"
     used = {}
     video._stills_check(1, scenes, ["Lightning!", "A cloud."], raws, photos, folder, used, {})
-    assert opening.second(photos) is None and raws == before and 0 in photos and "turned down" in used["opening_second"]
+    assert openphoto.second(photos) is None and raws == before and 0 in photos and "turned down" in used["opening_second"]
     video._stills_check(1, scenes, ["Lightning!", "A cloud."], raws, photos, folder, {}, {}, only={1})
     assert seen[-1][0] == [1]
