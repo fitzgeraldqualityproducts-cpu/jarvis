@@ -268,23 +268,34 @@ def searches(art_words):
     return [" ".join(words[:n]) for n in range(len(words), 1, -1)] or ([words[0]] if words else [])
 
 
-def everyday(art_words, folder, fits, used=()):
-    """(search, path, info) of the first Pixabay photo of an everyday picture that fits(search, path, info) accepts, or None.
-    Short 129 (2026-12-22, boiling an egg): the painted eggs failed, Commons has no photo titled "brown egg boiling in a",
-    and both egg scenes showed Earth instead. No Claude call. Never raises."""
-    tried = set(used)
+def everyday(art_words, folder, used=(), most=6):
+    """[(search, path, info)]: Pixabay photos that may show an everyday picture, two per search, for the picture check to
+    choose from. Short 129 (2026-12-22, boiling an egg): the painted eggs failed, Commons has no photo titled "brown egg
+    boiling in a", and both egg scenes showed Earth instead. A photo whose own tags name neither of the picture's first two
+    things is left out (a misty field came first for "heavy rain hammering walker"). No Claude call. Never raises."""
+    out, tried = [], set(used)
     try:
-        for q in searches(art_words):
-            for _ in range(2):                         # the best two photos of each search
+        asks = searches(art_words)
+        main = [w[:-1] if w.endswith("s") else w for w in re.split(r"[ -]", asks[-1])] if asks else []
+        for q in asks:
+            got = 0
+            for _ in range(4):
                 path, info = pixabay_photo(q, q, folder, tried)
                 if not path:
                     break
                 tried.add(info["id"])
-                if fits(q, path, info):
-                    return q, path, info
+                tags = str(info.get("title") or "").split("(", 1)[-1].lower()
+                if not any(w in tags for w in main if len(w) > 2 and w not in _LOOKS and w != "heavy"):
+                    continue
+                out.append((q, path, info))
+                got += 1
+                if got == 2 or len(out) >= most:
+                    break
+            if len(out) >= most:
+                break
     except Exception as e:
         print(f"(everyday photo search skipped: {str(e)[:100]})")
-    return None
+    return out
 
 
 def find(name, folder, used=()):
