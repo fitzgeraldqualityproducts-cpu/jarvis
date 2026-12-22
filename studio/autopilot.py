@@ -67,9 +67,9 @@ def clear_streak():
     """Lifts a stop for failures in a row once a Short made meanwhile has passed (2026-12-19: Short 110 was still being
     built when three older ones failed; it passed and went public, but nothing new was made for days). True if it did."""
     h = halted()
-    if not (isinstance(h, dict) and h.get("streak")) or failure_streak() >= config.general()["stop_after_failures"]:
-        return False
-    resume()
+    if not (isinstance(h, dict) and h.get("streak")) or failure_streak():
+        return False                      # the newest finished Short still failed. A failed one re-made as a held test
+    resume()                              # leaves the count, which lifted this by mistake (Short 120, 2026-12-22)
     health.recovery("autopilot", "a later Short passed its checks", "making new Shorts again")
     return True
 

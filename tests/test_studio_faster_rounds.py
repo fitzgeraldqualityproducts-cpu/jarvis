@@ -268,6 +268,8 @@ def test_a_later_pass_lifts_a_stop_for_failures_only(studio_home):  # noqa: F811
         db.insert("INSERT INTO videos(title, state, idem_key) VALUES(?,?,?)", "v", "failed", f"auto-x-{k}")
     autopilot.halt("the last Shorts failed", streak=True)
     assert not autopilot.clear_streak() and autopilot.halted()
+    db.run("UPDATE videos SET state='rejected' WHERE idem_key='auto-x-0'")      # a failed one re-made as a held test
+    assert not autopilot.clear_streak() and autopilot.halted()
     db.insert("INSERT INTO videos(title, state, idem_key) VALUES(?,?,?)", "v", "published", "auto-x-9")
     assert autopilot.clear_streak() and not autopilot.halted()
     autopilot.halt("a tool isn't working")                               # any other stop stays until it's sorted out
