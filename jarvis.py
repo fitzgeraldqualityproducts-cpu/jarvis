@@ -1590,6 +1590,16 @@ def mid_short():
         return False
 
 
+def heavy_program():
+    """Another program is using the heavy-job lock (a test Short, voice samples made on the side). Jarvis's own job
+    tables don't list those, so an update could change the code files under them (PC, 2026-12-22)."""
+    try:
+        import local_brain
+        return local_brain.heavy_running()
+    except Exception:
+        return False
+
+
 def typed_loop():
     """Answers what's typed into the display's "Type to Jarvis" box, just like speech."""
     while True:
@@ -1723,7 +1733,8 @@ def main():
     if "--text" not in sys.argv:
         workforce.recover()                                   # a project cut off by the last restart
         updater.start(lambda: is_busy() or workforce.busy() or nightschool.busy() or background_busy(),
-                      restart_jarvis, in_use=lambda: workforce.busy() or nightschool.busy() or background_busy() or mid_short())
+                      restart_jarvis, in_use=lambda: workforce.busy() or nightschool.busy() or background_busy() or mid_short()
+                      or heavy_program())
         updater.verify_on_start(restart_jarvis, is_busy)      # after an update: check the new version works
         learn.start(is_busy)
         start_clipper()

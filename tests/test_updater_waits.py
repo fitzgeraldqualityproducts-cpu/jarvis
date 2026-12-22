@@ -109,4 +109,19 @@ def test_jarvis_tells_both_sides():
     from conftest import ROOT
     src = (ROOT / "jarvis.py").read_text(encoding="utf-8")
     assert "in_use=lambda: workforce.busy() or nightschool.busy() or background_busy() or mid_short()" in src
+    assert "or heavy_program())" in src
     assert "studio_jobs.start(lambda: is_busy() or updater.holding())" in src
+
+
+def test_a_program_of_its_own_holding_the_heavy_lock_is_seen(studio_home):  # noqa: F811
+    """Voice samples made by a script of their own (2026-12-22) only take the lock."""
+    import local_brain
+    from studio import engines
+    assert not local_brain.heavy_running()
+    f = open(engines.data_dir() / "heavy.lock", "a+")
+    try:
+        assert engines._try_lock(f) and local_brain.heavy_running()
+    finally:
+        engines._unlock(f)
+        f.close()
+    assert not local_brain.heavy_running()
