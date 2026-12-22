@@ -23,7 +23,7 @@ from pathlib import Path
 
 import numpy as np
 
-from studio import config, data_dir, db, guard
+from studio import config, data_dir, db, guard, jobs
 
 W, H, FPS = 1080, 1920, 30
 BOX = {"x0": 80, "x1": W - 150, "y0": 250, "y1": 1150}       # visuals; captions sit below, Shorts UI around
@@ -631,7 +631,8 @@ When the scene type draws a diagram (compare, scale, equation, steps, wave, meas
 middle of the screen: keep the picture's subject in the top third, with open sky, ground or water below it.
 Honesty: AI pictures show places and objects. Never a staged "experiment result", a measurement reading, a
 chart or a lab photo, as if it were recorded evidence. A demonstration or measurement is drawn as a diagram
-(the scene "type"), never faked as a photo.
+(the scene "type"), never faked as a photo. Two things a line only compares or counts together stay apart: never
+lightning striking the desk in "tap your desk to 25, and that's 1,100 flashes" (Short 94), only the flashes.
 Everyday comparisons: when a line uses a stand-in ("a ball circling you, a lamp across the room"), the picture
 shows the REAL thing it stands for (the Moon lit by the Sun), since the words already carry the comparison, and
 the scene type (steps, compare) draws the stand-in's logic. Picture makers can't stage props: a room, a lamp or
@@ -2602,6 +2603,21 @@ def _stills_fit(scenes, got):
 NO_CLAUDE = False       # set by `sample --style`: a re-render in another picture style asks Claude nothing
 
 
+class StillsWait(jobs.QuotaWait):
+    """The pictures of a real Short can't be judged yet: Claude's limit is reached."""
+
+
+def _wait_for_claude(video_id, e):
+    """Raises StillsWait for a real Short, whose render then starts again (its pictures are kept) when Claude is back.
+    Short 122 (2026-12-21) hit the plan's 5-hour limit here, went on unchecked and showed a thick lock of hair for "as
+    thin as a hair". A test render goes on as before: somebody is waiting for it, and it is held anyway."""
+    v = db.video(video_id)
+    if not v or v["state"] != "rendering" or db.get("test_pause"):
+        return
+    db.set_video(video_id, meta=json.dumps(dict(json.loads(v["meta"] or "{}"), stills_wait=True)))
+    raise StillsWait(f"the pictures wait for Claude's check: {str(e)[:160]}", getattr(e, "until", None))
+
+
 def _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, look="diagram", stock=False,
                   first_light=None, only=None):
     """The pictures are judged before anything is drawn on them (config stills_check, on by default). A picture
@@ -2618,12 +2634,21 @@ def _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, loo
     try:
         res = finalreview.stills_check(video_id, raws if only is None else {k: raws[k] for k in raws if k in only},
                                        lines, photos, peak=peak)
-    except Exception as e:                        # (a used-up daily cap included: the after-render review still runs)
+    except jobs.QuotaWait as e:
+        _wait_for_claude(video_id, e)
+        used["stills"] = f"not checked ({str(e)[:160]})"
+        return
+    except Exception as e:                        # (the after-render review still runs)
         used["stills"] = f"not checked ({str(e)[:160]})"
         return
     if res is None:
         return
     bad, how = sorted(res["bad"]), {}
+    for k, sc in enumerate(scenes):               # its extra shots are then crops of the new picture (hard_shot_crops)
+        if isinstance(sc, dict) and (only is None or k in only):
+            sc.pop("swapped", None)
+            if k in bad:
+                sc["swapped"] = True
     asked = _asked_for(video_id, scenes, bad, res.get("instead"), raws, photos, how, folder)
     clips = _stock_stills(scenes, [k for k in bad if k not in how and k not in asked], folder) if stock and bad else {}
     painted = {k: photos[k]["painted"] for k in bad if k not in clips and k not in how and k not in asked and (photos.get(k) or {}).get("painted")
@@ -3241,8 +3266,8 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                 scenes, hard = art.hard_shot_crops(scenes, raws, photos, folder)
                 if hard:
                     crops = {**crops, **hard}
-                    used["hard_shots"] = (f"{len(hard)} extra shot(s) of a hard-to-draw subject are closer crops of its "
-                                          "checked picture, not new paintings")
+                    used["hard_shots"] = (f"{len(hard)} extra shot(s) of a hard-to-draw subject or a swapped picture are "
+                                          "closer crops of the checked picture, not new paintings")
             if raws and depth and (art.shots_on() or motion.camera_mode() == "lively") and any(
                     isinstance(sc, dict) and len(sc.get("shots") or []) > 1 for sc in scenes):
                 progress("Painting the extra shots the storyboard asks for")
@@ -3276,6 +3301,8 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
             if look == "hud" and len(bgs) < len(scenes):
                 raise engines.EngineError(f"only {len(bgs)} of {len(scenes)} pictures came out")
             used["images"] = f"SDXL-Turbo: {len(bgs)} of {len(scenes)} scenes"
+        except StillsWait:
+            raise
         except Exception as e:
             bgs, bg_paths = {}, {}
             used["images"] = f"drawn backgrounds (the AI pictures weren't used: {str(e)[:200]})"
@@ -3445,6 +3472,10 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
         except Exception as e:
             used["music"] = f"{used.get('music', 'none')}; the ambient bed failed too: {str(e)[:120]}"
     beats = edit.beats_of(st["lines"], len(scenes))
+    if hud_list and eng["compose"] == "remotion":  # a number never shows before the voice gets to it
+        from studio import screenplan
+        if screenplan.mode():
+            hud_list = screenplan.wait_for_voice(hud_list, words, starts)
     cue_list = edit.cues(starts, beats, hud_list, words)
     if core_look:                                  # a pattern interrupt between 8 and 14 s
         ic = rules.interrupt_cue(starts, beats, words)
@@ -3542,6 +3573,10 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                         wait = text_wait(cap_props.get("pages"), starts[k], starts[k + 1]) or 0
                         if at is not None and at - wait > 0.6:
                             ovs[k] = dict(ov, valueAt=round(at - wait, 3))
+            def comes_in(k):                       # when scene k's counter and card appear, seconds into it
+                wait = text_wait(cap_props.get("pages"), starts[k], starts[k + 1]) or 0
+                own = 0 if k in ovs else float((hud_list[k] or {}).get("textAt") or 0) if hud_list else 0
+                return max(wait, own)
             props = {"fps": FPS, "width": W, "height": H, "duration": round(end, 3), "audio": padded.name,
                      "words": [{"w": w["w"], "s": float(w["s"]), "e": float(w["e"])} for w in words],
                      "palette": {k: pal[k] for k in ("cyan", "amber", "text", "background")},
@@ -3557,9 +3592,7 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                                  **({"overlay": ovs[k]} if k in ovs else {}),
                                  **({"transition": scenes[k]["transition"]}
                                     if scenes[k].get("transition") in ("fade", "zoom") and board_on else {}),
-                                 **({"textAt": text_wait(cap_props.get("pages"), starts[k], starts[k + 1])}
-                                    if look == "hud" and k and text_wait(cap_props.get("pages"), starts[k],
-                                                                         starts[k + 1]) else {})}
+                                 **({"textAt": comes_in(k)} if look == "hud" and k and comes_in(k) else {})}
                                 for k in range(len(scenes))],
                      **({"fx": cue_list} if lively else {})}
             with engines.heavy("Remotion render"):
@@ -3655,8 +3688,9 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
     meta["render"] = rep
     from studio import picfix as _pf_best
     if not _pf_best.pending(meta):                        # a fresh render (not a redo round): an older kept cut is stale
-        meta.pop("best_cut", None)
-        meta.pop("kept_best", None)
+        # ...and so are an older make's redo rounds: the re-made Short 94 got no redo for a major picture fault
+        for old in ("best_cut", "kept_best", "redo_round", "redo_history", "peak_round", "text_redo_round"):
+            meta.pop(old, None)
     db.set_video(video_id, path=str(out), duration=round(end, 2), meta=json.dumps(meta))
     media.save_jpeg(imgs[0], folder / "thumb.jpg", width=540)
     try:                                                      # the Short's own cover (Canva template layout)

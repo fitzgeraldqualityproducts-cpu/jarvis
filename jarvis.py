@@ -1193,7 +1193,7 @@ def start_studio():
         if studio_config.enabled():
             import atexit
             from studio import jobs as studio_jobs
-            studio_jobs.start(is_busy)
+            studio_jobs.start(lambda: is_busy() or updater.holding())     # no new job on half-updated code
             atexit.register(studio_jobs.shutdown, 3)
     except Exception as e:
         print(f"(YouTube business module didn't start: {e})")
@@ -1672,7 +1672,7 @@ def main():
     if "--text" not in sys.argv:
         workforce.recover()                                   # a project cut off by the last restart
         updater.start(lambda: is_busy() or workforce.busy() or nightschool.busy() or background_busy(),
-                      restart_jarvis)
+                      restart_jarvis, in_use=lambda: workforce.busy() or nightschool.busy() or background_busy())
         updater.verify_on_start(restart_jarvis, is_busy)      # after an update: check the new version works
         learn.start(is_busy)
         start_clipper()

@@ -383,6 +383,27 @@ def value_time(ov, words, s0, s1):
     return None
 
 
+SAID_LEAD = 0.15         # a number comes in this many seconds before its word starts
+MIN_SHOWN = 1.2          # and is on screen at least this long before the scene ends
+
+
+def wait_for_voice(hud_list, words, starts):
+    """The counters, each with "textAt" (seconds into its scene) when the voice says its number later in the line: the
+    re-made Short 94 showed "1,100 flashes" while the voice was still at "tap your desk once a second to 25". The
+    opening's counter, and one whose number isn't said, stay as they are."""
+    out = list(hud_list or [])
+    for k, h in enumerate(out):
+        if not 0 < k < len(starts) - 1 or not isinstance(h, dict) or h.get("carried") or not h.get("value"):
+            continue
+        at = value_time({"value": h["value"]}, words, starts[k], starts[k + 1])
+        if at is None:
+            continue
+        at = min(at - SAID_LEAD, starts[k + 1] - starts[k] - MIN_SHOWN)
+        if at > 0.6:
+            out[k] = dict(h, textAt=round(at, 3))
+    return out
+
+
 def mode():
     """Config "screen_plan": on (default) | off."""
     try:

@@ -31,8 +31,12 @@ BRANCH = "main"
 REMOTE_REF = "refs/remotes/updates/main"
 FIRST_CHECK = 3 * 60            # seconds after start
 EVERY = 3 * 3600                # then every 3 hours
+WAIT_POLL = 5                   # a found update looks this often whether the job it waits for has ended
 _lock = threading.Lock()
 _ready = threading.Event()      # an update is installed and waiting for a restart
+_waiting = threading.Event()    # an update was found while something is being made: installed as soon as that ends
+_installing = threading.Event()
+_in_use = lambda: False         # start() sets this: is a Short, a clip or a team project being made right now?
 
 
 def _cfg():
@@ -138,6 +142,12 @@ def _summary(old, new):
     return subjects[:3]
 
 
+def holding():
+    """True from the moment the code files start to change until the restart: the studio starts no new job then, since
+    it would run on half old and half new code (each picture and render step is a fresh process that reads the files)."""
+    return _installing.is_set() or _ready.is_set()
+
+
 def check(manual=False):
     """Looks for an update and installs it. Returns (what to say or None, restart_needed)."""
     if not _lock.acquire(blocking=False):
@@ -148,6 +158,7 @@ def check(manual=False):
         print(f"(update check failed: {e})")
         return ("I couldn't check for updates just now. I'll try again later.", False) if manual else (None, False)
     finally:
+        _installing.clear()
         _lock.release()
 
 
@@ -187,6 +198,14 @@ def _check(manual):
         return ("I'm already up to date." if manual else None), False
     if new in state.get("skip", []) and not manual:
         return None, False
+    _installing.set()                            # first this, then the look, so no job slips in
+    if _in_use():
+        if new in state.get("skip", []):         # asked for by hand: still wanted when the wait is over
+            state["skip"] = [s for s in state["skip"] if s != new]
+            _save(state)
+        _waiting.set()
+        print(f"(update: {new[:8]} waits until nothing is being made)")
+        return ("There's an update. I'll install it as soon as what I'm making is finished." if manual else None), False
     selfedit.ensure_repo()                       # snapshot anything changed since
     _untrack_data()                              # databases are never part of an update
     old = _out("rev-parse", "HEAD")
@@ -390,19 +409,35 @@ def last_note():
     return _state().get("last_note") or "I haven't updated myself recently."
 
 
-def start(is_busy, restart):
-    """Background thread: checks now and then, restarts when Jarvis is free after an update."""
+def _restart_when_free(is_busy, restart):
+    """Restarts at the first quiet moment. (It used to give up for three hours when somebody spoke just then; the
+    studio starts nothing new until the restart, so that would hold up its Shorts.)"""
+    while True:
+        while is_busy():
+            time.sleep(5)
+        time.sleep(2)
+        if not is_busy():
+            print("(restarting to load the update)")
+            restart()
+            return
+
+
+def start(is_busy, restart, in_use=lambda: False):
+    """Background thread: checks now and then, restarts when Jarvis is free after an update. in_use: is something being
+    made (a Short, a clip)? The code files are never changed under it."""
+    global _in_use
+    _in_use = in_use
+
     def loop():
         time.sleep(FIRST_CHECK)
         while True:
-            if enabled():
+            asked = _waiting.is_set()
+            _waiting.clear()
+            if enabled() or asked:
                 _, needs_restart = check()
                 if needs_restart:
-                    while is_busy():
-                        time.sleep(5)
-                    time.sleep(2)
-                    if not is_busy():
-                        print("(restarting to load the update)")
-                        restart()
-            time.sleep(EVERY)
+                    _restart_when_free(is_busy, restart)
+            if _waiting.wait(EVERY):
+                while _in_use():
+                    time.sleep(WAIT_POLL)
     threading.Thread(target=loop, daemon=True, name="updater").start()

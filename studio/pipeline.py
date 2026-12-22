@@ -127,7 +127,9 @@ def generating_audio(v, ctx):
 
 
 def rendering(v, ctx):
-    from studio import video
+    from studio import claude, video
+    if json.loads(dict(v).get("meta") or "{}").get("stills_wait"):       # its pictures wait for Claude's check: no work until then
+        claude.check_open()
     video.render(v["id"], progress=lambda s: ctx.beat(s))
     return "validating"
 

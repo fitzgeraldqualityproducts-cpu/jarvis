@@ -84,17 +84,18 @@ def cues(starts, beats, huds=None, words=None):
         h = (huds or [None] * n)[k] if huds else None
         mid_taken = False
         counts = count_seconds(span)
+        lands = s0 + float((h or {}).get("textAt") or 0)              # a number that waits for the voice (screenplan)
         if h and h.get("num") is not None and h.get("from") is not None and h["from"] != h["num"] and k > 0 \
                 and counts:
-            until = s0 + counts
-            out.append({"t": round(s0, 3), "kind": "count", "scene": k, "until": round(until, 3)})
+            until = lands + counts
+            out.append({"t": round(lands, 3), "kind": "count", "scene": k, "until": round(until, 3)})
             out.append({"t": round(until, 3), "kind": "pop", "scene": k})
         elif h and h.get("num") is not None and not h.get("carried") and k > 0:
-            out.append({"t": round(s0 + 0.05, 3), "kind": "pop", "scene": k})      # the number lands
+            out.append({"t": round(lands + 0.05, 3), "kind": "pop", "scene": k})      # the number lands
         if beats[k] == "rehook" and k > 0:
             out.append({"t": round(s0, 3), "kind": "rehook", "scene": k})
         if beats[k] == "payoff" and k > 0:
-            out.append({"t": round(s0 + 0.05, 3), "kind": "payoff", "scene": k})
+            out.append({"t": round(lands + 0.05, 3), "kind": "payoff", "scene": k})
         if span > JUMP_AFTER and not mid_taken and 0 < k < n - 1:     # never in the last scene (the loop blend)
             mid = s0 + span / 2
             ws = [float(w["s"]) for w in words if s0 + 1.2 < float(w.get("s") or 0) < s1 - 1.0]

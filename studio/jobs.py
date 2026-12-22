@@ -275,8 +275,18 @@ def busy():
 
 
 def working():
-    """True while either lane is in the middle of a stage (a restart now would cut it off)."""
-    return _running.is_set() or _writing.is_set()
+    """True while either lane is in the middle of a stage (a restart now would cut it off), or a `studio test` makes a
+    Short in its own window (an update then would change the code under it)."""
+    return _running.is_set() or _writing.is_set() or testing()
+
+
+def testing():
+    """True while a `studio test` is running (it beats every minute)."""
+    try:
+        t = db.get("test_pause")
+        return isinstance(t, dict) and time.time() - float(t.get("beat") or 0) <= TEST_STALE
+    except Exception:
+        return False
 
 
 LIGHT = ("researching", "scripting", "fact_checking")   # Claude and web work only: fine while the clipper runs

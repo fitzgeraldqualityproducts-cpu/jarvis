@@ -289,6 +289,24 @@ def test_a_diagram_number_pops_when_the_voice_says_it():
     assert screenplan.value_time({"kind": "count", "value": "5"}, words, 9.3, 15.0) is None
 
 
+def test_a_counter_waits_until_the_voice_says_its_number():
+    said = "Tap your desk once a second to 25 and Earth has flashed eleven hundred times".split()
+    words = [{"w": w, "s": 10 + 0.4 * i} for i, w in enumerate(said)]
+    hud = {"value": "1,100 flashes", "num": 1100, "from": 1100}
+    starts = [0, 10, 17]
+    out = screenplan.wait_for_voice([dict(hud), dict(hud)], words, starts)
+    at = out[1]["textAt"]
+    assert "textAt" not in out[0] and at == round(0.4 * said.index("eleven") - screenplan.SAID_LEAD, 3)
+    cues = {c["kind"]: c["t"] for c in edit.cues(starts, ["hook", "payoff"], out, words)}
+    assert cues["pop"] == cues["payoff"] == round(10 + at + 0.05, 3)                # its sound lands with it
+    # said right away, not said at all, or only carried over: as before. Said at the very end: still readable
+    for h, st in (({"value": "25 taps"}, [0, 12.6, 17]), ({"value": "9 volts"}, starts), (dict(hud, carried=True), starts)):
+        assert "textAt" not in screenplan.wait_for_voice([None, h], words, st)[1]
+    assert screenplan.wait_for_voice([None, hud], words, [0, 10, 15.5])[1]["textAt"] == round(5.5 - screenplan.MIN_SHOWN, 3)
+    items = screenplan.timeline([], CAPTION, starts, out)
+    assert [i["s"] for i in items if i["scene"] == 1] == [10 + at]                  # the plan knows when it comes in
+
+
 def test_real_photo_is_judged_by_its_name_not_the_long_description(monkeypatch, tmp_path):
     from studio import art
     monkeypatch.setattr(art, "fit_on", lambda: True)

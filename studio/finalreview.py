@@ -195,7 +195,8 @@ Check every frame for:
   air with no lamp), lighting or shadows that don't match, a company logo or brand mark drawn on something
 - realism (Grok's ninth directive): every object must look like the real thing. A machine that looks like an animal
   (a spacecraft with bird wings), a hybrid of two things, the same thing shown twice (two Moons in one frame), the
-  wrong kind of thing (a soccer pitch for an American football field) or a picture in a clashing style is "major"
+  wrong kind of thing (a soccer pitch for an American football field), nature doing what it can't do (lightning
+  crawling along a table, unless the line describes a "what if") or a picture in a clashing style is "major"
 - anything misleading, or that looks like someone else's logo or brand
 - frame 1 must make sense on its own and make a viewer want to stay
 "realistic": true only when every object in every frame looks like the real thing (Grok's ninth directive's gate
@@ -336,7 +337,9 @@ two lampshades on one lamp, floating or disconnected objects such as a bulb hang
 lighting or shadows that don't match, a cheap or overly abstract look; a machine, vehicle, chip, hand or face that is
 melted, warped, stretched, doubled or fused is always "major", even when small), an object that doesn't look real (a
 spacecraft with bird wings or any hybrid of two things, the same thing shown twice such as two Moons, the wrong kind
-of thing such as a soccer pitch for an American football field: always "major"), a damaged photo (black blocks,
+of thing such as a soccer pitch for an American football field: always "major"), nature doing what it can't do
+(lightning crawling along a table, a flame burning under water; not a "what if" the line itself describes: always
+"major", even when the picture also fits the line), a damaged photo (black blocks,
 stripes of missing data, a scan seam), a person whose face is blurred or smeared, anything creepy or gory (food or
 icing dripping like blood, distorted faces: always "major"), or a logo or brand. "major" means a viewer would notice
 and it hurts trust or understanding; small style preferences are "minor". If everything is fine, give no problems.

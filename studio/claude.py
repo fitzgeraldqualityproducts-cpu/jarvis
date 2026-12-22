@@ -318,8 +318,9 @@ def _plan_busy(err):
 RUNNER = _claude          # tests swap this: (prompt, timeout, web) -> text
 
 
-def _shared_budget():
-    """The studio also counts toward Jarvis's one daily limit for background Claude calls (budget.py)."""
+def _budget_open():
+    """The studio also counts toward Jarvis's one daily limit for background Claude calls (budget.py): raises
+    QuotaWait when that is used up, or the plan's own limit was reached a moment ago."""
     if str(ROOT) not in sys.path:
         sys.path.insert(0, str(ROOT))
     import budget
@@ -327,7 +328,11 @@ def _shared_budget():
     if not ok:
         until = budget.paused_until()
         raise QuotaWait(f"waiting: {why}", until if until > time.time() else _tomorrow())
-    budget.spend("studio")
+    return budget
+
+
+def _shared_budget():
+    _budget_open().spend("studio")
 
 
 def _show(images):
@@ -351,6 +356,13 @@ def check_cap():
     if used_today() >= cap:
         # look again in 30 minutes (no Claude call is spent on a look), so raising the cap frees it soon
         raise QuotaWait(f"the studio has used today's {cap} Claude calls", min(_tomorrow(), time.time() + 1800))
+
+
+def check_open():
+    """Raises QuotaWait when a call can't be made now (today's calls used up, or the plan's limit reached), without
+    making or counting one."""
+    check_cap()
+    _budget_open()
 
 
 def ask(prompt, timeout=300, web=False, purpose="", images=(), model=None):
