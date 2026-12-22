@@ -711,7 +711,9 @@ def fix_dark(video_id, scenes, lines, raws, photos, used, look, only=None):
             from studio import footage
             night = str((scenes[k] or {}).get("real") or "").strip().lower() in footage.SKY_PHOTOS \
                 if k < len(scenes) and isinstance(scenes[k], dict) else False
-            if not too_dark(raws[k], footage.NIGHT_DARK_MAX if night and k in photos else None):
+            # a spacecraft on black space (studio/craft.py) is dark by nature too
+            craft = (photos.get(k) or {}).get("shows") == "craft"
+            if not too_dark(raws[k], footage.NIGHT_DARK_MAX if (night and k in photos) or craft else None):
                 continue
             painted = (photos.get(k) or {}).get("painted")
             if painted and Path(str(painted)) != Path(str(raws[k])) and Path(str(painted)).exists() \
