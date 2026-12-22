@@ -37,6 +37,7 @@ def mat(color, rough=0.55, metal=0.0, glow=0.0, coat=0.0):
     b.inputs["Metallic"].default_value = metal
     b.inputs["Coat Weight"].default_value = coat
     if glow:
+        b.inputs["Base Color"].default_value = (0, 0, 0, 1)        # only its own light, or warm lamps turn flames pink
         b.inputs["Emission Color"].default_value = rgb(color)
         b.inputs["Emission Strength"].default_value = glow
     MATS[key] = m
@@ -418,7 +419,7 @@ def mosquito(at, parent=None, rot=(0, 0, 0), size=1.0, seconds=2.0, fly=False, t
     dark = mat("#4b3a63", .45)
     ball((.03, .07, .03), (0, .06, .0), dark, e, (.35, 0, 0)), ball((.034, .04, .036), (0, 0, .012), dark, e)
     ball(.032, (0, -.045, .024), dark, e)
-    tube(.0045, .09, (0, -.115, -.004), mat("#e0567d", .4), e, (math.pi / 2 - .25, 0, 0), r2=.001, bevel=0)
+    tube(.0055, .1, (0, -.115, -.003), mat("#e0567d", .4), e, (math.pi / 2 + .35, 0, 0), r2=.001, bevel=0)
     for x in (-1, 1):
         ball(.021, (x * .02, -.062, .045), mat("#ffffff", .2, coat=1), e), ball(.0085, (x * .017, -.081, .045), mat("#120e14", .2), e)
         box((.03, .008, .007), (x * .02, -.076, .068), dark, e, (0, -x * .4, 0), .003)
@@ -440,7 +441,7 @@ def fire(at, size=1.0, seconds=2.0, seed=1, start=0.0):
     r = random.Random(seed)
     for i in range(9):
         x, h = r.uniform(-.16, .16) * size, r.uniform(.2, .5) * size
-        for k, (c, g) in enumerate((("#ff6200", .55), ("#ffc814", 1.0))):
+        for k, (c, g) in enumerate((("#ff5200", .8), ("#ffb400", 1.3))):
             f = 1 - .42 * k
             o = lathe([(.001, 0), (.055 * f, .03), (.075 * f, .12), (.045 * f, .24), (.001, .42 * f)], (at[0] + x, at[1] - k * .03 + r.uniform(-.04, .04), at[2] + r.uniform(0, .1) * size), mat(c, 1, glow=g), smooth=1, seg=16)
             if start:
