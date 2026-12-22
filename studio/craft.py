@@ -16,7 +16,7 @@ ROCKET = re.compile(r"\b(launch(?:es|ed|ing)?|lift(?:s|ed|ing)?[- ]?off|blast(?:
 IN_TITLE = re.compile(r"\b(spacecraft|probe|model|rover|lander|orbiter|telescope|selfie|self-portrait)\b", re.I)
 # not the machine: a map with a speck of it on it, or one part of it
 MAPS = re.compile(r"\b(heliosheath|heliosphere|heliopause|stagnation|magnetospher\w*|magnetotail|map|chart|diagram|"
-                  r"timeline|trajector\w*|locations?|antenna|solar arrays?|instruments?|mirrors?|close-?up|"
+                  r"timeline|trajector\w*|locations?|antenna|solar arrays?|instruments?|close-?up|"
                   r"logo|patch|poster|infographic)\b", re.I)
 LETTERS = 12              # a drawing with more printed letters than this (its own "NASA" aside) is a labelled one
 WIDE = 0.3                # in a photo only a line this much of its width counts: a title, not the signs on a wall
@@ -98,7 +98,12 @@ def views(name, folder):
     from studio import footage
     got, seen = [], set()
     base = re.sub(r"\s+\d+$", "", str(name))                 # "Voyager 1" -> "Voyager": how NASA titles most of them
-    for drawn, queries in ((False, [f"{name} spacecraft"]), (True, [f"{name} artist concept", f"{base} artist concept"])):
+    # the plain name last, and only when nothing was found: "James Webb Space Telescope spacecraft" finds 2 of the 97
+    # items that name it, but for Voyager or Cassini the plain name is mostly what they photographed
+    for drawn, queries in ((False, [f"{name} spacecraft"]), (True, [f"{name} artist concept", f"{base} artist concept"]),
+                           (False, [str(name)])):
+        if queries == [str(name)] and got:
+            break
         n = 0
         for q in dict.fromkeys(queries):
             try:

@@ -1,4 +1,6 @@
 """A named spacecraft is shown as itself, never by its launch rocket (Shorts 118 and 124; Connor's yes 2026-12-22)."""
+import urllib.parse
+
 import numpy as np
 import pytest
 from PIL import Image, ImageDraw
@@ -159,3 +161,17 @@ def test_the_dark_picture_rule_keeps_a_probe_on_black_space(monkeypatch, tmp_pat
     raws, photos, used = {0: p}, {0: {"id": "a", "shows": "craft", "painted": str(p)}}, {}
     picfix.fix_dark(1, [SC], [""], raws, photos, used, "hud")
     assert 0 in photos and not used
+
+
+def test_the_plain_name_is_searched_only_when_nothing_else_was_found(nasa, monkeypatch):
+    asked = []
+
+    def get(url):
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)["q"][0]
+        asked.append(q)
+        webb = [_item("e000349", "James Webb Space Telescope Mirror Seen in Full Bloom")] if q == "James Webb Space Telescope" else []
+        return {"collection": {"items": ITEMS + webb}}
+    monkeypatch.setattr(footage, "_nasa_get", get)
+    assert [i["id"] for _, i in craft.views("James Webb Space Telescope", nasa)] == ["nasa_e000349"]
+    asked.clear()
+    assert craft.views("Voyager 1", nasa) and "Voyager 1" not in asked
