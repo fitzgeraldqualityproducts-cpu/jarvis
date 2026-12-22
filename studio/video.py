@@ -3229,8 +3229,8 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                     picfix.fix_lettering(video_id, scenes, lines, raws, photos, used, look)
                     picfix.peak_takes(video_id, scenes, lines, raws, photos, used, look)
                 if raws:
-                    from studio import opening
-                    if opening.find(scenes, raws, photos, _eng.outputs_dir("videos", str(video_id), "photos")):
+                    from studio import opening as _open
+                    if _open.find(scenes, raws, photos, _eng.outputs_dir("videos", str(video_id), "photos")):
                         used["opening_second"] = "the opening changes to another real photo of the same thing"
                     _stills_check(video_id, scenes, lines, raws, photos, folder, used, meta, look=look,
                                   stock=look == "hud" and eng["footage"] == "pexels" and footage_ready(),
@@ -3271,8 +3271,8 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                     every = max(every, MEANING_HOLD)
                 scenes = art.fill_shots(scenes, spans, skip=set(photos), every=every)
                 scenes, crops = art.photo_shots(scenes, raws, spans, photos, folder, every=every)
-                from studio import opening
-                scenes, crops = opening.shots(scenes, photos, spans, crops)
+                from studio import opening as _open
+                scenes, crops = _open.shots(scenes, photos, spans, crops)
                 used["more_pictures"] = (f"{sum(len(sc.get('shots') or []) for sc in scenes if isinstance(sc, dict))}"
                                          f" storyboard shots for {len(scenes)} scenes")
             if raws and depth:                             # hard-to-draw subjects: crops of the checked picture
@@ -3343,10 +3343,10 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
     if record:
         db.run("DELETE FROM assets WHERE video_id=? AND (origin='generated' OR kind IN "
                "('photo:scene', 'footage:still'))", video_id)
-        from studio import art, footage as _fm, opening
+        from studio import art, footage as _fm, opening as _open
         shown, shown_info = dict(bg_paths), dict(photos)
-        if (0, 1) in shot_raws and opening.second(photos):        # credited like any other real photo
-            shown[-1], shown_info[-1] = opening.second(photos)
+        if (0, 1) in shot_raws and _open.second(photos):        # credited like any other real photo
+            shown[-1], shown_info[-1] = _open.second(photos)
         for k, bp in shown.items():
             if k in shown_info:
                 ph = shown_info[k]
