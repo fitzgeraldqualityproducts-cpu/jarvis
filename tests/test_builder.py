@@ -188,6 +188,13 @@ def test_tiktoks_own_closing_screen_is_not_part_of_the_format():
     assert "Swear freely" in text and "call to action: none" in text and "search" not in text.lower() and "end card" not in text.lower()
 
 
+def test_the_references_own_story_is_never_an_idea():
+    pid = db.insert("projects", name="t")
+    db.insert("refs", project_id=pid, measured={}, blueprint={"subject": "a red wine stain on a white couch that spreads to a whole town"})
+    assert not original.new_idea(pid, "You Drown the Couch Cleaning One Wine Stain", "You spill red wine on your best friend's white couch")
+    assert original.new_idea(pid, "The Reply-All That Shut Down the City", "You hit reply-all on the company email")
+
+
 def test_choppy_writing_is_noticed():
     assert write.choppy("You grab a slipper. You swing. You miss. You do not miss the lamp.")
     assert write.choppy("So you grab a slipper, take the biggest swing of your life, and miss it completely, but you do destroy the lamp.") is None

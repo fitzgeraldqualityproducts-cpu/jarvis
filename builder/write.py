@@ -20,7 +20,8 @@ IDEA_PROMPT = """Channel: {channel}
 
 Think up {n} story ideas for this channel. Each starts from one small everyday mistake, gets worse with every fix, and has a
 funny turn at the end. Anyone gets it in one listen, and each is genuinely different from the others. Spread them over the
-categories. No real people, brands, tragedies or politics. What can be drawn:
+categories. The format comes from a video about: {subject}. That story is taken: no idea may use its object, its accident or its
+way of fixing things. No real people, brands, tragedies or politics. What can be drawn:
 {menu}
 {learned}Already used or planned: {used}
 
@@ -92,12 +93,12 @@ def ideas(project_id):
     """Adds new ideas to the project's list; returns how many."""
     p = db.project(project_id)
     used = [r["title"] for r in db.q("SELECT title FROM ideas WHERE project_id=? ORDER BY id DESC LIMIT 60", project_id)]
-    ans = ask.data(IDEA_PROMPT.format(channel=concept.text(p), brief=blueprint.brief(p["blueprint"]), n=IDEAS, menu=stage.menu(),
+    ans = ask.data(IDEA_PROMPT.format(channel=concept.text(p), brief=blueprint.brief(p["blueprint"]), n=IDEAS, subject=p["blueprint"]["subject"] or "unknown", menu=stage.menu(),
                                       learned=_learned(p), used="; ".join(used) or "nothing yet"), "ideas")
     n = 0
     for i in (ans.get("ideas") if isinstance(ans, dict) else None) or []:
         title = str(i.get("title") or "").strip()[:100] if isinstance(i, dict) else ""
-        if title and i.get("hook") and original.new_idea(project_id, title, i.get("angle")):
+        if title and i.get("hook") and original.new_idea(project_id, title, i["hook"]):
             db.insert("ideas", project_id=project_id, title=title, hook=str(i["hook"])[:300],
                       angle=str(i.get("angle") or "")[:500], category=str(i.get("category") or "")[:60],
                       why=str(i.get("why") or "")[:300])
