@@ -31,7 +31,7 @@ def test_advise_mode_saves_problems_without_stopping_the_short(fakes, fake_voice
     from test_studio_video import _make
     config.set_values(final_review="advise")               # (block is the default since 2026-11-25)
     seen = []
-    answer = {"score": 7, "first_frame": 8, "problems": [{"frame": 3, "issue": "caption covers the diagram",
+    answer = {"score": 7, "first_frame": 8, "problems": [{"frame": 3, "issue": "the caption has a spelling mistake",
                                                           "severity": "major"}]}
     runner = _with_review(monkeypatch, answer, seen)
     real_make_runner = claude.RUNNER
@@ -41,10 +41,10 @@ def test_advise_mode_saves_problems_without_stopping_the_short(fakes, fake_voice
     assert len(seen) == 1 and "the first frame, before anything is said" in seen[0] and "look/" in seen[0]
     assert 'the narrator is saying "' in seen[0]
     row = db.one("SELECT * FROM qa_checks WHERE video_id=? AND check_name='final-cut review'", vid)
-    assert row["passed"] == 1 and "major: frame 3: caption covers the diagram" in row["detail"]
+    assert row["passed"] == 1 and "major: frame 3: the caption has a spelling mistake" in row["detail"]
     fr = json.loads(db.video(vid)["meta"])["final_review"]
     assert fr["major"] == 1 and fr["mode"] == "advise" and fr["score"] == 7.0
-    assert any("final review: caption covers the diagram" in str(r["detail"]) for r in db.q("SELECT * FROM lessons"))
+    assert any("final review: the caption has a spelling mistake" in str(r["detail"]) for r in db.q("SELECT * FROM lessons"))
     assert lessons is not None and real_make_runner is not None
 
 

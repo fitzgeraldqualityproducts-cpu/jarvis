@@ -74,6 +74,19 @@ def clear_streak():
     return True
 
 
+DAILY_TRY_HOURS = 20
+
+
+def daily_try(now=None):
+    """After a stop for failures in a row, one Short a day is still tried (2026-12-21: a stop on Dec 19 kept the channel
+    silent for nearly three days, long after the causes were fixed). If it passes, clear_streak lifts the stop; if it
+    fails, the stop stays until the next day's try. Config "autopilot_daily_try": false = stopped until resumed."""
+    h = halted()
+    if not (isinstance(h, dict) and h.get("streak")) or config.general().get("autopilot_daily_try", True) is False:
+        return False
+    return (now or time.time()) - max(float(h.get("t") or 0), float(h.get("tried") or 0)) >= DAILY_TRY_HOURS * 3600
+
+
 def _ready_count():
     """Finished Shorts waiting to go out, not counting one held for Connor's review (so it never stalls the line)."""
     from studio import script
@@ -100,12 +113,17 @@ def maybe_make(now=None):
     from studio import jobs, topics
     now = now or time.time()
     g = config.general()
-    if not config.enabled() or not g["autopilot"] or jobs.paused() or (halted() and not clear_streak()):
+    if not config.enabled() or not g["autopilot"] or jobs.paused():
         return None
+    trying = False
+    if halted() and not clear_streak():
+        trying = daily_try(now)
+        if not trying:
+            return None
     if not guard.locked_channel() or not topics.niche():
         return None
     st = status(now)
-    if st["failure_streak"] >= g["stop_after_failures"]:
+    if st["failure_streak"] >= g["stop_after_failures"] and not trying:
         halt(f"the last {st['failure_streak']} Shorts failed their checks", streak=True)
         return None
     if st["started_today"] >= st["max_per_day"]:
@@ -122,6 +140,8 @@ def maybe_make(now=None):
     n = st["started_today"] + 1
     db.put(f"autopilot_made_{_day(now)}", n)
     vid = jobs.create(idem_key=f"auto-{_day(now)}-{n}")
+    if trying:
+        db.put("autopilot_halted", dict(halted(), tried=now))
     health.recovery("autopilot", f"started Short {vid}", "queued", vid)
     return vid
 
