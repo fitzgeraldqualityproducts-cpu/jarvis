@@ -236,6 +236,8 @@ def _new_looks(argv):
     video.drawings_on = lambda: True        # Shorts 115/116: the shape and crowd drawings
     from studio import openphoto
     openphoto.FORCE = True                    # 2026-12-22: a second real photo in the opening
+    from studio import panels
+    panels.FORCE = True                       # 2026-12-22: "two pyramids" shown twice
     art.rich_on = lambda: True              # 2026-12-21: richer picture descriptions, framing per shot
     _style(argv)
     print("New looks on for this run only: storyboard shots, wave/ruler/demonstration diagrams, bold captions, real "
@@ -440,7 +442,7 @@ def _script(argv):
     return 0
 
 
-PICTURE_LINES = ("space", "photos", "opening_second", "detail", "sharpen", "fit", "harden", "failing_replaced", "key_check",
+PICTURE_LINES = ("space", "photos", "opening_second", "answer_panels", "detail", "sharpen", "fit", "harden", "failing_replaced", "key_check",
                  "review_redo", "repeats", "stills", "blank_scenes")
 
 

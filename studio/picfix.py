@@ -847,6 +847,8 @@ def fix_repeats(video_id, scenes, raws, photos, used, folder, allowed=(), only=N
             if j not in only:
                 continue
             k = j                                 # the new picture is the earlier one: that one moves
+        if (photos.get(k) or {}).get("panels"):   # the same thing two or three times is the point (panels.py)
+            continue
         got = None
         if space.redrawable(photos.get(k)):
             got = space.variant(video_id, scenes, k, 1 + len(done))
