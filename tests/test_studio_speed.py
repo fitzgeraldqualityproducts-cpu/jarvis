@@ -340,4 +340,4 @@ def test_the_summary_averages_the_last_shorts_slowest_first(studio_home):
 def test_the_dashboard_page_shows_where_the_minutes_go():
     from studio import dashboard
     html = dashboard.PAGE.read_text(encoding="utf-8")
-    assert 'id="timings"' in html and "Where the minutes go" in html and "d.timings" in html
+    assert "Where the minutes go" in html and "S.timings" in html and "T.stages" in html

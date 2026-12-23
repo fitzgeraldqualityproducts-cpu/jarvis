@@ -1575,8 +1575,8 @@ def background_busy():
     except Exception:
         pass
     try:
-        from studio import jobs as studio_jobs
-        return studio_jobs.working()
+        from studio import approvals, jobs as studio_jobs
+        return studio_jobs.working() or approvals.working()
     except Exception:
         return False
 

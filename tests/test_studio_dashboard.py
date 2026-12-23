@@ -1,4 +1,4 @@
-"""The live YouTube business dashboard: every Short sits at the right station, read-only, and the
+"""The live YouTube business dashboard: every Short sits at the right station, looking changes nothing, and the
 page is served by Jarvis's display server and on its own."""
 import json
 import time
@@ -81,7 +81,7 @@ def test_http_routes_and_thumbnail(tmp_path):
     from studio import dashboard, data_dir
     ids = _line()
     code, body, ctype = dashboard.handle("/studio")
-    assert code == 200 and b"Where each Short is right now" in body and ctype.startswith("text/html")
+    assert code == 200 and b"Needs your OK" in body and ctype.startswith("text/html")
     code, body, _ = dashboard.handle("/studio/state")
     assert code == 200 and json.loads(body)["cards"]
     folder = data_dir("videos", str(ids["making"]))
@@ -133,19 +133,19 @@ def test_stage_clock_only_restarts_on_a_new_stage():
     assert db.video(v)["state_since"] >= first
 
 
-def test_charts_and_fonts_are_served_locally():
-    """Tabler, ECharts and the fonts ship inside Jarvis (no internet); nothing outside vendor/studio leaks out."""
+def test_the_page_needs_no_internet():
+    """The font ships inside Jarvis; nothing outside vendor/studio leaks out."""
     import re
     from studio import dashboard
     page = dashboard.PAGE.read_text(encoding="utf-8")
-    assert "https://" not in re.sub(r"https://(youtube\.com|tabler\.io|github\.com)[^\s\"'`]*", "", page.split("<script>", 1)[0])
-    for name in re.findall(r"/studio/v/([\w.-]+)", page):
+    assert "http" not in page.split("<script>", 1)[0] and "<script src" not in page
+    names = re.findall(r"/studio/v/([\w.-]+)", page)
+    assert names
+    for name in names:
         code, body, ctype = dashboard.handle("/studio/v/" + name)
-        assert code == 200 and len(body) > 1000, name
-    assert dashboard.handle("/studio/v/tabler.min.css")[2].startswith("text/css")
-    assert dashboard.handle("/studio/v/echarts.min.js")[2].startswith("text/javascript")
+        assert code == 200 and len(body) > 1000 and ctype == "font/woff2", name
     for bad in ("/studio/v/../../studio/config.py", "/studio/v/%2e%2e%2fconfig.json", "/studio/v/LICENSES.txt",
-                "/studio/v/nope.js", "/studio/v/.hidden.css"):
+                "/studio/v/nope.woff2", "/studio/v/.hidden.woff2"):
         assert dashboard.handle(bad)[0] == 404, bad
 
 

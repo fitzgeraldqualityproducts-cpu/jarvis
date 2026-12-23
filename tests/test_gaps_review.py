@@ -205,8 +205,8 @@ def test_dashboard_shows_the_waiting_lesson(night, monkeypatch):
     from studio import dashboard
     monkeypatch.setattr(night, "summary", lambda: {"learned": "shut down the PC"})
     assert dashboard._lesson() == {"learned": "shut down the PC"}
-    page = open(os.path.join(os.path.dirname(dashboard.__file__), "..", "studio.html")).read()
-    assert "renderLesson(d.lesson)" in page
+    page = open(os.path.join(os.path.dirname(dashboard.__file__), "..", "studio.html"), encoding="utf-8").read()
+    assert "renderLesson(S.lesson)" in page
 
 
 def test_real_stretch_keeps_the_rate():
