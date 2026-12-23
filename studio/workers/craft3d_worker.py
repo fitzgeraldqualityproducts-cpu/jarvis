@@ -25,10 +25,10 @@ def mix(a, b, x):
 
 
 MOVES = {        # degrees, degrees, body sizes, degrees, body sizes
-    "circle": lambda x: (mix(-25, 50, ease(x)), mix(6, 20, ease(x)), mix(2.4, 3.5, ease(x)), 0, 0),
-    "arrive": lambda x: (mix(118, 104, x), mix(16, 7, x), mix(7.5, 2.5, ease(x) ** 0.8), mix(0, 28, x), 0),
-    "pass": lambda x: (mix(205, 236, x), 10, mix(3.9, 3.0, x), mix(0, 14, x), mix(-.65, .5, x)),
-    "leave": lambda x: (mix(300, 322, x), mix(24, 12, x), mix(2.5, 6.0, ease(x)), mix(0, 20, x), 0),
+    "circle": lambda x: (mix(-38, 62, ease(x)), mix(4, 24, ease(x)), mix(2.35, 3.3, ease(x)), 0, 0),
+    "arrive": lambda x: (mix(118, 100, x), mix(18, 6, x), mix(4.6, 2.5, ease(x) ** 0.8), mix(0, 32, x), 0),
+    "pass": lambda x: (mix(200, 244, x), 10, mix(3.5, 2.7, x), mix(0, 14, x), mix(-.45, .35, x)),
+    "leave": lambda x: (mix(296, 330, x), mix(26, 10, x), mix(2.5, 3.9, ease(x)), mix(0, 24, x), 0),
 }
 
 
@@ -84,9 +84,56 @@ def glow(color, strength):
     return m
 
 
+def milky_way(n, seed, lit):
+    """The sky the camera sees: a band of soft blue and violet cloud across deep blue, turning with the camera. On flat
+    black a small machine read as an empty screen (Short 136, 2026-12-23: "black frames"). lit: brighter still."""
+    def node(kind, **put):
+        x = n.nodes.new(kind)
+        for k, v in put.items():
+            setattr(x, k, v)
+        return x
+
+    def ramp(value, *stops):
+        x = node("ShaderNodeValToRGB")
+        e = x.color_ramp.elements
+        for i, (at, c) in enumerate(stops):
+            p = e[i] if i < 2 else e.new(at)
+            p.position, p.color = at, (*c, 1)
+        n.links.new(value, x.inputs[0])
+        return x.outputs[0]
+
+    def mixed(how, share, a, b):
+        x = node("ShaderNodeMixRGB", blend_type=how)
+        x.inputs[0].default_value = share
+        n.links.new(a, x.inputs[1])
+        n.links.new(b, x.inputs[2])
+        return x.outputs[0]
+    way = node("ShaderNodeTexCoord").outputs["Generated"]
+    cloud, dust = node("ShaderNodeTexNoise"), node("ShaderNodeTexNoise")
+    for x, scale, detail in ((cloud, 2.2, 7), (dust, 6.5, 9)):
+        x.inputs["Scale"].default_value, x.inputs["Detail"].default_value = scale, detail
+        shift = node("ShaderNodeVectorMath", operation="ADD")
+        shift.inputs[1].default_value = (seed * 1.7 + scale, seed, 0)
+        n.links.new(way, shift.inputs[0])
+        n.links.new(shift.outputs[0], x.inputs["Vector"])
+    across = node("ShaderNodeVectorMath", operation="DOT_PRODUCT")
+    across.inputs[1].default_value = Vector((.42, .30, .86)).normalized()
+    n.links.new(way, across.inputs[0])
+    far = node("ShaderNodeMath", operation="ABSOLUTE")
+    n.links.new(across.outputs["Value"], far.inputs[0])
+    k = 2.0 if lit else 1.2
+    band = ramp(far.outputs[0], (0, (1, 1, 1)), (.55, (.05, .05, .06)))
+    soft = ramp(cloud.outputs[0], (.36, (.001, .002, .005)), (.70, (.060 * k, .046 * k, .062 * k)), (.53, (.012 * k, .016 * k, .036 * k)))
+    dark = ramp(dust.outputs[0], (.40, (.12, .12, .15)), (.60, (1.3, 1.25, 1.15)))
+    both = mixed("MULTIPLY", 1, mixed("MULTIPLY", 1, soft, dark), band)
+    base = node("ShaderNodeRGB")
+    base.outputs[0].default_value = (.0042, .0085, .0205, 1) if not lit else (.0150, .0290, .0620, 1)
+    return mixed("ADD", 1, both, base.outputs[0])
+
+
 def sky(s, seed, lit):
-    """Stars, and a sky that lights the machine's dark side a little. lit: the opening's deep blue instead of black (the
-    first seconds may not be an empty dark screen, qa.OPEN_DARK_MAX)."""
+    """Stars before a band of cloud, and a sky that lights the machine's dark side a little. lit: the opening's, brighter
+    (the first seconds may not be an empty dark screen, qa.OPEN_DARK_MAX)."""
     w = bpy.data.worlds.new("sky")
     s.world = w
     if not w.node_tree:
@@ -95,7 +142,7 @@ def sky(s, seed, lit):
     n.nodes.clear()
     fill, seen = n.nodes.new("ShaderNodeBackground"), n.nodes.new("ShaderNodeBackground")
     fill.inputs[0].default_value, fill.inputs[1].default_value = (.02, .03, .06, 1), 1.0
-    seen.inputs[0].default_value = (.030, .050, .105, 1) if lit else (.0012, .0018, .0045, 1)
+    n.links.new(milky_way(n, seed, lit), seen.inputs[0])
     seen.inputs[1].default_value = 1.0
     which, both = n.nodes.new("ShaderNodeLightPath"), n.nodes.new("ShaderNodeMixShader")
     n.links.new(which.outputs["Is Camera Ray"], both.inputs[0])

@@ -48,8 +48,8 @@ MODELS = (
     (r"deep space 1", "Deep Space 1/Deep Space 1.glb", 934676, "Deep Space 1"),
 )
 # machines that need another starting angle (their good side) or distance than MOVES gives: Webb's gold mirror, Parker's shield
-VIEWS = {"James Webb Space Telescope": {"far": 1.3, "circle": -45, "arrive": 200, "pass": 60},
-         "Parker Solar Probe": {"far": 1.2, "circle": 155, "arrive": 60}, "Juno": {"far": .85}}
+VIEWS = {"James Webb Space Telescope": {"far": 1.45, "circle": -45, "arrive": 200, "pass": 60},
+         "Parker Solar Probe": {"far": 1.2, "circle": 155, "arrive": 60}, "Juno": {"far": .85}, "Cassini": {"far": 1.35}}
 # a scene about more than the machine: one part of it, people with it, a place it is at, or its trip up
 ELSEWHERE = re.compile(r"\b(inside|clean ?room|engineers?|technicians?|scientists?|astronauts?|people|factory|museum|assembl\w+|"
                        r"golden record|antenna in|control room|map|stamp|photo(graph)? (taken )?by|taken by|seen by|"
@@ -57,7 +57,11 @@ ELSEWHERE = re.compile(r"\b(inside|clean ?room|engineers?|technicians?|scientist
 OPENING = "circle"
 LATER = ("arrive", "leave", "pass", "circle")
 STILL_AT = {"circle": .15, "arrive": .8, "pass": .6, "leave": .15}     # where in its move the still is taken: seen well
-AIM, AIM_CARD = .38, .27          # how far down the screen the machine sits; higher under a diagram card
+# how far down the screen the machine sits: over the captions; higher and smaller over a diagram card (it starts at 690 px);
+# under the question in the opening, which covered half of it (Short 136)
+AIM, AIM_CARD, AIM_OPEN = .38, .2, .68
+CARD_FAR = 1.25                   # and this much farther away, so all of it is above the card
+CUT_AFTER = 3.6                   # a longer scene shows a second camera move from its middle: Short 136 held one 8 s
 SAMPLES = 32
 MEM_GB = 2.5
 _films = {}                       # clips already filmed in this run: (model, move, frames, aim, sky) -> file
@@ -132,7 +136,8 @@ def _film(row, shots):
 
 def _shot(name, move, **more):
     view = VIEWS.get(name) or {}
-    return dict(more, move=move, turn=view.get(move, 0), far=view.get("far", 1), seed=4)
+    far = view.get("far", 1) * (CARD_FAR if more.get("aim") == AIM_CARD else 1)
+    return dict(more, move=move, turn=view.get(move, 0), far=round(far, 3), seed=4)
 
 
 def photo(scene, name, folder, used=(), opening=False):
@@ -149,7 +154,7 @@ def photo(scene, name, folder, used=(), opening=False):
     if not move:
         return None, f"every view of the {row[3]} model is used"
     card = not opening and str((scene or {}).get("type") or "headline") != "headline"
-    shot = _shot(row[3], move, aim=AIM_CARD if card or opening else AIM, sky=opening)
+    shot = _shot(row[3], move, aim=AIM_OPEN if opening else AIM_CARD if card else AIM, sky=opening)
     out = Path(folder) / f"model_{key}_{move}_{round(shot['aim'] * 100)}{'_open' if opening else ''}.jpg"
     try:
         if not out.exists():
@@ -187,19 +192,31 @@ def moves(scenes, starts, photos, folder, used, counter=None, skip=(), extra=0.0
         if (name, move) in taken:
             move = _other_move(move, {m for x, m in taken if x == name})
         taken.add((name, move))
+        two = None
+        if starts[k + 1] - starts[k] > CUT_AFTER:
+            two = next((m for m in LATER if (name, m) not in taken), next(m for m in LATER if m != move))
+            taken.add((name, two))
         n = max(2, round((starts[k + 1] - starts[k] + extra) * FPS))
         has = counter is None or k in counter
         tmp = _folder("frames", f"{os.getpid()}_{k + 1:02d}")
         try:
-            key = hashlib.sha256(repr((name, move, n, shot["aim"], shot["sky"])).encode()).hexdigest()[:16]
+            key = hashlib.sha256(repr((name, move, two, n, shot["aim"], shot["sky"])).encode()).hexdigest()[:16]
             raw = _films.get(key)
             if not raw or not Path(raw).exists():
-                _film(rows[name], [_shot(name, move, folder=str(tmp), n=n, aim=shot["aim"], sky=shot["sky"])])
+                first = round((starts[k + 1] - starts[k]) / 2 * FPS) if two else n
+                shots = [_shot(name, move, folder=str(tmp), n=first, aim=shot["aim"], sky=shot["sky"])]
+                if two:
+                    shots.append(_shot(name, two, folder=str(tmp / "b"), n=n - first, aim=shot["aim"], sky=shot["sky"]))
+                _film(rows[name], shots)
+                for i in range(n - first):
+                    (tmp / "b" / f"{i + 1:05d}.jpg").replace(tmp / f"{first + i + 1:05d}.jpg")
                 raw = Path(folder) / f"model_{k + 1:02d}_{key}.mp4"
                 media.run_h264(["-y", "-framerate", str(FPS), "-i", str(tmp / "%05d.jpg"), "-an"],
                                ["-pix_fmt", "yuv420p", "-movflags", "+faststart", str(raw)], 16)
                 _films[key] = raw
-            shade = footage.shade_png(art.hud_shade(W, H, has), Path(folder) / f"shade_model_{int(has)}.png")
+            # the opening has no caption, so no shade for one: it was a dark band across its sky
+            shade = None if shot["sky"] and k == 0 else \
+                footage.shade_png(art.hud_shade(W, H, has), Path(folder) / f"shade_model_{int(has)}.png")
             p = footage.scene_clip(raw, (n - .5) / FPS, Path(folder) / f"model3d_{k + 1:02d}.mp4", shade, W, H, FPS)
             out[k] = {"video": p.name, "kind": "model3d"}
         except Exception as e:

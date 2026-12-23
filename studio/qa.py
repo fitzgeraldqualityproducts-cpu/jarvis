@@ -565,8 +565,10 @@ def screen_read(checks, video_id, v, meta, path):
         pics = [a["path"] for a in db.q("SELECT path FROM assets WHERE video_id=? AND kind IN ('art:scene', "
                                         "'photo:scene') ORDER BY id", video_id) if a["path"] and os.path.isfile(a["path"])]
         exp = screentext.expected_texts(meta, dict(row) if row else None, v.get("title"), handle)
+        from studio import journey
         res = screentext.check(path, exp, pics,
-                               spoken=screentext.sentences(row["hook"], row["body"]) if row else ())
+                               spoken=screentext.sentences(row["hook"], row["body"]) + journey.texts(meta.get("scenes"))
+                               if row else ())
     except Exception as e:
         _add(checks, "words on screen read back", True, f"not checked ({str(e)[:120]})")
         return

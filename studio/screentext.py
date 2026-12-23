@@ -313,6 +313,8 @@ def expected_texts(meta, row=None, title=None, handle=None):
                 walk(v, depth + 1)
     for k in ("scenes", "storyboard", "render", "packaging"):
         walk((meta or {}).get(k))
+    from studio import journey
+    out += journey.texts((meta or {}).get("scenes"))
     for ov in (((meta or {}).get("render") or {}).get("overlays") or {}).values():
         # what Short.tsx writes itself around a diagram's strings (Short 109 failed on its thermometer's "from 59°F")
         if isinstance(ov, dict) and ov.get("kind") == "thermo" and ov.get("fromText"):
