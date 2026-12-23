@@ -19,6 +19,7 @@ IDEAS = 10
 REWRITES = 2
 COACHED = 1                  # one more try, with coaching, for a script that is still stuck (2 calls: write and check)
 GAPS = 2                     # a passed story with more places than this where a listener gets lost is polished once
+LONGEST, POLISHED = 1.15, 1.22      # a story's words, at most this many times the format's; a polished one may run a few words longer
 NOTE = 500                   # a note is never cut in the middle of a sentence: half a note is no help
 SCORES = ("flow", "logic", "progression", "funny", "clarity", "hook", "ending")
 MODEL = "claude-opus-5-6"    # plans, writes and judges the stories; an older Claude Code falls back to its usual one
@@ -35,10 +36,13 @@ IDEA_PROMPT = """Channel: {channel}
 
 Think up {n} story ideas for this channel. Each starts from one small everyday mistake, gets worse with every fix, and has a
 funny turn at the end. Anyone gets it in one listen, and each is genuinely different from the others. Spread them over the
-categories. The format comes from a video about: {subject}. That story is taken: no idea may use its object, its accident or its
+categories. They get rated strictly, and most ideas fail on this: nearly everybody has done or feared the mistake; the trouble runs on ONE silly rule that fits
+in a sentence and can grow (a boss who won't let anyone leave while there's still a question); and there is a turn at the end, planted at the start. The format comes from a video about: {subject}. That story is taken: no idea may use its object, its accident or its
 way of fixing things. No real people, brands, tragedies or politics. What can be drawn:
 {menu}
 {learned}Already used or planned: {used}
+Stories already told, so not their object, mistake or main joke:
+{taken}
 
 JSON: {{"ideas": [{{"title": "under 70 characters", "hook": "opening line, original words", "angle": "the surprising part and
 the payoff", "category", "why": "why someone would stay to the end"}}]}}"""
@@ -323,7 +327,7 @@ def ideas(project_id):
     p = db.project(project_id)
     used = [r["title"] for r in db.q("SELECT title FROM ideas WHERE project_id=? ORDER BY id DESC LIMIT 60", project_id)]
     ans = ask.data(IDEA_PROMPT.format(channel=concept.text(p), brief=blueprint.brief(p["blueprint"]), n=IDEAS, subject=p["blueprint"]["subject"] or "unknown", menu=stage.menu(),
-                                      learned=_learned(p), used="; ".join(used) or "nothing yet"), "ideas")
+                                      learned=_learned(p), used="; ".join(used) or "nothing yet", taken=_taken(project_id, 0)), "ideas")
     n = 0
     for i in (ans.get("ideas") if isinstance(ans, dict) else None) or []:
         title = str(i.get("title") or "").strip()[:100] if isinstance(i, dict) else ""
@@ -340,7 +344,7 @@ def ideas(project_id):
 
 def rate(project_id):
     """Rates the ideas that wait, in one call, and drops the weak ones and the repeats. The best one always stays. Returns how many stay."""
-    p, rows = db.project(project_id), db.q("SELECT * FROM ideas WHERE project_id=? AND status='new' ORDER BY id LIMIT 40", project_id)
+    p, rows = db.project(project_id), db.q("SELECT * FROM ideas WHERE project_id=? AND status='new' AND video_id IS NULL ORDER BY id LIMIT 40", project_id)
     used = [r["title"] for r in db.q("SELECT title FROM ideas WHERE project_id=? AND status<>'new' ORDER BY id DESC LIMIT 40", project_id)]
     ans = ask.data(RATE_PROMPT.format(channel=concept.text(p), menu=stage.menu(), taken=_taken(project_id, 0) + "\n- other used ideas: " + ("; ".join(used) or "none"),
                                       ideas="\n".join(json.dumps({k: r[k] for k in ("id", "title", "hook", "angle", "category")}) for r in rows)), "idea rating", model=MODEL)
@@ -358,7 +362,8 @@ def rate(project_id):
     gone = [i for i in mine if i != best and (got[i][1] or got[i][0] < IDEA_PASS)]
     with db.transaction():
         for i in mine:
-            db.update("ideas", i, rating=got[i][0], status="dropped" if i in gone else "new")
+            # a video may have taken an idea while Claude was rating; that one stays used
+            db.run("UPDATE ideas SET rating=?, status=? WHERE id=? AND status='new'", got[i][0], "dropped" if i in gone else "new", i)
     db.log(f"Rated {len(mine)} ideas. Best: \"{mine[best]}\" ({got[best][0]})." + (" Dropped: " + "; ".join(
         f"\"{mine[i]}\" ({'a repeat' if got[i][1] else got[i][0]})" for i in gone) if gone else ""), project_id)
     return len(mine) - len(gone)
@@ -367,7 +372,7 @@ def rate(project_id):
 def waiting(project_id):
     """The unused ideas, the next one to make first: the best rated, but not twice in a row from one category when another is close.
     Ideas without a rating count as just good enough, the category used longest ago first."""
-    rows = db.q("SELECT * FROM ideas WHERE project_id=? AND status='new' ORDER BY id", project_id)
+    rows = db.q("SELECT * FROM ideas WHERE project_id=? AND status='new' AND video_id IS NULL ORDER BY id", project_id)
     last = {r["category"]: r["m"] for r in db.q("SELECT category, MAX(video_id) m FROM ideas WHERE project_id=? AND "
                                                 "video_id IS NOT NULL GROUP BY category", project_id)}
     newest = max(last, key=last.get) if last else None
@@ -440,12 +445,12 @@ def choppy(text):
     return None
 
 
-def story_problems(project, title, text, video_id=None):
+def story_problems(project, title, text, video_id=None, most=LONGEST):
     """What code can tell is wrong with the story ([] = nothing)."""
     p = blueprint.numbers(project["blueprint"])
     out = []
     n, want = len(text.split()), p["words"]
-    if not 0.8 * want <= n <= 1.15 * want:
+    if not 0.8 * want <= n <= most * want:
         out.append(f"it has {n} spoken words; the format needs {int(want * 0.85)}-{int(want * 1.1)}")
     first = re.split(r"(?<=[.!?,;:])\s", text)[0]                                # the opening thought
     if len(first.split()) > p["hook_words"] + 4:
@@ -610,9 +615,9 @@ def _story(video_id, p, idea, plot, draft, notes, verdict, tries, turn, beat):
             draft = _draft(title, story, _openings(p, title, story, ans.get("openings"), video_id))
             db.merge_meta(video_id, story=draft, fix=[], judge=None)            # after a restart it's checked, not written again
             db.update("videos", video_id, title=draft["title"] or idea["title"])
-        notes = story_problems(p, draft["title"], draft["story"], video_id)
-        verdict, seen, wrote, why = None, None, draft, notes
         kept = db.video(video_id)["meta"].get("polished")
+        notes = story_problems(p, draft["title"], draft["story"], video_id, POLISHED if kept else LONGEST)
+        verdict, seen, wrote, why = None, None, draft, notes
         if notes and kept:                                    # the polished one fails a basic check
             draft, notes, verdict = kept["script"], [], kept["judge"]
         if not notes and not verdict:
@@ -628,7 +633,9 @@ def _story(video_id, p, idea, plot, draft, notes, verdict, tries, turn, beat):
                 # five stories tried, the approved ones too (2026-12-23).
                 db.merge_meta(video_id, polished={"script": draft, "judge": verdict})
                 notes = why = ["it's good and has passed; only polish it. A listener gets lost here, so close these by cutting or by setting "
-                               "up earlier, and leave the rest as it is: " + "; ".join(verdict["gaps"][:5])]
+                               "up earlier, and leave the rest as it is: " + "; ".join(verdict["gaps"][:5]),
+                               f"it has {len(draft['story'].split())} words and may not get longer than {int(LONGEST * blueprint.numbers(bp)['words'])}, so for every "
+                               "word you add, cut one somewhere else"]
             best = db.video(video_id)["meta"].get("best")
             if best and "story" not in best["script"]:                            # kept by the older way of writing
                 best = None

@@ -245,9 +245,12 @@ def autopilot():
 
 
 def _needs_ideas():
-    return db.one("SELECT p.id FROM projects p WHERE p.concept IS NOT NULL AND p.not_ideas_before<=? AND "
-                  "(SELECT COUNT(*) FROM ideas i WHERE i.project_id=p.id AND i.status='new')<3 AND "
-                  "(p.running='on' OR NOT EXISTS (SELECT 1 FROM ideas i WHERE i.project_id=p.id))", time.time())
+    """A channel that runs low on ideas. Once a day at most while it still has one: most new ideas are dropped by the rating, and topping
+    up until enough of them pass took 6 calls in a row (2026-12-23)."""
+    rows = db.q("SELECT p.id FROM projects p WHERE p.concept IS NOT NULL AND p.not_ideas_before<=? AND "
+                "(SELECT COUNT(*) FROM ideas i WHERE i.project_id=p.id AND i.status='new' AND i.video_id IS NULL)<3 AND "
+                "(p.running='on' OR NOT EXISTS (SELECT 1 FROM ideas i WHERE i.project_id=p.id))", time.time())
+    return next((p for p in rows if (db.get(f"topped_up_{p['id']}") or 0) < _day_start() or not write.next_idea(p["id"])), None)
 
 
 def _unrated():
@@ -276,6 +279,7 @@ def tick():
         _busy.set()
         try:
             write.ideas(p["id"])
+            db.put(f"topped_up_{p['id']}", time.time())
         except Exception as e:
             db.run("UPDATE projects SET not_ideas_before=? WHERE id=?", getattr(e, "until", None) or time.time() + 3600, p["id"])
             db.log(f"No new ideas yet: {e}", p["id"])

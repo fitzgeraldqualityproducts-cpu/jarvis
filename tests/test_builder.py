@@ -2,6 +2,7 @@
 import ast
 import json
 import re
+import time
 from pathlib import Path
 
 import numpy as np
@@ -1083,3 +1084,43 @@ def test_the_rating_and_the_plan_know_what_the_example_stories_are_about(monkeyp
     _answers(monkeypatch, [GOOD, FINE], plans=plans)
     write.write(vid)
     assert all("one slice of toast" in x and "first test clip" in x for x in (rated[0], plans[0]))
+
+
+def test_an_idea_taken_while_it_was_rated_stays_used(monkeypatch):
+    pid, vid = _project()
+    a, b = (db.insert("ideas", project_id=pid, title=t, hook="h", angle="a", category="c") for t in ("A", "B"))
+    ans = {"ideas": [{"id": i, "repeats": "", "scores": dict.fromkeys(write.IDEA_JUDGED, 8)} for i in (a, b)]}
+
+    def fake(*x):
+        db.update("ideas", a, status="used", video_id=vid)
+        return json.dumps(ans)
+    monkeypatch.setattr(claude, "RUNNER", fake)
+    write.rate(pid)
+    assert db.one("SELECT status FROM ideas WHERE id=?", a)["status"] == "used" and write.next_idea(pid)["id"] == b
+    db.update("ideas", a, status="new")                         # as an earlier version left it: its video still counts
+    assert [i["id"] for i in write.waiting(pid) if i["id"] in (a, b)] == [b]
+
+
+def test_ideas_are_topped_up_once_a_day_unless_none_is_left():
+    from builder import worker
+    pid, _ = _project()
+    db.update("projects", pid, running="on")
+    assert worker._needs_ideas()["id"] == pid
+    db.put(f"topped_up_{pid}", time.time())
+    assert not worker._needs_ideas()
+    db.run("UPDATE ideas SET status='used' WHERE project_id=?", pid)
+    assert worker._needs_ideas()
+    db.insert("ideas", project_id=pid, title="A", hook="h", angle="a", category="c")
+    db.put(f"topped_up_{pid}", time.time() - 90000)
+    assert worker._needs_ideas()
+
+
+def test_a_polished_story_may_run_a_few_words_long(monkeypatch):
+    _, vid = _project()
+    want = 18
+    long = "so you grab a slipper and you miss it " + " ".join(["badly"] * (int(write.POLISHED * want) - 17))
+    better = _script("There is one mosquito in your kitchen now,", long)
+    n = len(_said(better).split())
+    assert write.LONGEST * want < n <= write.POLISHED * want
+    asked = _answers(monkeypatch, [GOOD, dict(FINE, gaps=GAPS), better, FINE])
+    assert "kitchen" in write.spoken(write.write(vid)) and len(asked) == 4 and "cut one somewhere else" in asked[2]
