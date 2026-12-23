@@ -152,9 +152,8 @@ THE STORY, spoken by one teller. Read it aloud from start to end first:
 
 FOR COMPARISON, so don't ask for their events:
 {liked}
-"borrowed": when the story takes its plot, its main joke or its ending from one of those stories, say which part and from which story;
-empty when it doesn't. One ingredient in common (the police, a neighbor, a town in trouble) or the way of telling isn't borrowing; two or
-more of the same gags are.
+"borrowed": only when the story as a whole is one of those stories again (the same chain of events with other props, or the same ending), say
+which; empty otherwise. A gag or two in common, the police, a neighbor or a town in trouble isn't borrowing: put that in "fixes".
 
 Judge the story it is and make that one work: never ask for another plot, for more steps, or for new people or props to make it bigger. The
 pictures are planned later, so say nothing about shots, signs or cameras. Long rolling sentences are wanted here; never ask for shorter ones.
