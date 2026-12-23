@@ -326,8 +326,9 @@ function channel() {
     S.test ? el("section", {}, el("div", {cls: "head"}, el("h2", {}, "Experiment: " + S.test.label)), dl(Object.fromEntries(S.test.sides.map(x => [x.label, `${plural(x.shorts, "Short")} made, ${x.measured} of ${S.test.need} measured${x.mean == null ? "" : `, score ${x.mean}`}`]))), el("p", {cls: "mute sm", style: "margin-top:10px"}, S.test.text || "")) : null,
     el("section", {cls: "two"}, el("div", {}, el("h2", {style: "margin-bottom:14px"}, "The studio"), dl({"Started today": `${a.started_today} of ${a.max_per_day}`, "Failures in a row": [`${a.failure_streak} of ${S.stop_after} before it stops`, tone(a.failure_streak, S.stop_after - 1)],
         "Posting": {manual: "You upload them yourself", private: "Uploads as private", public: "Public, by itself"}[S.mode], "Ideas ready": n(S.ideas), "Kept this week": c ? `${c.kept} of ${c.kept + c.binned} Shorts` : null, "Claude calls this week": c ? n(c.calls) : null,
-        "Time per Short": T ? mins(T.total) : null, "Slowest step": T && T.stages.length ? `${up(T.stages[0][0])}, ${mins(T.stages[0][1])}` : null, "Cost so far": "$" + Math.round(S.cost_usd || 0)})),
+        "Cost so far": "$" + Math.round(S.cost_usd || 0)})),
       el("div", {}, el("h2", {style: "margin-bottom:14px"}, "The computer"), dl(pc))),
+    T && T.stages.length ? el("section", {}, el("div", {cls: "head"}, el("h2", {}, "Where the minutes go"), el("p", {cls: "mute sm"}, `About ${mins(T.total)} per Short, over the last ${T.shorts}`)), dl(Object.fromEntries(T.stages.map(([k, s]) => [up(k), mins(s)])))) : null,
     el("section", {}, el("h2", {style: "margin-bottom:8px"}, "What Jarvis did lately"), S.activity.length ? el("div", {cls: "log"}, S.activity.map(e => el("div", {}, el("span", {cls: "mute num"}, S.now - e.t < 86400 ? time(e.t) : date(e.t)), el("span", {cls: "any" + (e.kind === "bad" ? " bad" : "")}, e.text)))) : el("p", {cls: "empty"}, "Nothing in the last few days."))];
 }
 /** A button for something worth a second thought: the first press asks, the second does it. */
