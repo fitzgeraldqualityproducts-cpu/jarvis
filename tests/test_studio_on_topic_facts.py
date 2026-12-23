@@ -42,6 +42,15 @@ def test_a_pages_opening_can_show_it_is_about_the_idea():
     assert not topics._lead_fits("Bob Dylan is an American singer whose songs include A Hard Rain's a-Gonna Fall.", rain, core)
 
 
+def test_a_film_with_the_subjects_own_name_is_not_the_subject():
+    from studio import topics
+    film = "Edge of Space is a 2024 Swiss-American short film written by Jean de Meuron."
+    assert topics._is_work(film, _t(SPACE))
+    assert not topics._is_work(film, _t(("How Real Is This Space Film?", "", ["edge of space"])))
+    assert not topics._is_work("The Karman line is a conventional definition of the edge of space.", _t(SPACE))
+    assert not topics._is_work("A soap bubble is an extremely thin sheet of soapy water.", _t(SPACE))
+
+
 PAGES = {
     "Black Lightning": "Black Lightning is a superhero. Black Lightning first struck in issue 1 in April 1977, on Earth-1.",
     "Lightning": "Lightning is a natural discharge.\n\n\n== Rate ==\nLightning strikes somewhere on Earth about 44 times "
@@ -112,9 +121,10 @@ def test_a_script_being_worked_on_keeps_its_fact_numbers(studio_home, monkeypatc
     assert topics.enrich(t) == 0 and len(script._facts(topics.topic(t["id"]))) == 2
 
 
-def test_contact_lines_are_never_facts():
+def test_contact_lines_and_film_trivia_are_never_facts():
     from studio import topics
     text = ("Williams, dave.williams@nasa.gov NSSDCA, Mail Code 690.1 NASA Goddard Space Flight Center, Earth. "
+            "In 2014 a short film about Earth starring Olivia Colman came out. "
             "Earth moves around the Sun at 29.78 km/s on average.")
     assert topics.fact_sentences(text, {"earth"}, set(), 3, min_hits=1) == [
         "Earth moves around the Sun at 29.78 km/s on average."]

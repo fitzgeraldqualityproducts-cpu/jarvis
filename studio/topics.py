@@ -417,8 +417,9 @@ def _sentences(text):
     return [x.strip() for x in re.split(r"(?<=[.!?])\s+(?=[A-Z0-9])", str(text or "")) if 30 <= len(x.strip()) <= 320]
 
 
-# a page's contact block or a list page's own preface, never a fact
-PAGE_NOTE = re.compile(r"\S@\S+\.\w|\bmail code\b|\bNASA official\b|^this (?:article|list|page) |^for all other ", re.I)
+# a page's contact block, a list page's own preface or film trivia, never a fact
+PAGE_NOTE = re.compile(r"\S@\S+\.\w|\bmail code\b|\bNASA official\b|^this (?:article|list|page) |^for all other |"
+                       r"\bstarring\b|\bbox office\b", re.I)
 
 
 def fact_sentences(text, keys, have_nums, n, min_hits=2, core=None):
@@ -519,6 +520,19 @@ def _lead_fits(text, t, core):
     return False
 
 
+# a page about a work or a performer can carry a subject's exact name: "Edge of Space is a 2024 short film"
+WORK = re.compile(r"\b(?:is|was|are|were) (?:an?|the)\b[^.]{0,120}?\b(film|movie|album|song|single by|rock band|pop band|"
+                  r"musical group|novel|comic|superhero|video game|board game|tv series|television|sitcom|anime|manga|"
+                  r"episode|singer|rapper|actor|actress|footballer|politician)\b", re.I)
+
+
+def _is_work(text, t):
+    """The page opens by saying it is a film, a song, a singer...; fine only when the idea names that itself."""
+    m = WORK.search(str(text)[:400])
+    said = f"{t.get('title', '')} {t.get('angle', '')} {' '.join(_keywords(t))}".lower()
+    return bool(m) and m.group(1).lower() not in said
+
+
 def _page(title):
     """A Wikipedia page's plain text, without its section headings."""
     pages = (json.loads(_api(WIKI_API + "?" + urllib.parse.urlencode(
@@ -559,7 +573,7 @@ def _wiki(t, keys, have, n):
         if len(out) >= n:
             break
         text = _page(title)
-        if title in unsure and not _lead_fits(text, t, core):
+        if _is_work(text, t) or title in unsure and not _lead_fits(text, t, core):
             continue
         url = "https://en.wikipedia.org/wiki/" + urllib.parse.quote(title.replace(" ", "_"))
         for x in fact_sentences(text, keys, have, n - len(out), core=core):
@@ -628,7 +642,7 @@ def drop_off_topic(t, progress=lambda s: None):
         title, text = str(s.get("title") or ""), _cached(s.get("url")) or ""
         if title.startswith("Wikipedia: "):
             fits = _name_fits(title, t)
-            ok = fits or (fits is None and _lead_fits(text, t, core))
+            ok = not _is_work(text, t) and (fits or (fits is None and _lead_fits(text, t, core)))
         elif title.startswith("arXiv preprint: "):
             ok = _paper_fits(title[len("arXiv preprint: "):], text or s.get("claim"), t, core)
         else:
@@ -723,7 +737,7 @@ def _wiki_background(fact, t):
     for title in _wiki_titles(fact, 2):
         text = _page(title)
         x = background_sentence(fact, text)
-        if x and (_name_fits(title, both) is False
+        if x and (_name_fits(title, both) is False or _is_work(text, both)
                   or not near & _subject(title) and len(near & _subject(text[:LEAD])) < 2):
             unrelated = False
         elif x:
