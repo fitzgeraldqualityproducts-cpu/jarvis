@@ -536,6 +536,7 @@ def _video(argv):
         res = qa.check(vid)
     if picfix.restore_best(vid):                  # pick 2 (2026-12-19): a redo that scored lower isn't kept
         print("  " + str(json.loads(db.video(vid)["meta"] or "{}").get("kept_best") or "kept the better cut"))
+        up = video.metadata(vid)                  # its own pictures' credits, not the thrown-away cut's
         res = qa.check(vid)
     print(f"\nTitle: {up['title']}\n\nQuality checks:")
     for c in res["checks"]:

@@ -55,3 +55,20 @@ def test_the_description_credits_them_all(monkeypatch, tmp_path):
     d = video.metadata(vid)["description"]
     assert all(d.count(f"sky{n}.jpg") == 1 for n in range(6))
     assert d.index("Real photos:") < d.index("The other pictures are AI-generated")
+
+
+def test_the_description_is_written_again_for_the_cut_that_is_kept(monkeypatch):
+    """Short 113 (2026-12-19): the first cut was put back, with NASA photos in it, but its description still said every
+    picture was AI-made, like the cut that was thrown away."""
+    from studio import db, picfix, pipeline, qa, video
+    vid = db.insert("INSERT INTO videos(state, title, meta, created) VALUES('validating', 't', "
+                    "'{\"final_review\": {\"score\": 6}}', 0)")
+    order = []
+    monkeypatch.setattr(video, "metadata", lambda v: order.append("description"))
+    monkeypatch.setattr(qa, "check", lambda v: order.append("check") or {"ok": True, "failed": [], "checks": []})
+    monkeypatch.setattr(picfix, "request", lambda *a: False)
+    monkeypatch.setattr(picfix, "restore_best", lambda v: order.append("put back") or True)
+    monkeypatch.setattr(pipeline, "_out_of_calls", lambda v: None)
+    ctx = type("Ctx", (), {"beat": lambda self, s="": None})()
+    assert pipeline.validating(dict(db.video(vid)), ctx) == "ready"
+    assert order == ["description", "check", "put back", "description", "check"]
