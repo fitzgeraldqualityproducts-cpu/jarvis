@@ -175,6 +175,18 @@ def test_a_rewrite_that_got_worse_is_dropped_for_the_better_draft(monkeypatch):
     assert "miss it badly" in asked[4] and "miss it sadly" not in asked[4] and "fix 6" in asked[4]
 
 
+def test_a_story_that_loses_the_listener_is_rewritten_even_with_good_scores(monkeypatch):
+    _, vid = _project()
+    lost = dict(FINE, gaps=["the boss moves it outside: why can't you leave?", "anybody who eats: a second rule", "her hip: a side joke"])
+    asked = _answers(monkeypatch, [GOOD, lost, GOOD, dict(FINE, gaps=["the slipper: whose is it?"])])
+    write.write(vid)
+    assert len(asked) == 4 and "why can't you leave?" in asked[2] and "ONE LISTEN" in asked[0] and '"gaps"' in asked[1]
+    draft = {"title": "x", "story": "y"}
+    monkeypatch.setattr(write.ask, "data", lambda *a, **k: lost)
+    bp = {"production": {"seconds": 80, "hook_words": 12}}
+    assert write.judge(bp, draft, "")["fixes"] and not write.judge(bp, draft, "", stuck=True)["fixes"]
+
+
 def test_the_checker_judges_by_the_rules_the_writer_got(monkeypatch):
     _, vid = _project()
     asked = _answers(monkeypatch, [GOOD, FINE])
