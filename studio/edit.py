@@ -221,6 +221,11 @@ def overlay(scene):
         gas = gas_stages(items)
         if gas:
             return {"kind": "gas", **gas, **ANSWER_BOX}
+        # Short 136 (2026-12-23): "Monday: text sent" was small, thin type on a see-through card. Moments in time are drawn
+        # as a timeline on the answer card, each moment above what happens then.
+        rows = [[x.strip() for x in i.split(":", 1)] for i in items if re.match(r"[^:]{1,14}:\s+\S", i)]
+        if len(rows) == len(items):
+            return {"kind": "steps", "items": items, "rows": rows, **ANSWER_BOX}
         return {"kind": "steps", "items": items, **OVERLAY}
     if t == "wave":
         span = "wavelength" if str(scene.get("span") or "").lower().startswith("wave") else "gap"
@@ -579,7 +584,7 @@ def answer_overlay(ovs, beats, lines=None):
         if not any(i["hit"] for i in items):
             return ovs
         return {**ovs, k: {**ov, "items": items, **ANSWER_BOX, "answer": True}}
-    if ov.get("kind") not in ANSWER_KINDS:
+    if ov.get("kind") not in ANSWER_KINDS and not ov.get("rows"):
         return ovs
     box = BIG_BOX if ov.get("kind") in BIG_KINDS else ANSWER_BOX      # never smaller than the drawing already is
     return {**ovs, k: {**ov, **box, "answer": True}}

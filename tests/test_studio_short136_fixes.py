@@ -137,3 +137,19 @@ def test_the_number_in_a_name_is_not_shown_as_a_number():
     assert video._fallback("At 5 miles up, the air is thin.")["value"] == "5"
     assert video._fallback("Light needs 8 minutes from the Sun.")["value"] == "8"
     assert video._fallback("Is Earth 93,000,000 miles away?")["value"] == "93,000,000"
+
+
+# ---------- the third make: the day-by-day card is big and solid enough for a phone ----------
+
+def test_moments_in_time_get_the_big_answer_card():
+    from studio import edit
+    days = {"type": "steps", "items": ["Monday: text sent", "Tuesday: reaches Voyager 1", "Wednesday: reply lands"]}
+    ov = edit.answer_overlay({1: edit.overlay(days)}, ["hook", "payoff"])[1]
+    assert ov["rows"][1] == ["Tuesday", "reaches Voyager 1"] and ov["answer"] and ov["h"] == edit.ANSWER_BOX["h"]
+    plain = edit.overlay({"type": "steps", "items": ["Pump squeezes the air", "At 9:30: it warms"]})
+    assert "rows" not in plain and plain["h"] == edit.OVERLAY["h"]
+
+
+def test_the_diagrams_two_voyager_labels_read_as_one_line_are_known():
+    from studio import journey
+    assert "to Voyager 1 Voyager 1" in journey.texts([{"type": "journey", "items": [{"label": "Voyager 1", "value": "a day"}]}])

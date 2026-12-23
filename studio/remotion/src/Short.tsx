@@ -20,7 +20,7 @@ type Overlay = {kind: 'bars' | 'equation' | 'steps' | 'wave' | 'measure' | 'ther
   n?: number; each?: string; shape?: 'cube' | 'sphere'; side?: string; pull?: string; push?: string; icon?: string; x: number; y: number; w: number; h: number;
   a0?: number; a1?: number; marker?: 'far' | 'near' | 'none'; split?: boolean;
   labels?: {lamp?: string; you?: string; ball?: string; marker?: string}; litText?: string; darkText?: string;
-  items?: (Bar | string)[]; terms?: string[]; right?: string; note?: string; log?: boolean;
+  items?: (Bar | string)[]; rows?: [string, string][]; terms?: string[]; right?: string; note?: string; log?: boolean;
   span?: 'gap' | 'wavelength'; value?: string; spot?: string; label?: string; from?: string; to?: string;
   geo?: {peaks: number[]; nodes: number[]; a: number; b: number}; frac?: number; low?: string; high?: string;
   cold?: boolean; answer?: boolean; tease?: boolean; start?: GasState; stages?: (GasState & {label: string})[]; fromFrac?: number; fromText?: string; marks?: Mark[]; down?: boolean};
@@ -899,7 +899,35 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
   const gap = span / (items.length + 0.6);
   const lit = Math.min(items.length - 1, Math.floor(Math.max(0, t - 0.2) / gap));
   const longest = Math.max(...items.map((x) => x.length));
-  const stepSize = longest <= 26 ? 44 : longest <= 32 ? 40 : 34;     // as big as fits one line on a phone
+  const row = (ov.h - 52) / items.length;
+  if (ov.rows) {
+    // moments in time: a line down the side, each moment above what happens then, the last one the answer
+    const what = Math.min(66, row * 0.45, (ov.w - 68 - 64) / Math.max(1, ...ov.rows.map((r) => r[1].length * 0.68)));
+    return (
+      <div style={panel}>
+        {ov.rows.map(([when, then], i) => {
+          const at = 0.2 + gap * i;
+          const a = interpolate(t, [at, at + 0.2], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
+          const down = interpolate(t, [at + 0.2, at + gap], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
+          const on = i === lit;
+          return (
+            <div key={i} style={{position: 'relative', height: row, display: 'flex', flexDirection: 'column',
+              justifyContent: 'center', paddingLeft: 64, fontFamily: BLACK, fontWeight: 900, whiteSpace: 'nowrap'}}>
+              {i < items.length - 1 ? <div style={{position: 'absolute', left: 14, top: row / 2, width: 8, height: row * down,
+                background: p.palette.amber}} /> : null}
+              <div style={{position: 'absolute', left: 0, top: row / 2 - 18, width: 36, height: 36, borderRadius: 18,
+                background: p.palette.amber, transform: `scale(${a * (on ? 1.2 : 0.9)})`}} />
+              <div style={{opacity: a, fontSize: what * 0.7, lineHeight: 1.1,
+                color: on ? '#ffd640' : 'rgba(255,255,255,0.8)'}}>{when}</div>
+              <div style={{opacity: a, fontSize: what, lineHeight: 1.12, color: on ? '#ffd640' : 'white'}}>{then}</div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+  // as big as fits one line of the card, so it reads on a phone
+  const stepSize = Math.max(34, Math.min(60, (row - 20) / 1.15, (ov.w - 68 - 74) / Math.max(1, longest * 0.57)));
   return (
     <div style={panel}>
       {items.map((x, i) => {
