@@ -3794,6 +3794,12 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                 wait = text_wait(cap_props.get("pages"), starts[k], starts[k + 1]) or 0
                 own = 0 if k in ovs else float((hud_list[k] or {}).get("textAt") or 0) if hud_list else 0
                 return max(wait, own)
+            from studio import art, motion
+            title_at = None                       # the hook question never covers the face of the person in the picture
+            if look == "hud" and 0 in raws and 0 not in clips and 0 not in ovs and not (hud_list and hud_list[0]) \
+                    and art.shows_person(scenes[0]):
+                from PIL import Image as _Image
+                title_at = motion.title_top(motion.face_box(art.cover(_Image.open(raws[0]).convert("RGB"), W, H)))
             props = {"fps": FPS, "width": W, "height": H, "duration": round(end, 3), "audio": padded.name,
                      "words": [{"w": w["w"], "s": float(w["s"]), "e": float(w["e"])} for w in words],
                      "palette": {k: pal[k] for k in ("cyan", "amber", "text", "background")},
@@ -3804,6 +3810,7 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                                      "hold": Path(clips[k]["hold"]).name} if k in clips else {}),
                                  **({"bg": bg_paths[k].name, "hud": hud_list[k], "title": lines[0] if k == 0 else ""}
                                     if look == "hud" else {}),
+                                 **({"titleTop": title_at} if k == 0 and title_at else {}),
                                  **({"motion": moves[k]["video"]} if k in moves else {}),
                                  **({"shots": moves[k]["shots"]} if moves.get(k, {}).get("shots") else {}),
                                  **({"overlay": ovs[k]} if k in ovs else {}),

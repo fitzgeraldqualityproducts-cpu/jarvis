@@ -27,7 +27,7 @@ type Overlay = {kind: 'bars' | 'equation' | 'steps' | 'wave' | 'measure' | 'ther
 type Cue = {t: number; kind: 'cut' | 'count' | 'pop' | 'rehook' | 'payoff' | 'jump'; scene: number; until?: number;
   sfx?: string; transition?: string};
 type Scene = {start: number; end: number; image: string; video?: string; videoSeconds?: number; hold?: string;
-  bg?: string; hud?: Hud | null; title?: string; motion?: string; overlay?: Overlay;
+  bg?: string; hud?: Hud | null; title?: string; titleTop?: number; motion?: string; overlay?: Overlay;
   shots?: {at: number; video: string}[]; transition?: 'fade' | 'zoom'; textAt?: number};
 type Word = {w: string; s: number; e: number};
 type Page = {s: number; e: number; words: number[]; text?: string; hi?: number[]; reveal?: boolean};
@@ -1029,7 +1029,7 @@ const CinemaScene: React.FC<{scene: Scene; index: number; p: ShortProps}> = ({sc
       </Sequence>
       {scene.title ? (
         // the hook question sits on its own soft dark backing (Video 35: it was lost over a busy photo)
-        <div style={{position: 'absolute', left: 70, width: 870, top: TITLE_TOP - 24, padding: '24px 10px',
+        <div style={{position: 'absolute', left: 70, width: 870, top: scene.titleTop ?? TITLE_TOP - 24, padding: '24px 10px',
           boxSizing: 'border-box', borderRadius: 30, background: 'rgba(4,7,16,0.5)', textAlign: 'center',
           color: 'white', textShadow: SHADOW, ...big(p.type === 'bold'), fontSize: p.type === 'bold' ? 68 : 66,
           lineHeight: p.type === 'bold' ? 1.12 : 1.2}}>{scene.title}</div>
