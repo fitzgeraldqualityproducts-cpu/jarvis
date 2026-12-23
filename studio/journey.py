@@ -139,7 +139,8 @@ def texts(scenes):
     """What the diagrams write on screen, one phrase each, for the check that reads the finished video back: "to Voyager 1"
     under "a day" was called the script's words in the wrong order (Short 136)."""
     return [x for sc in scenes or [] if isinstance(sc, dict) and sc.get("type") == "journey"
-            for p, v in items(sc) for under in [subtitle(p, yardstick(sc, v))] for x in (f"{v} {under}", under, p[1], v)] + (
+            for p, v in items(sc) for under in [subtitle(p, yardstick(sc, v))] for x in (f"{v} {under}", under, p[1], v,
+                                                                                     f"{under} {p[1]}")] + (
                 ["Earth", *ON_THE_WAY] if any(isinstance(sc, dict) and sc.get("type") == "journey" for sc in scenes or []) else [])
 
 
