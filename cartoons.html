@@ -250,6 +250,12 @@ function videos(p) {
 }
 
 /* ---- one video, opened ---- */
+function sayForm(v) {
+  const i = el("input", {type: "text", maxlength: 600, "aria-label": "What you'd change, or what you liked", placeholder: "What would you change?", style: "flex:1;min-width:0"});
+  const f = el("form", {cls: "row"}, i, el("button", {}, "Save"));
+  f.addEventListener("submit", async e => { e.preventDefault(); if (!i.value.trim()) return; const words = i.value; i.blur(); await act("feedback", {video: v.id, words}); });
+  return f;
+}
 function open_(id) { shown = id; keys.dlg = ""; drawDialog(); if (!$("dlg").open) $("dlg").showModal(); }
 $("dlg").addEventListener("close", () => { shown = null; $("dlg").replaceChildren(); });
 $("dlg").addEventListener("click", e => { if (e.target === $("dlg")) $("dlg").close(); });
@@ -266,6 +272,7 @@ function drawDialog() {
       el("div", {cls: "row sec"}, done ? B("Open folder", "folder", {video: v.id}) : null, done && v.script ? el("button", {on: () => copy(v.script.caption, "Caption")}, "Copy caption") : null,
         v.state === "failed" ? B("Try again", "retry", {video: v.id}) : null,
         ["ready", "held", "failed", "rejected"].includes(v.state) ? sure("Write a new script", "Yes, start it over", "rescript", {video: v.id}) : null),
+      v.script && !isOn(v) ? el("div", {cls: "sec"}, el("h3", {}, "Your feedback"), v.said.map(t => el("p", {cls: "any"}, t)), sayForm(v)) : null,
       v.look || v.judge ? el("div", {cls: "sec"}, el("h3", {}, "Scores"), el("dl", {cls: "num"}, v.judge ? [el("dt", {}, "Script"), el("dd", {}, v.judge.average + "/10")] : null, v.look ? [el("dt", {}, "Finished video"), el("dd", {}, v.look.score + "/10")] : null)) : null,
       v.script ? [el("div", {cls: "sec"}, el("h3", {}, "Caption"), el("p", {cls: "any"}, v.script.caption)),
         el("div", {cls: "sec"}, el("h3", {}, "Script"), v.script.scenes.map(s => el("div", {cls: "sc"}, el("p", {}, s.say))))] : null))]);

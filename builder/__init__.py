@@ -19,6 +19,7 @@ Modules:
     concept         three channel ideas and the chosen one's strategy document and artwork
     original        similarity checks against the reference and against earlier videos
     write           story ideas, scripts and the script quality gate
+    learn           keeps every draft and Connor's remarks, and gives the writer the lessons (weekly note in Obsidian)
     blender_worker  draws the shots (runs inside the blender environment)
     compose         frames + voice + sounds + captions -> the finished video
 

@@ -169,6 +169,8 @@ CAST = {
                "height": 1.0, "belly": 1.05},
     "boss": {"skin": "#eab999", "top": "#3b3f4c", "legs": "#2b2e39", "shoes": "#111116", "hair": "#6f6f78", "style": "side",
              "height": 1.05, "belly": 1.2},
+    "astronaut": {"skin": "#d9a07a", "top": "#f2f4f8", "legs": "#f2f4f8", "shoes": "#c9ced8", "hair": "#3a2a22", "style": "space helmet",
+                  "height": 1.0, "belly": 1.15},
 }
 MOODS = {   # brow lift, brow tilt, eye open, mouth width, mouth open, mouth curve
     "neutral": (0, 0, 1, .10, .012, 0), "happy": (.02, -.12, 1, .15, .07, 1), "smug": (.02, .25, .6, .13, .012, 1),
@@ -275,6 +277,14 @@ class Person:
             ball((.17, .13, .02), (0, -.17, .355), mat("#14141c", .3) if st == "cap" else m, h, (.15, 0, 0))
             if st == "cap":
                 ball((.035, .015, .04), (0, -.2, .43), mat("#ffd54a", .25, .8), h)
+        elif st == "space helmet":                                 # open at the front, so the face still acts
+            white = mat("#f7f8fb", .35, coat=.5)
+            ball((.2, .19, .15), (0, .04, .35), hair, h)
+            ring((0, -.1, .22), .285, .042, white, h), ball((.3, .24, .31), (0, .17, .22), white, h)
+            for x in (-1, 1):
+                tube(.07, .06, (x * .3, .04, .2), mat("#e8703a", .5), h, (0, math.pi / 2, 0))
+            box((.36, .2, .46), (0, .3, .3), mat("#d5dae3", .5), self.spine, bevel=.04)
+            box((.2, .05, .12), (0, -.27, .27), mat("#3b5a9a", .5), self.spine, bevel=.02), ball(.018, (.05, -.3, .28), mat("#ff5040", .4, glow=2), self.spine)
         elif st == "side":
             for x in (-1, 1):
                 ball((.045, .13, .09), (x * .18, .05, .27), hair, h)
@@ -411,6 +421,10 @@ def act(p, does, n):
     elif does == "call":
         A["R"].rotation_euler, F["R"].rotation_euler = (-.25, 1.0, 0), (0, 2.5, 0)
         swing(H, 1, [(0, -.1), (n / 2, -.16), (n, -.1)])
+    elif does == "announce":    # the hand up at the mouth, for a megaphone
+        A["R"].rotation_euler, F["R"].rotation_euler = (-1.25, .1, 0), (-1.15, 0, -.35)
+        A["L"].rotation_euler, F["L"].rotation_euler = (.35, -.95, 0), (0, 1.75, 0)
+        swing(H, 0, [(k * .15, -.1 if k % 2 else -.03) for k in range(int(n / .15) + 2)])
     elif does == "point":
         swing(A["R"], 0, [(0, 0), (.15, -1.6), (n, -1.55)])
         F["R"].rotation_euler = (0, 0, 0)
@@ -668,14 +682,17 @@ def screen(at, parent=None, rot=(0, 0, 0), color="#ffffff", words="OOPS"):
     return e
 
 
-def printer(at, parent=None, rot=(0, 0, 0), color="#eef0f4"):
-    """An office printer that's lost its mind: it rattles and throws pages out."""
+def printer(at, parent=None, rot=(0, 0, 0), color="#eef0f4", words=""):
+    """An office printer that's lost its mind: it rattles and throws pages out. `words` = what its big button says."""
     e, n = empty(at, parent, rot), bpy.context.scene.frame_end / fps()
     dark = mat("#2b2f3a", .5)
     body = empty((0, 0, 0), e)
     box((.78, .6, .5), (0, 0, .27), mat("#c9ced8", .6), body, bevel=.03), box((.84, .64, .34), (0, 0, .7), mat(color, .5), body, bevel=.04)
     box((.6, .03, .1), (0, -.32, .72), dark, body, bevel=.01), box((.56, .3, .02), (0, -.44, .62), mat("#c9ced8", .6), body, (-.2, 0, 0), .006)
     box((.6, .4, .05), (0, .05, .9), dark, body, bevel=.015), box((.2, .02, .08), (.26, -.325, .82), mat("#c8202c", .4, glow=1.6), body, bevel=.006)
+    if words:
+        box((.66, .06, .24), (0, -.2, 1.05), mat("#2b2f3a", .5), body, bevel=.02), box((.6, .06, .18), (0, -.23, 1.05), mat("#e02020", .4, glow=.9), body, bevel=.03)
+        text(words, min(.15, .85 / max(4, len(words))), (0, -.265, 1.05), mat("#ffffff", .5, glow=1), body, depth=.002)
     for k in range(int(n / .07) + 2):
         key(body, "location", k * .07, ((.022, -.018)[k % 2], 0, .03 * (k % 3 == 0)))
         key(body, "rotation_euler", k * .07, (0, (.03, -.03)[k % 2], 0))
@@ -687,6 +704,14 @@ def printer(at, parent=None, rot=(0, 0, 0), color="#eef0f4"):
             key(o, "location", t + dt, at2), key(o, "rotation_euler", t + dt, turn)
         for tt, v in ((0, .001), (max(0, t - .01), .001), (t + .02, 1)):
             key(o, "scale", tt, (v, v, v))
+    return e
+
+
+def megaphone(at, parent=None, rot=(0, 0, 0), color="#e8402f"):
+    """Its small end is at `at`; it points away from the face."""
+    e = empty(at, parent, rot)
+    tube(.045, .2, (0, -.1, 0), mat("#f4f4f0", .5), e, (math.pi / 2, 0, 0)), tube(.05, .24, (0, -.3, 0), mat(color, .4), e, (math.pi / 2, 0, 0), r2=.17)
+    ball((.13, .02, .13), (0, -.415, 0), mat("#2b2f3a", .6), e), box((.035, .05, .13), (0, -.12, -.09), mat("#2b2f3a", .5), e, bevel=.01)
     return e
 
 
@@ -873,13 +898,14 @@ def toast(at, parent=None, rot=(0, 0, 0), color="#5a3420"):
 # what stands or lies somewhere: (maker, natural colour)
 THINGS = {"bottle": bottle, "glass": glass, "slipper": slipper, "bucket": bucket, "phone": phone, "pan": pan, "hammer": hammer, "pizza": pizza,
           "money": money, "cake": cake, "sign": sign, "boxes": boxes, "ladder": ladder, "cat": cat, "duck": duck, "hole": hole, "car": car,
-          "police car": police_car, "truck": truck, "toast": toast, "paper": paper, "screen": screen, "printer": printer}
+          "police car": police_car, "truck": truck, "toast": toast, "paper": paper, "screen": screen, "printer": printer,
+          "megaphone": megaphone}
 # how each is held: where it sits in the hand, and how it's turned
 HOLDS = {"bottle": ((0, -.05, -.1), (math.pi * .5, 0, 0)), "glass": ((0, -.05, -.1), (math.pi * .5, 0, 0)),
          "slipper": ((0, -.02, -.17), (math.pi * .5, 0, math.pi)), "phone": ((0, -.055, -.05), (math.pi * .5, 0, 0)),
          "bucket": ((0, 0, -.33), (0, 0, 0)), "pan": ((0, .0, -.3), (-math.pi * .5, 0, 0)), "hammer": ((0, -.13, -.04), (math.pi * .5, 0, 0)),
          "money": ((0, -.08, -.05), (.4, 0, 0)), "pizza": ((0, -.2, -.05), (math.pi * .5, 0, 0)), "cake": ((0, -.2, -.07), (math.pi * .5, 0, 0)),
-         "sign": ((0, .0, -.05), (math.pi * .5, 0, 0)), "paper": ((0, -.06, -.06), (math.pi * .5, 0, 0)), "duck": ((0, -.1, -.05), (math.pi * .5, 0, 0)), "cat": ((0, -.18, -.1), (math.pi * .5, 0, 0))}
+         "sign": ((0, .0, -.05), (math.pi * .5, 0, 0)), "paper": ((0, -.06, -.06), (math.pi * .5, 0, 0)), "duck": ((0, -.1, -.05), (math.pi * .5, 0, 0)), "cat": ((0, -.18, -.1), (math.pi * .5, 0, 0)), "megaphone": ((0, -.27, .06), (0, 0, 0))}
 
 
 # ------------------------------------------------------------------------------------------ places
@@ -1069,11 +1095,15 @@ def sky(night):
 def town(shot):
     """The whole town from above, for when it all gets out of hand."""
     night, r = shot.get("night", True), random.Random(6)
+    paint = next((x for x in shot.get("props") or [] if x["kind"] == "paint" and x.get("text")), None)
     box((60, 60, .1), (0, 10, -.05), mat("#3e7a4c" if night else "#7cba5c", .95), bevel=0)
     for k in range(-3, 4):
         box((60, .5, .02), (0, k * 2.6 + 3.7, .0), mat("#3b3d48", .9), bevel=0), box((.5, 60, .02), (k * 3.6 + 1.8, 10, .001), mat("#3b3d48", .9), bevel=0)
     for j in range(-2, 6):
         for i in range(-3, 4):
+            if paint:                                               # one big roof a block, turned to the camera, with the word on it
+                painted((i * 3.6, j * 2.6 + 2.4), r, night, paint, .1 + .07 * ((i + 3) * 3 % 7 + (j + 2) % 3) if paint.get("start") else 0)
+                continue
             for d in (-.72, .72):
                 if (i, j) == (0, 0):
                     continue
@@ -1089,6 +1119,59 @@ def town(shot):
         light("AREA", (4, -8, 12), 2400, "#9db4ff", 8, (0, 3, 0))
     else:
         light("SUN", (4, -5, 8), 4.2, "#fff1d6", .06, (0, .5, 0))
+
+
+def painted(at, r, night, paint, t):
+    """A big house with a word painted across its whole roof, from t seconds on."""
+    x, y, h, a = at[0], at[1], r.uniform(.6, .85), .75
+    box((2.7, 1.3, h), (x, y, h / 2), mat(r.choice(("#e9a15b", "#8fc0d9", "#e58a8a", "#f2dc9a", "#a9cf9b")), .9), bevel=.02)
+    for k in (-.9, .9):
+        box((.4, .02, .3), (x + k, y - .66, h * .5), mat("#ffd98a" if night else "#a8d8ef", .3, glow=2 if night else 0), bevel=0)
+    e = empty((x, y - .05, h + .42), rot=(a, 0, 0))
+    box((2.95, 1.45, .08), (0, 0, 0), mat(r.choice(("#4d3550", "#3d4664", "#5a3238")), .8), e, bevel=.02)
+    word = text(paint["text"], min(1.0, 3.9 / max(4, len(paint["text"]))), (0, 0, .045), mat(paint.get("color") or "#fff3d0", .6, glow=.35 if night else 0), e, (0, 0, 0), .006)
+    if t:
+        key(word, "scale", 0, (.001,) * 3), key(word, "scale", t, (.001,) * 3), key(word, "scale", t + .1, (1, 1, 1))
+
+
+def space(shot):
+    """High above the Earth. A word painted down there can be read from here."""
+    world("#0b1030", .5)
+    box((120, .1, 90), (0, 40, 5), mat("#070b22", 1, glow=.6), bevel=0)
+    r = random.Random(4)
+    for _ in range(170):
+        ball(r.uniform(.04, .11), (r.uniform(-16, 16), 39.5, r.uniform(-18, 28)), mat("#ffffff", 1, glow=5), seg=8)
+    R, e = 3.5, empty((0, 12, 3.9))
+    ball(R, (0, 0, 0), mat("#2f7fd0", .5, coat=.3), e, seg=96)
+    ball(R + .16, (0, .5, 0), mat("#8fd0ff", 1, glow=1.2), e, seg=64)
+
+    def on(lon, lat, size, m, thick=.05):                           # something lying flat on the globe
+        p = Vector((math.sin(lon) * math.cos(lat), -math.cos(lon) * math.cos(lat), math.sin(lat)))
+        ball((size[0], size[1], thick), p * R, m, e, p.to_track_quat("Z", "Y").to_euler(), seg=24)
+    for lon, lat, k in ((-.75, .55, 1.1), (.55, .7, .9), (.95, -.1, .8), (-.35, -.65, .9), (-1.1, -.1, .7), (.35, -.8, .6), (0, .1, 1.3)):
+        for _ in range(7):
+            on(lon + r.uniform(-.24, .24) * k, lat + r.uniform(-.16, .16) * k, (r.uniform(.3, .6) * k, r.uniform(.22, .45) * k), mat("#58a552", .9))
+    for _ in range(9):
+        on(r.uniform(-1.1, 1.1), r.choice((-1, 1)) * r.uniform(.45, 1.0), (r.uniform(.4, .8), .13), mat("#ffffff", .9), .09)
+    paint = next((x for x in shot.get("props") or [] if x["kind"] == "paint" and x.get("text")), None)
+    if paint:
+        ws, step = paint["text"], min(.3, 1.75 / len(paint["text"]))
+        for i, c in enumerate(ws):
+            lon = (i - (len(ws) - 1) / 2) * step
+            p = Vector((math.sin(lon), -math.cos(lon), .0)) * (R + .12)
+            text(c, 4.4 * step, p, mat(paint.get("color") or "#fff3d0", .6, glow=.9), e, (math.pi / 2, 0, lon), .02)
+    light("AREA", (-3, -4, 4), 330, "#fff4e0", 2.5, (0, 0, .9)), light("AREA", (3.5, -2, 1), 90, "#7fb0ff", 2.5, (0, 0, .9))
+    light("SUN", (-6, -6, 7), 2.6, "#fff6e6", .05, (0, 12, 3.9))
+
+
+def afloat(p, n, seed):
+    """Nobody stands in space: they drift and slowly tip."""
+    z, k = p.root.location[2] + .12, 1 if seed % 2 else -1
+    for i in range(int(n / .5) + 2):
+        key(p.root, "location", i * .5, z + .07 * math.sin(i * .9 + seed), 2)
+        key(p.root, "rotation_euler", i * .5, k * (.1 + .05 * math.sin(i * .7)), 1)
+    for s in "LR":
+        p.leg[s].rotation_euler, p.shin[s].rotation_euler = (-.35 if s == "L" else .1, 0, 0), (.7 if s == "L" else .45, 0, 0)
 
 
 def outside(shot):
@@ -1116,7 +1199,7 @@ def house(at, color, night):
         box((.05, .07, .56), (x + dx, y - 1.02, z + 1.35), mat("#f4efe4", .7), bevel=0)
 
 
-SETS = {"living_room": living_room, "kitchen": kitchen, "bathroom": bathroom, "office": office, "store": store, "street": street, "town": town}
+SETS = {"living_room": living_room, "kitchen": kitchen, "bathroom": bathroom, "office": office, "store": store, "street": street, "town": town, "space": space}
 
 
 # ------------------------------------------------------------------------------------------ camera
@@ -1182,6 +1265,8 @@ def build(shot, job):
             p.mood(c["then"][0], c["then"][1])
         p.blink(n, len(people))
         act(p, c.get("does", "stand"), n)
+        if shot["set"] == "space":
+            afloat(p, n, len(people))
         if c.get("talks"):
             p.talk(0, n, 7)
         for item, side in (c.get("holds") or {}).items():
@@ -1191,7 +1276,9 @@ def build(shot, job):
             elif c.get("does") == "call":                      # flat to the camera, so it reads as a phone
                 rot = (0, 0, 0)
             kw = {"words": c["text"]} if c.get("text") and item in ("sign", "paper") else {}
-            if side == "both":                                 # carried in front of the belly
+            if item == "megaphone":                            # at the mouth, wherever the head turns
+                THINGS[item](at, p.head)
+            elif side == "both":                                 # carried in front of the belly
                 THINGS[item]((0, -.5, .2), p.spine, **kw)
             else:
                 THINGS[item](at, p.hand[side], rot, **kw)
@@ -1206,7 +1293,7 @@ def build(shot, job):
         k = x["kind"]
         kw = {"color": x["color"]} if x.get("color") else {}
         if k in THINGS:
-            if k in ("sign", "truck", "paper", "screen") and x.get("text"):
+            if k in ("sign", "truck", "paper", "screen", "printer") and x.get("text"):
                 kw["words"] = x["text"]
             e = THINGS[k](x["at"], rot=tuple(x.get("rot", (0, 0, 0))), **({} if k == "glass" else kw))
             e.scale = (x.get("size", 1) if k != "screen" else 1,) * 3
@@ -1218,6 +1305,8 @@ def build(shot, job):
                     key(e, "location", t, (x["at"][0], x["at"][1], z + dz))
             if x.get("drops"):
                 key(e, "location", 0, (x["at"][0], x["at"][1], x["at"][2] + 2.2)), key(e, "location", min(n, .3), tuple(x["at"]))
+        elif k == "paint":
+            pass                                               # town() and space() paint it on their roofs and globe
         elif k == "stain":
             stain(x["at"], x.get("r", .2), mat(x["color"], .25, coat=.6) if x.get("color") else wine, start=x.get("start", 0), rot=tuple(x.get("rot", (0, 0, 0))))
         elif k == "splash":

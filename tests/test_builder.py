@@ -621,3 +621,86 @@ def test_nothing_here_can_upload_or_touch_a_youtube_channel():
     for f in WORKER.parent.glob("*.py"):
         src = f.read_text(encoding="utf-8")
         assert not re.search(r"start_upload|send_file|studio\.publish|ytauth|import publish", src), f.name
+
+
+def test_painted_roofs_astronauts_and_megaphones_are_drawn():
+    def one(place, cast, things, cam):
+        return stage.order(stage.carry([{"place": place, "shots": [stage.tidy({"cast": cast, "things": things, "camera": cam}, place)]}])[0]["shots"][0],
+                           place, True, 1.5, "out")
+    paint = {"kind": "paint", "text": "POTATOE"}
+    town = one("town", [], [paint], {"shot": "high", "move": "pull"})
+    assert town["props"][0]["text"] == "POTATOE" and town["camera"]["shot"] == "sky" and town["camera"]["back"] < 1      # near enough to read
+    up = one("space", [{"who": "astronaut", "spot": "left", "does": "point"}], [paint], {"shot": "wide", "on": "middle"})
+    assert up["set"] == "space" and up["cast"][0]["who"] == "astronaut" and up["camera"]["angle"] == 0
+    cop = one("street", [{"who": "cop", "does": "announce", "holds": "megaphone"}], [], {"shot": "medium"})
+    assert cop["cast"][0]["does"] == "announce" and cop["cast"][0]["holds"] == {"megaphone": "R"}
+    assert one("office", [], [{"kind": "printer", "spot": "right", "text": "FASTER"}], {"shot": "medium"})["props"][0]["text"] == "FASTER"
+
+
+def test_no_paper_flies_in_front_of_an_email_that_must_be_read():
+    x = stage.tidy({"things": [{"kind": "screen", "spot": "left desk", "text": "POTATOE"}, {"kind": "papers"}], "camera": {"shot": "thing", "on": "left desk"}}, "office")
+    o = stage.order(x, "office", True, 1.5, "out")
+    assert o["camera"]["shot"] == "screen" and [p["kind"] for p in o["props"]] == ["screen"]
+
+
+# ------------------------------------------------------------------------------------------ learning
+def _weak(**scores):
+    return dict(FINE, scores=dict(dict.fromkeys(write.SCORES, 8), **scores), fixes=["say what it cost"])
+
+
+def test_every_draft_is_kept_and_the_change_that_helped_is_an_example(monkeypatch):
+    from builder import api, learn
+    pid, vid = _project()
+    better = _script("There is one mosquito in your house tonight,", "so you swing a slipper and it costs four hundred dollars.")
+    _answers(monkeypatch, [GOOD, _weak(ending=4), better, FINE])
+    write.write(vid)
+    rows = db.q("SELECT * FROM drafts ORDER BY id")
+    assert len(rows) == 2 and json.loads(rows[0]["scores"])["ending"] == 4 and "say what it cost" in rows[0]["notes"]
+    x = db.one("SELECT * FROM examples")
+    assert x["kind"] == "rewrite" and "miss it badly" in x["before"] and "four hundred" in x["after"]
+    db.update("videos", vid, state="failed")
+    api.action({"action": "rescript", "video": vid})
+    assert len(db.q("SELECT id FROM drafts")) == 2, "trying again keeps what was learned"
+    learn.keep(vid, write.tidy(better), [])
+    assert len(db.q("SELECT id FROM drafts")) == 2, "the same draft isn't kept twice"
+    assert "four hundred" in learn.for_writer(pid)
+
+
+def test_the_writer_and_the_judge_hear_connors_words_the_usual_mistakes_and_the_best_script(monkeypatch):
+    from builder import api
+    pid, vid = _project()
+    old = db.insert("videos", project_id=pid, key="old", state="posted", approved=1, views=900, script=write.tidy(_script("You burn the toast and the roof leaves town.")), title="Toast")
+    for i in range(3):
+        db.insert("drafts", project_id=pid, video_id=old, made_by="jarvis", script=str(i), scores={"ending": 5, "funny": 8}, average=6.5)
+    assert api.action({"action": "feedback", "video": old, "words": "  the ending was  too slow "})["ok"]
+    assert not api.action({"action": "feedback", "video": old, "words": " "})["ok"]
+    asked = _answers(monkeypatch, [GOOD, FINE])
+    write.write(vid)
+    for prompt in asked:
+        assert "the ending was too slow" in prompt and "the roof leaves town" in prompt
+    assert "3 of your last 3 drafts" in asked[0] and "turning the story around" in asked[0] and "can't tell who" not in asked[0]
+    assert api.state()["projects"][0]["videos"][-1]["said"] == ["the ending was too slow"] or api.state()["projects"][0]["videos"][0]["said"]
+
+
+def test_the_first_script_is_written_as_before_when_nothing_was_learned(monkeypatch):
+    _, vid = _project()
+    asked = _answers(monkeypatch, [GOOD, FINE])
+    write.write(vid)
+    assert "USUAL MISTAKES" not in asked[0] and "owner said" not in asked[1] and write.LIKED in asked[0]
+
+
+def test_the_weekly_note_keeps_connors_own_words_and_is_read_back(tmp_path, monkeypatch):
+    from builder import learn
+    from studio import obsidian
+    pid, vid = _project()
+    learn.keep(vid, write.tidy(GOOD), ["x"], {"scores": {"hook": 5}, "average": 6.0})
+    assert learn.weekly(1000 * 86400) is None, "no vault, no note"
+    monkeypatch.setattr(obsidian, "vault", lambda: tmp_path)
+    monkeypatch.setattr(obsidian, "on", lambda: True)
+    f = learn.weekly(1000 * 86400)
+    assert "1 script draft" in f.read_text(encoding="utf-8") or "0 script drafts" in f.read_text(encoding="utf-8")
+    assert "Cartoon maker" in (tmp_path / "Home.md").read_text(encoding="utf-8")
+    f.write_text(f.read_text(encoding="utf-8") + "\nMore cats please.\n", encoding="utf-8")
+    assert learn.weekly(1003 * 86400) is None
+    assert learn.weekly(1008 * 86400) and "More cats please." in f.read_text(encoding="utf-8")
+    assert "More cats please." in learn.for_writer(pid)
