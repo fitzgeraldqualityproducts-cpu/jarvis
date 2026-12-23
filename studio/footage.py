@@ -431,6 +431,25 @@ def commons_licence_ok(short):
     return s.startswith(("public domain", "pd", "cc0", "cc-zero", "cc by ", "cc-by-", "cc by-")) or s == "cc by"
 
 
+def full_credit(credit, page, licence):
+    """A Commons photo's credit as its licence asks for it. CC BY wants the photo's title and page, the author, a link to
+    the licence and a word that it was changed (Short 130, 2026-12-22: the description named only the author and "CC BY
+    3.0"). Built from the asset row, so a Short made earlier gets it too when its description is written again. Any
+    other credit comes back as it is."""
+    credit, page = str(credit or ""), str(page or "")
+    m = re.search(r"\bcc[ -]by[ -](\d\.\d)(?:[ -]([a-z]{2,4}))?\b", str(licence or ""), re.I)
+    if "via Wikimedia Commons" not in credit or "/File:" not in urllib.parse.unquote(page) or not m:
+        return credit
+    title = urllib.parse.unquote(page).split("/File:", 1)[1].replace("_", " ")
+    title = re.sub(r"\.\w{3,4}$", "", title).strip()
+    who = credit.removeprefix("Photo: ").rsplit(", via Wikimedia Commons", 1)[0]
+    who = re.sub(r", cc[ -]by[^,]*$", "", who, flags=re.I)
+    law = f"https://creativecommons.org/licenses/by/{m.group(1)}/" + (f"{m.group(2).lower()}/" if m.group(2) else "")
+    text = (f'Photo: "{title}" by {who}, {page} , CC BY {m.group(1)}{" " + m.group(2).upper() if m.group(2) else ""} '
+            f"( {law} ), cropped and recoloured")
+    return re.sub(r"[<>]", "", text)                    # YouTube refuses a description with either
+
+
 def commons_candidates(answer, name, used=()):
     """Commons search results that are a real photo of this named thing (every word of the name in the file name),
     closest titles first, with a free licence, big enough, and not a render, drawing or model."""

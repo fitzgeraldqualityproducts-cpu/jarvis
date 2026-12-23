@@ -1,0 +1,57 @@
+"""A Creative Commons photo is credited the way its licence asks (Short 130, 2026-12-22)."""
+
+PAGE = "https://commons.wikimedia.org/wiki/File:Great_Pyramid_of_Giza_and_Egyptian_sky.jpg"
+SHORT = "Photo: L-BBE, CC BY 3.0, via Wikimedia Commons"
+
+
+def test_a_cc_by_photo_gets_title_page_licence_link_and_changes():
+    from studio import footage
+    c = footage.full_credit(SHORT, PAGE, "CC BY 3.0 (Wikimedia Commons)")
+    assert c == ('Photo: "Great Pyramid of Giza and Egyptian sky" by L-BBE, ' + PAGE + " , CC BY 3.0 "
+                 "( https://creativecommons.org/licenses/by/3.0/ ), cropped and recoloured")
+
+
+def test_commas_in_the_name_odd_titles_and_country_licences():
+    from studio import footage
+    c = footage.full_credit("Photo: Doe, Jane, CC BY 2.5 au, via Wikimedia Commons",
+                            "https://commons.wikimedia.org/wiki/File%3AThe_%22Sun%22_%3E_2.JPG", "CC BY 2.5 au")
+    assert 'by Doe, Jane, https' in c and "/by/2.5/au/" in c and "<" not in c and ">" not in c
+
+
+def test_other_credits_stay_as_they_are():
+    from studio import footage
+    for credit, page, lic in (("Photo: NASA (Sun)", "https://images.nasa.gov/x", "NASA media"),
+                              ("Photo: Ann, CC0, via Wikimedia Commons", PAGE, "CC0 (Wikimedia Commons)"),
+                              ("Photo: Ann on Pixabay", "https://pixabay.com/1", "Pixabay Content License"),
+                              (SHORT, None, "CC BY 3.0"), (None, None, None)):
+        assert footage.full_credit(credit, page, lic) == (credit or "")
+
+
+def test_every_commons_photo_in_a_drawn_picture_is_kept():
+    from studio import space
+    a = {"id": "a", "title": "Sun", "source": "nasa"}
+    b = {"id": "b", "title": "Moon", "source": "commons", "credit": SHORT, "page": PAGE, "licence": "CC BY 3.0"}
+    assert space._info([a, b, a], "Sun and Moon")["also"] == [b]
+    assert "also" not in space._info([a, a], "Sun")
+
+
+def test_the_description_credits_them_all(monkeypatch, tmp_path):
+    import json
+    from studio import db, script, topics, video
+    vid = db.insert("INSERT INTO videos(state, title, meta, created) VALUES('ready', 't', ?, 0)",
+                    json.dumps({"render": {"engines": {"images": "SDXL"}}}))
+    st = {"titles": ["The Sun Loses Two Pyramids"], "lines": [{"text": "How much does the Sun lose?", "beat": "hook"},
+                                                             {"text": "Two Great Pyramids."}]}
+    monkeypatch.setattr(script, "latest", lambda *a: {"structure": json.dumps(st), "hook": st["lines"][0]["text"],
+                                                      "checks": "{}"})
+    monkeypatch.setattr(topics, "topic", lambda i: {"title": "t", "keywords": "[]"})
+    monkeypatch.setattr(video, "data_dir", lambda *a: tmp_path)
+    add = ("INSERT INTO assets(video_id, kind, path, origin, source_url, license, attribution) "
+           "VALUES(?,?,'x','stock',?,?,?)")
+    for n in range(6):
+        for _twice in range(2):
+            db.insert(add, vid, "photo:source" if n == 5 else "photo:scene", PAGE.replace("sky", f"sky{n}"),
+                      "CC BY 3.0 (Wikimedia Commons)", SHORT)
+    d = video.metadata(vid)["description"]
+    assert all(d.count(f"sky{n}.jpg") == 1 for n in range(6))
+    assert d.index("Real photos:") < d.index("The other pictures are AI-generated")
