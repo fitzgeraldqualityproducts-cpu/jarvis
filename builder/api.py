@@ -4,7 +4,7 @@ import os
 import subprocess
 import sys
 
-from builder import ask, blender, concept, data_dir, db, learn, options, video_dir, worker, write
+from builder import ask, blender, concept, cover, data_dir, db, learn, options, video_dir, worker, write
 
 STEPS = {"writing": "Writing", "making": "Making", "checking": "Checking", "ready": "Ready to post", "held": "Needs your eyes",
          "posted": "Posted", "failed": "Didn't work", "rejected": "Turned down"}
@@ -43,17 +43,26 @@ def _video(vid):
             "drawn": v["state"] in worker.ACTIVE and bool(media("live", vid)),
             "script": s and {"title": s["title"], "text": write.spoken(s), "caption": worker.caption(s),
                              "scenes": [{"place": x["place"], "say": x["say"], "shows": [t["shows"] for t in x["shots"]]} for x in s["scenes"]]},
+            "cover": meta.get("cover"), "covers": cover.options(vid) if v["path"] else 0, "cover_at": _changed(media("cover", vid)),
             "judge": meta.get("judge"), "look": meta.get("look"), "sound": meta.get("sound"), "timing": meta.get("timing"),
             "said": [r["note"] for r in db.q("SELECT note FROM examples WHERE video_id=? AND kind='connor' ORDER BY id", vid)],
             "drafts": db.one("SELECT COUNT(*) n FROM drafts WHERE video_id=?", vid)["n"]}
 
 
-def media(kind, vid):
-    """The file for a video's preview or cover, or the newest finished drawing of one being made ("live"). None if there is none."""
+def _changed(f):
+    """When the file last changed, so the page fetches a new cover."""
+    try:
+        return int(f.stat().st_mtime * 1000) if f else 0
+    except OSError:
+        return 0
+
+
+def media(kind, vid, n=None):
+    """The file for a video's preview or cover (n = one of the other covers), or the newest finished drawing of one being made ("live"). None if there is none."""
     if kind == "live":
         drawn = sorted((video_dir(vid) / "shots").glob("*/f*.jpg")) if db.one("SELECT 1 FROM videos WHERE id=?", vid) else []
         return drawn[-2] if len(drawn) > 1 else None           # the very newest may still be half written
-    f = video_dir(vid) / ("video.mp4" if kind == "video" else "ready/cover.jpg")
+    f = video_dir(vid) / ("video.mp4" if kind == "video" else f"covers/{int(n)}.jpg" if n else "ready/cover.jpg")
     return f if db.one("SELECT 1 FROM videos WHERE id=?", vid) and f.is_file() else None
 
 
@@ -186,6 +195,11 @@ def _posted(req):
     return "Noted. I use the views to pick better ideas." if views else "Marked as posted."
 
 
+def _cover(req):
+    cover.pick(_v(req, "ready", "held", "posted")["id"], int(req["pick"]))
+    return "That's the cover now."
+
+
 def _reject(req):
     v = _v(req, "ready", "held", "failed", *worker.ACTIVE)
     db.update("videos", v["id"], state="rejected")
@@ -241,7 +255,7 @@ def _options(req):
 
 
 ACTIONS = {"link": _link, "concepts": _concepts, "choose": _choose, "ideas": _ideas, "make": _make, "run": _run, "stop": _stop, "auto_off": _auto_off,
-           "approve": _approve, "posted": _posted, "reject": _reject, "retry": _retry, "rescript": _rescript, "feedback": _feedback, "folder": _folder,
+           "approve": _approve, "posted": _posted, "reject": _reject, "cover": _cover, "retry": _retry, "rescript": _rescript, "feedback": _feedback, "folder": _folder,
            "pause": _pause(True), "resume": _pause(False), "options": _options,
            "install": lambda _: _queue("install", None, "Downloading Blender. It's about 430 MB, so this takes a few minutes.")}
 
