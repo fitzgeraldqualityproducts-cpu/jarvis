@@ -37,6 +37,9 @@ PLACES = (
 )
 
 
+ON_THE_WAY = ("Moon", "Sun", "Neptune")     # passed on the way out, for a sense of scale (Short 136 had only Earth and Voyager)
+
+
 def on():
     if FORCE:
         return True
@@ -95,6 +98,23 @@ def as_number(scene):
     return dict(sc, type="number", value=got[-1][1], unit="", label=got[-1][0][2])
 
 
+def texts(scenes):
+    """What the diagrams write on screen, one phrase each, for the check that reads the finished video back: "to Voyager 1"
+    under "a day" was called the script's words in the wrong order (Short 136)."""
+    return [x for sc in scenes or [] if isinstance(sc, dict) and sc.get("type") == "journey"
+            for p, v in items(sc) for x in (f"{v} {p[2]}", p[2], p[1], v)] + (
+                ["Earth", *ON_THE_WAY] if any(isinstance(sc, dict) and sc.get("type") == "journey" for sc in scenes or []) else [])
+
+
+def said_at(value, words, s0, s1):
+    """Seconds after s0 when the voice says these very words ("a day" has no number for screenplan.value_time)."""
+    plain = lambda t: re.sub(r"[^a-z0-9.]+", "", str(t or "").lower()).strip(".")     # noqa: E731
+    want = [w for w in map(plain, value.split()) if w]
+    ws = [w for w in words or [] if s0 - .05 <= float(w.get("s") or 0) < s1]
+    have = [plain(w.get("w")) for w in ws]
+    return next((max(0.0, float(ws[i]["s"]) - s0) for i in range(len(ws)) if want and have[i:i + len(want)] == want), None)
+
+
 def times(got, words, s0, s1):
     """When each place is reached, in seconds into the scene: as the voice says its number (else its name), never too close
     together or too near the scene's end to be read. Spread evenly when the voice leaves no room."""
@@ -102,6 +122,7 @@ def times(got, words, s0, s1):
     span, out = s1 - s0, []
     for p, v in got:
         t = screenplan.value_time({"value": v}, words, s0, s1)
+        t = said_at(v, words, s0, s1) if t is None else t
         if t is None:
             last = p[1].lower().split()[0]
             t = next((float(w["s"]) - s0 for w in words or [] if s0 - .05 <= float(w.get("s") or 0) < s1
@@ -126,8 +147,12 @@ def page(got, at, seconds, folder, start=None):
     folder.mkdir(parents=True)
     rows = [{"name": p[1], "sub": p[2], "value": v, "d": p[3], "at": t, "img": p[4], "size": p[5]}
             for (p, v), t in zip(got, at)]
-    if start and start[1] not in {r["name"] for r in rows}:
-        rows.insert(0, {"name": start[1], "d": start[3], "img": start[4], "size": start[5], "seen": True})
+    near = start[3] if start else 0
+    way = [p for p in PLACES if p[1] in ON_THE_WAY and near < p[3] < got[-1][0][3] * .5
+           and p[1] not in {r["name"] for r in rows} and all(not .4 < p[3] / r["d"] < 2.5 for r in rows)]
+    rows = [{"name": p[1], "d": p[3], "img": p[4], "size": p[5], "seen": True} for p in ([start] if start else []) + way] + rows
+    if not start and way and way[0][3] < got[0][0][3]:
+        near = way[0][3] * .45                                 # sets off just short of the first place it passes
     for name in {"earth"} | {r["img"] for r in rows}:
         if (PAGE / f"{name}.png").exists():
             shutil.copy(PAGE / f"{name}.png", folder)
@@ -136,7 +161,7 @@ def page(got, at, seconds, folder, start=None):
     gsap = engines.env_dir("hyperframes") / "node_modules" / "gsap" / "dist" / "gsap.min.js"
     if gsap.exists():
         shutil.copy(gsap, folder)
-    data = {"seconds": round(seconds, 3), "from": start[3] if start else 0, "items": rows}
+    data = {"seconds": round(seconds, 3), "from": near, "items": rows}
     (folder / "journey.js").write_text("window.JOURNEY=" + json.dumps(data) + ";", encoding="utf-8")
     (folder / "index.html").write_text((PAGE / "index.html").read_text(encoding="utf-8")
                                        .replace("__SECONDS__", f"{seconds:.3f}"), encoding="utf-8")

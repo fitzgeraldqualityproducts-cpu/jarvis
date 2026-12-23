@@ -122,3 +122,19 @@ def test_the_worker_is_plain_python_for_blender():
     assert set(craft3d.VIEWS) <= {m[3] for m in craft3d.MODELS}
     assert footage.LICENCES["nasa"]
     json.dumps(craft3d.VIEWS)
+
+
+def test_short_136_framing_and_long_scenes(drawn, tmp_path):
+    """2026-12-23, the first held test: the question covered the machine, the ruler card covered it too, and one view was
+    held for over 8 seconds."""
+    _, opening = craft3d.photo(VOYAGER, "Voyager 1", tmp_path, opening=True)
+    _, plain = craft3d.photo(VOYAGER, "Voyager 1", tmp_path)
+    _, card = craft3d.photo(dict(VOYAGER, type="measure"), "Voyager 1", tmp_path)
+    assert opening["model3d"]["aim"] * 1920 > 1200 and card["model3d"]["aim"] * 1920 < 400
+    assert card["model3d"]["far"] > plain["model3d"]["far"]
+    n = len(drawn.shots)
+    out = craft3d.moves([{}, VOYAGER, {}], [0, 1, 5.2, 6], {1: plain}, tmp_path, {}, extra=.35)
+    a, b = drawn.shots[n:]
+    assert set(out) == {1} and a["move"] != b["move"] and (a["n"], b["n"]) == (63, round(4.55 * 30) - 63)
+    from clipper import media
+    assert abs(media.probe(tmp_path / out[1]["video"])["duration"] - 4.55) < .1

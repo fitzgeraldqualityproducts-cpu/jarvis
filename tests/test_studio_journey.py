@@ -74,7 +74,7 @@ def test_it_goes_on_from_the_last_one_and_falls_back_to_the_number(monkeypatch, 
     monkeypatch.setattr(journey, "FORCE", True)
     out = journey.film(scenes, words, starts, tmp_path, used, .35)
     assert set(out) == {1, 2} and "footage" not in scenes[1]
-    assert pages[0]["from"] == 0 and pages[1]["from"] == 1.28 and pages[1]["items"][0] == {"name": "Moon", "d": 1.28, "img": "moon", "size": 150, "seen": True}
+    assert pages[0]["from"] == 0 and pages[1]["from"] == 1.28 and [i["name"] for i in pages[1]["items"]] == ["Moon", "Sun", "Neptune", "Voyager 1"]
     assert pages[1]["seconds"] == 4.35 and scenes[3] == {"type": "number", "value": "1 second", "unit": "", "label": "to the Moon", "footage": "moon"}
     assert [s["type"] for s in scenes] == ["number", "journey", "journey", "number", "number"] and "it broke" in used["journey"]
     assert video._valid(scenes[3]) and video.huds([scenes[3]])[0]["value"].startswith("1")
@@ -152,3 +152,22 @@ def test_the_page_is_valid_javascript(tmp_path):
     lock = json.loads((journey.PAGE / "package-lock.json").read_text(encoding="utf-8"))
     want = json.loads((journey.PAGE / "package.json").read_text(encoding="utf-8"))["dependencies"]
     assert want == lock["packages"][""]["dependencies"]
+
+
+def test_short_136_the_words_of_a_day_and_the_places_on_the_way(monkeypatch, tmp_path):
+    """2026-12-23, the first held test: the diagram arrived seconds early (then stood still), showed only Earth and
+    Voyager, and its "to Voyager 1" was read back as the script's words in the wrong order."""
+    from studio import screentext
+    line = "Texts travel by radio at light speed, but that spacecraft's a day away."
+    sc = {"type": "journey", "items": [{"label": "Voyager 1", "value": "a day"}]}
+    assert journey.times(journey.items(sc), _words(line, 2.0), 2.0, 7.5) == [pytest.approx(10 * .35)]
+    data = json.loads((journey.page(journey.items(sc), [3.5], 5, tmp_path / "p") / "journey.js").read_text()[15:-1])
+    assert [i["name"] for i in data["items"]] == ["Moon", "Sun", "Neptune", "Voyager 1"] and 0 < data["from"] < 1.28
+    assert [i.get("seen", False) for i in data["items"]] == [True] * 3 + [False] and (tmp_path / "p" / "moon.png").exists()
+    near = {"type": "journey", "items": [{"label": "Moon", "value": "1 second"}]}
+    data = json.loads((journey.page(journey.items(near), [1], 3, tmp_path / "p") / "journey.js").read_text()[15:-1])
+    assert [i["name"] for i in data["items"]] == ["Moon"] and data["from"] == 0
+    rows = {4.0: [{"text": "to Voyager 1", "box": (380, 370, 700, 430)}]}
+    said = ["How long would Voyager 1 take to text you back?"]
+    assert screentext.blocks_problems(rows, said) and not screentext.blocks_problems(rows, said + journey.texts([sc]))
+    assert "Neptune" in screentext.expected_texts({"scenes": [sc]}) and journey.texts([{"type": "number"}]) == []
