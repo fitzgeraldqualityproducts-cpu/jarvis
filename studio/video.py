@@ -2014,7 +2014,7 @@ def end_card_frame(base, card, pal):
     dark = (base.astype(np.float32) * END_CARD_DIM).astype(np.uint8)   # the picture stays visible (13th)
     img = Image.fromarray(cv2.cvtColor(dark, cv2.COLOR_BGR2RGB))
     d = ImageDraw.Draw(img)
-    y = 560
+    y = int(card.get("top") or 560)
     if card.get("sub"):
         f, ls, _ = _fit(d, str(card["sub"]), 150, 900, 1)
         for ln in ls:
@@ -3645,6 +3645,13 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
             pk = pk if pk is not None and pk in bg_paths and pk not in filmed else max(bg_paths, default=None)   # else the last picture
             if pk is not None:
                 card["bg"] = bg_paths[pk].name
+                try:                                          # its words never cover the person's face (Short 136)
+                    from studio import motion
+                    top = motion.card_top(motion.face_box(bgs[pk]), card)
+                    if top:
+                        card["top"] = top
+                except Exception as e:
+                    print(f"[studio] end card: couldn't look for a face ({str(e)[:120]})")
     starts = line_starts(lines, words) + [end]
     starts[0] = 0.0
     padded = folder / "voice_end.wav"                         # a short silent tail so the last scene can settle

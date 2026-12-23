@@ -134,4 +134,4 @@ def test_the_most_dramatic_peak_take_wins(monkeypatch, tmp_path):
 def test_the_end_card_darkens_only_a_band_behind_the_text():
     from pathlib import Path
     src = (Path(__file__).resolve().parents[1] / "studio" / "remotion" / "src" / "Short.tsx").read_text(encoding="utf-8")
-    assert "rgba(4,7,16,0.12), rgba(4,7,16,0.42) 30%" not in src and "top: 430, height: 800" in src
+    assert "rgba(4,7,16,0.12), rgba(4,7,16,0.42) 30%" not in src and "top: (card.top ?? 560) - 130, height: 800" in src

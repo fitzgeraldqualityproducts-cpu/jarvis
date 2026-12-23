@@ -2072,7 +2072,12 @@ def enhance(raws, sharpen=True, depth=True):
 # way to the Short's middle colour balance and contrast, so the shots look like one film. Free, local, numpy only.
 # OFF until Connor approves a sample (config "shared_grade"); on for --new-looks test Shorts.
 GRADE_STRENGTH = 0.6
-_grade_target = None
+# Short 136 (2026-12-23): one sunset porch among black space scenes was pulled towards them, so its whites went dull
+# lavender and it looked like a filter. A picture is only matched to pictures about as bright as itself, and the
+# match never flattens its contrast much.
+GRADE_NEAR = 55          # how far apart two pictures' middle brightness (0-255) can be and still share a grade
+GRADE_FLAT = 0.85        # the least contrast the shared grade asks for, as a share of the picture's own
+_grade_stats = []
 
 
 def grade_on():
@@ -2091,31 +2096,45 @@ def _stats(path):
 
 
 def set_grade(paths):
-    """Works out the Short's shared colour balance from all its pictures (None turns grading off). Returns the
-    target (means, stds) or None."""
-    global _grade_target
-    _grade_target = None
+    """Remembers the colour balance of all the Short's pictures for grade() (None turns grading off). Returns the
+    middle (means, stds) or None."""
+    global _grade_stats
+    _grade_stats = []
     stats = []
     for p in paths or []:
         try:
             stats.append(_stats(p))
         except Exception:
             continue
-    if len(stats) >= 2 and grade_on():
-        _grade_target = (np.median([m for m, _ in stats], 0), np.median([s for _, s in stats], 0))
-    return _grade_target
+    if len(stats) < 2 or not grade_on():
+        return None
+    _grade_stats = stats
+    return _middle(stats)
+
+
+def _middle(stats):
+    return np.median([m for m, _ in stats], 0), np.median([s for _, s in stats], 0)
+
+
+def _grade_target_for(mean):
+    """The shared (means, stds) of the pictures about as bright as one with this mean colour, or None when it is alone
+    (the picture itself is among them, so one match means no other)."""
+    near = [st for st in _grade_stats if abs(float(st[0].mean()) - float(mean.mean())) <= GRADE_NEAR]
+    return _middle(near) if len(near) >= 2 else None
 
 
 def grade(img, target=None, strength=GRADE_STRENGTH):
-    """The PIL picture moved `strength` of the way to the shared colour balance and contrast (unchanged when no
-    target is set)."""
+    """The PIL picture moved `strength` of the way to the shared colour balance and contrast of the Short's pictures
+    that are about as bright (unchanged when there are none)."""
     from PIL import Image
-    target = target if target is not None else _grade_target
-    if target is None:
+    if target is None and not _grade_stats:
         return img
     a = np.asarray(img.convert("RGB"), dtype=np.float32)
     m, s = a.reshape(-1, 3).mean(0), a.reshape(-1, 3).std(0) + 1e-3
-    moved = (a - m) / s * target[1] + target[0]
+    target = target if target is not None else _grade_target_for(m)
+    if target is None:
+        return img
+    moved = (a - m) * np.maximum(target[1] / s, GRADE_FLAT) + target[0]
     out = a + strength * (moved - a)
     return Image.fromarray(np.clip(out, 0, 255).astype("uint8"), "RGB")
 
