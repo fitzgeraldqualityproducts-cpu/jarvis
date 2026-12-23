@@ -147,3 +147,14 @@ def test_the_hook_question_moves_off_a_face():
     assert 980 < motion.title_top((0.6, 0.336, 0.199)) < 1030        # below the face, also once the camera is close
     up = motion.title_top((0.5, 0.42, 0.5))
     assert up is None or up >= 200
+
+
+def test_the_camera_slows_down_on_a_face_that_already_fills_the_screen(monkeypatch):
+    monkeypatch.setattr(motion, "_setting", lambda: "brisk")
+    assert motion.face_pace(None, 3.0, 0) == 1.0 and motion.face_pace((0.5, 0.4, 0.2), 3.0, 0) == 1.0
+    pace = motion.face_pace((0.5, 0.35, 0.46), 3.0, 4)                                   # Short 130's smiling face
+    assert 0.05 < pace < 0.5
+    d = np.full((1920, 1080), 1.0, dtype=np.float32)
+    _mx, my = motion.lively_maps(d, 2.9, 3.0, 4, focus=(0.5, 0.35), pace=pace)
+    grown = 1919 / float(my[-1, 540] - my[0, 540])
+    assert 1.1 < grown and 0.46 * grown < 0.62
