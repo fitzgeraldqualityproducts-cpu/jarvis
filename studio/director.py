@@ -26,7 +26,7 @@ RULES = """You are the visual director of a YouTube Shorts science channel. Belo
 THE GOAL: with the sound off, someone should be able to follow the story and feel the surprise. Each picture does one job: it shows the exact thing its line says, happening.
 
 WHO MAKES THE PICTURES
-- A photo-real picture model paints them. It is good at landscapes, skies, oceans, streets, rooms, animals, everyday objects, and one clear subject in good light. It is bad at anything with writing on it, hands and faces up close, exact counts, named machines, see-through or invisible things, two scales in one frame, and ideas (it can't paint "sound", "gravity" or "173 times").
+- A photo-real picture model paints them. It is good at landscapes, skies, oceans, streets, rooms, animals, everyday objects, and one clear subject in good light. It is bad at anything with writing on it, hands, small faces, exact counts, named machines, see-through or invisible things, two scales in one frame, and ideas (it can't paint "sound", "gravity" or "173 times").
 - Real photos exist for named things: planets, the Moon, spacecraft, telescopes, aircraft, landmarks. Put the exact name in "real" and that photo is used: the one the script means ("Great Pyramid of Giza", not "pyramid"). Always do this for planets seen whole and for any named machine, and give "setting" (the place without the thing) as the fallback for machines. A line about a spacecraft shows the spacecraft itself, never its launch rocket, unless the line is about the launch.
 - Diagrams are drawn exactly, with correct labels, as a card in the middle of the picture. Anything about a number, a size, a distance, a comparison or an invisible process belongs in a diagram, not in paint. When a card is up, the picture behind it is calm, with its subject in the top third.
 
@@ -36,17 +36,17 @@ HOW TO PLAN
 3. Build a chain from one to the other: each picture answers "and then what?" from the one before. If two scenes could swap places, or share a picture, change one.
 4. Turn each comparison into something you can see: the same thing beside something of known size, before and after, near and far. The Short's real subject still fills at least half the scenes.
 5. For every picture ask: could a photographer take this photo, and would a stranger say what it is in one second? If not, use a real photo or a diagram.
-6. On the payoff line, what the line lands on is the biggest thing on screen, in its own words. If the answer is a thing ("one pyramid"), the picture is that thing and "headline" gets just those words, which are drawn big; a bare number that needs explaining is wrong there.
+6. On the payoff line, what the line lands on is the biggest thing on screen, in its own words. If the answer is a thing ("one pyramid"), the picture is that thing and "headline" gets just those words, which are drawn big; a bare number that needs explaining is wrong there. If the answer is a wait or a span of days or hours, it is "steps" with each moment and what happens then ("Monday: text sent", "Tuesday: reaches Voyager 1", "Wednesday: reply lands"), never a person waiting.
 7. The last scene returns to the subject and shows how it looks now that we know the answer.
 
 DIAGRAMS YOU CAN USE ("type" and its fields)
 {templates}
-Pick "headline" only when nothing fits. The first scene shows the hook's words by itself, so give it "headline".
+Pick "headline" only when nothing fits: its words are not drawn, except a thing as the payoff ("one pyramid"), so the picture has to say it alone. The first scene shows the hook's words by itself, so give it "headline".
 
 HONESTY AND SCREEN TEXT
 - Show only numbers the voice has said by then, with the same number and unit, commas in big ones. Labels under 6 words, and they never add a fact the voice doesn't say.
 - Never a painted chart, gauge, experiment or measurement. Those are diagrams.
-- People wear ordinary outdoor or work clothes. Never swimwear or bare skin, so no sunbathers or swimmers.
+- People wear ordinary outdoor or work clothes. Never swimwear or bare skin, so no sunbathers or swimmers. A person shown whole is seen from behind or turned away, because small painted faces come out bent; show a face only in a close shot.
 - If a line imagines something, show the imagined thing in one believable scene.
 
 THREE SCENES THAT WORK (learn the thinking, don't copy)
@@ -80,7 +80,7 @@ DIAGRAMS = {
     "forces": '{pull, push, label, value, held, fall}: a push against a pull (held true when many small things are kept up)',
     "journey": '{items: [{label, value}]}: a signal leaving Earth for 1-3 places at true scale, filling the screen, for how far or how long to a place in space, never on the first or last line (label Moon, Sun, Mars, Jupiter, Saturn, Uranus, Neptune, Pluto, Voyager 1, Voyager 2 or nearest star; value in the voice\'s own words, e.g. "4 hours"; for "173 times as far as the Sun" one item, the far place, value "173 times", never bars)',
     "wave": '{label, spot, span, value}: a standing wave with its peaks marked (span "gap" or "wavelength")',
-    "steps": '{items, current}: 2-4 short stages of a real process',
+    "steps": '{items, current}: 2-4 short stages of a real process, or moments in time order',
     "orbit": '{from, to, marker, split, labels, label}: a lamp, you, and a ball circling you, seen from above',
     "headline": '{text, label}: a big statement, under 9 words',
 }

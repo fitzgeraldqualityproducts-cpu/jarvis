@@ -271,8 +271,19 @@ def real_unit(word):
     return str(word).strip(" ,.;:") if w in UNITS else ""
 
 
+# The number in a name is not a number to show: the first frame of Short 136 was planned as a big "1", from "Voyager 1".
+# A capitalised word inside a sentence, or a spacecraft's name at its start ("At 5 miles" starts with a plain word).
+NAME_NUMBER = re.compile(r"(?:(?<=[a-z,'] )[A-Z][a-z]+|\b(?:Voyager|Apollo|Pioneer|Artemis|Gemini|Falcon|Kepler|Sputnik|"
+                         r"Mariner|Viking|Luna|Boeing|Airbus))[ -]\d{1,3}\b(?![,.]\d)")
+
+
+def without_names(text):
+    """The text without the numbers that belong to a name ("Voyager 1", "Apollo 11")."""
+    return NAME_NUMBER.sub(lambda m: re.sub(r"[ -]\d+$", "", m.group(0)), str(text or ""))
+
+
 def _fallback(line):
-    nums = re.findall(r"\d[\d,]*(?:\.\d+)?", line)
+    nums = re.findall(r"\d[\d,]*(?:\.\d+)?", without_names(line))
     if nums:
         unit = re.search(re.escape(nums[0]) + r"\s*([A-Za-z%°][\w/%°-]*)", line)
         unit = real_unit(unit.group(1)) if unit else ""
@@ -1518,7 +1529,7 @@ HOOK_SCREEN_MAX = 18      # a hook up to this long is shown whole on the first f
 def hook_scene(hook, planned=None):
     """The first frame: readable in a glance. The hook's own number big on screen, else the hook itself."""
     if isinstance(planned, dict) and planned.get("type") == "number" and _valid(planned) and \
-            str(planned.get("value", "")).replace(",", "") in hook.replace(",", ""):
+            str(planned.get("value", "")).replace(",", "") in without_names(hook).replace(",", ""):
         return planned
     sc = _fallback(hook)
     words = " ".join(str(hook or "").split()).split()
