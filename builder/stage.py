@@ -190,6 +190,25 @@ def _clear(props, cast, view, focus, angle, back):
                     p["at"][1] = round(who["at"][1] + (.8 if who["does"] in ("fall", "sleep") else 0) + (.65 if p["kind"] == "crowd" else .35 + .4 * p["size"]), 3)
 
 
+PRINTER = 1.0                     # at most this big: already as high as somebody's chest
+
+
+def _printer(p, t, cast):
+    """Puts a printer beside people instead of into them, or in the arms of the one who carries it."""
+    p["size"] = min(p["size"], PRINTER if p["at"][2] < .3 else .75)
+    for c in cast:
+        if c["does"] == "carry" and math.hypot(c["at"][0] - p["at"][0], c["at"][1] - p["at"][1]) < .6:
+            p["size"], p["at"] = .5, [c["at"][0], c["at"][1] - .5, .55]
+            return
+    near = [c for c in cast if abs(c["at"][1] - p["at"][1]) < .7]
+    for c in near:
+        gap = .42 * p["size"] + .42
+        if abs(p["at"][0] - c["at"][0]) < gap:
+            p["at"][0] = round(c["at"][0] + (gap if p["at"][0] >= c["at"][0] else -gap), 3)
+    if cast:
+        p["toss"] = 1 if p["at"][0] >= min(cast, key=lambda c: abs(c["at"][0] - p["at"][0]))["at"][0] else -1
+
+
 def order(shot, place, night, seconds, out, seed=0):
     """The drawing order for blender_worker.py."""
     spots = PLACES[place]["spots"]
@@ -214,6 +233,10 @@ def order(shot, place, night, seconds, out, seed=0):
             p["holds"] = {c["holds"]: "both" if c["does"] == "carry" else "R"}
         if c.get("text"):
             p["text"] = c["text"]
+            if c["holds"] == "paper":                              # from the side it's only an edge
+                p["turn"] = max(-20, min(20, p["turn"]))
+                if c["does"] == "hold" and any(t["kind"] == "papers" and t["size"] > 1.9 for t in shot["things"]):
+                    p["does"] = "raise"                            # held up, out of the heap
         cast.append(p)
     for p in cast:                                                  # nobody stands hidden right behind somebody on their feet
         for o in cast:
@@ -228,22 +251,29 @@ def order(shot, place, night, seconds, out, seed=0):
             p["at"] = [by["at"][0], by["at"][1] - .34]
     for t in shot["things"]:
         spot = spots[t["spot"]]
+        machine = t["kind"] == "printer" or any(o["kind"] == "printer" and o["spot"] == t["spot"] for o in shot["things"])
         p = {"kind": t["kind"], "at": list(spot), "size": t["size"], "seed": seed % 7 + len(props), "color": t["color"], "start": t.get("start", 0)}
         if t["kind"] == "stain":
             p["at"][2] += .02
             p["r"] = .18 * t["size"]
         elif t["kind"] in ("tag", "sign", "truck", "paper", "screen", "printer", "paint", "beam", "dog"):
             p["text"] = t["text"] or {"tag": "NEW", "sign": "SORRY"}.get(t["kind"], "")
-        elif t["kind"] == "mosquito":
+        if t["kind"] == "printer":                                  # as big as a person it would hide everybody
+            _printer(p, t, cast)
+        elif t["kind"] == "paper" and machine and spot[2] < .7:     # a page coming out of the printer's top, big enough to read
+            top = next(o for o in shot["things"] if o["kind"] == "printer" and o["spot"] == t["spot"])
+            size = min(top["size"], PRINTER)
+            p["at"], p["size"] = [spot[0], spot[1] - .3 * size, round(spot[2] + (1.2 if top["text"] else .95) * size, 3)], min(1.3, max(1.0, t["size"]))
+        if t["kind"] == "mosquito":
             p.update(fly=t["spot"] in ("air", "in front of face"), size=1.6 * t["size"])
-        elif t["kind"] in ("flood", "papers", "ducks"):
+        if t["kind"] in ("flood", "papers", "ducks"):
             p["before"] = t.get("before", 0)
         if t["kind"] in ("dog", "cat", "duck") and any(o["kind"] == "chair" and o["spot"] == t["spot"] for o in shot["things"]):
             p["at"][2] += .5
         if t["spot"] == "in front of face" and t["kind"] in OBJECTS and cast:      # that person's face, wherever they stand
             p["face"] = next((c for c in cast if c["who"] == shot["camera"]["on"]), cast[0])["who"]
             p["at"], p["rot"] = ([0, -.3, .02], [-1.2, 0, 0]) if t["kind"] == "cake" else ([0, -.27, .03], [math.pi / 2 if t["kind"] in ("pizza", "cookie") else 0, 0, 0])
-            p["size"] = min(p["size"], {"pizza": .65, "cake": 1.2}.get(t["kind"], 1.0))      # the eyes stay free
+            p["size"] = min(p["size"], {"pizza": .65, "cake": 1.2, "paper": .85}.get(t["kind"], 1.0))      # the eyes stay free
         if t["enters"]:
             p[t["enters"]] = True if t["enters"] in ("drops", "pops", "escapes") else (-7.0 if spot[0] < 0 else 7.0)
         props.append(p)
@@ -258,6 +288,9 @@ def order(shot, place, night, seconds, out, seed=0):
         view = "wide"                                               # a whole body lying sideways needs the room
     if view == "close" and any({"megaphone", "sign", "cake"} & set(p.get("holds", {})) or "paper" in p.get("holds", {}) and p.get("text") for p in cast if p["who"] == focus):
         view = "medium"                                             # up close it hides the face, or its words are cut off
+    reads = next((p for p in cast if "paper" in p.get("holds", {}) and p.get("text")), None)
+    if reads and view in ("medium", "close", "low"):                # words are to be read: near whoever holds them, all of the page in it
+        view, focus, cam = "medium", reads["who"], dict(cam, tight=True, move="push" if cam["move"] == "crash" else cam["move"])
     aloft = any(p["does"] == "raise" and p.get("holds") for p in cast)
     if aloft and view == "low":
         view = "medium"
@@ -291,6 +324,21 @@ def order(shot, place, night, seconds, out, seed=0):
             back = max(back, 1.35)
     if view == "medium" and any("megaphone" in p.get("holds", {}) and abs(p["turn"]) > 30 for p in cast):
         back = max(back, 1.3)                                       # seen from the side it sticks out a long way
+    side = 0
+    if reads and view == "medium":
+        back, side = max(back, 1.15), -.2                           # the page is in the hand on the left of the picture
+    beside = next((p for p in props if p["kind"] == "printer" and p["size"] > .5), None)
+    if view == "medium" and beside and isinstance(focus, str):      # the printer is in the story: it stays in the picture
+        dx = beside["at"][0] - next(c["at"][0] for c in cast if c["who"] == focus)
+        if abs(dx) < 1.3:
+            full = reads or any(c.get("holds") and abs(c["turn"]) < 30 for c in cast if c["who"] == focus)
+            back, side = (max(back, 1.55), round(dx * .5 - .45, 3)) if full else (max(back, 1.4), round(dx * .5, 3))
+    if view == "thing":                                             # a printer needs more room than a cup
+        found = next((p for p, t in zip(props, shot["things"]) if t["kind"] == "printer" and (not on or t["spot"] == on)), None)
+        if found:
+            page = any(p["kind"] == "paper" and abs(p["at"][0] - spots[t["spot"]][0]) < .3 for p, t in zip(props, shot["things"]))
+            focus, back = [found["at"][0], found["at"][1], round(found["at"][2] + (1.2 if page else .85) * found["size"], 3)], 1.9 if page else 1.4
+            cam = dict(cam, move="push" if cam["move"] == "crash" else cam["move"])
     if view != "far" and place == "street":
         props = [p for p in props if p["kind"] not in BIG]
     big = [p for p in props if p["kind"] in BIG]
@@ -302,6 +350,7 @@ def order(shot, place, night, seconds, out, seed=0):
             c["at"][0] = side * (1.35 - .75 * i)
     if view == "thing":                                             # damage from before doesn't drift in front of a close look
         props = [p for p, t in zip(props, shot["things"]) if t.get("start", 0) or t["kind"] != "smoke" or list(spots[t["spot"]]) == focus] or props
+    heap = max([t["size"] for t in shot["things"] if t["kind"] == "papers"] or [0])
     if view == "screen":                                            # nothing flies in front of words that must be read
         back = 1.15
         props = [p for p in props if p["kind"] != "papers"]
@@ -312,7 +361,7 @@ def order(shot, place, night, seconds, out, seed=0):
         _clear(props, cast, view, focus, angle, back)
     move = "still" if cam["move"] == "slide" and any(c["does"] in ("walk", "run") for c in cast) else cam["move"]      # or they'd leave the picture
     out = {"set": place, "night": night, "seconds": seconds, "out": str(out), "cast": cast, "props": props, "seed": seed,
-           "camera": {"shot": view, "move": move, "on": focus, "angle": angle, "back": back,
+           "camera": {"shot": view, "move": move, "on": focus, "angle": angle, "back": back, "side": side, "over": round(.36 * heap + .55, 3) if heap else 0,
                       "up": .45 if view == "wide" and any(p["does"] == "raise" and "sign" in p.get("holds", {}) for p in cast) else 0}}
     if shot.get("lamp"):
         out["lamp_falls"] = .3 if shot["lamp"] == "falls" else -.7

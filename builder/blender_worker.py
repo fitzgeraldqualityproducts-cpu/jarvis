@@ -749,8 +749,9 @@ def screen(at, parent=None, rot=(0, 0, 0), color="#ffffff", words="OOPS"):
     return e
 
 
-def printer(at, parent=None, rot=(0, 0, 0), color="#eef0f4", words=""):
-    """An office printer that's lost its mind: it rattles and throws pages out. `words` = what its big button says."""
+def printer(at, parent=None, rot=(0, 0, 0), color="#eef0f4", words="", toss=1):
+    """An office printer that's lost its mind: it rattles and throws pages out, to one side (`toss`) so none flies at the camera or
+    into somebody's face. `words` = what its big button says."""
     e, n = empty(at, parent, rot), bpy.context.scene.frame_end / fps()
     dark = mat("#2b2f3a", .5)
     body = empty((0, 0, 0), e)
@@ -765,9 +766,9 @@ def printer(at, parent=None, rot=(0, 0, 0), color="#eef0f4", words=""):
         key(body, "rotation_euler", k * .07, (0, (.03, -.03)[k % 2], 0))
     r, page = random.Random(3), mat("#fbfaf4", .9)
     for i in range(int(n / .13) + 1):
-        o, t, x = box((.24, .33, .004), (0, -.4, .72), page, e, bevel=0), i * .13, r.uniform(-.9, .9)
-        for dt, at2, turn in ((0, (0, -.3, .72), (0, 0, 0)), (.2, (x * .5, -.7, 1.25 + r.uniform(0, .4)), (r.uniform(-1, 1), .5, x)),
-                              (.6, (x, -1.0, .05), (r.uniform(-2, 2), 1, x * 2))):
+        o, t, x = box((.24, .33, .004), (0, -.4, .72), page, e, bevel=0), i * .13, toss * r.uniform(.35, 1.2)
+        for dt, at2, turn in ((0, (0, -.3, .72), (0, 0, 0)), (.2, (x * .5, -.5, 1.2 + r.uniform(0, .5)), (r.uniform(-1, 1), .5, x)),
+                              (.6, (x, -.45, .05), (r.uniform(-2, 2), 1, x * 2))):
             key(o, "location", t + dt, at2), key(o, "rotation_euler", t + dt, turn)
         for tt, v in ((0, .001), (max(0, t - .01), .001), (t + .02, 1)):
             key(o, "scale", tt, (v, v, v))
@@ -1080,7 +1081,7 @@ def papers(level, n, before=0.0, seconds_seed=6, wide=(6.0, 5.4, .2, -.7), count
         x, y = o.location[:2]
         key(o, "location", 0, (x, y, dz + max(before, .02))), key(o, "location", n, (x, y, dz + level))
     for _ in range(26):                                                # still fluttering down
-        x, y, z = cx + r.uniform(-1.6, 1.6), r.uniform(-.2, 1.5), level + r.uniform(.5, 2.3)
+        x, y, z = cx + r.uniform(-1.6, 1.6), r.uniform(.45, 1.6), level + r.uniform(.5, 2.3)      # behind the people: in front they'd fill the picture
         o = box((.21, .297, .003), (x, y, z), white, bevel=0)
         key(o, "location", 0, (x, y, z)), key(o, "location", n, (x + r.uniform(-.3, .3), y, max(level, z - .55 * n)))
         a = [r.uniform(-1, 1) for _ in range(3)]
@@ -1454,8 +1455,9 @@ def camera(spec, people, n, W, H):
     a, dist = math.radians(spec.get("angle", 0)), dist * spec.get("back", 1)
     if spec.get("shot") == "sky":
         height *= spec.get("back", 1)
-    target = base + Vector((0, 0, aim * (h or 1) + spec.get("up", 0)))      # up: room for a sign held high
-    pos = base + Vector((math.sin(a) * dist, -math.cos(a) * dist, height if h else height))
+    target = base + Vector((spec.get("side", 0), 0, aim * (h or 1) + spec.get("up", 0)))      # up: room for a sign held high; side: for a page
+    pos = base + Vector((math.sin(a) * dist + spec.get("side", 0), -math.cos(a) * dist, height if h else height))
+    pos.z = max(pos.z, spec.get("over", 0))                        # never inside a heap of paper
     c.lens, c.sensor_fit, c.sensor_height = lens, "VERTICAL", 36
     c.dof.use_dof, c.dof.focus_distance, c.dof.aperture_fstop = True, (target - pos).length, spec.get("fstop", 2.2)
     move = spec.get("move", "push")
@@ -1540,6 +1542,8 @@ def build(shot, job):
         if k in THINGS:
             if k in ("sign", "truck", "paper", "screen", "printer", "beam", "dog") and x.get("text"):
                 kw["words"] = x["text"]
+            if k == "printer":
+                kw["toss"] = x.get("toss", 1)
             if k == "pizza boxes":
                 kw["size"] = x.get("size", 1)
             if x.get("face") in people:                             # in somebody's mouth: it goes where the head goes
