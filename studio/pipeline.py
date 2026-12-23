@@ -174,6 +174,7 @@ def validating(v, ctx):
         # Connor's pick 2 (2026-12-19): the last redo scored lower than an earlier cut (Short 110: 6 -> 5), so the
         # better cut is put back and checked (its review is cached: no Claude call)
         ctx.beat("Putting back the better-scoring cut")
+        video.metadata(v["id"])               # its own pictures' credits (Short 113's named the thrown-away cut's)
         r = qa.check(v["id"])
     if not r["ok"] and picfix.text_request(v["id"], r["failed"]):
         # video 102 (2026-12-17): words printed in a picture ("AI" on a chip) failed it for good; that picture is
@@ -335,15 +336,26 @@ LET_GO_KEY = "ideas_let_go"
 KEEP_IDEA_DAYS = 14
 
 
+GOOD_TEST = 7            # a test Short the final review scored this high, with no major problem, can be promoted
+
+
+def _good_as_it_is(meta):
+    fr = json.loads(meta or "{}").get("final_review") or {}
+    return isinstance(fr.get("score"), (int, float)) and fr["score"] >= GOOD_TEST and not any(
+        isinstance(p, dict) and p.get("severity") == "major" for p in fr.get("problems") or [])
+
+
 def keeping_idea(now=None):
     """Ids of held Shorts whose idea is still their own: the ones held by choice, and any real (autopilot) Short held to be
     re-made, for two weeks after its last make. Short 127 (2026-12-22) was held and re-made like a test, so its idea went
-    back on the list and Short 130 was made from the very same one."""
+    back on the list and Short 130 was made from the very same one. A plain test gives its idea back, unless it came out
+    good enough to post as it is: Short 133 was started on the idea of test Short 124 (7/10, nothing major)."""
     from studio.__main__ import TEST_HOLD
     since = (now or time.time()) - KEEP_IDEA_DAYS * 86400
     gone = set(db.get(LET_GO_KEY) or [])
-    held = {r["id"] for r in db.q("SELECT id FROM videos WHERE idem_key LIKE 'auto-%' AND state='rejected' AND error=? "
-                                  "AND COALESCE(finished, updated, created, 0)>?", TEST_HOLD, since)}
+    held = {r["id"] for r in db.q("SELECT id, idem_key, meta FROM videos WHERE state='rejected' AND error=? "
+                                  "AND COALESCE(finished, updated, created, 0)>?", TEST_HOLD, since)
+            if str(r["idem_key"] or "").startswith("auto-") or _good_as_it_is(r["meta"])}
     return (held - gone) | set(held_by_choice())
 
 

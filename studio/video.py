@@ -3235,6 +3235,10 @@ def _footage_moves(video_id, scenes, starts, folder, used, record, first=(), cou
             if not src:
                 why.append(info)
                 break
+            if footage.barred(src):                      # Short 133: half the screen was black above and below the Sun
+                wordy.add(info["id"])
+                why.append(f"scene {k + 1}: a clip had black bars")
+                continue
             # a clip used again starts further in, so the same shot never plays twice
             start = max(0.0, min(seen.get(info["id"], info.get("skip") or 0.0), info["duration"] - need - 0.2))
             try:
@@ -3542,7 +3546,7 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
     imgs, boxes, stills = [], [], []
     if record:
         db.run("DELETE FROM assets WHERE video_id=? AND (origin='generated' OR kind IN "
-               "('photo:scene', 'footage:still'))", video_id)
+               "('photo:scene', 'photo:source', 'footage:still'))", video_id)
         from studio import art, footage as _fm, openphoto
         shown, shown_info = dict(bg_paths), dict(photos)
         if (0, 1) in shot_raws and openphoto.second(photos):        # credited like any other real photo
@@ -3566,6 +3570,11 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                           (ph.get("credit") if commons or pixabay else
                             f"{'Illustration' if ph.get('drawn') else 'Photo'}: NASA ({ph['title'][:80]})"), _sha(bp),
                           time.time())
+                for o in ph.get("also") or []:                  # the other Commons photos a drawn picture is made from
+                    db.insert("INSERT INTO assets(video_id, kind, path, origin, source_url, license, attribution, sha256, "
+                              "created) VALUES(?,?,?,?,?,?,?,?,?)", video_id, "photo:source", str(bp), "stock",
+                              o.get("page"), f"{o.get('licence') or 'free licence'} (Wikimedia Commons)", o.get("credit"),
+                              _sha(bp), time.time())
                 continue
             db.insert("INSERT INTO assets(video_id, kind, path, origin, source_url, license, attribution, sha256, created) "
                       "VALUES(?,?,?,?,?,?,?,?,?)", video_id, "art:scene", str(bp), "generated", None, art.licence(),
@@ -3982,14 +3991,22 @@ def metadata(video_id):
         stock_line = f"Some scenes are stock footage from {where}" + (" (" + "; ".join(credits[:4]) + ")" if credits else "") + "."
         if "NASA" in libs:
             stock_line += " NASA does not endorse this channel."
-    photo_credits = [r["attribution"] for r in db.q("SELECT DISTINCT attribution FROM assets WHERE video_id=? AND "
-                                                    "kind='photo:scene'", video_id) if r["attribution"]]
+    photo_credits = list(dict.fromkeys(
+        footage.full_credit(r["attribution"], r["source_url"], r["license"]) for r in db.q(
+            "SELECT attribution, source_url, license FROM assets WHERE video_id=? AND kind IN ('photo:scene', "
+            "'photo:source') ORDER BY id", video_id) if r["attribution"]))
     nasa_c = [c for c in photo_credits if c.startswith("Photo: NASA")]
-    other_c = [c for c in photo_credits if not c.startswith("Photo: NASA")]     # Wikimedia Commons: author + licence
+    art_c = [c.split(": ", 1)[1] for c in photo_credits if c.startswith("Illustration: NASA")]    # no photo: said so
+    other_c = [c for c in photo_credits if not c.startswith(("Photo: NASA", "Illustration: NASA"))]  # Commons, Pixabay
     photo_line = " ".join(x for x in (
-        ("Some pictures are real NASA photos (" + "; ".join(nasa_c[:3]) + "). NASA does not endorse this channel.")
+        ("Some pictures are real NASA photos (" + "; ".join(nasa_c[:3]) + ").")
         if nasa_c else "",
-        ("Real photos: " + "; ".join(other_c[:4]) + ".") if other_c else "") if x)
+        ("Some pictures are NASA artwork or drawn from NASA photos (" + "; ".join(art_c[:3]) + ").") if art_c else "",
+        "NASA does not endorse this channel." if (nasa_c or art_c) and "does not endorse" not in (stock_line if stock else "")
+        else "",
+        # every one that must be credited, then a few of those that needn't be
+        ("Real photos: " + "; ".join([c for c in other_c if "CC BY" in c] +
+                                     [c for c in other_c if "CC BY" not in c][:4]) + ".") if other_c else "") if x)
     if photo_line and stock:
         stock_line += " " + photo_line
     elif photo_line:
@@ -3997,7 +4014,7 @@ def metadata(video_id):
     if ai_pictures or ai_music or stock:          # said plainly, before the hashtags
         pics = ("The other pictures are AI-generated illustrations." if stock else
                 "The pictures are AI-generated illustrations, not real footage.") if ai_pictures else ""
-        extra = " ".join(x for x in (pics, stock_line if stock else "",
+        extra = " ".join(x for x in (stock_line if stock else "", pics,          # "other" pictures: after the real ones
                                      "The background music is AI-generated." if ai_music else "") if x)
         desc = desc.replace("\n\n" + " ".join(tags_hash), " " + extra + "\n\n" + " ".join(tags_hash))
     up = {"title": title, "title_options": [x[:100] for x in titles[:3]], "description": desc[:4900], "tags": kws, "categoryId": "27", "defaultLanguage": "en",

@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from builder import compose, db, original, stage, write
+from builder import compose, db, examples, original, stage, write
 from studio import claude, jobs
 
 WORKER = Path(__file__).resolve().parent.parent / "builder" / "blender_worker.py"
@@ -110,10 +110,23 @@ def _project():
     return pid, db.insert("videos", project_id=pid, idea_id=iid, key="k1", state="writing")
 
 
-def _answers(monkeypatch, answers):
+def _line(joke, funny=8, logic=8):
+    return {"joke": joke, "opening": "a mosquito", "planted": "it wears a badge", "steps": ["because of that, a slipper"], "ending": f"the end of {joke}",
+            "last_line": "bye", "scores": {"funny": funny, "surprise": 7, "logic": logic, "drawable": 8}}
+
+
+PLAN = {"storylines": [_line("the mosquito is a cop", 6), _line("the slipper is the landlord's", 9), _line("the house is a hotel", 7)], "pick": 2, "why": "w"}
+
+
+def _answers(monkeypatch, answers, plan=PLAN, plans=None):
+    """Claude's answers in order. The story plan comes first and isn't counted; its prompts go to `plans`."""
     asked = []
 
     def fake(prompt, timeout, web):
+        if "Sketch THREE storylines" in prompt:
+            if plans is not None:
+                plans.append(prompt)
+            return json.dumps(plan)
         asked.append(prompt)
         return json.dumps(answers[min(len(asked), len(answers)) - 1])
     monkeypatch.setattr(claude, "RUNNER", fake)
@@ -400,7 +413,7 @@ def _brain(calls, look=None):
     def fake(prompt, timeout, web):
         for key, ans in (("Reverse-engineer", BLUEPRINT), ("three clearly different concepts", {"concepts": [_concept(i) for i in range(3)]}),
                          ("story ideas for this channel", {"ideas": [{"title": n, "hook": n, "angle": n, "category": str(i)} for i, n in enumerate(names)]}),
-                         ("Write one 3D cartoon story", STORY), ("editor of this channel", FINE), ("last check before", look or {"score": 8, "problems": []})):
+                         ("Sketch THREE storylines", PLAN), ("Write one 3D cartoon story", STORY), ("editor of this channel", FINE), ("last check before", look or {"score": 8, "problems": []})):
             if key in prompt:
                 calls.append(key)
                 return json.dumps(ans)
@@ -733,7 +746,7 @@ def test_the_first_script_is_written_as_before_when_nothing_was_learned(monkeypa
     _, vid = _project()
     asked = _answers(monkeypatch, [GOOD, FINE])
     write.write(vid)
-    assert "USUAL MISTAKES" not in asked[0] and "owner said" not in asked[1] and write.LIKED in asked[0]
+    assert "USUAL MISTAKES" not in asked[0] and "owner said" not in asked[1] and examples.STORIES[0][1] in asked[0]
 
 
 def test_the_weekly_note_keeps_connors_own_words_and_is_read_back(tmp_path, monkeypatch):
@@ -751,3 +764,74 @@ def test_the_weekly_note_keeps_connors_own_words_and_is_read_back(tmp_path, monk
     assert learn.weekly(1003 * 86400) is None
     assert learn.weekly(1008 * 86400) and "More cats please." in f.read_text(encoding="utf-8")
     assert "More cats please." in learn.for_writer(pid)
+
+
+# ------------------------------------------------------------------------------------------ the story plan and the examples
+def test_the_funniest_of_three_storylines_is_planned_once_and_then_written(monkeypatch):
+    _, vid = _project()
+    plans, weak = [], dict(FINE, scores=dict.fromkeys(write.SCORES, 5), fixes=["x"])
+    asked = _answers(monkeypatch, [GOOD, weak, GOOD, FINE], plans=plans)
+    write.write(vid)
+    assert len(plans) == 1 and all(shape in plans[0] for shape, _ in examples.STORIES)
+    for prompt in (asked[0], asked[2]):
+        assert "The joke: the slipper is the landlord's" in prompt and "is a cop" not in prompt
+    assert db.video(vid)["meta"]["plan"]["lines"][0]["scores"]["funny"] == 9
+
+
+def test_a_storyline_that_falls_apart_loses_and_a_stuck_script_may_switch(monkeypatch):
+    _, vid = _project()
+    plan = dict(PLAN, storylines=[_line("holds together", 7), _line("makes no sense", 10, logic=3), _line("also holds", 6)])
+    weak = dict(FINE, scores=dict.fromkeys(write.SCORES, 6), fixes=["x"])
+    asked = _answers(monkeypatch, [GOOD, weak] * 3 + [GOOD, FINE], plan=plan)
+    write.write(vid)
+    assert "The joke: holds together" in asked[0] and "also holds" not in asked[4]
+    assert "The joke: holds together" in asked[6] and "tell this one instead" in asked[6] and "also holds" in asked[6]
+
+
+@pytest.mark.parametrize("plan", [[], {}, {"storylines": "x"}, {"storylines": [{"joke": "x"}, None, {"steps": [None], "joke": "x", "ending": "y"}], "pick": None}])
+def test_without_a_usable_plan_the_script_is_still_written(monkeypatch, plan):
+    _, vid = _project()
+    asked = _answers(monkeypatch, [GOOD, FINE], plan=plan)
+    write.write(vid)
+    assert "THE STORY PLAN" not in asked[0]
+
+
+def test_a_new_script_for_the_same_idea_gets_a_new_plan(monkeypatch):
+    from builder import api
+    _, vid = _project()
+    plans = []
+    db.insert("videos", project_id=1, key="old", state="ready", title="Toast", script=write.tidy(_script("You burn toast,", "a goat gets elected,", "and it's fine.")))
+    _answers(monkeypatch, [GOOD, FINE, GOOD, FINE], plans=plans)
+    write.write(vid)
+    db.update("videos", vid, state="ready")
+    assert api.action({"action": "rescript", "video": vid})["ok"]
+    write.write(vid)
+    assert "a goat gets elected" in plans[0], "the middle of an earlier video is taken too"
+    assert len(plans) == 2 and "turned down: the slipper is the landlord's" in plans[1] and "turned down" not in plans[0]
+
+
+def test_connors_scripts_come_first_and_the_writer_always_sees_several_stories(monkeypatch):
+    from builder import learn
+    pid, vid = _project()
+    assert learn.examples(pid, vid).count("EXAMPLE ") == len(examples.STORIES) >= 3
+    for i in range(5):
+        db.insert("videos", project_id=pid, key=f"o{i}", state="posted", approved=1, views=i, script=write.tidy(_script(f"Story number {i} about a goat.")))
+    text = learn.examples(pid, vid)
+    assert text.count("EXAMPLE ") == learn.EXAMPLES and text.index("number 4") < text.index("number 3") < text.index(examples.STORIES[0][1])
+    assert "number 1 " not in text
+
+
+def test_the_example_stories_follow_the_rules_and_are_not_alike():
+    for _, text in examples.STORIES:
+        assert write.choppy(text) is None and 200 <= len(text.split()) <= 300 and "gus" not in text.lower()
+    for i, (_, a) in enumerate(examples.STORIES):
+        assert all(original.shared(a, b) < .05 for _, b in examples.STORIES[i + 1:])
+
+
+def test_a_copied_example_is_sent_back(monkeypatch):
+    pid, vid = _project()
+    copy = _script(*[" ".join(examples.STORIES[1][1].split()[i:i + 9]) for i in (0, 9)])
+    assert any("example story" in x for x in write.problems(db.project(pid), write.tidy(copy), vid))
+    asked = _answers(monkeypatch, [GOOD, dict(FINE, borrowed="the ending, from example 2"), GOOD, dict(FINE, borrowed="None.")])
+    write.write(vid)
+    assert "borrowed from an example story" in asked[2] and "from example 2" in asked[2]

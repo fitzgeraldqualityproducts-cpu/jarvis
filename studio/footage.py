@@ -51,7 +51,7 @@ NASA_PHOTO_SKIP = ("lunar orbiter", "mosaic", "framelet", "framelets", "photogra
 _NASA_PHOTO_SKIP = re.compile("|".join(rf"(?<!\w){re.escape(w)}(?!\w)" for w in NASA_PHOTO_SKIP))
 # Short 113 (2026-12-20): NASA's library also holds 1990s computer renders of the station (9802669, 9510834) that
 # read as CGI next to real photos. A "photo" whose words say it is drawn or rendered is no photo.
-NASA_RENDER = re.compile(r"\b(?:artist'?s?|artists') (?:concept|impression|rendering|illustration|depiction)s?\b|"
+NASA_RENDER = re.compile(r"\b(?:artist'?s?|artists') (?:\w+ )?(?:concept|impression|rendering|illustration|depiction)s?\b|"
                          r"\b(?:illustrations?|renderings?|rendered|computer[- ]generated|cgi|animation|animated|"
                          r"simulation|simulated|graphic|concept art|3-?d model)\b", re.I)
 
@@ -429,6 +429,25 @@ def commons_licence_ok(short):
     if not s or "sa" in re.findall(r"[a-z]+", s) or "nc" in re.findall(r"[a-z]+", s) or "nd" in re.findall(r"[a-z]+", s):
         return False
     return s.startswith(("public domain", "pd", "cc0", "cc-zero", "cc by ", "cc-by-", "cc by-")) or s == "cc by"
+
+
+def full_credit(credit, page, licence):
+    """A Commons photo's credit as its licence asks for it. CC BY wants the photo's title and page, the author, a link to
+    the licence and a word that it was changed (Short 130, 2026-12-22: the description named only the author and "CC BY
+    3.0"). Built from the asset row, so a Short made earlier gets it too when its description is written again. Any
+    other credit comes back as it is."""
+    credit, page = str(credit or ""), str(page or "")
+    m = re.search(r"\bcc[ -]by[ -](\d\.\d)(?:[ -]([a-z]{2,4}))?\b", str(licence or ""), re.I)
+    if "via Wikimedia Commons" not in credit or "/File:" not in urllib.parse.unquote(page) or not m:
+        return credit
+    title = urllib.parse.unquote(page).split("/File:", 1)[1].replace("_", " ")
+    title = re.sub(r"\.\w{3,4}$", "", title).strip()
+    who = credit.removeprefix("Photo: ").rsplit(", via Wikimedia Commons", 1)[0]
+    who = re.sub(r", cc[ -]by[^,]*$", "", who, flags=re.I)
+    law = f"https://creativecommons.org/licenses/by/{m.group(1)}/" + (f"{m.group(2).lower()}/" if m.group(2) else "")
+    text = (f'Photo: "{title}" by {who}, {page} , CC BY {m.group(1)}{" " + m.group(2).upper() if m.group(2) else ""} '
+            f"( {law} ), cropped and recoloured")
+    return re.sub(r"[<>]", "", text)                    # YouTube refuses a description with either
 
 
 def commons_candidates(answer, name, used=()):
@@ -874,6 +893,34 @@ def _vf(W, H, fps, layout):
     return (f"[0:v]fps={fps},split[a][f];[a]scale={w4}:{h4}:force_original_aspect_ratio=increase,crop={w4}:{h4},"
             f"boxblur=12:2,scale={W}:{H},eq=brightness=-0.14:saturation=0.9,setsar=1[bg];"
             f"[f]scale={W}:-2,setsar=1[fg];[bg][fg]overlay=0:(H-h)/2,setsar=1,{look}[b]")
+
+
+BAR_MIN = 0.06           # black bars at least this much of the height, above and below
+
+
+def barred(path):
+    """Does this clip have black bars baked in above and below (a wide film in a normal frame)? Filling a phone screen keeps
+    them. A whole Sun or planet on black isn't barred: its edge is round, not straight across. Never raises."""
+    import numpy as np
+    from studio import frames
+    try:
+        fps, n = frames.size(path)
+        seen = barred_n = 0
+        for _t, fr in frames.sampled(path, max(0.5, n / fps / 5)):
+            h, w = fr.shape[:2]
+            half = max(8, int(h * 9 / 16) // 2)                       # the part of it a phone screen shows
+            g = fr.max(axis=2)[:, max(0, w // 2 - half):w // 2 + half]
+            lit = np.where(np.percentile(g, 98, axis=1) > 28)[0]
+            if not len(lit):
+                continue                                              # a black moment says nothing
+            seen += 1
+            top, low = int(lit[0]), int(lit[-1])
+            pad = max(2, h // 120)                                    # past the soft edge
+            if top >= BAR_MIN * h and h - 1 - low >= BAR_MIN * h and low - top > 4 * pad:
+                barred_n += all(float((g[r] > 28).mean()) > 0.9 for r in (top + pad, low - pad))
+        return seen > 0 and barred_n > seen / 2
+    except Exception:
+        return False
 
 
 def scene_clip(src, seconds, out, shade_png=None, W=1080, H=1920, fps=30, start=0.0, layout="cover"):

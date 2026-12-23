@@ -81,7 +81,7 @@ def test_dashboard_shows_the_test_and_its_result():
     experiments.stop()
     assert experiments.summary()["state"] == "stopped"
     page = (dashboard.PAGE).read_text(encoding="utf-8")
-    assert 'id="test-panel"' in page and "renderTest(d.test)" in page
+    assert "S.test.sides" in page and "S.test.label" in page
 
 
 def test_the_draft_itself_is_written_to_the_arms_length(monkeypatch):
