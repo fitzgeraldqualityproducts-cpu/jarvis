@@ -205,7 +205,7 @@ def validating(v, ctx):
 
 
 def ready(v, ctx):
-    from studio import publish
+    from studio import publish, video
     held = script.held_for_review(v["id"])
     if held and script._broken_picture(v):
         from studio import health
@@ -217,14 +217,17 @@ def ready(v, ctx):
     m = publish.mode()
     if m == "manual":
         raise jobs.Wait("ready; waiting for Connor (publish mode is manual)", time.time() + 6 * 3600)
-    meta = json.loads(v.get("meta") or "{}")
-    if m == "private":
-        meta["publish_plan"] = {"privacy": "private", "publish_at": None}
-    else:
+    plan = {"privacy": "private", "publish_at": None}
+    if m != "private":
         slot = publish.next_slot()
         if slot - time.time() > 36 * 3600:
             raise jobs.Wait("waiting for its publishing slot", slot - 30 * 3600)
-        meta["publish_plan"] = {"privacy": "private", "publish_at": slot}
+        plan["publish_at"] = slot
+    # The description is written again from the pictures it really has, however it was approved: Short 131 (2026-12-22)
+    # waited for its thumbs up still crediting a photo from the cut that was thrown away
+    video.metadata(v["id"], keep_title=True)
+    meta = json.loads(db.video(v["id"])["meta"] or "{}")
+    meta["publish_plan"] = plan
     db.set_video(v["id"], meta=json.dumps(meta))
     return "uploading"
 
