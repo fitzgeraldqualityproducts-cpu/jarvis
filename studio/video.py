@@ -3958,7 +3958,10 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
            "huds": hud_list or [],
            "opening": opening,
            "text_boxes": text_boxes,
-           "line_starts": [round(float(x), 3) for x in starts], **rep}
+           "line_starts": [round(float(x), 3) for x in starts],
+           # the films that play in place of a scene's picture (metadata credits only what is seen)
+           "films": {str(k): Path(m["video"]).name for k, m in moves.items()} if used["compose"].startswith("Remotion") else {},
+           **rep}
     if rules.on():                                # Connor's timing and visual rules, measured on this edit
         cr = rules.timing(words, lines, starts, end, cue_list)
         cr["visual"] = rules.visual_problems(scenes, moves if look == "hud" else None) + [
@@ -3990,6 +3993,21 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
 
 
 # ---------- metadata ----------
+
+def unseen_stills(meta):
+    """{file name} of the scene pictures nobody sees, because a distance diagram or a stock clip plays in their place for
+    the whole scene (Short 133, 2026-12-23: a NASA Sun under the diagram was credited, and "the other pictures are
+    AI-generated" said when none was on screen). The end card shows one scene's picture again: that one is seen."""
+    rep = meta.get("render") or {}
+    films = rep.get("films")
+    if films is None:                                        # rendered before the films were written down
+        eng = str((rep.get("engines") or {}).get("journey") or "")
+        films = {str(k): "journey_" for k, sc in enumerate(meta.get("scenes") or [])
+                 if isinstance(sc, dict) and sc.get("type") == "journey" and eng.startswith("distance diagram filmed")
+                 and f"scene {k + 1}:" not in eng}
+    card = ((rep.get("core_rules") or {}).get("end_card") or {}).get("bg")
+    return {f"bg_{int(k) + 1:02d}.png" for k, name in films.items() if str(name).startswith(("journey_", "footage_"))} - {card}
+
 
 def metadata(video_id, keep_title=False):
     """Title, description, tags and flags for upload (saved in videos.meta["upload"]). keep_title: the title it
@@ -4034,7 +4052,16 @@ def metadata(video_id, keep_title=False):
             "the script was written and fact-checked with AI and checked against the sources.\n\n" + " ".join(tags_hash))
     meta = json.loads(v["meta"] or "{}")
     eng_used = (meta.get("render") or {}).get("engines") or {}
-    ai_pictures = str(eng_used.get("images", "")).startswith("SDXL")
+    unseen = unseen_stills(meta)
+    seen = lambda r: re.split(r"[\\/]", str(r["path"] or ""))[-1] not in unseen     # noqa: E731
+    rows = db.q("SELECT kind, path, attribution, source_url, license FROM assets WHERE video_id=? AND kind IN "
+                "('art:scene', 'photo:scene', 'photo:source', 'footage:still') ORDER BY id", video_id)
+    painted = [r for r in rows if r["kind"] == "art:scene"]
+    made_with_ai = str(eng_used.get("images", "")).startswith("SDXL")            # YouTube's own label stays on the safe side
+    ai_pictures = made_with_ai and (not rows or any(map(seen, painted)))         # what the description says is on screen
+    diagram = any(str(n).startswith("journey_") for n in ((meta.get("render") or {}).get("films") or {}).values()) or any(
+        isinstance(sc, dict) and sc.get("type") == "journey" and f"bg_{k + 1:02d}.png" in unseen
+        for k, sc in enumerate(meta.get("scenes") or []))
     ai_music = str(eng_used.get("music", "")).startswith("ACE-Step")
     from studio import footage
     libs = str(eng_used.get("footage", "")).split(":", 1)[0].split(" + ")
@@ -4051,9 +4078,8 @@ def metadata(video_id, keep_title=False):
         if "NASA" in libs:
             stock_line += " NASA does not endorse this channel."
     photo_credits = list(dict.fromkeys(
-        footage.full_credit(r["attribution"], r["source_url"], r["license"]) for r in db.q(
-            "SELECT attribution, source_url, license FROM assets WHERE video_id=? AND kind IN ('photo:scene', "
-            "'photo:source') ORDER BY id", video_id) if r["attribution"]))
+        footage.full_credit(r["attribution"], r["source_url"], r["license"]) for r in rows
+        if r["attribution"] and r["kind"] in ("photo:scene", "photo:source") and seen(r)))
     model_c = [c for c in photo_credits if c.startswith("3D model: NASA")]          # studio/craft3d.py: no photo either
     photo_credits = [c for c in photo_credits if c not in model_c]
     nasa_c = [c for c in photo_credits if c.startswith("Photo: NASA")]
@@ -4073,6 +4099,11 @@ def metadata(video_id, keep_title=False):
             photo_line, "The spacecraft shown is NASA's own 3D model (" + "; ".join(model_c[:3]) + ").",
             "" if "does not endorse" in photo_line + (stock_line if stock else "")
             else "NASA does not endorse this channel.") if x)
+    if diagram:
+        from studio import journey
+        photo_line = " ".join(x for x in (
+            photo_line, journey.CREDIT, "" if "does not endorse" in photo_line + (stock_line if stock else "")
+            else "NASA does not endorse this channel.") if x)
     if photo_line and stock:
         stock_line += " " + photo_line
     elif photo_line:
@@ -4084,9 +4115,9 @@ def metadata(video_id, keep_title=False):
                                      "The background music is AI-generated." if ai_music else "") if x)
         desc = desc.replace("\n\n" + " ".join(tags_hash), " " + extra + "\n\n" + " ".join(tags_hash))
     up = {"title": title, "title_options": [x[:100] for x in titles[:3]], "description": desc[:4900], "tags": kws, "categoryId": "27", "defaultLanguage": "en",
-          "defaultAudioLanguage": "en-US", "madeForKids": False, "containsSyntheticMedia": ai_pictures,
+          "defaultAudioLanguage": "en-US", "madeForKids": False, "containsSyntheticMedia": made_with_ai,
           "synthetic_reason": ("AI-generated pictures of real places and things are shown, so YouTube's altered or "
-                               "synthetic content label is switched on." if ai_pictures else
+                               "synthetic content label is switched on." if made_with_ai else
                                "No realistic people, places or events are shown: original diagrams and a generic "
                                "synthetic narrator voice (disclosed in the description)."),
           "sources": srcs}
