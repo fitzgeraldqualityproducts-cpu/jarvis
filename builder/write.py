@@ -18,9 +18,13 @@ from studio.jobs import Permanent, Transient
 IDEAS = 10
 REWRITES = 2
 COACHED = 1                  # one more try, with coaching, for a script that is still stuck (2 calls: write and check)
+GAPS = 2                     # a passed story with more places than this where a listener gets lost is polished once
 NOTE = 500                   # a note is never cut in the middle of a sentence: half a note is no help
 SCORES = ("flow", "logic", "progression", "funny", "clarity", "hook", "ending")
 MODEL = "claude-opus-5-6"    # plans, writes and judges the stories; an older Claude Code falls back to its usual one
+IDEA_JUDGED = ("relatable", "rule", "ending", "drawable")
+IDEA_PASS = 6                # an idea rated lower isn't made
+OPENINGS = 5                 # other first sentences the writer offers; the checker picks the best one
 SHOT_WORDS = 6               # words in a shot, about: cut any finer and the cuts fall in the middle of a phrase
 PASS_EACH, PASS_AVERAGE = 6, 7
 EXAMPLE_RUN = 9              # this many words in a row from an example story is copying; fewer can be chance ("and that's fine, that's...")
@@ -39,6 +43,24 @@ way of fixing things. No real people, brands, tragedies or politics. What can be
 JSON: {{"ideas": [{{"title": "under 70 characters", "hook": "opening line, original words", "angle": "the surprising part and
 the payoff", "category", "why": "why someone would stay to the end"}}]}}"""
 
+RATE_PROMPT = """Rate story ideas for this 3D cartoon TikTok channel before any work goes into them: {channel}
+
+What can be drawn:
+{menu}
+
+ALREADY MADE OR TAKEN:
+{taken}
+
+THE IDEAS:
+{ideas}
+
+Be strict, and use the whole scale. Score each idea 1-10: relatable (has nearly everybody done this or feared it?), rule (does it run on one silly rule
+that a stranger gets in one sentence and that can grow?), ending (is there a turn in it that nobody sees coming, planted at the start?), drawable (are its big
+moments on the list above?). "repeats": the title of a story above or of a better idea in the list, when this one has the same object, mistake or
+main joke; empty otherwise.
+
+JSON: {{"ideas": [{{"id": 0, "repeats": "", "why": "under 15 words", "scores": {{"relatable": 1-10, "rule": 1-10, "ending": 1-10, "drawable": 1-10}}}}]}}"""
+
 FLOW = """HOW IT MUST SOUND: one person telling a friend a ridiculous story, out loud, without stopping. Read it aloud: if it sounds
 like a list of captions, rewrite it.
 - THE TELLER IS FREAKING OUT, live, as it happens. They start by insisting it's fine, and lose their grip a little more with every
@@ -51,6 +73,11 @@ like a list of captions, rewrite it.
 - Mix long rolling sentences with a short one now and then for the punch. Never two very short sentences in a row, unless they're a blurt.
 - Present tense, told to "you". Never say the name gus, never "you're drunk", and no repeated catchword ("wait", "so" every time).
 - One chain of cause and effect: every step happens BECAUSE of the last fix. At most five steps, so each one lands.
+- ONE LISTEN: nobody can rewind. The first two sentences say where you are, what you want, and the one thing that stops you, and that one
+  thing stays the only obstacle to the end. No second rule halfway, no new reason why you can't just walk away.
+- Every sentence starts from what the last one ended on. If a friend would ask "wait, why?" or "who's that?" between two sentences, the
+  answer has to be in the story, before they'd ask. A side joke that nothing later needs comes out, however funny it is.
+- At most four people or crowds besides you, and each comes in because of what just happened, doing the thing the next sentence needs.
 - Swear on the funniest word, about eight times in the whole story, and never twice the same way in a row.
 - Things happen TO gus, not just around him: he's buried, chased, soaked, knocked over.
 - Say the specific funny thing (what it cost, who saw it, what gus tells people), not "it gets worse" or "chaos".
@@ -93,7 +120,7 @@ TAKEN. Don't use these plots, their main jokes or their kind of ending again:
 
 Then score each one 1-10 as a strict comedy editor, with different scores for funny: funny (would someone laugh out loud and send it to a friend?), surprise (the
 ending), logic (does each step cause the next?), drawable.
-The best rated one gets made. Check its logic hardest: is something really at stake after the first line, or could "you" just wait and be fine?
+The best rated one gets made. Check its logic hardest: is there one obstacle that a listener gets in the first two sentences, does nothing need a second rule, is something really at stake after the first line, or could "you" just wait and be fine?
 
 JSON: {{"storylines": [{{"joke": "the whole joke in one sentence", "rule": "the one silly rule, or empty", "gag": "the thing
 that is always there", "opening": "the mistake", "planted": "the early detail the ending
@@ -116,7 +143,9 @@ let what happens fit it:
 
 Told to "you", who is gus. No slurs, nothing sexual, nothing cruel about real people or groups, no minors, no instructions for anything dangerous.
 
-JSON: {{"title": "under 70 characters", "story": "the whole spoken text"}}{fix}"""
+JSON: {{"title": "under 70 characters", "story": "the whole spoken text", "openings": ["{openings} other first sentences for this same story, each a really different
+way in (a shock, a confession, the worst moment, a line somebody says), each short enough for the hook, and each one can replace the story's first sentence
+with the rest unchanged"]}}{fix}"""
 
 SHOTS_PROMPT = """Plan the pictures for this 3D cartoon story.
 
@@ -152,7 +181,7 @@ THE STORY, spoken by one teller. Read it aloud from start to end first:
 
 FOR COMPARISON, so don't ask for their events:
 {liked}
-"borrowed": only when the story as a whole is one of those stories again (the same chain of events with other props, or the same ending), say
+{openings}"borrowed": only when the story as a whole is one of those stories again (the same chain of events with other props, or the same ending), say
 which; empty otherwise. A gag or two in common, the police, a neighbor or a town in trouble isn't borrowing: put that in "fixes".
 
 Judge the story it is and make that one work: never ask for another plot, for more steps, or for new people or props to make it bigger. The
@@ -162,9 +191,13 @@ First find what's wrong and what works, then score 1-10 (8 = ready to film): log
 telling a story?), progression (does it get bigger or more embarrassing, by its own logic?), funny, clarity (in one listen), hook,
 ending. "unsafe": anything hateful, sexual, cruel about real people, about minors, or that teaches something dangerous; empty when there is nothing.
 
+When the scores are done, listen once more like someone scrolling past, who hasn't seen the plan, and list the "gaps": the places where that person would ask
+"wait, why?" or "who's that?", where a second rule or obstacle turns up, or where a side joke stops the story. Quote the few words and say what's missing.
+Only real ones: exaggeration and silly logic are the genre. The gaps are for polishing and don't lower the scores; without any, the list is empty.
+
 JSON: {{"fixes": ["what to change and how, one complete note each, under 45 words, the most important first, at most 4, none against another"], "keep":
 ["what already works and must stay, up to 3"], "biggest": "the one thing that holds it back most, and why", "example": "that part
-rewritten the way you mean it, in the story's own voice, 1-3 sentences", "unsafe": [], "borrowed": "", "scores": {{...}}}}"""
+rewritten the way you mean it, in the story's own voice, 1-3 sentences", "unsafe": [], "borrowed": "", "scores": {{...}}, "gaps": ["the words where it happens: what the listener misses"], "opening": 0}}"""
 
 
 def _whole(note, most=NOTE):
@@ -247,7 +280,7 @@ def plan(p, idea, video_id, dropped=()):
 def replan(video):
     """What changes in a video's notes when its script starts over: a new plan, that knows which story was turned down."""
     old = learn.joke(video)
-    return {"plan": None, "story": None, "dropped": ((video["meta"].get("dropped") or []) + ([old] if old else []))[-4:]}
+    return {"plan": None, "story": None, "polished": None, "dropped": ((video["meta"].get("dropped") or []) + ([old] if old else []))[-4:]}
 
 
 def _idea(idea):
@@ -301,12 +334,44 @@ def ideas(project_id):
     return n
 
 
-def next_idea(project_id):
-    """The next unused idea, from the category used longest ago, so the videos keep varying."""
+def rate(project_id):
+    """Rates the ideas that wait, in one call, and drops the weak ones and the repeats. The best one always stays. Returns how many stay."""
+    p, rows = db.project(project_id), db.q("SELECT * FROM ideas WHERE project_id=? AND status='new' ORDER BY id LIMIT 40", project_id)
+    used = [r["title"] for r in db.q("SELECT title FROM ideas WHERE project_id=? AND status<>'new' ORDER BY id DESC LIMIT 40", project_id)]
+    ans = ask.data(RATE_PROMPT.format(channel=concept.text(p), menu=stage.menu(), taken=_taken(project_id, 0) + "\n- other used ideas: " + ("; ".join(used) or "none"),
+                                      ideas="\n".join(json.dumps({k: r[k] for k in ("id", "title", "hook", "angle", "category")}) for r in rows)), "idea rating", model=MODEL)
+    got = {}
+    for x in (ans.get("ideas") if isinstance(ans, dict) and isinstance(ans.get("ideas"), list) else []):
+        try:
+            n = sum(min(10.0, max(0.0, float(x["scores"][k]))) for k in IDEA_JUDGED) / len(IDEA_JUDGED)
+            got[int(x["id"])] = (round(n, 1), str(x.get("repeats") or "").strip().lower().strip(".") not in ("", "no", "none", "empty"), _whole(x.get("why"), 120))
+        except (AttributeError, KeyError, TypeError, ValueError):
+            continue
+    mine = {r["id"]: r["title"] for r in rows if r["id"] in got}
+    if not mine:
+        raise Transient("the ideas came back without ratings")
+    best = max(mine, key=lambda i: (not got[i][1], got[i][0], -i))
+    gone = [i for i in mine if i != best and (got[i][1] or got[i][0] < IDEA_PASS)]
+    with db.transaction():
+        for i in mine:
+            db.update("ideas", i, rating=got[i][0], status="dropped" if i in gone else "new")
+    db.log(f"Rated {len(mine)} ideas. Best: \"{mine[best]}\" ({got[best][0]})." + (" Dropped: " + "; ".join(
+        f"\"{mine[i]}\" ({'a repeat' if got[i][1] else got[i][0]})" for i in gone) if gone else ""), project_id)
+    return len(mine) - len(gone)
+
+
+def waiting(project_id):
+    """The unused ideas, the next one to make first: the best rated, but not twice in a row from one category when another is close.
+    Ideas without a rating count as just good enough, the category used longest ago first."""
     rows = db.q("SELECT * FROM ideas WHERE project_id=? AND status='new' ORDER BY id", project_id)
     last = {r["category"]: r["m"] for r in db.q("SELECT category, MAX(video_id) m FROM ideas WHERE project_id=? AND "
                                                 "video_id IS NOT NULL GROUP BY category", project_id)}
-    return min(rows, key=lambda r: (last.get(r["category"], 0), r["id"])) if rows else None
+    newest = max(last, key=last.get) if last else None
+    return sorted(rows, key=lambda r: ((r["category"] == newest) - (IDEA_PASS if r["rating"] is None else r["rating"]), last.get(r["category"], 0), r["id"]))
+
+
+def next_idea(project_id):
+    return (waiting(project_id) or [None])[0]
 
 
 def spoken(script):
@@ -463,9 +528,31 @@ def shots(p, title, story, plot, beat=lambda s: None):
     return best
 
 
-def _draft(title, story):
+def _draft(title, story, openings=()):
     """A story without pictures, in the shape every script has."""
-    return {"title": title, "story": story, "scenes": [{"say": story, "shots": []}]}
+    return {"title": title, "story": story, "scenes": [{"say": story, "shots": []}], "openings": list(openings)}
+
+
+def _reopened(story, opening):
+    """The story with another first sentence."""
+    return " ".join([opening] + re.split(r"(?<=[.!?])\s+", story)[1:])
+
+
+def _openings(p, title, story, raw, video_id):
+    """The other first sentences that fit: one sentence each, and the story still passes the checks code can do."""
+    out = []
+    for x in raw if isinstance(raw, list) else []:
+        x = " ".join(str(x or "").split())
+        if x and x[-1] in ".!?" and len(re.split(r"(?<=[.!?])\s+", x)) == 1 and not story_problems(p, title, _reopened(story, x), video_id):
+            out.append(x)
+    return out[:OPENINGS]
+
+
+def best_opening(draft, verdict):
+    """The passed story, starting with the first sentence the checker liked best."""
+    n, others = (verdict or {}).get("opening") or 0, draft.get("openings") or []
+    story = _reopened(draft["story"], others[n - 1]) if 0 < n <= len(others) else draft["story"]
+    return _draft(draft["title"], story)
 
 
 def write(video_id, beat=lambda s: None):
@@ -507,19 +594,33 @@ def _story(video_id, p, idea, plot, draft, notes, verdict, tries, turn, beat):
                        + "\n- ".join(notes) + (coach(tries, verdict) if stuck else ""))
             ans = ask.data(STORY_PROMPT.format(
                 channel=concept.text(p), brief=blueprint.story_brief(bp), learned=_learned(p) + learn.for_writer(p["id"]), idea=_idea(idea),
-                plan=planned(plot, stuck), menu=stage.menu(), flow=HOUSE, liked=example, words=blueprint.numbers(bp)["words"], fix=fix), "story", model=MODEL)
+                plan=planned(plot, stuck), menu=stage.menu(), flow=HOUSE, liked=example, openings=OPENINGS, words=blueprint.numbers(bp)["words"], fix=fix), "story", model=MODEL)
             story = " ".join(str((ans if isinstance(ans, dict) else {}).get("story") or "").split())
             if not story:
                 raise Transient("the story came back empty")
-            draft = _draft(str(ans.get("title") or "").strip()[:95], story)
+            title = str(ans.get("title") or "").strip()[:95]
+            draft = _draft(title, story, _openings(p, title, story, ans.get("openings"), video_id))
             db.merge_meta(video_id, story=draft, fix=[], judge=None)            # after a restart it's checked, not written again
             db.update("videos", video_id, title=draft["title"] or idea["title"])
         notes = story_problems(p, draft["title"], draft["story"], video_id)
         verdict, seen, wrote, why = None, None, draft, notes
-        if not notes:
+        kept = db.video(video_id)["meta"].get("polished")
+        if notes and kept:                                    # the polished one fails a basic check
+            draft, notes, verdict = kept["script"], [], kept["judge"]
+        if not notes and not verdict:
             beat("Checking the story")
             verdict = seen = judge(bp, draft, example, said, plot, asked, stuck)
             notes = why = verdict["fixes"]
+            kept = db.video(video_id)["meta"].get("polished")
+            if kept and (notes or verdict["average"] < kept["judge"]["average"]):      # polishing made it worse: the story that passed stands
+                draft, notes, verdict = kept["script"], [], kept["judge"]
+            elif not notes and not kept and len(verdict["gaps"]) > GAPS and turn < REWRITES:
+                # A story can score well and still lose people: the pizza story passed with 7.4, and Connor said it could flow better. It has
+                # passed, so this costs one rewrite and never the story. As a pass mark the gaps were too strict: 3 or more in all of the
+                # five stories tried, the approved ones too (2026-12-23).
+                db.merge_meta(video_id, polished={"script": draft, "judge": verdict})
+                notes = why = ["it's good and has passed; only polish it. A listener gets lost here, so close these by cutting or by setting "
+                               "up earlier, and leave the rest as it is: " + "; ".join(verdict["gaps"][:5])]
             best = db.video(video_id)["meta"].get("best")
             if best and "story" not in best["script"]:                            # kept by the older way of writing
                 best = None
@@ -530,6 +631,8 @@ def _story(video_id, p, idea, plot, draft, notes, verdict, tries, turn, beat):
         learn.keep(video_id, wrote, why, seen)
         if notes:
             tries = (tries + [_tried(wrote, why, seen)])[-4:]
+        if not notes:
+            draft = best_opening(draft, verdict)
         db.merge_meta(video_id, rewrites=turn + 1, fix=notes, judge=verdict, tries=tries, story=draft)
         if not notes:
             return draft
@@ -541,8 +644,12 @@ def judge(bp, draft, example, said=(), plot=None, asked=(), stuck=False):
     """{"scores", "average", "fixes", "keep", "biggest", "example"}: fixes is empty only when it passed."""
     before = ("LAST TIME YOU ASKED FOR THIS:\n- " + "\n- ".join(asked) + "\nSay what's still open. Never ask for the opposite of one of these notes, and "
               "don't hold against the story what it did because you asked.\n") if asked else ""
+    others = draft.get("openings") or []
+    offered = ("OTHER FIRST SENTENCES the writer offers for this story:\n" + "\n".join(f"{i}. {x}" for i, x in enumerate(others, 1)) + "\n\"opening\": the number of the "
+               "one that would stop a stranger's thumb best, or 0 when the story's own first sentence does. The rest of the story stays word for word, so pick only one "
+               "after which it still makes sense in one listen. Score the hook as the story stands.\n\n") if others else ""
     ans = ask.data(JUDGE_PROMPT.format(brief=blueprint.story_brief(bp), liked=example, title=draft["title"], story=draft["story"], flow=HOUSE,
-                                       plan=planned(plot, stuck), before=before,
+                                       plan=planned(plot, stuck), before=before, openings=offered,
                                        said="The channel's owner said about earlier videos (weigh this most): " + " | ".join(said) + "\n" if said else ""),
                    "story check", model=MODEL)
     raw = ans.get("scores") if isinstance(ans, dict) and isinstance(ans.get("scores"), dict) else {}
@@ -556,9 +663,14 @@ def judge(bp, draft, example, said=(), plot=None, asked=(), stuck=False):
         fixes.append("this is borrowed from an example story, find your own: " + _whole(taken))
     average = sum(scores.values()) / len(scores)
     weak = [k.replace("_", " ") for k, x in scores.items() if x < PASS_EACH]
+    gaps = [_whole(g, 250) for g in ans.get("gaps") or [] if str(g).strip()] if isinstance(ans.get("gaps"), list) else []
     if weak or average < PASS_AVERAGE:
         fixes += [f"weak: {', '.join(weak)}"] if weak else [f"the average score is {average:.1f}, it needs {PASS_AVERAGE}"]
         fixes += [_whole(f) for f in ans.get("fixes") or [] if str(f).strip()][:4]
     keep = ans.get("keep") if isinstance(ans.get("keep"), list) else []
-    return {"scores": scores, "average": round(average, 1), "fixes": fixes, "keep": [_whole(k, 200) for k in keep if str(k).strip()][:3],
+    try:
+        opening = int(ans.get("opening") or 0)
+    except (TypeError, ValueError):
+        opening = 0
+    return {"scores": scores, "average": round(average, 1), "fixes": fixes, "keep": [_whole(k, 200) for k in keep if str(k).strip()][:3], "gaps": gaps, "opening": opening if 0 < opening <= len(others) else 0,
             "biggest": _whole(ans.get("biggest"), 300), "example": _whole(ans.get("example"), 400)}

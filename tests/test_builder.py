@@ -175,6 +175,31 @@ def test_a_rewrite_that_got_worse_is_dropped_for_the_better_draft(monkeypatch):
     assert "miss it badly" in asked[4] and "miss it sadly" not in asked[4] and "fix 6" in asked[4]
 
 
+GAPS = ["the boss moves it outside: why can't you leave?", "anybody who eats: a second rule", "her hip: a side joke"]
+
+
+def test_a_passed_story_that_loses_the_listener_is_polished_once(monkeypatch):
+    _, vid = _project()
+    better = _script("There is one mosquito in your kitchen now,", "so you grab a slipper and you miss it sadly.")
+    asked = _answers(monkeypatch, [GOOD, dict(FINE, gaps=GAPS), better, dict(FINE, gaps=GAPS)])
+    assert "sadly" in write.spoken(write.write(vid))
+    assert len(asked) == 4 and "why can't you leave?" in asked[2] and "ONE LISTEN" in asked[0] and '"gaps"' in asked[1]
+
+
+@pytest.mark.parametrize("second", [dict.fromkeys(write.SCORES, 5), dict.fromkeys(write.SCORES, 7.5)])
+def test_polishing_never_costs_a_story_that_passed(monkeypatch, second):
+    _, vid = _project()
+    worse = _script("There is one mosquito in your kitchen now,", "so you grab a slipper and you miss it sadly.")
+    asked = _answers(monkeypatch, [GOOD, dict(FINE, gaps=GAPS), worse, dict(FINE, scores=second, fixes=["x"])])
+    assert "badly" in write.spoken(write.write(vid)) and len(asked) == 4
+
+
+def test_a_polished_story_that_fails_a_basic_check_is_dropped_for_the_passed_one(monkeypatch):
+    _, vid = _project()
+    asked = _answers(monkeypatch, [GOOD, dict(FINE, gaps=GAPS), _script("Too short.")])
+    assert "badly" in write.spoken(write.write(vid)) and len(asked) == 3
+
+
 def test_the_checker_judges_by_the_rules_the_writer_got(monkeypatch):
     _, vid = _project()
     asked = _answers(monkeypatch, [GOOD, FINE])
@@ -956,3 +981,72 @@ def test_nobody_stands_hidden_right_behind_somebody():
     assert abs(a["at"][0] - b["at"][0]) >= .5
     a, b = _order("office", cast=[{"who": "gus", "spot": "front", "does": "sit"}, {"who": "boss", "spot": "back"}])["cast"]
     assert a["at"][0] == b["at"][0]                                                    # over somebody sitting down you can see
+
+
+def _told(monkeypatch, story, verdict):
+    """Claude for one story with other openings; returns the prompts of the story and its check."""
+    asked = []
+
+    def fake(prompt, timeout, web):
+        if "Sketch THREE storylines" in prompt:
+            return json.dumps(PLAN)
+        if "Plan the pictures for this" in prompt:
+            return json.dumps(GOOD)
+        asked.append(prompt)
+        return json.dumps(story if len(asked) == 1 else verdict)
+    monkeypatch.setattr(claude, "RUNNER", fake)
+    return asked
+
+
+TOLD = {"title": "Mosquito", "story": "There is one mosquito in your house tonight. So you grab a slipper and you miss it so badly."}
+
+
+def test_the_checker_picks_the_best_opening_and_the_rest_stays(monkeypatch):
+    _, vid = _project()
+    bad = ["Two sentences. Here.", "no full stop", "This opening goes on and on and on and on and on and on without one single comma or an end at all."]
+    asked = _told(monkeypatch, dict(TOLD, openings=bad + ["A mosquito just slapped you.", "Your slipper is broken and so are you."]), dict(FINE, opening=2))
+    write.write(vid)
+    meta = db.video(vid)["meta"]
+    assert "1. A mosquito just slapped you." in asked[1] and "2. Your slipper" in asked[1] and "Two sentences" not in asked[1]
+    assert meta["story"]["story"] == "Your slipper is broken and so are you. So you grab a slipper and you miss it so badly."
+    assert write.spoken(db.video(vid)["script"]) == meta["story"]["story"] and not meta["story"]["openings"]
+
+
+@pytest.mark.parametrize("pick", [0, 9, -1, None, "best"])
+def test_a_missing_or_wrong_pick_keeps_the_storys_own_opening(monkeypatch, pick):
+    _, vid = _project()
+    _told(monkeypatch, dict(TOLD, openings=["A mosquito just slapped you."]), dict(FINE, opening=pick))
+    write.write(vid)
+    assert db.video(vid)["meta"]["story"]["story"] == TOLD["story"]
+
+
+def _rated(monkeypatch, *rows):
+    asked = []
+    ans = {"ideas": [{"id": i, "repeats": r, "why": "w", "scores": dict.fromkeys(write.IDEA_JUDGED, n)} for i, n, r in rows]}
+    monkeypatch.setattr(claude, "RUNNER", lambda prompt, timeout, web: asked.append(prompt) or json.dumps(ans))
+    return asked
+
+
+def test_ideas_are_rated_once_and_the_best_one_is_made_first(monkeypatch):
+    from builder import worker
+    pid, _ = _project()
+    db.run("UPDATE ideas SET status='used' WHERE project_id=?", pid)
+    toast, wave, cake, bus = (db.insert("ideas", project_id=pid, title=t, hook="h", angle="a", category=c)
+                              for t, c in (("Toast", "home"), ("Wave", "street"), ("Cake", "home"), ("Bus", "street")))
+    assert worker._unrated()
+    asked = _rated(monkeypatch, (toast, 9, "the toast story"), (wave, 7, ""), (cake, 4, ""), (bus, 8, "none"), (999, 10, ""))
+    assert write.rate(pid) == 2 and "Mosquito" in asked[0]
+    assert [i["title"] for i in write.waiting(pid)] == ["Bus", "Wave"] and write.next_idea(pid)["id"] == bus
+    assert not worker._unrated()
+
+
+def test_the_best_idea_stays_even_when_all_are_weak_and_no_rating_changes_nothing(monkeypatch):
+    pid, _ = _project()
+    db.run("UPDATE ideas SET status='used' WHERE project_id=?", pid)
+    a, b = (db.insert("ideas", project_id=pid, title=t, hook="h", angle="a", category="c") for t in ("A", "B"))
+    monkeypatch.setattr(claude, "RUNNER", lambda *x: json.dumps({"ideas": [{"id": a}]}))
+    with pytest.raises(jobs.Transient):
+        write.rate(pid)
+    assert write.next_idea(pid)["id"] == a
+    _rated(monkeypatch, (a, 3, ""), (b, 5, ""))
+    assert write.rate(pid) == 1 and write.next_idea(pid)["id"] == b
