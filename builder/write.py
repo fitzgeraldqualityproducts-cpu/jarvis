@@ -160,6 +160,8 @@ or before "and", "so", "because", "until", never inside a phrase. About {shot_wo
 place, and move to a new place about every ten seconds: five or more, as far as the story allows.
 Every shot shows what its own words mean at that moment, and never the same picture twice in a row. If the words name something that
 isn't on the lists, show gus reacting to it. Things happen TO gus where the story says so: show him buried, chased, soaked, knocked over.
+THE FIRST SHOT decides whether anyone keeps watching. It shows trouble that is already happening: gus near the camera (close or medium, on
+gus), upset, with the thing that goes wrong in his hands, on him or right behind him. Never people just standing in a tidy room, never far away.
 
 JSON: {{"scenes": [{{"beat": "beat name", "place": "", "night":
 true, "panic": 1-5 (1 = "this is fine", 5 = screaming; it climbs through the story, and may drop for the last joke), "sfx": "whoosh|pop|hit|rise|none", "shots": [{{"say": "this shot's words, exactly as in the story", "camera": {{"shot",
@@ -463,6 +465,8 @@ def shot_problems(project, script):
     """What code can tell is wrong with the pictures ([] = nothing)."""
     p = blueprint.numbers(project["blueprint"])
     out, last, longest = [], None, max(2.8 * p["shot_s"], 4.5)
+    if stage.calm(script["scenes"][0]["shots"][0]):
+        out.append("the first shot shows people just being there; open on the trouble itself, near gus, with the thing that goes wrong in the picture")
     for i, s in enumerate(script["scenes"], 1):
         for x in s["shots"]:
             secs = len(x["say"].split()) / p["pace"]
@@ -525,6 +529,8 @@ def shots(p, title, story, plot, beat=lambda s: None):
         fix = "\n\nYour last answer had these problems, so fix them:\n- " + "\n- ".join(notes)
     if bad:
         db.log(f"The pictures for \"{title}\" aren't perfect: " + "; ".join(bad)[:300], p["id"])
+    first = best["scenes"][0]["shots"]
+    first[0] = stage.opening(first[0])
     return best
 
 

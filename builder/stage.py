@@ -137,6 +137,33 @@ def text(shot):
                     [f"{t['kind']} {t['spot']}" for t in shot["things"]])
 
 
+CALM = ("neutral", "happy", "smug")
+QUIET = ("stand", "sit", "walk", "wave", "hold", "point", "hips")
+
+
+def calm(shot):
+    """True when a shot shows people just being there: nobody upset, nobody doing much, and nothing gone wrong around them."""
+    return bool(shot["cast"]) and not shot["things"] and not shot["lamp_falls"] and all(
+        c["does"] in QUIET and c["mood"] in CALM and c["becomes"] in (None, *CALM) and not c["mess"] for c in shot["cast"])
+
+
+def opening(shot):
+    """The first picture decides who keeps watching: a face near the camera that is already in trouble, never people far away in
+    a tidy room. Changes the camera and the face, not what happens."""
+    if not shot["cast"]:
+        return shot
+    cam = shot["camera"]
+    who = next((c for c in shot["cast"] if c["who"] == cam["on"]), next((c for c in shot["cast"] if c["who"] == "gus"), shot["cast"][0]))
+    moving = who["does"] in ("walk", "run")
+    if cam["shot"] in ("wide", "high", "far", "medium"):
+        cam = dict(cam, shot="medium" if moving or shot["things"] or who["holds"] else "close", on=who["who"])
+    if cam["move"] in ("pull", "slide"):
+        cam = dict(cam, move="push")
+    cam = dict(cam, tight=True)                                     # on that one person, also when others are there
+    cast = [dict(c, becomes="shocked") if c is who and c["mood"] in CALM and c["becomes"] in (None, *CALM) else c for c in shot["cast"]]
+    return dict(shot, camera=cam, cast=cast)
+
+
 def _clear(props, cast, view, focus, angle, back):
     """Moves tall boxes, ladders and crowds behind the people, so nothing big stands between the camera and somebody's face."""
     seen = next((c["at"] for c in cast if c["who"] == focus), None) or focus
@@ -248,7 +275,7 @@ def order(shot, place, night, seconds, out, seed=0):
         focus, back = [focus[0], focus[1], focus[2] + .33 + lap], back * 1.25    # his face, not his feet
     if view == "sky" and any(t["kind"] == "paint" for t in shot["things"]):
         back = {"far": 1.15, "high": .85}.get(cam["shot"], .7)      # near enough to read the roofs
-    if view in ("medium", "low", "wide") and len(cast) > 1 and place != "town":
+    if view in ("medium", "low", "wide") and len(cast) > 1 and place != "town" and not (cam.get("tight") and view != "wide"):
         xs = [c["at"][0] for c in cast]
         if max(xs) - min(xs) > 1.5 and view != "wide":              # they talk to each other, not across a hall
             mid, squeeze = sum(xs) / len(xs), 1.5 / (max(xs) - min(xs))

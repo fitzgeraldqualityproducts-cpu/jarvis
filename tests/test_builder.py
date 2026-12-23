@@ -247,6 +247,29 @@ def test_the_writer_is_not_told_the_references_story_or_to_write_short():
     assert "every thought" in text and "Keep sentences short" not in text and "declarative" not in text and "drunken accident" not in text
 
 
+def test_the_first_picture_is_near_somebody_in_trouble():
+    def shot(**kw):
+        return stage.tidy({"camera": {"shot": "wide", "move": "slide", "on": "boss"}, **kw}, "office")
+    quiet = shot(cast=[{"who": "gus", "does": "walk", "mood": "happy"}, {"who": "boss", "spot": "right"}])
+    assert stage.calm(quiet)
+    assert not stage.calm(shot(cast=[{"who": "gus", "does": "stand", "mood": "happy", "becomes": "shocked"}]))
+    assert not stage.calm(shot(cast=[{"who": "gus", "mood": "happy"}], things=[{"kind": "fire"}]))
+    first = stage.opening(shot(cast=[{"who": "gus", "mood": "smug"}]))
+    assert first["camera"] == {"shot": "close", "move": "push", "on": "gus", "tight": True} and first["cast"][0]["becomes"] == "shocked"
+    busy = stage.opening(shot(cast=[{"who": "gus", "does": "hold", "holds": "pan", "mood": "scream"}], things=[{"kind": "fire"}]))
+    assert busy["camera"]["shot"] == "medium" and busy["cast"][0]["becomes"] is None      # already upset: the face stays
+    pair = shot(cast=[{"who": "gus", "does": "run", "mood": "scream"}, {"who": "boss", "spot": "right"}])
+    pair["camera"]["on"] = "gus"
+    pair = stage.opening(pair)
+    cam = stage.order(stage.carry([{"place": "office", "shots": [pair]}])[0]["shots"][0], "office", False, 1.5, "o")["camera"]
+    assert (cam["shot"], cam["on"]) == ("medium", "gus")                                  # not both of them from further away
+    town = stage.tidy({"camera": {"shot": "far"}, "things": [{"kind": "flood"}]}, "town")
+    assert stage.opening(town) == town                                                    # nobody there to look at
+    near = shot(cast=[{"who": "gus", "mood": "worried"}])
+    near["camera"].update(shot="low", move="crash")
+    assert stage.opening(near)["camera"]["shot"] == "low"                                 # a strong camera is left alone
+
+
 def test_the_same_picture_twice_is_seen_from_somewhere_else():
     shot = {"camera": {"shot": "close"}, "cast": [{"who": "gus", "does": "shrug"}]}
     s = write.tidy({"scenes": [{"place": "kitchen", "shots": [dict(shot, say="one"), dict(shot, say="two")]}]})
