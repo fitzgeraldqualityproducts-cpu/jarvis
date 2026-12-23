@@ -187,6 +187,7 @@ def overlay(scene):
     t = scene.get("type")
     unit = _whole_words(scene.get("unit"), 22)     # never cut mid-word ("11 x farther th" in Short 17)
     if t in ("compare", "scale"):
+        from studio import rules
         items = _items(scene)
         if len(items) < 2:
             return None
@@ -194,14 +195,15 @@ def overlay(scene):
         lo = min(i["v"] for i in items if i["v"] > 0) if any(i["v"] > 0 for i in items) else top
         # sizes far apart: a log scale, so the small one shows. "173 times farther" is about the gap itself: true lengths
         # (Short 124 drew 1 as an eighth of 173)
-        times = t == "compare" and unit.lower() in ("times", "x")
+        times = t == "compare" and rules.times_unit(unit)
         log = not times and (t == "scale" or top / max(lo, 1e-12) > 40)
         for i in items:
             if log and i["v"] > 0 and top > lo:
                 i["frac"] = round(0.12 + 0.88 * (math.log10(i["v"]) - math.log10(lo)) / max(1e-9, math.log10(top) - math.log10(lo)), 3)
             else:
                 i["frac"] = round(max(0.015 if times else 0.04, i["v"] / top), 3)
-            i["text"] = "" if i.pop("hide", False) else f"{_fmt(i['v'])} {unit}".strip()   # a value nobody says
+            i["text"] = "" if i.pop("hide", False) else (
+                f"{_fmt(i['v'])} {unit.split()[0] if times else unit}".strip())        # hidden: a value nobody says
             i["top"] = i["v"] == top
         return {"kind": "bars", "items": items, "log": log, **OVERLAY,
                 "note": "log scale" if log and t != "scale" else ""}
