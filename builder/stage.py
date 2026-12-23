@@ -38,7 +38,7 @@ OBJECTS = ("bottle", "glass", "slipper", "bucket", "phone", "pan", "hammer", "pi
            "duck", "hole", "car", "police car", "truck", "toast", "paper", "screen", "printer", "megaphone", "dog", "beam", "cookie", "chair")
 THINGS = OBJECTS + ("papers", "stain", "fire", "smoke", "mosquito", "tag", "flood", "crowd", "jet", "paint", "ducks")
 STAYS = ("stain", "fire", "smoke", "hole", "flood", "boxes", "ladder", "truck", "police car", "crowd", "jet", "papers", "printer", "paint", "ducks", "beam")   # damage doesn't undo itself
-ENTERS = ("drops", "drives", "pops")
+ENTERS = ("drops", "drives", "pops", "escapes")
 WHOLE = ("flood", "papers", "ducks", "beam")          # one of each in a place, whatever spot it's given
 BIG = ("truck", "car", "police car")                  # on the road, between the camera and the people: only in far shots
 CAMERAS = ("wide", "medium", "close", "low", "high", "far", "thing")
@@ -53,7 +53,7 @@ def menu():
             f"\nACTIONS: {', '.join(DOES)}\nMOODS: {', '.join(MOODS)}\nCAN HOLD: {', '.join(HOLDS)}"
             f"\nTHINGS: {', '.join(THINGS)}. Each takes size 0.5-3 and color #hex. flood = liquid of any colour over the whole floor, size = "
             f"how deep; papers = loose sheets piling up over the whole floor, size = how deep (3 = up to the neck); hole = smashed wall (spot wall); jet = liquid bursting from it (same spot); sign, tag, truck, paper and screen show \"text\" (12 letters). screen = the email on an office computer (left desk or right desk, camera thing on that desk). Someone who holds a sign or paper gets \"text\" too; a paper leaves the face free, a sign covers it. printer = an office printer gone mad, throwing pages (its \"text\" = a big red button that says that). paint = \"text\" painted on every roof (town) or across the Earth (space). ducks = a crowd of hopping rubber ducks over the whole floor, size = how many. dog = a small fluffy white dog, wagging (\"text\" hoodie or tie dresses him, cookie puts one in his mouth). chair = the boss's big swivel chair; a dog, cat or duck in the same spot sits in it. beam = a low wooden beam across the room at forehead height, \"text\" on its sign. megaphone is held with the action announce. Town signs go on roof left, roof right, roof near and far.  enters: drops (falls in), "
-            f"drives (rolls in), pops (jumps up, like toast). Stay until \"gone\" lists them: {', '.join(STAYS)}."
+            f"drives (rolls in), pops (jumps up, like toast), escapes (flies out through the window). Stay until \"gone\" lists them: {', '.join(STAYS)}."
             f"\nLAMP: \"lamp_falls\": true in a living_room shot knocks the lamp over; it stays down."
             f"\nCAMERA: {', '.join(CAMERAS)} (thing = a close look at one thing; far = the whole street, or the town from much higher up); moves: {', '.join(MOVES)}"
             f"\nFACING: {', '.join(TURNS)}")
@@ -167,7 +167,7 @@ def order(shot, place, night, seconds, out, seed=0):
         if t["kind"] in ("dog", "cat", "duck") and any(o["kind"] == "chair" and o["spot"] == t["spot"] for o in shot["things"]):
             p["at"][2] += .5
         if t["enters"]:
-            p[t["enters"]] = True if t["enters"] in ("drops", "pops") else (-7.0 if spot[0] < 0 else 7.0)
+            p[t["enters"]] = True if t["enters"] in ("drops", "pops", "escapes") else (-7.0 if spot[0] < 0 else 7.0)
         props.append(p)
     cam, on = shot["camera"], shot["camera"]["on"]
     focus = on if on in CAST else list(spots[on]) if on else (cast[0]["who"] if cast else props[0]["at"])

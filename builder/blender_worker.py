@@ -1447,6 +1447,11 @@ def build(shot, job):
                 z = x["at"][2]
                 for t, dz in ((0, -.16), (.25, -.16), (.4, .3), (.5, .36), (.6, .3), (.75, -.03), (n + .1, -.03)):
                     key(e, "location", t, (x["at"][0], x["at"][1], z + dz))
+            if x.get("escapes"):                                    # jumps up and out through the window, tumbling
+                (a, b, z), t0 = x["at"], min(.35, n * .2)
+                for t, at in ((0, (a, b, z)), (t0, (a, b, z)), (t0 + .22, (a + .1, b + .25, z + .75)), (t0 + .55, (1.25, 2.0, 1.72)), (t0 + 1.0, (1.5, 5.5, 2.5)), (t0 + 1.5, (1.9, 11, 1.0))):
+                    key(e, "location", t, at)
+                swing(e, 0, [(t0, 0), (t0 + .22, -.5), (t0 + 1.5, -7.5)])
             if x.get("drops"):
                 key(e, "location", 0, (x["at"][0], x["at"][1], x["at"][2] + 2.2)), key(e, "location", min(n, .3), tuple(x["at"]))
         elif k == "paint":

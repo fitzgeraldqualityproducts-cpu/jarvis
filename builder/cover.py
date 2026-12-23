@@ -19,6 +19,8 @@ SHOT = {"medium": 2, "close": 1.5, "low": 1.5, "wide": .5}
 def score(shot, panic=1):
     """How good a shot is as a cover: the star, up close, freaking out, with something going wrong around him."""
     star = next((c for c in shot["cast"] if c["who"] == "gus"), None)
+    if shot["camera"]["shot"] == "thing" and any(t["kind"] == "dog" and t["spot"] == shot["camera"]["on"] for t in shot["things"]):
+        return 7 + panic * .3                                      # nothing beats a dog up close
     if not star:
         return panic * .3 - (2 if not shot["cast"] else 0)
     s = panic * .4 + SHOT.get(shot["camera"]["shot"], -1) + max(MOOD.get(star["mood"], 0), MOOD.get(star.get("becomes"), 0))
