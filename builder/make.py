@@ -294,7 +294,7 @@ def make(video_id, beat=lambda s: None):
     wav, note = soundtrack(script, shots, said, folder, video_id)
     beat("Putting the video together")
     out = compose.video([{"frames": f, "seconds": x["seconds"], "fps": o["draw_fps"]} for f, x in zip(folders, shots)],
-                        captions(script, said), wav, folder / "video.mp4")
+                        captions(script, said), wav, folder / "video.mp4", group=o["caption_words"])
     db.update("videos", video_id, path=str(out), seconds=said["seconds"])
     db.merge_meta(video_id, sound=note, timing=said["how"], shots=[{"from": x["from_"], "seconds": x["seconds"], "say": x["say"],
                                                                     "place": x["place"], "shows": x["shows"]} for x in shots])

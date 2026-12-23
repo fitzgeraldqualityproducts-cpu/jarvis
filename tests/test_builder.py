@@ -41,7 +41,7 @@ def test_everything_the_writer_may_ask_for_can_be_drawn():
 
 
 def test_a_shot_keeps_only_what_exists():
-    x = {"camera": {"shot": "drone"}, "cast": [{"who": "gus", "does": "fly"}, {"who": "batman"}], "things": [{"kind": "dragon"}]}
+    x = {"camera": {"shot": "drone"}, "cast": [{"who": "gus", "does": "juggle"}, {"who": "batman"}], "things": [{"kind": "dragon"}]}
     s = stage.tidy(x, "living_room")
     assert [c["who"] for c in s["cast"]] == ["gus"] and s["cast"][0]["does"] == "stand" and s["things"] == []
     assert stage.tidy({"cast": [{"who": "batman"}]}, "living_room") is None
@@ -101,7 +101,8 @@ def _shot(say, camera="low", **more):
 
 
 def _project():
-    prod = {"seconds": 8, "words": 18, "pace": 2.6, "shot_s": 2.0, "hook_words": 10, "voice": {"tone": "dry"}}
+    from builder import blueprint
+    prod = {"seconds": round(18 / blueprint.PACE / .96, 1), "words": 18, "pace": blueprint.PACE, "shot_s": 2.0, "hook_words": 10, "voice": {"tone": "dry"}}   # GOOD below, at today's voice
     bp = {"formula": "f", "beats": [], "rules": ["r"], "hook_templates": ["h"], "production": prod, "subject": "paint",
           "story": dict.fromkeys(("hook", "suspense", "payoff", "ending", "call_to_action"), "x"), "audio": {"narration": "n"}}
     c = {k: "x" for k in ("name", "niche", "audience", "categories", "personality", "video_format", "series")}
@@ -250,6 +251,15 @@ def test_a_video_comes_out_vertical_with_sound(tmp_path):
     with pytest.raises(media.MediaError):
         compose.video(shots, [], wav, tmp_path / "w.mp4")
     assert not (tmp_path / "w.mp4").exists()
+
+
+def test_phrase_captions_break_where_the_voice_does():
+    words = [[0, .2, "Oh", 0], [.2, .4, "no,", 0], [.4, .6, "that's", 0], [.6, .8, "not", 0], [.8, 1, "me,", 0], [1.9, 2.1, "that's", 0], [2.1, 2.5, "a", 0], [2.5, 2.9, "goddamn", 0], [2.9, 3.2, "dog!", 0]]
+    got = [" ".join(w[2] for w in g) for g in compose.phrases(words)]
+    assert got == ["Oh no,", "that's not me,", "that's a", "goddamn dog!"]
+    a, b = compose.phrase(["that's", "not", "me,"], 1), compose.phrase(["that's", "not", "me,"], 3)
+    assert a.shape == b.shape and a.shape[1] <= compose.W and (a != b).any()
+    assert compose.phrase(["!"], 1) is None
 
 
 # ------------------------------------------------------------------------------------------ the story's own rules
