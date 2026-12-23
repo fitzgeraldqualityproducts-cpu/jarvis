@@ -135,10 +135,33 @@ def test_the_replay_compares_and_changes_nothing(looked):
     vid, seen, _ = looked
     before, said = dict(db.video(vid)), []
     rows = reviewcal.replay([vid, 999], times=2, say=said.append)
-    assert len(seen) == 2 and dict(db.video(vid)) == before and db.q("SELECT * FROM lessons") == []
+    assert len(seen) == 4 and dict(db.video(vid)) == before and db.q("SELECT * FROM lessons") == []
     assert "was 5/10 with 1 major" in said[0] and "labelled: 4/10" in said[1] and "holds it" in said[1]
     assert any("Short 999" in x for x in said)
     assert "moved by 0.0" in reviewcal.summary(rows)[2] and reviewcal.save(rows).exists()
+
+
+def _two(first, second):
+    lines = {"frame_lines": [None, 0, 1, 2], "mode": "block"}
+    return finalreview.agreed(dict(first, **lines), dict(second, **lines))
+
+
+def test_a_broken_picture_holds_a_short_only_if_a_second_look_agrees():
+    bad = lambda frame, **k: dict({"frame": frame, "kind": "broken", "issue": "upside-down bolt", "severity": "major"}, **k)  # noqa: E731
+    text = {"frame": 4, "kind": "text", "issue": "label cut off", "severity": "major"}
+    held = lambda fr: script._broken_picture({"state": "ready", "meta": json.dumps({"final_review": fr})})      # noqa: E731
+    no = _two({"score": 5, "problems": [bad(3), text]}, {"score": 7, "problems": [bad(4)]})
+    assert not held(no) and no["score"] == 6 and no["major"] == 1 and no["problems"][0]["unsure"]      # the label stays major
+    yes = _two({"score": 5, "problems": [bad(1)]}, {"score": 5, "problems": [bad(2, severity="minor")]})      # frames 1, 2: one picture
+    assert held(yes) and yes["major"] == 1 and not yes["ok"]
+    assert _two({"score": 5, "problems": [bad(3)]}, {"score": None, "problems": []})["ok"]
+
+
+def test_a_review_without_a_badly_broken_picture_is_asked_once(looked):
+    vid, seen, answer = looked
+    config.set_values(labelled_review=True)
+    answer["problems"] = [{"frame": 1, "kind": "text", "issue": "label cut off", "severity": "major"}]
+    assert "looks" not in finalreview.review(vid) and len(seen) == 1
 
 
 def test_the_replay_command_needs_named_shorts(monkeypatch):

@@ -72,7 +72,7 @@
   similar     the most alike earlier topics by meaning (to tune "duplicate_meaning_at")
   footage     stock footage (Pixabay/Pexels free key, NASA no key): footage connect (asks for a key) | footage (status)
   reviewcal   --videos 93,94 [--times 2]: asks the labelled final-cut review about finished Shorts and compares it with
-              the review they got (1 Claude call each; changes nothing)
+              the review they got (1-2 Claude calls each; changes nothing)
   checkcal    every picture check run on the scene pictures of reviewed Shorts against what their final reviews
               flagged: catch rates and suggested settings (--videos 80-90); changes nothing, no Claude call
   picmemory   what the studio learned from rejected pictures (subjects, why, which go to a real photo first); no Claude call
