@@ -238,7 +238,9 @@ def coach(tries, verdict):
 
 def _taken(project_id, video_id, dropped=()):
     """Plots that are used up: the example stories, the channel's own videos and what this idea already tried."""
-    out = [f"- {shape}" for shape, _ in examples.STORIES]
+    # With the shape alone nobody could tell what a story is about: on 2026-12-23 burnt toast was rated the best new idea.
+    out = [f"- \"{' '.join(story.split()[:35])} ... {' '.join(story.split()[-20:])}\" ({shape})" for shape, story in examples.STORIES]
+    out.append("- one mosquito at night, a slipper and a broken lamp (the channel's first test clip)")
     rows = db.q("SELECT id FROM videos WHERE project_id=? AND id<>? AND script IS NOT NULL AND state NOT IN ('failed','rejected') ORDER BY id DESC LIMIT 12",
                 project_id, video_id)
     for n, r in enumerate(rows):

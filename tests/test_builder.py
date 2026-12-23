@@ -1073,3 +1073,13 @@ def test_the_best_idea_stays_even_when_all_are_weak_and_no_rating_changes_nothin
     assert write.next_idea(pid)["id"] == a
     _rated(monkeypatch, (a, 3, ""), (b, 5, ""))
     assert write.rate(pid) == 1 and write.next_idea(pid)["id"] == b
+
+
+def test_the_rating_and_the_plan_know_what_the_example_stories_are_about(monkeypatch):
+    pid, vid = _project()
+    a = db.insert("ideas", project_id=pid, title="A", hook="h", angle="a", category="c")
+    rated, plans = _rated(monkeypatch, (a, 7, "")), []
+    write.rate(pid)
+    _answers(monkeypatch, [GOOD, FINE], plans=plans)
+    write.write(vid)
+    assert all("one slice of toast" in x and "first test clip" in x for x in (rated[0], plans[0]))
