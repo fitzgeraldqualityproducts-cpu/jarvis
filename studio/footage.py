@@ -876,6 +876,34 @@ def _vf(W, H, fps, layout):
             f"[f]scale={W}:-2,setsar=1[fg];[bg][fg]overlay=0:(H-h)/2,setsar=1,{look}[b]")
 
 
+BAR_MIN = 0.06           # black bars at least this much of the height, above and below
+
+
+def barred(path):
+    """Does this clip have black bars baked in above and below (a wide film in a normal frame)? Filling a phone screen keeps
+    them. A whole Sun or planet on black isn't barred: its edge is round, not straight across. Never raises."""
+    import numpy as np
+    from studio import frames
+    try:
+        fps, n = frames.size(path)
+        seen = barred_n = 0
+        for _t, fr in frames.sampled(path, max(0.5, n / fps / 5)):
+            h, w = fr.shape[:2]
+            half = max(8, int(h * 9 / 16) // 2)                       # the part of it a phone screen shows
+            g = fr.max(axis=2)[:, max(0, w // 2 - half):w // 2 + half]
+            lit = np.where(np.percentile(g, 98, axis=1) > 28)[0]
+            if not len(lit):
+                continue                                              # a black moment says nothing
+            seen += 1
+            top, low = int(lit[0]), int(lit[-1])
+            pad = max(2, h // 120)                                    # past the soft edge
+            if top >= BAR_MIN * h and h - 1 - low >= BAR_MIN * h and low - top > 4 * pad:
+                barred_n += all(float((g[r] > 28).mean()) > 0.9 for r in (top + pad, low - pad))
+        return seen > 0 and barred_n > seen / 2
+    except Exception:
+        return False
+
+
 def scene_clip(src, seconds, out, shade_png=None, W=1080, H=1920, fps=30, start=0.0, layout="cover"):
     """The footage cut to one scene: W x H ("cover": cropped to fill; "framed": whole, over a blurred copy),
     30 fps, no sound, the shade on top. Returns out."""

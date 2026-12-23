@@ -3235,6 +3235,10 @@ def _footage_moves(video_id, scenes, starts, folder, used, record, first=(), cou
             if not src:
                 why.append(info)
                 break
+            if footage.barred(src):                      # Short 133: half the screen was black above and below the Sun
+                wordy.add(info["id"])
+                why.append(f"scene {k + 1}: a clip had black bars")
+                continue
             # a clip used again starts further in, so the same shot never plays twice
             start = max(0.0, min(seen.get(info["id"], info.get("skip") or 0.0), info["duration"] - need - 0.2))
             try:
