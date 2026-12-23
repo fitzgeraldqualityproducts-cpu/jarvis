@@ -363,7 +363,7 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
           const grow = spring({frame: frame - Math.round((0.3 + i * 0.14) * fps), fps,
             config: {damping: 18, stiffness: 90}, durationInFrames: 22});
           // the value text gets the room it needs (up to 55% of the card), shrinking only if still too long
-          const size0 = Math.min(38, row * 0.4);
+          const size0 = Math.min(46, row * 0.4);          // Short 133: too small to read on a phone
           const room0 = Math.min(ov.w * 0.55, Math.max(210, String(b.text).length * size0 * 0.6 + 16));
           // Short 114: on the answer card the bar the payoff says gets the biggest number on screen
           const hit = ov.answer && b.hit;
@@ -372,7 +372,7 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
           const full = ov.w - 68 - (hitBar ? hitRoom : room);
           return (
             <div key={i} style={{height: row, display: 'flex', flexDirection: 'column', justifyContent: 'center'}}>
-              <div style={{fontFamily: SANS, fontWeight: 700, fontSize: Math.min(30, row * 0.32), letterSpacing: '0.04em',
+              <div style={{fontFamily: SANS, fontWeight: 700, fontSize: Math.min(38, row * 0.32), letterSpacing: '0.04em',
                 opacity: 0.92}}>{b.label}</div>
               <div style={{display: 'flex', alignItems: 'center', marginTop: 6}}>
                 <div style={{height: Math.min(34, row * 0.34), width: Math.max(6, full * b.frac * grow), borderRadius: 10,

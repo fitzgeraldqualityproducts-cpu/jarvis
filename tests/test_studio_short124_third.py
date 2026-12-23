@@ -79,6 +79,17 @@ def test_times_bars_have_true_lengths_and_no_one_times():
     assert far["note"] == "log scale"                               # other units keep the log scale
 
 
+def test_times_as_far_is_the_same_thing_as_times():
+    """Short 133 (2026-12-23): the unit was "times as far", so "1 times as far" and a log scale came back."""
+    sc = {"type": "compare", "unit": "times as far",
+          "items": [{"label": "Sun", "value": 1}, {"label": "Voyager 1", "value": 173}]}
+    got, _notes = rules.heard_only("That's 173 times as far as the Sun.", sc)
+    ov = edit.overlay(got)
+    assert [i["text"] for i in ov["items"]] == ["", "173 times"] and ov["note"] == "" and ov["items"][0]["frac"] < 0.02
+    assert rules.times_unit("x") and rules.times_unit("Times farther")
+    assert not rules.times_unit("x-rays") and not rules.times_unit("km") and not rules.times_unit(None)
+
+
 def test_a_radio_dish_is_a_real_photo_first():
     assert photofirst.want({"art": "giant radio dish at dawn aimed at the sky"}) == "radio dish"
     assert photofirst.want({"art": "a satellite dish on a roof"}) == "radio dish"
