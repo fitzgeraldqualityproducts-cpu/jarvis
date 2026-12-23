@@ -796,6 +796,15 @@ def test_without_a_usable_plan_the_script_is_still_written(monkeypatch, plan):
     assert "THE STORY PLAN" not in asked[0]
 
 
+def test_the_silly_rule_and_the_running_gag_reach_the_writer(monkeypatch):
+    _, vid = _project()
+    ruled = dict(_line("he won't let go"), rule="the cop never lets go of your sleeve", gag="the sleeve")
+    asked = _answers(monkeypatch, [GOOD, FINE], plan={"storylines": [ruled], "pick": 1})
+    write.write(vid)
+    assert "true in every scene: the cop never lets go" in asked[0] and "nearly every scene: the sleeve" in asked[0]
+    assert "silly rule, true" not in write._storyline(_line("no rule"))
+
+
 def test_a_new_script_for_the_same_idea_gets_a_new_plan(monkeypatch):
     from builder import api
     _, vid = _project()

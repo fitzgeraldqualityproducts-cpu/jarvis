@@ -45,6 +45,8 @@ like a list of captions, rewrite it.
 - Mix long rolling sentences with a short one now and then for the punch. Never two very short sentences in a row, unless they're a blurt.
 - Present tense, told to "you". Never say the name gus, never "you're drunk", and no repeated catchword ("wait", "so" every time).
 - One chain of cause and effect: every step happens BECAUSE of the last fix. At most five steps, so each one lands.
+- Swear on the funniest word, in about one shot out of four, and never twice the same way in a row.
+- Things happen TO gus, not just around him: he's buried, chased, soaked, knocked over.
 - Say the specific funny thing (what it cost, who saw it, what gus tells people), not "it gets worse" or "chaos".
 - American English words and spelling (apartment, sweater, buddy), and the last line belongs to the story: no goodbye, no "follow".
 - Contractions, plain words, no narrator talk ("little did you know"), no rhetorical questions in the middle.
@@ -67,7 +69,13 @@ Its angle is only a first thought. Keep the opening mistake and drop the rest if
 
 Sketch THREE storylines for this idea. Don't write the script yet. For each one, find the ENDING first: one last moment that turns the
 story around, that nobody sees coming, and that makes sense because of something planted early on. Then find the steps that lead there,
-at most five, each one happening BECAUSE of the last fix, each one bigger or more embarrassing.
+at most five, each one happening BECAUSE of the last fix, each one bigger or more embarrassing. Nobody turns up out of nowhere. A pun
+can be the last line, but a pun alone isn't an ending: something has to turn around.
+At least two of the three run on ONE SILLY RULE: something ridiculous that the first line sets up and that stays true to the end (a
+stranger who won't put you down, a hand that shakes every hand it sees). Every step is that same rule somewhere bigger, never a new kind of trouble,
+and the ending turns the rule around or makes it pay off. Those two examples are used up; find your own.
+Give each storyline a RUNNING GAG: one thing that can be drawn and is still there in nearly every scene, held by gus or stuck in the picture. And let
+things happen TO gus: he gets buried, chased, soaked, knocked over. He doesn't just stand there and worry.
 The three must be different jokes, not one plot with other props: a different kind of trouble, different people causing it, a
 different kind of ending. Not every story needs the police, the whole town or a view from space. A joke is a specific, ridiculous
 thing somebody does or says; "it gets out of hand" isn't one.
@@ -82,7 +90,8 @@ TAKEN. Don't use these plots, their main jokes or their kind of ending again:
 Then score each one 1-10 as a strict comedy editor, with no ties for funny: funny (would someone laugh out loud and send it to a friend?), surprise (the
 ending), logic (does each step cause the next?), drawable. Pick the funniest one whose logic holds and that can be drawn.
 
-JSON: {{"storylines": [{{"joke": "the whole joke in one sentence", "opening": "the mistake", "planted": "the early detail the ending
+JSON: {{"storylines": [{{"joke": "the whole joke in one sentence", "rule": "the one silly rule, or empty", "gag": "the thing
+that is always there", "opening": "the mistake", "planted": "the early detail the ending
 needs", "steps": ["because of that, ..."], "ending": "what happens last and why it's funny", "last_line": "the last words, or close to
 them", "scores": {{"funny": 1-10, "surprise": 1-10, "logic": 1-10, "drawable": 1-10}}}}], "pick": 1-3, "why": "why that one is the
 funniest, one sentence"}}"""
@@ -105,8 +114,8 @@ First write the whole story as one spoken text of about {words} words. Then cut 
 shots into scenes by place. Every shot shows what its own words mean at that moment, and never the same picture twice in a row.
 If the words name something that isn't on the lists, show gus reacting to it, or change the words.
 
-The story is told to "you", who is gus. Each fix makes it worse and bigger, by its own logic, and the end turns it around. Use
-three or more places. Swear where it makes a line funnier, not in every line: no slurs, nothing sexual, nothing cruel about real
+The story is told to "you", who is gus. Each fix makes it worse and bigger, by its own logic, and the end turns it around. Move
+to a new place about every ten seconds: five or more, as far as the story allows. No slurs, nothing sexual, nothing cruel about real
 people or groups, no minors, no instructions for anything dangerous.
 
 JSON: {{"title": "under 70 characters", "story": "the whole spoken text", "scenes": [{{"beat": "beat name", "place": "", "night":
@@ -211,7 +220,7 @@ def plan(p, idea, video_id, dropped=()):
     for i, x in enumerate(ans["storylines"] if isinstance(ans.get("storylines"), list) else []):
         if not isinstance(x, dict) or not isinstance(x.get("steps"), list):
             continue
-        line = {k: _whole(x.get(k), 400) for k in ("joke", "opening", "planted", "ending", "last_line")}
+        line = {k: _whole(x.get(k), 400) for k in ("joke", "rule", "gag", "opening", "planted", "ending", "last_line")}
         line["steps"] = [_whole(t, 300) for t in x["steps"] if str(t or "").strip()][:5]
         if not (line["joke"] and line["ending"] and line["steps"]):
             continue
@@ -240,7 +249,8 @@ def _idea(idea):
 
 
 def _storyline(x):
-    return (f"The joke: {x['joke']}\nOpening: {x['opening']}\nPlant early: {x['planted']}\n" + "\n".join(f"{i}. {t}" for i, t in enumerate(x["steps"], 1)) +
+    more = "".join(f"{label}: {x[k]}\n" for k, label in (("rule", "The one silly rule, true in every scene"), ("gag", "The running gag, seen in nearly every scene")) if x.get(k))
+    return (f"The joke: {x['joke']}\n{more}Opening: {x['opening']}\nPlant early: {x['planted']}\n" + "\n".join(f"{i}. {t}" for i, t in enumerate(x["steps"], 1)) +
             f"\nEnding: {x['ending']}\nLast line, or better: {x['last_line']}")
 
 
