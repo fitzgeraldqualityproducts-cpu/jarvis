@@ -288,7 +288,14 @@ class _Handler(BaseHTTPRequestHandler):
             return False
         try:
             from studio import dashboard
-            code, body, ctype = dashboard.handle(self.path)
+            film = dashboard.media(self.path)
+            if film:
+                try:
+                    self._send_file(film, "video/mp4")
+                except (ConnectionError, TimeoutError):
+                    pass                      # the player jumped or closed: it asks again for what it needs
+                return True
+            code, body, ctype = dashboard.handle(self.path, TOKEN)
         except Exception as e:
             code, body, ctype = 500, json.dumps({"error": f"{type(e).__name__}: {e}"}).encode(), "application/json"
         try:
@@ -426,7 +433,8 @@ class _Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         """The display's text box: {"text": "..."} with the page's token (and the clipper's buttons)."""
         origin = self.headers.get("Origin", "")
-        ok_origin = origin in ("", f"http://localhost:{PORT}", f"http://127.0.0.1:{PORT}")
+        port = self.server.server_address[1]        # the YouTube dashboard can run by itself on its own port
+        ok_origin = origin in ("", f"http://localhost:{port}", f"http://127.0.0.1:{port}")
         if self.path.startswith("/clipper/upload"):
             if not ok_origin or self.headers.get("X-Jarvis-Token") != TOKEN:
                 self.send_response(403)
@@ -462,6 +470,15 @@ class _Handler(BaseHTTPRequestHandler):
             except Exception as e:
                 res = {"ok": False, "message": f"{type(e).__name__}: {e}"}
             self._send(200, json.dumps(res, default=str).encode(), "application/json")
+            return
+        if self.path == "/studio/action":            # the YouTube dashboard's buttons (studio/approvals.py)
+            if not ok_origin or self.headers.get("X-Jarvis-Token") != TOKEN:
+                self.send_response(403)
+                self.end_headers()
+                return
+            from studio import dashboard
+            res = dashboard.act(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 20000)))
+            self._send(200, json.dumps(res).encode(), "application/json")
             return
         if self.path.startswith("/clipper/action"):
             if not ok_origin or self.headers.get("X-Jarvis-Token") != TOKEN:
