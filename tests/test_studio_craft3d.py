@@ -68,7 +68,7 @@ def test_each_scene_gets_another_move_and_the_model_is_fetched_once(drawn, tmp_p
         if p:
             used.add(info["id"])
             ids.append(info["id"])
-    assert ids == ["model_voyager_circle", "model_voyager_arrive", "model_voyager_leave", "model_voyager_pass"]
+    assert ids == ["model_voyager_circle", "model_voyager_leave", "model_voyager_pass", "model_voyager_arrive"]
     assert Image.open(first).size == (1080, 1920) and drawn.shots[0]["sky"] and not drawn.shots[1]["sky"]
     assert len(drawn.urls) == 1 and drawn.urls[0].startswith("https://raw.githubusercontent.com/nasa/") and "%20" in drawn.urls[0]
     assert a["shows"] == "craft" and a["drawn"] and a["credit"].startswith("3D model: NASA (Voyager")
@@ -98,7 +98,7 @@ def test_the_moves_fill_their_scenes_and_never_repeat(drawn, tmp_path):
     out = craft3d.moves([{}, VOYAGER, VOYAGER, VOYAGER], [0, 1, 2, 2.5, 3], photos, tmp_path, used, counter={1}, skip={3}, extra=.35)
     assert set(out) == {1, 2} and out[1] == {"video": "model3d_02.mp4", "kind": "model3d"}
     a, b = drawn.shots[n:]
-    assert a["move"] == "arrive" and b["move"] != "arrive" and (a["n"], b["n"]) == (40, 26)
+    assert a["move"] == "leave" and b["move"] != "leave" and (a["n"], b["n"]) == (40, 26)
     assert abs(media.probe(tmp_path / "model3d_02.mp4")["duration"] - 40 / 30) < .1
     assert used["models3d"].startswith("NASA 3D models filmed: 2 scenes") and not list((tmp_path / "out/models3d/frames").glob("*"))
 
@@ -118,7 +118,7 @@ def test_the_worker_is_plain_python_for_blender():
     names = {k.value for k in moves.value.keys}
     assert names == set(craft3d.LATER) == set(craft3d.STILL_AT) and craft3d.OPENING in names
     for v in craft3d.VIEWS.values():
-        assert set(v) <= names | {"far"}
+        assert set(v) <= names | {"far", "lift"}
     assert set(craft3d.VIEWS) <= {m[3] for m in craft3d.MODELS}
     assert footage.LICENCES["nasa"]
     json.dumps(craft3d.VIEWS)
@@ -147,7 +147,7 @@ def test_a_number_or_a_card_stays_clear_of_the_machine(drawn, tmp_path):
     ruler, seen = dict(VOYAGER, type="measure"), []
     for _ in range(3):
         seen.append(craft3d.photo(ruler, "Voyager 1", tmp_path, used=[s["id"] for s in seen])[1])
-    assert [s["model3d"]["move"] for s in seen] == ["arrive", "pass", "circle"] and all(s["model3d"]["calm"] for s in seen)
+    assert [s["model3d"]["move"] for s in seen] == ["pass", "arrive", "circle"] and all(s["model3d"]["calm"] for s in seen)
     n = len(drawn.shots)
     craft3d.moves([{}, ruler, {}], [0, 1, 5.2, 6], {1: seen[0]}, tmp_path, {})
-    assert [s["move"] for s in drawn.shots[n:]] == ["arrive", "pass"] and all(s["calm"] for s in drawn.shots[n:])
+    assert [s["move"] for s in drawn.shots[n:]] == ["pass", "arrive"] and all(s["calm"] for s in drawn.shots[n:])

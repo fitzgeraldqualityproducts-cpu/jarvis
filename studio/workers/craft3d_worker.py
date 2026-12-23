@@ -1,5 +1,5 @@
 """Films one of NASA's own 3D spacecraft models with Blender (runs inside tools/blender, like the cartoon's drawings).
-In: {"model": a .glb file, "shots": [{"folder", "move", "n", "only"?, "turn"?, "far"?, "calm"?, "aim", "sky", "seed"}], "W", "H", "engine":
+In: {"model": a .glb file, "shots": [{"folder", "move", "n", "only"?, "turn"?, "far"?, "calm"?, "lift"?, "aim", "sky", "seed"}], "W", "H", "engine":
 "eevee"|"cycles", "samples"}. Out: {"clips": [{"out", "ok", "error"?, "seconds"}], "device"}: frames 00001.jpg... in each
 shot's folder. "only" draws just that share (0-1) of the move, as one frame: the scene's still picture.
 
@@ -24,11 +24,13 @@ def mix(a, b, x):
     return a + (b - a) * x
 
 
+# each from its own height, so two in a row never look like one shot (the first two Voyagers of Short 133 did): the opening
+# circles just above it, "leave" looks down into the dish, "pass" looks up from below
 MOVES = {        # degrees, degrees, body sizes, degrees, body sizes
     "circle": lambda x: (mix(-38, 62, ease(x)), mix(4, 24, ease(x)), mix(2.6, 3.4, ease(x)), 0, 0),
     "arrive": lambda x: (mix(118, 100, x), mix(18, 6, x), mix(4.6, 2.5, ease(x) ** 0.8), mix(0, 32, x), 0),
-    "pass": lambda x: (mix(200, 244, x), 10, mix(3.5, 2.7, x), mix(0, 14, x), mix(-.45, .35, x)),
-    "leave": lambda x: (mix(296, 330, x), mix(26, 10, x), mix(2.5, 3.9, ease(x)), mix(0, 24, x), 0),
+    "pass": lambda x: (mix(200, 244, x), mix(-10, -2, x), mix(3.5, 2.7, x), mix(0, 14, x), mix(-.45, .35, x)),
+    "leave": lambda x: (mix(296, 330, x), mix(58, 38, x), mix(2.8, 4.0, ease(x)), mix(0, 24, x), 0),
 }
 
 
@@ -202,7 +204,7 @@ def film(s, fit, cam, shot, W, H):
         around, up, far, spin, side = MOVES[shot["move"]](x)
         if shot.get("calm"):                             # over a card: it turns but hardly comes closer, so it never reaches the card
             far = 3.0 + (far - 2.5) * .3
-        a, e = math.radians(around + turn), math.radians(up)
+        a, e = math.radians(around + turn), math.radians(up + float(shot.get("lift") or 0))
         at = Vector((math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), math.sin(e))) * far * float(shot.get("far") or 1)
         cam.location = at
         cam.rotation_euler = (-at).to_track_quat("-Z", "Y").to_euler()
@@ -224,7 +226,7 @@ def main():
             # sunlight from beside the camera's path, a weak blue light from behind: metal reads as metal, never a black shape
             mid = math.radians(MOVES[shot["move"]](.5)[0] + float(shot.get("turn") or 0))
             for turn, up, power, color in ((-50, 35, 4.6, (1, .95, .87)), (150, 5, 1.6, (.45, .6, 1)), (60, -10, .5, (1, .9, .8))):
-                a, e = mid + math.radians(turn), math.radians(up)
+                a, e = mid + math.radians(turn), math.radians(up + float(shot.get("lift") or 0))
                 light(s, (-math.cos(a) * math.cos(e), -math.sin(a) * math.cos(e), -math.sin(e)), power, color)
             film(s, fit, cam, shot, job["W"], job["H"])
             clips.append({"out": shot["folder"], "ok": True, "seconds": round(time.time() - t, 1)})
