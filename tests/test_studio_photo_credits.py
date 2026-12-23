@@ -72,3 +72,28 @@ def test_the_description_is_written_again_for_the_cut_that_is_kept(monkeypatch):
     ctx = type("Ctx", (), {"beat": lambda self, s="": None})()
     assert pipeline.validating(dict(db.video(vid)), ctx) == "ready"
     assert order == ["description", "check", "put back", "description", "check"]
+
+
+def test_nasa_artwork_is_never_called_a_photo(monkeypatch, tmp_path):
+    """Short 113 (2026-12-22): two of its three NASA pictures are artist's concepts, one of them a "digital concept"."""
+    import json
+    from studio import db, footage, script, topics, video
+    assert footage.NASA_RENDER.search("This artist's digital concept depicts the completely assembled Station")
+    assert footage.NASA_RENDER.search("An artist's concept of the Station")
+    assert not footage.NASA_RENDER.search("The Station seen from Endeavour, photographed by the crew")
+    vid = db.insert("INSERT INTO videos(state, title, meta, created) VALUES('ready', 't', ?, 0)",
+                    json.dumps({"render": {"engines": {"images": "SDXL"}}}))
+    st = {"titles": ["How Far Is Voyager 1?"], "lines": [{"text": "How far is Voyager 1?", "beat": "hook"},
+                                                       {"text": "Very far."}]}
+    monkeypatch.setattr(script, "latest", lambda *a: {"structure": json.dumps(st), "hook": st["lines"][0]["text"],
+                                                      "checks": "{}"})
+    monkeypatch.setattr(topics, "topic", lambda i: {"title": "t", "keywords": "[]"})
+    monkeypatch.setattr(video, "data_dir", lambda *a: tmp_path)
+    add = "INSERT INTO assets(video_id, kind, path, origin, license, attribution) VALUES(?,'photo:scene','x','stock','NASA',?)"
+    db.insert(add, vid, "Illustration: NASA (Voyager 1 Entering Interstellar Space)")
+    d = video.metadata(vid)["description"]
+    assert "NASA artwork or drawn from NASA photos (NASA (Voyager 1 Entering Interstellar Space))" in d
+    assert "Real photos" not in d and "real NASA photos" not in d and d.count("does not endorse") == 1
+    db.insert(add, vid, "Photo: NASA (Earth)")
+    d = video.metadata(vid)["description"]
+    assert "real NASA photos (Photo: NASA (Earth))" in d and d.count("does not endorse") == 1

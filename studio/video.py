@@ -3996,10 +3996,14 @@ def metadata(video_id):
             "SELECT attribution, source_url, license FROM assets WHERE video_id=? AND kind IN ('photo:scene', "
             "'photo:source') ORDER BY id", video_id) if r["attribution"]))
     nasa_c = [c for c in photo_credits if c.startswith("Photo: NASA")]
-    other_c = [c for c in photo_credits if not c.startswith("Photo: NASA")]     # Wikimedia Commons: author + licence
+    art_c = [c.split(": ", 1)[1] for c in photo_credits if c.startswith("Illustration: NASA")]    # no photo: said so
+    other_c = [c for c in photo_credits if not c.startswith(("Photo: NASA", "Illustration: NASA"))]  # Commons, Pixabay
     photo_line = " ".join(x for x in (
-        ("Some pictures are real NASA photos (" + "; ".join(nasa_c[:3]) + "). NASA does not endorse this channel.")
+        ("Some pictures are real NASA photos (" + "; ".join(nasa_c[:3]) + ").")
         if nasa_c else "",
+        ("Some pictures are NASA artwork or drawn from NASA photos (" + "; ".join(art_c[:3]) + ").") if art_c else "",
+        "NASA does not endorse this channel." if (nasa_c or art_c) and "does not endorse" not in (stock_line if stock else "")
+        else "",
         # every one that must be credited, then a few of those that needn't be
         ("Real photos: " + "; ".join([c for c in other_c if "CC BY" in c] +
                                      [c for c in other_c if "CC BY" not in c][:4]) + ".") if other_c else "") if x)
