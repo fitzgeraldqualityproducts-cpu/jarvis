@@ -115,22 +115,35 @@ def _line(joke, funny=8, logic=8):
             "last_line": "bye", "scores": {"funny": funny, "surprise": 7, "logic": logic, "drawable": 8}}
 
 
-PLAN = {"storylines": [_line("the mosquito is a cop", 6), _line("the slipper is the landlord's", 9), _line("the house is a hotel", 7)], "pick": 2, "why": "w"}
+PLAN = {"storylines": [_line("the mosquito is a cop", 6), _line("the slipper is the landlord's", 9), _line("the house is a hotel", 7)], "pick": 1}      # a wrong "pick" must not matter
 
 
-def _answers(monkeypatch, answers, plan=PLAN, plans=None):
-    """Claude's answers in order. The story plan comes first and isn't counted; its prompts go to `plans`."""
-    asked = []
+def _answers(monkeypatch, answers, plan=PLAN, plans=None, cuts=None):
+    """Claude's answers in order: a _script() is given as its story, and later cut into its shots. The story plan and the shot plan
+    aren't counted; their prompts go to `plans` and `cuts`."""
+    asked, told = [], []
 
     def fake(prompt, timeout, web):
         if "Sketch THREE storylines" in prompt:
             if plans is not None:
                 plans.append(prompt)
             return json.dumps(plan)
+        if "Plan the pictures for this" in prompt:
+            if cuts is not None:
+                cuts.append(prompt)
+            return json.dumps(told[-1])
         asked.append(prompt)
-        return json.dumps(answers[min(len(asked), len(answers)) - 1])
+        a = answers[min(len(asked), len(answers)) - 1]
+        if "scenes" in a:
+            told.append(a)
+            a = {"title": a["title"], "story": _said(a)}
+        return json.dumps(a)
     monkeypatch.setattr(claude, "RUNNER", fake)
     return asked
+
+
+def _said(script):
+    return " ".join(x["say"] for s in script["scenes"] for x in s["shots"])
 
 
 def _script(*says):
@@ -165,7 +178,8 @@ def test_the_checker_judges_by_the_rules_the_writer_got(monkeypatch):
     _, vid = _project()
     asked = _answers(monkeypatch, [GOOD, FINE])
     write.write(vid)
-    assert all(write.HOUSE in a and "THESE RULES WIN" in a and stage.menu() in a for a in asked)
+    assert all(write.HOUSE in a and "The joke: the slipper" in a for a in asked)
+    assert _said(GOOD) in asked[1] and "camera" not in asked[1].split("THE STORY, spoken")[1].split("FOR COMPARISON")[0]
 
 
 def test_a_note_is_never_cut_in_the_middle_of_a_sentence(monkeypatch):
@@ -413,7 +427,7 @@ def _brain(calls, look=None):
     def fake(prompt, timeout, web):
         for key, ans in (("Reverse-engineer", BLUEPRINT), ("three clearly different concepts", {"concepts": [_concept(i) for i in range(3)]}),
                          ("story ideas for this channel", {"ideas": [{"title": n, "hook": n, "angle": n, "category": str(i)} for i, n in enumerate(names)]}),
-                         ("Sketch THREE storylines", PLAN), ("Write one 3D cartoon story", STORY), ("editor of this channel", FINE), ("last check before", look or {"score": 8, "problems": []})):
+                         ("Sketch THREE storylines", PLAN), ("Write one story for this", {"title": "Mosquito", "story": _said(STORY)}), ("Plan the pictures for this", STORY), ("editor of this 3D", FINE), ("last check before", look or {"score": 8, "problems": []})):
             if key in prompt:
                 calls.append(key)
                 return json.dumps(ans)
@@ -721,7 +735,7 @@ def test_every_draft_is_kept_and_the_change_that_helped_is_an_example(monkeypatc
     db.update("videos", vid, state="failed")
     api.action({"action": "rescript", "video": vid})
     assert len(db.q("SELECT id FROM drafts")) == 2, "trying again keeps what was learned"
-    learn.keep(vid, write.tidy(better), [])
+    learn.keep(vid, write._draft("Mosquito", _said(better)), [])
     assert len(db.q("SELECT id FROM drafts")) == 2, "the same draft isn't kept twice"
     assert "four hundred" in learn.for_writer(pid)
 
@@ -780,7 +794,7 @@ def test_the_funniest_of_three_storylines_is_planned_once_and_then_written(monke
 
 def test_a_storyline_that_falls_apart_loses_and_a_stuck_script_may_switch(monkeypatch):
     _, vid = _project()
-    plan = dict(PLAN, storylines=[_line("holds together", 7), _line("makes no sense", 10, logic=3), _line("also holds", 6)])
+    plan = dict(storylines=[_line("holds together", 7), _line("makes no sense", 10, logic=3), _line("also holds", 6)])
     weak = dict(FINE, scores=dict.fromkeys(write.SCORES, 6), fixes=["x"])
     asked = _answers(monkeypatch, [GOOD, weak] * 3 + [GOOD, FINE], plan=plan)
     write.write(vid)
@@ -840,7 +854,55 @@ def test_the_example_stories_follow_the_rules_and_are_not_alike():
 def test_a_copied_example_is_sent_back(monkeypatch):
     pid, vid = _project()
     copy = _script(*[" ".join(examples.STORIES[1][1].split()[i:i + 9]) for i in (0, 9)])
-    assert any("example story" in x for x in write.problems(db.project(pid), write.tidy(copy), vid))
+    assert any("example story" in x for x in write.story_problems(db.project(pid), "T", _said(copy), vid))
     asked = _answers(monkeypatch, [GOOD, dict(FINE, borrowed="the ending, from example 2"), GOOD, dict(FINE, borrowed="None.")])
     write.write(vid)
     assert "borrowed from an example story" in asked[2] and "from example 2" in asked[2]
+
+
+def test_the_checker_remembers_what_it_asked_for(monkeypatch):
+    _, vid = _project()
+    asked = _answers(monkeypatch, [GOOD, _weak(ending=4), GOOD, FINE])
+    write.write(vid)
+    assert "LAST TIME YOU ASKED" not in asked[1] and "say what it cost" in asked[3].split("LAST TIME YOU ASKED")[1]
+
+
+def test_a_story_that_passed_is_not_written_again_when_its_pictures_fail(monkeypatch):
+    _, vid = _project()
+    cuts = []
+    asked = _answers(monkeypatch, [GOOD, FINE], cuts=cuts)
+    real = claude.RUNNER
+
+    def broken(prompt, timeout, web):
+        return json.dumps({"scenes": "x"}) if "Plan the pictures for this" in prompt else real(prompt, timeout, web)
+    monkeypatch.setattr(claude, "RUNNER", broken)
+    with pytest.raises(jobs.Transient):
+        write.write(vid)
+    monkeypatch.setattr(claude, "RUNNER", real)
+    assert write.spoken(write.write(vid)) == _said(GOOD) and len(asked) == 2 and _said(GOOD) in cuts[0]
+
+
+def test_a_draft_from_the_older_way_of_writing_starts_over(monkeypatch):
+    _, vid = _project()
+    old = write.tidy(GOOD)
+    db.update("videos", vid, script=old)
+    db.merge_meta(vid, rewrites=3, fix=["add a truck"], judge={"average": 5.0}, best={"average": 9.0, "script": old, "fixes": ["x"], "judge": {}})
+    asked = _answers(monkeypatch, [GOOD, _weak(ending=4), GOOD, FINE])
+    write.write(vid)
+    assert "add a truck" not in asked[0] and "STUCK" not in asked[2] and len(asked) == 4
+
+
+def test_the_shots_keep_the_storys_exact_words_and_are_cut_where_a_teller_breathes():
+    story = "You lose your brother-in-law's duck out the window, and he's here in twenty minutes, so you run."
+    says = ("You lose your", "brother-in-laws duck out the", "window and he's", "here in twenty", "minutes so you jog")
+    got = write.fitted(story, write.tidy(_script(*says)))
+    cut = [x["say"] for x in got["scenes"][0]["shots"]]
+    assert " ".join(cut) == story == got["scenes"][0]["say"]
+    assert len(cut) == 5 and not any(c.split()[-1].lower() in write.HANGING for c in cut[:-1]), cut
+
+
+def test_the_story_writer_and_the_checker_never_see_the_references_beats():
+    pid, _ = _project()
+    bp = db.project(pid)["blueprint"]
+    bp["beats"] = [{"name": "Whole-town takeover", "from": 0, "to": 1, "job": "officials join in"}]
+    assert "takeover" in write.blueprint.brief(bp) and "takeover" not in write.blueprint.story_brief(bp) and "paint" in write.blueprint.story_brief(bp)
