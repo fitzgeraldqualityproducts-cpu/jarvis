@@ -1,0 +1,178 @@
+"""The moving distance diagram ("journey"): Earth at the bottom, a radio signal climbing, and the camera pulling back until
+the Moon, the Sun, Neptune or Voyager 1 comes into reach, at true scale, with the number the voice says on top. Connor chose
+it on 2026-12-22 from a sample ("Send a radio signal to..."). HyperFrames (github.com/heygen-com/hyperframes, Apache-2.0)
+films a web page (studio/hyperframes/index.html) on this computer: no account, nothing sent anywhere.
+
+A scene of type "journey" has items: [{"label": a place of PLACES, "value": the number as the voice says it}]. It fills the
+screen for its scene in place of the picture. If it can't be filmed the scene keeps its picture, with the number as a counter.
+
+OFF until Connor approves a held test Short: config "journey_diagram": true, or `--new-looks` (test, video) for one run."""
+import json
+import re
+import shutil
+import time
+from pathlib import Path
+
+FORCE = False                     # --new-looks: on for this run only
+PAGE = Path(__file__).parent / "hyperframes"
+FONT = Path(__file__).parent.parent / "vendor" / "studio" / "figtree-latin-wght-normal.woff2"
+MOST = 3                          # places in one scene
+FIRST_AT, GAP, SETTLE = 0.9, 1.1, 0.7     # seconds: before the first place, between two, and shown before the scene ends
+
+# (words for it, name on screen, "to ...", light-seconds from Earth, picture, its size in px). Planets: the average distance.
+# Voyager: JPL's figures for late 2026 (Voyager 1 passed one light-day on 2026-11-18); a year changes them by about 2%.
+PLACES = (
+    (r"moon", "Moon", "to the Moon", 1.28, "moon", 150),
+    (r"sun", "Sun", "to the Sun", 499, "sun", 210),
+    (r"mars", "Mars", "to Mars", 751, "mars", 150),
+    (r"jupiter", "Jupiter", "to Jupiter", 2595, "jupiter", 200),
+    (r"saturn", "Saturn", "to Saturn", 4780, "saturn", 330),
+    (r"uranus", "Uranus", "to Uranus", 9575, "uranus", 180),
+    (r"neptune", "Neptune", "to Neptune", 14960, "neptune", 180),
+    (r"pluto", "Pluto", "to Pluto", 19700, "pluto", 140),
+    (r"voyager 2", "Voyager 2", "to Voyager 2", 71400, "voyager", 620),
+    (r"voyager(?: 1| probe| spacecraft)?", "Voyager 1", "to Voyager 1", 86400, "voyager", 620),
+    (r"(?:proxima(?: centauri)?|(?:the )?(?:nearest|closest|next) (?:other )?star(?: to the sun| system)?|alpha centauri)",
+     "Nearest star", "to the nearest star", 1.338e8, "star", 200),
+)
+
+
+def on():
+    if FORCE:
+        return True
+    try:
+        from studio import config
+        return config.general().get("journey_diagram", False) is True
+    except Exception:
+        return False
+
+
+def place(label):
+    """The PLACES row a label names, or None. "Earth to Neptune" is Neptune: every journey starts at Earth."""
+    s = re.sub(r"^(?:from )?(?:the )?earth (?:to|and) ", "", " ".join(str(label or "").lower().split()).strip(" .,!?"))
+    s = re.sub(r"^(?:to )?(?:the )?(?:planet )?", "", s)
+    return next((p for p in PLACES if re.fullmatch(p[0], s)), None)
+
+
+def items(scene):
+    """[(place, value as written)] of a journey scene, nearest first, each place once; [] when any of it can't be drawn."""
+    got = {}
+    for it in (scene or {}).get("items") or []:
+        p, v = (place(it.get("label")), " ".join(str(it.get("value") or "").split())) if isinstance(it, dict) else (None, "")
+        if not p or not v or len(v) > 24:
+            return []
+        got[p[1]] = (p, v)
+    return sorted(got.values(), key=lambda x: x[0][3])[:MOST] if len(got) <= MOST else []
+
+
+def valid(scene):
+    return bool(items(scene))
+
+
+def heard(scene, line, said):
+    """(scene or None, notes): only the places whose number the voice says stay, in the voice's words. None: nothing is
+    left to draw. said: rules.heard(line)."""
+    from studio import rules
+    keep, notes, text = [], [], " ".join(re.findall(r"[a-z0-9.,]+", str(line or "").lower()))
+    for it in scene.get("items") or []:
+        v = str(it.get("value") or "") if isinstance(it, dict) else ""
+        nums = rules._screen_values(v)
+        words = " ".join(re.findall(r"[a-z0-9.,]+", v.lower()))
+        if nums and all(rules.is_heard(x, said) for x, _ in nums) or words and re.search(rf"\b{re.escape(words)}\b", text):
+            keep.append(it)
+        else:
+            notes.append(f"took \"{v}\" off the distance diagram: the voice never says it")
+    new = dict(scene, items=keep)
+    return (new if valid(new) else None), notes
+
+
+def as_number(scene):
+    """The same scene as a plain number over its picture, for when the diagram can't be filmed."""
+    got = items(scene)
+    sc = {k: v for k, v in scene.items() if k != "items"}
+    if not got:
+        return dict(sc, type="headline", text=str(scene.get("text") or scene.get("label") or "\u2026"))
+    return dict(sc, type="number", value=got[-1][1], unit="", label=got[-1][0][2])
+
+
+def times(got, words, s0, s1):
+    """When each place is reached, in seconds into the scene: as the voice says its number (else its name), never too close
+    together or too near the scene's end to be read. Spread evenly when the voice leaves no room."""
+    from studio import screenplan
+    span, out = s1 - s0, []
+    for p, v in got:
+        t = screenplan.value_time({"value": v}, words, s0, s1)
+        if t is None:
+            last = p[1].lower().split()[0]
+            t = next((float(w["s"]) - s0 for w in words or [] if s0 - .05 <= float(w.get("s") or 0) < s1
+                      and re.sub(r"\W", "", str(w.get("w") or "")).lower() == last), None)
+        out.append(t)
+    n = len(got)
+    even = [FIRST_AT + (span - SETTLE - FIRST_AT) * (k + 1) / n for k in range(n)] if n > 1 else [min(1.2, span * .5)]
+    out = [e if t is None else t for t, e in zip(out, even)]
+    for k in range(n):
+        out[k] = max(out[k], out[k - 1] + GAP if k else min(FIRST_AT, span * .4))
+    if out[-1] > span - SETTLE:
+        if n > 1 and (span - SETTLE - min(FIRST_AT, span * .3)) / (n - 1) < 0.8:
+            return None                                        # too short to show them one after another
+        out = even if n > 1 else [max(.3, span - SETTLE)]
+    return [round(t, 3) for t in out]
+
+
+def page(got, at, seconds, folder, start=None):
+    """The folder HyperFrames films: the page, its pictures and this scene's journey.js."""
+    folder = Path(folder)
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    rows = [{"name": p[1], "sub": p[2], "value": v, "d": p[3], "at": t, "img": p[4], "size": p[5]}
+            for (p, v), t in zip(got, at)]
+    if start and start[1] not in {r["name"] for r in rows}:
+        rows.insert(0, {"name": start[1], "d": start[3], "img": start[4], "size": start[5], "seen": True})
+    for name in {"earth"} | {r["img"] for r in rows}:
+        if (PAGE / f"{name}.png").exists():
+            shutil.copy(PAGE / f"{name}.png", folder)
+    shutil.copy(FONT, folder / "fig.woff2")
+    from studio import engines
+    gsap = engines.env_dir("hyperframes") / "node_modules" / "gsap" / "dist" / "gsap.min.js"
+    if gsap.exists():
+        shutil.copy(gsap, folder)
+    data = {"seconds": round(seconds, 3), "from": start[3] if start else 0, "items": rows}
+    (folder / "journey.js").write_text("window.JOURNEY=" + json.dumps(data) + ";", encoding="utf-8")
+    (folder / "index.html").write_text((PAGE / "index.html").read_text(encoding="utf-8")
+                                       .replace("__SECONDS__", f"{seconds:.3f}"), encoding="utf-8")
+    return folder
+
+
+def film(scenes, words, starts, folder, used, extra=0.0):
+    """{scene: {"video", "kind", "value" (its last number)}}: the filmed diagram of every journey scene between the first and the last. A scene that couldn't be filmed is turned
+    into a plain number in `scenes`. A diagram right after another goes on from where that one ended."""
+    from studio import engines
+    out, why, t0, last = {}, [], time.time(), None      # starts may lack the end: the last line never gets one
+    for k, sc in enumerate(scenes):
+        if not isinstance(sc, dict) or sc.get("type") != "journey":
+            continue
+        got = items(sc)
+        try:
+            if not on() or not words:
+                raise ValueError("switched off")
+            if not 0 < k < len(scenes) - 1 or not got:
+                raise ValueError("nothing it can draw here")
+            span = starts[k + 1] - starts[k]
+            at = times(got, words, starts[k], starts[k + 1])
+            if not at:
+                raise ValueError("the line is too short for it")
+            # goes on from the last place only when the next one is farther, and the scenes touch
+            start = last[1] if last and last[0] == k - 1 and last[1][3] < got[0][0][3] else None
+            name = f"journey_{k + 1:02d}.mp4"
+            src = page(got, at, span + extra, Path(folder) / f"journey_{k + 1:02d}", start)
+            engines.hyperframes_render(src, Path(folder) / name)
+            shutil.rmtree(src, ignore_errors=True)
+            out[k], last = {"video": name, "kind": "journey", "value": got[-1][1]}, (k, got[-1][0])
+            sc.pop("footage", None)
+        except Exception as e:
+            why.append(f"scene {k + 1}: {str(e)[:160]}")
+            scenes[k] = as_number(sc)
+    if out or why:
+        used["journey"] = (f"distance diagram filmed: {len(out)} scene{'s' if len(out) != 1 else ''} in {time.time() - t0:.0f} s"
+                           if out else "distance diagram: none") + (f" ({'; '.join(why)[:300]})" if why else "")
+    return out

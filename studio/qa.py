@@ -197,6 +197,8 @@ def screen_numbers(scenes):
                 # a bar value the code hid because the voice never says it (rules.screen_matches_voice) isn't on
                 # screen: Short 108 failed QA after its render for "0.2" and "0.057", both hidden
                 vals = [it.get("label")]
+            elif sc.get("type") == "journey" and isinstance(it, dict):
+                vals = [it.get("value")]              # the 1 of "Voyager 1" is its name
             else:
                 vals = [it.get("value"), it.get("label")] if isinstance(it, dict) else [it]
             for x in vals:
