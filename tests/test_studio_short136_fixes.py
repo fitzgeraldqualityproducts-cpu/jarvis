@@ -5,6 +5,7 @@ import pytest
 from PIL import Image
 
 from studio import art, motion, video
+from test_studio_foundation import studio_home  # noqa: F401
 
 
 def _picture(path, low, high):
@@ -93,3 +94,36 @@ def test_a_small_face_is_painted_again_turned_away(monkeypatch, tmp_path, retake
     assert rep["failed"] == {1: [art.SMALL_FACE_FAIL]} and asked
     assert all(p.startswith("person seen from behind") and "porch" in p and art.HARD_TAIL not in p for p in asked)
     assert ("first.png" not in str(raws[0])) == used and bool(rep["still"]) != used
+
+
+# ---------- a Short that goes back to its earlier cut keeps that cut's plan ----------
+
+def test_the_kept_cuts_own_plan_goes_back_with_it(studio_home, tmp_path):  # noqa: F811
+    import json
+    from studio import db, picfix
+    vid = db.insert("INSERT INTO videos(idem_key, state, title) VALUES(?,?,?)", "plan", "rendering", "Plan")
+    path = tmp_path / "short.mp4"
+    path.write_bytes(b"cut 1")
+    first = {"scenes": [{"art": "phone held high"}], "storyboard": [{"scene": 1}], "final_review": {"score": 5.5}}
+    db.run("UPDATE videos SET path=?, meta=? WHERE id=?", str(path), json.dumps(first), vid)
+    assert picfix.remember_cut(vid, first["final_review"])
+    meta = json.loads(db.video(vid)["meta"])
+    meta.update(scenes=[{"art": "stretching"}], storyboard=[{"scene": 9}], stills_check={"problems": ["no phone"]},
+                final_review={"score": 5.0}, redo_round=1)
+    db.run("UPDATE videos SET meta=? WHERE id=?", json.dumps(meta), vid)
+    path.write_bytes(b"cut 2")
+    assert picfix.restore_best(vid) and path.read_bytes() == b"cut 1"
+    meta = json.loads(db.video(vid)["meta"])
+    assert meta["scenes"] == first["scenes"] and meta["storyboard"] == first["storyboard"]
+    assert "stills_check" not in meta                       # the first cut had none
+
+
+# ---------- a wait or a span of days is drawn, not acted out ----------
+
+def test_the_planner_is_told_a_headline_is_not_drawn_and_a_wait_is_steps():
+    from studio import director, edit
+    p = director.plan_prompt(["Text it Monday, and the fastest reply lands Wednesday."], [""], "", {"steps", "headline"},
+                             "", peak=0)
+    assert "its words are not drawn" in p and "Monday: text sent" in p and "moments in time order" in p
+    ov = edit.overlay({"type": "steps", "items": ["Monday: text sent", "Tuesday: reaches Voyager 1", "Wednesday: reply lands"]})
+    assert ov["kind"] == "steps" and len(ov["items"]) == 3 and all(len(i) < 40 for i in ov["items"])
