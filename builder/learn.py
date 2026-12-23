@@ -4,7 +4,7 @@
     feedback()    what Connor says about a video, in his words, next to the script he said it about
     passed()      the first draft next to the one that passed, as a before-and-after example
     for_writer()  all of it in a few lines for the next script: usual mistakes, Connor's words, one example
-    liked()       the best script Connor approved, as the sound to aim for
+    examples()    several different scripts as the sound to aim for, the ones Connor approved first
     weekly()      a short summary in Connor's Obsidian vault. His own notes there are read back too
 
 It lives in builder.db. The Obsidian note is only a window on it: nothing is lost when there's no vault. No extra Claude calls."""
@@ -19,6 +19,8 @@ from builder import db
 RECENT = 30                # drafts looked at for the usual mistakes
 WEAK = 7                   # a score under this counts as a mistake
 SAID = 6                   # Connor's latest remarks shown to the writer
+EXAMPLES = 4               # example scripts shown to the writer, so it learns the sound and not one plot
+APPROVED = 3               # at most this many of them are Connor's approved ones
 WEEK = 7 * 86400
 NOTE = ("Cartoons", "Cartoon maker")
 ADVICE = {
@@ -105,20 +107,27 @@ def _short(t, n):
     return t if len(t) <= n else t[:n].rsplit(" ", 1)[0] + " ..."
 
 
-def best(project_id, but=None):
-    """The approved video whose script did best: views first, then the script's score."""
+def approved(project_id, but=None):
+    """The videos Connor approved, the best script first: views first, then the script's score."""
     rows = db.q("SELECT id FROM videos WHERE project_id=? AND approved=1 AND script IS NOT NULL AND id<>?", project_id, but or 0)
-    vs = [db.video(r["id"]) for r in rows]
-    return max(vs, key=lambda v: (v["views"] or 0, (v["meta"].get("judge") or {}).get("average") or 0, v["id"]), default=None)
+    return sorted((db.video(r["id"]) for r in rows), reverse=True,
+                  key=lambda v: (v["views"] or 0, (v["meta"].get("judge") or {}).get("average") or 0, v["id"]))
 
 
-def liked(project_id, standard, but=None):
-    """The example script for the writer and the judge: Connor's best approved one, or the standard one until there is one."""
-    v = best(project_id, but)
-    if not v:
-        return standard
-    return ("THE SOUND TO AIM FOR. Connor approved this one. Learn how it flows, builds and turns, but never reuse its events, jokes or lines:\n" +
-            _text(v["script"]))
+def joke(video):
+    """A video's joke in one sentence, from its story plan; "" when it was made without one."""
+    lines = (video["meta"].get("plan") or {}).get("lines") or [{}]
+    return lines[0].get("joke") or ""
+
+
+def examples(project_id, but=None):
+    """Several different stories for the writer and the judge: Connor's best approved ones, filled up with the standard ones."""
+    from builder.examples import STORIES
+    got = [("approved by the channel's owner" + (f"; {joke(v)}" if joke(v) else ""), _text(v["script"])) for v in approved(project_id, but)[:APPROVED]]
+    got += STORIES[:EXAMPLES - len(got)]
+    return ("THE SOUND TO AIM FOR. Different stories, each built its own way. Learn what they share: how they flow, build, panic and turn at the end. "
+            "Never reuse their plots, events, jokes, endings or lines, and don't mix two of them. Not everything in them can be drawn here.\n\n" +
+            "\n\n".join(f"EXAMPLE {i} ({how}):\n{text}" for i, (how, text) in enumerate(got, 1)))
 
 
 def said(project_id):
@@ -177,7 +186,7 @@ def summary(since):
         out += ["", "### What goes wrong most", ""] + ([f"- {ADVICE[k][0].upper() + ADVICE[k][1:]} ({c} of the last {n} drafts)." for k, c, n in usual] or ["Nothing twice yet."])
         mine = db.q("SELECT note FROM examples WHERE project_id=? AND kind='connor' ORDER BY id DESC LIMIT 5", p["id"])
         out += ["", "### What you told me", ""] + ([f"- {r['note']}" for r in mine] or ["Nothing yet. Use the box under a video on the cartoon page."])
-        b = best(p["id"])
+        b = (approved(p["id"]) or [None])[0]
         out += ["", "### The script I aim for", "", f"{b['title']}" + (f" ({b['views']:,} views)" if b["views"] else "") if b else "The sample story you liked, until you approve a video.", ""]
     return "\n".join(out)
 

@@ -605,6 +605,8 @@ The switch at the top only stops new videos; the one being made is still finishe
 3. **Pick a channel idea.** Jarvis measures the video (cuts, words, pace, story shape) and offers three new
    ideas that use the format, never the story, words or characters. Pick one.
 4. **Judge a sample.** He writes, voices, draws, edits and checks one video. Approve it, or say what's wrong.
+   Before he writes, he sketches three storylines, each with its ending, and picks the funniest (one extra Claude
+   call). He learns the sound from several different example stories: yours first, once you've approved some.
 5. **Switch on automatic making.** One video a day by default. Each finished one lands in the "ready" list
    with its caption. Upload or schedule it yourself in TikTok Studio, and turn on TikTok's "AI-generated" label.
    TikTok only lets approved outside apps post publicly, so Jarvis can't do that step.
