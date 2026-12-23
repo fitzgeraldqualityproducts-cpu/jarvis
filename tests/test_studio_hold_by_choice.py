@@ -96,3 +96,13 @@ def test_an_idea_already_put_back_is_not_picked_while_its_short_is_held(idea, mo
     assert topics.pick_next(mark=False) is None
     pipeline.let_go(vid)
     assert topics.pick_next(mark=False)["id"] == idea
+
+
+@pytest.mark.parametrize("score, severity, kept", [(7, "minor", True), (6, "minor", False), (7, "major", False)])
+def test_a_test_short_good_enough_to_post_keeps_its_idea(idea, score, severity, kept):
+    """Short 133 (2026-12-22) was started on the idea of test Short 124, a finished 7/10."""
+    import json
+    review = {"final_review": {"score": score, "problems": [{"issue": "x", "severity": severity}]}}
+    vid = _short(1, "rejected", idea, stage_done="validating", error=TEST_HOLD, finished=time.time(), meta=json.dumps(review))
+    db.set_video(vid, idem_key="test-1")
+    assert topics.release_tested() == (0 if kept else 1)
