@@ -175,6 +175,25 @@ def title_top(face):
     return round(top - 20 - tall) if top - 20 - tall >= 200 else None
 
 
+CARD_TOP = 560            # where the end card's words start (px; Short.tsx's EndCardBox and video.end_card_frame)
+
+
+def card_top(face, card):
+    """Where the end card's words start when they would cover the face of the person behind them (px), or None to leave
+    them: under the face, or above it when there is no room below (Short 136, 2026-12-23)."""
+    if not face or not card:
+        return None
+    lines = max(1, -(-len(str(card.get("text") or "")) // 20))              # about 20 letters fit on a line
+    tall = lines * 78 + ((150 if len(str(card["sub"])) <= 9 else 104) + 50 if card.get("sub") else 0)
+    half = face[2] * 1920 * 0.7                                            # with hair, chin and the slow zoom
+    top, bottom = face[1] * 1920 - half, face[1] * 1920 + half
+    if bottom <= CARD_TOP or top >= CARD_TOP + tall:
+        return None
+    if bottom + 40 + tall <= 1500:
+        return round(bottom + 40)
+    return round(top - 40 - tall) if top - 40 - tall >= 200 else None
+
+
 def near_focus(depth):
     """(x, y) shares of the picture to push in towards: the middle of its nearest things. FOCUS when it can't tell."""
     try:
