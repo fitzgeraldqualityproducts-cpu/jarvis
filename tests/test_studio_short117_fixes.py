@@ -116,3 +116,34 @@ def test_people_get_no_reference_picture():
     assert art.returning(scenes) == ["a red car"]
     assert video._BESIDE.sub("", "a small adult in a red jacket, seen from behind").endswith("seen from behind")
     assert video._BESIDE.sub("", "a red car next to a huge asteroid") == "a red car"
+
+
+# ---------- Short 132 (2026-12-22): the camera pushed in on the blanket, and the question covered the sleeper's face ----------
+
+def test_camera_pushes_in_on_the_face_before_the_nearest_thing(monkeypatch, tmp_path):
+    from clipper import crop
+    (tmp_path / "yunet").write_bytes(b"x")
+    monkeypatch.setattr(crop, "YUNET", tmp_path / "yunet")
+    monkeypatch.setattr(crop, "_det", {"kind": "yunet"})
+    img = np.zeros((1920, 1080, 3), dtype=np.uint8)
+    img[560:720, 600:760] = 255                              # the "face", found whichever way the picture is turned
+
+    def faces(a):
+        ys, xs = np.nonzero(a[:, :, 0] > 128)
+        return [(float(xs.min()), float(ys.min()), float(np.ptp(xs)), float(np.ptp(ys)), 0.9)]
+    monkeypatch.setattr(crop, "faces", faces)
+    d = np.zeros((480, 270), dtype=np.float32)
+    d[400:470, 110:160] = 1.0                                # the blanket is nearest
+    fx, fy = motion.person_focus(img, d)
+    assert abs(fx - 680 / 1080) < 0.02 and abs(fy - 640 / 1920) < 0.02
+    monkeypatch.setattr(crop, "faces", lambda a: [(5.0, 5.0, 40.0, 40.0, 0.4)])                  # not sure enough
+    assert motion.face_box(img) is None and motion.person_focus(img, d) == motion.near_focus(d)
+    monkeypatch.setattr(crop, "YUNET", tmp_path / "missing")                                       # never downloaded here
+    assert motion.face_box(img) is None
+
+
+def test_the_hook_question_moves_off_a_face():
+    assert motion.title_top(None) is None and motion.title_top((0.5, 0.15, 0.1)) is None           # not under it
+    assert 980 < motion.title_top((0.6, 0.336, 0.199)) < 1030        # below the face, also once the camera is close
+    up = motion.title_top((0.5, 0.42, 0.5))
+    assert up is None or up >= 200

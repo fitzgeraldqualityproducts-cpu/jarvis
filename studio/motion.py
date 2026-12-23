@@ -6,6 +6,7 @@ composition plays under the counter and captions. Frame 0 is exactly the still p
 and the seamless loop still match), then the camera eases into its move. Each scene gets one of a few moves in
 turn, so consecutive scenes don't feel the same. Everything is plain numpy + OpenCV on the processor."""
 import math
+import threading
 from pathlib import Path
 
 import numpy as np
@@ -85,6 +86,72 @@ def segment(t, span):
 NEAR_SHARE = 0.1          # the nearest tenth of the picture (by its depth map) is what the camera keeps
 FOCUS_X = (0.3, 0.7)      # how far the focus may move from the middle (share of width / height)
 FOCUS_Y = (0.35, 0.82)
+
+
+# Short 132 (2026-12-22): the nearest thing to a woman asleep in bed is her blanket, so the camera pushed in on that and
+# her head left the picture within three seconds. A face, when there is one, comes before the nearest things.
+FACE_SURE = 0.7           # how sure the face finder must be
+FACE_TURNS = (0, -30, 30, -60, 60, -90, 90)     # degrees the picture is turned: someone lying down has a sideways face
+FACE_X, FACE_Y = (0.2, 0.8), (0.12, 0.85)
+_face_lock = threading.Lock()                   # the face finder is one shared object, and moves are drawn a few at once
+
+
+def face_box(img):
+    """(x, y, size) of the biggest face in a picture (its middle and its side, as shares of the width and height, and of
+    the height), or None. The clipper's own free face finder; never downloads it, never raises."""
+    try:
+        import cv2
+        from clipper import crop
+        if not crop.YUNET.exists():
+            return None
+        a = np.asarray(img)[:, :, ::-1]
+        k = 640.0 / a.shape[0]
+        a = cv2.resize(a, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
+        h, w = a.shape[:2]
+        side = int(math.hypot(w, h))
+        found = []
+        for deg in FACE_TURNS:
+            m = cv2.getRotationMatrix2D((w / 2, h / 2), deg, 1.0)
+            m[0, 2] += side / 2 - w / 2
+            m[1, 2] += side / 2 - h / 2
+            with _face_lock:
+                got = crop.faces(cv2.warpAffine(a, m, (side, side)))
+                if crop._det.get("kind") != "yunet":
+                    return None                     # the basic one sees faces in anything
+            back = cv2.invertAffineTransform(m)
+            for x, y, fw, fh, sure in got:
+                px, py = back @ np.array([x + fw / 2, y + fh / 2, 1.0])
+                if sure >= FACE_SURE and 0 <= px <= w and 0 <= py <= h:
+                    found.append((px / w, py / h, max(fw, fh) / h))
+        return tuple(round(float(v), 3) for v in max(found, key=lambda f: f[2])) if found else None
+    except Exception:
+        return None
+
+
+def person_focus(img, depth):
+    """Where the camera pushes in on a picture of a person: their face, else the nearest things."""
+    face = face_box(img)
+    if not face:
+        return near_focus(depth)
+    return min(FACE_X[1], max(FACE_X[0], face[0])), min(FACE_Y[1], max(FACE_Y[0], face[1]))
+
+
+TITLE_BOX = (626, 906)    # the hook question's box, top and bottom (px of 1920; Short.tsx's TITLE_TOP)
+
+
+def title_top(face):
+    """The top of the hook question's box when it would cover the face (px), or None to leave it: just under the face, or
+    above it when there is no room below (no other caption is up while the question is)."""
+    if not face:
+        return None
+    half = face[2] * 1920 * 0.9                     # the face, and how big the push-in makes it (up to 1.85x)
+    top, bottom = face[1] * 1920 - half, face[1] * 1920 + half
+    tall = TITLE_BOX[1] - TITLE_BOX[0]
+    if bottom <= TITLE_BOX[0] or top >= TITLE_BOX[1]:
+        return None
+    if bottom + 20 + tall <= 1500:
+        return round(bottom + 20)
+    return round(top - 20 - tall) if top - 20 - tall >= 200 else None
 
 
 def near_focus(depth):
@@ -225,7 +292,7 @@ def whole_objects(depth, seconds, index, move, steady, W=1080, H=1920, grid=None
 def depth_clip(img, depth, seconds, index, out, fps=30, shade=None, camera=None, keep_near=False):
     """Writes the scene's camera move to out (MP4, no sound). img: PIL RGB W x H (unshaded); depth: load_depth();
     shade: the cinematic look's (H, W, 1) shade, put on after the move so it stays behind the counter and caption.
-    keep_near: the picture shows a person: the camera pushes in towards its nearest things (near_focus).
+    keep_near: the picture shows a person: the camera pushes in towards their face, or its nearest things (person_focus).
     Returns out."""
     import cv2
     from clipper import media
@@ -236,7 +303,7 @@ def depth_clip(img, depth, seconds, index, out, fps=30, shade=None, camera=None,
     move = move_for(index, camera)
     steady = camera_mode() == "lively"
     n = max(1, int(math.ceil(seconds * fps)))
-    focus = near_focus(depth) if keep_near else None
+    focus = person_focus(img, depth) if keep_near else None
     depth = whole_objects(depth, seconds, index, move, steady, W, H, grid, focus)
     keep = None if shade is None else (1.0 - shade)
     enc = media.h264_args(17)                 # the graphics card's encoder when it works, else the processor
