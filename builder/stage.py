@@ -40,7 +40,7 @@ OBJECTS = ("bottle", "glass", "slipper", "bucket", "phone", "pan", "hammer", "pi
 THINGS = OBJECTS + ("papers", "stain", "fire", "smoke", "mosquito", "tag", "flood", "crowd", "jet", "paint", "ducks")
 STAYS = ("stain", "fire", "smoke", "hole", "flood", "boxes", "pizza boxes", "ladder", "truck", "police car", "crowd", "jet", "papers", "printer", "paint", "ducks", "beam")   # damage doesn't undo itself
 ENTERS = ("drops", "drives", "pops", "escapes")
-WHOLE = ("flood", "papers", "ducks", "beam")          # one of each in a place, whatever spot it's given
+WHOLE = ("flood", "papers", "ducks", "beam", "printer")          # one of each in a place, whatever spot it's given
 BIG = ("truck", "car", "police car")                  # on the road, between the camera and the people: only in far shots
 CAMERAS = ("wide", "medium", "close", "low", "high", "far", "thing")
 DISTANCE = {"wide": 4.0, "medium": 2.45, "close": 1.75, "low": 2.2, "high": 3.0, "two": 3.4, "far": 9.0}      # as in blender_worker.camera
@@ -280,6 +280,8 @@ def order(shot, place, night, seconds, out, seed=0):
     cam, on = shot["camera"], shot["camera"]["on"]
     focus = on if on in CAST else list(spots[on]) if on else (cast[0]["who"] if cast else props[0]["at"])
     view = "sky" if place == "town" else cam["shot"]
+    if view in ("low", "close", "medium") and any(t["kind"] == "printer" and t["spot"] == on for t in shot["things"]):
+        view = "thing"                                              # aimed at the printer: that's what it's about
     if cast and isinstance(focus, list) and view in DISTANCE and view != "far":
         near = min(math.hypot(c["at"][0] - focus[0], c["at"][1] - focus[1]) for c in cast)
         if near > (1.6 if view == "wide" else 1.0):                 # aimed at a far window, the camera would leave everybody out
@@ -315,6 +317,7 @@ def order(shot, place, night, seconds, out, seed=0):
             for c in cast:
                 c["at"][0] = round(mid + (c["at"][0] - mid) * squeeze, 3)
             xs = [c["at"][0] for c in cast]
+        xs += [p["at"][0] for p in props if p["kind"] == "printer" and abs(p["at"][1] - cast[0]["at"][1]) < .7]      # it's one of them
         view, focus = "two" if view != "wide" else "wide", [sum(xs) / len(xs), cast[0]["at"][1], 1.0 if view != "wide" else .8]
         back = min(1.6, max(1.0, (max(xs) - min(xs) + 1.1) / (1.75 if view == "two" else 2.35)))      # both of them fit, arms and all
     if aloft and view in ("medium", "two"):                         # room for what's held above the head
@@ -325,7 +328,11 @@ def order(shot, place, night, seconds, out, seed=0):
     if view == "medium" and any("megaphone" in p.get("holds", {}) and abs(p["turn"]) > 30 for p in cast):
         back = max(back, 1.3)                                       # seen from the side it sticks out a long way
     side = 0
+    if view == "wide" and isinstance(focus, list) and len(cast) == 1:      # looking at a thing with somebody beside it: both of them
+        focus = [round((focus[0] + cast[0]["at"][0]) / 2, 3), *focus[1:]]
     if reads and view == "medium":
+        hand = reads["at"][0]                                       # somebody right behind the page would only be half a person
+        cast = [c for c in cast if c is reads or not hand - 1.3 < c["at"][0] < hand]
         back, side = max(back, 1.15), -.2                           # the page is in the hand on the left of the picture
     beside = next((p for p in props if p["kind"] == "printer" and p["size"] > .5), None)
     if view == "medium" and beside and isinstance(focus, str):      # the printer is in the story: it stays in the picture
@@ -339,6 +346,7 @@ def order(shot, place, night, seconds, out, seed=0):
             page = any(p["kind"] == "paper" and abs(p["at"][0] - spots[t["spot"]][0]) < .3 for p, t in zip(props, shot["things"]))
             focus, back = [found["at"][0], found["at"][1], round(found["at"][2] + (1.2 if page else .85) * found["size"], 3)], 1.9 if page else 1.4
             cam = dict(cam, move="push" if cam["move"] == "crash" else cam["move"])
+            cast = []                                               # half a person at the edge only distracts
     if view != "far" and place == "street":
         props = [p for p in props if p["kind"] not in BIG]
     big = [p for p in props if p["kind"] in BIG]

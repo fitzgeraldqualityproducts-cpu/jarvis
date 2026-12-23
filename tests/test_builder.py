@@ -288,6 +288,10 @@ def test_a_printer_and_its_pages_leave_the_people_and_the_words_in_the_picture()
     assert o["cast"][0]["does"] == "raise" and o["camera"]["over"] > 1.5                  # out of the heap, and so is the camera
     o = shot("street", [dict(gus, spot="front door", does="carry")], [{"kind": "printer", "spot": "front door"}], shot="medium", on="gus")
     assert o["props"][0]["size"] == .5 and o["props"][0]["at"][2] > .5                    # in his arms
+    o = shot("street", [gus, {"who": "neighbor", "spot": "left"}], [dict(big, size=1)], shot="wide")
+    assert abs(o["camera"]["on"][0]) < .1                                                 # all three of them, the printer too
+    moved = stage.carry([{"place": "street", "shots": [stage.tidy({"cast": [gus], "things": [dict(big, spot=k)]}, "street") for k in ("right", "front door")]}])
+    assert [t["spot"] for t in moved[0]["shots"][1]["things"]] == ["front door"]          # carried away, so it isn't still there as well
 
 
 def test_the_same_picture_twice_is_seen_from_somewhere_else():
