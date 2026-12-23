@@ -71,10 +71,11 @@ section+section{margin-top:48px}
 .item{display:flex;gap:24px;align-items:flex-start}
 .item+.item{margin-top:24px;padding-top:24px;border-top:1px solid var(--line)}
 .item>div{flex:1;min-width:0}.item .row{margin-top:14px}.item p{margin-top:4px}
-.cov{position:relative;display:block;padding:0;border-radius:14px;overflow:hidden;background:var(--soft);aspect-ratio:9/16;width:100%;min-height:0}
+.cov{position:relative;display:block;padding:0;border-radius:14px;overflow:hidden;background:var(--soft);aspect-ratio:3/4;width:100%;min-height:0}
 .cov:hover{background:var(--soft)}.cov img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .2s}.cov:hover img{transform:scale(1.03)}
-.item .cov{width:132px;flex:none}
-.len{position:absolute;right:8px;bottom:8px;background:rgba(0,0,0,.62);color:#fff;border-radius:6px;padding:3px 7px;font-size:13px;line-height:1.2}
+.item .cov{width:168px;flex:none}
+.covers{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}.covers .cov{border-radius:8px}.covers .cov[aria-pressed=true]{outline:3px solid var(--acc);outline-offset:2px}
+.len{position:absolute;right:8px;top:8px;background:rgba(0,0,0,.62);color:#fff;border-radius:6px;padding:3px 7px;font-size:13px;line-height:1.2}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:28px 18px}
 .tile h3{margin-top:10px}
 .tile .q{padding:4px 0;min-height:32px;justify-content:flex-start;text-align:left}
@@ -109,7 +110,7 @@ dialog::backdrop{background:var(--shade)}
   .wrap{padding-left:16px;padding-right:16px}main.wrap{padding-top:20px}section+section{margin-top:40px}
   .auto span{display:none}
   .now{padding:18px;gap:16px;align-items:flex-start}.now img{width:72px}
-  .item{gap:16px}.item .cov{width:92px}
+  .item{gap:16px}.item .cov{width:104px}.covers{grid-template-columns:repeat(3,1fr)}
   .grid{grid-template-columns:repeat(2,1fr);gap:24px 12px}
   .line{align-items:flex-start;flex-direction:column;gap:10px}
   .track li{font-size:13px}
@@ -183,9 +184,11 @@ const clock = s => s ? `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s)
 const when = t => new Date(t * 1000).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"});
 
 /* ---- videos ---- */
+const coverUrl = v => `/cartoons/cover/${v.id}?v=${v.cover_at}`;
+const saveCover = v => v.covers ? el("a", {cls: "btn", href: coverUrl(v), download: `${v.title.replace(/[^\w -]/g, "").trim() || "cartoon"} cover.jpg`}, "Save cover") : null;
 function cover(v) {
   return el("button", {cls: "cov", "aria-label": "Watch " + (v.title || "video"), on: () => open_(v.id)},
-    v.has_video ? el("img", {src: `/cartoons/cover/${v.id}`, alt: "", loading: "lazy"}) : null, v.seconds ? el("span", {cls: "len num"}, clock(v.seconds)) : null);
+    v.has_video ? el("img", {src: coverUrl(v), alt: "", loading: "lazy"}) : null, v.seconds ? el("span", {cls: "len num"}, clock(v.seconds)) : null);
 }
 /** Which of the four steps it's on, and how far into that step (0-100). */
 function progress(v) {
@@ -218,7 +221,7 @@ function ready(v) {
     v.checks.slice(0, 3).map(c => el("p", {cls: "warn sm any"}, c)),
     first ? el("p", {}, "This is the sample. If you like it, Jarvis can make more like it by himself.") : null,
     el("div", {cls: "row"}, first ? B("I like it", "approve", {video: v.id}, "p") : null, B("Open folder", "folder", {video: v.id}),
-      v.script ? el("button", {on: () => copy(v.script.caption, "Caption")}, "Copy caption") : null,
+      v.script ? el("button", {on: () => copy(v.script.caption, "Caption")}, "Copy caption") : null, saveCover(v),
       el("a", {cls: "btn", href: "https://www.tiktok.com/tiktokstudio/upload", target: "_blank", rel: "noopener"}, "Upload to TikTok"),
       B("Mark as posted", "posted", {video: v.id}, first ? "" : "p"),
       sure("Turn down", "Yes, turn it down", "reject", {video: v.id}))));
@@ -264,15 +267,17 @@ function drawDialog() {
   if (!v) return;
   const done = ["ready", "held", "posted"].includes(v.state), vid = v.has_video && !isOn(v);
   region("dlg", v, () => [el("div", {cls: vid ? "dlg" : "dlg one"},
-    vid ? el("video", {src: `/cartoons/video/${v.id}`, controls: true, preload: "metadata", poster: `/cartoons/cover/${v.id}`}) : null,
+    vid ? el("video", {src: `/cartoons/video/${v.id}`, controls: true, preload: "metadata"}) : null,
     el("div", {cls: "side"}, el("div", {cls: "top"}, el("div", {}, el("h2", {}, v.title || "New story"),
         el("p", {cls: "mute sm"}, [v.step, v.seconds && clock(v.seconds), "started " + when(v.created)].filter(Boolean).join(", "))), el("button", {cls: "x", "aria-label": "Close", on: () => $("dlg").close()}, "×")),
       v.state === "failed" ? el("p", {cls: "bad any sec"}, cap(v.error)) : null,
       v.checks.length ? el("div", {cls: "sec"}, v.checks.map(c => el("p", {cls: "warn sm any"}, c))) : null,
-      el("div", {cls: "row sec"}, done ? B("Open folder", "folder", {video: v.id}) : null, done && v.script ? el("button", {on: () => copy(v.script.caption, "Caption")}, "Copy caption") : null,
+      el("div", {cls: "row sec"}, done ? B("Open folder", "folder", {video: v.id}) : null, done && v.script ? el("button", {on: () => copy(v.script.caption, "Caption")}, "Copy caption") : null, done ? saveCover(v) : null,
         v.state === "failed" ? B("Try again", "retry", {video: v.id}) : null,
         ["ready", "held", "failed", "rejected"].includes(v.state) ? sure("Write a new script", "Yes, start it over", "rescript", {video: v.id}) : null),
       v.script && !isOn(v) ? el("div", {cls: "sec"}, el("h3", {}, "Your feedback"), v.said.map(t => el("p", {cls: "any"}, t)), sayForm(v)) : null,
+      done && v.covers > 1 ? el("div", {cls: "sec"}, el("h3", {}, "Cover"), el("div", {cls: "covers"}, Array.from({length: v.covers}, (_, i) => el("button", {cls: "cov", "aria-pressed": String(v.cover === i + 1), "aria-label": `Use cover ${i + 1}`,
+        on: () => act("cover", {video: v.id, pick: i + 1})}, el("img", {src: `/cartoons/cover/${v.id}/${i + 1}`, alt: "", loading: "lazy"}))))) : null,
       v.look || v.judge ? el("div", {cls: "sec"}, el("h3", {}, "Scores"), el("dl", {cls: "num"}, v.judge ? [el("dt", {}, "Script"), el("dd", {}, v.judge.average + "/10")] : null, v.look ? [el("dt", {}, "Finished video"), el("dd", {}, v.look.score + "/10")] : null)) : null,
       v.script ? [el("div", {cls: "sec"}, el("h3", {}, "Caption"), el("p", {cls: "any"}, v.script.caption)),
         el("div", {cls: "sec"}, el("h3", {}, "Script"), v.script.scenes.map(s => el("div", {cls: "sc"}, el("p", {}, s.say))))] : null))]);
@@ -300,6 +305,7 @@ function channel(p) {
     el("section", {}, el("h2", {}, "Posting on TikTok"), el("div", {cls: "read"}, el("ol", {style: "margin-top:12px"},
       el("li", {}, "New account: in the TikTok app open Profile, tap your name at the top, then Add account. Use the name, picture and description above."),
       el("li", {}, "New video: press Open folder and Copy caption, then drop the video into TikTok's upload page and paste the caption."),
+      el("li", {}, "Cover: press Save cover. On TikTok's upload page choose Edit cover, then Upload cover. This works on a computer; the phone app only offers pictures from the video."),
       el("li", {}, "Switch on TikTok's AI-generated label, then post or schedule it."), el("li", {}, "Mark it as posted here, and add its views later. Jarvis uses them to pick better ideas.")))),
     p.blueprint ? blueprint(p) : null,
     el("section", {}, el("button", {on: () => { fresh = true; draw(); }}, "Start another channel"))];

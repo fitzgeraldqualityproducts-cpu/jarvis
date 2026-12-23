@@ -596,7 +596,7 @@ Open it with "Open Cartoon Maker.command" (Mac) or "Open Cartoon Maker.bat" (Win
 on the display. It is off until you switch it on, and it never posts anything.
 
 The page is its own dashboard, apart from the YouTube one: **Videos** (what's being made, with the newest drawing; what's ready
-to post; what you've posted, with views), **Ideas**, **Channel** and **Settings**. It follows the computer's light or dark mode.
+to post, with a cover picture to save and others to pick from; what you've posted, with views), **Ideas**, **Channel** and **Settings**. It follows the computer's light or dark mode.
 The switch at the top only stops new videos; the one being made is still finished.
 
 1. **Get the drawing tool.** Press "Install Blender" on the page once (free, about 430 MB).

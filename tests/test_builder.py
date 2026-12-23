@@ -604,6 +604,53 @@ def test_switching_off_lets_the_video_being_made_finish():
     assert db.project(pid)["running"] == "stopped" and db.video(vid)["state"] == "making"
 
 
+def _drawn(path, faces=False):
+    """A plain drawing, or one with a pair of open cartoon eyes."""
+    import cv2
+    path.parent.mkdir(parents=True, exist_ok=True)
+    im = np.full((1280, 720, 3), (200, 180, 120), np.uint8)
+    for x in (300, 420) if faces else ():
+        cv2.ellipse(im, (x, 480), (52, 66), 0, 0, 360, (240, 240, 240), -1)
+        cv2.ellipse(im, (x, 480), (18, 28), 0, 0, 360, (15, 15, 15), -1)
+    cv2.imwrite(str(path), im)
+
+
+def test_the_cover_is_the_star_with_his_eyes_open_and_can_be_changed():
+    from PIL import Image
+    from builder import api, cover, video_dir
+    gus = lambda mood, shot: {"cast": [{"who": "gus", "mood": mood, "does": "panic"}], "things": [], "shows": "",
+                               "camera": {"shot": shot, "on": "gus"}}   # noqa: E731
+    town = {"cast": [], "things": [], "shows": "", "camera": {"shot": "far", "on": "far"}}
+    script = {"title": "The Fucking Toast", "caption": "x", "hashtags": [], "strong": ["toast"],
+              "scenes": [dict(panic=p, say="Oh no.", place="street", shots=x) for p, x in (
+                  (1, [gus("happy", "medium"), town]), (5, [gus("scream", "close"), town]), (2, [town, town]))]}
+    vid = db.insert("videos", project_id=1, state="held", title="Toast", script=script, path="x")
+    for k in range(6):
+        for f in range(1, 11):
+            _drawn(video_dir(vid) / "shots" / f"{k:03d}" / f"f{f:04d}.jpg", faces=k == 2 and f == 9)
+    assert [r[1] for r in cover.ranked(script)][:2] == [2, 0]
+    assert cover.choose(vid, script)[0].parts[-2:] == ("002", "f0009.jpg"), "the frame where nothing hides his face"
+    cover.missing()
+    n = api._video(vid)["covers"]
+    assert n >= 3 and api._video(vid)["cover"] == 1 and api.media("cover", vid, n) and not api.media("cover", vid, 99)
+    with Image.open(api.media("cover", vid)) as im:
+        assert im.size == (1080, 1440), "TikTok crops covers to 3:4"
+    assert api.action({"action": "cover", "video": vid, "pick": 2})["ok"]
+    assert api.media("cover", vid).read_bytes() == api.media("cover", vid, 2).read_bytes()
+    assert not api.action({"action": "cover", "video": vid, "pick": 99})["ok"]
+
+
+def test_every_title_fits_the_cover():
+    from PIL import Image
+    from builder import cover
+    plain = Image.new("RGB", (cover.W, cover.H), "#808080")
+    for t in ("Toast", "The Reply-All They Could Read From Space", "Supercalifragilisticexpialidocious",
+              "You Borrowed Your Neighbor's Lawn Mower and Now the Entire Town Has No Grass Left at All"):
+        im = cover.title(plain.copy(), t, ["toast"])
+        white = Image.eval(im.convert("L"), lambda v: 255 if v > 165 else 0).getbbox()
+        assert white[0] > 20 and white[2] < cover.W - 20 and white[1] > cover.H * .5 and white[3] < cover.H - 60, (t, white)
+
+
 def test_the_page_shows_the_newest_finished_drawing():
     from builder import api, video_dir
     pid = db.insert("projects", name="Gus")

@@ -9,7 +9,7 @@ import threading
 import time
 import uuid
 
-from builder import blender, check, compose, concept, db, learn, make, options, stage, video_dir, write
+from builder import blender, check, compose, concept, cover, db, learn, make, options, stage, video_dir, write
 
 TRIES = 4
 WAITS = (60, 600, 3600)
@@ -165,13 +165,18 @@ def handover(vid):
     name = re.sub(r"[^\w -]", "", s["title"]).strip()[:60] or f"video {vid}"
     shutil.copy2(folder / "video.mp4", out / f"{name}.mp4")
     (out / "caption.txt").write_text(caption(s), encoding="utf-8")
-    first = (v["meta"].get("shots") or [{"seconds": 1}])[0]
-    cap = cv2.VideoCapture(str(folder / "video.mp4"))
-    cap.set(cv2.CAP_PROP_POS_MSEC, 600 * first["seconds"])
-    ok, f = cap.read()
-    cap.release()
-    if ok:
-        cv2.imwrite(str(out / "cover.jpg"), f)
+    try:
+        made = cover.make(vid)
+    except Exception as e:
+        made = db.log(f"The cover didn't work out ({type(e).__name__}: {e}), so it's a picture from the video.", v["project_id"])
+    if not made:
+        first = (v["meta"].get("shots") or [{"seconds": 1}])[0]
+        cap = cv2.VideoCapture(str(folder / "video.mp4"))
+        cap.set(cv2.CAP_PROP_POS_MSEC, 600 * first["seconds"])
+        ok, f = cap.read()
+        cap.release()
+        if ok:
+            cv2.imwrite(str(out / "cover.jpg"), f)
     return out
 
 
@@ -300,6 +305,7 @@ def working():
 
 
 def _loop(busy):
+    cover.missing()
     while not _stop.is_set():
         did = False
         try:
