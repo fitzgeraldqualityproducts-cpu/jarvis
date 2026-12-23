@@ -127,3 +127,13 @@ def test_the_planner_is_told_a_headline_is_not_drawn_and_a_wait_is_steps():
     assert "its words are not drawn" in p and "Monday: text sent" in p and "moments in time order" in p
     ov = edit.overlay({"type": "steps", "items": ["Monday: text sent", "Tuesday: reaches Voyager 1", "Wednesday: reply lands"]})
     assert ov["kind"] == "steps" and len(ov["items"]) == 3 and all(len(i) < 40 for i in ov["items"])
+
+
+def test_the_number_in_a_name_is_not_shown_as_a_number():
+    hook = "How long would Voyager 1 take to text you back?"
+    sc = video.hook_scene(hook, {"type": "number", "value": "1", "label": "How long would Voyager take"})
+    assert sc["type"] == "headline" and "Voyager 1" in sc["text"]
+    assert video._fallback("Apollo 11 took 3 days to get there.")["value"] == "3"
+    assert video._fallback("At 5 miles up, the air is thin.")["value"] == "5"
+    assert video._fallback("Light needs 8 minutes from the Sun.")["value"] == "8"
+    assert video._fallback("Is Earth 93,000,000 miles away?")["value"] == "93,000,000"
