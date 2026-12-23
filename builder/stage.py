@@ -29,16 +29,17 @@ PLACES = {
 }
 CAST = {"gus": "the star: young man, messy blond hair, teal hoodie, jeans, red sneakers", "wife": "his wife",
         "neighbor": "old neighbour in a pink robe and curlers", "cop": "police officer", "worker": "worker in a helmet",
-        "boss": "his boss in a dark suit", "astronaut": "astronaut in a white space suit"}
+        "mailman": "mailman in light blue with a cap", "boss": "his boss in a dark suit", "brother": "his brother-in-law: red shirt, big beard", "astronaut": "astronaut in a white space suit"}
 DOES = ("stand", "wave", "panic", "scream", "pour", "hips", "hold", "stumble", "swat", "raise", "point", "walk", "run", "facepalm", "shrug",
-        "dance", "fall", "carry", "call", "announce")
+        "dance", "fall", "carry", "call", "announce", "sit")
 MOODS = ("neutral", "happy", "smug", "worried", "shocked", "angry", "dead inside", "scream")
-HOLDS = ("bottle", "glass", "slipper", "phone", "bucket", "pan", "hammer", "money", "pizza", "cake", "sign", "duck", "cat", "paper", "megaphone")
+HOLDS = ("bottle", "glass", "slipper", "phone", "bucket", "pan", "hammer", "money", "pizza", "cake", "sign", "duck", "cat", "paper", "megaphone", "dog", "cookie")
 OBJECTS = ("bottle", "glass", "slipper", "bucket", "phone", "pan", "hammer", "pizza", "money", "cake", "sign", "boxes", "ladder", "cat",
-           "duck", "hole", "car", "police car", "truck", "toast", "paper", "screen", "printer", "megaphone")
-THINGS = OBJECTS + ("papers", "stain", "fire", "smoke", "mosquito", "tag", "flood", "crowd", "jet", "paint")
-STAYS = ("stain", "fire", "smoke", "hole", "flood", "boxes", "ladder", "truck", "police car", "crowd", "jet", "papers", "printer", "paint")   # damage doesn't undo itself
+           "duck", "hole", "car", "police car", "truck", "toast", "paper", "screen", "printer", "megaphone", "dog", "beam", "cookie", "chair")
+THINGS = OBJECTS + ("papers", "stain", "fire", "smoke", "mosquito", "tag", "flood", "crowd", "jet", "paint", "ducks")
+STAYS = ("stain", "fire", "smoke", "hole", "flood", "boxes", "ladder", "truck", "police car", "crowd", "jet", "papers", "printer", "paint", "ducks", "beam")   # damage doesn't undo itself
 ENTERS = ("drops", "drives", "pops")
+WHOLE = ("flood", "papers", "ducks", "beam")          # one of each in a place, whatever spot it's given
 BIG = ("truck", "car", "police car")                  # on the road, between the camera and the people: only in far shots
 CAMERAS = ("wide", "medium", "close", "low", "high", "far", "thing")
 MOVES = ("push", "crash", "pull", "slide", "shake")
@@ -51,7 +52,7 @@ def menu():
     return (f"PLACES:\n{places}\nPEOPLE: " + "; ".join(f"{k} ({v})" for k, v in CAST.items()) +
             f"\nACTIONS: {', '.join(DOES)}\nMOODS: {', '.join(MOODS)}\nCAN HOLD: {', '.join(HOLDS)}"
             f"\nTHINGS: {', '.join(THINGS)}. Each takes size 0.5-3 and color #hex. flood = liquid of any colour over the whole floor, size = "
-            f"how deep; papers = loose sheets piling up over the whole floor, size = how deep (3 = up to the neck); hole = smashed wall (spot wall); jet = liquid bursting from it (same spot); sign, tag, truck, paper and screen show \"text\" (12 letters). screen = the email on an office computer (left desk or right desk, camera thing on that desk). Someone who holds a sign or paper gets \"text\" too; a paper leaves the face free, a sign covers it. printer = an office printer gone mad, throwing pages (its \"text\" = a big red button that says that). paint = \"text\" painted on every roof (town) or across the Earth (space). megaphone is held with the action announce. Town signs go on roof left, roof right, roof near and far.  enters: drops (falls in), "
+            f"how deep; papers = loose sheets piling up over the whole floor, size = how deep (3 = up to the neck); hole = smashed wall (spot wall); jet = liquid bursting from it (same spot); sign, tag, truck, paper and screen show \"text\" (12 letters). screen = the email on an office computer (left desk or right desk, camera thing on that desk). Someone who holds a sign or paper gets \"text\" too; a paper leaves the face free, a sign covers it. printer = an office printer gone mad, throwing pages (its \"text\" = a big red button that says that). paint = \"text\" painted on every roof (town) or across the Earth (space). ducks = a crowd of hopping rubber ducks over the whole floor, size = how many. dog = a small fluffy white dog, wagging (\"text\" hoodie or tie dresses him, cookie puts one in his mouth). chair = the boss's big swivel chair; a dog, cat or duck in the same spot sits in it. beam = a low wooden beam across the room at forehead height, \"text\" on its sign. megaphone is held with the action announce. Town signs go on roof left, roof right, roof near and far.  enters: drops (falls in), "
             f"drives (rolls in), pops (jumps up, like toast). Stay until \"gone\" lists them: {', '.join(STAYS)}."
             f"\nLAMP: \"lamp_falls\": true in a living_room shot knocks the lamp over; it stays down."
             f"\nCAMERA: {', '.join(CAMERAS)} (thing = a close look at one thing; far = the whole street, or the town from much higher up); moves: {', '.join(MOVES)}"
@@ -107,14 +108,14 @@ def carry(scenes):
                 was["things"] = {key: t for key, t in was["things"].items() if key[0] != k}
             things, seen = [], set()
             for t in x["things"]:
-                key = (t["kind"], None if t["kind"] in ("flood", "papers") else t["spot"])
+                key = (t["kind"], None if t["kind"] in WHOLE else t["spot"])
                 old = was["things"].get(key)
                 things.append(dict(t, before=old["size"] if old else 0, start=0 if old else .12))
                 seen.add(key)
             things += [dict(t, before=t["size"], start=0, enters="") for key, t in was["things"].items() if key not in seen]
             for t in things:
                 if t["kind"] in STAYS:
-                    was["things"][(t["kind"], None if t["kind"] in ("flood", "papers") else t["spot"])] = t
+                    was["things"][(t["kind"], None if t["kind"] in WHOLE else t["spot"])] = t
             shots.append(dict(x, things=things[:7], lamp="falls" if x["lamp_falls"] and not was["lamp"] else "down" if was["lamp"] else ""))
             was["lamp"] = was["lamp"] or x["lamp_falls"]
         out.append(dict(s, shots=shots))
@@ -157,12 +158,14 @@ def order(shot, place, night, seconds, out, seed=0):
         if t["kind"] == "stain":
             p["at"][2] += .02
             p["r"] = .18 * t["size"]
-        elif t["kind"] in ("tag", "sign", "truck", "paper", "screen", "printer", "paint"):
+        elif t["kind"] in ("tag", "sign", "truck", "paper", "screen", "printer", "paint", "beam", "dog"):
             p["text"] = t["text"] or {"tag": "NEW", "sign": "SORRY"}.get(t["kind"], "")
         elif t["kind"] == "mosquito":
             p.update(fly=t["spot"] in ("air", "in front of face"), size=1.6 * t["size"])
-        elif t["kind"] in ("flood", "papers"):
+        elif t["kind"] in ("flood", "papers", "ducks"):
             p["before"] = t.get("before", 0)
+        if t["kind"] in ("dog", "cat", "duck") and any(o["kind"] == "chair" and o["spot"] == t["spot"] for o in shot["things"]):
+            p["at"][2] += .5
         if t["enters"]:
             p[t["enters"]] = True if t["enters"] in ("drops", "pops") else (-7.0 if spot[0] < 0 else 7.0)
         props.append(p)
@@ -171,13 +174,16 @@ def order(shot, place, night, seconds, out, seed=0):
     view = "sky" if place == "town" else cam["shot"]
     if view == "far" and place != "street":
         view = "wide"
-    if view == "thing" and any(t["kind"] in ("flood", "papers", "crowd", "car", "truck", "police car", "ladder") for t in shot["things"][:1]):
+    if view == "thing" and any(t["kind"] in ("flood", "papers", "ducks", "beam", "crowd", "car", "truck", "police car", "ladder") for t in shot["things"][:1]):
         view = "far" if place == "street" else "wide"               # too big for a close look
     if view == "low" and any(t["kind"] in ("flood", "papers") for t in shot["things"]):
         view = "medium"                                             # a camera at floor height would be under water
     if view == "thing" and any(t["kind"] == "screen" for t in shot["things"][:1]):
         view, focus = "screen", [focus[0], focus[1] + .185, 1.05]
     back = max([1.0] + [1.15 * t["size"] for t in shot["things"] if on and t["spot"] == on]) if view == "thing" else 1.7 if view == "sky" and cam["shot"] == "far" else 1.0
+    if view == "thing" and any(t["kind"] == "dog" and t["spot"] == on for t in shot["things"]):
+        lap = .5 if any(t["kind"] == "chair" and t["spot"] == on for t in shot["things"]) else 0
+        focus, back = [focus[0], focus[1], focus[2] + .33 + lap], back * 1.25    # his face, not his feet
     if view == "sky" and any(t["kind"] == "paint" for t in shot["things"]):
         back = {"far": 1.15, "high": .85}.get(cam["shot"], .7)      # near enough to read the roofs
     if view in ("medium", "low", "wide") and len(cast) > 1 and place != "town":
