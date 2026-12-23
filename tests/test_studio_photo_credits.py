@@ -54,6 +54,7 @@ def test_the_description_credits_them_all(monkeypatch, tmp_path):
         for _twice in range(2):
             db.insert(add, vid, "photo:source" if n == 5 else "photo:scene", PAGE.replace("sky", f"sky{n}"),
                       "CC BY 3.0 (Wikimedia Commons)", SHORT)
+    db.insert("INSERT INTO assets(video_id, kind, path, origin) VALUES(?,'art:scene','y','generated')", vid)
     d = video.metadata(vid)["description"]
     assert all(d.count(f"sky{n}.jpg") == 1 for n in range(6))
     assert d.index("Real photos:") < d.index("The other pictures are AI-generated")
@@ -121,3 +122,54 @@ def test_the_description_is_written_again_before_the_upload_under_the_same_title
     assert meta["publish_plan"]["privacy"] == "private" and meta["review_ok"]
     video.metadata(vid)                                      # every other time the title is picked again
     assert json.loads(db.video(vid)["meta"])["upload"]["title"] != "The Title They Approved"
+
+
+def _described(monkeypatch, tmp_path, meta, assets):
+    import json
+    from studio import db, script, topics, video
+    vid = db.insert("INSERT INTO videos(state, title, meta, created) VALUES('ready', 't', ?, 0)", json.dumps(meta))
+    st = {"titles": ["How Far Is Voyager 1?"], "lines": [{"text": "How far is Voyager 1?", "beat": "hook"},
+                                                       {"text": "Very far."}]}
+    monkeypatch.setattr(script, "latest", lambda *a: {"structure": json.dumps(st), "hook": st["lines"][0]["text"],
+                                                      "checks": "{}"})
+    monkeypatch.setattr(topics, "topic", lambda i: {"title": "t", "keywords": "[]"})
+    monkeypatch.setattr(video, "data_dir", lambda *a: tmp_path)
+    for kind, path, credit in assets:
+        db.insert("INSERT INTO assets(video_id, kind, path, origin, license, attribution) VALUES(?,?,?,'stock','x',?)",
+                  vid, kind, path, credit)
+    return video.metadata(vid)
+
+
+SHORT_133 = [("photo:scene", "D:\\Jarvis\\133\\bg_01.png", "3D model: NASA (Voyager, https://github.com/nasa/NASA-3D-Resources)"),
+             ("photo:scene", "D:\\Jarvis\\133\\bg_03.png", "Photo: Obelixlatino on Pixabay"),
+             ("photo:scene", "D:\\Jarvis\\133\\bg_04.png", "Illustration: NASA (Sun, made from: Spotless Sun)")]
+
+
+def _meta(**render):
+    return {"scenes": [{"type": t} for t in ("number", "number", "number", "journey", "steps")],
+            "render": {"engines": {"images": "SDXL-Turbo: 5 of 5 scenes", "journey": "distance diagram filmed: 1 scene in 24 s"},
+                       **render}}
+
+
+def test_a_picture_under_the_distance_diagram_is_not_credited(monkeypatch, tmp_path):
+    """Short 133 (2026-12-23), rendered before the films were written down, and one made after."""
+    from studio import journey
+    for meta in (_meta(), _meta(films={"0": "model3d_01.mp4", "3": "journey_04.mp4"})):
+        up = _described(monkeypatch, tmp_path, meta, SHORT_133)
+        d = up["description"]
+        assert "Spotless Sun" not in d and "AI-generated illustrations" not in d
+        assert up["containsSyntheticMedia"]                       # the label stays on
+        assert "Obelixlatino" in d and "3D model: NASA (Voyager" in d and journey.CREDIT in d
+        assert d.count("does not endorse") == 1
+
+
+def test_a_picture_that_is_seen_keeps_its_credit(monkeypatch, tmp_path):
+    seen = _meta(core_rules={"end_card": {"bg": "bg_04.png"}})           # shown again behind the end card
+    assert "Spotless Sun" in _described(monkeypatch, tmp_path, seen, SHORT_133)["description"]
+    failed = _meta()
+    failed["render"]["engines"]["journey"] = "distance diagram: none (scene 4: too short)"
+    assert "Spotless Sun" in _described(monkeypatch, tmp_path, failed, SHORT_133)["description"]
+    painted = _described(monkeypatch, tmp_path, _meta(), SHORT_133 + [("art:scene", "/x/bg_05.png", "a prompt")])
+    assert "The other pictures are AI-generated" in painted["description"] and painted["containsSyntheticMedia"]
+    under = _described(monkeypatch, tmp_path, _meta(films={"3": "footage_04.mp4"}), [("art:scene", "/x/bg_04.png", "a prompt")])
+    assert "AI-generated illustrations" not in under["description"]

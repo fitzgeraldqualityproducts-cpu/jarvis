@@ -39,6 +39,11 @@ PLACES = (
 
 # passed on the way out, for a sense of scale (Short 136 had only Earth and Voyager), the most telling first; only as many as
 # the camera has time to stop at: the Moon and the Sun each flashed by in half a second (its second make)
+# The pictures in studio/hyperframes: photos and surface maps from NASA's 3D Resources ("free and without copyright"), which
+# asks for nothing but NASA's usual rules. Uranus, Saturn's rings, the Sun and the star are drawn; Voyager is NASA's 3D model.
+CREDIT = ("The pictures in the distance diagram are drawn or made from NASA images and models "
+          "(NASA 3D Resources, https://github.com/nasa/NASA-3D-Resources ).")
+
 ON_THE_WAY = ("Neptune", "Moon", "Sun")
 STOP = 0.95                       # seconds each needs, and the last leg too
 BASE_HOLD, BASE_AT = .7, 1.9       # "173 times as far as the Sun": it starts out at the Sun, stays there this long, and arrives no sooner than this
