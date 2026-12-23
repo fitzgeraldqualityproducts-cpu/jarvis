@@ -175,16 +175,29 @@ def test_a_rewrite_that_got_worse_is_dropped_for_the_better_draft(monkeypatch):
     assert "miss it badly" in asked[4] and "miss it sadly" not in asked[4] and "fix 6" in asked[4]
 
 
-def test_a_story_that_loses_the_listener_is_rewritten_even_with_good_scores(monkeypatch):
+GAPS = ["the boss moves it outside: why can't you leave?", "anybody who eats: a second rule", "her hip: a side joke"]
+
+
+def test_a_passed_story_that_loses_the_listener_is_polished_once(monkeypatch):
     _, vid = _project()
-    lost = dict(FINE, gaps=["the boss moves it outside: why can't you leave?", "anybody who eats: a second rule", "her hip: a side joke"])
-    asked = _answers(monkeypatch, [GOOD, lost, GOOD, dict(FINE, gaps=["the slipper: whose is it?"])])
-    write.write(vid)
+    better = _script("There is one mosquito in your kitchen now,", "so you grab a slipper and you miss it sadly.")
+    asked = _answers(monkeypatch, [GOOD, dict(FINE, gaps=GAPS), better, dict(FINE, gaps=GAPS)])
+    assert "sadly" in write.spoken(write.write(vid))
     assert len(asked) == 4 and "why can't you leave?" in asked[2] and "ONE LISTEN" in asked[0] and '"gaps"' in asked[1]
-    draft = {"title": "x", "story": "y"}
-    monkeypatch.setattr(write.ask, "data", lambda *a, **k: lost)
-    bp = {"production": {"seconds": 80, "hook_words": 12}}
-    assert write.judge(bp, draft, "")["fixes"] and not write.judge(bp, draft, "", stuck=True)["fixes"]
+
+
+@pytest.mark.parametrize("second", [dict.fromkeys(write.SCORES, 5), dict.fromkeys(write.SCORES, 7.5)])
+def test_polishing_never_costs_a_story_that_passed(monkeypatch, second):
+    _, vid = _project()
+    worse = _script("There is one mosquito in your kitchen now,", "so you grab a slipper and you miss it sadly.")
+    asked = _answers(monkeypatch, [GOOD, dict(FINE, gaps=GAPS), worse, dict(FINE, scores=second, fixes=["x"])])
+    assert "badly" in write.spoken(write.write(vid)) and len(asked) == 4
+
+
+def test_a_polished_story_that_fails_a_basic_check_is_dropped_for_the_passed_one(monkeypatch):
+    _, vid = _project()
+    asked = _answers(monkeypatch, [GOOD, dict(FINE, gaps=GAPS), _script("Too short.")])
+    assert "badly" in write.spoken(write.write(vid)) and len(asked) == 3
 
 
 def test_the_checker_judges_by_the_rules_the_writer_got(monkeypatch):

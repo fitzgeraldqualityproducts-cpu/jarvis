@@ -18,7 +18,7 @@ from studio.jobs import Permanent, Transient
 IDEAS = 10
 REWRITES = 2
 COACHED = 1                  # one more try, with coaching, for a script that is still stuck (2 calls: write and check)
-GAPS = 2                     # a story with more places than this where a listener gets lost is rewritten, whatever its scores
+GAPS = 2                     # a passed story with more places than this where a listener gets lost is polished once
 NOTE = 500                   # a note is never cut in the middle of a sentence: half a note is no help
 SCORES = ("flow", "logic", "progression", "funny", "clarity", "hook", "ending")
 MODEL = "claude-opus-5-6"    # plans, writes and judges the stories; an older Claude Code falls back to its usual one
@@ -164,16 +164,17 @@ which; empty otherwise. A gag or two in common, the police, a neighbor or a town
 Judge the story it is and make that one work: never ask for another plot, for more steps, or for new people or props to make it bigger. The
 pictures are planned later, so say nothing about shots, signs or cameras. Long rolling sentences are wanted here; never ask for shorter ones.
 {before}{said}
-Before you score, listen once like someone scrolling past, who hasn't seen the plan, and list the "gaps": every place where that person would ask "wait, why?" or
-"who's that?", where a second rule or obstacle turns up, or where a side joke stops the story. Quote the few words where it happens and say what's missing. Only
-real ones: exaggeration and silly logic are the genre, and a story without gaps gets an empty list.
-Then find what's wrong and what works, and score 1-10 (8 = ready to film): logic (does each step cause the next?), flow (read aloud, is it one person
+First find what's wrong and what works, then score 1-10 (8 = ready to film): logic (does each step cause the next?), flow (read aloud, is it one person
 telling a story?), progression (does it get bigger or more embarrassing, by its own logic?), funny, clarity (in one listen), hook,
 ending. "unsafe": anything hateful, sexual, cruel about real people, about minors, or that teaches something dangerous; empty when there is nothing.
 
-JSON: {{"gaps": ["the words where it happens: what the listener misses"], "fixes": ["what to change and how, one complete note each, under 45 words, the most important first, at most 4, none against another"], "keep":
+When the scores are done, listen once more like someone scrolling past, who hasn't seen the plan, and list the "gaps": the places where that person would ask
+"wait, why?" or "who's that?", where a second rule or obstacle turns up, or where a side joke stops the story. Quote the few words and say what's missing.
+Only real ones: exaggeration and silly logic are the genre. The gaps are for polishing and don't lower the scores; without any, the list is empty.
+
+JSON: {{"fixes": ["what to change and how, one complete note each, under 45 words, the most important first, at most 4, none against another"], "keep":
 ["what already works and must stay, up to 3"], "biggest": "the one thing that holds it back most, and why", "example": "that part
-rewritten the way you mean it, in the story's own voice, 1-3 sentences", "unsafe": [], "borrowed": "", "scores": {{...}}}}"""
+rewritten the way you mean it, in the story's own voice, 1-3 sentences", "unsafe": [], "borrowed": "", "scores": {{...}}, "gaps": ["the words where it happens: what the listener misses"]}}"""
 
 
 def _whole(note, most=NOTE):
@@ -256,7 +257,7 @@ def plan(p, idea, video_id, dropped=()):
 def replan(video):
     """What changes in a video's notes when its script starts over: a new plan, that knows which story was turned down."""
     old = learn.joke(video)
-    return {"plan": None, "story": None, "dropped": ((video["meta"].get("dropped") or []) + ([old] if old else []))[-4:]}
+    return {"plan": None, "story": None, "polished": None, "dropped": ((video["meta"].get("dropped") or []) + ([old] if old else []))[-4:]}
 
 
 def _idea(idea):
@@ -525,10 +526,23 @@ def _story(video_id, p, idea, plot, draft, notes, verdict, tries, turn, beat):
             db.update("videos", video_id, title=draft["title"] or idea["title"])
         notes = story_problems(p, draft["title"], draft["story"], video_id)
         verdict, seen, wrote, why = None, None, draft, notes
-        if not notes:
+        kept = db.video(video_id)["meta"].get("polished")
+        if notes and kept:                                    # the polished one fails a basic check
+            draft, notes, verdict = kept["script"], [], kept["judge"]
+        if not notes and not verdict:
             beat("Checking the story")
             verdict = seen = judge(bp, draft, example, said, plot, asked, stuck)
             notes = why = verdict["fixes"]
+            kept = db.video(video_id)["meta"].get("polished")
+            if kept and (notes or verdict["average"] < kept["judge"]["average"]):      # polishing made it worse: the story that passed stands
+                draft, notes, verdict = kept["script"], [], kept["judge"]
+            elif not notes and not kept and len(verdict["gaps"]) > GAPS and turn < REWRITES:
+                # A story can score well and still lose people: the pizza story passed with 7.4, and Connor said it could flow better. It has
+                # passed, so this costs one rewrite and never the story. As a pass mark the gaps were too strict: 3 or more in all of the
+                # five stories tried, the approved ones too (2026-12-23).
+                db.merge_meta(video_id, polished={"script": draft, "judge": verdict})
+                notes = why = ["it's good and has passed; only polish it. A listener gets lost here, so close these by cutting or by setting "
+                               "up earlier, and leave the rest as it is: " + "; ".join(verdict["gaps"][:5])]
             best = db.video(video_id)["meta"].get("best")
             if best and "story" not in best["script"]:                            # kept by the older way of writing
                 best = None
@@ -566,11 +580,8 @@ def judge(bp, draft, example, said=(), plot=None, asked=(), stuck=False):
     average = sum(scores.values()) / len(scores)
     weak = [k.replace("_", " ") for k, x in scores.items() if x < PASS_EACH]
     gaps = [_whole(g, 250) for g in ans.get("gaps") or [] if str(g).strip()] if isinstance(ans.get("gaps"), list) else []
-    # A story can score well line by line and still lose people: the pizza story passed with 7.4, and Connor said it could flow better.
-    lost = len(gaps) > GAPS and not stuck
-    if weak or average < PASS_AVERAGE or lost:
-        fixes += ([f"weak: {', '.join(weak)}"] if weak else [f"the average score is {average:.1f}, it needs {PASS_AVERAGE}"] if average < PASS_AVERAGE else [])
-        fixes += ["a listener gets lost here, so close these by cutting or by setting up earlier, never by adding an explanation: " + "; ".join(gaps[:5])] if lost else []
+    if weak or average < PASS_AVERAGE:
+        fixes += [f"weak: {', '.join(weak)}"] if weak else [f"the average score is {average:.1f}, it needs {PASS_AVERAGE}"]
         fixes += [_whole(f) for f in ans.get("fixes") or [] if str(f).strip()][:4]
     keep = ans.get("keep") if isinstance(ans.get("keep"), list) else []
     return {"scores": scores, "average": round(average, 1), "fixes": fixes, "keep": [_whole(k, 200) for k in keep if str(k).strip()][:3], "gaps": gaps,
