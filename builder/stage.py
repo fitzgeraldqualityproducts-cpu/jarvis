@@ -347,6 +347,7 @@ def order(shot, place, night, seconds, out, seed=0):
             focus, back = [found["at"][0], found["at"][1], round(found["at"][2] + (1.2 if page else .85) * found["size"], 3)], 1.9 if page else 1.4
             cam = dict(cam, move="push" if cam["move"] == "crash" else cam["move"])
             cast = []                                               # half a person at the edge only distracts
+            found["toss"] = 4 * found.get("toss", 1)                # its pages fly well past the words on it
     if view != "far" and place == "street":
         props = [p for p in props if p["kind"] not in BIG]
     big = [p for p in props if p["kind"] in BIG]
