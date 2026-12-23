@@ -197,7 +197,8 @@ def page(got, at, seconds, folder, start=None, scene=None):
         here = sorted((p for p in way if d0 < p[3] < d1), key=lambda p: -1 if p[1] in first else ON_THE_WAY.index(p[1]))
         keep += here[:max(0, int((t1 - t0) / STOP + .05) - 1)]
     way = [p for p in way if p in keep]
-    rows = [{"name": p[1], "d": p[3], "img": p[4], "size": p[5], "seen": True} for p in ([start] if start else []) + way] + rows
+    rows = [{"name": p[1], "d": p[3], "img": p[4], "size": p[5], "seen": True, **({"base": True} if p is base else {})}
+            for p in ([start] if start else []) + way] + rows
     if not start and way and way[0][3] < got[0][0][3]:
         near = way[0][3] * .45                                 # sets off just short of the first place it passes
     for name in {"earth"} | {r["img"] for r in rows}:

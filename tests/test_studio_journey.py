@@ -202,6 +202,7 @@ def test_times_as_far_as_the_sun_is_a_distance_not_two_bars(monkeypatch, tmp_pat
     page = journey.page(journey.items(kept), [2.0], 4, tmp_path / "p", None, kept)
     data = json.loads((page / "journey.js").read_text()[15:-1])
     rows = data["items"]
+    assert rows[0]["base"] and "base" not in rows[1]                         # stays in view, beside Earth, to compare with
     assert data["from"] == 499 and data["hold"] == journey.BASE_HOLD         # out at the Sun first, then on to Voyager
     assert [(r["name"], r.get("sub")) for r in rows] == [("Sun", None), ("Voyager 1", "as far as the Sun")]
     assert journey.compared("three times farther than Neptune")[1] == "Neptune" and journey.compared("five times a day") is None
