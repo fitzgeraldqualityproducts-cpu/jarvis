@@ -668,6 +668,9 @@ def _info(infos, what):
     titles = "; ".join(str(i.get("title") or "")[:40] for i in infos if i.get("title"))
     first.update({"title": f"{what}, made from: {titles}"[:120], "drawn": True,
                   "frame": {"kind": "drawn from photos", "size": [W, H], "fill": 1.0, "kept": 1.0}})
+    also = [i for i in infos[1:] if i.get("source") == "commons" and i.get("id") != first.get("id")]
+    if also:                                                 # each Commons photo in the picture keeps its own credit
+        first["also"] = also
     return first
 
 

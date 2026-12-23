@@ -293,17 +293,34 @@ def decodes_cleanly(path):
 # ---------- Video 35 audit: the opening, the export and the numbers on screen ----------
 
 OPEN_DARK_MAX = 0.5      # the first 3 seconds may have at most this share of empty, flat dark screen
+FULL_DARK_MAX = 0.8      # ... or this much when a real photo fills the whole screen: the sky around Voyager is the picture
+#                          (Short 133, 2026-12-22: a big, clear probe among stars counted as "55% empty" and failed)
+EMPTY_BAND_MAX = 0.4     # but never this much of the height with nothing in it from side to side
 SCENE_MIN = 0.3          # a scene shorter than this (s) counts as missing
 
 
 def dark_share(frame):
     """Share of the frame (BGR or grey) that is flat and dark: no picture, no text (Video 35's empty lower half)."""
+    return float(_dark_tiles(frame).mean())
+
+
+def empty_band(frame):
+    """Share of the height taken by the tallest stretch that is flat and dark from side to side."""
+    best = run = 0
+    rows = _dark_tiles(frame).mean(axis=1) > 0.95
+    for r in rows:
+        run = run + 1 if r else 0
+        best = max(best, run)
+    return best / max(1, len(rows))
+
+
+def _dark_tiles(frame):
     import cv2
     g = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY) if frame.ndim == 3 else frame
     g = g.astype(np.float32)
     h, w = (g.shape[0] // 32) * 32, (g.shape[1] // 24) * 24
     b = g[:h, :w].reshape(h // 32, 32, w // 24, 24)
-    return float(((b.mean(axis=(1, 3)) < 40) & (b.std(axis=(1, 3)) < 8)).mean())
+    return (b.mean(axis=(1, 3)) < 40) & (b.std(axis=(1, 3)) < 8)
 
 
 def opening_problems(path, rep=None, times=(0.5, 1.5, 2.5)):
@@ -317,12 +334,15 @@ def opening_problems(path, rep=None, times=(0.5, 1.5, 2.5)):
         # a drawn diagram look is meant to be dark, and an AI picture's night sky is the picture itself
     cap = cv2.VideoCapture(str(path))
     fps = cap.get(cv2.CAP_PROP_FPS) or 30
+    whole = op.get("kind") == "photo" and op.get("fill") is not None and float(op["fill"]) >= 0.95
     shares = []
     for t in times:
         cap.set(cv2.CAP_PROP_POS_FRAMES, int(t * fps))
         ok, fr = cap.read()
         if ok:
-            shares.append(dark_share(fr))
+            share = dark_share(fr)
+            sky = whole and share <= FULL_DARK_MAX and empty_band(fr) <= EMPTY_BAND_MAX
+            shares.append(0.0 if sky else share)
     cap.release()
     if shares and max(shares) > OPEN_DARK_MAX:
         out.append(f"{max(shares):.0%} of the opening frame is empty dark screen")
@@ -549,6 +569,9 @@ def screen_read(checks, video_id, v, meta, path):
         _add(checks, "words on screen read back", True, f"not checked ({str(e)[:120]})")
         return
     bad = res["block"]
+    if res.get("repeats"):
+        from studio import strictness
+        strictness.remember("video", [f"on screen: {r}" for r in res["repeats"][:2]], None, video_id)
     row_v = db.video(video_id)                                # stray words, for a one-time picture redo
     if row_v:
         m2 = json.loads(row_v["meta"] or "{}")
