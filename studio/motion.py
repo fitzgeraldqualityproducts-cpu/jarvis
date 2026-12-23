@@ -128,9 +128,30 @@ def face_box(img):
         return None
 
 
-def person_focus(img, depth):
+# Short 130's last picture (2026-12-22) was a smiling face nearly as wide as the screen already, and pushing in cut it
+# off at the edge. The camera slows down on a big face, so it ends up no bigger than this.
+FACE_MOST = 0.6           # of the screen's height, as the face finder measures it (it then still fits the width)
+FACE_PUSH = 1.12          # but it always pushes in this much: a still picture reads as a stopped video
+
+
+def face_pace(face, seconds, index):
+    """How much of the lively camera's move a picture with this face gets (0 to 1): all of it for a face with room."""
+    if not face:
+        return 1.0
+    most = 1.0
+    for i in range(int(max(0.0, seconds) * 10) + 1):
+        j, u = segment(i / 10, seconds)
+        sp, sx, sy = lively_move(index, j)
+        push = LIVELY_DRIFT * sp * u
+        most = max(most, REFRAME[j % len(REFRAME)][0] * (1.0 + LIVELY_ZOOM * sp * u)
+                   * (1.0 + (push * abs(sx) / 1080 + push * abs(sy) / 1920) * 2.2))
+    room = max(FACE_PUSH, FACE_MOST / max(0.01, face[2]))
+    return 1.0 if most <= room else (room - 1.0) / (most - 1.0)
+
+
+def person_focus(img, depth, face=None):
     """Where the camera pushes in on a picture of a person: their face, else the nearest things."""
-    face = face_box(img)
+    face = face or face_box(img)
     if not face:
         return near_focus(depth)
     return min(FACE_X[1], max(FACE_X[0], face[0])), min(FACE_Y[1], max(FACE_Y[0], face[1]))
@@ -171,12 +192,14 @@ def near_focus(depth):
         return FOCUS
 
 
-def lively_maps(depth, t, span, index, W=1080, H=1920, grid=None, focus=None):
+def lively_maps(depth, t, span, index, W=1080, H=1920, grid=None, focus=None, pace=1.0):
     """cv2.remap maps for the lively camera at t seconds into a scene: framing j of the picture, moving at
-    LIVELY_ZOOM / LIVELY_DRIFT per second (the move turns with each framing). t=0 is exactly the picture."""
+    LIVELY_ZOOM / LIVELY_DRIFT per second (the move turns with each framing). t=0 is exactly the picture.
+    pace: how much of the move is made (face_pace)."""
     j, u = segment(t, span)
     base, ox, oy = REFRAME[j % len(REFRAME)]
     sp, sx, sy = lively_move(index, j)
+    base, ox, oy, sp = 1.0 + (base - 1.0) * pace, ox * pace, oy * pace, sp * pace
     xs, ys = grid if grid is not None else np.meshgrid(np.arange(W, dtype=np.float32), np.arange(H, dtype=np.float32))
     near = FAR_SHARE + (1 - FAR_SHARE) * depth
     ddx = LIVELY_DRIFT * sp * u * sx
@@ -266,7 +289,7 @@ def stretch(depth, maps):
     return worst
 
 
-def whole_objects(depth, seconds, index, move, steady, W=1080, H=1920, grid=None, focus=None):
+def whole_objects(depth, seconds, index, move, steady, W=1080, H=1920, grid=None, focus=None, pace=1.0):
     """The depth map with its near/far difference reduced just enough that no object tears during the move. The
     camera moves as fast as before; only how far near things slide past far ones changes. Smooth scenes (a beach, a
     landscape) come back as they were."""
@@ -279,7 +302,7 @@ def whole_objects(depth, seconds, index, move, steady, W=1080, H=1920, grid=None
                 j0 = j
             t += 0.05
         at = ends + [max(0.0, seconds - 1e-3)]
-        each = [lambda d, t=t: lively_maps(d, t, seconds, index, W, H, grid, focus) for t in at]
+        each = [lambda d, t=t: lively_maps(d, t, seconds, index, W, H, grid, focus, pace) for t in at]
     else:
         each = [lambda d: frame_maps(d, 1.0, move, W, H, grid, focus=focus)]
     worst = max(stretch(depth, f) for f in each)
@@ -303,8 +326,10 @@ def depth_clip(img, depth, seconds, index, out, fps=30, shade=None, camera=None,
     move = move_for(index, camera)
     steady = camera_mode() == "lively"
     n = max(1, int(math.ceil(seconds * fps)))
-    focus = person_focus(img, depth) if keep_near else None
-    depth = whole_objects(depth, seconds, index, move, steady, W, H, grid, focus)
+    face = face_box(img) if keep_near else None
+    focus = person_focus(img, depth, face) if keep_near else None
+    pace = face_pace(face, seconds, index)
+    depth = whole_objects(depth, seconds, index, move, steady, W, H, grid, focus, pace)
     keep = None if shade is None else (1.0 - shade)
     enc = media.h264_args(17)                 # the graphics card's encoder when it works, else the processor
     proc = media.popen(["-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}", "-r", fps, "-i", "-",
@@ -316,7 +341,7 @@ def depth_clip(img, depth, seconds, index, out, fps=30, shade=None, camera=None,
                 fr = a
             else:
                 if steady:
-                    mx, my = lively_maps(depth, f / fps, seconds, index, W, H, grid, focus)
+                    mx, my = lively_maps(depth, f / fps, seconds, index, W, H, grid, focus, pace)
                 else:
                     mx, my = frame_maps(depth, f / max(1, n - 1), move, W, H, grid, focus=focus)
                 fr = cv2.remap(a, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT101)
