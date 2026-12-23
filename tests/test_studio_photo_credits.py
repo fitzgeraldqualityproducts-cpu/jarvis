@@ -1,5 +1,7 @@
 """A Creative Commons photo is credited the way its licence asks (Short 130, 2026-12-22)."""
 
+from test_studio_foundation import studio_home  # noqa: F401
+
 PAGE = "https://commons.wikimedia.org/wiki/File:Great_Pyramid_of_Giza_and_Egyptian_sky.jpg"
 SHORT = "Photo: L-BBE, CC BY 3.0, via Wikimedia Commons"
 
@@ -97,3 +99,25 @@ def test_nasa_artwork_is_never_called_a_photo(monkeypatch, tmp_path):
     db.insert(add, vid, "Photo: NASA (Earth)")
     d = video.metadata(vid)["description"]
     assert "real NASA photos (Photo: NASA (Earth))" in d and d.count("does not endorse") == 1
+
+
+def test_the_description_is_written_again_before_the_upload_under_the_same_title(studio_home, monkeypatch):
+    """Short 131 (2026-12-22): held for a thumbs up with the description of the cut that was thrown away."""
+    import json
+    from studio import db, pipeline, publish, script, video
+    up = {"title": "The Title They Approved", "description": "Real photos: Photo: Gone on Pixabay."}
+    vid = db.insert("INSERT INTO videos(idem_key, state, title, meta) VALUES('k', 'ready', ?, ?)", up["title"],
+                    json.dumps({"render": {"engines": {}}, "upload": up, "review_ok": {"t": 1}}))
+    db.insert("INSERT INTO assets(video_id, kind, attribution, source_url, license) VALUES(?,?,?,?,?)", vid, "photo:scene",
+              "Photo: NASA (Escarpment on Vesta)", "https://images.nasa.gov/details/PIA15790", "NASA media")
+    st = {"titles": ["Another Title"], "lines": [{"text": "How long is the drive?", "beat": "hook"}, {"text": "Years."}]}
+    monkeypatch.setattr(script, "latest", lambda *a: {"structure": json.dumps(st), "hook": st["lines"][0]["text"],
+                                                      "checks": "{}"})
+    monkeypatch.setattr(publish, "mode", lambda: "private")
+    assert pipeline.ready(dict(db.video(vid)), None) == "uploading"
+    meta = json.loads(db.video(vid)["meta"])
+    assert "Vesta" in meta["upload"]["description"] and "Gone" not in meta["upload"]["description"]
+    assert meta["upload"]["title"] == db.video(vid)["title"] == "The Title They Approved"
+    assert meta["publish_plan"]["privacy"] == "private" and meta["review_ok"]
+    video.metadata(vid)                                      # every other time the title is picked again
+    assert json.loads(db.video(vid)["meta"])["upload"]["title"] != "The Title They Approved"

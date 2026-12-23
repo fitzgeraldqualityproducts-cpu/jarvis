@@ -3969,8 +3969,9 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
 
 # ---------- metadata ----------
 
-def metadata(video_id):
-    """Title, description, tags and flags for upload (saved in videos.meta["upload"])."""
+def metadata(video_id, keep_title=False):
+    """Title, description, tags and flags for upload (saved in videos.meta["upload"]). keep_title: the title it
+    already has stays (Connor may have approved the Short under it); everything else is written again."""
     from studio import script, topics
     v = db.video(video_id)
     row = script.latest(video_id, "passed")
@@ -3991,6 +3992,9 @@ def metadata(video_id):
     said = " ".join([str(row["hook"] or (st["lines"][0].get("text") if st["lines"] else "") or "")] +
                     [str(ln.get("text") or "") for ln in st["lines"][1:]])
     titles = fitting_titles(titles, said)                    # never "...in One Reheat" over a lightning script
+    kept = (json.loads(v["meta"] or "{}").get("upload") or {}).get("title") if keep_title else None
+    if kept:
+        titles = [kept] + [x for x in titles if x[:100] != kept]
     title = (titles[0] if titles else t["title"])[:100]
     used = db.q("SELECT DISTINCT url FROM sources WHERE video_id=? AND verdict='supported' AND url IS NOT NULL", video_id)
     srcs = [r["url"] for r in used] or [s["url"] for s in (t.get("sources") or []) if s.get("verdict") == "reachable"]

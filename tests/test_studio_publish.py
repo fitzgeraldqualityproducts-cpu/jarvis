@@ -171,8 +171,9 @@ def test_verify_states(yt):
     assert db.one("SELECT privacy FROM published WHERE video_id=?", vid)["privacy"] == "public"
 
 
-def test_worker_waits_in_manual_and_uploads_in_private_mode(yt):
-    from studio import config, db, jobs, pipeline
+def test_worker_waits_in_manual_and_uploads_in_private_mode(yt, monkeypatch):
+    from studio import config, db, jobs, pipeline, video
+    monkeypatch.setattr(video, "metadata", lambda v, keep_title=False: None)      # this Short has no script to describe
     config.set_values(enabled=True)
     pipeline.register()
     vid = _finished_video(db)
@@ -186,8 +187,9 @@ def test_worker_waits_in_manual_and_uploads_in_private_mode(yt):
     assert yt.posts[0]["status"]["privacyStatus"] == "private" and "publishAt" not in yt.posts[0]["status"]
 
 
-def test_public_mode_schedules_with_publish_at(yt):
-    from studio import config, db, jobs, pipeline, publish
+def test_public_mode_schedules_with_publish_at(yt, monkeypatch):
+    from studio import config, db, jobs, pipeline, publish, video
+    monkeypatch.setattr(video, "metadata", lambda v, keep_title=False: None)
     config.set_values(enabled=True, publish_mode="public")
     pipeline.register()
     vid = _finished_video(db)
