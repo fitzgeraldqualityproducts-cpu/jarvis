@@ -162,8 +162,8 @@ def test_short_136_the_words_of_a_day_and_the_places_on_the_way(monkeypatch, tmp
     sc = {"type": "journey", "items": [{"label": "Voyager 1", "value": "a day"}]}
     assert journey.times(journey.items(sc), _words(line, 2.0), 2.0, 7.5) == [pytest.approx(10 * .35)]
     data = json.loads((journey.page(journey.items(sc), [3.5], 5, tmp_path / "p") / "journey.js").read_text()[15:-1])
-    assert [i["name"] for i in data["items"]] == ["Moon", "Sun", "Neptune", "Voyager 1"] and 0 < data["from"] < 1.28
-    assert [i.get("seen", False) for i in data["items"]] == [True] * 3 + [False] and (tmp_path / "p" / "moon.png").exists()
+    assert [i["name"] for i in data["items"]] == ["Moon", "Neptune", "Voyager 1"] and 0 < data["from"] < 1.28
+    assert [i.get("seen", False) for i in data["items"]] == [True] * 2 + [False] and (tmp_path / "p" / "moon.png").exists()
     near = {"type": "journey", "items": [{"label": "Moon", "value": "1 second"}]}
     data = json.loads((journey.page(journey.items(near), [1], 3, tmp_path / "p") / "journey.js").read_text()[15:-1])
     assert [i["name"] for i in data["items"]] == ["Moon"] and data["from"] == 0
@@ -171,3 +171,14 @@ def test_short_136_the_words_of_a_day_and_the_places_on_the_way(monkeypatch, tmp
     said = ["How long would Voyager 1 take to text you back?"]
     assert screentext.blocks_problems(rows, said) and not screentext.blocks_problems(rows, said + journey.texts([sc]))
     assert "Neptune" in screentext.expected_texts({"scenes": [sc]}) and journey.texts([{"type": "number"}]) == []
+
+
+def test_it_stops_only_where_there_is_time_to_look(tmp_path):
+    """The second make of Short 136: the Moon and the Sun were each on screen for half a second."""
+    got = journey.items({"type": "journey", "items": [{"label": "Voyager 1", "value": "a day"}]})
+
+    def passed(at):
+        data = json.loads((journey.page(got, [at], at + 1.5, tmp_path / "p") / "journey.js").read_text()[15:-1])
+        return [i["name"] for i in data["items"] if i.get("seen")]
+    assert passed(1.2) == [] and passed(2.0) == ["Neptune"] and passed(3.0) == ["Moon", "Neptune"]
+    assert passed(4.2) == ["Moon", "Sun", "Neptune"]

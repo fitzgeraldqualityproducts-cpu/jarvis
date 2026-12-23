@@ -1,5 +1,5 @@
 """Films one of NASA's own 3D spacecraft models with Blender (runs inside tools/blender, like the cartoon's drawings).
-In: {"model": a .glb file, "shots": [{"folder", "move", "n", "only"?, "turn"?, "far"?, "aim", "sky", "seed"}], "W", "H", "engine":
+In: {"model": a .glb file, "shots": [{"folder", "move", "n", "only"?, "turn"?, "far"?, "calm"?, "aim", "sky", "seed"}], "W", "H", "engine":
 "eevee"|"cycles", "samples"}. Out: {"clips": [{"out", "ok", "error"?, "seconds"}], "device"}: frames 00001.jpg... in each
 shot's folder. "only" draws just that share (0-1) of the move, as one frame: the scene's still picture.
 
@@ -25,7 +25,7 @@ def mix(a, b, x):
 
 
 MOVES = {        # degrees, degrees, body sizes, degrees, body sizes
-    "circle": lambda x: (mix(-38, 62, ease(x)), mix(4, 24, ease(x)), mix(2.35, 3.3, ease(x)), 0, 0),
+    "circle": lambda x: (mix(-38, 62, ease(x)), mix(4, 24, ease(x)), mix(2.6, 3.4, ease(x)), 0, 0),
     "arrive": lambda x: (mix(118, 100, x), mix(18, 6, x), mix(4.6, 2.5, ease(x) ** 0.8), mix(0, 32, x), 0),
     "pass": lambda x: (mix(200, 244, x), 10, mix(3.5, 2.7, x), mix(0, 14, x), mix(-.45, .35, x)),
     "leave": lambda x: (mix(296, 330, x), mix(26, 10, x), mix(2.5, 3.9, ease(x)), mix(0, 24, x), 0),
@@ -200,6 +200,8 @@ def film(s, fit, cam, shot, W, H):
     for i in range(1 if only is not None else n):
         x = float(only) if only is not None else i / max(1, n - 1)
         around, up, far, spin, side = MOVES[shot["move"]](x)
+        if shot.get("calm"):                             # over a card: it turns but hardly comes closer, so it never reaches the card
+            far = 3.0 + (far - 2.5) * .3
         a, e = math.radians(around + turn), math.radians(up)
         at = Vector((math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), math.sin(e))) * far * float(shot.get("far") or 1)
         cam.location = at

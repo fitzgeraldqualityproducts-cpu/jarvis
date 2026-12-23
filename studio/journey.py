@@ -37,7 +37,10 @@ PLACES = (
 )
 
 
-ON_THE_WAY = ("Moon", "Sun", "Neptune")     # passed on the way out, for a sense of scale (Short 136 had only Earth and Voyager)
+# passed on the way out, for a sense of scale (Short 136 had only Earth and Voyager), the most telling first; only as many as
+# the camera has time to stop at: the Moon and the Sun each flashed by in half a second (its second make)
+ON_THE_WAY = ("Neptune", "Moon", "Sun")
+STOP = 0.95                       # seconds each needs, and the last leg too
 
 
 def on():
@@ -150,6 +153,12 @@ def page(got, at, seconds, folder, start=None):
     near = start[3] if start else 0
     way = [p for p in PLACES if p[1] in ON_THE_WAY and near < p[3] < got[-1][0][3] * .5
            and p[1] not in {r["name"] for r in rows} and all(not .4 < p[3] / r["d"] < 2.5 for r in rows)]
+    legs = [(0, near, 0)] + [(t, p[3], t + .7) for (p, v), t in zip(got, at)]     # (reached, how far, camera leaves again)
+    keep = []
+    for (_, d0, t0), (t1, d1, _) in zip(legs, legs[1:]):
+        here = sorted((p for p in way if d0 < p[3] < d1), key=lambda p: ON_THE_WAY.index(p[1]))
+        keep += here[:max(0, int((t1 - t0) / STOP + .05) - 1)]
+    way = [p for p in way if p in keep]
     rows = [{"name": p[1], "d": p[3], "img": p[4], "size": p[5], "seen": True} for p in ([start] if start else []) + way] + rows
     if not start and way and way[0][3] < got[0][0][3]:
         near = way[0][3] * .45                                 # sets off just short of the first place it passes
