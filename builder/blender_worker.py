@@ -183,6 +183,7 @@ MOODS = {   # brow lift, brow tilt, eye open, mouth width, mouth open, mouth cur
 
 
 BROW_Y = -.168
+SMILE = .042                     # how far the corners of the mouth go up (happy, smug) or down (worried, angry)
 
 
 def ring(at, radius, thick, m, parent=None, rot=(math.pi / 2, 0, 0)):
@@ -257,6 +258,11 @@ class Person:
             box((.095, .026, .024), (0, 0, 0), mat(c.get("brows") or (c["hair"] if c["style"] not in ("curlers", "helmet") else "#4a3a30"), .8), self.brow[side], bevel=.011)
         self.mouth = empty((0, -.192, .062), h, (.12, 0, 0))
         self.inner = ball((1, .035, 1), (0, 0, 0), mat("#4a1218", .6), self.mouth)
+        self.inner.shape_key_add(name="Basis")
+        self.smile = self.inner.shape_key_add(name="smile")              # the corners go up; below zero they go down
+        self.smile.slider_min, self.smile.slider_max = -10, 10
+        for v in self.smile.data:
+            v.co.z += v.co.x ** 2
         self.teeth = box((1, .02, .2), (0, -.028, .62), mat("#ffffff", .3), self.inner, bevel=0)
         hair = mat(c["hair"], .8)
         st = c["style"]
@@ -307,7 +313,7 @@ class Person:
 
     def mood(self, name, t=0.0, over=.12):
         lift, tilt, eye, w, o, curve = MOODS.get(name, MOODS["neutral"])
-        self.now = (w, o)
+        self.now, self.curve = (w, o), curve
         for tt in ((t,) if t == 0 else (t, t + over)):
             last = tt != t or t == 0
             for side, x in (("L", 1), ("R", -1)):
@@ -321,15 +327,20 @@ class Person:
                     self.brow[side].keyframe_insert("rotation_euler", index=1, frame=1 + tt * fps())
                     self.eye[side].keyframe_insert("scale", index=2, frame=1 + tt * fps())
             if last:
-                key(self.inner, "scale", tt, (w * .55, 1, max(.012, o * .55)))
+                self.lips(tt, w * .55, max(.012, o * .55))
+
+    def lips(self, t, w, o):
+        """The mouth at one moment. Its height is a scale, so the curve is set against it to stay the same smile."""
+        key(self.inner, "scale", t, (w, 1, o))
+        key(self.smile, "value", t, min(10, max(-10, self.curve * SMILE / o)))
 
     def talk(self, a, b, seed=1):
         r, t, (w, o) = random.Random(seed), a, self.now
         while t < b:
             k = r.choice((.03, .055, .085, .015, .07))
-            key(self.inner, "scale", t, (w * .55 * r.uniform(.8, 1.1), 1, k))
+            self.lips(t, w * .55 * r.uniform(.8, 1.1), k)
             t += r.uniform(.07, .12)
-        key(self.inner, "scale", b, (w * .55, 1, max(.012, o * .55)))
+        self.lips(b, w * .55, max(.012, o * .55))
 
     def blink(self, seconds, seed=1):
         t = random.Random(seed).uniform(.4, 1.4)
