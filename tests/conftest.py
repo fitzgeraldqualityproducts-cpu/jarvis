@@ -85,6 +85,8 @@ def clipper_home(tmp_path, monkeypatch):
     monkeypatch.setattr(script, "number_check_on", lambda: False)   # other tests' fake Claude answers stay as they are
     monkeypatch.setattr(script, "lookup_on", lambda: False)         # (test_studio_make_sense switches these back on)
     monkeypatch.setattr(script, "polish_on", lambda: False)
+    from studio import coach
+    monkeypatch.setattr(coach, "on", lambda: False)         # nor a coached extra try (test_studio_coach switches it on)
     from studio import obsidian
     monkeypatch.setattr(obsidian, "vault", lambda: None)     # never writes into a real Obsidian vault
     from studio import rules

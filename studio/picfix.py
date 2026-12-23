@@ -88,6 +88,18 @@ def frame_scenes(fr, n_scenes):
             if (k is None or 0 <= int(k) < n_scenes)}
 
 
+# What the labelled final review calls a problem (finalreview.KINDS), and which of those a new picture fixes. A review without
+# labels still goes by the words in PICTURE, which missed "stretched and doubled, with two sets of wings" (2026-12-22).
+REDO_KINDS = ("broken", "wrong", "weak", "repeat")
+
+
+def _is_picture(p, issue):
+    if p.get("kind"):
+        return p["kind"] in REDO_KINDS
+    return bool(PICTURE.search(issue)) and not (TEXT_ONLY.search(issue) and not re.search(
+        r"\b(picture|image|photo|visual)\b", issue, re.I))
+
+
 def flagged(fr, n_scenes):
     """{scene index: issue} for the picture problems a final review found (major and minor)."""
     out = {}
@@ -96,9 +108,10 @@ def flagged(fr, n_scenes):
         issue = str(p.get("issue") or "")
         f = p.get("frame")
         covered = bool(COVERED.search(issue))
-        if f not in where or not covered and (not PICTURE.search(issue) or (TEXT_ONLY.search(issue) and not re.search(
-                r"\b(picture|image|photo|visual)\b", issue, re.I))):
+        if f not in where or not covered and not _is_picture(p, issue):
             continue
+        if p.get("kind") == "broken" and not BROKEN.search(issue[:160]):
+            issue = "broken: " + issue            # so the redo asks for a whole, clean one and drops the reference it copied
         if covered and not issue.startswith(COVERED_TAG):
             issue = COVERED_TAG + issue
         k = where[f]

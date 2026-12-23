@@ -2,7 +2,8 @@
 
 A script is one Claude call: words, scenes, what each scene shows, sounds and the TikTok caption.
 problems() checks it with code (length, pace, hook, scenes, variety, originality); judge() is one more call that scores
-it. A script that fails is rewritten with the notes, at most twice, then dropped."""
+it, by the same rules the writer gets (HOUSE). A script that fails is rewritten with the notes, at most twice. If it is still
+stuck, coach() turns the checks' own answers into help for one last try; after that it is dropped."""
 import json
 import re
 
@@ -11,6 +12,8 @@ from studio.jobs import Permanent, Transient
 
 IDEAS = 10
 REWRITES = 2
+COACHED = 1                  # one more try, with coaching, for a script that is still stuck (2 calls: write and check)
+NOTE = 500                   # a note is never cut in the middle of a sentence: half a note is no help
 SCORES = ("flow", "logic", "progression", "funny", "clarity", "hook", "ending", "format_match", "visuals")
 PASS_EACH, PASS_AVERAGE = 6, 7
 
@@ -46,6 +49,12 @@ like a list of captions, rewrite it.
 Clunky: "You grab a slipper. You swing. You miss. You do not miss the lamp."
 Flows: "So you grab a slipper, take the biggest swing of your life, and miss the mosquito completely, but you do absolutely
 destroy the lamp." """
+# The format came from somebody else's video, so parts of it clash with Connor's rules. The first cartoon's checker only saw the
+# format: it asked for a "wait" at every fix and six steps, which the writer had been told not to do (2026-12-22).
+HOUSE = FLOW + """
+THESE RULES WIN. Where the format says something else (a "wait" line at every fix, more or other steps than five, a calm teller, a
+pun at any price), do what these rules say. Its list of sizes is a direction, not a checklist. The story decides the last line: it
+may be a pun, a twist or a callback, as long as it's funny and clear."""
 # A story Connor watched and liked (2026-12-22). It shows the writer the sound to aim for.
 LIKED = """THE SOUND TO AIM FOR. This one was a success. Learn how it flows, builds and turns,
 but tell yours with more panic; never reuse its events, jokes or lines:
@@ -91,9 +100,15 @@ true, "panic": 1-5 (1 = "this is fine", 5 = screaming; it climbs through the sto
 "strong": [8-15 single words from the story to colour in the captions], "music": "10-20 words: instrumental, mood", "caption":
 "TikTok caption, 1-2 short sentences, no swearing", "hashtags": [3-5 without #]}}{fix}"""
 
-JUDGE_PROMPT = """You are the strict editor of this channel. Check the script against its format.
+JUDGE_PROMPT = """You are the editor of this channel: strict about what's weak, fair about what was asked for.
 
 {brief}
+
+THE WRITER WAS GIVEN THESE RULES. Judge by them, and never ask for something they rule out:
+{flow}
+
+ONLY THIS CAN BE DRAWN, so never ask for a picture of anything else:
+{menu}
 
 SCRIPT:
 {script}
@@ -105,12 +120,48 @@ Long rolling sentences are wanted here; never ask for shorter ones. Judge the id
 objects of the video the format came from. format_match is about structure and pace only: never ask for that video's catchwords, its
 props, a celebration or a closing screen.
 {said}
-Score 1-10 (8 = ready to film): logic, flow (read aloud, is it one person
+First find what's wrong and what works, then score 1-10 (8 = ready to film): logic, flow (read aloud, is it one person
 telling a story, or choppy captions?), progression (does each step top the last, by its own logic?), funny, clarity, hook, ending,
 format_match, visuals (does every shot show what its words mean, with variety?). "unsafe": anything hateful, sexual,
 cruel about real people, about minors, or that teaches something dangerous; empty when there is nothing.
 
-JSON: {{"scores": {{...}}, "unsafe": [], "fixes": ["what to change, concretely"]}}"""
+JSON: {{"fixes": ["what to change and how, one complete note each, under 45 words, the most important first, at most 6"], "keep":
+["what already works and must stay, up to 3"], "biggest": "the one thing that holds it back most, and why", "example": "that part
+rewritten the way you mean it, in the script's own voice, 1-3 sentences", "unsafe": [], "scores": {{...}}}}"""
+
+
+def _whole(note, most=NOTE):
+    """A note as one line, never cut in the middle of a sentence unless its first sentence alone is too long."""
+    t = " ".join(str(note or "").split())
+    if len(t) <= most:
+        return t
+    ends = [m.end() for m in re.finditer(r"[.!?][\"')\u201d\u2019]*(?=\s)", t[:most + 1])]
+    return t[:ends[-1]] if ends else t[:most].rsplit(" ", 1)[0] + " ..."
+
+
+def _tried(script, notes, verdict):
+    """What a failed draft leaves for the next try: its score, what was weak, how it opened and how it ended."""
+    say = spoken(script)
+    ends = [x for x in re.split(r"(?<=[.!?])\s+", say) if x.strip()]
+    return {"average": verdict["average"] if verdict else None, "why": _whole((verdict or {}).get("biggest") or "; ".join(notes[:2]), 300),
+            "opened": " ".join(say.split()[:14]), "ended": " ".join((ends or [""])[-1].split()[-22:])}
+
+
+def coach(tries, verdict):
+    """Help for a script that keeps failing, made from what the checks already said (no call of its own)."""
+    out = ["\n\nTHIS SCRIPT IS STUCK: patching it line by line hasn't worked. This is the last try, so change the approach where it's weak."]
+    v = verdict or {}
+    if v.get("biggest"):
+        out.append(f"THE BIGGEST PROBLEM: {v['biggest']} Solve this first, by rebuilding that part from scratch.")
+    if v.get("example"):
+        out.append(f"What the editor means, as an example (find your own, better version; don't copy it): {v['example']}")
+    if v.get("keep"):
+        out.append("KEEP, because it works: " + "; ".join(v["keep"]))
+    if tries:
+        out.append("ALREADY TRIED, and not good enough, so don't open or end the same way again unless it's under KEEP:\n" + "\n".join(
+            f"- {'scored ' + format(t['average'], '.1f') if t.get('average') is not None else 'failed a basic check'}: opened \"{t['opened']}...\", "
+            f"ended \"...{t['ended']}\". Held back by: {t['why']}" for t in tries[-3:]))
+    return "\n".join(out)
 
 
 def _learned(project):
@@ -253,55 +304,61 @@ def write(video_id, beat=lambda s: None):
     meta = v["meta"]
     notes, draft = meta.get("fix") or [], v["script"]
     example, said = learn.liked(p["id"], LIKED, video_id), learn.said(p["id"])
-    for turn in range(int(meta.get("rewrites") or 0), REWRITES + 1):
+    tries, verdict = list(meta.get("tries") or []), meta.get("judge")
+    for turn in range(int(meta.get("rewrites") or 0), REWRITES + COACHED + 1):
         if draft is None or notes:
-            beat("Writing the script" if draft is None else "Rewriting the script")
+            stuck = draft is not None and turn > REWRITES
+            beat("Writing the script" if draft is None else "Coaching a stuck script" if stuck else "Rewriting the script")
             fix = ""
             if draft is not None:
                 fix = ("\n\nYour last draft:\n" + json.dumps(draft) + "\nRewrite it. Keep what works and fix all of this:\n- "
-                       + "\n- ".join(notes))
+                       + "\n- ".join(notes) + (coach(tries, verdict) if stuck else ""))
             draft = tidy(ask.data(SCRIPT_PROMPT.format(
                 channel=concept.text(p), brief=blueprint.brief(bp), learned=_learned(p) + learn.for_writer(p["id"]),
                 idea=json.dumps({k: idea[k] for k in ("title", "hook", "angle", "category")}),
-                menu=stage.menu(), flow=FLOW, liked=example, words=prod["words"], shot_words=max(3, round(prod["shot_s"] * prod["pace"])),
+                menu=stage.menu(), flow=HOUSE, liked=example, words=prod["words"], shot_words=max(3, round(prod["shot_s"] * prod["pace"])),
                 fix=fix), "script"))
             db.update("videos", video_id, script=draft, title=draft["title"])
         notes = problems(p, draft, video_id)
-        verdict = None
+        verdict, wrote, why = None, draft, notes
         if not notes:
             beat("Checking the script")
             verdict = judge(bp, draft, example, said)
-            notes = verdict["fixes"]
-        learn.keep(video_id, draft, notes, verdict)
-        if verdict:
+            notes = why = verdict["fixes"]
+            seen = verdict
             best = db.video(video_id)["meta"].get("best")
             if notes and best and best["average"] > verdict["average"]:      # the rewrite made it worse: go on from the better one
                 draft, notes, verdict = best["script"], best["fixes"], best["judge"]
                 db.update("videos", video_id, script=draft, title=draft["title"])
             elif notes:
                 db.merge_meta(video_id, best={"average": verdict["average"], "script": draft, "fixes": notes, "judge": verdict})
-        db.merge_meta(video_id, rewrites=turn + 1, fix=notes, judge=verdict)
+        learn.keep(video_id, wrote, why, seen if verdict else None)
+        if notes:
+            tries = (tries + [_tried(wrote, why, seen if verdict else None)])[-4:]
+        db.merge_meta(video_id, rewrites=turn + 1, fix=notes, judge=verdict, tries=tries)
         if not notes:
             learn.passed(video_id, draft)
             return draft
         db.log(f"Script \"{draft['title']}\" needs work: " + "; ".join(notes)[:300], p["id"])
-    raise Permanent("the script didn't pass its checks after two rewrites: " + "; ".join(notes)[:400])
+    raise Permanent(f"the script didn't pass its checks after {REWRITES} rewrites and a coached try: " + "; ".join(notes)[:400])
 
 
 def judge(bp, script, example=LIKED, said=()):
-    """{"scores", "average", "fixes"}: fixes is empty only when it passed."""
+    """{"scores", "average", "fixes", "keep", "biggest", "example"}: fixes is empty only when it passed."""
     show = {"title": script["title"], "scenes": [{k: s[k] for k in ("beat", "place", "panic", "shots")} for s in script["scenes"]]}
-    ans = ask.data(JUDGE_PROMPT.format(brief=blueprint.brief(bp), liked=example, script=json.dumps(show),
+    ans = ask.data(JUDGE_PROMPT.format(brief=blueprint.brief(bp), liked=example, script=json.dumps(show), flow=HOUSE, menu=stage.menu(),
                                        said="The channel's owner said about earlier videos (weigh this most): " + " | ".join(said) + "\n" if said else ""), "script check")
     raw = ans.get("scores") if isinstance(ans, dict) and isinstance(ans.get("scores"), dict) else {}
     try:
         scores = {k: min(10.0, max(0.0, float(raw[k]))) for k in SCORES}
     except (KeyError, TypeError, ValueError):
         raise Transient("the script check came back without all its scores")
-    fixes = ["take this out: " + str(x)[:300] for x in ans.get("unsafe") or [] if str(x).strip()]
+    fixes = ["take this out: " + _whole(x) for x in ans.get("unsafe") or [] if str(x).strip()]
     average = sum(scores.values()) / len(scores)
     weak = [k.replace("_", " ") for k, x in scores.items() if x < PASS_EACH]
     if weak or average < PASS_AVERAGE:
         fixes += [f"weak: {', '.join(weak)}"] if weak else [f"the average score is {average:.1f}, it needs {PASS_AVERAGE}"]
-        fixes += [str(f)[:300] for f in ans.get("fixes") or []][:6]
-    return {"scores": scores, "average": round(average, 1), "fixes": fixes}
+        fixes += [_whole(f) for f in ans.get("fixes") or [] if str(f).strip()][:6]
+    keep = ans.get("keep") if isinstance(ans.get("keep"), list) else []
+    return {"scores": scores, "average": round(average, 1), "fixes": fixes, "keep": [_whole(k, 200) for k in keep if str(k).strip()][:3],
+            "biggest": _whole(ans.get("biggest"), 300), "example": _whole(ans.get("example"), 400)}
