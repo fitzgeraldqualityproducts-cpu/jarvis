@@ -25,7 +25,7 @@ def _project(pid):
     videos = [_video(r["id"]) for r in db.q("SELECT id FROM videos WHERE project_id=? ORDER BY id DESC LIMIT 60", pid)]
     return {**{k: p[k] for k in ("id", "name", "status", "blueprint", "concepts", "concept", "sample_ok", "running")},
             "refs": refs, "videos": videos, "files": concept.files(pid) if p["concept"] else [],
-            "ideas": db.q("SELECT id, title, hook, category FROM ideas WHERE project_id=? AND status='new' ORDER BY id LIMIT 40", pid)}
+            "ideas": [{k: i[k] for k in ("id", "title", "hook", "category", "rating")} for i in write.waiting(pid)[:40]]}
 
 
 def _numbers(m):

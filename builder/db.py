@@ -35,6 +35,8 @@ MIGRATIONS = ["""
     CREATE TABLE examples (id INTEGER PRIMARY KEY, project_id INTEGER, video_id INTEGER, kind TEXT, before TEXT, after TEXT, note TEXT,
         created REAL);
     CREATE INDEX drafts_video ON drafts(video_id)
+""", """
+    ALTER TABLE ideas ADD COLUMN rating REAL
 """]
 
 _conns = {}

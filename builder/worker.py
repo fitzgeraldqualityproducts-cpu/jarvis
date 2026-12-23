@@ -250,6 +250,12 @@ def _needs_ideas():
                   "(p.running='on' OR NOT EXISTS (SELECT 1 FROM ideas i WHERE i.project_id=p.id))", time.time())
 
 
+def _unrated():
+    """A channel with ideas nobody rated yet, so the best one can be made first."""
+    return db.one("SELECT p.id FROM projects p WHERE p.concept IS NOT NULL AND p.not_ideas_before<=? AND "
+                  "(SELECT COUNT(*) FROM ideas i WHERE i.project_id=p.id AND i.status='new' AND i.rating IS NULL)>1", time.time())
+
+
 def tick():
     """One job, if there is one that may run now. True when something was done."""
     tid = _claim("tasks", "status IN ('queued','running')")
@@ -273,6 +279,17 @@ def tick():
         except Exception as e:
             db.run("UPDATE projects SET not_ideas_before=? WHERE id=?", getattr(e, "until", None) or time.time() + 3600, p["id"])
             db.log(f"No new ideas yet: {e}", p["id"])
+        finally:
+            _busy.clear()
+        return True
+    p = _unrated()
+    if p:
+        _busy.set()
+        try:
+            write.rate(p["id"])
+        except Exception as e:                                 # unrated ideas can still be made, so nothing waits for this
+            db.run("UPDATE projects SET not_ideas_before=? WHERE id=?", getattr(e, "until", None) or time.time() + 3600, p["id"])
+            db.log(f"The ideas aren't rated yet: {e}", p["id"])
         finally:
             _busy.clear()
         return True
