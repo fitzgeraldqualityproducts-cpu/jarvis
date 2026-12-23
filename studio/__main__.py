@@ -237,6 +237,9 @@ def _new_looks(argv):
     video.forces_on = lambda: True          # Short 114, pick 2: the push-vs-pull arrows
     video.drawings_on = lambda: True        # Shorts 115/116: the shape and crowd drawings
     from studio import openphoto
+    from studio import craft3d, journey
+    journey.FORCE = True                      # 2026-12-23: the moving distance diagram
+    craft3d.FORCE = True                      # 2026-12-23: a named spacecraft is NASA's own 3D model, filmed moving
     openphoto.FORCE = True                    # 2026-12-22: a second real photo in the opening
     from studio import panels
     panels.FORCE = True                       # 2026-12-22: "two pyramids" shown twice
@@ -445,7 +448,7 @@ def _script(argv):
 
 
 PICTURE_LINES = ("space", "photos", "opening_second", "answer_panels", "detail", "sharpen", "fit", "harden", "failing_replaced", "key_check",
-                 "review_redo", "repeats", "stills", "blank_scenes")
+                 "review_redo", "repeats", "stills", "blank_scenes", "models3d", "journey")
 
 
 def _reviewcal(argv):

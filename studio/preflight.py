@@ -21,7 +21,7 @@ import re
 
 from studio import demo
 
-EXPLAINS = ("equation", "compare", "scale", "steps", "measure", "wave", "temperature", "number", "orbit")
+EXPLAINS = ("equation", "compare", "scale", "steps", "measure", "wave", "temperature", "number", "orbit", "journey")
 CLAIM_BEATS = ("setup", "math", "payoff")
 STOPWORDS = {"that", "this", "these", "those", "your", "with", "from", "into", "than", "then", "they", "there",
              "what", "when", "where", "which", "about", "just", "only", "over", "each", "every", "it's", "that's",
@@ -164,6 +164,9 @@ def _visual(sc):
         return f"calculation card: {sc.get('left')} {sc.get('right')}"
     if t in ("compare", "scale"):
         return f"{'bars' if t == 'compare' else 'sizes'}: " + ", ".join(
+            f"{i.get('label')} {i.get('value')}" for i in sc.get("items") or [] if isinstance(i, dict))
+    if t == "journey":
+        return "a signal travelling from Earth, to scale: " + ", ".join(
             f"{i.get('label')} {i.get('value')}" for i in sc.get("items") or [] if isinstance(i, dict))
     if t == "number":
         return f"the number {sc.get('value')} {sc.get('unit') or ''}".strip()

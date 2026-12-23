@@ -1,0 +1,9 @@
+{
+  "name": "jarvis-studio-hyperframes",
+  "private": true,
+  "description": "Draws the Shorts' moving distance diagram from index.html (studio/journey.py). HyperFrames is Apache-2.0 and runs on this computer with no account; GSAP is free under its standard licence (https://gsap.com/standard-license).",
+  "dependencies": {
+    "gsap": "3.15.0",
+    "hyperframes": "0.10.63"
+  }
+}

@@ -772,6 +772,8 @@ def fix_dark(video_id, scenes, lines, raws, photos, used, look, only=None):
             # a spacecraft on black space (studio/craft.py) is dark by nature too
             # and so are a small Sun or planet drawn on black space (Short 85's became a birthday cake)
             craft = (photos.get(k) or {}).get("shows") == "craft" or (photos.get(k) or {}).get("drawn") is True
+            if (photos.get(k) or {}).get("model3d"):
+                continue                            # a lit machine among stars, filmed: black around it is right
             if not too_dark(raws[k], footage.NIGHT_DARK_MAX if (night and k in photos) or craft else None):
                 continue
             painted = (photos.get(k) or {}).get("painted")
