@@ -167,8 +167,12 @@ CAST = {
             "height": 1.03, "belly": 1.05},
     "worker": {"skin": "#a86f48", "top": "#ef7a2d", "legs": "#3e4a59", "shoes": "#5a3b25", "hair": "#ffd23c", "style": "helmet",
                "height": 1.0, "belly": 1.05},
+    "mailman": {"skin": "#f1c5a0", "top": "#8fbbe8", "legs": "#2f4a7a", "shoes": "#1d1d24", "hair": "#6b3f22", "style": "cap",
+                "height": .97, "belly": .92},
     "boss": {"skin": "#eab999", "top": "#3b3f4c", "legs": "#2b2e39", "shoes": "#111116", "hair": "#6f6f78", "style": "side",
              "height": 1.05, "belly": 1.2},
+    "brother": {"skin": "#f0b48c", "top": "#b8352e", "legs": "#5b6470", "shoes": "#6b4327", "hair": "#8a3f1c", "style": "beard",
+                "height": 1.1, "belly": 1.25},
     "astronaut": {"skin": "#d9a07a", "top": "#f2f4f8", "legs": "#f2f4f8", "shoes": "#c9ced8", "hair": "#3a2a22", "style": "space helmet",
                   "height": 1.0, "belly": 1.15},
 }
@@ -285,6 +289,13 @@ class Person:
                 tube(.07, .06, (x * .3, .04, .2), mat("#e8703a", .5), h, (0, math.pi / 2, 0))
             box((.36, .2, .46), (0, .3, .3), mat("#d5dae3", .5), self.spine, bevel=.04)
             box((.2, .05, .12), (0, -.27, .27), mat("#3b5a9a", .5), self.spine, bevel=.02), ball(.018, (.05, -.3, .28), mat("#ff5040", .4, glow=2), self.spine)
+        elif st == "beard":
+            lathe([(.02, .47), (.10, .455), (.175, .385), (.213, .29), (.21, .22)][::-1], (0, .03, .0), hair, h)
+            for i in range(9):                                     # from ear to ear, under the mouth
+                a = math.radians(-100 + i * 25)
+                ball((.062, .055, .085), (math.sin(a) * .185, -math.cos(a) * .165, -.005 + .05 * abs(math.sin(a))), hair, h, seg=16)
+            for x in (-1, 1):
+                ball((.055, .03, .024), (x * .045, -.215, .108), hair, h, (0, x * .35, 0), seg=16)
         elif st == "side":
             for x in (-1, 1):
                 ball((.045, .13, .09), (x * .18, .05, .27), hair, h)
@@ -425,6 +436,17 @@ def act(p, does, n):
         A["R"].rotation_euler, F["R"].rotation_euler = (-1.25, .1, 0), (-1.15, 0, -.35)
         A["L"].rotation_euler, F["L"].rotation_euler = (.35, -.95, 0), (0, 1.75, 0)
         swing(H, 0, [(k * .15, -.1 if k % 2 else -.03) for k in range(int(n / .15) + 2)])
+    elif does == "sit":         # drops onto the floor, legs out in front
+        x0, y0, z0 = p.root.location
+        low = z0 - (p.hips.location[2] - .13) * p.root.scale[2]
+        for t, z in ((0, z0), (.1, z0 + .03), (.32, low), (.4, low + .03), (.48, low), (n + .7, low)):
+            key(p.root, "location", t, (x0, y0, z))
+        for s in "LR":
+            swing(p.leg[s], 0, [(0, 0), (.32, -1.5), (n, -1.5)])
+            p.leg[s].rotation_euler[2] = x[s] * .22
+        A["R"].rotation_euler, F["R"].rotation_euler = (-.55, .35, 0), (-1.55, 0, -.35)
+        A["L"].rotation_euler, F["L"].rotation_euler = (.1, -.3, 0), (-.6, 0, 0)
+        swing(H, 1, [(0, 0), (.5, .08), (n, .05)])
     elif does == "point":
         swing(A["R"], 0, [(0, 0), (.15, -1.6), (n, -1.55)])
         F["R"].rotation_euler = (0, 0, 0)
@@ -753,6 +775,126 @@ def duck(at, parent=None, rot=(0, 0, 0), color="#ffd22e"):
     return e
 
 
+def dog(at, parent=None, rot=(0, 0, 0), color="#fbf7ee", words=""):
+    """A small fluffy white dog with cream ears and patches: wags, breathes, tilts his head. words: "hoodie" or "tie" dresses him, "cookie" is one in his mouth."""
+    e, n, r = empty(at, parent, rot), bpy.context.scene.frame_end / fps(), random.Random(7)
+    white, cream, tip = mat(color, .95), mat("#efd2a6", .95), mat("#75685c", .95)
+    black, body = mat("#17130f", .25, coat=1), empty((0, 0, 0), e)
+
+    def curls(at2, size, count, m, parent2, k=.03):
+        ball(size, at2, m, parent2)
+        for _ in range(count):                                     # little tufts all over, so he isn't a snowman
+            a, z = r.uniform(0, 2 * math.pi), r.uniform(-.85, .95)
+            q = math.sqrt(1 - z * z)
+            ball((k * r.uniform(.7, 1.2), k * r.uniform(.7, 1.1), k * r.uniform(.8, 1.3)), (at2[0] + size[0] * q * math.cos(a) * .95, at2[1] + size[1] * q * math.sin(a) * .95, at2[2] + size[2] * z * .95), m, parent2, seg=10)
+    curls((0, .12, .27), (.155, .24, .15), 190, white, body), curls((0, -.06, .3), (.15, .13, .17), 130, white, body)
+    for x, y in ((-.085, -.1), (.085, -.1), (-.09, .27), (.09, .27)):
+        tube(.05, .2, (x, y, .11), white, body, r2=.045), ball((.062, .08, .04), (x, y - .025, .035), white, body)
+        for dx in (-.025, .025):
+            ball((.022, .03, .02), (x + dx, y - .085, .03), white, body, seg=10)
+    tail = empty((0, .34, .36), body, (-.5, 0, 0))
+    curls((0, .03, .1), (.045, .045, .12), 45, white, tail, .024)
+    ball((.128, .12, .13), (0, -.07, .43), white, body), ring((0, -.07, .43), .132, .018, mat("#2c3038", .5), body, (.35, 0, 0))
+    bone = empty((.02, -.222, .37), body, (.15, .25, 0))           # his tag
+    box((.05, .012, .02), (0, 0, 0), mat("#2f8f94", .25, .6), bone, bevel=.004)
+    for x in (-1, 1):
+        for z in (-1, 1):
+            ball((.015, .008, .013), (x * .026, 0, z * .009), mat("#2f8f94", .25, .6), bone, seg=12)
+    if "hoodie" in words:                                          # Gus's own, cut down to size
+        teal = mat("#1fa391", .85)
+        ball((.185, .25, .172), (0, .09, .285), teal, body), ball((.182, .155, .185), (0, -.06, .3), teal, body)
+        ring((0, -.03, .435), .15, .04, teal, body, (.35, 0, 0))
+        for x in (-1, 1):
+            tube(.066, .14, (x * .085, -.1, .16), teal, body, r2=.06), tube(.008, .1, (x * .04, -.225, .3), mat("#ffffff", .7), body, (-.2, 0, 0))
+    elif "tie" in words:
+        red = mat("#c9302c", .6)
+        box((.05, .03, .045), (0, -.225, .385), red, body, (.2, 0, 0), bevel=.012)
+        tube(.022, .17, (0, -.232, .275), red, body, (-.05, 0, 0), r2=.042, seg=4)
+    h = empty((0, -.1, .5), body)
+    curls((0, 0, .1), (.17, .15, .15), 70, white, h, .028)
+    for x in (-1, 1):
+        ball((.075, .05, .075), (x * .082, -.105, .15), cream, h), ball((.07, .09, .06), (x * .1, -.01, .215), cream, h)
+        ear = empty((x * .15, -.005, .2), h, (0, -x * .22, 0))
+        ball((.05, .075, .085), (x * .02, 0, -.05), cream, ear), ball((.044, .068, .08), (x * .032, -.005, -.13), tip, ear)
+        for _ in range(7):
+            ball((.018, .022, .04), (x * .04 + r.uniform(-.02, .02), r.uniform(-.06, .05), -.17 + r.uniform(-.025, .03)), tip, ear, seg=10)
+        swing(ear, 1, [(k * .5, -x * (.22 + .1 * (k % 2))) for k in range(int(n / .5) + 2)])
+        ball((.046, .03, .048), (x * .07, -.15, .13), mat("#5d4a3c", .8), h), ball((.038, .028, .041), (x * .07, -.162, .13), black, h)
+        ball((.01, .007, .011), (x * .07 + .012, -.188, .147), mat("#ffffff", .2, glow=1), h, seg=12)
+    ball((.082, .075, .062), (0, -.145, .055), white, h)
+    for x in (-1, 1):
+        ball((.045, .04, .038), (x * .034, -.195, .04), mat("#ebe4da", .95), h), ball((.03, .025, .02), (x * .03, -.19, .008), mat("#a79c90", .95), h)
+    ball((.031, .022, .024), (0, -.232, .075), black, h), ball((.034, .015, .01), (0, -.205, .003), mat("#3a2723", .6), h)
+    if "cookie" in words:
+        cookie((0, -.245, -.035), h, (math.pi * .5, 0, 0)).scale = (.75, .75, .75)
+    for x, z, t in ((-.05, .27, -.35), (0, .285, .05), (.05, .27, .4), (-.02, .275, -.1), (.025, .28, .2)):
+        ball((.02, .024, .06), (x, -.03, z), white if x else cream, h, (.25, t, 0), seg=12)
+    for k in range(int(n / .12) + 2):
+        key(tail, "rotation_euler", k * .12, .55 if k % 2 else -.55, 1)
+    t = 0.0
+    while t <= n + .5:
+        key(body, "scale", t, 1.0, 2), key(body, "scale", t + .25, 1.02, 2)
+        t += .5
+    swing(h, 1, [(0, 0), (min(.35, n / 3), .3), (max(.7, n * .7), .3), (max(1.0, n), -.05)])
+    return e
+
+
+def cookie(at, parent=None, rot=(0, 0, 0), color="#d49a55"):
+    e = empty(at, parent, rot)
+    lathe([(.001, 0), (.1, 0), (.115, .012), (.1, .028), (.001, .032)], (0, 0, 0), mat(color, .85), e, smooth=1)
+    for k in range(9):
+        a, d = k * 2.4, .02 + .009 * k
+        ball((.016, .016, .009), (d * math.cos(a), d * math.sin(a), .029), mat("#4a2a18", .5), e, seg=12)
+    return e
+
+
+def chair(at, parent=None, rot=(0, 0, 0), color="#2b2f3a"):
+    """The boss's big swivel chair, facing the camera. The seat is .5 high."""
+    e, m, steel = empty(at, parent, rot), mat(color, .45, coat=.5), mat("#b9bec8", .25, 1.0)
+    for k in range(5):
+        a = k * 2 * math.pi / 5 + .3
+        tube(.026, .34, (.16 * math.cos(a), .16 * math.sin(a), .07), steel, e, (0, math.pi / 2, a)), ball((.035, .035, .035), (.32 * math.cos(a), .32 * math.sin(a), .035), mat("#1b1b22", .5), e, seg=16)
+    tube(.035, .34, (0, 0, .23), steel, e)
+    box((.66, .6, .14), (0, 0, .43), m, e, bevel=.06), box((.66, .15, .95), (0, .3, .95), m, e, (-.08, 0, 0), bevel=.07)
+    for x in (-1, 1):
+        box((.09, .46, .07), (x * .37, -.02, .72), m, e, bevel=.03), tube(.022, .24, (x * .37, .05, .58), steel, e)
+        ball((.013, .01, .013), (x * .15, .215, 1.1), steel, e, seg=10), ball((.013, .01, .013), (x * .15, .225, .85), steel, e, seg=10)
+    return e
+
+
+def ducks(at, size, n, wide, seed=4, before=0):
+    """Rubber ducks everywhere, all looking the same way, hopping. size = how many; no duck stands inside another."""
+    r, first = random.Random(seed), duck((0, 0, -9))
+    parts = [(o, o.matrix_world.copy()) for o in first.children]
+    bpy.context.view_layer.update()
+    w, d, cx, cy = wide
+    step = .33 / math.sqrt(max(.3, size))
+    spots = [(cx - w / 2 + i * step, cy - d / 2 + j * step) for i in range(int(w / step)) for j in range(int(d / step))]
+    r.shuffle(spots)
+    for x, y in spots[:int(150 * size)]:
+        e = empty((x + r.uniform(-.06, .06), y + r.uniform(-.06, .06), at[2]), rot=(0, 0, r.uniform(-.5, .5)))
+        k = r.uniform(.95, 1.35)
+        e.scale = (k, k, k)
+        for o, _ in parts:                                          # the same mesh for all of them: hundreds cost nothing
+            c = o.copy()
+            bpy.context.collection.objects.link(c)
+            c.parent = e
+        ph, z = r.uniform(0, .3), at[2]
+        for i in range(int(n / .16) + 3):
+            key(e, "location", ph + (i - 1) * .16, z + (.07 if i % 2 else 0), 2)
+
+
+def beam(at, parent=None, rot=(0, 0, 0), color="#7a4e2c", words="DUCK"):
+    """A low wooden beam right across the room, with a sign on it. Its underside is at eyebrow height."""
+    e = empty((0, at[1] + .45, 1.52), parent, rot)                  # behind the people, in front of whoever stands at the back
+    box((7, .2, .24), (0, 0, .12), mat(color, .8), e, bevel=.02)
+    for x in (-2.4, 2.9):
+        box((.2, .2, 1.6), (x, 0, -.75), mat(color, .8), e, bevel=.02)
+    box((.62, .03, .2), (at[0], -.115, .12), mat("#ffd23c", .6), e, bevel=.012)
+    text(words, min(.15, .75 / max(4, len(words))), (at[0], -.134, .12), mat("#1b1b22", .7), e, depth=.002)
+    return e
+
+
 def hole(at, parent=None, rot=(0, 0, 0), color="#17131a"):
     """A smashed hole in the wall behind a spot."""
     e, r = empty(at, parent, rot), random.Random(8)
@@ -899,13 +1041,13 @@ def toast(at, parent=None, rot=(0, 0, 0), color="#5a3420"):
 THINGS = {"bottle": bottle, "glass": glass, "slipper": slipper, "bucket": bucket, "phone": phone, "pan": pan, "hammer": hammer, "pizza": pizza,
           "money": money, "cake": cake, "sign": sign, "boxes": boxes, "ladder": ladder, "cat": cat, "duck": duck, "hole": hole, "car": car,
           "police car": police_car, "truck": truck, "toast": toast, "paper": paper, "screen": screen, "printer": printer,
-          "megaphone": megaphone}
+          "megaphone": megaphone, "dog": dog, "beam": beam, "cookie": cookie, "chair": chair}
 # how each is held: where it sits in the hand, and how it's turned
 HOLDS = {"bottle": ((0, -.05, -.1), (math.pi * .5, 0, 0)), "glass": ((0, -.05, -.1), (math.pi * .5, 0, 0)),
          "slipper": ((0, -.02, -.17), (math.pi * .5, 0, math.pi)), "phone": ((0, -.055, -.05), (math.pi * .5, 0, 0)),
          "bucket": ((0, 0, -.33), (0, 0, 0)), "pan": ((0, .0, -.3), (-math.pi * .5, 0, 0)), "hammer": ((0, -.13, -.04), (math.pi * .5, 0, 0)),
-         "money": ((0, -.08, -.05), (.4, 0, 0)), "pizza": ((0, -.2, -.05), (math.pi * .5, 0, 0)), "cake": ((0, -.2, -.07), (math.pi * .5, 0, 0)),
-         "sign": ((0, .0, -.05), (math.pi * .5, 0, 0)), "paper": ((0, -.06, -.06), (math.pi * .5, 0, 0)), "duck": ((0, -.1, -.05), (math.pi * .5, 0, 0)), "cat": ((0, -.18, -.1), (math.pi * .5, 0, 0)), "megaphone": ((0, -.27, .06), (0, 0, 0))}
+         "money": ((0, -.08, -.05), (.4, 0, 0)), "pizza": ((0, -.2, -.05), (math.pi * .5, 0, 0)), "cookie": ((0, -.12, -.07), (math.pi * .5, 0, 0)), "cake": ((0, -.2, -.07), (math.pi * .5, 0, 0)),
+         "sign": ((0, .0, -.05), (math.pi * .5, 0, 0)), "paper": ((0, -.06, -.06), (math.pi * .5, 0, 0)), "duck": ((0, -.1, -.05), (math.pi * .5, 0, 0)), "cat": ((0, -.18, -.1), (math.pi * .5, 0, 0)), "dog": ((0, -.22, -.1), (math.pi * .5, 0, 0)), "megaphone": ((0, -.27, .06), (0, 0, 0))}
 
 
 # ------------------------------------------------------------------------------------------ places
@@ -1271,7 +1413,9 @@ def build(shot, job):
             p.talk(0, n, 7)
         for item, side in (c.get("holds") or {}).items():
             at, rot = HOLDS[item]
-            if c.get("does") == "raise" and item not in ("pizza", "slipper", "pan", "bucket"):      # the hand is upside down up there
+            if item in ("pizza", "cookie") and c.get("does") in ("hold", "sit"):                   # flat in the hand it's only an edge
+                rot = (3.27 if c["does"] == "hold" else 3.67, 0, 0)
+            if c.get("does") == "raise" and item not in ("pizza", "cookie", "slipper", "pan", "bucket"):      # the hand is upside down up there
                 at, rot = (0, 0, min(at[1], -.1) - .06), (math.pi, 0, 0)
             elif c.get("does") == "call":                      # flat to the camera, so it reads as a phone
                 rot = (0, 0, 0)
@@ -1293,7 +1437,7 @@ def build(shot, job):
         k = x["kind"]
         kw = {"color": x["color"]} if x.get("color") else {}
         if k in THINGS:
-            if k in ("sign", "truck", "paper", "screen", "printer") and x.get("text"):
+            if k in ("sign", "truck", "paper", "screen", "printer", "beam", "dog") and x.get("text"):
                 kw["words"] = x["text"]
             e = THINGS[k](x["at"], rot=tuple(x.get("rot", (0, 0, 0))), **({} if k == "glass" else kw))
             e.scale = (x.get("size", 1) if k != "screen" else 1,) * 3
@@ -1303,6 +1447,11 @@ def build(shot, job):
                 z = x["at"][2]
                 for t, dz in ((0, -.16), (.25, -.16), (.4, .3), (.5, .36), (.6, .3), (.75, -.03), (n + .1, -.03)):
                     key(e, "location", t, (x["at"][0], x["at"][1], z + dz))
+            if x.get("escapes"):                                    # jumps up and out through the window, tumbling
+                (a, b, z), t0 = x["at"], min(.35, n * .2)
+                for t, at in ((0, (a, b, z)), (t0, (a, b, z)), (t0 + .22, (a + .1, b + .25, z + .75)), (t0 + .55, (1.25, 2.0, 1.72)), (t0 + 1.0, (1.5, 5.5, 2.5)), (t0 + 1.5, (1.9, 11, 1.0))):
+                    key(e, "location", t, at)
+                swing(e, 0, [(t0, 0), (t0 + .22, -.5), (t0 + 1.5, -7.5)])
             if x.get("drops"):
                 key(e, "location", 0, (x["at"][0], x["at"][1], x["at"][2] + 2.2)), key(e, "location", min(n, .3), tuple(x["at"]))
         elif k == "paint":
@@ -1319,6 +1468,9 @@ def build(shot, job):
         elif k == "papers":
             wide, count = {"town": ((16, 16, 0, 3), 9000), "street": ((13, 9, 0, -1.2), 7500)}.get(shot["set"], ((6.0, 5.4, .2, -.7), 2600))
             papers(.36 * x.get("size", 1), n, .36 * x.get("before", 0), x.get("seed", 6), wide, count)
+        elif k == "ducks":
+            place = {"town": (13, 12, 0, 6), "street": (7, 5.5, 0, -.6), "bathroom": (5.2, 3.6, .2, -.2)}.get(shot["set"], (5.4, 3.8, .3, -.3))
+            ducks((0, 0, 0), x.get("size", 1), n, place, x.get("seed", 4))
         elif k == "jet":
             jet(x["at"], x.get("color") or "#4aa3df", n, x.get("size", 1))
         elif k == "crowd":
