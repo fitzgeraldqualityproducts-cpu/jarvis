@@ -252,6 +252,15 @@ def test_a_video_comes_out_vertical_with_sound(tmp_path):
     assert not (tmp_path / "w.mp4").exists()
 
 
+def test_phrase_captions_break_where_the_voice_does():
+    words = [[0, .2, "Oh", 0], [.2, .4, "no,", 0], [.4, .6, "that's", 0], [.6, .8, "not", 0], [.8, 1, "me,", 0], [1.9, 2.1, "that's", 0], [2.1, 2.5, "a", 0], [2.5, 2.9, "goddamn", 0], [2.9, 3.2, "dog!", 0]]
+    got = [" ".join(w[2] for w in g) for g in compose.phrases(words)]
+    assert got == ["Oh no,", "that's not me,", "that's a", "goddamn dog!"]
+    a, b = compose.phrase(["that's", "not", "me,"], 1), compose.phrase(["that's", "not", "me,"], 3)
+    assert a.shape == b.shape and a.shape[1] <= compose.W and (a != b).any()
+    assert compose.phrase(["!"], 1) is None
+
+
 # ------------------------------------------------------------------------------------------ the story's own rules
 def test_tiktoks_own_closing_screen_is_not_part_of_the_format():
     from builder import blueprint

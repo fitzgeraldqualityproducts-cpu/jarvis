@@ -31,7 +31,7 @@ CAST = {"gus": "the star: young man, messy blond hair, teal hoodie, jeans, red s
         "neighbor": "old neighbour in a pink robe and curlers", "cop": "police officer", "worker": "worker in a helmet",
         "mailman": "mailman in light blue with a cap", "boss": "his boss in a dark suit", "brother": "his brother-in-law: red shirt, big beard", "astronaut": "astronaut in a white space suit"}
 DOES = ("stand", "wave", "panic", "scream", "pour", "hips", "hold", "stumble", "swat", "raise", "point", "walk", "run", "facepalm", "shrug",
-        "dance", "fall", "carry", "call", "announce", "sit")
+        "dance", "fall", "carry", "call", "announce", "sit", "sleep", "fly", "carried")
 MOODS = ("neutral", "happy", "smug", "worried", "shocked", "angry", "dead inside", "scream")
 HOLDS = ("bottle", "glass", "slipper", "phone", "bucket", "pan", "hammer", "money", "pizza", "cake", "sign", "duck", "cat", "paper", "megaphone", "dog", "cookie")
 OBJECTS = ("bottle", "glass", "slipper", "bucket", "phone", "pan", "hammer", "pizza", "money", "cake", "sign", "boxes", "ladder", "cat",
@@ -52,7 +52,7 @@ def menu():
     return (f"PLACES:\n{places}\nPEOPLE: " + "; ".join(f"{k} ({v})" for k, v in CAST.items()) +
             f"\nACTIONS: {', '.join(DOES)}\nMOODS: {', '.join(MOODS)}\nCAN HOLD: {', '.join(HOLDS)}"
             f"\nTHINGS: {', '.join(THINGS)}. Each takes size 0.5-3 and color #hex. flood = liquid of any colour over the whole floor, size = "
-            f"how deep; papers = loose sheets piling up over the whole floor, size = how deep (3 = up to the neck); hole = smashed wall (spot wall); jet = liquid bursting from it (same spot); sign, tag, truck, paper and screen show \"text\" (12 letters). screen = the email on an office computer (left desk or right desk, camera thing on that desk). Someone who holds a sign or paper gets \"text\" too; a paper leaves the face free, a sign covers it. printer = an office printer gone mad, throwing pages (its \"text\" = a big red button that says that). paint = \"text\" painted on every roof (town) or across the Earth (space). ducks = a crowd of hopping rubber ducks over the whole floor, size = how many. dog = a small fluffy white dog, wagging (\"text\" hoodie or tie dresses him, cookie puts one in his mouth). chair = the boss's big swivel chair; a dog, cat or duck in the same spot sits in it. beam = a low wooden beam across the room at forehead height, \"text\" on its sign. megaphone is held with the action announce. Town signs go on roof left, roof right, roof near and far.  enters: drops (falls in), "
+            f"how deep; papers = loose sheets piling up over the whole floor, size = how deep (3 = up to the neck); hole = smashed wall (spot wall); jet = liquid bursting from it (same spot); sign, tag, truck, paper and screen show \"text\" (12 letters). screen = the email on an office computer (left desk or right desk, camera thing on that desk). sleep = lies on the floor asleep with Zzz; carried = hangs limp in the arms of the other person in the shot; fly = launched through the air. Someone who holds a sign or paper gets \"text\" too; a paper leaves the face free, a sign covers it. printer = an office printer gone mad, throwing pages (its \"text\" = a big red button that says that). paint = \"text\" painted on every roof (town) or across the Earth (space). ducks = a crowd of hopping rubber ducks over the whole floor, size = how many. dog = a small fluffy white dog, wagging (\"text\" hoodie or tie dresses him, cookie puts one in his mouth). chair = the boss's big swivel chair; a dog, cat or duck in the same spot sits in it. beam = a low wooden beam across the room at forehead height, \"text\" on its sign. megaphone is held with the action announce. Town signs go on roof left, roof right, roof near and far.  enters: drops (falls in), "
             f"drives (rolls in), pops (jumps up, like toast), escapes (flies out through the window). Stay until \"gone\" lists them: {', '.join(STAYS)}."
             f"\nLAMP: \"lamp_falls\": true in a living_room shot knocks the lamp over; it stays down."
             f"\nCAMERA: {', '.join(CAMERAS)} (thing = a close look at one thing; far = the whole street, or the town from much higher up); moves: {', '.join(MOVES)}"
@@ -145,6 +145,12 @@ def order(shot, place, night, seconds, out, seed=0):
             x += .7                                            # two people never stand inside each other
         p = {"who": c["who"], "at": [x, y], "turn": TURNS[c["facing"]] + (6 if c["facing"] == "camera" else 0), "mood": c["mood"],
              "does": c["does"], "mess": c["mess"]}
+        if c["does"] == "carried":                                 # in the arms of whoever else is there
+            if len(shot["cast"]) > 1:
+                other = shot["cast"][1 if i == 0 else 0]
+                p["in_arms"] = other["who"]
+            else:
+                p["does"] = "fly"
         if c["becomes"]:
             p["then"] = [c["becomes"], round(seconds * .3, 2)]
         if c["holds"]:
@@ -152,6 +158,12 @@ def order(shot, place, night, seconds, out, seed=0):
         if c.get("text"):
             p["text"] = c["text"]
         cast.append(p)
+    for p in cast:
+        who = p.pop("in_arms", None)
+        by = next((o for o in cast if o["who"] == who), None)
+        if by:
+            by["does"], by["turn"], p["turn"] = "carry", 0, 0
+            p["at"] = [by["at"][0], by["at"][1] - .34]
     for t in shot["things"]:
         spot = spots[t["spot"]]
         p = {"kind": t["kind"], "at": list(spot), "size": t["size"], "seed": seed % 7 + len(props), "color": t["color"], "start": t.get("start", 0)}
@@ -172,6 +184,8 @@ def order(shot, place, night, seconds, out, seed=0):
     cam, on = shot["camera"], shot["camera"]["on"]
     focus = on if on in CAST else list(spots[on]) if on else (cast[0]["who"] if cast else props[0]["at"])
     view = "sky" if place == "town" else cam["shot"]
+    if any(p["does"] in ("fly", "carried", "sleep") for p in cast) and view in ("medium", "close", "low", "two"):
+        view = "wide"                                               # a whole body lying sideways needs the room
     if view == "far" and place != "street":
         view = "wide"
     if view == "thing" and any(t["kind"] in ("flood", "papers", "ducks", "beam", "crowd", "car", "truck", "police car", "ladder") for t in shot["things"][:1]):
