@@ -194,7 +194,7 @@ def _retry(req):
     v = _v(req, "failed")
     state = "writing" if not v["script"] or not (v["meta"].get("judge") and not v["meta"].get("fix")) else "checking" if v["path"] else "making"
     if state == "writing":
-        db.merge_meta(v["id"], rewrites=0, fix=[], best=None, judge=None)
+        db.merge_meta(v["id"], rewrites=0, fix=[], best=None, judge=None, tries=None)
         db.update("videos", v["id"], script=None)
     db.update("videos", v["id"], state=state, attempts=0, not_before=0, error=None)
     return "Trying again."
@@ -204,7 +204,7 @@ def _rescript(req):
     v = _v(req, "ready", "held", "failed", "rejected", *worker.ACTIVE)
     if v["owner"]:
         raise ValueError("I'm in the middle of this one. Press stop first.")
-    db.merge_meta(v["id"], rewrites=0, fix=[], best=None, judge=None, look=None)
+    db.merge_meta(v["id"], rewrites=0, fix=[], best=None, judge=None, tries=None, look=None)
     db.update("videos", v["id"], state="writing", script=None, path=None, attempts=0, not_before=0, error=None, checks=[])
     return "Writing a new script for the same idea."
 
