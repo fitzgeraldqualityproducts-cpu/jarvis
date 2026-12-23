@@ -51,7 +51,7 @@ NASA_PHOTO_SKIP = ("lunar orbiter", "mosaic", "framelet", "framelets", "photogra
 _NASA_PHOTO_SKIP = re.compile("|".join(rf"(?<!\w){re.escape(w)}(?!\w)" for w in NASA_PHOTO_SKIP))
 # Short 113 (2026-12-20): NASA's library also holds 1990s computer renders of the station (9802669, 9510834) that
 # read as CGI next to real photos. A "photo" whose words say it is drawn or rendered is no photo.
-NASA_RENDER = re.compile(r"\b(?:artist'?s?|artists') (?:concept|impression|rendering|illustration|depiction)s?\b|"
+NASA_RENDER = re.compile(r"\b(?:artist'?s?|artists') (?:\w+ )?(?:concept|impression|rendering|illustration|depiction)s?\b|"
                          r"\b(?:illustrations?|renderings?|rendered|computer[- ]generated|cgi|animation|animated|"
                          r"simulation|simulated|graphic|concept art|3-?d model)\b", re.I)
 
