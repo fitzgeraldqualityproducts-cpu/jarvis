@@ -1795,6 +1795,14 @@ POV = re.compile(r"\b(?:from )?(?:a |the |one )?(?:person|viewer)(?:'s|\u2019s)?
                  r"view|eyes)\b", re.I)
 FIX_TAILS = {"creepy": "cheerful, clean and natural, nothing dripping, no blood-red colours",
              "blurred face": "the face sharp and in focus, no background blur over the person"}
+# Short 136 (2026-12-23): the picture model bent the nose of a whole person on a porch, whose face was only 82 px tall.
+# A small painted face is retaken with the person turned away, or as a close shot when the face is the point.
+SMALL_FACE = 0.13       # a painted face smaller than this share of the picture's height comes out bent
+SMALL_FACE_FAIL = "a small painted face"
+TURNED_AWAY = "person seen from behind, back to the camera, face not visible"
+FACE_CLOSE = "close portrait from the chest up, one large clear face"
+NEEDS_FACE = re.compile(r"\b(faces?|smil\w*|grin\w*|laugh\w*|cry\w*|frown\w*|eyes?|mouths?|yell\w*|shout\w*|scream\w*|"
+                        r"asleep|sleep\w*|yawn\w*|sneez\w*|blink\w*)\b", re.I)
 SPACE_WORLD = re.compile(r"\b(space|orbit|void|starry|stars|cosmos|galaxy|asteroid belt)\b", re.I)
 
 
@@ -1834,6 +1842,29 @@ def _harden_fails(scenes, idx, sims, cols, best):
 def shows_person(sc):
     """Does this scene's picture idea have a person in it?"""
     return isinstance(sc, dict) and bool(PERSON.search(POV.sub(" ", str(sc.get("art") or ""))))
+
+
+def _face_share(path):
+    """The size of the biggest face in a painted picture, as a share of its height; 0 when no face is found."""
+    try:
+        from PIL import Image
+        from studio import motion
+        with Image.open(path) as im:
+            box = motion.face_box(im.convert("RGB"))
+        return float(box[2]) if box else 0.0
+    except Exception:
+        return 0.0
+
+
+def _small_face(sc, path):
+    """Did the picture model paint a person whose face is too small to come out right? (A crowd's faces are fine.)"""
+    return shows_person(sc) and not is_crowd(str(sc.get("art") or "")) and \
+        0 < _face_share(path) < _cfg_num("small_face", SMALL_FACE)
+
+
+def face_framing(sc):
+    """The words that go first in the retake of a picture with a small face."""
+    return FACE_CLOSE if NEEDS_FACE.search(str(sc.get("art") or "")) else TURNED_AWAY
 
 
 def fix_tail(fails):
@@ -1881,6 +1912,9 @@ def harden(video_id, scenes, lines, raws, look="diagram"):
                 if len(got) >= 2:
                     best[rest[0]] = max(got)
         fails = {i: _harden_fails(scenes, i, row[i], cols, best) for i in order}
+        small = {i for i in order if _small_face(scenes[i], raws[i])}
+        for i in small:                            # its face can't be sharp either: one fault, not two
+            fails[i] = [f for f in fails[i] if f != "blurred face"] + [SMALL_FACE_FAIL]
         bad = [i for i in order if fails[i]]
         rep["failed"] = {i + 1: fails[i] for i in bad}
         if not bad:
@@ -1892,6 +1926,8 @@ def harden(video_id, scenes, lines, raws, look="diagram"):
             p = prompt(scenes[i], lines[i] if i < len(lines) else "", look)
             tail = fix_tail(fails[i])
             p = f"{p}, {tail}" if tail else p
+            if i in small:                         # nor "far away and small" because the person holds a phone
+                p = f"{face_framing(scenes[i])}, {p}".replace(f", {HARD_TAIL}", "")
             for t in range(1, HARDEN_TAKES + 1):
                 seed = int(video_id) * 100 + i + 30000 + 1000 * t          # seeds no other picture uses
                 w = _with_ref({"prompt": p, "seed": seed}, scenes[i], refs)
@@ -1910,6 +1946,11 @@ def harden(video_id, scenes, lines, raws, look="diagram"):
             lo = _cfg_num("picture_fit_min", FIT_MIN)
             for n, (i, out) in enumerate(takes):
                 f2 = _harden_fails(scenes, i, s2[n], cols, best)
+                if i in small:
+                    if _small_face(scenes[i], out):
+                        f2.append(SMALL_FACE_FAIL)
+                    elif not _face_share(out):      # turned away: no face to be sharp
+                        f2 = [f for f in f2 if f != "blurred face"]
                 if float(fit2[n][n]) >= lo and len(f2) < len(fails[i]):
                     raws[i], fails[i] = out, f2
                     if i + 1 not in rep["retaken"]:

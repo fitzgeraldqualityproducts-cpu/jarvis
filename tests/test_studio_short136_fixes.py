@@ -55,3 +55,41 @@ def test_the_plain_renderers_closing_words_start_where_asked():
     first = [int(np.nonzero(video.end_card_frame(base, dict(text="A day old.", **extra), pal).any(axis=(1, 2)))[0][0])
              for extra in ({}, {"top": 787})]
     assert first[1] - first[0] == 787 - 560
+
+
+# ---------- the bent nose: small painted faces are taken again ----------
+
+def _faces(monkeypatch, sizes):
+    from pathlib import Path
+    monkeypatch.setattr(art, "_face_share", lambda p: sizes[Path(p).name if Path(p).name in sizes else "retake"])
+
+
+def test_only_a_small_face_of_one_person_counts(monkeypatch):
+    _faces(monkeypatch, {"small": 0.061, "big": 0.4, "none": 0.0, "retake": 0.0})
+    porch = {"art": "a woman on a front porch holding up a phone at sunset"}
+    assert art._small_face(porch, "small")
+    assert not art._small_face(porch, "big") and not art._small_face(porch, "none")
+    assert not art._small_face({"art": "a stadium packed with a crowd of people"}, "small")
+    assert art.face_framing(porch) == art.TURNED_AWAY
+    assert art.face_framing({"art": "a man yelling at the Sun"}) == art.FACE_CLOSE
+
+
+@pytest.mark.parametrize("retake, used", [(0.0, True), (0.3, True), (0.05, False)])
+def test_a_small_face_is_painted_again_turned_away(monkeypatch, tmp_path, retake, used):
+    from studio import engines
+    _faces(monkeypatch, {"first.png": 0.061, "retake": retake})
+    monkeypatch.setattr(engines, "outputs_dir", lambda *a: tmp_path)
+    monkeypatch.setattr(art, "clip_scores", lambda paths, texts: [[0.3] * len(texts) for _ in paths])
+    monkeypatch.setattr(art, "fit_scores", lambda paths, texts: [0.9] * len(paths))
+    asked = []
+
+    def run(_env, _worker, job):
+        asked.extend(im["prompt"] for im in job["images"])
+        for im in job["images"]:
+            Image.new("RGB", (8, 8)).save(im["out"])
+    monkeypatch.setattr(engines, "run", run)
+    scenes = [{"art": "a woman on a front porch holding up a phone at sunset"}]
+    raws, rep = art.harden(136, scenes, ["Text it Monday."], {0: str(tmp_path / "first.png")})
+    assert rep["failed"] == {1: [art.SMALL_FACE_FAIL]} and asked
+    assert all(p.startswith("person seen from behind") and "porch" in p and art.HARD_TAIL not in p for p in asked)
+    assert ("first.png" not in str(raws[0])) == used and bool(rep["still"]) != used

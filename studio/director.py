@@ -26,7 +26,7 @@ RULES = """You are the visual director of a YouTube Shorts science channel. Belo
 THE GOAL: with the sound off, someone should be able to follow the story and feel the surprise. Each picture does one job: it shows the exact thing its line says, happening.
 
 WHO MAKES THE PICTURES
-- A photo-real picture model paints them. It is good at landscapes, skies, oceans, streets, rooms, animals, everyday objects, and one clear subject in good light. It is bad at anything with writing on it, hands and faces up close, exact counts, named machines, see-through or invisible things, two scales in one frame, and ideas (it can't paint "sound", "gravity" or "173 times").
+- A photo-real picture model paints them. It is good at landscapes, skies, oceans, streets, rooms, animals, everyday objects, and one clear subject in good light. It is bad at anything with writing on it, hands, small faces, exact counts, named machines, see-through or invisible things, two scales in one frame, and ideas (it can't paint "sound", "gravity" or "173 times").
 - Real photos exist for named things: planets, the Moon, spacecraft, telescopes, aircraft, landmarks. Put the exact name in "real" and that photo is used: the one the script means ("Great Pyramid of Giza", not "pyramid"). Always do this for planets seen whole and for any named machine, and give "setting" (the place without the thing) as the fallback for machines. A line about a spacecraft shows the spacecraft itself, never its launch rocket, unless the line is about the launch.
 - Diagrams are drawn exactly, with correct labels, as a card in the middle of the picture. Anything about a number, a size, a distance, a comparison or an invisible process belongs in a diagram, not in paint. When a card is up, the picture behind it is calm, with its subject in the top third.
 
@@ -46,7 +46,7 @@ Pick "headline" only when nothing fits. The first scene shows the hook's words b
 HONESTY AND SCREEN TEXT
 - Show only numbers the voice has said by then, with the same number and unit, commas in big ones. Labels under 6 words, and they never add a fact the voice doesn't say.
 - Never a painted chart, gauge, experiment or measurement. Those are diagrams.
-- People wear ordinary outdoor or work clothes. Never swimwear or bare skin, so no sunbathers or swimmers.
+- People wear ordinary outdoor or work clothes. Never swimwear or bare skin, so no sunbathers or swimmers. A person shown whole is seen from behind or turned away, because small painted faces come out bent; show a face only in a close shot.
 - If a line imagines something, show the imagined thing in one believable scene.
 
 THREE SCENES THAT WORK (learn the thinking, don't copy)
