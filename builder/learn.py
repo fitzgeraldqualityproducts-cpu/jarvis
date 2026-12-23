@@ -22,6 +22,7 @@ SAID = 6                   # Connor's latest remarks shown to the writer
 EXAMPLES = 4               # example scripts shown to the writer, so it learns the sound and not one plot
 APPROVED = 3               # at most this many of them are Connor's approved ones
 WEEK = 7 * 86400
+RETIRED = ("format_match", "visuals")          # scored until 2026-12-23, when the judge still saw pictures and the reference's beats
 NOTE = ("Cartoons", "Cartoon maker")
 ADVICE = {
     "flow": "it reads like captions, not like one person telling a story",
@@ -85,7 +86,7 @@ def mistakes(project_id, since=0):
     rows = db.q("SELECT notes, scores FROM drafts WHERE project_id=? AND made_by='jarvis' AND created>=? ORDER BY id DESC LIMIT ?", project_id, since, RECENT)
     n = Counter()
     for r in rows:
-        bad = {k for k, x in (db.loads(r["scores"], {}) or {}).items() if x < WEAK}
+        bad = {k for k, x in (db.loads(r["scores"], {}) or {}).items() if x < WEAK and k not in RETIRED}
         if not r["scores"]:                                        # it never got to the scores: code found something
             for note in db.loads(r["notes"], []):
                 bad.add(next((k for k, mark in KINDS if mark in note), "copied"))

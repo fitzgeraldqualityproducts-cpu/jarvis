@@ -43,24 +43,24 @@ def room():
     return True, ""
 
 
-def text(prompt, purpose, images=(), web=False, timeout=600):
+def text(prompt, purpose, images=(), web=False, timeout=600, model=None):
     from studio import claude
     from studio.jobs import QuotaWait
     ok, why = room()
     if not ok:
         raise QuotaWait(why, time.time() + 1800)
     db.put(_key(), used() + 1)
-    return claude.ask(INTRO + prompt, timeout=timeout, web=web, purpose="channel builder " + purpose, images=images)
+    return claude.ask(INTRO + prompt, timeout=timeout, web=web, purpose="channel builder " + purpose, images=images, model=model)
 
 
-def data(prompt, purpose, images=(), web=False, timeout=600):
+def data(prompt, purpose, images=(), web=False, timeout=600, model=None):
     """Claude's answer as JSON; one more try when it isn't valid."""
     from clipper import llm
     from studio.jobs import Transient
     ask = prompt + "\n\nAnswer with ONLY the JSON."
     for _ in range(2):
         try:
-            return llm.parse_json(text(ask, purpose, images, web, timeout))
+            return llm.parse_json(text(ask, purpose, images, web, timeout, model))
         except llm.LLMError:
             ask = prompt + "\n\nYour last answer wasn't valid JSON. Answer with ONLY the JSON, nothing else."
     raise Transient("Claude's answer wasn't valid JSON twice")
