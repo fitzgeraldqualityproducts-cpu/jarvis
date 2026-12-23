@@ -417,13 +417,19 @@ def _sentences(text):
     return [x.strip() for x in re.split(r"(?<=[.!?])\s+(?=[A-Z0-9])", str(text or "")) if 30 <= len(x.strip()) <= 320]
 
 
-def fact_sentences(text, keys, have_nums, n, min_hits=2):
+# a page's contact block or a list page's own preface, never a fact
+PAGE_NOTE = re.compile(r"\S@\S+\.\w|\bmail code\b|\bNASA official\b|^this (?:article|list|page) |^for all other ", re.I)
+
+
+def fact_sentences(text, keys, have_nums, n, min_hits=2, core=None):
     """Up to n sentences of a source that state a number about this topic and add a number it doesn't have yet,
-    best first."""
+    best first. With `core` (the idea's subject words) a sentence has to use one of them, not just "one" or "years"."""
     scored, seen = [], set()
     for i, x in enumerate(_sentences(text)):
         nums = _nums(x)
         if not nums or nums <= have_nums or "{" in x or "\\" in x or x.lower().startswith(("see also", "for other")):
+            continue
+        if PAGE_NOTE.search(x) or (core and not core & _roots(x)):
             continue
         hits = len(keys & _words(x))
         if hits >= min_hits and x not in seen:
@@ -432,40 +438,161 @@ def fact_sentences(text, keys, have_nums, n, min_hits=2):
     return [x for _, _, x in sorted(scored, reverse=True)[:n]]
 
 
-def _wiki(query, keys, have, n):
+# Is a found page really about the idea? (2026-12-23, Connor: keep unrelated facts out.) Wikipedia used to be searched
+# with the idea's whole headline, which matched any page sharing its everyday words: 'Lightning Strikes Earth 100 Times
+# a Second?' brought facts about the superhero Black Lightning, 'Space Is a One-Hour Drive Straight Up' the Volkswagen
+# Up, 'Light Laps the Whole Earth 7.5 Times Every Second' Game of Thrones. Now the idea's own search words are looked
+# up, and a page only counts when its name, or its opening, says what the idea is about. This only leaves facts out:
+# it never rejects an idea or a script.
+
+OFF_TOPIC = "off topic"                   # verdict of a stored fact that is no longer shown to the writer
+FACT_RULES = 2                            # ideas looked up under older rules are looked up once more
+WIKI_SEARCHES, WIKI_PAGES = 4, 4          # free requests at most per idea
+LEAD = 700                                # characters of a page's opening that say what it is about
+
+
+def _roots(text):
+    """_words() with a last "e" dropped too, so "strikes" and "strike" are one word."""
+    return {w[:-1] if len(w) > 3 and w.endswith("e") else w for w in _words(text)}
+
+
+# words that say nothing about a subject: they match any page
+GENERIC = _roots(
+    "one two three four five six seven eight nine ten hundred thousand million billion trillion half double twice "
+    "second minute hour day night week month year time times today tonight ago per rate every each about almost "
+    "big bigger biggest small smaller smallest long longer tall high higher low far farther fast faster fastest slow "
+    "heavy wide thick thin deep old new first last next only never always enough many much how number count compute "
+    "divide multiply times sum math maths formula check show draw drawn line step way thing kind part piece myth fact "
+    "people person everyone everything someone viewer world whole inside outside past near away back down over under "
+    "up through across between after before against than same own like need take make get give use run come see look feel "
+    "stay keep know find work happen reach hit turn miles mile km kilometre kilometer metre meter feet foot inch cm mm "
+    "pound kg ton tonne degree percent physics science scale size comparison example answer question angle retell idea "
+    "short video exactly exact barely maybe out off again")
+# "(physics)" in a page's name only sorts it; "(film)", "(band)" or "(element)" makes it another thing
+PAGE_FIELDS = _roots("physics astronomy chemistry biology geology mathematics geometry optics mechanics engineering "
+                     "electronics meteorology oceanography planet moon star spacecraft unit length mass")
+
+
+def _subject(text):
+    """The words of a text that can name a subject (no numbers, units or everyday words)."""
+    return {w for w in _roots(text) if not w.isdigit() and w not in GENERIC}
+
+
+def _core(t):
+    """The idea's subject words, from its title and search words."""
+    return _subject(f"{t.get('title', '')} {' '.join(_keywords(t))}")
+
+
+def _keywords(t):
+    k = t.get("keywords") or []
+    if isinstance(k, str):
+        try:
+            k = json.loads(k)
+        except ValueError:
+            k = []
+    return [str(x) for x in k if str(x).strip()] if isinstance(k, list) else []
+
+
+def _name_fits(title, t):
+    """True when every word of a page's name is one of the idea's ("Speed of sound", not "New Horizons" for an idea on
+    the horizon), False when it can't be about it ("Interstellar (film)"), None when the name alone doesn't say."""
+    core = _core(t)
+    said = _roots(f"{t.get('title', '')} {t.get('angle', '')} {' '.join(_keywords(t))}")
+    title = re.sub(r"^Wikipedia: ", "", str(title))
+    extra = re.findall(r"\(([^)]*)\)", title)
+    if any(_roots(x) - PAGE_FIELDS - said for x in extra):
+        return False
+    name = _roots(re.sub(r"\([^)]*\)", " ", title))
+    return True if name <= said and _subject(title) & core else None
+
+
+def _lead_fits(text, t, core):
+    """The page's opening uses one of the idea's own search phrases ("terminal velocity"), its subject words side by
+    side."""
+    lead = [w for w in re.findall(r"[a-z0-9]+", str(text)[:LEAD].lower()) if w not in STOP]
+    lead = [next(iter(_roots(w)), "") for w in lead]
+    for k in _keywords(t):
+        want = [next(iter(_roots(w)), "") for w in re.findall(r"[a-z0-9]+", k.lower()) if w not in STOP]
+        want = [w for w in want if w and w not in GENERIC]
+        if len(want) >= 2 and any(lead[i:i + len(want)] == want for i in range(len(lead) - len(want) + 1)):
+            return True
+    return False
+
+
+def _page(title):
+    """A Wikipedia page's plain text, without its section headings."""
+    pages = (json.loads(_api(WIKI_API + "?" + urllib.parse.urlencode(
+        {"action": "query", "prop": "extracts", "explaintext": 1, "redirects": 1, "titles": title,
+         "format": "json"}))).get("query") or {}).get("pages") or {}
+    text = " ".join(str(p.get("extract") or "") for p in pages.values())
+    return re.sub(r"\s*^=+[^=\n]+=+\s*$\s*", "\n", text, flags=re.M)
+
+
+def _wiki_titles(query, n):
     ans = json.loads(_api(WIKI_API + "?" + urllib.parse.urlencode(
-        {"action": "query", "list": "search", "srsearch": query[:200], "srlimit": 2, "format": "json"})))
+        {"action": "query", "list": "search", "srsearch": query[:200], "srlimit": n, "format": "json"})))
+    return [str(h.get("title") or "") for h in ((ans.get("query") or {}).get("search") or [])[:n] if h.get("title")]
+
+
+def _wiki(t, keys, have, n):
+    core = _core(t)
+    asks = [k for k in _keywords(t) if _subject(k)] or [str(t.get("title") or "")]
+    sure, unsure = [], []
+    for q in asks[:WIKI_SEARCHES]:
+        if len(sure) >= 3:                         # enough pages to read; no need to ask again
+            break
+        try:
+            titles = _wiki_titles(q, 3)
+        except Exception:
+            if not sure + unsure:
+                raise
+            break                                  # it asks us to slow down: go on with the pages found so far
+        for title in titles:
+            fits = _name_fits(title, t)
+            if fits is not False and title not in sure + unsure:
+                (sure if fits else unsure).append(title)
+    # the page named after most of the idea comes first ("Speed of sound" before "Sound")
+    in_title = _subject(t.get("title"))
+    sure.sort(key=lambda x: -(len(_subject(x) & in_title) + 0.5 * len(_subject(x))))
     out = []
-    for hit in ((ans.get("query") or {}).get("search") or [])[:2]:
-        title = str(hit.get("title") or "")
-        if not title or len(out) >= n:
+    for title in (sure + unsure)[:WIKI_PAGES]:
+        if len(out) >= n:
+            break
+        text = _page(title)
+        if title in unsure and not _lead_fits(text, t, core):
             continue
-        pages = (json.loads(_api(WIKI_API + "?" + urllib.parse.urlencode(
-            {"action": "query", "prop": "extracts", "explaintext": 1, "redirects": 1, "titles": title,
-             "format": "json"}))).get("query") or {}).get("pages") or {}
-        text = " ".join(str(p.get("extract") or "") for p in pages.values())
         url = "https://en.wikipedia.org/wiki/" + urllib.parse.quote(title.replace(" ", "_"))
-        for x in fact_sentences(text, keys, have, n - len(out)):
+        for x in fact_sentences(text, keys, have, n - len(out), core=core):
             out.append({"claim": x, "url": url, "title": f"Wikipedia: {title}", "_text": text})
             have |= _nums(x)
     return out
 
 
-def _agency(sources, keys, have, n):
+def _agency(sources, keys, have, n, core=None):
     """More numbers from the NASA (and other agency) pages the topic already cites."""
     out = []
     for s in sources:
         if len(out) >= n or tier(s.get("url")) < 3 or "arxiv.org" in domain(s.get("url")):
             continue
         text = page_text(s["url"])
-        for x in fact_sentences(text, keys, have, min(2, n - len(out))):
+        for x in fact_sentences(text, keys, have, min(2, n - len(out)), core=core):
             out.append({"claim": x, "url": s["url"], "title": s.get("title") or domain(s["url"])})
             have |= _nums(x)
     return out
 
 
-def _arxiv(query, keys, have, n):
+def _paper_fits(title, abstract, t, core):
+    """A preprint is about the idea: its name has two of the idea's subject words (one at least from the idea's title or
+    search words), or its abstract uses one of the idea's search phrases."""
+    name = _roots(title)
+    angle = _subject(str(t.get("angle") or "").split("(Our own angle")[0])
+    return bool(core & name) and len((core | angle) & name) >= 2 or _lead_fits(abstract, t, core)
+
+
+def _arxiv(t, keys, have, n):
     import xml.etree.ElementTree as ET
+    query = f"{t.get('title', '')} {t.get('angle', '')}"
+    core = _core(t)
     words = [w for w in re.findall(r"[A-Za-z]{4,}", query) if w.lower() not in STOP][:5]
     if len(words) < 2:
         return []
@@ -479,27 +606,61 @@ def _arxiv(query, keys, have, n):
         title = re.sub(r"\s+", " ", e.findtext("a:title", "", ns) or "").strip()
         if not url.startswith("https://arxiv.org/abs/") or len(out) >= n:
             continue
-        for x in fact_sentences(abstract, keys, have, 1, min_hits=3):    # stricter: a preprint has to be on-topic
+        if not _paper_fits(title, abstract, t, core):
+            continue
+        for x in fact_sentences(abstract, keys, have, 1, min_hits=3, core=core):   # stricter: a preprint
             out.append({"claim": x, "url": url, "title": f"arXiv preprint: {title[:150]}", "_text": abstract})
             have |= _nums(x)
     return out
 
 
+def drop_off_topic(t, progress=lambda s: None):
+    """Hides the unrelated facts older look-ups added to an idea (the row stays, marked OFF_TOPIC). Returns how many.
+    Left alone while a script of this idea is being worked on: its lines name the facts by their place in the list."""
+    if db.one(f"SELECT v.id FROM videos v JOIN scripts s ON s.video_id=v.id WHERE v.topic_id=? AND v.state IN "
+              f"({','.join('?' * len(db.WORK_STATES))})", t["id"], *db.WORK_STATES):
+        return 0
+    core = _core(t)
+    n = 0
+    for s in t.get("sources") or []:
+        if s.get("note") != ENRICH_NOTE or s.get("verdict") != "reachable":
+            continue
+        title, text = str(s.get("title") or ""), _cached(s.get("url")) or ""
+        if title.startswith("Wikipedia: "):
+            fits = _name_fits(title, t)
+            ok = fits or (fits is None and _lead_fits(text, t, core))
+        elif title.startswith("arXiv preprint: "):
+            ok = _paper_fits(title[len("arXiv preprint: "):], text or s.get("claim"), t, core)
+        else:
+            ok = True                              # a page the idea itself cites
+        if not ok or PAGE_NOTE.search(str(s.get("claim"))):
+            s["verdict"] = OFF_TOPIC
+            db.run("UPDATE sources SET verdict=? WHERE id=?", OFF_TOPIC, s["id"])
+            n += 1
+    if n:
+        progress(f"more facts: {n} unrelated ones taken out")
+    return n
+
+
 def enrich(t, progress=lambda s: None):
     """Adds up to ENRICH_MAX facts with numbers to a topic from free reference sources: Wikipedia (its API), the
     NASA/agency pages it already cites, and arXiv abstracts. Each fact is a sentence copied word for word from the
-    source, so the fact-check can find it; nothing is reworded by AI. Runs once per topic. Returns how many."""
+    source, so the fact-check can find it; nothing is reworded by AI. Only pages about the idea count. Runs once per
+    topic. Returns how many."""
     if not t or not _enrich_due(t):
         return 0
+    if "enriched" in (t.get("scores") or {}) and not drop_off_topic(t, progress):
+        return 0                                   # looked up before, and everything it got is on topic
+    core = _core(t)
     keys = _words(f"{t.get('title', '')} {t.get('angle', '')}")
     have = set()
     for s in t.get("sources") or []:
-        have |= _nums(s.get("claim"))
+        if s.get("verdict") != OFF_TOPIC:
+            have |= _nums(s.get("claim"))
     found = []
-    query = str(t.get("title") or "")
-    for name, step in (("Wikipedia", lambda n: _wiki(query, keys, have, min(4, n))),
-                       ("agency pages", lambda n: _agency(t.get("sources") or [], keys, have, min(2, n))),
-                       ("arXiv", lambda n: _arxiv(f"{t.get('title', '')} {t.get('angle', '')}", keys, have, min(2, n)))):
+    for name, step in (("Wikipedia", lambda n: _wiki(t, keys, have, min(4, n))),
+                       ("agency pages", lambda n: _agency(t.get("sources") or [], keys, have, min(2, n), core)),
+                       ("arXiv", lambda n: _arxiv(t, keys, have, min(2, n)))):
         left = ENRICH_MAX - len(found)
         if left <= 0:
             break
@@ -520,7 +681,7 @@ def enrich(t, progress=lambda s: None):
         t.setdefault("sources", []).append(row)         # same order as topic() reloads them (by id)
     # marked even when nothing was found, so a topic is only looked up once
     sc = dict(t.get("scores") or {})
-    sc["enriched"] = len(found)
+    sc["enriched"], sc["fact_rules"] = len(found), FACT_RULES
     db.run("UPDATE topics SET scores=? WHERE id=?", json.dumps(sc), t["id"])
     t["scores"] = sc
     if found:
@@ -552,23 +713,22 @@ def background_sentence(fact, text):
     return best[1] if best else None
 
 
-def _wiki_background(fact):
+def _wiki_background(fact, t):
     """(sentence, url, page text) from the best Wikipedia page for this fact; None when none states it;
-    raises when Wikipedia can't be reached."""
-    ans = json.loads(_api(WIKI_API + "?" + urllib.parse.urlencode(
-        {"action": "query", "list": "search", "srsearch": fact[:200], "srlimit": 2, "format": "json"})))
-    for hit in ((ans.get("query") or {}).get("search") or [])[:2]:
-        title = str(hit.get("title") or "")
-        if not title:
-            continue
-        pages = (json.loads(_api(WIKI_API + "?" + urllib.parse.urlencode(
-            {"action": "query", "prop": "extracts", "explaintext": 1, "redirects": 1, "titles": title,
-             "format": "json"}))).get("query") or {}).get("pages") or {}
-        text = " ".join(str(p.get("extract") or "") for p in pages.values())
+    raises when Wikipedia can't be reached. False when only an unrelated page has such a sentence (a video game's page
+    for "a transistor is a switch"): it isn't used, and the fact isn't counted as missing either."""
+    both = dict(t, angle=f"{t.get('angle') or ''} {fact}")
+    near = _core(t) | _subject(fact)
+    unrelated = None
+    for title in _wiki_titles(fact, 2):
+        text = _page(title)
         x = background_sentence(fact, text)
-        if x:
+        if x and (_name_fits(title, both) is False
+                  or not near & _subject(title) and len(near & _subject(text[:LEAD])) < 2):
+            unrelated = False
+        elif x:
             return x, "https://en.wikipedia.org/wiki/" + urllib.parse.quote(title.replace(" ", "_")), title, text
-    return None
+    return unrelated
 
 
 def background(t, progress=lambda s: None):
@@ -589,12 +749,12 @@ def background(t, progress=lambda s: None):
     for fact in need:
         got = None
         for s in t.get("sources") or []:                   # already one of the facts
-            if background_sentence(fact, s.get("claim")):
+            if s.get("verdict") != OFF_TOPIC and background_sentence(fact, s.get("claim")):
                 got = s["claim"]
                 break
         if got is None:
             for s in t.get("sources") or []:               # stated on a page the idea already cites
-                if tier(s.get("url")) < 3 or s.get("note") == BACKGROUND_NOTE:
+                if tier(s.get("url")) < 3 or s.get("note") == BACKGROUND_NOTE or s.get("verdict") == OFF_TOPIC:
                     continue
                 x = background_sentence(fact, page_text(s["url"]))
                 if x:
@@ -602,9 +762,11 @@ def background(t, progress=lambda s: None):
                     break
         if got is None:
             try:
-                hit = _wiki_background(fact)
+                hit = _wiki_background(fact, t)
             except Exception as e:
                 progress(f"background facts: Wikipedia didn't answer ({str(e)[:80]})")
+                continue
+            if hit is False:
                 continue
             if hit:
                 x, url, title, text = hit
@@ -652,7 +814,8 @@ def prepare(t, progress=lambda s: None):
 
 
 def _enrich_due(t):
-    return enrich_on() and "enriched" not in (t.get("scores") or {})
+    sc = t.get("scores") or {}
+    return enrich_on() and ("enriched" not in sc or sc["enriched"] and sc.get("fact_rules", 1) < FACT_RULES)
 
 
 def _reachable(status):

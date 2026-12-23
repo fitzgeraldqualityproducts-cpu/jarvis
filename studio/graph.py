@@ -186,8 +186,8 @@ def _script(vid):
 
 
 def _sources(vid, topic_id):
-    rows = db.q("SELECT claim, url, title FROM sources WHERE video_id=? OR (video_id IS NULL AND topic_id=?) "
-                "ORDER BY id LIMIT 6", vid, topic_id or -1)
+    rows = db.q("SELECT claim, url, title FROM sources WHERE video_id=? OR (video_id IS NULL AND topic_id=? "
+                "AND COALESCE(verdict,'')<>'off topic') ORDER BY id LIMIT 6", vid, topic_id or -1)
     return [dict(r) for r in rows]
 
 
