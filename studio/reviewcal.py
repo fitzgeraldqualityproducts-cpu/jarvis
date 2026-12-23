@@ -1,6 +1,7 @@
 """Does the labelled final-cut review (finalreview.KINDS and SCALE) judge better than today's? Replays it on Shorts that are
 already finished and puts its answers next to the review they got (Connor, 2026-12-22). Nothing is rendered, posted or
-changed: the only thing written is a report. One Claude call per Short, or two with times=2 (does it say the same twice?).
+changed: the only thing written is a report. One answer per Short, or two with times=2 (does it say the same twice?). An answer
+is one Claude call, or two when it needs a second look (finalreview.judged).
 
 `python -m studio reviewcal --videos 93,94,129 [--times 2]`; without --videos it does nothing."""
 import datetime
@@ -36,7 +37,7 @@ def replay(ids, times=1, say=print):
         got = []
         try:
             for _ in range(times):
-                got.append(finalreview.look(vid, labelled=True, name=SHEET))
+                got.append(finalreview.judged(vid, name=SHEET))
         except jobs.QuotaWait as e:
             say(f"Stopped: {e}")
             if not got:
@@ -49,9 +50,10 @@ def replay(ids, times=1, say=print):
             f"redraws {_acts(old, n)[0]} {_acts(old, n)[1]}".rstrip())
         for fr in got:
             redo, held = _acts(fr, n)
-            say(f"  labelled: {_n(fr['score'])}/10 with {fr['major']} major, redraws {redo} {held}".rstrip())
+            say(f"  labelled: {_n(fr['score'])}/10 with {fr['major']} major, redraws {redo} {held}".rstrip()
+                + (" (two looks)" if fr.get("looks") == 2 else ""))
             for p in fr["problems"]:
-                say(f"    {p['severity']} {p.get('kind', '-')}, frame {p['frame']}: {p['issue']}")
+                say(f"    {p['severity']}{' (not confirmed)' if p.get('unsure') else ''} {p.get('kind', '-')}, frame {p['frame']}: {p['issue']}")
         if len(got) < times:
             break
     return out

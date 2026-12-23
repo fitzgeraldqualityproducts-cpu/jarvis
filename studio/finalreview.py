@@ -172,7 +172,7 @@ def review(video_id):
         db.set_video(video_id, meta=json.dumps(dict(meta, final_review=hit)))
         return hit
     labelled = labelled_on()
-    res = look(video_id, m, labelled)
+    res = judged(video_id, m) if labelled else look(video_id, m)
     meta = json.loads(db.video(video_id)["meta"] or "{}")
     cache = dict(list((meta.get("review_cache") or {}).items())[-(CACHE_KEEP - 1):])
     if sig:
@@ -182,6 +182,32 @@ def review(video_id):
         from studio import lessons, topics
         lessons.record("video", [f"final review: {p['issue']}" for p in res["problems"] if p["severity"] == "major"][:5],
                        topics.topic(v["topic_id"]) if v.get("topic_id") else None, video_id)
+    return res
+
+
+def judged(video_id, m="block", name="final_review.png"):
+    """The labelled review, with a second look when the first calls a picture badly broken: that is what holds a Short, and two
+    answers about the same Short can differ (94 passed once and was "broken" twice over the next time). Usually 1 call, at most 2."""
+    first = look(video_id, m, True, name)
+    return agreed(first, look(video_id, m, True, name)) if _breaks(first) else first
+
+
+def _breaks(fr):
+    return [p for p in fr["problems"] if p.get("kind") == "broken" and p["severity"] == "major" and p.get("frame")]
+
+
+def agreed(first, second):
+    """The first review, where a badly broken picture stays major only if the second look calls the same picture broken too (another
+    frame of it counts, and so does "minor"). Otherwise it becomes a minor note. The score is the average of the two."""
+    where = dict(enumerate(first.get("frame_lines") or [], 1))
+    pic = lambda f: ("line", where[f] or 0) if f in where else ("frame", f)       # noqa: E731  (frame 1 belongs to line 0)
+    broken = {pic(p["frame"]) for p in second["problems"] if p.get("kind") == "broken" and p.get("frame")}
+    doubt = [p for p in _breaks(first) if pic(p["frame"]) not in broken]
+    probs = [dict(p, severity="minor", unsure=True) if p in doubt else p for p in first["problems"]]
+    scores = [f["score"] for f in (first, second) if f.get("score") is not None]
+    res = dict(first, problems=probs, major=sum(p["severity"] == "major" for p in probs), looks=2,
+               score=round(sum(scores) / len(scores), 1) if scores else None)
+    res["ok"] = not (first["mode"] == "block" and res["major"])
     return res
 
 
