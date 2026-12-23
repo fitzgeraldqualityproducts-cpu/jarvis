@@ -4,6 +4,8 @@ Third-party files used by the YouTube dashboard (studio.html). All free and open
 - echarts.min.js: Apache ECharts 6.1.0, Apache License 2.0, https://github.com/apache/echarts (NOTICE below)
 - icons inside studio.html: Tabler Icons 3.53.0, MIT licence, https://github.com/tabler/tabler-icons
 - orbitron-*.woff2, rajdhani-*.woff2: Orbitron and Rajdhani fonts (via Fontsource), SIL Open Font License 1.1
+- figtree-*.woff2: Figtree font (via Fontsource), SIL Open Font License 1.1, Copyright 2022 The Figtree Project Authors
+  (https://github.com/erikdkennedy/figtree)
 
 ===== Tabler (MIT) =====
 MIT License

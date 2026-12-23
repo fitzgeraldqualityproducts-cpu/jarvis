@@ -309,7 +309,7 @@ class _Handler(BaseHTTPRequestHandler):
                 self._send(200, BUILDER_HTML.read_bytes(), "text/html; charset=utf-8")
             elif part[1:] == ["state"]:
                 self._send(200, api.body(TOKEN), "application/json")
-            elif len(part) == 3 and part[1] in ("video", "cover") and part[2].isdigit() and api.media(part[1], int(part[2])):
+            elif len(part) == 3 and part[1] in ("video", "cover", "live") and part[2].isdigit() and api.media(part[1], int(part[2])):
                 self._send_file(api.media(part[1], int(part[2])), "video/mp4" if part[1] == "video" else "image/jpeg")
             elif len(part) == 4 and part[1] == "brand" and part[2].isdigit() and api.brand_file(part[2], part[3]):
                 f = api.brand_file(part[2], part[3])
