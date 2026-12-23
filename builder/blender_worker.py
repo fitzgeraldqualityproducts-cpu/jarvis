@@ -436,6 +436,35 @@ def act(p, does, n):
         A["R"].rotation_euler, F["R"].rotation_euler = (-1.25, .1, 0), (-1.15, 0, -.35)
         A["L"].rotation_euler, F["L"].rotation_euler = (.35, -.95, 0), (0, 1.75, 0)
         swing(H, 0, [(k * .15, -.1 if k % 2 else -.03) for k in range(int(n / .15) + 2)])
+    elif does in ("sleep", "carried"):      # on their side, face to the camera: asleep on the floor, or limp in somebody's arms
+        x0, y0, z0 = p.root.location
+        tall, up = .8 * p.root.scale[2], .27 if does == "sleep" else .98
+        p.root.rotation_euler[1], p.root.location = -1.5, (x0 + tall, y0, z0 + up)
+        p.home, p.low = (x0, y0), .55 if does == "sleep" else 0
+        A["L"].rotation_euler, F["L"].rotation_euler = (-.5, .3, 0), (-1.0, 0, 0)
+        if does == "sleep":
+            A["R"].rotation_euler, F["R"].rotation_euler = (-.9, 1.6, 0), (-1.2, 0, 0)
+            p.leg["L"].rotation_euler, p.shin["L"].rotation_euler = (-.7, 0, 0), (1.1, 0, 0)
+            for k in range(int(n / .9) + 2):                        # Zzz, floating up one after the other
+                z = text("Z", .11 + .05 * (k % 3), (x0 - tall * .75, y0 - .3, .75), mat("#ffffff", .6, glow=.6))
+                t = (k - 1) * .9
+                key(z, "scale", max(0, t - .01), (.01,) * 3), key(z, "scale", max(0, t + .3), (1,) * 3), key(z, "scale", max(.01, t + 1.7), (.01,) * 3)
+                key(z, "location", max(0, t), (x0 - tall * .75, y0 - .3, .62)), key(z, "location", max(.01, t + 1.8), (x0 - tall * .75 + .35, y0 - .3, 1.45))
+        else:
+            A["R"].rotation_euler = (.2, 2.4, 0)                    # hangs down, and swings
+            swing(F["R"], 1, [(k * .4, .35 if k % 2 else -.1) for k in range(int(n / .4) + 2)])
+            swing(p.leg["R"], 1, [(k * .4, -.5 if k % 2 else -.35) for k in range(int(n / .4) + 2)])
+            swing(p.leg["L"], 1, [(k * .4, -.35 if k % 2 else -.2) for k in range(int(n / .4) + 2)])
+    elif does == "fly":         # launched across the picture, face to the camera
+        x0, y0, z0 = p.root.location
+        p.home = (x0, y0)
+        for k in range(9):
+            u = k / 8
+            key(p.root, "location", u * n, (x0 - 1.9 + 2.6 * u, y0 - .1, z0 + .35 + 2.6 * u * (1 - u)))
+            key(p.root, "rotation_euler", u * n, .75 + 1.35 * u, 1)
+        for s in "LR":
+            swing(A[s], 1, [(k * .1, -x[s] * (2.6 + (.25 if k % 2 else -.25))) for k in range(int(n / .1) + 2)])
+            swing(p.leg[s], 0, [(k * .13, (.6 if (k + (s == "L")) % 2 else -.6)) for k in range(int(n / .13) + 2)])
     elif does == "sit":         # drops onto the floor, legs out in front
         x0, y0, z0 = p.root.location
         low = z0 - (p.hips.location[2] - .13) * p.root.scale[2]
@@ -1359,6 +1388,7 @@ def camera(spec, people, n, W, H):
         p = people.get(on) or next(iter(people.values()), None)
         base = Vector((*getattr(p, "home", p.root.location[:2]), 0)) if p else Vector((0, 0, 0))
         h = p.c["height"] if p else 1
+        base.z -= getattr(p, "low", 0)                             # somebody lying down: the camera comes down too
     dist, height, aim, lens = {"wide": (4.0, 1.5, .85, 30), "medium": (2.45, 1.2, .98, 36), "close": (1.75, 1.42, 1.33, 42),
                                "low": (2.2, .35, 1.0, 28), "high": (3.0, 2.7, .6, 30), "two": (3.4, 1.3, .92, 34), "far": (9.0, 2.1, 1.6, 32), "sky": (9.5, 7.5, .3, 34), "thing": (1.35, .75, 0, 42), "screen": (1.3, .5, 0, 42)}[spec.get("shot", "medium")]
     a, dist = math.radians(spec.get("angle", 0)), dist * spec.get("back", 1)
@@ -1403,9 +1433,13 @@ def build(shot, job):
     for c in shot.get("cast") or []:
         p = people[c["who"]] = Person(c)
         p.mood(c.get("mood", "neutral"))
-        if c.get("then"):
+        if c.get("then") and c.get("does") != "sleep":
             p.mood(c["then"][0], c["then"][1])
-        p.blink(n, len(people))
+        if c.get("does") == "sleep":
+            for side in "LR":
+                key(p.eye[side], "scale", 0, .06, 2)
+        else:
+            p.blink(n, len(people))
         act(p, c.get("does", "stand"), n)
         if shot["set"] == "space":
             afloat(p, n, len(people))
