@@ -918,6 +918,12 @@ def spoken_scale(line, scene):
     return sc
 
 
+def times_unit(unit):
+    """Are these bars "so many times" something? "times", "x", and "times as far" (Short 133: "1 times as far" was shown,
+    with bars that made 173 times look like 8)."""
+    return re.match(r"(?:times|x)(?:\s|$)", _t(unit).lower()) is not None
+
+
 def heard_only(line, scene, before=""):
     """(scene, notes): the scene with every number the narrator hasn't said yet (in `line` or in `before`, the
     lines already heard) taken off the screen. A number card or equation whose answer isn't said becomes a plain
@@ -1032,7 +1038,7 @@ def heard_only(line, scene, before=""):
                 if vals and not is_heard(vals[0][0], said):
                     it = dict(it, hide=True)
                     notes.append(f"hid the bar value {_t(it.get('value'))} {_t(sc.get('unit'))}: the voice never says it")
-                elif vals and vals[0][0] == 1 and _t(sc.get("unit")).lower() in ("times", "x") and not it.get("hide"):
+                elif vals and vals[0][0] == 1 and times_unit(sc.get("unit")) and not it.get("hide"):
                     it = dict(it, hide=True)      # the thing compared with: "1 times" (Short 124)
                     notes.append("hid the bar value 1 times: it is what the other bar is compared with")
             items.append(it)

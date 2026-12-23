@@ -363,7 +363,7 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
           const grow = spring({frame: frame - Math.round((0.3 + i * 0.14) * fps), fps,
             config: {damping: 18, stiffness: 90}, durationInFrames: 22});
           // the value text gets the room it needs (up to 55% of the card), shrinking only if still too long
-          const size0 = Math.min(38, row * 0.4);
+          const size0 = Math.min(46, row * 0.4);          // Short 133: too small to read on a phone
           const room0 = Math.min(ov.w * 0.55, Math.max(210, String(b.text).length * size0 * 0.6 + 16));
           // Short 114: on the answer card the bar the payoff says gets the biggest number on screen
           const hit = ov.answer && b.hit;
@@ -372,7 +372,7 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
           const full = ov.w - 68 - (hitBar ? hitRoom : room);
           return (
             <div key={i} style={{height: row, display: 'flex', flexDirection: 'column', justifyContent: 'center'}}>
-              <div style={{fontFamily: SANS, fontWeight: 700, fontSize: Math.min(30, row * 0.32), letterSpacing: '0.04em',
+              <div style={{fontFamily: SANS, fontWeight: 700, fontSize: Math.min(38, row * 0.32), letterSpacing: '0.04em',
                 opacity: 0.92}}>{b.label}</div>
               <div style={{display: 'flex', alignItems: 'center', marginTop: 6}}>
                 <div style={{height: Math.min(34, row * 0.34), width: Math.max(6, full * b.frac * grow), borderRadius: 10,
@@ -872,6 +872,10 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
     const pop = spring({frame: frame - Math.round(popAt(1.0) * fps), fps, config: {damping: 10, stiffness: 160},
       durationInFrames: 14});
     const ticks = Array.from({length: 11}, (_, i) => i);
+    // the distance fills in from one end to the other and is full when its number lands: an outline alone read as an
+    // empty ruler (Short 136)
+    const fill = interpolate(t, [0.3, Math.max(0.8, popAt(1.0))], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
+    const head = inner * Math.min(grow, fill);
     return (
       <div style={{...panel, alignItems: 'center', textAlign: 'center'}}>
         {ov.label ? <div style={{fontFamily: SANS, fontWeight: 700, fontSize: 40, letterSpacing: '0.04em'}}>{ov.label}</div> : null}
@@ -880,6 +884,8 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
         <svg width={inner} height={90}>
           <rect x={0} y={30} width={inner * grow} height={34} rx={8} fill="rgba(255,255,255,0.16)"
             stroke={p.palette.amber} strokeWidth={3} />
+          <rect x={0} y={30} width={Math.max(0, head)} height={34} rx={8} fill={p.palette.amber} opacity={0.55} />
+          <circle cx={Math.max(14, Math.min(inner - 14, head))} cy={47} r={14} fill="white" opacity={grow} />
           {ticks.map((i) => <line key={i} x1={inner * grow * i / 10} x2={inner * grow * i / 10} y1={30}
             y2={i % 5 === 0 ? 64 : 48} stroke={p.palette.amber} strokeWidth={3} />)}
         </svg>

@@ -37,7 +37,11 @@ PLACES = (
 )
 
 
-ON_THE_WAY = ("Moon", "Sun", "Neptune")     # passed on the way out, for a sense of scale (Short 136 had only Earth and Voyager)
+# passed on the way out, for a sense of scale (Short 136 had only Earth and Voyager), the most telling first; only as many as
+# the camera has time to stop at: the Moon and the Sun each flashed by in half a second (its second make)
+ON_THE_WAY = ("Neptune", "Moon", "Sun")
+STOP = 0.95                       # seconds each needs, and the last leg too
+BASE_HOLD, BASE_AT = .7, 1.9       # "173 times as far as the Sun": it starts out at the Sun, stays there this long, and arrives no sooner than this
 
 
 def on():
@@ -55,6 +59,36 @@ def place(label):
     s = re.sub(r"^(?:from )?(?:the )?earth (?:to|and) ", "", " ".join(str(label or "").lower().split()).strip(" .,!?"))
     s = re.sub(r"^(?:to )?(?:the )?(?:planet )?", "", s)
     return next((p for p in PLACES if re.fullmatch(p[0], s)), None)
+
+
+def compared(line):
+    """The PLACES row a line measures by ("173 times as far as the Sun" -> the Sun's), or None."""
+    m = re.search(r"\btimes (?:as (?:far|distant)|farther|further|more distant|the distance)(?: away)?(?: from (?:us|earth|here))?"
+                  r"(?: (?:as|than|of|to))? (?:the )?([a-z]+)( [a-z0-9]+)?", " ".join(str(line or "").lower().split()))
+    return (place((m[1] + (m[2] or "")).strip()) or place(m[1])) if m else None
+
+
+def subtitle(p, than=None):
+    """What stands under a number: "to Neptune", or "as far as the Sun" under "173 times"."""
+    return "as far as " + than[2][3:] if than else p[2]
+
+
+def yardstick(scene, value):
+    """The place a scene's "173 times" is measured by (its "than", set by heard)."""
+    return place((scene or {}).get("than")) if re.search(r"\btimes\b", str(value or ""), re.I) else None
+
+
+def from_bars(scene, line):
+    """A plan's bars or circles for "Voyager is 173 times as far as the Sun" become this diagram: a distance shown to scale
+    reads at once, two bars don't (Short 133). Only when both places are known and the number fits their real distances."""
+    than = compared(line) if on() and isinstance(scene, dict) and scene.get("type") in ("compare", "scale") else None
+    far = [p for p in (place(i.get("label")) for i in scene.get("items") or [] if isinstance(i, dict)) if p] if than else []
+    far = max(far, key=lambda p: p[3], default=None)
+    m = re.search(r"(\d[\d,]*(?:\.\d+)?) times\b", str(line or ""))
+    if not far or not m or not .9 < float(m[1].replace(",", "")) * than[3] / far[3] < 1.1:
+        return scene
+    return dict({k: v for k, v in scene.items() if k not in ("items", "unit", "label")}, type="journey", than=than[1],
+                items=[{"label": far[1], "value": f"{m[1]} times"}])
 
 
 def items(scene):
@@ -85,7 +119,10 @@ def heard(scene, line, said):
             keep.append(it)
         else:
             notes.append(f"took \"{v}\" off the distance diagram: the voice never says it")
-    new = dict(scene, items=keep)
+    new = dict({k: v for k, v in scene.items() if k != "than"}, items=keep)
+    than = compared(line)
+    if than:
+        new["than"] = than[1]
     return (new if valid(new) else None), notes
 
 
@@ -95,14 +132,14 @@ def as_number(scene):
     sc = {k: v for k, v in scene.items() if k != "items"}
     if not got:
         return dict(sc, type="headline", text=str(scene.get("text") or scene.get("label") or "\u2026"))
-    return dict(sc, type="number", value=got[-1][1], unit="", label=got[-1][0][2])
+    return dict(sc, type="number", value=got[-1][1], unit="", label=subtitle(got[-1][0], yardstick(scene, got[-1][1])))
 
 
 def texts(scenes):
     """What the diagrams write on screen, one phrase each, for the check that reads the finished video back: "to Voyager 1"
     under "a day" was called the script's words in the wrong order (Short 136)."""
     return [x for sc in scenes or [] if isinstance(sc, dict) and sc.get("type") == "journey"
-            for p, v in items(sc) for x in (f"{v} {p[2]}", p[2], p[1], v)] + (
+            for p, v in items(sc) for under in [subtitle(p, yardstick(sc, v))] for x in (f"{v} {under}", under, p[1], v)] + (
                 ["Earth", *ON_THE_WAY] if any(isinstance(sc, dict) and sc.get("type") == "journey" for sc in scenes or []) else [])
 
 
@@ -140,16 +177,26 @@ def times(got, words, s0, s1):
     return [round(t, 3) for t in out]
 
 
-def page(got, at, seconds, folder, start=None):
+def page(got, at, seconds, folder, start=None, scene=None):
     """The folder HyperFrames films: the page, its pictures and this scene's journey.js."""
     folder = Path(folder)
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
-    rows = [{"name": p[1], "sub": p[2], "value": v, "d": p[3], "at": t, "img": p[4], "size": p[5]}
+    rows = [{"name": p[1], "sub": subtitle(p, yardstick(scene, v)), "value": v, "d": p[3], "at": t, "img": p[4], "size": p[5]}
             for (p, v), t in zip(got, at)]
+    first = {t[1] for t in (yardstick(scene, v) for _, v in got) if t}      # what it is measured by has to be seen
+    base = next((p for p in PLACES if p[1] in first), None)
+    from_base = bool(base) and not start and base[3] < got[0][0][3] and base[1] not in {r["name"] for r in rows}
+    start = base if from_base else start
     near = start[3] if start else 0
-    way = [p for p in PLACES if p[1] in ON_THE_WAY and near < p[3] < got[-1][0][3] * .5
+    way = [p for p in PLACES if (p[1] in ON_THE_WAY or p[1] in first) and near < p[3] < got[-1][0][3] * .5
            and p[1] not in {r["name"] for r in rows} and all(not .4 < p[3] / r["d"] < 2.5 for r in rows)]
+    legs = [(0, near, BASE_HOLD if from_base else 0)] + [(t, p[3], t + .7) for (p, v), t in zip(got, at)]     # (reached, how far, camera leaves again)
+    keep = []
+    for (_, d0, t0), (t1, d1, _) in zip(legs, legs[1:]):
+        here = sorted((p for p in way if d0 < p[3] < d1), key=lambda p: -1 if p[1] in first else ON_THE_WAY.index(p[1]))
+        keep += here[:max(0, int((t1 - t0) / STOP + .05) - 1)]
+    way = [p for p in way if p in keep]
     rows = [{"name": p[1], "d": p[3], "img": p[4], "size": p[5], "seen": True} for p in ([start] if start else []) + way] + rows
     if not start and way and way[0][3] < got[0][0][3]:
         near = way[0][3] * .45                                 # sets off just short of the first place it passes
@@ -161,7 +208,7 @@ def page(got, at, seconds, folder, start=None):
     gsap = engines.env_dir("hyperframes") / "node_modules" / "gsap" / "dist" / "gsap.min.js"
     if gsap.exists():
         shutil.copy(gsap, folder)
-    data = {"seconds": round(seconds, 3), "from": near, "items": rows}
+    data = {"seconds": round(seconds, 3), "from": near, "items": rows, **({"hold": BASE_HOLD} if from_base else {})}
     (folder / "journey.js").write_text("window.JOURNEY=" + json.dumps(data) + ";", encoding="utf-8")
     (folder / "index.html").write_text((PAGE / "index.html").read_text(encoding="utf-8")
                                        .replace("__SECONDS__", f"{seconds:.3f}"), encoding="utf-8")
@@ -184,12 +231,14 @@ def film(scenes, words, starts, folder, used, extra=0.0):
                 raise ValueError("nothing it can draw here")
             span = starts[k + 1] - starts[k]
             at = times(got, words, starts[k], starts[k + 1])
+            if at and len(at) == 1 and yardstick(sc, got[0][1]):
+                at = [max(at[0], min(BASE_AT, span - SETTLE))]
             if not at:
                 raise ValueError("the line is too short for it")
             # goes on from the last place only when the next one is farther, and the scenes touch
             start = last[1] if last and last[0] == k - 1 and last[1][3] < got[0][0][3] else None
             name = f"journey_{k + 1:02d}.mp4"
-            src = page(got, at, span + extra, Path(folder) / f"journey_{k + 1:02d}", start)
+            src = page(got, at, span + extra, Path(folder) / f"journey_{k + 1:02d}", start, sc)
             engines.hyperframes_render(src, Path(folder) / name)
             shutil.rmtree(src, ignore_errors=True)
             out[k], last = {"video": name, "kind": "journey", "value": got[-1][1]}, (k, got[-1][0])

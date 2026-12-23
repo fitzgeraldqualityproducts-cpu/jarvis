@@ -47,19 +47,21 @@ MODELS = (
     (r"stardust (spacecraft|probe)", "Stardust/Stardust.glb", 3800544, "Stardust"),
     (r"deep space 1", "Deep Space 1/Deep Space 1.glb", 934676, "Deep Space 1"),
 )
-# machines that need another starting angle (their good side) or distance than MOVES gives: Webb's gold mirror, Parker's shield
+# "lift": degrees higher in "pass", for a machine whose flat side is black from below. machines that need another starting angle (their good side) or distance than MOVES gives: Webb's gold mirror, Parker's shield
 VIEWS = {"James Webb Space Telescope": {"far": 1.45, "circle": -45, "arrive": 200, "pass": 60},
-         "Parker Solar Probe": {"far": 1.2, "circle": 155, "arrive": 60}, "Juno": {"far": .85}, "Cassini": {"far": 1.35}}
+         "Parker Solar Probe": {"far": 1.2, "circle": 155, "arrive": 60}, "Juno": {"far": .85, "lift": 24}, "Cassini": {"far": 1.35}}
 # a scene about more than the machine: one part of it, people with it, a place it is at, or its trip up
 ELSEWHERE = re.compile(r"\b(inside|clean ?room|engineers?|technicians?|scientists?|astronauts?|people|factory|museum|assembl\w+|"
                        r"golden record|antenna in|control room|map|stamp|photo(graph)? (taken )?by|taken by|seen by|"
                        r"mirror close-?up|two|both|twins?|fleet)\b", re.I)
 OPENING = "circle"
-LATER = ("arrive", "leave", "pass", "circle")
+LATER = ("leave", "pass", "arrive", "circle")         # the most unlike the opening first (Short 133)
+OVER_CARD = ("pass", "arrive", "circle")     # "leave" swings the lower half of the machine across the card's number (Short 136)
 STILL_AT = {"circle": .15, "arrive": .8, "pass": .6, "leave": .15}     # where in its move the still is taken: seen well
 # how far down the screen the machine sits: over the captions; higher and smaller over a diagram card (it starts at 690 px);
 # under the question in the opening, which covered half of it (Short 136)
 AIM, AIM_CARD, AIM_OPEN = .38, .2, .68
+AIM_NUMBER = .46                  # under a big number, which is written at the top of the screen (270-450 px)
 CARD_FAR = 1.25                   # and this much farther away, so all of it is above the card
 CUT_AFTER = 3.6                   # a longer scene shows a second camera move from its middle: Short 136 held one 8 s
 SAMPLES = 32
@@ -136,8 +138,9 @@ def _film(row, shots):
 
 def _shot(name, move, **more):
     view = VIEWS.get(name) or {}
-    far = view.get("far", 1) * (CARD_FAR if more.get("aim") == AIM_CARD else 1)
-    return dict(more, move=move, turn=view.get(move, 0), far=round(far, 3), seed=4)
+    card = more.get("aim") == AIM_CARD
+    far = view.get("far", 1) * (CARD_FAR if card else 1)
+    return dict(more, **({"calm": True} if card else {}), **({"lift": view["lift"]} if move == "pass" and view.get("lift") else {}), move=move, turn=view.get(move, 0), far=round(far, 3), seed=4)
 
 
 def photo(scene, name, folder, used=(), opening=False):
@@ -150,11 +153,13 @@ def photo(scene, name, folder, used=(), opening=False):
     if not row:
         return None, "no 3D model of it"
     key = re.sub(r"[^a-z0-9]+", "", row[3].lower())
-    move = next((m for m in ((OPENING,) if opening else LATER) if f"model_{key}_{m}" not in used), None)
+    kind = str((scene or {}).get("type") or "headline")
+    card = not opening and kind not in ("headline", "number")
+    move = next((m for m in ((OPENING,) if opening else OVER_CARD if card else LATER) if f"model_{key}_{m}" not in used), None)
     if not move:
         return None, f"every view of the {row[3]} model is used"
-    card = not opening and str((scene or {}).get("type") or "headline") != "headline"
-    shot = _shot(row[3], move, aim=AIM_OPEN if opening else AIM_CARD if card else AIM, sky=opening)
+    aim = AIM_OPEN if opening else AIM_CARD if card else AIM_NUMBER if kind == "number" else AIM
+    shot = _shot(row[3], move, aim=aim, sky=opening)
     out = Path(folder) / f"model_{key}_{move}_{round(shot['aim'] * 100)}{'_open' if opening else ''}.jpg"
     try:
         if not out.exists():
@@ -170,8 +175,8 @@ def photo(scene, name, folder, used=(), opening=False):
                  "model3d": dict(shot, name=row[3])}
 
 
-def _other_move(move, taken):
-    return next((m for m in LATER if m not in taken), move)
+def _other_move(move, taken, among=LATER):
+    return next((m for m in among if m not in taken), move)
 
 
 def moves(scenes, starts, photos, folder, used, counter=None, skip=(), extra=0.0):
@@ -189,12 +194,13 @@ def moves(scenes, starts, photos, folder, used, counter=None, skip=(), extra=0.0
         if not shot or k in skip or k >= len(scenes) or shot.get("name") not in rows:
             continue
         name, move = shot["name"], shot["move"]
+        among = OVER_CARD if shot["aim"] == AIM_CARD else LATER
         if (name, move) in taken:
-            move = _other_move(move, {m for x, m in taken if x == name})
+            move = _other_move(move, {m for x, m in taken if x == name}, among)
         taken.add((name, move))
         two = None
         if starts[k + 1] - starts[k] > CUT_AFTER:
-            two = next((m for m in LATER if (name, m) not in taken), next(m for m in LATER if m != move))
+            two = next((m for m in among if (name, m) not in taken), next(m for m in among if m != move))
             taken.add((name, two))
         n = max(2, round((starts[k + 1] - starts[k] + extra) * FPS))
         has = counter is None or k in counter

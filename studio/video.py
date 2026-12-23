@@ -592,7 +592,8 @@ def plan(script_row, local=None):
                      and (k != "journey" or journey.on()))
     if journey.on():
         tmpl += ("\nA line that says how far away a planet, the Moon, the Sun or a Voyager probe is, or how long light or "
-                 "a radio signal takes to get there, shows it with the journey diagram (never the first or last line).")
+                 "a radio signal takes to get there, shows it with the journey diagram (never the first or last line). So does \"173 times as far as the Sun\": "
+                 "one item, the far place, value \"173 times\"; never bars for a distance.")
     if count_on():                              # the new diagrams wait for Connor's OK
         tmpl += ("\nA line that says how many times something happens in a stretch of time (five sunrises in "
                  "eight hours, 16 laps a day, 100,000 heartbeats) shows it with the count diagram.")
@@ -843,6 +844,9 @@ Lines:
         if fq and not sc.get("footage"):
             out[i] = sc = dict(sc, footage=fq[:40])
         sc_i = _rules.said_number(lines[i], board_fields(out[i], src, lines[i], topic=lines[0]))[0]
+        if 0 < i < len(lines) - 1:
+            from studio import journey
+            sc_i = journey.from_bars(sc_i, lines[i])
         sc_i, heard_notes = _rules.heard_only(lines[i], sc_i, " ".join(lines[:i]))
         for n in heard_notes:
             print(f"[studio] scene {i + 1}: {n}")

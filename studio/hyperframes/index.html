@@ -26,7 +26,7 @@ canvas,.ic,.tag,.big{position:absolute;left:0;top:0}
 <script>
 // J = {seconds, from: light-seconds the last diagram ended at (0: starts at Earth), items: [{name, sub, value, d, at, img, size,
 // seen}]}: seen = passed in an earlier line, drawn but not announced
-const X=400,YE=1060,SPAN=470,J=window.JOURNEY,I=J.items,N=I.filter(i=>!i.seen),root=document.getElementById("root"),
+const X=400,YE=1060,J=window.JOURNEY,I=J.items,N=I.filter(i=>!i.seen),root=document.getElementById("root"),
  g=document.getElementById("c").getContext("2d"),clamp=v=>Math.max(0,Math.min(1,v)),first=J.from||N[0].d*.09,st={l:Math.log(first)};
 const last=N[N.length-1].at;
 const el=(c,h)=>{const e=document.createElement("div");e.className=c;if(h)e.innerHTML=h;root.appendChild(e);return e};
@@ -40,14 +40,18 @@ for(const i of N){i.big=el("big","<b></b><span></span>");const b=i.big.firstChil
 let sd=7;const rnd=()=>(sd=(sd*16807)%2147483647)/2147483647,S=[...Array(170)].map(()=>[rnd()*1080,rnd()*2000,.3+rnd()*.9]);
 const tl=gsap.timeline({paused:true,onUpdate:()=>draw()});window.__timelines=window.__timelines||{};window.__timelines.main=tl;
 let prev=Math.log(first),t0=0;const seg=[];
-N.forEach((i,k)=>{const s=k?Math.min(N[k-1].at+.7,i.at-.5):Math.min(.15,i.at*.2),e=Math.max(i.at,s+.5);seg.push([s,e,prev,Math.log(i.d)]);
- tl.to(st,{l:Math.log(i.d),duration:e-s,ease:k||J.from?"power2.inOut":"power2.out"},s);prev=Math.log(i.d);
+N.forEach((i,k)=>{const s=k?Math.min(N[k-1].at+.7,i.at-.5):Math.min(J.hold||.15,i.at*(J.hold?.45:.2)),e=Math.max(i.at,s+.5);
+ // the camera slows down at every place it passes, so each can be read
+ const by=[...I.filter(w=>w.seen&&Math.log(w.d)>prev+.1&&w.d<i.d),i],leg=(e-s)/by.length;
+ by.forEach((w,n)=>{const a=s+leg*n,to=Math.log(w.d);const go=leg*(w.seen?.72:1);seg.push([a,a+go,prev,to]);
+  tl.to(st,{l:to,duration:go,ease:k||J.from||n?"power2.inOut":"power2.out"},a);prev=to});
  tl.fromTo(i.big,{opacity:0,scale:.7,y:30},{opacity:1,scale:1,y:0,duration:.35,ease:"back.out(1.9)"},Math.max(.1,e-.12));
  if(k<N.length-1)tl.to(i.big,{opacity:0,y:-40,duration:.22,ease:"power2.in"},Math.max(e+.35,N[k+1].at-.4))});
 tl.to({},{duration:.01},J.seconds-.01);
 function speed(t){for(const[s,e,p,q]of seg)if(t>s&&t<e)return (q-p)/(e-s)*2*Math.sin(Math.PI*(t-s)/(e-s));return 0}
 function draw(){
- const t=tl.time(),r=Math.exp(st.l),top=YE-SPAN,k=1+.07*(1-Math.exp(-Math.max(0,t-last)/2.2)),v=Math.min(1,Math.abs(speed(t))/7);g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,1080,1920);
+ // far out, Earth and the places near it shrink and the line grows, so Neptune doesn't sit on Earth beside a spacecraft
+ const t=tl.time(),r=Math.exp(st.l),out=clamp((st.l-9.6)/1.6),SPAN=470+75*out,top=YE-SPAN,k=1+.07*(1-Math.exp(-Math.max(0,t-last)/2.2)),v=Math.min(1,Math.abs(speed(t))/7);g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,1080,1920);
  for(const[x,y,z]of S){const yy=((y+st.l*150*z+t*26*z)%2000+2000)%2000-40;g.strokeStyle=`rgba(200,220,255,${.25+.5*z-.2*v})`;g.lineWidth=1+2*z;g.lineCap="round";g.beginPath();g.moveTo(x,yy);g.lineTo(x,yy-1-v*110*z);g.stroke()}
  const gr=g.createLinearGradient(0,YE,0,top);gr.addColorStop(0,"rgba(80,200,255,.15)");gr.addColorStop(1,"rgba(120,230,255,1)");
  g.strokeStyle=gr;g.lineWidth=9;g.beginPath();g.moveTo(X,YE);g.lineTo(X,top);g.stroke();
@@ -57,10 +61,10 @@ function draw(){
  g.fillStyle="#d9fbff";g.shadowColor="#6ff";g.shadowBlur=40;g.beginPath();g.arc(X,top,17,0,7);g.fill();g.shadowBlur=0;
  // a place fades in as the signal nears it and sinks towards Earth as the camera pulls back; two never share a spot
  let low=YE-60;
- I.forEach(i=>{const q=i.d/r,y=YE-SPAN*q,o=clamp((1.2-q)/.12)*clamp((q-.03)/.1),z=Math.max(.2,Math.min(1,.25+q*.75));
+ I.forEach(i=>{const q=i.d/r,y=YE-SPAN*q,o=clamp((1.2-q)/.12)*clamp((q-.03)/.1),z=Math.max(.2,Math.min(1,.25+q*.75))*(q<.5?1-.2*out:1);
   i.ic.style.transform=`translate(${X}px,${y}px) scale(${z*(i===N[N.length-1]?1+(k-1)*3:1)}) rotate(${i.img=="voyager"?(t-last)*1.6:0}deg)`;i.ic.style.opacity=o;
   const lab=clamp((q-.14)/.03)*o;i.tag.style.transform=`translate(${X+(i.img=="voyager"?165:i.size*.5)*z+42}px,${y-29}px)`;i.tag.style.opacity=lab;low=Math.min(low,y)});
- const e=1-.3*clamp((st.l-9.6)/1.5);
+ const e=1-.52*out;
  document.getElementById("earth").style.transform=`translate(${X}px,${YE}px) scale(${e*k})`;
 }
 tl.seek(0);draw();
