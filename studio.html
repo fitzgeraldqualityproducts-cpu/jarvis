@@ -1,565 +1,410 @@
 <!doctype html>
-<html lang="en" data-bs-theme="dark">
+<html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>YouTube Studio Line</title>
-<!-- Everything below is served by Jarvis from vendor/studio/ (no internet needed). Licences: vendor/studio/LICENSES.txt -->
-<link rel="stylesheet" href="/studio/v/tabler.min.css">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>YouTube Dashboard</title>
 <style>
-@font-face{font-family:Orbitron;font-weight:500;font-display:swap;src:url(/studio/v/orbitron-latin-500-normal.woff2) format("woff2")}
-@font-face{font-family:Orbitron;font-weight:700;font-display:swap;src:url(/studio/v/orbitron-latin-700-normal.woff2) format("woff2")}
-@font-face{font-family:Rajdhani;font-weight:400;font-display:swap;src:url(/studio/v/rajdhani-latin-400-normal.woff2) format("woff2")}
-@font-face{font-family:Rajdhani;font-weight:500;font-display:swap;src:url(/studio/v/rajdhani-latin-500-normal.woff2) format("woff2")}
-@font-face{font-family:Rajdhani;font-weight:600;font-display:swap;src:url(/studio/v/rajdhani-latin-600-normal.woff2) format("woff2")}
-@font-face{font-family:Rajdhani;font-weight:700;font-display:swap;src:url(/studio/v/rajdhani-latin-700-normal.woff2) format("woff2")}
+/* The videos bring the colour, so the page stays plain: one blue accent, hairlines, no boxes in boxes. Same family as the
+   cartoon dashboard (cartoons.html), which is teal. */
+@font-face{font-family:Figtree;font-weight:300 900;font-display:swap;src:url(/studio/v/figtree-latin-wght-normal.woff2) format("woff2")}
+:root{--bg:#fff;--soft:#f4f5f8;--ink:#14171f;--mute:#5c6373;--line:#e3e6ec;--acc:#2456d6;--on:#fff;--tint:#e8eefc;--good:#17734a;--bad:#b3322a;--badbg:#fcebe9;--warn:#855208;--warnbg:#fdf1dc;--shade:rgba(15,18,28,.5)}
+@media(prefers-color-scheme:dark){:root{--bg:#111318;--soft:#1b1e26;--ink:#eceef3;--mute:#a0a7b6;--line:#2b303b;--acc:#8db0ff;--on:#0b1734;--tint:#1c2742;--good:#6fd3a1;--bad:#ff9d94;--badbg:#3a1f1d;--warn:#f3c26b;--warnbg:#35290f;--shade:rgba(0,0,0,.7)}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{scrollbar-gutter:stable}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.5 Figtree,"Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1120px;margin:0 auto;padding:0 28px}
+h1,h2,h3,p,ol,ul{margin:0;padding:0}
+h1{font-size:19px;font-weight:700;line-height:1.25}
+h2{font-size:20px;font-weight:700;line-height:1.3}
+h3{font-size:16px;font-weight:650;line-height:1.35}
+.mute{color:var(--mute)}.sm{font-size:14px}.bad{color:var(--bad)}.warn{color:var(--warn)}.good{color:var(--good)}
+.num{font-variant-numeric:tabular-nums}
+.any{overflow-wrap:anywhere}
+.clamp{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+a{color:var(--acc)}
 
-/* "Holo glass": glass panels over deep space, cyan + violet (Connor's pick, 2026-11-25) */
-:root{
-  --c:#5ce1ff; --v:#a78bfa; --good:#5eead4; --warn:#fbbf24; --bad:#fb7185;
-  --text:#e6f3ff; --muted:#9fb0d8; --soft:#c8d6ff; --line:rgba(255,255,255,.08);
-  --glass:rgba(255,255,255,.045); --glass2:rgba(255,255,255,.07); --edge:rgba(255,255,255,.11);
-  --hfont:Orbitron,"Segoe UI",sans-serif; --bfont:Rajdhani,"Segoe UI",system-ui,sans-serif;
-  --tblr-body-color:#e6f3ff; --tblr-body-bg:#060a18; --tblr-font-sans-serif:Rajdhani,"Segoe UI",system-ui,sans-serif;
+button,.btn{font:600 15px/1.2 Figtree,"Segoe UI",system-ui,sans-serif;color:var(--ink);background:var(--soft);border:0;border-radius:10px;min-height:40px;padding:10px 16px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+button:hover,.btn:hover{background:var(--line)}
+button.p{background:var(--acc);color:var(--on)}button.p:hover{filter:brightness(1.08)}
+button.big{min-height:52px;padding:14px 26px;font-size:17px;border-radius:12px}
+button.q{background:none;color:var(--mute);padding:10px 8px}button.q:hover{color:var(--ink);background:none}
+button.sure{background:var(--badbg);color:var(--bad)}
+button[aria-pressed=true].t{background:var(--tint);color:var(--acc)}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+input{font:inherit;font-size:15px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:8px 12px;width:100%;min-width:0}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+
+header{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line)}
+.bar{display:flex;align-items:center;gap:16px;padding-top:16px;justify-content:space-between}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--mute);margin-right:8px;vertical-align:1px}
+.dot.good{background:var(--good)}.dot.warn{background:var(--warn)}.dot.bad{background:var(--bad)}
+nav{display:flex;gap:26px;margin-top:8px;overflow-x:auto;scrollbar-width:none}
+nav button{background:none;color:var(--mute);border-radius:0;padding:10px 0 12px;border-bottom:2px solid transparent;flex:none;gap:8px}
+nav button:hover{background:none;color:var(--ink)}
+nav button[aria-current=page]{color:var(--ink);border-color:var(--acc)}
+nav button:focus-visible{outline-offset:-2px}
+.count{background:var(--acc);color:var(--on);border-radius:11px;min-width:22px;height:22px;padding:0 6px;font-size:13px;line-height:22px;text-align:center}
+
+main.wrap{padding-top:32px;padding-bottom:80px}
+section+section{margin-top:52px}
+.head{display:flex;align-items:baseline;gap:12px;justify-content:space-between;flex-wrap:wrap;margin-bottom:16px}
+.note{background:var(--warnbg);color:var(--warn);border-radius:12px;padding:12px 16px;margin-bottom:24px}
+.note.bad{background:var(--badbg);color:var(--bad)}.note.plain{background:var(--tint);color:var(--ink)}
+
+/* the Short being decided on: the video is as tall as the window allows */
+.look{--h:max(420px,min(calc(100dvh - 190px),800px));display:grid;grid-template-columns:calc(var(--h)*9/16) minmax(0,1fr);gap:44px;align-items:start}
+.film{width:100%;aspect-ratio:9/16;border-radius:16px;background:#000;display:block}
+.film.none{background:var(--soft);display:flex;align-items:center;justify-content:center;color:var(--mute);padding:20px;text-align:center}
+.look h2{font-size:30px;line-height:1.18;letter-spacing:-.01em;text-wrap:balance}
+.look .lead{font-size:18px;margin-top:12px}
+.look .why{margin-top:4px;color:var(--mute)}
+.score{display:flex;align-items:baseline;gap:8px;margin-top:20px}.score b{font-size:22px;font-weight:700}
+.decide{margin-top:24px}.decide>p{margin-top:12px;max-width:46ch}
+.saw{list-style:none;margin-top:10px}
+.saw li{display:grid;grid-template-columns:58px 1fr;gap:12px;padding:10px 0;border-top:1px solid var(--line);align-items:baseline}
+.saw li:first-child{border-top:0}
+.at{min-height:28px;padding:5px 9px;font-size:14px;border-radius:8px;justify-self:start}
+.block{margin-top:30px}
+.strip{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:20px 18px}
+.strip.few{grid-template-columns:repeat(auto-fill,170px)}
+.tile{min-width:0}.tile h3{margin-top:10px;font-size:15px}
+.cov{position:relative;display:block;padding:0;border-radius:12px;overflow:hidden;background:var(--soft);aspect-ratio:9/16;width:100%;min-height:0}
+.cov:hover{background:var(--soft)}.cov img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .2s}.cov:hover img{transform:scale(1.03)}
+.cov[aria-current=true]{outline:3px solid var(--acc);outline-offset:3px}
+.len{position:absolute;right:8px;top:8px;background:rgba(0,0,0,.65);color:#fff;border-radius:6px;padding:3px 7px;font-size:13px;line-height:1.2}
+.calm{background:var(--soft);border-radius:18px;padding:36px 32px}.calm p{margin-top:6px;color:var(--mute);max-width:60ch}
+
+.line{display:flex;gap:18px;align-items:center;padding:16px 0}.line+.line{border-top:1px solid var(--line)}
+.line>div{flex:1;min-width:0}.line .cov{width:76px;flex:none;border-radius:8px}
+.line .row{flex:none}
+.track{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;list-style:none;margin-top:14px;max-width:640px}
+.track li{font-size:14px;color:var(--mute)}
+.track li:before{content:"";display:block;height:6px;border-radius:3px;margin-bottom:8px;background:var(--line)}
+.track .done{color:var(--ink)}.track .done:before{background:var(--acc)}
+.track .cur{color:var(--ink);font-weight:650}.track .cur:before{background:linear-gradient(to right,var(--acc) 50%,var(--line) 50%)}
+.empty{color:var(--mute);padding:8px 0}
+details summary{cursor:pointer;color:var(--mute);font-weight:600;padding:10px 0}details summary:hover{color:var(--ink)}
+.read{max-width:68ch}.read>*+*{margin-top:8px}.pre{white-space:pre-line}
+
+.facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:28px}
+.facts b{display:block;font-size:30px;font-weight:700;line-height:1.2;letter-spacing:-.01em}
+.bars{position:relative;display:flex;align-items:flex-end;gap:2px;height:180px;border-bottom:1px solid var(--line);margin-top:30px}
+.bars button{flex:1;height:100%;min-height:0;padding:0;background:none;border-radius:0;align-items:flex-end;position:relative}
+.bars i{display:block;width:min(24px,72%);background:var(--acc);border-radius:4px 4px 0 0;min-height:1px}
+.bars button:hover i,.bars button:focus-visible i{filter:brightness(1.15)}
+.bars span{position:absolute;left:50%;transform:translateX(-50%);font-size:13px;font-weight:600;white-space:nowrap;color:var(--ink)}
+.bars .tip{display:none;background:var(--ink);color:var(--bg);border-radius:8px;padding:6px 10px;z-index:1;bottom:100%}
+.bars button:hover .tip,.bars button:focus-visible .tip{display:block}.bars button:first-child .tip{left:0;transform:none}.bars button:last-child .tip{left:auto;right:0;transform:none}
+.days{display:flex;gap:2px;font-size:13px;color:var(--mute);margin-top:6px}.days span{flex:1;text-align:center}
+table{border-collapse:collapse;font-size:14px}td,th{text-align:left;padding:4px 24px 4px 0;font-weight:400}th{color:var(--mute)}
+dl{display:grid;grid-template-columns:minmax(150px,max-content) 1fr;gap:10px 28px;margin:0}dt{color:var(--mute)}dd{margin:0}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:48px}
+.log div{display:grid;grid-template-columns:84px 1fr;gap:14px;padding:9px 0;border-top:1px solid var(--line);font-size:14px}.log div:first-child{border-top:0}
+
+dialog{border:0;border-radius:20px;padding:0;background:var(--bg);color:var(--ink);width:min(1120px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto}
+dialog::backdrop{background:var(--shade)}
+dialog .look{--h:max(420px,min(calc(100dvh - 96px),800px));padding:28px;gap:36px}
+dialog .look h2{font-size:24px;padding-right:48px}
+.x{position:sticky;float:right;top:16px;margin:16px 16px -56px 0;width:40px;padding:0;font-size:20px;font-weight:400;z-index:1}
+#say{position:fixed;left:50%;bottom:24px;transform:translate(-50%,8px);background:var(--ink);color:var(--bg);border:0;border-radius:12px;padding:12px 18px;width:max-content;max-width:min(560px,92vw);opacity:0;pointer-events:none;transition:.2s;margin:0;inset-block-start:auto}
+#say.on{opacity:1;transform:translate(-50%,0)}
+
+@media(max-width:760px){
+  .wrap{padding-left:16px;padding-right:16px}main.wrap{padding-top:20px}section+section{margin-top:40px}
+  .bar{align-items:flex-start;flex-direction:column;gap:2px}nav{gap:20px}
+  .look,dialog .look{grid-template-columns:1fr;gap:20px;padding:0}dialog .look{padding:18px}
+  .film{width:min(100%,calc(68dvh*9/16));margin:0 auto}
+  .look h2,dialog .look h2{font-size:24px}
+  .decide .row>button.big{flex:1 1 100%}
+  .strip,.strip.few{grid-template-columns:repeat(2,1fr);gap:20px 12px}
+  .facts{grid-template-columns:repeat(2,1fr);gap:20px}
+  .track{gap:5px}.track li{font-size:12px}
+  .line{flex-wrap:wrap}.line .row{width:100%}
+  .two{grid-template-columns:1fr}.days span:nth-child(even){visibility:hidden}
+  dl{grid-template-columns:1fr;gap:0}dd{margin-bottom:10px}
 }
-html,body{background:#060a18;color:var(--text);font-family:var(--bfont);font-size:15px;-webkit-font-smoothing:antialiased}
-body{min-height:100vh;
-  background:radial-gradient(circle at 15% 10%,rgba(92,225,255,.16),transparent 40%),radial-gradient(circle at 85% 30%,rgba(167,139,250,.18),transparent 45%),
-    radial-gradient(circle at 50% 100%,rgba(92,225,255,.1),transparent 50%),#060a18 fixed}
-body:before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.07;z-index:0;
-  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='100'%3E%3Cpath d='M28 66L0 50V16L28 0l28 16v34L28 66zm0 34V66' fill='none' stroke='%235ce1ff' stroke-width='1'/%3E%3C/svg%3E")}
-a{color:inherit}
-.wrap{max-width:1560px;margin:0 auto;padding:22px 28px 34px;position:relative;z-index:1}
-.ico{width:1em;height:1em;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vertical-align:-.125em;flex:none}
-
-/* panels */
-.panel{background:var(--glass);border:1px solid var(--edge);border-radius:18px;padding:16px 20px;min-width:0;
-  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 10px 40px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.07)}
-.sec{font:700 11px var(--bfont);color:#b9c8ff;letter-spacing:.2em;text-transform:uppercase;margin:0 0 10px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
-.sec em{font-style:normal;text-transform:none;letter-spacing:0;font-weight:500;font-size:13px;color:var(--muted)}
-
-/* header */
-.top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:18px}
-.logo{font:700 24px var(--hfont);letter-spacing:.08em;margin-right:6px;display:flex;align-items:center;gap:10px}
-.logo .ico{color:var(--c);font-size:26px}
-.logo .nm{background:linear-gradient(90deg,var(--c),var(--v));-webkit-background-clip:text;background-clip:text;color:transparent}
-.logo small{font:500 15px var(--bfont);color:var(--muted);letter-spacing:.18em;text-transform:uppercase}
-.pill{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;font-size:14px;font-weight:600;
-  background:rgba(167,139,250,.12);color:#d4c8ff;border:1px solid rgba(167,139,250,.3)}
-.pill .d{width:8px;height:8px;border-radius:50%;background:#7b84a8}
-.pill.good{background:rgba(94,234,212,.12);color:var(--good);border-color:rgba(94,234,212,.32)} .pill.good .d{background:var(--good);box-shadow:0 0 10px var(--good);animation:pulse 2s infinite}
-.pill.warn{background:rgba(251,191,36,.12);color:var(--warn);border-color:rgba(251,191,36,.32)} .pill.warn .d{background:var(--warn)}
-.pill.bad{background:rgba(251,113,133,.13);color:var(--bad);border-color:rgba(251,113,133,.35)} .pill.bad .d{background:var(--bad)}
-.sp{flex:1}
-.upd{font-size:13px;color:var(--muted)}
-@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(94,234,212,.6)}70%{box-shadow:0 0 0 9px rgba(94,234,212,0)}100%{box-shadow:0 0 0 0 rgba(94,234,212,0)}}
-.err{display:none;margin-bottom:14px;padding:10px 14px;border-radius:12px;background:rgba(251,113,133,.14);border:1px solid rgba(251,113,133,.35);color:var(--bad);font-size:14px}
-.err.show{display:block}
-
-/* stat cards */
-.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-bottom:16px}
-.st{padding:14px 18px 10px;overflow:hidden}
-.st small{display:block;font-size:11px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:var(--muted)}
-.st .v{display:flex;align-items:flex-end;justify-content:space-between;gap:8px}
-.st b{display:block;font:700 26px var(--hfont);margin-top:4px;background:linear-gradient(90deg,#fff,var(--c));-webkit-background-clip:text;background-clip:text;color:transparent}
-.st i{font-style:normal;color:var(--muted);font-size:13px}
-.spark{height:44px;margin:6px -8px -4px}
-.spark.off{display:none}
-.ring{width:118px;height:80px;margin:-12px -10px -8px 0;flex:none}
-
-/* the line */
-.line{margin-bottom:16px;padding:18px 20px 22px}
-.scroll{overflow-x:auto;padding-bottom:4px}
-.stations{display:grid;grid-template-columns:repeat(9,minmax(124px,1fr));position:relative;min-width:1120px;padding-top:8px}
-.rail{position:absolute;left:5.5%;right:5.5%;top:36px;height:4px;background:rgba(255,255,255,.08);border-radius:2px;overflow:hidden}
-.rail>span{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,var(--good),var(--c),var(--v));box-shadow:0 0 14px var(--c);transition:width .8s}
-.rail>span:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,rgba(255,255,255,.6) 0 8px,transparent 8px 26px);animation:flow 1.2s linear infinite;opacity:.5}
-@keyframes flow{from{background-position:0 0}to{background-position:26px 0}}
-.sg{text-align:center;position:relative;padding:0 4px}
-.dot{width:58px;height:58px;border-radius:50%;margin:0 auto;display:flex;align-items:center;justify-content:center;font-size:26px;position:relative;
-  background:rgba(14,20,44,.85);border:1px solid rgba(255,255,255,.18);color:#c8d6ff;transition:all .4s}
-.cnt{position:absolute;top:-6px;right:-10px;min-width:21px;height:21px;border-radius:11px;background:linear-gradient(90deg,var(--c),var(--v));color:#060a18;
-  font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 5px;font-family:var(--bfont)}
-.cnt.z{display:none}
-.sg.done .dot{background:rgba(20,60,60,.9);border-color:var(--good);color:var(--good)}
-.sg.now .dot{background:conic-gradient(from 0deg,rgba(92,225,255,.55),rgba(167,139,250,.55),rgba(92,225,255,.55));border-color:transparent;color:#fff;
-  box-shadow:0 0 30px rgba(92,225,255,.6);animation:glow 2.4s ease-in-out infinite}
-.sg.failed .dot{background:rgba(70,20,40,.9);border-color:var(--bad);color:var(--bad)}
-@keyframes glow{50%{box-shadow:0 0 46px rgba(92,225,255,.85)}}
-.sg p{font-size:14px;font-weight:600;margin:10px 0 0;color:var(--muted)} .sg.now p{color:#fff;font-weight:700}
-.cards{display:flex;flex-direction:column;gap:9px;align-items:center;margin-top:12px}
-.sc{width:100%;max-width:170px;padding:7px;font-size:13px;text-align:left;color:var(--soft);background:rgba(255,255,255,.06);
-  border:1px solid rgba(255,255,255,.12);border-radius:14px;animation:pop .5s ease}
-.sc.now{border-color:rgba(92,225,255,.6);box-shadow:0 8px 30px rgba(92,225,255,.2)}
-.sc.fail{border-color:var(--bad);background:rgba(251,113,133,.08)}
-.vote{display:flex;gap:6px;margin-top:5px}
-.vote button{flex:1;cursor:pointer;font:600 13px var(--bfont,system-ui);padding:3px 0;border-radius:6px;color:var(--soft);
-  background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14)}
-.vote button.on.up{background:rgba(74,222,128,.22);border-color:#4ade80;color:#fff}
-.vote button.on.down{background:rgba(251,113,133,.22);border-color:var(--bad);color:#fff}
-.sc.wait{border-color:var(--warn)}
-@keyframes pop{from{transform:translateY(8px) scale(.96);opacity:0}}
-.th{height:82px;border-radius:10px;margin-bottom:7px;display:flex;align-items:flex-end;padding:6px;font-weight:700;font-size:13px;color:#fff;line-height:1.2;
-  background-size:cover;background-position:center 30%;position:relative;overflow:hidden;text-shadow:0 1px 4px rgba(0,0,0,.7)}
-.th:before{content:"";position:absolute;inset:0;background:linear-gradient(transparent 35%,rgba(0,0,0,.6))}
-.th span{position:relative}
-.sc b{color:#fff;font-weight:600}
-.sc .t{color:var(--muted);font-size:12px;margin-top:3px}
-.sc .why{font-size:12px;margin-top:4px;line-height:1.3}
-.sc.fail .why{color:var(--bad)} .sc.wait .why{color:var(--warn)}
-.prog{height:4px;background:rgba(255,255,255,.1);border-radius:2px;margin-top:6px;overflow:hidden;position:relative}
-.prog>i{position:absolute;top:0;bottom:0;width:40%;background:linear-gradient(90deg,var(--c),var(--v));border-radius:2px;animation:slide 1.6s ease-in-out infinite}
-@keyframes slide{from{left:-40%}to{left:100%}}
-.more{font-size:12px;color:var(--muted)}
-.idle{margin-top:16px;padding:12px 16px;border-radius:14px;background:var(--glass2);border:1px solid var(--edge);font-size:15px;color:var(--soft);display:none;gap:12px;align-items:center}
-.idle .ico{font-size:22px;color:var(--c)}
-.idle.show{display:flex}
-
-/* charts + lists */
-.grid2{display:grid;grid-template-columns:1.5fr 1fr;gap:16px;margin-bottom:16px}
-.grid3{display:grid;grid-template-columns:1fr 1.15fr 1fr;gap:16px}
-.chart{height:250px}
-.note{color:var(--muted);font-size:14px;padding:10px 0}
-.li{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--line);align-items:center;font-size:15px}
-.li:last-child{border-bottom:0}
-.li .l{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-decoration:none}
-.li .l:hover{color:var(--c)}
-.li em{font-style:normal;color:var(--c);white-space:nowrap;font-weight:700;font-variant-numeric:tabular-nums}
-.li em.bad{color:var(--bad)} .li em.warn{color:var(--warn)} .li em.ok{color:var(--good)}
-.li .mini{width:32px;height:48px;border-radius:8px;flex:none;background-size:cover;background-position:center;margin-right:10px}
-.feed .li{justify-content:flex-start;align-items:flex-start;border-bottom:0;padding:5px 0}
-.feed .tm{color:var(--muted);font-variant-numeric:tabular-nums;flex:none;width:62px;font-size:13px;padding-top:1px}
-.feed .tx{min-width:0;line-height:1.35}
-.feed .k{width:8px;height:8px;border-radius:50%;flex:none;margin:7px 10px 0 0;background:var(--c);box-shadow:0 0 8px var(--c)}
-.feed .k.good{background:var(--good);box-shadow:0 0 8px var(--good)} .feed .k.bad{background:var(--bad);box-shadow:0 0 8px var(--bad)}
-.feed .k.warn{background:var(--warn);box-shadow:0 0 8px var(--warn)}
-.none{color:var(--muted);font-size:14px;padding:8px 0}
-.gauges{display:grid;grid-template-columns:repeat(3,1fr);margin:-4px 0 2px}
-.gauges>div{height:128px}
-.gauges:empty{display:none}
-.parts{margin-top:4px;font-size:13px;color:var(--muted)}
-/* the Shorts test panel */
-.tests{display:flex;flex-wrap:wrap;gap:16px;align-items:stretch}
-.tests .side{flex:1 1 200px;min-width:0;padding:10px 14px;border-radius:14px;background:rgba(92,225,255,.06);border:1px solid var(--line)}
-.tests .side.win{border-color:rgba(94,234,212,.5);box-shadow:0 0 18px rgba(94,234,212,.18)}
-.tests .side small{display:block;color:var(--muted);font-size:12px;letter-spacing:.12em;text-transform:uppercase}
-.tests .side b{font:700 22px var(--hfont);color:var(--text)}
-.tests .bar{height:6px;border-radius:3px;background:var(--line);margin-top:8px;overflow:hidden}
-.tests .bar>span{display:block;height:100%;background:linear-gradient(90deg,var(--c),var(--v))}
-.parts b{color:var(--soft);font-weight:600}
-
-@media (prefers-reduced-motion:reduce){*{animation:none!important}}
-@media (max-width:1100px){.grid2{grid-template-columns:1fr}.grid3{grid-template-columns:1fr 1fr}.grid3 .panel:last-child{grid-column:1/-1}.stats{grid-template-columns:1fr 1fr}}
-@media (max-width:760px){
-  .wrap{padding:18px 16px 30px}.grid3{grid-template-columns:1fr}.stats{grid-template-columns:1fr}
-  .logo{font-size:20px}
-  .stations{grid-template-columns:1fr;min-width:0;gap:12px}
-  .rail{display:none}
-  .sg{display:grid;grid-template-columns:70px 1fr;text-align:left;align-items:center;column-gap:8px}
-  .sg p{margin-top:0}
-  .sg .cards{grid-column:2;margin-top:6px;align-items:flex-start}
-  .sg .cards:empty{display:none}
-}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
-<div class="wrap">
-  <div class="top">
-    <div class="logo"><svg class="ico" viewBox="0 0 24 24" data-i="atom"></svg><span id="logo"><span class="nm">Your channel</span></span><small>· Studio line</small></div>
-    <div class="pill" id="run"><span class="d"></span><span>Loading…</span></div>
-    <div class="pill" id="next">Next upload: …</div>
-    <div class="sp"></div>
-    <div class="upd" id="upd"></div>
-  </div>
-  <div class="err" id="err"></div>
-
-  <div class="stats">
-    <div class="panel st"><small>Subscribers</small><b id="s-subs">–</b><i id="s-subs-n"></i><div class="spark off" id="sp-subs"></div></div>
-    <div class="panel st"><small>Channel views</small><b id="s-views">–</b><i id="s-views-n"></i><div class="spark off" id="sp-views"></div></div>
-    <div class="panel st"><small>Shorts live</small><b id="s-live">–</b><i id="s-live-n"></i><div class="spark off" id="sp-live"></div></div>
-    <div class="panel st"><small>Partner Program progress</small><div class="v"><div><b id="s-ypp">–</b><i id="s-ypp-n"></i></div><div class="ring" id="ypp-ring"></div></div></div>
-  </div>
-
-  <div class="panel line">
-    <h3 class="sec">Where each Short is right now <em id="line-sum"></em></h3>
-    <div class="scroll"><div class="stations" id="stations"><div class="rail"><span id="rail" style="width:0"></span></div></div></div>
-    <div class="idle" id="idle"><svg class="ico" viewBox="0 0 24 24" data-i="coffee"></svg><span id="idle-t"></span></div>
-  </div>
-
-  <div class="grid2">
-    <div class="panel"><h3 class="sec">Views and subscribers <em>last 14 days</em></h3>
-      <div class="chart" id="c-growth"></div><div class="note" id="growth-note" style="display:none"></div></div>
-    <div class="panel"><h3 class="sec">Where the minutes go <em id="time-sum"></em></h3>
-      <div class="chart" id="timings"></div><div class="parts" id="parts"></div><div class="note" id="time-note" style="display:none">This fills in after the first finished Short.</div>
-      <div class="parts" id="claude-use"></div></div>
-  </div>
-
-  <div class="panel" id="lesson-panel" style="display:none;margin-bottom:16px"><h3 class="sec">Jarvis learned something overnight</h3>
-    <div class="parts" id="lesson-text"></div></div>
-
-  <div class="panel" id="test-panel" style="display:none;margin-bottom:16px"><h3 class="sec">Shorts test <em id="test-sum"></em></h3>
-    <div class="tests" id="tests"></div><div class="parts" id="test-note"></div></div>
-
-  <div class="grid3">
-    <div class="panel"><h3 class="sec">Recently published</h3><div id="pub"></div></div>
-    <div class="panel feed"><h3 class="sec">What Jarvis did lately</h3><div id="feed"></div></div>
-    <div class="panel"><h3 class="sec">Health</h3><div class="gauges" id="gauges"></div><div id="health"></div></div>
-  </div>
-</div>
-
-<script src="/studio/v/echarts.min.js"></script>
+<header><div class="wrap"><div class="bar" id="bar"></div><nav id="tabs" aria-label="Sections"></nav></div></header>
+<main class="wrap"><div id="alerts"></div><div id="page"><p class="empty">Loading…</p></div></main>
+<dialog id="dlg" aria-label="Short"></dialog>
+<div id="say" role="status" popover="manual"></div>
 <script>
-const $ = id => document.getElementById(id);
-const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const GRADS = [["#ff7a59","#7a4dff"],["#2bd4a0","#246bff"],["#ffb347","#ff5e62"],["#6dd5ed","#2193b0"],["#a18cd1","#fbc2eb"],["#43e97b","#38f9d7"],["#f093fb","#f5576c"]];
-const grad = id => { const g = GRADS[(id||0) % GRADS.length]; return `linear-gradient(135deg,${g[0]},${g[1]})`; };
-const num = n => n == null ? "–" : n >= 1e6 ? (n/1e6).toFixed(n >= 1e7 ? 0 : 1).replace(/\.0$/,"") + "M" : n >= 1e4 ? Math.round(n/1e3) + "K" : n >= 1e3 ? (n/1e3).toFixed(1).replace(/\.0$/,"") + "K" : String(n);
-const clock = t => new Date(t*1000).toLocaleTimeString([], {hour:"numeric", minute:"2-digit"});
-function ago(t, now){
-  const s = Math.max(0, now - t);
-  if (s < 60) return "just now";
-  if (s < 3600) return Math.round(s/60) + " min";
-  if (s < 86400) { const h = Math.floor(s/3600), m = Math.round((s%3600)/60); return h + " h" + (m ? " " + m + " min" : ""); }
-  return Math.round(s/86400) + " days";
+const TABS = {review: "Needs your OK", making: "In progress", posted: "Posted", library: "Library", channel: "Channel"};
+let S = null, L = null, page = null, tab = location.hash.slice(1), pick = null, no = null, shown = null, D = null, lost = 0;
+const keys = {}, more = {}, $ = id => document.getElementById(id);
+// every text goes in as text, never as HTML: titles and scripts come from Claude and from the web
+function el(tag, props = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === "on") e.addEventListener("click", v); else if (k === "cls") e.className = v; else e.setAttribute(k, v === true ? "" : v);
+  }
+  e.append(...kids.flat(9).filter(c => c !== null && c !== undefined && c !== false && c !== ""));
+  return e;
 }
-function when(t){
-  const d = new Date(t*1000), now = new Date();
-  const same = d.toDateString() === now.toDateString();
-  const tom = new Date(now.getTime() + 864e5).toDateString() === d.toDateString();
-  const day = same ? "Today" : tom ? "Tomorrow" : d.toLocaleDateString([], {weekday:"short"});
-  return day + " " + clock(t);
+function say(t) {
+  const s = $("say");
+  s.textContent = t;
+  if (s.showPopover) { if (s.matches(":popover-open")) s.hidePopover(); s.showPopover(); }     // on top of an opened Short too
+  requestAnimationFrame(() => s.classList.add("on")); clearTimeout(say.t); say.t = setTimeout(() => s.classList.remove("on"), 6000);
 }
-function feedTime(t, now){
-  return (now - t) < 86400 ? clock(t) : new Date(t*1000).toLocaleDateString([], {weekday:"short"});
-}
-const mins = s => s >= 60 ? (s / 60).toFixed(1) + " min" : Math.round(s) + " s";
-
-// Tabler Icons (MIT), outline paths
-const ICONS = {
-  idea: '<path d="M3 12h1m8 -9v1m8 8h1m-15.4 -6.4l.7 .7m12.1 -.7l-.7 .7"/><path d="M9 16a5 5 0 1 1 6 0a3.5 3.5 0 0 0 -1 3a2 2 0 0 1 -4 0a3.5 3.5 0 0 0 -1 -3"/><path d="M9.7 17l4.6 0"/>',
-  script: '<path d="M20 17v-12c0 -1.121 -.879 -2 -2 -2s-2 .879 -2 2v12l2 2l2 -2"/><path d="M16 7h4"/><path d="M18 19h-13a2 2 0 1 1 0 -4h4a2 2 0 1 0 0 -4h-3"/>',
-  factcheck: '<path d="M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0"/><path d="M21 21l-6 -6"/>',
-  voice: '<path d="M9 5a3 3 0 0 1 3 -3a3 3 0 0 1 3 3v5a3 3 0 0 1 -3 3a3 3 0 0 1 -3 -3l0 -5"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M8 21l8 0"/><path d="M12 17l0 4"/>',
-  video: '<path d="M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2l0 -12"/><path d="M8 4l0 16"/><path d="M16 4l0 16"/><path d="M4 8l4 0"/><path d="M4 16l4 0"/><path d="M4 12l16 0"/><path d="M16 8l4 0"/><path d="M16 16l4 0"/>',
-  qa: '<path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/><path d="M9 12l2 2l4 -4"/>',
-  ready: '<path d="M12 3l8 4.5l0 9l-8 4.5l-8 -4.5l0 -9l8 -4.5"/><path d="M12 12l8 -4.5"/><path d="M12 12l0 9"/><path d="M12 12l-8 -4.5"/><path d="M16 5.25l-8 4.5"/>',
-  upload: '<path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2"/><path d="M7 9l5 -5l5 5"/><path d="M12 4l0 12"/>',
-  live: '<path d="M2 8a4 4 0 0 1 4 -4h12a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-12a4 4 0 0 1 -4 -4v-8"/><path d="M10 9l5 3l-5 3l0 -6"/>',
-  atom: '<path d="M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"/><path d="M12 21l0 .01"/><path d="M3 9l0 .01"/><path d="M21 9l0 .01"/><path d="M8 20.1a9 9 0 0 1 -5 -7.1"/><path d="M16 20.1a9 9 0 0 0 5 -7.1"/><path d="M6.2 5a9 9 0 0 1 11.4 0"/>',
-  coffee: '<path d="M3 14c.83 .642 2.077 1.017 3.5 1c1.423 .017 2.67 -.358 3.5 -1c.83 -.642 2.077 -1.017 3.5 -1c1.423 -.017 2.67 .358 3.5 1"/><path d="M8 3a2.4 2.4 0 0 0 -1 2a2.4 2.4 0 0 0 1 2"/><path d="M12 3a2.4 2.4 0 0 0 -1 2a2.4 2.4 0 0 0 1 2"/><path d="M3 10h14v5a6 6 0 0 1 -6 6h-2a6 6 0 0 1 -6 -6v-5"/><path d="M16.746 16.726a3 3 0 1 0 .252 -5.555"/>',
-};
-const svg = (k, fallback) => ICONS[k] ? `<svg class="ico" viewBox="0 0 24 24">${ICONS[k]}</svg>` : esc(fallback || "");
-document.querySelectorAll("svg[data-i]").forEach(el => { el.innerHTML = ICONS[el.dataset.i] || ""; });
-
-// ---------- charts (Apache ECharts, drawn only when their numbers change) ----------
-const EC = window.echarts || null;            // the page still works (text only) if the chart file is missing
-const COL = {c:"#5ce1ff", v:"#a78bfa", good:"#5eead4", warn:"#fbbf24", bad:"#fb7185", text:"#e6f3ff", muted:"#9fb0d8", grid:"rgba(255,255,255,.07)"};
-const charts = {}, drawn = {};
-function chart(id, option){
-  if (!EC || !$(id)) return;
+const get = async path => { const r = await fetch(path, {cache: "no-store"}), d = await r.json(); if (d.error) throw new Error(d.error); return d; };
+async function act(action, id, extra = {}) {
+  let ok = false;
   try {
-    const key = JSON.stringify(option);
-    if (drawn[id] === key) return;
-    const first = !charts[id];
-    if (first) charts[id] = EC.init($(id), null, {renderer: "canvas"});
-    charts[id].setOption({animation: first, textStyle: {fontFamily: "Rajdhani, Segoe UI, sans-serif", color: COL.text}, ...option}, true);
-    drawn[id] = key;
-  } catch (e) { console.warn("chart " + id + ":", e); }     // a chart problem never blanks the page
+    const r = await fetch("/studio/action", {method: "POST", headers: {"Content-Type": "application/json", "X-Jarvis-Token": S.token}, body: JSON.stringify({action, id, ...extra})});
+    if (r.status === 403) { say("Jarvis restarted. Try that again."); await load(true); return false; }
+    const a = await r.json(); ok = a.ok; say(a.message);
+  } catch { say("Jarvis isn't answering. Is he running?"); }
+  delete more[id];
+  await load(true); if (L) shelves();
+  return ok;
 }
-function unchart(id){ if (charts[id]) { charts[id].dispose(); delete charts[id]; delete drawn[id]; } }
-window.addEventListener("resize", () => Object.values(charts).forEach(c => c.resize()));
-const fade = (col, a) => EC ? new EC.graphic.LinearGradient(0, 0, 0, 1, [{offset: 0, color: col + a}, {offset: 1, color: col + "00"}]) : col;
-const AX = {axisLine: {lineStyle: {color: COL.grid}}, axisTick: {show: false}, axisLabel: {color: COL.muted, fontSize: 12}, splitLine: {lineStyle: {color: COL.grid}}};
+const n = x => Number(x).toLocaleString(), plural = (k, w) => `${n(k)} ${w}${Number(k) === 1 ? "" : "s"}`;
+const clock = s => s || s === 0 ? `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, "0")}` : "";
+const mins = s => s >= 60 ? plural(Math.round(s / 60), "minute") : plural(Math.round(s), "second");
+const time = t => new Date(t * 1000).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
+const date = t => new Date(t * 1000).toLocaleDateString([], {month: "short", day: "numeric"});
+function when(t) {
+  const d = new Date(t * 1000), day = k => new Date(Date.now() + k * 864e5).toDateString() === d.toDateString();
+  return (day(0) ? "today" : day(1) ? "tomorrow" : day(-1) ? "yesterday" : d.toLocaleDateString([], {weekday: "short", month: "short", day: "numeric"})) + " at " + time(t);
+}
+const up = t => t[0].toUpperCase() + t.slice(1);
 
-function spark(id, vals){
-  const ok = vals.filter(v => v != null).length >= 2;
-  $(id).className = "spark" + (ok && EC ? "" : " off");
-  if (!ok) return unchart(id);
-  chart(id, {grid: {left: 0, right: 0, top: 4, bottom: 0}, xAxis: {type: "category", show: false, boundaryGap: false}, yAxis: {show: false, min: "dataMin"},
-    series: [{type: "line", data: vals, smooth: true, symbol: "none", connectNulls: true, lineStyle: {color: COL.c, width: 2, shadowColor: COL.c, shadowBlur: 8},
-      areaStyle: {color: fade(COL.c, "55")}}]});
+/* ---- one Short, big: used for deciding and when one is opened ---- */
+function cover(x, on, current) {
+  return el("button", {cls: "cov", "aria-label": "Watch " + x.title, "aria-current": current ? "true" : null, on},
+    x.thumb === false ? null : el("img", {src: `/studio/thumb/${x.id}.img?v=${x.cut || ""}`, alt: "", loading: "lazy"}), x.seconds ? el("span", {cls: "len num"}, clock(x.seconds)) : null);
 }
-function ring(id, pct, col){
-  chart(id, {series: [{type: "gauge", startAngle: 200, endAngle: -20, radius: "100%", center: ["50%", "70%"], min: 0, max: 100,
-    progress: {show: true, width: 8, roundCap: true, itemStyle: {color: col || COL.c, shadowColor: col || COL.c, shadowBlur: 10}},
-    axisLine: {roundCap: true, lineStyle: {width: 8, color: [[1, COL.grid]]}}, pointer: {show: false}, axisTick: {show: false},
-    splitLine: {show: false}, axisLabel: {show: false}, detail: {show: false}, data: [{value: Math.round(pct * 10) / 10}]}]});
+const film = x => x.cut ? el("video", {cls: "film", src: `/studio/video/${x.id}.mp4?v=${x.cut}`, controls: true, playsinline: true, preload: "auto"}) : el("div", {cls: "film none"}, "The video file isn't on this computer any more.");
+function jump(e, at) {
+  const v = e.target.closest(".look").querySelector("video");
+  if (!v) return;
+  v.currentTime = Math.max(0, at - .6); v.play(); v.scrollIntoView({block: "nearest", behavior: "smooth"});
 }
-function dial(id, name, pct, col, label){
-  chart(id, {series: [{type: "gauge", radius: "88%", center: ["50%", "56%"], startAngle: 220, endAngle: -40, min: 0, max: 100,
-    progress: {show: true, width: 8, roundCap: true, itemStyle: {color: col, shadowColor: col, shadowBlur: 12}},
-    axisLine: {roundCap: true, lineStyle: {width: 8, color: [[1, COL.grid]]}}, pointer: {show: false}, axisTick: {show: false},
-    splitLine: {show: false}, axisLabel: {show: false}, anchor: {show: false},
-    title: {offsetCenter: [0, "62%"], color: COL.muted, fontSize: 12}, detail: {offsetCenter: [0, "0%"], fontSize: 20, fontWeight: 700, color: COL.text,
-      fontFamily: "Orbitron, Segoe UI, sans-serif", formatter: () => label},
-    data: [{value: Math.round(pct), name}]}]});
+const saw = list => el("ul", {cls: "saw"}, list.map(p => el("li", {},
+  p.at === null ? el("span", {cls: "mute sm"}, "Overall") : el("button", {cls: "at num", "aria-label": `Play from ${clock(p.at)}`, on: e => jump(e, p.at)}, clock(p.at)), el("span", {cls: "any"}, p.text))));
+function checks(x) {
+  const big = x.notes.filter(p => p.major), small = x.notes.filter(p => !p.major);
+  return [big.length ? el("div", {cls: "block"}, el("h3", {}, "What Jarvis noticed"), saw(big)) : null,
+    small.length ? el("details", {cls: big.length ? "" : "block", "data-k": "small"}, el("summary", {}, plural(small.length, "smaller thing") + " Jarvis noticed"), saw(small)) : null];
 }
-const level = (p, warn, bad) => p >= bad ? COL.bad : p >= warn ? COL.warn : COL.good;
+function words(id) {
+  const d = more[id];
+  if (!d) return null;
+  return [d.script.length ? el("details", {"data-k": "script"}, el("summary", {}, "Script"), el("div", {cls: "read"}, d.script.map(t => el("p", {}, t)))) : null,
+    d.description ? el("details", {"data-k": "text"}, el("summary", {}, "YouTube title and description"), el("div", {cls: "read any"}, el("h3", {}, d.title), el("p", {cls: "pre"}, d.description))) : null,
+    d.pack ? el("p", {cls: "sm", style: "margin-top:10px"}, el("a", {href: "/studio/pack/" + id, target: "_blank", rel: "noopener"}, "Shots, sources and all notes")) : null];
+}
+function thumbs(id) {
+  const d = more[id];
+  if (!d) return null;
+  const b = (v, w, t) => el("button", {cls: "t", "aria-pressed": String(d.vote === v), on: () => act("vote", id, {vote: w})}, t);
+  return el("div", {cls: "block"}, el("h3", {}, "Teach Jarvis your taste"), el("p", {cls: "mute sm"}, "This shapes future ideas. It doesn't post or remove anything."),
+    el("div", {cls: "row", style: "margin-top:10px"}, b(1, "up", "More like this"), b(-1, "down", "Fewer like this")));
+}
+function nextTime(x) {
+  if (S.mode === "manual") return "After you approve, it waits for you to upload it.";
+  if (S.mode === "private") return "After you approve, it uploads as a private video.";
+  return "After you approve, it goes public on YouTube at a free posting time" + (S.free_slot ? `. The next one is ${when(S.free_slot)}.` : ".");
+}
+function decide(x, where) {
+  if (x.checking) return el("div", {cls: "decide"}, el("p", {cls: "note plain"}, "You approved this. It's getting one last check, which takes a few minutes. You can close this page."));
+  if (no === x.id) {
+    const i = el("input", {type: "text", maxlength: 300, placeholder: "What was wrong with it? (optional)", "aria-label": "What was wrong with it"});
+    const f = el("form", {cls: "decide"}, i, el("div", {cls: "row", style: "margin-top:12px"}, el("button", {cls: "big sure"}, "Turn it down"), el("button", {type: "button", cls: "big q", on: () => { no = null; redo(); }}, "Go back")));
+    f.addEventListener("submit", async e => { e.preventDefault(); const note = i.value; i.blur(); f.querySelectorAll("button").forEach(b => b.disabled = true); if (await act("turn_down", x.id, {note, cut: x.cut})) { no = null; $("dlg").close(); onward(x.id); } redo(); });
+    setTimeout(() => i.focus());
+    return f;
+  }
+  const yes = el("button", {cls: "big p", disabled: !x.cut, on: async () => { yes.disabled = true; if (await act("approve", x.id, {cut: x.cut})) { if (where) { $("dlg").close(); return go("review"); } onward(x.id); } redo(); }}, x.stuck ? "Try again" : "Approve and post");
+  return el("div", {cls: "decide"}, x.stuck ? el("p", {cls: "note bad any", style: "margin:0 0 16px"}, x.stuck) : null,
+    el("div", {cls: "row"}, yes, el("button", {cls: "big", on: () => { no = x.id; redo(); }}, "Turn down")), el("p", {cls: "mute sm"}, nextTime(x)));
+}
+/** On to the next Short that still needs an answer. */
+const onward = id => { const left = S.review.find(v => v.id !== id && !v.checking); if (left) pick = left.id; };
+const redo = () => { keys.page = keys.dlg = ""; document.querySelectorAll("video").forEach(v => v.pause()); draw(); };
+const score = x => x.score === null || x.score === undefined ? null : el("p", {cls: "score num"}, el("b", {}, `${x.score}/10`), el("span", {cls: "mute"}, "Jarvis's own score"));
+async function detail(id) {
+  if (more[id] || detail[id]) return;
+  detail[id] = 1;
+  try { more[id] = await get("/studio/short/" + id); } catch {} finally { delete detail[id]; }
+  fill();
+}
+/** The script and texts arrive a moment later; they are put in without touching the video that may be playing. */
+function fill() {
+  document.querySelectorAll("[data-more]").forEach(b => { const id = +b.dataset.more, d = more[id]; if (d && b.dataset.have !== String(d.vote)) { const open = opened(b); b.replaceChildren(...[words(id), thumbs(id)].flat(9).filter(Boolean)); reopen(b, open); b.dataset.have = d.vote; } });
+}
 
-let page = null, built = false, lastOk = 0;
-
-function buildStations(st){
-  const host = $("stations");
-  st.forEach((s, i) => {
-    const el = document.createElement("div");
-    el.className = "sg"; el.id = "sg" + i;
-    el.innerHTML = `<div class="dot">${svg(s.key, s.icon)}<span class="cnt z" id="cnt${i}"></span></div><p>${esc(s.label)}</p><div class="cards" id="cards${i}"></div>`;
-    host.appendChild(el);
+/* ---- tabs ---- */
+function review() {
+  const all = S.review, x = all.find(v => v.id === pick) || all[0];
+  if (!x) return [el("section", {cls: "calm"}, el("h2", {}, "Nothing needs your OK"), el("p", {}, "When a Short needs a yes or no from you, it shows up here with the whole video.")), nowMaking()];
+  pick = x.id; detail(x.id);
+  return [el("section", {cls: "look"}, film(x), el("div", {},
+      el("h2", {}, x.title), el("p", {cls: "lead"}, x.lead), x.why.map(t => el("p", {cls: "why"}, t + ".")), score(x), decide(x), checks(x), el("div", {"data-more": x.id}))),
+    all.length > 1 ? el("section", {}, el("div", {cls: "head"}, el("h2", {}, `All ${all.length} waiting for you`)), el("div", {cls: "strip few"}, all.map(v => el("article", {cls: "tile"},
+      cover(v, () => { pick = v.id; no = null; redo(); scrollTo({top: 0, behavior: "smooth"}); }, v.id === x.id), el("h3", {cls: "clamp"}, v.title), el("p", {cls: "mute sm"}, v.checking ? "Last check running" : v.kind === "test" ? "Good test" : "Held"))))) : null];
+}
+const STEPS = ["Idea", "Script", "Facts", "Voice", "Video", "Check"];
+const open_ = id => () => { shown = id; D = null; no = null; keys.dlg = ""; $("dlg").replaceChildren(); $("dlg").showModal(); opening(); };
+const row = (c, text, ...right) => el("div", {cls: "line"}, c.thumb ? cover(c, open_(c.id)) : null, el("div", {}, el("h3", {}, c.title), text), right.length ? el("div", {cls: "row"}, right) : null);
+const making_ = () => S.cards.filter(c => !c.failed && c.station < 6);
+function nowMaking() {
+  const on = making_();
+  return el("section", {}, el("div", {cls: "head"}, el("h2", {}, "Being made")), on.length ? on.map(c => el("div", {cls: "line"}, el("div", {}, el("h3", {}, c.title),
+    el("ol", {cls: "track"}, STEPS.map((t, i) => el("li", {cls: i < c.station ? "done" : i === c.station ? "cur" : "", "aria-current": i === c.station ? "step" : null}, t))),
+    el("p", {cls: "sm " + (c.waiting ? "warn" : "mute"), style: "margin-top:10px"}, c.waiting ? `Trying again ${when(c.waiting.until)}.` : `${c.doing}, since ${time(c.since)}.`)))) : el("p", {cls: "empty"}, idle()));
+}
+function idle() {
+  const a = S.autopilot;
+  if (S.run.level === "off") return "The YouTube studio is switched off, so nothing is being made.";
+  if (!S.channel.connected) return "No YouTube channel is connected yet.";
+  if (a.halted) return "Jarvis stopped making new Shorts after too many failures. Ask Claude in the jarvis project to look at it.";
+  if (S.run.level === "warn") return S.run.text + ". Nothing is being made right now.";
+  if (a.ready >= a.buffer) return `${plural(a.ready, "finished Short")} waiting to go out, so Jarvis is holding off on making more.`;
+  if (a.started_today >= a.max_per_day) return `Today's limit of ${plural(a.max_per_day, "Short")} is reached. Jarvis starts again tomorrow.`;
+  return S.ideas ? "Nothing this minute. The next Short starts by itself." : "Jarvis is looking for fresh ideas first.";
+}
+function making() {
+  const next = S.cards.filter(c => !c.failed && c.station >= 6 && !c.held).sort((a, b) => (a.publish_at || 9e12) - (b.publish_at || 9e12)), fail = S.cards.filter(c => c.failed && !c.test), wait = S.review.length;
+  return [nowMaking(), el("section", {}, el("div", {cls: "head"}, el("h2", {}, "Going out next")),
+      next.length ? next.map(c => row(c, el("p", {cls: "mute sm"}, c.publish_at ? `Goes public ${when(+c.publish_at)}.` : c.state === "ready" ? (S.mode === "manual" ? "Finished. Waiting for you to upload it." : "Finished. Waiting for a free posting time.") : c.doing + "."),
+        c.state === "ready" ? sure("Take out of the line", "Yes, take it out", () => act("pull", c.id)) : null)) : el("p", {cls: "empty"}, "Nothing is lined up yet."),
+      wait ? el("p", {style: "margin-top:12px"}, el("button", {on: () => go("review")}, `${plural(wait, "Short")} waiting for your OK`)) : null),
+    fail.length ? el("section", {}, el("div", {cls: "head"}, el("h2", {}, "Didn't make it"), el("p", {cls: "mute sm"}, "Last 24 hours")), fail.map(c => row(c, el("p", {cls: "mute sm any"}, c.plain)))) : null];
+}
+const tile = (x, text) => el("article", {cls: "tile"}, cover(x, open_(x.id)), el("h3", {cls: "clamp"}, x.title), text ? el("p", {cls: "mute sm num clamp"}, text) : null);
+function posted() {
+  if (!L) return [el("p", {cls: "empty"}, "Loading…")];
+  const total = L.posted.reduce((a, p) => a + (p.views || 0), 0);
+  return [el("section", {}, el("div", {cls: "head"}, el("h2", {}, "Posted on YouTube"), el("p", {cls: "mute num"}, plural(L.posted.length, "Short") + ", " + plural(total, "view"))),
+    L.posted.length ? el("div", {cls: "strip"}, L.posted.map(p => tile(p, p.privacy !== "public" ? "Private" : (p.views === null ? "No views yet" : plural(p.views, "view")) + ", " + date(Date.parse(p.posted) / 1000)))) : el("p", {cls: "empty"}, "The first Short that goes out shows up here."))];
+}
+const some = {};
+function shelf(k, title, about, list, text) {
+  const cut = some[k] ? list : list.slice(0, 12);
+  return list.length ? el("section", {}, el("div", {cls: "head"}, el("div", {}, el("h2", {}, title), el("p", {cls: "mute sm"}, about)), el("p", {cls: "mute sm num"}, String(list.length))), el("div", {cls: "strip"}, cut.map(x => tile(x, text(x)))),
+    cut.length < list.length ? el("p", {style: "margin-top:20px"}, el("button", {on: () => { some[k] = 1; keys.page = ""; draw(); }}, "Show all " + list.length)) : null) : null;
+}
+function library() {
+  if (!L) return [el("p", {cls: "empty"}, "Loading…")];
+  const s = x => [x.score !== null && x.score + "/10", date(x.when)].filter(Boolean).join(", ");
+  const all = [shelf("tests", "Not posted", "Finished tests and Shorts taken out of the line. Open one to watch it or post it.", L.tests.filter(x => !S.review.some(v => v.id === x.id)), s), shelf("down", "Turned down", "The ones you said no to. You can still change your mind.", L.down, x => x.note || s(x)),
+    shelf("failed", "Stopped by the checks", "These never go out.", L.failed, x => x.note || s(x))].filter(Boolean);
+  return all.length ? all : [el("p", {cls: "empty"}, "Finished Shorts that weren't posted show up here.")];
+}
+function bars() {
+  const h = S.history, day = d => new Date(d + "T12:00:00").toLocaleDateString([], {month: "short", day: "numeric"});
+  const days = h.slice(1).map((x, i) => ({day: day(x.day), v: x.views != null && h[i].views != null ? Math.max(0, x.views - h[i].views) : 0}));
+  if (!days.length) return el("p", {cls: "empty"}, "This fills in once Jarvis has read the channel on two different days.");
+  const top = Math.max(1, ...days.map(d => d.v)), best = days.findIndex(d => d.v === top);
+  return [el("div", {cls: "bars num"}, days.map((d, i) => el("button", {"aria-label": `${d.day}: ${plural(d.v, "view")}`}, el("i", {style: `height:${100 * d.v / top}%`}),
+      i === best ? el("span", {style: `bottom:calc(${100 * d.v / top}% + 4px)`}, n(d.v)) : null, el("span", {cls: "tip"}, `${d.day}: ${plural(d.v, "view")}`)))),
+    el("div", {cls: "days num"}, days.map(d => el("span", {}, d.day.replace(/^\D+/, "")))),
+    el("details", {"data-k": "table"}, el("summary", {}, "Show as a table"), el("table", {cls: "num"}, el("tr", {}, el("th", {}, "Day"), el("th", {}, "New views")), days.map(d => el("tr", {}, el("td", {}, d.day), el("td", {}, n(d.v))))))];
+}
+function channel() {
+  const s = S.stats, y = s.ypp, r = y && y.rules.shorts_views_90d, h = S.hardware || {}, a = S.autopilot, c = S.claude, T = S.timings, b = S.backup;
+  const fact = (big, small) => el("div", {}, el("b", {cls: "num"}, big), el("span", {cls: "mute sm"}, small)), dl = o => el("dl", {cls: "num"}, Object.entries(o).filter(([, v]) => v !== null && v !== undefined).map(([k, v]) => [el("dt", {}, k), el("dd", Array.isArray(v) ? {cls: v[1]} : {}, Array.isArray(v) ? v[0] : v)]));
+  const pc = {}, tone = (p, w) => p >= w ? "warn" : "";
+  if (h.gpu) pc["Graphics card"] = [`${h.gpu.util != null ? Math.round(h.gpu.util) + "% busy, " : ""}${h.gpu.used_gb} of ${h.gpu.total_gb} GB${h.gpu.temp_c != null ? `, ${Math.round(h.gpu.temp_c)}°C` : ""}`, tone(h.gpu.temp_c || 0, 80)];
+  if (h.load != null) pc.Processor = Math.min(100, Math.round(h.load * 100)) + "% busy";
+  if (h.memory != null) pc.Memory = [Math.round(h.memory * 100) + "% used", tone(h.memory, .9)];
+  for (const [k, v] of Object.entries(h.drives || {})) pc[k.length === 1 ? `Free on ${k}:` : "Free space"] = [v + " GB", v < 15 ? "warn" : ""];
+  if (b) pc["Last backup"] = b.hours_ago == null ? ["None yet", "warn"] : [b.hours_ago < 1 ? "Under an hour ago" : plural(Math.round(b.hours_ago), "hour") + " ago", tone(b.hours_ago, 36)];
+  return [el("section", {}, el("div", {cls: "facts"}, fact(s.subscribers == null ? "–" : n(s.subscribers), "subscribers"), fact(s.views == null ? "–" : n(s.views), "views in total"), fact(n(S.live_count), "Shorts live"),
+      fact(r && r.have != null ? n(r.have) : "–", r ? `of ${n(r.need)} views in 90 days for the Partner Program${y.estimate ? ", estimated" : ""}` : "Partner Program not checked yet"))),
+    el("section", {}, el("h2", {}, "New views each day"), bars()),
+    S.test ? el("section", {}, el("div", {cls: "head"}, el("h2", {}, "Experiment: " + S.test.label)), dl(Object.fromEntries(S.test.sides.map(x => [x.label, `${plural(x.shorts, "Short")} made, ${x.measured} of ${S.test.need} measured${x.mean == null ? "" : `, score ${x.mean}`}`]))), el("p", {cls: "mute sm", style: "margin-top:10px"}, S.test.text || "")) : null,
+    el("section", {cls: "two"}, el("div", {}, el("h2", {style: "margin-bottom:14px"}, "The studio"), dl({"Started today": `${a.started_today} of ${a.max_per_day}`, "Failures in a row": [`${a.failure_streak} of ${S.stop_after} before it stops`, tone(a.failure_streak, S.stop_after - 1)],
+        "Posting": {manual: "You upload them yourself", private: "Uploads as private", public: "Public, by itself"}[S.mode], "Ideas ready": n(S.ideas), "Kept this week": c ? `${c.kept} of ${c.kept + c.binned} Shorts` : null, "Claude calls this week": c ? n(c.calls) : null,
+        "Time per Short": T ? mins(T.total) : null, "Slowest step": T && T.stages.length ? `${up(T.stages[0][0])}, ${mins(T.stages[0][1])}` : null, "Cost so far": "$" + Math.round(S.cost_usd || 0)})),
+      el("div", {}, el("h2", {style: "margin-bottom:14px"}, "The computer"), dl(pc))),
+    el("section", {}, el("h2", {style: "margin-bottom:8px"}, "What Jarvis did lately"), S.activity.length ? el("div", {cls: "log"}, S.activity.map(e => el("div", {}, el("span", {cls: "mute num"}, S.now - e.t < 86400 ? time(e.t) : date(e.t)), el("span", {cls: "any" + (e.kind === "bad" ? " bad" : "")}, e.text)))) : el("p", {cls: "empty"}, "Nothing in the last few days."))];
+}
+/** A button for something worth a second thought: the first press asks, the second does it. */
+function sure(label, question, go) {
+  const b = el("button", {cls: "q"}, label);
+  b.addEventListener("click", () => {
+    if (b.className === "sure") return go();
+    b.className = "sure"; b.textContent = question; setTimeout(() => { b.className = "q"; b.textContent = label; }, 5000);
   });
-  built = true;
+  return b;
 }
 
-function cardHtml(c, now, focus){
-  const th = c.thumb ? `background-image:url(/studio/thumb/${c.id}.img)` : `background:${grad(c.id)}`;
-  let cls = "sc", why = "", bar = "";
-  if (c.failed) { cls += " fail"; why = `<div class="why">${esc(c.state === "rejected" ? "Turned down: " : "Stopped: ")}${esc(c.error || "see the log")}</div>`; }
-  else if (c.waiting) { cls += " wait"; why = `<div class="why">Retrying at ${clock(c.waiting.until)}${c.waiting.why ? ": " + esc(c.waiting.why) : ""}</div>`; }
-  else if (focus) { cls += " now"; }
-  if (!c.failed && !c.waiting && c.working) bar = `<div class="prog"><i></i></div>`;
-  let t = c.failed ? "" : c.state === "scheduled" && c.publish_at ? `Goes public ${when(+c.publish_at)}` :
-          c.state === "ready" ? `Waiting ${ago(c.since, now)}` : `For ${ago(c.since, now)}`;
-  if (c.attempts > 0 && !c.failed) t += ` · try ${c.attempts + 1}`;
-  const pk = c.pack ? `<div class="t"><a class="l" href="/studio/pack/${c.id}" target="_blank" rel="noopener">Script, shots &amp; notes</a></div>` : "";
-  // Connor's thumbs on finished Shorts (studio/taste.py): Jarvis learns which kinds he keeps
-  const vt = c.pack ? `<div class="vote" title="Do you like this Short? Jarvis learns your taste from these."><button class="up${c.vote === 1 ? " on" : ""}" onclick="vote(${c.id},'up')">&#128077;</button><button class="down${c.vote === -1 ? " on" : ""}" onclick="vote(${c.id},'down')">&#128078;</button></div>` : "";
-  return `<div class="${cls}"><div class="th" style="${th}"><span>${esc(c.title)}</span></div><b>${esc(c.doing)}</b>${bar}${t ? `<div class="t">${t}</div>` : ""}${why}${pk}${vt}</div>`;
+/* ---- one Short, opened ---- */
+async function opening() {
+  const id = shown;
+  delete more[id];
+  try { const d = await get("/studio/short/" + id); if (shown === id) { more[id] = D = d; drawDialog(); fill(); } } catch { if (shown === id) { $("dlg").close(); say("Couldn't open that Short."); } }
+}
+$("dlg").addEventListener("close", () => { shown = D = null; no = null; $("dlg").replaceChildren(); });
+$("dlg").addEventListener("click", e => { if (e.target === $("dlg")) $("dlg").close(); });
+function drawDialog() {
+  const x = D;
+  if (!x || x.id !== shown) return;
+  region("dlg", [x, no], () => [el("button", {cls: "x", "aria-label": "Close", on: () => $("dlg").close()}, "×"), el("div", {cls: "look"}, film(x), el("div", {}, el("h2", {}, x.title),
+    el("p", {cls: "lead"}, x.youtube_id ? (x.privacy === "public" ? "Live on YouTube" + (x.views == null ? "." : `, ${plural(x.views, "view")}.`) : "On YouTube, private.") : x.down ? "You turned this one down." : x.test ? "Not posted." : ""),
+    x.youtube_id ? el("p", {style: "margin-top:14px"}, el("a", {cls: "btn", href: "https://youtube.com/shorts/" + encodeURIComponent(x.youtube_id), target: "_blank", rel: "noopener"}, "Open on YouTube")) : null,
+    x.reason ? el("p", {cls: "why any"}, x.reason) : null, score(x), x.can_approve && !x.down ? decide(x, "dlg") : x.can_approve ? el("div", {cls: "decide"}, el("button", {on: async () => { if (await act("approve", x.id, {cut: x.cut})) { $("dlg").close(); go("review"); } }}, "Post it after all"), el("p", {cls: "mute sm"}, nextTime(x))) : null,
+    x.can_pull ? el("div", {cls: "decide"}, sure("Take out of the line", "Yes, take it out", async () => { if (await act("pull", x.id)) $("dlg").close(); })) : null, checks(x), el("div", {"data-more": x.id})))]);
 }
 
-function emptyReason(d){
-  const a = d.autopilot;
-  if (d.run.level === "off") return "The YouTube business module is switched off, so nothing is being made.";
-  if (!d.channel.connected) return "No business channel is connected yet.";
-  if (a.halted) return `Jarvis stopped making new Shorts: ${a.halted.reason}. Ask Claude in the jarvis project to look at it and restart the autopilot.`;
-  if (d.run.level === "warn") return d.run.text + ". Nothing is being made right now.";
-  if (a.ready >= a.buffer) return d.mode === "manual"
-    ? `${a.ready} finished Short${a.ready === 1 ? " is" : "s are"} waiting for you to upload, so Jarvis is holding off on making more.`
-    : `${a.ready} finished Short${a.ready === 1 ? " is" : "s are"} queued up, so Jarvis is holding off until one goes out.`;
-  if (a.started_today >= a.max_per_day) return `Jarvis made today's limit of ${a.max_per_day} Shorts. It starts again tomorrow.`;
-  if (!d.ideas) return "Jarvis is finding fresh ideas before starting the next Short.";
-  return "Nothing on the line this second. The next Short starts within a few minutes.";
+/* ---- putting it on the page ---- */
+const opened = box => new Set([...box.querySelectorAll("details[open]")].map(d => d.dataset.k));
+const reopen = (box, open) => box.querySelectorAll("details").forEach(d => { d.open = open.has(d.dataset.k); });
+/** Draws a part of the page again only when its data changed, and never under a playing video or a half-typed note. */
+function region(id, data, build) {
+  const box = $(id), key = JSON.stringify(data);
+  if (key === keys[id]) return;
+  const f = document.activeElement;
+  if (keys[id] && ((f && f.tagName === "INPUT" && box.contains(f)) || [...box.querySelectorAll("video")].some(v => !v.paused && !v.ended) || box.querySelector(".sure:not(.big)"))) return;
+  keys[id] = key;
+  const open = opened(box), at = f && box.contains(f) && f.textContent;
+  box.replaceChildren(...build().flat(9).filter(Boolean));
+  reopen(box, open); fill();
+  if (at) { const b = [...box.querySelectorAll("button")].find(x => x.textContent === at && !x.disabled); if (b) b.focus({preventScroll: true}); }
 }
-
-function dayLabel(day, i){
-  const d = new Date(day + "T12:00:00");
-  return i === 0 || d.getDate() === 1 ? d.toLocaleDateString([], {month: "short", day: "numeric"}) : String(d.getDate());
+function go(t) { tab = t; no = null; history.replaceState(null, "", "#" + t); keys.page = ""; document.querySelectorAll("#page video").forEach(v => v.pause()); draw(); scrollTo(0, 0); }
+function draw() {
+  if (!S) return;
+  if (!TABS[tab]) tab = "review";
+  const w = S.review.filter(x => !x.checking).length;
+  document.title = (w ? `(${w}) ` : "") + (S.channel.title || "YouTube");
+  region("bar", [S.channel.title, S.run, S.next_upload], () => [el("h1", {}, S.channel.title), el("p", {cls: "mute sm"}, el("span", {cls: "dot " + S.run.level}), S.run.text + ". ", S.next_upload.t ? `Next post ${when(S.next_upload.t)}.` : S.next_upload.text ? S.next_upload.text + "." : "")]);
+  region("tabs", [tab, w], () => Object.entries(TABS).map(([k, t]) => el("button", {"aria-current": k === tab ? "page" : null, on: () => go(k)}, t, k === "review" && w ? el("span", {cls: "count num"}, String(w)) : null)));
+  region("alerts", [lost > 2, S.lesson], () => [lost > 2 ? el("p", {cls: "note bad"}, "Can't reach Jarvis right now. This page catches up by itself once he's running again.") : null, renderLesson(S.lesson)]);
+  if ((tab === "posted" || tab === "library") && Date.now() - (shelves.t || 0) > 120000) shelves();
+  const cards = S.cards.map(({vote, ...c}) => c);
+  region("page", {review: [tab, S.review, pick, no, S.free_slot, S.mode, S.review.length ? 0 : [cards, S.run]], making: [tab, cards, S.run, S.review.length], posted: [tab, L], library: [tab, L, some, S.review.map(x => x.id)], channel: [tab, S.stats, S.history, S.hardware, S.activity, S.autopilot, S.claude, S.timings, S.backup, S.test]}[tab],
+    {review, making, posted, library, channel}[tab]);
+  if (shown) drawDialog();
 }
-
-function renderCharts(d){
-  const h = d.history || [];
-  spark("sp-subs", h.map(x => x.subs ?? null));
-  spark("sp-views", h.map(x => x.views ?? null));
-  spark("sp-live", h.map(x => x.live ?? null));
-
-  // views gained each day (from the daily total) + subscribers
-  const days = h.slice(1).map((x, i) => ({day: x.day, gain: x.views != null && h[i].views != null ? Math.max(0, x.views - h[i].views) : null, subs: x.subs}));
-  const enough = days.length >= 1 && EC;
-  $("c-growth").style.display = enough ? "" : "none";
-  $("growth-note").style.display = enough ? "none" : "";
-  if (!enough) {
-    unchart("c-growth");
-    $("growth-note").textContent = EC ? "This chart fills in once Jarvis has read the channel's numbers on two different days." : "Charts couldn't load.";
-  } else {
-    chart("c-growth", {
-      tooltip: {trigger: "axis", backgroundColor: "rgba(10,14,32,.94)", borderColor: COL.c, textStyle: {color: COL.text}},
-      legend: {right: 0, top: 0, textStyle: {color: COL.muted, fontSize: 13}, itemWidth: 12, itemHeight: 8},
-      grid: {left: 48, right: 44, top: 32, bottom: 26},
-      xAxis: {type: "category", data: days.map((x, i) => dayLabel(x.day, i)), ...AX, splitLine: {show: false}},
-      yAxis: [{type: "value", minInterval: 1, ...AX}, {type: "value", minInterval: 1, ...AX, splitLine: {show: false}}],
-      series: [
-        {name: "Views that day", type: "bar", data: days.map(x => x.gain), barMaxWidth: 34,
-          itemStyle: {borderRadius: [4, 4, 0, 0], color: EC ? new EC.graphic.LinearGradient(0, 0, 0, 1, [{offset: 0, color: COL.c}, {offset: 1, color: COL.v + "40"}]) : COL.c}},
-        {name: "Subscribers", type: "line", yAxisIndex: 1, data: days.map(x => x.subs ?? null), smooth: true, symbolSize: 6, connectNulls: true,
-          lineStyle: {color: COL.v, width: 2.5}, itemStyle: {color: COL.v}}]});
-  }
-
-  // where the minutes go
-  const tm = d.timings;
-  const showT = !!(tm && tm.stages && tm.stages.length);
-  $("time-sum").textContent = showT ? `per Short, last ${tm.shorts} · ${mins(tm.total)}` : "";
-  $("time-note").style.display = showT ? "none" : "";
-  $("timings").style.display = showT && EC ? "" : "none";
-  $("parts").innerHTML = showT && tm.parts.length ? "Slowest parts: " + tm.parts.map(([n, s]) => `${esc(n)} <b>${esc(mins(s))}</b>`).join(" · ") : "";
-  if (showT && EC) {
-    const st = tm.stages, top = st[0][1];
-    $("timings").style.height = Math.max(150, st.length * 32 + 20) + "px";
-    chart("timings", {
-      tooltip: {trigger: "item", formatter: p => esc(p.name) + ": " + mins(p.value * 60)},
-      grid: {left: 16, right: 64, top: 6, bottom: 4, containLabel: true},
-      xAxis: {type: "value", show: false}, yAxis: {type: "category", inverse: true, data: st.map(x => x[0]), ...AX, axisLine: {show: false}, axisLabel: {color: COL.text, fontSize: 13}},
-      series: [{type: "bar", barWidth: 14, showBackground: true, backgroundStyle: {color: COL.grid, borderRadius: 7}, itemStyle: {borderRadius: 7},
-        data: st.map(([n, s], i) => ({value: Math.round(s / 6) / 10, itemStyle: {color: s === top && top > 0 ? COL.warn : [COL.c, "#79cdfd", "#8fb9fc", "#9aa8fb", "#a39afa", COL.v, COL.v][Math.min(i, 6)]}})),
-        label: {show: true, position: "right", color: COL.muted, fontSize: 12, formatter: p => mins(p.value * 60)}}]});
-    charts["timings"] && charts["timings"].resize();
-  } else unchart("timings");
-
-  // Claude use per kept Short (last 7 days, test Shorts left out of the counts)
-  const cu = d.claude;
-  let cuText = "";
-  if (cu) {
-    const done = cu.kept + cu.binned;
-    cuText = `Claude, last 7 days: <b>${cu.calls}</b> calls · real Shorts kept <b>${cu.kept}</b> of ${done} finished`
-      + (done ? ` (${Math.round(100 * cu.kept / done)}%)` : "")
-      + (cu.per_kept ? ` · about <b>${Math.round(cu.per_kept)}</b> calls per kept Short` : "");
-  }
-  $("claude-use").innerHTML = cuText;
+function renderLesson(l) {
+  return l && l.learned ? el("p", {cls: "note plain"}, `Jarvis taught himself to ${l.learned}. Nothing changes until you say so: ask him "what did you learn last night", then say yes to keep it or no to throw it out.`) : null;
 }
-
-function renderTest(t){
-  const box = $("test-panel");
-  if (!t) { box.style.display = "none"; return; }
-  box.style.display = "";
-  const st = {running: "running", done: "finished", stopped: "stopped"}[t.state] || t.state;
-  $("test-sum").textContent = `${t.label} · ${st}`;
-  $("tests").innerHTML = t.sides.map(s => {
-    const pct = Math.min(100, Math.round(100 * (s.measured || 0) / (t.need || 1)));
-    const score = s.mean == null ? "" : ` · score <b>${esc(String(s.mean))}</b>`;
-    return `<div class="side${t.winner === s.arm ? " win" : ""}"><small>${esc(s.label)}</small>` +
-      `<b>${s.shorts}</b> Shorts started · ${s.measured} of ${t.need} measured${score}` +
-      `<div class="bar"><span style="width:${pct}%"></span></div></div>`;
-  }).join("");
-  $("test-note").textContent = t.text || "";
-}
-
-function renderLesson(l){
-  const box = $("lesson-panel");
-  if (!l || !l.learned) { box.style.display = "none"; return; }
-  box.style.display = "";
-  $("lesson-text").textContent = `He taught himself to ${l.learned}. Nothing changes until you say so: ` +
-    `say or type "what did you learn last night" to Jarvis, then "yes" to keep it or "no" to throw it out.` +
-    (l.try_it ? ` To try it after: "${l.try_it}".` : "");
-}
-
-function render(d){
-  renderTest(d.test);
-  renderLesson(d.lesson);
-  if (page !== null && d.page && d.page !== page) { location.reload(); return; }
-  page = d.page;
-  if (!built) buildStations(d.stations);
-  const now = d.now;
-
-  // header
-  $("logo").innerHTML = `<span class="nm">${esc(d.channel.title || "Your channel")}</span>`;
-  document.title = (d.channel.title || "YouTube") + " · Studio";
-  const run = $("run"); run.className = "pill " + d.run.level; run.lastElementChild.textContent = d.run.text;
-  $("next").textContent = d.next_upload.t ? "Next upload: " + when(d.next_upload.t) : "Next upload: " + (d.next_upload.text || "–");
-
-  // stats
-  const s = d.stats;
-  $("s-subs").textContent = s.subscribers == null ? "–" : Number(s.subscribers).toLocaleString();
-  $("s-subs-n").textContent = s.fetched ? "as of " + feedTime(s.fetched, now) : "not read from YouTube yet";
-  $("s-views").textContent = num(s.views == null ? null : +s.views);
-  $("s-views-n").textContent = s.fetched ? "all time" : "";
-  $("s-live").textContent = d.live_count;
-  $("s-live-n").textContent = (d.private_count ? d.private_count + " still private · " : "") +
-    d.ideas + " idea" + (d.ideas === 1 ? "" : "s") + " waiting";
-  if (s.ypp && s.ypp.share != null) {
-    const pct = s.ypp.share * 100;
-    $("s-ypp").textContent = (pct < 10 ? pct.toFixed(1) : Math.round(pct)) + "%";
-    $("ypp-ring").style.display = "";
-    ring("ypp-ring", Math.max(1, Math.min(100, pct)));
-    const r = s.ypp.rules, v = r.shorts_views_90d;
-    $("s-ypp-n").textContent = v && v.have != null ? `${num(v.have)} of ${num(v.need)} Shorts views` + (s.ypp.estimate ? " (estimate)" : "") : "";
-  } else { $("s-ypp").textContent = "–"; $("s-ypp-n").textContent = "checked once Shorts are public";
-    unchart("ypp-ring"); $("ypp-ring").style.display = "none"; }
-
-  // the line: which Short is "the one being made" (newest active, not failed)
-  const active = d.cards.filter(c => !c.failed && c.station <= 5);
-  const focus = active.length ? active[active.length - 1] : null;
-  const failNow = d.cards.find(c => c.failed);
-  d.stations.forEach((st, i) => {
-    const sg = $("sg" + i);
-    let cls = "sg";
-    if (focus) cls += i < focus.station ? " done" : i === focus.station ? " now" : "";
-    else if (failNow && i === failNow.station) cls += " failed";
-    sg.className = cls;
-    const cnt = $("cnt" + i), n = st.count;
-    cnt.textContent = n; cnt.className = "cnt" + (n ? "" : " z");
-    const here = d.cards.filter(c => c.station === i);
-    const shown = here.slice(-2);
-    let html = shown.map(c => cardHtml(c, now, focus && c.id === focus.id)).join("");
-    if (here.length > 2) html += `<div class="more">+${here.length - 2} more</div>`;
-    if (i === 8) html = d.published.slice(0, 1).map(p => `<div class="sc"><div class="th" style="${p.thumb ? `background-image:url(/studio/thumb/${p.id}.img)` : `background:${grad(p.id)}`}"><span>${esc(p.title)}</span></div><b>${p.views == null ? "Live" : num(p.views) + " views"}</b><div class="t">Latest upload</div></div>`).join("");
-    const box = $("cards" + i);
-    if (box.dataset.h !== html) { box.innerHTML = html; box.dataset.h = html; }
-  });
-  const railTo = focus ? focus.station / 8 : 0;
-  $("rail").style.width = (railTo * 100) + "%";
-  const making = d.cards.filter(c => !c.failed && c.station <= 5).length;
-  $("line-sum").textContent = making ? `${making} being made · ${d.autopilot.ready} ready` : d.autopilot.ready ? `${d.autopilot.ready} ready` : "";
-  const empty = !focus;
-  $("idle").className = "idle" + (empty ? " show" : "");
-  if (empty) $("idle-t").textContent = emptyReason(d);
-
-  // recently published
-  $("pub").innerHTML = d.published.length ? d.published.slice(0, 5).map(p =>
-    `<div class="li"><span style="display:flex;align-items:center;min-width:0"><span class="mini" style="${p.thumb ? `background-image:url(/studio/thumb/${p.id}.img)` : `background:${grad(p.id)}`}"></span>` +
-    `<a class="l" href="https://youtube.com/shorts/${esc(p.youtube_id)}" target="_blank" rel="noopener">${esc(p.title)}</a></span>` +
-    `<em class="${p.privacy === "public" ? "" : "warn"}">${p.privacy !== "public" ? esc(p.privacy || "") : p.views == null ? "new" : num(p.views) + " views"}</em></div>`).join("")
-    : `<div class="none">Nothing published yet. The first Short will show up here.</div>`;
-
-  // activity
-  $("feed").innerHTML = d.activity.length ? d.activity.slice(0, 8).map(e =>
-    `<div class="li"><span class="tm">${feedTime(e.t, now)}</span><span class="k ${e.kind}"></span><span class="tx">${esc(e.text)}</span></div>`).join("")
-    : `<div class="none">No activity in the last few days.</div>`;
-
-  // health: dials for the PC's busy parts, then the rest as rows
-  const a = d.autopilot, fs = a.failure_streak, stop = d.stop_after;
-  const hw = d.hardware || {};
-  const dials = [];
-  if (hw.gpu && (hw.gpu.util != null || hw.gpu.total_gb)) {
-    const p = hw.gpu.util != null ? +hw.gpu.util : 100 * hw.gpu.used_gb / hw.gpu.total_gb;
-    dials.push(["g-gpu", "Graphics card", p, hw.gpu.temp_c >= 85 ? COL.bad : hw.gpu.temp_c >= 78 ? COL.warn : level(p, 97, 101), Math.round(p) + "%"]); }
-  if (hw.load != null) { const p = Math.min(100, hw.load * 100); dials.push(["g-cpu", "Processor", p, level(p, 90, 98), Math.round(p) + "%"]); }
-  if (hw.memory != null) { const p = hw.memory * 100; dials.push(["g-ram", "Memory", p, level(p, 90, 96), Math.round(p) + "%"]); }
-  const want = dials.map(x => x[0]).join(",");
-  if ($("gauges").dataset.ids !== want) {
-    ["g-gpu", "g-cpu", "g-ram"].forEach(unchart);
-    $("gauges").innerHTML = dials.map(x => `<div id="${x[0]}"></div>`).join("");
-    $("gauges").dataset.ids = want;
-  }
-  try { if (EC) dials.forEach(x => dial(...x)); else $("gauges").innerHTML = ""; } catch (e) { console.warn("dials:", e); }
-
-  const rows = [
-    ["Failures in a row", `${fs} of ${stop}`, fs === 0 ? "ok" : fs >= stop - 1 ? "bad" : "warn"],
-    ["Started today", `${a.started_today} of ${a.max_per_day}`, ""],
-    ["Waiting to upload", `${a.ready} of ${a.buffer}`, ""],
-    ["Upload mode", {manual: "You upload", private: "Private", public: "Public"}[d.mode] || d.mode, d.mode === "public" ? "ok" : "warn"],
-    ["Running cost", "$" + Math.round(d.cost_usd || 0), (d.cost_usd || 0) > 0 ? "bad" : "ok"],
-  ];
-  if (hw.gpu) rows.push(["Graphics card", `${hw.gpu.used_gb} of ${hw.gpu.total_gb} GB` +
-      (hw.gpu.temp_c != null ? ` · ${Math.round(hw.gpu.temp_c)}°C` : ""), hw.gpu.temp_c >= 85 ? "bad" : hw.gpu.temp_c >= 78 ? "warn" : ""]);
-  for (const [k, v] of Object.entries(hw.drives || {}))
-    rows.push([k.length === 1 ? `Drive ${k}: free` : "Disk free", v + " GB", v < 10 ? "bad" : v < 25 ? "warn" : "ok"]);
-  if (d.backup) rows.push(["Last backup", d.backup.hours_ago == null ? "none yet" : d.backup.hours_ago < 1 ? "under an hour ago" :
-      Math.round(d.backup.hours_ago) + " h ago", d.backup.hours_ago == null || d.backup.hours_ago > 36 ? "warn" : "ok"]);
-  $("health").innerHTML = rows.map(r => `<div class="li"><span>${r[0]}</span><em class="${r[2]}">${esc(r[1])}</em></div>`).join("");
-
-  try { renderCharts(d); } catch (e) { console.warn("charts:", e); }      // a chart problem never blanks the page
-  $("upd").textContent = "Live · updated " + clock(now);
-}
-
-async function vote(id, which){
-  try { await fetch(`/studio/vote/${id}/${which}`, {cache: "no-store"}); } catch (e) {}
-  tick();
-}
-
-async function tick(){
+async function shelves() { shelves.t = Date.now(); try { L = await get("/studio/library"); draw(); } catch {} }
+async function load(now) {
+  if (document.hidden && !now) return;
   try {
-    const r = await fetch("/studio/state" + location.search, {cache: "no-store"});
-    const d = await r.json();
-    if (d.error) throw new Error(d.error);
-    render(d); lastOk = Date.now();
-    $("err").className = "err";
-  } catch (e) {
-    if (Date.now() - lastOk > 15000) {
-      $("err").textContent = "Can't reach Jarvis right now. This page will catch up by itself once Jarvis is running again.";
-      $("err").className = "err show";
-      $("upd").textContent = "";
-    }
-  }
+    const d = await get("/studio/state"); lost = 0;
+    if (page !== null && d.page !== page && !document.querySelector("form") && ![...document.querySelectorAll("video")].some(v => !v.paused)) return location.reload();
+    page ??= d.page; S = d;
+  } catch { lost++; if (!S) { $("page").textContent = "Jarvis isn't answering. Start him, and this page fills in."; return; } }
+  if (now && shown) { try { D = more[shown] = await get("/studio/short/" + shown); } catch {} } else if (now && pick && !more[pick]) detail(pick);
+  draw(); fill();
 }
-tick();
-setInterval(tick, 4000);
+addEventListener("hashchange", () => { tab = location.hash.slice(1); draw(); });
+document.addEventListener("visibilitychange", () => load());
+load(true); setInterval(load, 4000);
 </script>
 </body>
 </html>

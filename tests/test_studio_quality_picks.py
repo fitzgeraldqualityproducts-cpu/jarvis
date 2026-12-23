@@ -249,11 +249,10 @@ def test_one_or_two_votes_say_nothing(studio_home):  # noqa: F811
 def test_the_dashboard_shows_and_takes_thumbs(studio_home):  # noqa: F811
     from studio import dashboard, taste
     v = _short(1, "Space", "Why?", "Comment 1.", 20)
-    code, body, ctype = dashboard.handle(f"/studio/vote/{v}/down")
-    assert code == 200 and json.loads(body) == {"id": v, "vote": -1}
+    assert dashboard.act(json.dumps({"action": "vote", "id": v, "vote": "down"}))["ok"]
     assert taste.of(v) == -1
     st = dashboard.state()
     assert st["votes"] == {"up": 0, "down": 1}
     assert [c["vote"] for c in st["cards"] if c["id"] == v] in ([-1], [])
-    assert dashboard.handle("/studio/vote/999/up")[0] == 500
-    assert dashboard.handle("/studio/vote/abc/up")[0] == 404
+    assert not dashboard.act('{"action": "vote", "id": 999, "vote": "up"}')["ok"]
+    assert dashboard.handle(f"/studio/vote/{v}/up")[0] == 404          # opening a link never changes anything

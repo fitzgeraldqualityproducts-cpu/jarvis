@@ -584,11 +584,12 @@ money, and never posts comments. It's built in phases; the plan is in the Phase 
   1 GB of full and tells you. **Back Up Shorts to Drive** runs it now; `python -m studio drive restore <id>`
   brings a Short's files back. Ask "are my Shorts backed up?". Free: Drive API + your free 15 GB.
 - Live dashboard: say "show me the YouTube dashboard" or double-click **Open YouTube Dashboard**
-  (http://localhost:8765/studio). An assembly line of nine stations (Idea, Script, Fact-check, Voice, Video,
-  Quality check, Ready, Uploading, Live): every Short sits at the station it's on, with how long it's been
-  there, retries and failures shown on the card. Channel numbers, Partner Program progress, recent uploads,
-  what Jarvis did lately and health sit around it. It refreshes every 4 seconds and only reads; it never
-  changes anything. If Jarvis isn't running, the double-click serves the page itself (port 8766).
+  (http://localhost:8765/studio). It opens on **Needs your OK**: each Short waiting for your yes or no, with the whole
+  video at full size, why it was held, and what Jarvis noticed (press a time to jump to that moment). **Approve and post**
+  lines it up for a free posting time; a test Short gets every quality check first. **Turn down** keeps it off YouTube, and you
+  can change your mind in the Library. The other tabs: **In progress** (what's being made, what goes out next, what didn't make
+  it), **Posted**, **Library** (every finished video) and **Channel** (views, the studio, the computer, what Jarvis did lately).
+  It refreshes every 4 seconds. If Jarvis isn't running, the double-click serves the page itself (port 8766).
 
 ## Cartoon TikTok maker (`builder/`)
 Turns one TikTok you like into the recipe for a new channel of original 3D cartoons, then makes the videos.
