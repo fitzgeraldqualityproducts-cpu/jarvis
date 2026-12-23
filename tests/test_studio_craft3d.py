@@ -138,3 +138,16 @@ def test_short_136_framing_and_long_scenes(drawn, tmp_path):
     assert set(out) == {1} and a["move"] != b["move"] and (a["n"], b["n"]) == (63, round(4.55 * 30) - 63)
     from clipper import media
     assert abs(media.probe(tmp_path / out[1]["video"])["duration"] - 4.55) < .1
+
+
+def test_a_number_or_a_card_stays_clear_of_the_machine(drawn, tmp_path):
+    """The second make of Short 136: its "1 day old" was written on the craft, and its lower half crossed "16 billion mi"."""
+    number = craft3d.photo(dict(VOYAGER, type="number"), "Voyager 1", tmp_path)[1]
+    assert number["model3d"]["aim"] == craft3d.AIM_NUMBER and "calm" not in number["model3d"]
+    ruler, seen = dict(VOYAGER, type="measure"), []
+    for _ in range(3):
+        seen.append(craft3d.photo(ruler, "Voyager 1", tmp_path, used=[s["id"] for s in seen])[1])
+    assert [s["model3d"]["move"] for s in seen] == ["arrive", "pass", "circle"] and all(s["model3d"]["calm"] for s in seen)
+    n = len(drawn.shots)
+    craft3d.moves([{}, ruler, {}], [0, 1, 5.2, 6], {1: seen[0]}, tmp_path, {})
+    assert [s["move"] for s in drawn.shots[n:]] == ["arrive", "pass"] and all(s["calm"] for s in drawn.shots[n:])

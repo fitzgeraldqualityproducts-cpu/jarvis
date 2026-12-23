@@ -872,6 +872,10 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
     const pop = spring({frame: frame - Math.round(popAt(1.0) * fps), fps, config: {damping: 10, stiffness: 160},
       durationInFrames: 14});
     const ticks = Array.from({length: 11}, (_, i) => i);
+    // the distance fills in from one end to the other and is full when its number lands: an outline alone read as an
+    // empty ruler (Short 136)
+    const fill = interpolate(t, [0.3, Math.max(0.8, popAt(1.0))], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
+    const head = inner * Math.min(grow, fill);
     return (
       <div style={{...panel, alignItems: 'center', textAlign: 'center'}}>
         {ov.label ? <div style={{fontFamily: SANS, fontWeight: 700, fontSize: 40, letterSpacing: '0.04em'}}>{ov.label}</div> : null}
@@ -880,6 +884,8 @@ const Diagram: React.FC<{ov: Overlay; span: number; p: ShortProps}> = ({ov, span
         <svg width={inner} height={90}>
           <rect x={0} y={30} width={inner * grow} height={34} rx={8} fill="rgba(255,255,255,0.16)"
             stroke={p.palette.amber} strokeWidth={3} />
+          <rect x={0} y={30} width={Math.max(0, head)} height={34} rx={8} fill={p.palette.amber} opacity={0.55} />
+          <circle cx={Math.max(14, Math.min(inner - 14, head))} cy={47} r={14} fill="white" opacity={grow} />
           {ticks.map((i) => <line key={i} x1={inner * grow * i / 10} x2={inner * grow * i / 10} y1={30}
             y2={i % 5 === 0 ? 64 : 48} stroke={p.palette.amber} strokeWidth={3} />)}
         </svg>
