@@ -78,7 +78,7 @@ DIAGRAMS = {
     "shape": '{shape, side, label, value}: a cube or sphere of a stated size',
     "inside": '{side, label, value}: what fills one small unit of something',
     "forces": '{pull, push, label, value, held, fall}: a push against a pull (held true when many small things are kept up)',
-    "journey": '{items: [{label, value}]}: a signal leaving Earth for 1-3 places at true scale, filling the screen, for how far or how long to a place in space, never on the first or last line (label Moon, Sun, Mars, Jupiter, Saturn, Uranus, Neptune, Pluto, Voyager 1, Voyager 2 or nearest star; value in the voice\'s own words, e.g. "4 hours")',
+    "journey": '{items: [{label, value}]}: a signal leaving Earth for 1-3 places at true scale, filling the screen, for how far or how long to a place in space, never on the first or last line (label Moon, Sun, Mars, Jupiter, Saturn, Uranus, Neptune, Pluto, Voyager 1, Voyager 2 or nearest star; value in the voice\'s own words, e.g. "4 hours"; for "173 times as far as the Sun" one item, the far place, value "173 times", never bars)',
     "wave": '{label, spot, span, value}: a standing wave with its peaks marked (span "gap" or "wavelength")',
     "steps": '{items, current}: 2-4 short stages of a real process',
     "orbit": '{from, to, marker, split, labels, label}: a lamp, you, and a ball circling you, seen from above',

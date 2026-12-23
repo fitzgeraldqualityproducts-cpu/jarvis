@@ -40,7 +40,7 @@ for(const i of N){i.big=el("big","<b></b><span></span>");const b=i.big.firstChil
 let sd=7;const rnd=()=>(sd=(sd*16807)%2147483647)/2147483647,S=[...Array(170)].map(()=>[rnd()*1080,rnd()*2000,.3+rnd()*.9]);
 const tl=gsap.timeline({paused:true,onUpdate:()=>draw()});window.__timelines=window.__timelines||{};window.__timelines.main=tl;
 let prev=Math.log(first),t0=0;const seg=[];
-N.forEach((i,k)=>{const s=k?Math.min(N[k-1].at+.7,i.at-.5):Math.min(.15,i.at*.2),e=Math.max(i.at,s+.5);
+N.forEach((i,k)=>{const s=k?Math.min(N[k-1].at+.7,i.at-.5):Math.min(J.hold||.15,i.at*(J.hold?.45:.2)),e=Math.max(i.at,s+.5);
  // the camera slows down at every place it passes, so each can be read
  const by=[...I.filter(w=>w.seen&&Math.log(w.d)>prev+.1&&w.d<i.d),i],leg=(e-s)/by.length;
  by.forEach((w,n)=>{const a=s+leg*n,to=Math.log(w.d);const go=leg*(w.seen?.72:1);seg.push([a,a+go,prev,to]);

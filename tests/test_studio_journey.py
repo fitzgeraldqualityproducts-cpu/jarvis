@@ -182,3 +182,26 @@ def test_it_stops_only_where_there_is_time_to_look(tmp_path):
         return [i["name"] for i in data["items"] if i.get("seen")]
     assert passed(1.2) == [] and passed(2.0) == ["Neptune"] and passed(3.0) == ["Moon", "Neptune"]
     assert passed(4.2) == ["Moon", "Sun", "Neptune"]
+
+
+def test_times_as_far_as_the_sun_is_a_distance_not_two_bars(monkeypatch, tmp_path):
+    """Short 133 (2026-12-23) showed "173 times as far as the Sun" as two bars."""
+    from studio import rules
+    line = "Voyager 1 is now 173 times as far away as the Sun."
+    bars = {"type": "compare", "unit": "times", "art": "x", "items": [{"label": "Sun", "value": "1"}, {"label": "Voyager 1", "value": "173"}]}
+    monkeypatch.setattr(journey, "FORCE", False)
+    assert journey.from_bars(bars, line) is bars or journey.on()
+    monkeypatch.setattr(journey, "FORCE", True)
+    sc = journey.from_bars(bars, line)
+    assert sc == {"type": "journey", "art": "x", "than": "Sun", "items": [{"label": "Voyager 1", "value": "173 times"}]}
+    for other in (line.replace("173", "50"), "Voyager 1 is 173 times as heavy as the Sun.", "It is far away."):
+        assert journey.from_bars(bars, other) is bars               # wrong for the real distances, or no distance at all
+    kept, _ = rules.heard_only(line, {k: v for k, v in sc.items() if k != "than"})
+    assert kept["than"] == "Sun" and "as far as the Sun" in journey.texts([kept])
+    assert journey.as_number(kept)["label"] == "as far as the Sun"
+    page = journey.page(journey.items(kept), [2.0], 4, tmp_path / "p", None, kept)
+    data = json.loads((page / "journey.js").read_text()[15:-1])
+    rows = data["items"]
+    assert data["from"] == 499 and data["hold"] == journey.BASE_HOLD         # out at the Sun first, then on to Voyager
+    assert [(r["name"], r.get("sub")) for r in rows] == [("Sun", None), ("Voyager 1", "as far as the Sun")]
+    assert journey.compared("three times farther than Neptune")[1] == "Neptune" and journey.compared("five times a day") is None
