@@ -271,6 +271,30 @@ def test_the_first_picture_is_near_somebody_in_trouble():
     assert stage.opening(near)["camera"]["shot"] == "low"                                 # a strong camera is left alone
 
 
+def test_a_printer_and_its_pages_leave_the_people_and_the_words_in_the_picture():
+    def shot(place="office", cast=(), things=(), **cam):
+        x = stage.tidy({"cast": list(cast), "things": list(things), "camera": cam}, place)
+        return stage.order(stage.carry([{"place": place, "shots": [x]}])[0]["shots"][0], place, False, 2.0, "o")
+    gus, big = {"who": "gus"}, {"kind": "printer", "spot": "right", "size": 2.5, "text": "PUSH ME"}
+    o = shot(cast=[gus], things=[big], shot="medium", on="gus")
+    machine = o["props"][0]
+    assert machine["size"] <= stage.PRINTER and machine["at"][0] - o["cast"][0]["at"][0] > .8 and machine["toss"] == 1      # beside him
+    assert 0 < o["camera"]["side"] < machine["at"][0]                                     # both of them in the picture
+    o = shot(cast=[dict(gus, does="hold", holds="paper", text="SORRY", facing="right")], shot="medium", move="crash", on="gus")
+    assert o["cast"][0]["turn"] <= 20 and o["camera"]["move"] == "push" and o["camera"]["side"] < 0       # the page can be read
+    o = shot(things=[big, {"kind": "paper", "spot": "right", "text": "FINE."}], shot="thing", move="crash", on="right")
+    page = o["props"][1]
+    assert page["at"][2] > 1 and o["camera"]["on"][2] > 1 and o["camera"]["back"] > 1.5   # it comes out of the top
+    o = shot(cast=[dict(gus, does="hold", holds="paper", text="HOME")], things=[{"kind": "papers", "size": 3}], shot="medium", on="gus")
+    assert o["cast"][0]["does"] == "raise" and o["camera"]["over"] > 1.5                  # out of the heap, and so is the camera
+    o = shot("street", [dict(gus, spot="front door", does="carry")], [{"kind": "printer", "spot": "front door"}], shot="medium", on="gus")
+    assert o["props"][0]["size"] == .5 and o["props"][0]["at"][2] > .5                    # in his arms
+    o = shot("street", [gus, {"who": "neighbor", "spot": "left"}], [dict(big, size=1)], shot="wide")
+    assert abs(o["camera"]["on"][0]) < .1                                                 # all three of them, the printer too
+    moved = stage.carry([{"place": "street", "shots": [stage.tidy({"cast": [gus], "things": [dict(big, spot=k)]}, "street") for k in ("right", "front door")]}])
+    assert [t["spot"] for t in moved[0]["shots"][1]["things"]] == ["front door"]          # carried away, so it isn't still there as well
+
+
 def test_the_same_picture_twice_is_seen_from_somewhere_else():
     shot = {"camera": {"shot": "close"}, "cast": [{"who": "gus", "does": "shrug"}]}
     s = write.tidy({"scenes": [{"place": "kitchen", "shots": [dict(shot, say="one"), dict(shot, say="two")]}]})
