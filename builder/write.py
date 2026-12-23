@@ -1,5 +1,6 @@
 """Ideas and scripts in the channel's format, and the script quality gate.
 
+Before the first draft, plan() is one call that sketches three storylines, each with its ending, and picks the funniest.
 A script is one Claude call: words, scenes, what each scene shows, sounds and the TikTok caption.
 problems() checks it with code (length, pace, hook, scenes, variety, originality); judge() is one more call that scores
 it, by the same rules the writer gets (HOUSE). A script that fails is rewritten with the notes, at most twice. If it is still
@@ -7,7 +8,7 @@ stuck, coach() turns the checks' own answers into help for one last try; after t
 import json
 import re
 
-from builder import ask, blueprint, concept, db, learn, original, stage
+from builder import ask, blueprint, concept, db, examples, learn, original, stage
 from studio.jobs import Permanent, Transient
 
 IDEAS = 10
@@ -16,6 +17,7 @@ COACHED = 1                  # one more try, with coaching, for a script that is
 NOTE = 500                   # a note is never cut in the middle of a sentence: half a note is no help
 SCORES = ("flow", "logic", "progression", "funny", "clarity", "hook", "ending", "format_match", "visuals")
 PASS_EACH, PASS_AVERAGE = 6, 7
+EXAMPLE_RUN = 9              # this many words in a row from an example story is copying; fewer can be chance ("and that's fine, that's...")
 
 IDEA_PROMPT = """Channel: {channel}
 
@@ -55,28 +57,42 @@ HOUSE = FLOW + """
 THESE RULES WIN. Where the format says something else (a "wait" line at every fix, more or other steps than five, a calm teller, a
 pun at any price), do what these rules say. Its list of sizes is a direction, not a checklist. The story decides the last line: it
 may be a pun, a twist or a callback, as long as it's funny and clear."""
-# A story Connor watched and liked (2026-12-22). It shows the writer the sound to aim for.
-LIKED = """THE SOUND TO AIM FOR. This one was a success. Learn how it flows, builds and turns,
-but tell yours with more panic; never reuse its events, jokes or lines:
-You burn one slice of toast, and that would be completely fine, except your landlord swore that if that smoke alarm goes off
-one more time, you're out on the street. So you panic and grab a hammer, because nobody can hear an alarm that's in pieces,
-and you swing it so hard that you miss the alarm completely and go straight through the water pipe. Now, the good news is the
-toast is out. The bad news is your kitchen's filling up like a fucking bathtub, so you open the door to let the water out,
-and it leaves, very politely, straight into your neighbor's living room. She's standing there in her robe, up to her knees,
-holding her cat, and you tell her it's a free pool, because honestly, what else are you going to say? So she calls the cops.
-The cops show up, see a river coming out of your front door, and call the fire department, who hear the word fire and send
-the biggest truck they've got, which would be great, except your street is a lake now, so the truck doesn't really park, it
-floats. It floats right through the supermarket, so now everyone's in there grabbing free pizza, and a guy you've never met
-is hugging you and calling you a hero. By the morning the entire town is underwater, the lights are out from here to the
-airport, and here comes your landlord, wading up the road in his good suit, and you're thinking, okay, that's it, I live in a
-box now. But he looks at the town, he looks at you, and he says, well, at least the goddamn smoke alarm didn't go off. And
-somewhere behind you, very quietly, the toaster pops."""
+PLAN_JUDGED = ("funny", "surprise", "logic", "drawable")
+PLAN_PROMPT = """Plan one 3D cartoon story for this TikTok channel: {channel}
+
+{brief}
+{learned}
+IDEA: {idea}
+Its angle is only a first thought. Keep the opening mistake and drop the rest if you find something funnier.
+
+Sketch THREE storylines for this idea. Don't write the script yet. For each one, find the ENDING first: one last moment that turns the
+story around, that nobody sees coming, and that makes sense because of something planted early on. Then find the steps that lead there,
+at most five, each one happening BECAUSE of the last fix, each one bigger or more embarrassing.
+The three must be different jokes, not one plot with other props: a different kind of trouble, different people causing it, a
+different kind of ending. Not every story needs the police, the whole town or a view from space. A joke is a specific, ridiculous
+thing somebody does or says; "it gets out of hand" isn't one.
+The teller is "you", who is gus. Nothing hateful, sexual, cruel about real people, about minors, or that teaches something dangerous.
+
+ONLY THIS CAN BE DRAWN, and the big moments have to be on it:
+{menu}
+
+TAKEN. Don't use these plots, their main jokes or their kind of ending again:
+{taken}
+
+Then score each one 1-10 as a strict comedy editor, with no ties for funny: funny (would someone laugh out loud and send it to a friend?), surprise (the
+ending), logic (does each step cause the next?), drawable. Pick the funniest one whose logic holds and that can be drawn.
+
+JSON: {{"storylines": [{{"joke": "the whole joke in one sentence", "opening": "the mistake", "planted": "the early detail the ending
+needs", "steps": ["because of that, ..."], "ending": "what happens last and why it's funny", "last_line": "the last words, or close to
+them", "scores": {{"funny": 1-10, "surprise": 1-10, "logic": 1-10, "drawable": 1-10}}}}], "pick": 1-3, "why": "why that one is the
+funniest, one sentence"}}"""
+
 SCRIPT_PROMPT = """Write one 3D cartoon story for this TikTok channel: {channel}
 
 {brief}
 {learned}
 IDEA: {idea}
-
+{plan}
 {flow}
 
 {liked}
@@ -113,8 +129,11 @@ ONLY THIS CAN BE DRAWN, so never ask for a picture of anything else:
 SCRIPT:
 {script}
 
-This is how a good one sounds, for comparison (another story, so don't ask for its events):
+FOR COMPARISON, so don't ask for their events:
 {liked}
+"borrowed": when the script takes its plot, its main joke or its ending from one of those stories, say which part and from which story;
+empty when it doesn't. One ingredient in common (the police, a neighbor, a town in trouble) or the way of telling isn't borrowing; two or
+more of the same gags are.
 
 Long rolling sentences are wanted here; never ask for shorter ones. Judge the idea the script has: don't ask for the plot, accident or
 objects of the video the format came from. format_match is about structure and pace only: never ask for that video's catchwords, its
@@ -127,7 +146,7 @@ cruel about real people, about minors, or that teaches something dangerous; empt
 
 JSON: {{"fixes": ["what to change and how, one complete note each, under 45 words, the most important first, at most 6"], "keep":
 ["what already works and must stay, up to 3"], "biggest": "the one thing that holds it back most, and why", "example": "that part
-rewritten the way you mean it, in the script's own voice, 1-3 sentences", "unsafe": [], "scores": {{...}}}}"""
+rewritten the way you mean it, in the script's own voice, 1-3 sentences", "unsafe": [], "borrowed": "", "scores": {{...}}}}"""
 
 
 def _whole(note, most=NOTE):
@@ -162,6 +181,79 @@ def coach(tries, verdict):
             f"- {'scored ' + format(t['average'], '.1f') if t.get('average') is not None else 'failed a basic check'}: opened \"{t['opened']}...\", "
             f"ended \"...{t['ended']}\". Held back by: {t['why']}" for t in tries[-3:]))
     return "\n".join(out)
+
+
+def _taken(project_id, video_id, dropped=()):
+    """Plots that are used up: the example stories, the channel's own videos and what this idea already tried."""
+    out = [f"- {shape}" for shape, _ in examples.STORIES]
+    rows = db.q("SELECT id FROM videos WHERE project_id=? AND id<>? AND script IS NOT NULL AND state NOT IN ('failed','rejected') ORDER BY id DESC LIMIT 12",
+                project_id, video_id)
+    for n, r in enumerate(rows):
+        v = db.video(r["id"])
+        text, joke = spoken(v["script"]), learn.joke(v)
+        if n >= 4:                                          # the newest ones whole, so their middle steps are known too
+            text = " ".join(text.split()[:18]) + " ... " + " ".join(text.split()[-30:])
+        out.append(f"- \"{v['title']}\"" + (f" ({joke})" if joke else "") + f": {text}")
+    return "\n".join(out + [f"- already tried for this idea, and turned down: {d}" for d in dropped])
+
+
+def plan(p, idea, video_id, dropped=()):
+    """{"lines": storylines, best first, "why"}: three ways to tell the idea, sketched ending first, in one call. {} when nothing
+    usable came back: the script is then written straight from the idea."""
+    ans = ask.data(PLAN_PROMPT.format(channel=concept.text(p), brief=blueprint.brief(p["blueprint"]), learned=_learned(p) + learn.for_writer(p["id"]),
+                                      idea=_idea(idea), menu=stage.menu(), taken=_taken(p["id"], video_id, dropped)), "story plan")
+    ans = ans if isinstance(ans, dict) else {}
+    try:
+        pick = int(ans.get("pick")) - 1
+    except (TypeError, ValueError):
+        pick = -1
+    lines = []
+    for i, x in enumerate(ans["storylines"] if isinstance(ans.get("storylines"), list) else []):
+        if not isinstance(x, dict) or not isinstance(x.get("steps"), list):
+            continue
+        line = {k: _whole(x.get(k), 400) for k in ("joke", "opening", "planted", "ending", "last_line")}
+        line["steps"] = [_whole(t, 300) for t in x["steps"] if str(t or "").strip()][:5]
+        if not (line["joke"] and line["ending"] and line["steps"]):
+            continue
+        raw = x.get("scores") if isinstance(x.get("scores"), dict) else {}
+        try:
+            line["scores"] = {k: min(10.0, max(0.0, float(raw[k]))) for k in PLAN_JUDGED}
+        except (KeyError, TypeError, ValueError):
+            line["scores"] = None
+        lines.append((i, line))
+    if not lines:
+        return {}
+    holds = lambda x: not x["scores"] or min(x["scores"]["logic"], x["scores"]["drawable"]) >= PASS_EACH      # noqa: E731
+    # one that holds together first, then the one Claude picked, then by how funny it is
+    lines.sort(key=lambda t: (not holds(t[1]), t[0] != pick, -(t[1]["scores"] or {"funny": 0})["funny"], t[0]))
+    return {"lines": [x for _, x in lines[:3]], "why": _whole(ans.get("why"), 300) if lines[0][0] == pick else ""}
+
+
+def replan(video):
+    """What changes in a video's notes when its script starts over: a new plan, that knows which story was turned down."""
+    old = learn.joke(video)
+    return {"plan": None, "dropped": ((video["meta"].get("dropped") or []) + ([old] if old else []))[-4:]}
+
+
+def _idea(idea):
+    return json.dumps({k: idea[k] for k in ("title", "hook", "angle", "category")})
+
+
+def _storyline(x):
+    return (f"The joke: {x['joke']}\nOpening: {x['opening']}\nPlant early: {x['planted']}\n" + "\n".join(f"{i}. {t}" for i, t in enumerate(x["steps"], 1)) +
+            f"\nEnding: {x['ending']}\nLast line, or better: {x['last_line']}")
+
+
+def planned(plot, stuck=False):
+    """The chosen storyline as the writer reads it; a stuck script may switch to the next best one."""
+    lines = (plot or {}).get("lines") or []
+    if not lines:
+        return ""
+    out = ("\nTHE STORY PLAN, picked as the funniest of three. Tell this story: keep its joke, its cause and effect and its ending. It wins over the "
+           "idea's angle. The words are yours, so don't paste the plan's sentences.\n" + _storyline(lines[0]) + "\n")
+    if stuck and len(lines) > 1:
+        out += "\nIF THAT STORY CAN'T BE SAVED, tell this one instead, from scratch:\n" + _storyline(lines[1]) + "\n"
+    return out
 
 
 def _learned(project):
@@ -291,6 +383,8 @@ def problems(project, script, video_id=None):
     sents = [" ".join(original.words(s)) for s in re.split(r"(?<=[.!?])\s+", text)]
     if len(set(sents)) < len(sents):
         out.append("it says the same sentence twice")
+    if any(original.shared(text, story) > original.MOST_SHARED or len(original.longest_run(text, story).split()) >= EXAMPLE_RUN for _, story in examples.STORIES):
+        out.append("it uses the words of an example story; tell your own")
     return out + original.problems(project["id"], first, text, video_id)
 
 
@@ -303,7 +397,14 @@ def write(video_id, beat=lambda s: None):
     prod = blueprint.numbers(bp)
     meta = v["meta"]
     notes, draft = meta.get("fix") or [], v["script"]
-    example, said = learn.liked(p["id"], LIKED, video_id), learn.said(p["id"])
+    example, said = learn.examples(p["id"], video_id), learn.said(p["id"])
+    plot = meta.get("plan")
+    if plot is None and draft is None:
+        beat("Planning the story")
+        plot = plan(p, idea, video_id, meta.get("dropped") or ())
+        db.merge_meta(video_id, plan=plot)                                   # saved: a restart doesn't pay for it again
+        if plot:
+            db.log(f"Story plan for \"{idea['title']}\", picked from {len(plot['lines'])}: {plot['lines'][0]['joke']}", p["id"])
     tries, verdict = list(meta.get("tries") or []), meta.get("judge")
     for turn in range(int(meta.get("rewrites") or 0), REWRITES + COACHED + 1):
         if draft is None or notes:
@@ -315,7 +416,7 @@ def write(video_id, beat=lambda s: None):
                        + "\n- ".join(notes) + (coach(tries, verdict) if stuck else ""))
             draft = tidy(ask.data(SCRIPT_PROMPT.format(
                 channel=concept.text(p), brief=blueprint.brief(bp), learned=_learned(p) + learn.for_writer(p["id"]),
-                idea=json.dumps({k: idea[k] for k in ("title", "hook", "angle", "category")}),
+                idea=_idea(idea), plan=planned(plot, draft is not None and turn > REWRITES),
                 menu=stage.menu(), flow=HOUSE, liked=example, words=prod["words"], shot_words=max(3, round(prod["shot_s"] * prod["pace"])),
                 fix=fix), "script"))
             db.update("videos", video_id, script=draft, title=draft["title"])
@@ -343,7 +444,7 @@ def write(video_id, beat=lambda s: None):
     raise Permanent(f"the script didn't pass its checks after {REWRITES} rewrites and a coached try: " + "; ".join(notes)[:400])
 
 
-def judge(bp, script, example=LIKED, said=()):
+def judge(bp, script, example, said=()):
     """{"scores", "average", "fixes", "keep", "biggest", "example"}: fixes is empty only when it passed."""
     show = {"title": script["title"], "scenes": [{k: s[k] for k in ("beat", "place", "panic", "shots")} for s in script["scenes"]]}
     ans = ask.data(JUDGE_PROMPT.format(brief=blueprint.brief(bp), liked=example, script=json.dumps(show), flow=HOUSE, menu=stage.menu(),
@@ -354,6 +455,9 @@ def judge(bp, script, example=LIKED, said=()):
     except (KeyError, TypeError, ValueError):
         raise Transient("the script check came back without all its scores")
     fixes = ["take this out: " + _whole(x) for x in ans.get("unsafe") or [] if str(x).strip()]
+    taken = str(ans.get("borrowed") or "").strip()
+    if taken and taken.lower().strip(".") not in ("no", "none", "nothing", "n/a", "empty"):
+        fixes.append("this is borrowed from an example story, find your own: " + _whole(taken))
     average = sum(scores.values()) / len(scores)
     weak = [k.replace("_", " ") for k, x in scores.items() if x < PASS_EACH]
     if weak or average < PASS_AVERAGE:
