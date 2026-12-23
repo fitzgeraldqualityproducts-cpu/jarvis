@@ -916,3 +916,43 @@ def test_the_story_writer_and_the_checker_never_see_the_references_beats():
     bp = db.project(pid)["blueprint"]
     bp["beats"] = [{"name": "Whole-town takeover", "from": 0, "to": 1, "job": "officials join in"}]
     assert "takeover" in write.blueprint.brief(bp) and "takeover" not in write.blueprint.story_brief(bp) and "paint" in write.blueprint.story_brief(bp)
+
+
+def test_big_things_go_behind_the_people_the_camera_is_on():
+    who = [{"who": "gus", "spot": "right"}]
+    boxes = [{"kind": "boxes", "spot": "right", "size": 3}]
+    o = _order("office", cast=who, things=boxes, camera={"shot": "close", "on": "gus"})
+    assert o["props"][0]["at"][1] > o["cast"][0]["at"][1] + 1                         # he stood inside them, so the picture was a box
+    o = _order("office", cast=who, things=[{"kind": "boxes", "spot": "left", "size": 1}], camera={"shot": "close", "on": "gus"})
+    assert o["props"][0]["at"][:2] == list(stage.PLACES["office"]["spots"]["left"][:2])      # not in the way: stays where it was put
+    o = _order("street", cast=who, things=[{"kind": "crowd", "spot": "front", "size": 2}], camera={"shot": "wide", "on": "gus"})
+    assert o["props"][0]["at"][1] > o["cast"][0]["at"][1] + .5
+    o = _order("office", cast=[], things=boxes, camera={"shot": "thing", "on": "right"})
+    assert o["props"][0]["at"][:2] == list(stage.PLACES["office"]["spots"]["right"][:2])
+
+
+def test_the_camera_never_looks_past_everybody():
+    o = _order("street", cast=[{"who": "gus", "spot": "middle"}], camera={"shot": "low", "on": "window"})
+    assert o["camera"]["on"] == "gus"
+    o = _order("living_room", cast=[{"who": "gus", "spot": "middle"}], camera={"shot": "medium", "on": "front"})
+    assert o["camera"]["on"] == list(stage.PLACES["living_room"]["spots"]["front"])
+    o = _order("street", cast=[{"who": "boss", "does": "announce", "holds": "megaphone"}], camera={"shot": "close", "on": "boss"})
+    assert o["camera"]["shot"] == "medium"                                          # up close the megaphone hides his face
+
+
+def test_what_people_hold_and_eat_is_in_the_picture():
+    boss = {"who": "boss", "does": "raise", "holds": "sign", "text": "QUESTIONS?"}
+    cam = _order("office", cast=[boss], camera={"shot": "low", "on": "boss"})["camera"]
+    assert cam["shot"] == "wide" and cam["up"] > 0                                    # the sign over his head isn't cut off
+    assert _order("office", cast=[{"who": "gus", "does": "hold", "holds": "paper", "text": "BILL"}], camera={"shot": "close", "on": "gus"})["camera"]["shot"] == "medium"
+    o = _order("office", cast=[{"who": "gus", "spot": "left"}, {"who": "boss", "spot": "right"}], things=[{"kind": "pizza", "spot": "in front of face", "size": 3}], camera={"shot": "medium", "on": "boss"})
+    assert o["props"][0]["face"] == "boss" and o["props"][0]["size"] <= .65            # in his mouth, wherever he stands
+    assert _order("street", cast=[{"who": "boss", "cream": True}])["cast"][0]["cream"] is True
+
+
+def test_nobody_stands_hidden_right_behind_somebody():
+    o = _order("office", cast=[{"who": "gus", "spot": "front"}, {"who": "boss", "spot": "back"}], camera={"shot": "medium"})
+    a, b = o["cast"]
+    assert abs(a["at"][0] - b["at"][0]) >= .5
+    a, b = _order("office", cast=[{"who": "gus", "spot": "front", "does": "sit"}, {"who": "boss", "spot": "back"}])["cast"]
+    assert a["at"][0] == b["at"][0]                                                    # over somebody sitting down you can see

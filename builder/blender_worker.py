@@ -726,11 +726,16 @@ def sign(at, parent=None, rot=(0, 0, 0), color="#fff6df", words="SORRY"):
 def paper(at, parent=None, rot=(0, 0, 0), color="#fdfcf6", words=""):
     """A printed page, held up so people can read it."""
     e = empty(at, parent, rot)
+    if words:                                                  # big letters, a word on each line: a phone screen is small
+        lines = words.split()[:3]
+        size = min(.13, .6 / max(4, *map(len, lines)))
+        box((.46, .008, .5), (0, 0, .2), mat(color, .85), e, bevel=.002)
+        for i, w in enumerate(lines):
+            text(w, size, (0, -.008, .21 + ((len(lines) - 1) / 2 - i) * size * 1.15), mat("#c8202c", .7), e, depth=.001)
+        return e
     box((.34, .008, .42), (0, 0, .16), mat(color, .85), e, bevel=.002)
-    if words:
-        text(words, min(.09, .46 / max(4, len(words))), (0, -.008, .25), mat("#c8202c", .7), e, depth=.001)
-    for i in range(5 if words else 8):
-        box((.24 - .05 * (i % 3 == 2), .002, .012), (0, -.006, .17 - i * .034 + (0 if words else .12)), mat("#8a90a0", .8), e, bevel=0)
+    for i in range(8):
+        box((.24 - .05 * (i % 3 == 2), .002, .012), (0, -.006, .29 - i * .034), mat("#8a90a0", .8), e, bevel=0)
     return e
 
 
@@ -782,6 +787,36 @@ def boxes(at, parent=None, rot=(0, 0, 0), color="#c89355"):
     for x, y, z, a in ((-.22, 0, .19, .1), (.2, .05, .19, -.15), (0, 0, .55, .25)):
         o = box((.38, .36, .36), (x, y, z), mat(color, .85), e, (0, 0, a), .012)
         box((.06, .365, .365), (0, 0, 0), mat("#e8cf9f", .6), o, bevel=0)
+    return e
+
+
+def pizza_boxes(at, parent=None, rot=(0, 0, 0), color="#f4ead6", size=1.0):
+    """Stacks of flat pizza boxes, leaning a little. A bigger size is more boxes, not bigger ones."""
+    e, r, red = empty(at, parent, rot), random.Random(8), mat("#d8372b", .7)
+    across, verts, faces, red_ones = max(1, round(size * 1.7)), [], [], []
+
+    def slab(x, y, z, w, h, a):
+        k, c, s = len(verts), math.cos(a) * w / 2, math.sin(a) * w / 2
+        verts.extend((x + u * c - v * s, y + u * s + v * c, z + t * h / 2) for t in (-1, 1) for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1)))
+        faces.extend(tuple(k + i for i in f) for f in ((3, 2, 1, 0), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)))
+
+    for row in range(2 if size >= 1.5 else 1):
+        for i in range(across):
+            x, high = (i - (across - 1) / 2) * .47, max(3, round(size * .74 / .07 * r.uniform(.72, 1.05)))
+            for k in range(high):
+                x, y, a = x + r.uniform(-.012, .012), row * .47 + r.uniform(-.015, .015), r.uniform(-.07, .07)
+                slab(x, y, .034 + k * .07, .43, .062, a), slab(x, y, .046 + k * .07, .434, .012, a)
+                red_ones += [False] * 6 + [True] * 6
+                if not row and k == high - 2:
+                    text("PIZZA", .05, (x, y - .222, .024 + k * .07), red, e, depth=.001)
+    me = bpy.data.meshes.new("pizza boxes")                    # one mesh: hundreds of separate boxes take minutes
+    me.from_pydata(verts, [], faces)
+    me.materials.append(mat(color, .85)), me.materials.append(red)
+    for f, is_red in zip(me.polygons, red_ones):
+        f.material_index = int(is_red)
+    o = bpy.data.objects.new("pizza boxes", me)
+    bpy.context.collection.objects.link(o)
+    o.parent = e
     return e
 
 
@@ -1052,19 +1087,33 @@ def papers(level, n, before=0.0, seconds_seed=6, wide=(6.0, 5.4, .2, -.7), count
         key(o, "rotation_euler", 0, a), key(o, "rotation_euler", n, [q + r.uniform(-1.5, 1.5) for q in a])
 
 
-def crowd(at, color=None, rows=4, seed=2, n=2.0):
-    """People far enough away to be simple, bouncing."""
+def crowd(at, looks, rows=4, seed=2, n=2.0):
+    """People far enough away to be simple, bouncing. A dozen are built and the rest are copies: building them all takes minutes."""
     r = random.Random(seed)
+
+    def one(e):
+        c = random.Random(len(looks))
+        top = mat(("#e05a4a", "#4a90d0", "#f0b93a", "#62b06a", "#8a62c8", "#f2f0ea")[len(looks) % 6], .8)
+        skin, hair = mat(c.choice(("#f0b48c", "#8d5a3b", "#c98d63", "#f6cfae")), .6), mat(c.choice(("#2a1b18", "#7a4a2a", "#d8b25a", "#1b1b22")), .9)
+        legs, shoes, eyes = mat(c.choice(("#2f3d63", "#3a3a44", "#5b4a3a")), .8), mat("#2a2a30", .6), mat("#15120f", .3)
+        lathe([(.02, .34), (.16, .35), (.175, .48), (.15, .8), (.05, .92), (.01, .93)], (0, 0, 0), top, e, smooth=1, seg=14)
+        ball((.12, .11, .15), (0, 0, 1.05), skin, e, seg=16), ball((.124, .115, .1), (0, .02, 1.12), hair, e, seg=16)
+        for sx in (-1, 1):
+            tube(.065, .38, (sx * .08, 0, .2), legs, e, bevel=0), ball((.07, .1, .045), (sx * .085, -.03, .035), shoes, e, seg=10)
+            ball((.035, .035, .2), (sx * .2, 0, .95), skin, e, (0, sx * .35, 0), seg=10), ball((.015, .01, .02), (sx * .045, -.105, 1.07), eyes, e, seg=8)
+
     for j in range(rows):
         for i in range(11):
-            x, y, h = at[0] - 2.5 + i * .5 + r.uniform(-.1, .1), at[1] + j * .55 + r.uniform(-.08, .08), r.uniform(.85, 1.1)
-            e, top = empty((x, y, at[2])), mat(color or r.choice(("#e05a4a", "#4a90d0", "#f0b93a", "#62b06a", "#8a62c8", "#f2f0ea")), .8)
-            skin = mat(r.choice(("#f0b48c", "#8d5a3b", "#c98d63", "#f6cfae")), .6)
-            lathe([(.02, 0), (.13, .02), (.17, .4 * h), (.15, .8 * h), (.05, .92 * h), (.01, .93 * h)], (0, 0, 0), top, e, smooth=1, seg=14)
-            ball((.12, .11, .15), (0, 0, 1.05 * h), skin, e, seg=16), ball((.124, .115, .1), (0, .02, 1.12 * h), mat(r.choice(("#2a1b18", "#7a4a2a", "#d8b25a", "#1b1b22")), .9), e, seg=16)
-            for sx in (-1, 1):
-                ball((.035, .035, .2), (sx * .2, 0, .95 * h), skin, e, (0, sx * .35, 0), seg=10)
-                ball((.015, .01, .02), (sx * .045, -.105, 1.07 * h), mat("#15120f", .3), e, seg=8)
+            e = empty((at[0] - 2.5 + i * .5 + r.uniform(-.1, .1), at[1] + j * .55 + r.uniform(-.08, .08), at[2]))
+            if len(looks) < 12:
+                one(e)
+                looks.append(e)
+            else:
+                for part in r.choice(looks).children:
+                    o = part.copy()                                 # the same mesh, not a new one
+                    bpy.context.collection.objects.link(o)
+                    o.parent = e
+            e.scale = (1, 1, r.uniform(.85, 1.1))
             ph = r.uniform(0, .3)
             for k in range(int(n / .15) + 2):
                 key(e, "location", ph + k * .15, at[2] + (.12 if k % 2 else 0), 2)
@@ -1079,7 +1128,7 @@ def toast(at, parent=None, rot=(0, 0, 0), color="#5a3420"):
 
 # what stands or lies somewhere: (maker, natural colour)
 THINGS = {"bottle": bottle, "glass": glass, "slipper": slipper, "bucket": bucket, "phone": phone, "pan": pan, "hammer": hammer, "pizza": pizza,
-          "money": money, "cake": cake, "sign": sign, "boxes": boxes, "ladder": ladder, "cat": cat, "duck": duck, "hole": hole, "car": car,
+          "money": money, "cake": cake, "sign": sign, "boxes": boxes, "pizza boxes": pizza_boxes, "ladder": ladder, "cat": cat, "duck": duck, "hole": hole, "car": car,
           "police car": police_car, "truck": truck, "toast": toast, "paper": paper, "screen": screen, "printer": printer,
           "megaphone": megaphone, "dog": dog, "beam": beam, "cookie": cookie, "chair": chair}
 # how each is held: where it sits in the hand, and how it's turned
@@ -1087,7 +1136,7 @@ HOLDS = {"bottle": ((0, -.05, -.1), (math.pi * .5, 0, 0)), "glass": ((0, -.05, -
          "slipper": ((0, -.02, -.17), (math.pi * .5, 0, math.pi)), "phone": ((0, -.055, -.05), (math.pi * .5, 0, 0)),
          "bucket": ((0, 0, -.33), (0, 0, 0)), "pan": ((0, .0, -.3), (-math.pi * .5, 0, 0)), "hammer": ((0, -.13, -.04), (math.pi * .5, 0, 0)),
          "money": ((0, -.08, -.05), (.4, 0, 0)), "pizza": ((0, -.2, -.05), (math.pi * .5, 0, 0)), "cookie": ((0, -.12, -.07), (math.pi * .5, 0, 0)), "cake": ((0, -.2, -.07), (math.pi * .5, 0, 0)),
-         "sign": ((0, .0, -.05), (math.pi * .5, 0, 0)), "paper": ((0, -.06, -.06), (math.pi * .5, 0, 0)), "duck": ((0, -.1, -.05), (math.pi * .5, 0, 0)), "cat": ((0, -.18, -.1), (math.pi * .5, 0, 0)), "dog": ((0, -.22, -.1), (math.pi * .5, 0, 0)), "megaphone": ((0, -.27, .06), (0, 0, 0))}
+         "sign": ((0, .0, -.05), (math.pi * .5, 0, 0)), "paper": ((0, .2, -.13), (math.pi * .5, 0, 0)), "duck": ((0, -.1, -.05), (math.pi * .5, 0, 0)), "cat": ((0, -.18, -.1), (math.pi * .5, 0, 0)), "dog": ((0, -.22, -.1), (math.pi * .5, 0, 0)), "megaphone": ((0, -.27, .06), (0, 0, 0))}
 
 
 # ------------------------------------------------------------------------------------------ places
@@ -1405,7 +1454,7 @@ def camera(spec, people, n, W, H):
     a, dist = math.radians(spec.get("angle", 0)), dist * spec.get("back", 1)
     if spec.get("shot") == "sky":
         height *= spec.get("back", 1)
-    target = base + Vector((0, 0, aim * (h or 1)))
+    target = base + Vector((0, 0, aim * (h or 1) + spec.get("up", 0)))      # up: room for a sign held high
     pos = base + Vector((math.sin(a) * dist, -math.cos(a) * dist, height if h else height))
     c.lens, c.sensor_fit, c.sensor_height = lens, "VERTICAL", 36
     c.dof.use_dof, c.dof.focus_distance, c.dof.aperture_fstop = True, (target - pos).length, spec.get("fstop", 2.2)
@@ -1440,7 +1489,7 @@ def build(shot, job):
     n = float(shot["seconds"])
     s.frame_start, s.frame_end = 1, max(1, round(n * s.render.fps))
     SETS[shot["set"]](shot)
-    people = {}
+    people, looks = {}, []
     for c in shot.get("cast") or []:
         p = people[c["who"]] = Person(c)
         p.mood(c.get("mood", "neutral"))
@@ -1458,6 +1507,8 @@ def build(shot, job):
             p.talk(0, n, 7)
         for item, side in (c.get("holds") or {}).items():
             at, rot = HOLDS[item]
+            if item in ("pizza", "cookie") and c.get("does") == "raise":                           # its top to the camera
+                at, rot = (0, at[1] * .3, -.2), (-math.pi * .5, 0, 0)
             if item in ("pizza", "cookie") and c.get("does") in ("hold", "sit"):                   # flat in the hand it's only an edge
                 rot = (3.27 if c["does"] == "hold" else 3.67, 0, 0)
             if c.get("does") == "raise" and item not in ("pizza", "cookie", "slipper", "pan", "bucket"):      # the hand is upside down up there
@@ -1471,8 +1522,13 @@ def build(shot, job):
                 THINGS[item]((0, -.5, .2), p.spine, **kw)
             else:
                 THINGS[item](at, p.hand[side], rot, **kw)
+        if c.get("cream"):                                     # a cake went in this face: the eyes stay free
+            r, white, pink = random.Random(5), mat("#fff6ea", .5, coat=.3), mat("#f59ab5", .5, coat=.3)
+            for k, (x, z) in enumerate(((0, .03), (-.09, .06), (.09, .05), (-.15, .13), (.15, .12), (-.05, .1), (.06, .1), (0, .2), (-.12, .34), (.05, .38), (.13, .33), (-.03, .36))):
+                deep = -.2 + abs(x) * .55 + max(0, z - .2) * .3 - (.045 if .15 < z < .25 else 0)
+                ball((r.uniform(.035, .055), r.uniform(.02, .035), r.uniform(.025, .04)), (x, deep, z), pink if k % 4 == 3 else white, p.head)
         if c.get("mess"):
-            r, m = random.Random(9), mat(shot.get("tint", "#8c1026"), .4, coat=.4)
+            r, m = random.Random(9), mat(shot.get("tint", "#e8702c"), .5, coat=.2)       # sauce; dark red looked like blood
             for _ in range(int(16 * c["mess"])):
                 a, z = r.uniform(-1.1, 1.1), r.uniform(.05, .45)
                 k = .25 - z * .11
@@ -1484,8 +1540,12 @@ def build(shot, job):
         if k in THINGS:
             if k in ("sign", "truck", "paper", "screen", "printer", "beam", "dog") and x.get("text"):
                 kw["words"] = x["text"]
-            e = THINGS[k](x["at"], rot=tuple(x.get("rot", (0, 0, 0))), **({} if k == "glass" else kw))
-            e.scale = (x.get("size", 1) if k != "screen" else 1,) * 3
+            if k == "pizza boxes":
+                kw["size"] = x.get("size", 1)
+            if x.get("face") in people:                             # in somebody's mouth: it goes where the head goes
+                kw["parent"] = people[x["face"]].head
+            e = THINGS[k](x["at"], rot=tuple(x.get("rot", (0, 0, 0))), **({a: v for a, v in kw.items() if k != "glass" or a == "parent"}))
+            e.scale = (x.get("size", 1) if k not in ("screen", "pizza boxes") else 1,) * 3
             if x.get("drives"):
                 key(e, "location", 0, (x["at"][0] + x["drives"], x["at"][1], x["at"][2])), key(e, "location", min(n, .8), tuple(x["at"]))
             if x.get("pops"):
@@ -1519,7 +1579,7 @@ def build(shot, job):
         elif k == "jet":
             jet(x["at"], x.get("color") or "#4aa3df", n, x.get("size", 1))
         elif k == "crowd":
-            crowd(x["at"], x.get("color"), n=n)
+            crowd(x["at"], looks, seed=2 + len(looks), n=n)           # everybody in their own colour: one for all looked undressed
         elif k == "fire":
             fire(x["at"], x.get("size", 1), n, x.get("seed", 1), x.get("start", 0))
         elif k == "mosquito":
