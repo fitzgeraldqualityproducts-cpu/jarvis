@@ -18,7 +18,8 @@ Modules:
     blueprint       the structured format blueprint, from the measurements plus one look by Claude
     concept         three channel ideas and the chosen one's strategy document and artwork
     original        similarity checks against the reference and against earlier videos
-    write           story ideas, scripts and the script quality gate
+    write           story ideas, the story plan (three storylines, the funniest wins), scripts and the script quality gate
+    examples        the standard example stories the writer learns the sound from
     learn           keeps every draft and Connor's remarks, and gives the writer the lessons (weekly note in Obsidian)
     blender_worker  draws the shots (runs inside the blender environment)
     cover           the cover picture: the best drawings with the title on them
