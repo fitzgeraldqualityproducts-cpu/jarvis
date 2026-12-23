@@ -62,6 +62,7 @@ from studio import ROOT, config, data_dir
 TOOLS = ROOT / "tools"
 WORKERS = Path(__file__).parent / "workers"
 REMOTION = Path(__file__).parent / "remotion"
+HYPERFRAMES_CLI = TOOLS / "hyperframes" / "node_modules" / "hyperframes" / "bin" / "hyperframes.mjs"
 DEFAULTS = {"voice": "kokoro", "align": "whisper", "visuals": "classic", "compose": "classic", "images": "classic",
             "music": "none", "look": "diagram", "sharpen": "none", "motion": "zoom", "edit": "calm", "sfx": "none",
             "footage": "none"}
@@ -77,6 +78,7 @@ SPECS = {
     "whisperx": {"python": "3.12", "pip": ["whisperx==3.8.6", "num2words==0.5.14"], "mem_gb": 1.5, "timeout": 600},
     "manim": {"conda": ["python=3.12", "manim"], "mem_gb": 1.0, "timeout": 1200},
     "remotion": {"node": True, "mem_gb": 1.5, "timeout": 1800},
+    "hyperframes": {"node": True, "mem_gb": 1.0, "timeout": 420},       # the moving distance diagram (studio/journey.py)
     "sdxl": {"python": "3.12", "pip": ["diffusers==0.32.2", "transformers==4.48.3", "accelerate==1.3.0",
                                        "safetensors==0.5.2", "pillow==11.1.0"],
              "mem_gb": 3.0, "timeout": 1200, "gpu_only": True},
@@ -167,6 +169,8 @@ def _temp_env(env):
 def installed(tool):
     if tool == "remotion":
         return (REMOTION / "node_modules" / "@remotion" / "cli").exists() and bool(_node_cmd("npx"))
+    if tool == "hyperframes":
+        return HYPERFRAMES_CLI.exists() and bool(_node_cmd("npx"))
     return python(tool).exists()
 
 
@@ -699,6 +703,53 @@ def _remotion_run(cmd, env, timeout):
         raise EngineError("Remotion took too long")
 
 
+def _first_file(*patterns):
+    for base, pattern in patterns:
+        got = sorted(p for p in Path(base).glob(pattern) if p.is_file())
+        if got:
+            return str(got[-1])
+    return None
+
+
+def _hyperframes_env():
+    """No usage reports or update checks, and the browser and video tools this computer already has (Remotion's)."""
+    from clipper import media
+    exe = ".exe" if os.name == "nt" else ""
+    mods = REMOTION / "node_modules"
+    have = {"HYPERFRAMES_BROWSER_PATH": _first_file((mods / ".remotion", f"chrome-headless-shell/**/chrome-headless-shell{exe}")),
+            "HYPERFRAMES_FFPROBE_PATH": shutil.which("ffprobe") or
+            _first_file((mods / "@remotion", f"compositor-*/ffprobe{exe}"))}
+    try:
+        have["HYPERFRAMES_FFMPEG_PATH"] = media.ffmpeg()
+    except Exception:
+        pass
+    return _temp_env(_node_env(HYPERFRAMES_NO_TELEMETRY="1", DO_NOT_TRACK="1", HYPERFRAMES_NO_UPDATE_CHECK="1",
+                               **{k: str(v) for k, v in have.items() if v}))
+
+
+def hyperframes_render(folder, out, timeout=None):
+    """Films the web page in folder (studio/journey.py) to an mp4. Raises EngineError."""
+    if RUNNER:
+        return RUNNER("hyperframes", "render", {"folder": str(folder), "out": str(out)}, timeout)
+    if not installed("hyperframes"):
+        raise EngineError("HyperFrames isn't installed yet")
+    ok, free, need = enough_memory("hyperframes")
+    if not ok:
+        raise EngineError(f"HyperFrames needs about {need} GB of free memory and only {free:.1f} GB is free")
+    node = [_node_cmd("npx")[0]] if os.name == "nt" else [_node_tool("node") or "node"]
+    cmd = [*node, str(HYPERFRAMES_CLI), "render", str(folder), "-o", str(out), "--quality", "high", "--workers", "1", "--quiet",
+           "--no-best-effort", "--refuse-outside-files"]
+    with heavy("HyperFrames"):
+        try:
+            p = subprocess.run(cmd, cwd=folder, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                               timeout=timeout or SPECS["hyperframes"]["timeout"], env=_hyperframes_env())
+        except subprocess.TimeoutExpired:
+            raise EngineError("HyperFrames took too long")
+    if p.returncode != 0 or not Path(out).exists():
+        raise EngineError("HyperFrames failed: " + " ".join((p.stderr or p.stdout or "no message").split())[-300:])
+    return Path(out)
+
+
 # ---------- install and status ----------
 
 def _uv():
@@ -748,6 +799,19 @@ def install(tool, log=print):
                        env=_node_env())
         log("Downloading Remotion's headless browser...")
         subprocess.run([*npx, "remotion", "browser", "ensure"], cwd=REMOTION, check=False, env=_node_env())
+        return
+    if tool == "hyperframes":
+        if os.name == "nt" and not _node_exe():
+            _download_node(log)
+        npm = _node_cmd("npm")
+        if not npm:
+            raise EngineError("Node.js isn't installed, so HyperFrames can't be set up")
+        d = env_dir(tool)
+        d.mkdir(parents=True, exist_ok=True)
+        for f in ("package.json", "package-lock.json"):           # the exact versions that were tried
+            shutil.copy(Path(__file__).parent / "hyperframes" / f, d)
+        log("Installing HyperFrames (Node packages, about 135 MB)...")
+        subprocess.run([*npm, "ci", "--no-audit", "--no-fund", "--loglevel=error"], cwd=d, check=True, env=_node_env())
         return
     if spec.get("gpu_only") and not nvidia():
         raise EngineError(f"{tool} needs an NVIDIA graphics card, so it isn't set up on this computer")
@@ -819,6 +883,8 @@ def check(tool):
     """(ok, detail) from a tiny real job in the tool's environment (loads the library, not the models)."""
     if not installed(tool):
         return False, "not installed"
+    if tool == "hyperframes":
+        return True, "HyperFrames and its page are in place"
     if tool == "remotion":
         try:
             p = subprocess.run([*_node_cmd("npx"), "remotion", "versions"], cwd=REMOTION,

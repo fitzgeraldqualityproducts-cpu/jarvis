@@ -182,7 +182,11 @@ def _that_show_it(got):
 def photo(scene, name, folder, used=(), opening=False):
     """footage.photo for a scene: a named spacecraft gets a picture of itself that no other scene has, and never its
     launch rocket; anything else is looked up as before. (path, info) or (None, why)."""
-    from studio import footage
+    from studio import craft3d, footage
+    if craft3d.on():                                         # NASA's 3D model of it, moving (OFF until a sample is OK'd)
+        path, info = craft3d.photo(scene, name, folder, used=used, opening=opening)
+        if path:
+            return path, info
     if not is_probe(scene, name):
         return footage.photo(name, folder, used=used, opening=opening)
     left = [(p, i) for p, i in views(name, folder) if i["id"] not in used and Path(p).exists()]

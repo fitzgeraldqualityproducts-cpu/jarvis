@@ -84,6 +84,11 @@ TEMPLATES = {
              "100, 1,000...); label = what they are (e.g. 'elephants', 'of you'); "
              "icon one of elephant, person, car, bus, house, whale, plane, ball, cup (e.g. 'elephant'; 'person' for "
              "people or 'you')",
+    # Connor's pick, 2026-12-22 ("the light day diagram looks amazing"): drawn by studio/journey.py
+    "journey": "a radio signal leaving Earth, the camera pulling back until each place comes into reach, at true "
+               "scale, filling the whole screen: {items: [1-3 of {label, value}]}  label = Moon, Sun, Mars, Jupiter, "
+               "Saturn, Uranus, Neptune, Pluto, Voyager 1, Voyager 2 or nearest star; value = how far or how long the "
+               "narrator says for that place, in the narrator's own words with its unit (e.g. '4 hours')",
 }
 
 
@@ -94,16 +99,16 @@ DRAWN_AS = {"number": "a big number", "equation": "a sum built term by term", "c
             "measure": "a ruler between two things", "temperature": "a moving thermometer",
             "level": "a height or depth gauge", "orbit": "a lamp-and-ball demonstration", "count": "a counted repeat",
             "forces": "a push against a pull", "shape": "a cube or sphere of a stated size",
-            "crowd": "a crowd of N people or things"}
+            "crowd": "a crowd of N people or things", "journey": "a signal travelling from Earth to a planet or probe"}
 
 
 def drawable_list():
     """The diagrams the planner can use in this run, in plain words, for the writer's "visual" notes (2026-12-21):
     the writer used to be told the screen shows "diagram, chart, number, map", including things nothing draws."""
-    from studio import art as _art
+    from studio import art as _art, journey
     keys = [k for k in TEMPLATES if k in DRAWN_AS and (k not in NEW_TEMPLATES or _art.shots_on())
             and (k != "count" or count_on()) and (k != "forces" or forces_on())
-            and (k not in ("shape", "crowd") or drawings_on())]
+            and (k not in ("shape", "crowd") or drawings_on()) and (k != "journey" or journey.on())]
     return ", ".join(DRAWN_AS[k] for k in keys)
 
 
@@ -313,6 +318,9 @@ def _valid(s):
         if t == "crowd":
             n = _num(s["value"])
             return n is not None and float(n).is_integer() and 2 <= n <= CROWD_MAX
+        if t == "journey":
+            from studio import journey
+            return journey.valid(s)
         if t == "inside":
             return bool(str(s["side"]).strip()) and bool(str(s.get("label") or "").strip())
     except (KeyError, TypeError, ValueError):
@@ -577,10 +585,14 @@ def plan(script_row, local=None):
     lines[0] = script_row["hook"]
     calcs = "\n".join(f"- {c.get('expr')} = {c.get('actual') or c.get('result')} {c.get('unit', '')}: {c.get('says', '')}"
                       for c in st.get("calcs") or [])
-    from studio import art as _art
+    from studio import art as _art, journey
     tmpl = "\n".join(f"- {k}: {v}" for k, v in TEMPLATES.items()
                      if (k not in NEW_TEMPLATES or _art.shots_on()) and (k != "count" or count_on())
-                     and (k != "forces" or forces_on()) and (k not in ("shape", "crowd", "inside") or drawings_on()))
+                     and (k != "forces" or forces_on()) and (k not in ("shape", "crowd", "inside") or drawings_on())
+                     and (k != "journey" or journey.on()))
+    if journey.on():
+        tmpl += ("\nA line that says how far away a planet, the Moon, the Sun or a Voyager probe is, or how long light or "
+                 "a radio signal takes to get there, shows it with the journey diagram (never the first or last line).")
     if count_on():                              # the new diagrams wait for Connor's OK
         tmpl += ("\nA line that says how many times something happens in a stretch of time (five sunrises in "
                  "eight hours, 16 laps a day, 100,000 heartbeats) shows it with the count diagram.")
@@ -934,6 +946,8 @@ def end_on_peak(scenes, raws, photos, peak):
     last = len(scenes) - 1
     if not end_on_peak_on() or peak is None or not 0 < peak < last or peak not in raws or last not in raws:
         return False
+    if isinstance(scenes[peak], dict) and scenes[peak].get("type") == "journey":
+        return False                               # the peak is a filmed diagram, so its picture was never on screen
     if (photos.get(peak) or {}).get("panels"):
         return False                               # two of a thing are the answer, not a backdrop for the next line
     if (photos.get(last) or {}).get("shows") == "craft" and (photos.get(peak) or {}).get("shows") != "craft" \
@@ -1110,7 +1124,7 @@ def _hero(ans):
 # scene in a row and about a third of the Short; the payoff and the last line always show the main subject.
 STANDIN_SHARE = 0.35
 DEMO_TYPES = {"equation", "compare", "scale", "steps", "wave", "measure", "temperature", "orbit", "level", "count", "forces",
-              "shape", "crowd", "inside"}
+              "shape", "crowd", "inside", "journey"}
 SUBJECT_VIEWS = ("wide shot, a new angle", "closer view, filling the frame", "seen from a different side, wide",
                  "in its real setting, wide shot")
 
@@ -2684,7 +2698,7 @@ def _stock_stills(scenes, which, folder):
     return {k: (p, info) for k, p, info in _stills_fit(scenes, got)}
 
 
-PINNED = ("measure",)    # drawings whose labels name what is behind their two ends ("Sun" ... "Earth"): a stock clip
+PINNED = ("measure", "journey")    # drawings whose labels name what is behind their two ends ("Sun" ... "Earth"): a stock clip
                          # shows whatever it shows there (Short 119's put "Sun" on the Earth and "Earth" on the Sun)
 CLIP_TRIES = 3           # clips tried for one scene before it keeps its picture
 
@@ -3541,7 +3555,18 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
     for i, sc in enumerate(scenes):            # a re-make uses its saved plan, which may be from before this rule (Short 85)
         if isinstance(sc, dict) and i < len(lines or []):
             sc.update(rules.spoken_scale(lines[i], sc))
+    filmed = {}                                # distance diagrams (studio/journey.py): they fill the screen, no counter
+    if any(isinstance(sc, dict) and sc.get("type") == "journey" for sc in scenes):
+        from studio import journey, timings
+        progress("Filming the distance diagram")
+        with timings.step("distance diagram"):
+            scenes = list(scenes)
+            film_it = look == "hud" and eng["compose"] == "remotion"
+            filmed = journey.film(scenes, words if film_it else None, line_starts(lines, words or []), folder, used,
+                                  extra=FADE + 0.1)
     hud_list = counters(scenes, lines, st["lines"], eng, core_look) if look == "hud" else None
+    if hud_list:
+        hud_list = [None if k in filmed else h for k, h in enumerate(hud_list)]
     progress("Drawing the scenes")
     imgs, boxes, stills = [], [], []
     if record:
@@ -3567,7 +3592,7 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                           "created) VALUES(?,?,?,?,?,?,?,?,?)", video_id, "photo:scene", str(bp), "stock", ph["page"],
                           (f"{ph.get('licence') or 'free licence'} (Wikimedia Commons)" if commons
                            else _fm.LICENCES["pixabay"] if pixabay else _fm.LICENCES["nasa"]),
-                          (ph.get("credit") if commons or pixabay else
+                          (ph.get("credit") if commons or pixabay or ph.get("model3d") else
                             f"{'Illustration' if ph.get('drawn') else 'Photo'}: NASA ({ph['title'][:80]})"), _sha(bp),
                           time.time())
                 for o in ph.get("also") or []:                  # the other Commons photos a drawn picture is made from
@@ -3610,13 +3635,14 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
     card = None
     if core_look:                                 # the final frame: the answer and the CTA, clean on pause
         card = rules.end_card([dict(st["lines"][0], text=lines[0])] + st["lines"][1:], end, hud_list,
-                              edit.overlays(scenes, look) if look == "hud" and eng["edit"] == "lively" else None)
+                              {**(edit.overlays(scenes, look) if look == "hud" and eng["edit"] == "lively" else {}),
+                               **{k: {"value": m["value"]} for k, m in filmed.items()}} or None)
         if card:
             end = round(end + card["seconds"], 3)
             # the peak's picture stays visible behind the answer instead of fading to near black (fifth
             # directive, Rhode Island sample 2026-12-10)
             pk = peak_line(row, st)
-            pk = pk if pk is not None and pk in bg_paths else max(bg_paths, default=None)   # else the last picture
+            pk = pk if pk is not None and pk in bg_paths and pk not in filmed else max(bg_paths, default=None)   # else the last picture
             if pk is not None:
                 card["bg"] = bg_paths[pk].name
     starts = line_starts(lines, words) + [end]
@@ -3642,10 +3668,17 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
         finally:
             db.close_thread()                      # this helper thread's own database connection
     with_counter = {k for k, h in enumerate(hud_list or []) if h}
-    moves = {}                                               # scene -> {"video", "kind"} for the cinematic look
+    moves = {k: {"video": m["video"], "kind": m["kind"]} for k, m in filmed.items()}     # scene -> {"video", "kind"} for the cinematic look
     if look == "hud" and eng["compose"] == "remotion" and eng["footage"] == "pexels":
-        moves.update(_footage_moves(video_id, scenes, starts, folder, used, record,
-                                    first=[k for k, ph in photos.items() if ph.get("still")], counter=with_counter))
+        moves.update({k: v for k, v in _footage_moves(
+            video_id, scenes, starts, folder, used, record, counter=with_counter,
+            first=[k for k, ph in photos.items() if ph.get("still") and k not in filmed]).items() if k not in filmed})
+    if look == "hud" and eng["compose"] == "remotion" and any(ph.get("model3d") for ph in photos.values()):
+        from studio import craft3d
+        progress("Filming NASA's 3D model of the spacecraft")
+        with timings.step("spacecraft model"):
+            moves.update(craft3d.moves(scenes, starts, photos, folder, used, counter=with_counter, skip=moves,
+                                       extra=FADE + 0.1))
     worker = None
     if eng["music"] == "acestep":
         progress("Making the background music (ACE-Step)")
@@ -3995,6 +4028,8 @@ def metadata(video_id):
         footage.full_credit(r["attribution"], r["source_url"], r["license"]) for r in db.q(
             "SELECT attribution, source_url, license FROM assets WHERE video_id=? AND kind IN ('photo:scene', "
             "'photo:source') ORDER BY id", video_id) if r["attribution"]))
+    model_c = [c for c in photo_credits if c.startswith("3D model: NASA")]          # studio/craft3d.py: no photo either
+    photo_credits = [c for c in photo_credits if c not in model_c]
     nasa_c = [c for c in photo_credits if c.startswith("Photo: NASA")]
     other_c = [c for c in photo_credits if not c.startswith("Photo: NASA")]     # Wikimedia Commons: author + licence
     photo_line = " ".join(x for x in (
@@ -4003,6 +4038,11 @@ def metadata(video_id):
         # every one that must be credited, then a few of those that needn't be
         ("Real photos: " + "; ".join([c for c in other_c if "CC BY" in c] +
                                      [c for c in other_c if "CC BY" not in c][:4]) + ".") if other_c else "") if x)
+    if model_c:
+        photo_line = " ".join(x for x in (
+            photo_line, "The spacecraft shown is NASA's own 3D model (" + "; ".join(model_c[:3]) + ").",
+            "" if "does not endorse" in photo_line + (stock_line if stock else "")
+            else "NASA does not endorse this channel.") if x)
     if photo_line and stock:
         stock_line += " " + photo_line
     elif photo_line:

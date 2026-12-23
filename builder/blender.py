@@ -57,6 +57,11 @@ def engine():
 def draw(shots, w, h, fps, samples, timeout=1500):
     """Draws the shots' frames into their folders. Raises BlenderError when any shot failed; finished frames are kept."""
     job = {"shots": shots, "W": w, "H": h, "fps": fps, "engine": engine(), "samples": samples, "bounces": 2}
+    return run(job, WORKER, timeout)
+
+
+def run(job, worker, timeout=1500):
+    """One job for a Blender worker script (the cartoon's, or studio/workers/craft3d_worker.py). Same errors as draw()."""
     if RUNNER:
         ans = RUNNER(job)
     else:
@@ -69,7 +74,7 @@ def draw(shots, w, h, fps, samples, timeout=1500):
             pin.write_text(json.dumps(job), encoding="utf-8")
             env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
             try:
-                p = subprocess.run([str(python()), "-I", str(WORKER), str(pin), str(pout)], capture_output=True, text=True,
+                p = subprocess.run([str(python()), "-I", str(worker), str(pin), str(pout)], capture_output=True, text=True,
                                    encoding="utf-8", errors="replace", timeout=timeout, cwd=tmp, env=env, **kw)
             except subprocess.TimeoutExpired:
                 raise BlenderError(f"drawing took longer than {timeout // 60} minutes")

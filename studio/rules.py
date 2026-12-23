@@ -983,6 +983,12 @@ def heard_only(line, scene, before=""):
         vol = edit.cube_volume(sc.get("side")) if str(sc.get("shape") or "cube").lower() == "cube" else None
         if vol and is_heard(vol[0], said):            # upgrade 4: "fills a billion of them" -> "1 billion m³"
             sc = dict(sc, volume=vol[1])
+    elif t == "journey":
+        from studio import journey
+        new, dropped = journey.heard(sc, line, line_said)
+        if not new:
+            return plain("the distance diagram"), notes
+        sc, notes = new, notes + dropped
     elif t == "inside":
         # the cube's size and what fills it must be said (upgrade 4); an unsaid amount comes off, the drawing stays
         side = _screen_values(sc.get("side"))
@@ -1546,7 +1552,7 @@ _CAT_WORDS = (
                      r"wide|panorama)\b"),
 )
 DIAGRAMS = ("equation", "compare", "scale", "steps", "measure", "wave", "temperature", "level", "orbit", "number",
-            "count", "forces", "shape", "crowd", "inside")
+            "count", "forces", "shape", "crowd", "inside", "journey")
 
 
 def category(sc, shot=None):

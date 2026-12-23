@@ -1340,7 +1340,7 @@ def evaluate(draft, story=None, facts=None):
 
 # ---------- visuals that explain (QA) ----------
 
-EXPLAIN_TYPES = ("equation", "compare", "scale", "steps", "measure", "wave", "temperature", "number")
+EXPLAIN_TYPES = ("equation", "compare", "scale", "steps", "measure", "wave", "temperature", "number", "journey")
 
 
 def visual_purpose(scenes, lines):
