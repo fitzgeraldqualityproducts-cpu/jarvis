@@ -1148,3 +1148,11 @@ def test_a_polished_story_may_run_a_few_words_long(monkeypatch):
     assert write.LONGEST * want < n <= write.POLISHED * want
     asked = _answers(monkeypatch, [GOOD, dict(FINE, gaps=GAPS), better, FINE])
     assert "kitchen" in write.spoken(write.write(vid)) and len(asked) == 4 and "cut one somewhere else" in asked[2]
+
+
+def test_the_teller_swears_the_way_connor_asked_and_a_rewrite_is_told_when_it_does_not(monkeypatch):
+    _, vid = _project()
+    asked = _answers(monkeypatch, [GOOD, dict(FINE, scores=dict.fromkeys(write.SCORES, 5), fixes=["x"]), GOOD, FINE])
+    write.write(vid)
+    assert len(asked) == 4 and all("five or six of the ten" in a for a in asked)      # the checker knows it too
+    assert 'says "fucking" 0 times' in asked[2] and "0 times" not in asked[1]

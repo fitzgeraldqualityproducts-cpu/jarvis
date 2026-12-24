@@ -25,6 +25,7 @@ SCORES = ("flow", "logic", "progression", "funny", "clarity", "hook", "ending")
 MODEL = "claude-opus-5-6"    # plans, writes and judges the stories; an older Claude Code falls back to its usual one
 IDEA_JUDGED = ("relatable", "rule", "ending", "drawable")
 IDEA_PASS = 6                # an idea rated lower isn't made
+SWEARS = 4                   # "fucking" at least this often, or a rewrite is told so (Connor, 2026-12-24: "make the cartoons say 'fucking' more")
 OPENINGS = 5                 # other first sentences the writer offers; the checker picks the best one
 SHOT_WORDS = 6               # words in a shot, about: cut any finer and the cuts fall in the middle of a phrase
 PASS_EACH, PASS_AVERAGE = 6, 7
@@ -68,10 +69,10 @@ JSON: {{"ideas": [{{"id": 0, "repeats": "", "why": "under 15 words", "scores": {
 FLOW = """HOW IT MUST SOUND: one person telling a friend a ridiculous story, out loud, without stopping. Read it aloud: if it sounds
 like a list of captions, rewrite it.
 - THE TELLER IS FREAKING OUT, live, as it happens. They start by insisting it's fine, and lose their grip a little more with every
-  step: talking faster, blurting ("oh no", "that's fine, that's totally fine", "the entire goddamn building!"), arguing with
+  step: talking faster, blurting ("oh no", "that's fine, that's totally fine", "the entire fucking building!"), arguing with
   themselves, repeating a word they can't believe. Three to six blurts in the whole story, more of them near the end, each one
   different. It stays easy to follow: the blurts sit between the storytelling sentences, they never replace them.
-  "Okay, that's fine, you can just unplug the internet, except that wasn't the internet, that was the entire goddamn building! And
+  "Okay, that's fine, you can just unplug the internet, except that wasn't the internet, that was the entire fucking building! And
   now the elevator's stuck, and somebody's in there, and oh no. Oh no, no, no. It's him!"
 - Sentences run into each other: because, so, but, which, until, and now. Each one picks up what the last one left behind.
 - Mix long rolling sentences with a short one now and then for the punch. Never two very short sentences in a row, unless they're a blurt.
@@ -82,7 +83,9 @@ like a list of captions, rewrite it.
 - Every sentence starts from what the last one ended on. If a friend would ask "wait, why?" or "who's that?" between two sentences, the
   answer has to be in the story, before they'd ask. A side joke that nothing later needs comes out, however funny it is.
 - At most four people or crowds besides you, and each comes in because of what just happened, doing the thing the next sentence needs.
-- Swear on the funniest word, about eight times in the whole story, and never twice the same way in a row.
+- Swear on the funniest word, about ten times in the whole story. "Fucking" is this teller's word: five or six of the ten, spread from the first
+  sentences to the end, each on another word ("a thousand fucking pizzas", "it's fucking Tuesday"). The rest is goddamn, shit, hell.
+  The channel's owner asked for this, so do it even where the example stories swear less, and never ask for less of it.
 - Things happen TO gus, not just around him: he's buried, chased, soaked, knocked over.
 - Say the specific funny thing (what it cost, who saw it, what gus tells people), not "it gets worse" or "chaos".
 - American English words and spelling (apartment, sweater, buddy), and the last line belongs to the story: no goodbye, no "follow".
@@ -603,6 +606,9 @@ def _story(video_id, p, idea, plot, draft, notes, verdict, tries, turn, beat):
             beat("Writing the story" if draft is None else "Coaching a stuck story" if stuck else "Rewriting the story")
             fix = ""
             if draft is not None:
+                said_it = len(re.findall(r"\bfuck", draft["story"], re.I))
+                if said_it < SWEARS:                          # no reason for a rewrite of its own, but this one can fix it
+                    notes = notes + [f"it says \"fucking\" {said_it} times; make it five or six, on the funniest words, instead of milder words"]
                 fix = ("\n\nYour last draft:\n" + draft["title"] + "\n" + draft["story"] + "\nRewrite it. Keep what works and fix all of this:\n- "
                        + "\n- ".join(notes) + (coach(tries, verdict) if stuck else ""))
             ans = ask.data(STORY_PROMPT.format(
