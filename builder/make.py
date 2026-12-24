@@ -14,8 +14,10 @@ SPEED, PITCH = 1.05, 1.0                 # pitch 1.06 = 6% higher, at the same s
 # Chatterbox acts the lines out in the sound of a Kokoro mix, with more feeling the higher the scene's panic (1 to 5).
 # None = Kokoro reads them itself. "sound" None = Chatterbox's own voice.
 ACT = {"sound": {"am_liam": .75, "am_fenrir": .25}, "feeling": (.8, .9, 1.1, 1.3, 1.5), "cfg_weight": .5, "gap": .2, "seed": 11}
-SOUND_CLIP = ("Oh no. Oh no, no, no! What did I just do? Okay, stay calm, stay calm, nobody saw that, right? "
-              "Oh my god, somebody definitely saw that!")
+# What the voice copies its manner from. This chatty one is Connor's pick (2026-12-24) over the panicky one before it ("Oh no. Oh no, no, no! ..."), which
+# made even the calm lines sound frightened.
+SOUND_CLIP = ("So, okay, you're not going to believe this. I was just standing there, right? Totally fine. And then, and I swear this is true, "
+              "the whole thing just fell over. I mean, what do you even say to that?")
 RATE = 48000
 GAP = 0.10                               # a breath between scenes
 TAKES = 3                                # times every line is recorded; delivery.choose() keeps the ones that sound like one person telling one story
@@ -81,7 +83,7 @@ def _directed(script, act, folder):
     from clipper import media
     from studio import narration, voicecheck
     lines, marks, most, note = feel.voice_lines(script), feel.marks(script), feel.commas(script), folder / "voice.json"
-    key = _digest(["directed 2", lines, marks, sorted(most.items()), act["sound"], act["seed"], TAKES])
+    key = _digest(["directed 2", lines, marks, sorted(most.items()), act["sound"], SOUND_CLIP, act["seed"], TAKES])
     got = _done(note, key)
     if got and (folder / "voice.wav").exists():
         return got
