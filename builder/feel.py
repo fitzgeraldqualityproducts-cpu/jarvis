@@ -101,7 +101,7 @@ def _breath(last, row, breath, inside=False):
     if not last:
         return 0
     if inside:                                                  # the middle of a sentence: just the comma, or a beat before something creeps up
-        return .22 if row["feel"] in ("suspense", "funny", "drama", "sad") else .1
+        return .14 if row["feel"] in ("suspense", "funny", "drama", "sad") else .02
     t = breath * (1.18 - .08 * row["panic"])
     if last["feel"] in ("surprise", "panic") and row["feel"] not in ("panic", "surprise", "excited", "angry"):
         t += .14
