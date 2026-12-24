@@ -1333,3 +1333,20 @@ def test_the_teller_swears_the_way_connor_asked_and_a_rewrite_is_told_when_it_do
     write.write(vid)
     assert len(asked) == 4 and all("five or six of the ten" in a for a in asked)      # the checker knows it too
     assert 'says "fucking" 0 times' in asked[2] and "0 times" not in asked[1]
+
+
+def test_two_who_fall_in_one_place_lie_on_top_of_each_other_and_are_seen_from_above():
+    fell = {"say": "and he flattens you", "camera": {"shot": "low", "on": "gus"}, "cast": [
+        {"who": "boss", "does": "fall", "mood": "shocked", "spot": "middle"}, {"who": "gus", "does": "fall", "mood": "scream", "spot": "middle"}]}
+    a, b = stage.carry(_acted_script(fell, dict(fell, say="and you can't move"))["scenes"])[0]["shots"]
+    o = stage.order(a, "office", False, 2, "x")
+    him = {c["who"]: c for c in o["cast"]}
+    assert him["gus"]["lift"] == 0 < him["boss"]["lift"] and o["camera"]["shot"] == "down" and not him["gus"]["down"]
+    assert all(c["down"] for c in stage.order(b, "office", False, 2, "x")["cast"])          # nobody falls twice
+
+
+def test_a_sign_on_the_wall_and_a_phone_on_the_road_can_be_seen():
+    one = lambda kind, spot, place, text="": stage.order(dict(stage.tidy({"camera": {"shot": "thing", "on": spot}, "things": [{"kind": kind, "spot": spot, "text": text, "size": 2}]}, place), lamp=""), place, False, 1, "x")      # noqa: E731
+    o = one("sign", "wall", "living_room", "0:00")
+    assert o["camera"]["on"][2] == 1.5 and o["props"][0]["at"][1] < o["camera"]["on"][1] + .1 < 1.7 and o["props"][0]["size"] < 1.3
+    assert one("phone", "front", "street")["props"][0]["size"] >= 1.7

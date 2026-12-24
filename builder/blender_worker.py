@@ -449,10 +449,21 @@ def act(p, does, n, room=1.0, stops=False):
                 swing(A[s], 1, [(k * .22, -x[s] * (2.3 if v * x[s] > 0 else 1.0))])
                 swing(p.leg[s], 0, [(k * .22, -.5 if v * x[s] > 0 else .05)]), swing(p.shin[s], 0, [(k * .22, .8 if v * x[s] > 0 else 0)])
     elif does == "fall":
-        swing(p.root, 0, [(0, 0), (.12, .08), (.45, -1.45), (.52, -1.36), (.6, -1.45), (n + .7, -1.45)])
-        key(p.root, "location", 0, p.root.location[:]), key(p.root, "location", .45, (*p.root.location[:2], p.root.location[2] + .16))
+        # sideways across the picture with the face to the camera; `down` = lying there since the last shot, `late` = after somebody else
+        x0, y0, z0 = p.root.location
+        t0, tall, up = p.spec.get("late", 0) - (9 if p.spec.get("down") else 0), .8 * p.root.scale[2], .27 + p.spec.get("lift", 0)
+        for t, u, z, r in ((0, 0, 0, 0), (.12, .02, 0, .1), (.3, .45, .4, -.8), (.45, .95, 0, -1.55), (.53, 1, .09, -1.42), (.62, 1, 0, -1.5), (n + 9.7, 1, 0, -1.5)):
+            t = max(0, t + t0) if t + t0 >= 0 or t == 0 else None
+            if t is not None:
+                key(p.root, "location", t, (x0 + tall * u, y0, z0 + up * min(1, u * 1.2) + z)), swing(p.root, 1, [(t, r)])
+        if t0 < 0:
+            key(p.root, "location", 0, (x0 + tall, y0, z0 + up)), swing(p.root, 1, [(0, -1.5)])
+        p.home, p.low = (x0, y0), .55 - p.spec.get("lift", 0)
+        t0 = max(0, t0)
         for s in "LR":
-            swing(A[s], 1, [(0, -x[s] * .3), (.2, -x[s] * 2.3), (n, -x[s] * 1.7)])
+            swing(A[s], 1, [(0, -x[s] * .3), (t0 + .2, -x[s] * 2.3), (t0 + .7, -x[s] * (1.9 if s == "R" else 1.2)), (n + 9.7, -x[s] * (1.9 if s == "R" else 1.2))])
+            swing(p.leg[s], 0, [(0, 0), (t0 + .3, -.7 * x[s]), (t0 + .7, -.25 * x[s]), (t0 + 1.0, -.4 * x[s]), (n + 9.7, -.3 * x[s])])
+        swing(H, 1, [(0, 0), (t0 + .45, .3), (t0 + .7, -.12), (n + 9.7, 0)])
     elif does == "carry":
         for s in "LR":
             A[s].rotation_euler, F[s].rotation_euler = (-.75, x[s] * .12, 0), (-.85, 0, x[s] * -.25)
@@ -466,7 +477,7 @@ def act(p, does, n, room=1.0, stops=False):
         swing(H, 0, [(k * .15, -.1 if k % 2 else -.03) for k in range(int(n / .15) + 2)])
     elif does in ("sleep", "carried"):      # on their side, face to the camera: asleep on the floor, or limp in somebody's arms
         x0, y0, z0 = p.root.location
-        tall, up = .8 * p.root.scale[2], .27 if does == "sleep" else .98
+        tall, up = .8 * p.root.scale[2], .27 + p.spec.get("lift", 0) if does == "sleep" else .98
         if does == "sleep" and p.spec.get("bed"):
             up += BED
             p.spec["bed"] = up
@@ -1893,7 +1904,7 @@ def camera(spec, people, n, W, H):
     on = spec.get("on")
     if isinstance(on, (list, tuple)):
         base, h = Vector(on), 0
-        if spec.get("shot") in ("two", "wide", "medium", "low", "high"):       # a point on the floor to stand people around
+        if spec.get("shot") in ("two", "wide", "medium", "low", "high", "down"):       # a point on the floor to stand people around
             base, h = Vector((on[0], on[1], 0)), 1
     else:
         p = people.get(on) or next(iter(people.values()), None)
@@ -1901,7 +1912,7 @@ def camera(spec, people, n, W, H):
         h = p.c["height"] if p else 1
         base.z -= getattr(p, "low", 0)                             # somebody lying down: the camera comes down too
     dist, height, aim, lens = {"wide": (4.0, 1.5, .85, 30), "medium": (2.45, 1.2, .98, 36), "close": (1.75, 1.42, 1.33, 42),
-                               "low": (2.2, .35, 1.0, 28), "high": (3.0, 2.7, .6, 30), "two": (3.4, 1.3, .92, 34), "far": (9.0, 2.1, 1.6, 32), "sky": (9.5, 7.5, .3, 34), "thing": (1.35, .75, 0, 42), "screen": (1.3, .5, 0, 42), "face": (1.2, 1.4, 1.36, 47), "shoulder": (2.4, 1.5, 1.2, 36), "top": (1.75, 2.72, .75, 26)}[spec.get("shot", "medium")]
+                               "low": (2.2, .35, 1.0, 28), "high": (3.0, 2.7, .6, 30), "two": (3.4, 1.3, .92, 34), "far": (9.0, 2.1, 1.6, 32), "down": (2.75, 2.05, .02, 32), "sky": (9.5, 7.5, .3, 34), "thing": (1.35, .75, 0, 42), "screen": (1.3, .5, 0, 42), "face": (1.2, 1.4, 1.36, 47), "shoulder": (2.4, 1.5, 1.2, 36), "top": (1.75, 2.72, .75, 26)}[spec.get("shot", "medium")]
     a, dist = math.radians(spec.get("angle", 0)), dist * spec.get("back", 1)
     if spec.get("shot") == "sky":
         height *= spec.get("back", 1)
