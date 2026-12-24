@@ -12,9 +12,10 @@ FLAT = 1.6                        # semitones the pitch moves (standard deviatio
 LEVEL = -20.0                     # every sentence's loudness in dB before its own feeling's share
 ROOM = 2.5                        # semitones a line may be off the pitch its feeling asks for before it counts against a take
 LEAP = 8.0                        # semitones between two lines in a row; more sounds like somebody else took over
-STRETCH = (.85, 1.17)             # a line's tempo is never changed more than this: further and it sounds processed
+STRETCH = (.92, 1.1)              # a line's tempo is never changed more than this: further and it warbles, which is heard as a robot
 WANT = 3.35                       # words a second inside a line, about, before its feeling's tempo
 SWING = 1.35                      # a take may be this many times faster or slower than that and keeps its own pace: evening it all out sounded lifeless
+TAIL, STRAY = .6, .13             # a stray noise after the last word: it's shorter than this (s), with at least this much silence before it
 LIVELY = 4.5                      # semitones the pitch moves in a line full of feeling; of two good takes the livelier one is kept
 
 ENDING = re.compile(r"[.!?][\"')\u201d\u2019]*$")
@@ -71,6 +72,43 @@ def pitch(x, rate, got=None):
     return round(float(np.std(semi[np.abs(semi) < 9])), 2)          # an octave off is a slip of the measuring
 
 
+def resample(x, rate, to):
+    """The same sound at another sample rate. By its frequencies, not by drawing lines between the samples: that added a faint metallic buzz above the
+    voice."""
+    x = np.asarray(x, dtype=np.float32).reshape(-1)
+    n = int(len(x) * to / rate)
+    if rate == to or n < 2:
+        return x
+    tones_, out = np.fft.rfft(x), np.zeros(n // 2 + 1, dtype=complex)
+    k = min(len(tones_), len(out))
+    out[:k] = tones_[:k]
+    return (np.fft.irfft(out, n) * n / len(x)).astype(np.float32)
+
+
+def soften(x, rate, start=.005, end=.025):
+    """A line that comes up out of the silence and goes back into it, instead of clicking on and off."""
+    x = np.array(x, dtype=np.float32)
+    a, b = min(len(x), int(start * rate)), min(len(x), int(end * rate))
+    if a:
+        x[:a] *= np.linspace(0, 1, a)
+    if b:
+        x[-b:] *= np.linspace(1, 0, b)
+    return x
+
+
+def without_tail(x, rate):
+    """The line without the last bit of sound after a silence, or None when it has no such bit. The voice sometimes adds a stray syllable after the last
+    word; whether this one is stray or a real word is for the listener to say (make._listened)."""
+    x = np.asarray(x, dtype=np.float32).reshape(-1)
+    f = _frames(x, rate, .01)
+    on = np.flatnonzero(f > .04 * f.max()) if len(f) else []
+    if len(on) < 20:
+        return None
+    gaps = np.flatnonzero(np.diff(on) > STRAY * 100)
+    gaps = [g for g in gaps if (on[-1] - on[g + 1]) * .01 < TAIL and (on[g] - on[0]) * .01 > .2]
+    return x[:int((on[gaps[0]] + 5) * .01 * rate)] if gaps else None
+
+
 def heard(x, rate, words):
     """One take's numbers and what's wrong with it."""
     x = np.asarray(x, dtype=np.float32).reshape(-1)
@@ -92,7 +130,8 @@ def heard(x, rate, words):
     if words >= 6 and 0 < moves < FLAT:
         faults.append("flat")
         bad += FLAT - moves + .4
-    if len(f) > 6 and f[-2:].mean() > .35 * f.max():             # still in the middle of a sound when it stops
+    end = int(np.flatnonzero(f > f.max() * .01)[-1])
+    if end > 6 and f[end - 1] > .35 * f.max():                 # still in the middle of a sound when it stops
         faults.append("cut off")
         bad += 1.5
     if np.mean(np.abs(x) > .985) > .0005:
@@ -122,7 +161,7 @@ def _cost(r, line, middle):
     elif last == "!" and r["end"] > 6:                          # and this is a squeal
         cost += .15 * min(8, r["end"] - 6)
     if n >= 6:
-        cost += 1.2 * max(0.0, abs(float(np.log2(max(.5, r["pace"]) / (WANT * line.get("tempo", 1))))) - .3)
+        cost += 1.2 * max(0.0, abs(float(np.log2(max(.5, r["pace"]) / (WANT * line.get("tempo", 1))))) - .2)
     if n >= 4:
         cost += .3 * max(0.0, LIVELY - r["pitch"])
     return cost, at
@@ -149,11 +188,13 @@ def choose(takes, lines):
 
 
 def tempo(r, line):
-    """How much faster (over 1) or slower to play a line: what its feeling asks for. Only a take that came out far too fast or slow for that is
-    brought back, to the edge of what is still natural."""
+    """How much faster (over 1) or slower to play a line: what its feeling asks for, as far as the take isn't that fast or slow by itself already (the less
+    a voice is worked on, the more human it stays). A take that came out far too fast or slow is brought back to the edge of what is still natural."""
     want = float(line.get("tempo", 1))
     if len(line["text"].split()) >= 6 and r["pace"]:
         off = r["pace"] / WANT
+        if (off - 1) * (want - 1) > 0:
+            want = max(1.0, want / off) if want > 1 else min(1.0, want / off)
         want *= SWING / off if off > SWING else 1 / SWING / off if off < 1 / SWING else 1
     return round(min(STRETCH[1], max(STRETCH[0], want)), 3)
 
@@ -176,13 +217,13 @@ def tighten(wav, words, most, rate):
         a, b = max(0.0, words[n - 1][1] - .08), words[n][0] + .08
         i = int(a * rate)
         f = _frames(wav[i:int(b * rate)], rate, hop)
-        quiet = f < .05 * speech
+        quiet = f < .03 * speech                                 # an f or an h at the start of a word is hardly louder than this
         run = end = best = 0
         for k, q in enumerate(quiet):
             run = run + 1 if q else 0
             if run > best:
                 best, end = run, k + 1
-        extra = best * hop - max(.03, most[n])
+        extra = best * hop - max(.05, most[n])
         if extra < .04:
             continue
         cut = i + int((end - best / 2) * hop * rate)                 # out of the middle, so both words keep their own ending and start

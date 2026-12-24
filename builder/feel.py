@@ -29,6 +29,7 @@ FEELING = (.5, 1.45)
 PAUSES = {"short": .34, "long": .6}
 MOST_LONG = 5                                    # long pauses in a whole story: more of them and it stops flowing
 SHORT = 4                                        # a sentence of fewer words is spoken in one breath with its neighbour; alone it comes out garbled
+HALF = 7                                         # half a sentence of fewer words stays with its other half, also where the scene changes: alone it gets a stray noise at its end
 TURN = 10                                        # a long sentence that changes its feeling is spoken in two parts, each at least this many words
 ENDS, COMMA = re.compile(r"[.!?][\"')\u201d\u2019]*$"), re.compile(r"[,;:][\"')\u201d\u2019]*$")
 
@@ -84,7 +85,8 @@ def voice_lines(script):
                        "temperature": round(.8 + vary, 2), "gain": round(gain + .25 * (panic - 3), 2), "tempo": round(tempo + .02 * (panic - 3), 3), "pitch": pitch}
                 last = out[-1] if out else None
                 row["pause"] = PAUSES[want] if want else _breath(last, row, breath, inside=bool(last) and not ENDS.search(last["text"]))
-                if last and not want and last["scene"] == i and min(len(last["text"].split()), len(part)) < SHORT and len(last["text"] + row["text"]) < 200:
+                few, inside = min(len(last["text"].split()), len(part)) if last else 0, last and not ENDS.search(last["text"])
+                if last and not want and (few < SHORT and last["scene"] == i or few < HALF and inside) and len(last["text"] + row["text"]) < 200:
                     keep = last if len(last["text"].split()) >= len(part) else row
                     out[-1] = dict(keep, text=last["text"] + " " + row["text"], pause=last["pause"])
                 else:

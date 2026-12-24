@@ -1467,3 +1467,44 @@ def test_the_report_hears_jumps_and_machine_pauses():
     words = [[i, i + .6, "end."] for i in range(8)]
     notes = " ".join(delivery.report(rows, lines, words)["notes"])
     assert "somebody else took over" in notes and "same length" in notes and "any wilder" in notes
+
+
+def test_a_stray_noise_after_the_last_word_is_cut_and_a_real_word_is_not(tmp_path, monkeypatch):
+    from builder import delivery, make
+    from clipper import media
+    from studio import voicecheck
+    rate, tone = 24000, lambda n: (np.sin(np.arange(int(24000 * n)) / 12) * .4).astype(np.float32)
+    line = np.concatenate([tone(1.0), np.zeros(int(.2 * rate), np.float32), tone(.2)])
+    assert delivery.without_tail(tone(1.0), rate) is None and len(delivery.without_tail(line, rate)) / rate == pytest.approx(1.05, abs=.03)
+    monkeypatch.setattr(voicecheck, "on", lambda: True)
+
+    def hear(path):                                             # line 1 is whole without its last sound, line 2 then misses "stop"
+        starts = [0, 2.1, 4.2, 5.95]
+        said = ["you run home", "please do stop", "you run home", "please do"]
+        assert len(media.read_wav(path)[0]) / rate == pytest.approx(7.7, abs=.1)
+        return [{"w": w, "s": a + .2 * k, "e": a + .2 * k + .1, "p": .9} for a, t in zip(starts, said) for k, w in enumerate(t.split())]
+    monkeypatch.setattr(voicecheck, "HEAR", hear)
+    one, two = make._listened([(line, rate)] * 2, ["you run home", "please do stop"], tmp_path)
+    assert one[3] == 1 and len(one[0]) < len(line) and two[3] == 0 and len(two[0]) == len(line) and two[2] == 0
+    assert not (tmp_path / "listen.wav").exists()
+    monkeypatch.setattr(voicecheck, "HEAR", lambda path: [{"w": "you", "s": 0, "e": .1, "p": .2}])
+    assert make._listened([(tone(1.0), rate)], ["you run home"], tmp_path)[0][2] > make.UNSURE
+
+
+def test_the_sound_is_converted_without_a_buzz_and_lines_never_click():
+    from builder import delivery
+    x = (np.sin(np.arange(24000) * 2 * np.pi * 5000 / 24000) * .5).astype(np.float32)
+    y = delivery.resample(x, 24000, 48000)
+    f = np.abs(np.fft.rfft(y))
+    assert len(y) == 48000 and f[12500:].max() < .001 * f.max() and np.abs(y).max() == pytest.approx(.5, abs=.02)
+    z = delivery.soften(np.ones(48000, np.float32), 48000)
+    assert z[0] == 0 and z[-1] == 0 and z[24000] == 1
+
+
+def test_a_take_that_is_slow_by_itself_is_not_slowed_down_again():
+    from builder import delivery, feel
+    line = {"text": "One two three four five six.", "tempo": .92}
+    assert delivery.tempo({"pace": delivery.WANT}, line) == .92 and delivery.tempo({"pace": delivery.WANT * .9}, line) == 1
+    s = write.tidy({"title": "T", "scenes": [{"place": "office", "panic": 2, "shots": [_beat("So you run home")]},
+                                             {"place": "bedroom", "panic": 4, "shots": [_beat("and hide in bed until the alarm rings.", feel="panic")]}]})
+    assert [r["text"] for r in feel.voice_lines(s)] == ["So you run home and hide in bed until the alarm rings."]
