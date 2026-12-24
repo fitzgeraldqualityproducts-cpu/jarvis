@@ -250,6 +250,8 @@ def _spot_of(name, shot, cast, spots):
     who = next((p for p in cast if p["who"] == name), None)
     if who:
         return [who["at"][0], who["at"][1], .8 if who["does"] in ("sit", "sleep", "kneel", "fall") else 1.4]
+    if name not in spots:                                           # somebody who isn't in this shot: past the camera
+        return [0, -2.0, 1.4]
     x, y, z = spots[name]
     return [x, y, z + .3 if z > .1 or any(t["spot"] == name for t in shot["things"]) else .15]
 
@@ -563,7 +565,7 @@ def order(shot, place, night, seconds, out, seed=0):
         move = "still" if any(c["does"] in GOES for c in cast) else "push"      # or they'd leave the picture
     to = None
     if move == "pan":
-        to = _spot_of(cam["to"], shot, cast, spots) if cam.get("to") and cam["to"] != focus else None
+        to = _spot_of(cam["to"], shot, cast, spots) if cam.get("to") and cam["to"] != focus and (cam["to"] in spots or any(p["who"] == cam["to"] for p in cast)) else None
         move = "pan" if to and view in ("medium", "close", "face", "low") and not reads else "push"
     if move in ("tilt", "arc") and view not in ("medium", "close", "low", "two"):
         move = "push"

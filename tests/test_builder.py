@@ -1372,3 +1372,11 @@ def test_the_teller_leans_on_one_word_a_sentence():
     from builder import feel
     s = _acted_script(dict(_beat("You open the door,"), stress="door"), dict(_beat("and the cat is gone."), stress="gone"), dict(_beat("Not good."), stress="good"))
     assert [m for m in feel.marks(s) if m[1] == "stress"] == [(8, "stress", 2.5), (10, "stress", 2.5)]
+
+
+def test_looking_at_somebody_who_is_not_there_breaks_nothing():
+    x = _acted_script(_beat("You wait", looks="wife"))["scenes"][0]["shots"][0]
+    x["camera"].update(move="pan", to="mailman")
+    x["cast"][0]["looks"] = "wife"
+    o = stage.order(x, "office", False, 2, "x")
+    assert o["camera"]["move"] == "push" and o["camera"]["to"] is None
