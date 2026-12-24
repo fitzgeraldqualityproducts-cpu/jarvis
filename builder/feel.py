@@ -71,7 +71,7 @@ def voice_lines(script):
 
 def marks(script):
     """[(number of the word in the story, "pause" or "stress", how)]: pauses in the middle of a sentence, and the words to lean on."""
-    out, n, prev = [], 0, "."
+    out, n, prev, lean = [], 0, ".", None
     bare = lambda w: re.sub(r"\W", "", w).lower()               # noqa: E731
     for s in script["scenes"]:
         for x in s["shots"]:
@@ -81,7 +81,10 @@ def marks(script):
             want = [bare(w) for w in str(x.get("stress") or "").split()]
             k = next((i for i, w in enumerate(ws) if want and bare(w) == want[-1]), None)
             if k is not None:
-                out.append((n + k, "stress", 2.5))
+                lean = (n + k, "stress", 2.5)                        # one a sentence, its last: leaning on every phrase sounds like selling
             n += len(ws)
+            if lean and re.search(r"[.!?][\"')\u201d\u2019]*$", x["say"]):
+                out.append(lean)
+                lean = None
             prev = ws[-1] if ws else prev
     return out

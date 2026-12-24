@@ -36,6 +36,7 @@ PROPS = {"phone": r"phone", "pizza": r"pizzas?", "cake": r"cake", "cat": r"cat",
          "hammer": r"hammer", "toast": r"toast", "megaphone": r"megaphone", "slipper": r"slipper", "cookie": r"cookies?", "boxes": r"boxes", "glass": r"glass", "bottle": r"bottle"}
 PROPS = {k: re.compile(rf"\b({v})\b", re.I) for k, v in PROPS.items()}
 STAND_IN = {"duck": {"ducks"}, "pizza": {"pizza boxes"}, "boxes": {"pizza boxes"}, "fire": {"smoke"}, "phone": {"screen"}}
+SMILES, GLAD = re.compile(r"\b(smil(e|es|ed|ing)|grin(s|ned|ning)?|beams?)\b", re.I), ("happy", "smug", "excited")
 NEEDS = {"type": "phone", "cut": "knife", "eat": "cookie"}          # something in the hand, or it's only a gesture
 
 
@@ -86,6 +87,15 @@ def mended(script):
             if faces and c["mood"] in ("neutral",) and not c.get("becomes") and not (c.get("next") or {}).get("mood") and "neutral" not in faces and c["who"] == (x["camera"]["on"] or "gus"):
                 c["becomes"] = faces[0]
                 fixed.append(f"{c['who']}: {faces[0]}")
+        m = SMILES.search(x["say"])
+        if m and not NOT.search(x["say"][:m.start()]) and x["cast"]:
+            near = [(h.end(), k) for k, rx in NAMES.items() for h in rx.finditer((before + " " + x["say"][:m.start()])[-90:])]
+            c = cast.get(max(near)[1]) if near else cast.get(x["camera"]["on"])
+            if c is None or re.search(r"\b(he|she)\b", x["say"][:m.start()], re.I):      # "and slowly, he smiles": whoever the camera is on
+                c = cast.get(x["camera"]["on"]) or c
+            if c and not {c["mood"], c.get("becomes"), (c.get("next") or {}).get("mood")} & set(GLAD):
+                c["becomes"] = "smug" if x.get("feel") in ("suspense", "funny", "drama") else "happy"
+                fixed.append(f"{c['who']}: smiles")
         cam = x["camera"]
         look = (cam["shot"], cam["on"], s["place"])
         if run[-2:] == [look, look] and x["cast"]:
