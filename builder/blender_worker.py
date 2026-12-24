@@ -487,7 +487,7 @@ def act(p, does, n, room=1.0, stops=False):
         if does == "sleep":
             A["R"].rotation_euler, F["R"].rotation_euler = (-.9, 1.6, 0), (-1.2, 0, 0)
             p.leg["L"].rotation_euler, p.shin["L"].rotation_euler = (-.7, 0, 0), (1.1, 0, 0)
-            for k in range(int(n / .9) + 2):                        # Zzz, floating up one after the other
+            for k in range(0 if p.spec.get("awake") else int(n / .9) + 2):      # Zzz, floating up one after the other
                 z = text("Z", .11 + .05 * (k % 3), (x0 - tall * .75, y0 - .3, .75), mat("#ffffff", .6, glow=.6))
                 t = (k - 1) * .9
                 key(z, "scale", max(0, t - .01), (.01,) * 3), key(z, "scale", max(0, t + .3), (1,) * 3), key(z, "scale", max(.01, t + 1.7), (.01,) * 3)
@@ -1166,9 +1166,10 @@ def paper(at, parent=None, rot=(0, 0, 0), color="#fdfcf6", words=""):
 def screen(at, parent=None, rot=(0, 0, 0), color="#ffffff", words="OOPS"):
     """What's on an office computer, big enough to read: an email to everyone."""
     e = empty((at[0], at[1] + .185, 1.05), parent, rot)
+    light = sum(int(color[i:i + 2], 16) * k for i, k in ((1, .3), (3, .59), (5, .11))) > 165      # dark words on a light screen, white ones on the rest
     box((.56, .008, .32), (0, 0, 0), mat(color, .5, glow=.5), e, bevel=0)
     box((.56, .008, .06), (0, -.003, .13), mat("#3568d4", .5, glow=.3), e, bevel=0), text("TO: EVERYONE", .036, (0, -.009, .13), mat("#ffffff", .5, glow=.5), e, depth=.001)
-    text(words, min(.13, .78 / max(4, len(words))), (0, -.008, .01), mat("#c8202c", .6), e, depth=.001)
+    text(words, min(.13, .78 / max(4, len(words))), (0, -.008, .01), mat("#c8202c", .6) if light else mat("#ffffff", .5, glow=.8), e, depth=.001)
     box((.13, .006, .045), (.18, -.003, -.12), mat("#3568d4", .5, glow=.3), e, bevel=0), text("SENT", .028, (.18, -.008, -.12), mat("#ffffff", .5, glow=.5), e, depth=.001)
     return e
 
@@ -1479,10 +1480,13 @@ def flood(level, color, n, before=0.0, z=0.0, wide=(14, 18)):
         key(b, "location", 0, b.location[:]), key(b, "location", n, (b.location[0] + r.uniform(-.2, .2), b.location[1], z + level + .005))
 
 
-def papers(level, n, before=0.0, seconds_seed=6, wide=(6.0, 5.4, .2, -.7), count=2600):
-    """Loose sheets piling up over the whole floor, from `before` to `level` metres deep, with a few still in the air."""
+def papers(level, n, before=0.0, seconds_seed=6, wide=(6.0, 5.4, .2, -.7), count=2600, color=""):
+    """Loose sheets (banknotes when `color` is a green) piling up over the whole floor, from `before` to `level` metres deep, with a few still in the air."""
     r, w, d, cx, cy = random.Random(seconds_seed), wide[0], wide[1], wide[2], wide[3]
-    white, grey = mat("#fbfaf4", .9), mat("#dfe3ea", .9)
+    red, green, blue = (int((color or "#ffffff")[i:i + 2], 16) for i in (1, 3, 5))
+    cash = green > red + 25 and green > blue + 25
+    white, grey = (mat("#6fbf73", .85), mat("#4f9d5b", .85)) if cash else (mat("#fbfaf4", .9), mat("#dfe3ea", .9))
+    half = (.12, .055) if cash else (.105, .148)                     # a banknote is long and thin
     slab = box((w, d, 1), (cx, cy, -.56 + max(before, .02)), grey, bevel=0)
     verts, faces = [], []
 
@@ -1490,7 +1494,7 @@ def papers(level, n, before=0.0, seconds_seed=6, wide=(6.0, 5.4, .2, -.7), count
         a, b, c = r.uniform(0, 6.3), r.uniform(-tilt, tilt), r.uniform(-tilt, tilt)
         turn = Euler((b, c, a)).to_matrix()
         k = len(verts)
-        verts.extend((turn @ Vector((sx * .105, sy * .148, 0))) + Vector((x, y, z)) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1)))
+        verts.extend((turn @ Vector((sx * half[0], sy * half[1], 0))) + Vector((x, y, z)) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1)))
         faces.append((k, k + 1, k + 2, k + 3))
     for _ in range(count):
         sheet(cx + r.uniform(-w / 2, w / 2), cy + r.uniform(-d / 2, d / 2), r.uniform(-.07, .03), .45)
@@ -1506,7 +1510,7 @@ def papers(level, n, before=0.0, seconds_seed=6, wide=(6.0, 5.4, .2, -.7), count
         key(o, "location", 0, (x, y, dz + max(before, .02))), key(o, "location", n, (x, y, dz + level))
     for _ in range(26):                                                # still fluttering down
         x, y, z = cx + r.uniform(-1.6, 1.6), r.uniform(.45, 1.6), level + r.uniform(.5, 2.3)      # behind the people: in front they'd fill the picture
-        o = box((.21, .297, .003), (x, y, z), white, bevel=0)
+        o = box((half[0] * 2, half[1] * 2, .003), (x, y, z), white, bevel=0)
         key(o, "location", 0, (x, y, z)), key(o, "location", n, (x + r.uniform(-.3, .3), y, max(level, z - .55 * n)))
         a = [r.uniform(-1, 1) for _ in range(3)]
         key(o, "rotation_euler", 0, a), key(o, "rotation_euler", n, [q + r.uniform(-1.5, 1.5) for q in a])
@@ -1999,7 +2003,7 @@ def build(shot, job):
         p.mood(c.get("mood", "neutral"))
         if c.get("then") and c.get("does") != "sleep":
             p.mood(c["then"][0], c["then"][1])
-        if c.get("does") == "sleep":
+        if c.get("does") == "sleep" and not c.get("awake"):
             for side in "LR":
                 key(p.eye[side], "scale", 0, .06, 2)
         else:
@@ -2093,7 +2097,7 @@ def build(shot, job):
                   wide={"town": (70, 70), "street": (40, 19)}.get(shot["set"], (14, 9)))
         elif k == "papers":
             wide, count = {"town": ((16, 16, 0, 3), 9000), "street": ((13, 9, 0, -1.2), 7500)}.get(shot["set"], ((6.0, 5.4, .2, -.7), 2600))
-            papers(.36 * x.get("size", 1), n, .36 * x.get("before", 0), x.get("seed", 6), wide, count)
+            papers(.36 * x.get("size", 1), n, .36 * x.get("before", 0), x.get("seed", 6), wide, count, x.get("color") or "")
         elif k == "ducks":
             place = {"town": (13, 12, 0, 6), "street": (7, 5.5, 0, -.6), "bathroom": (5.2, 3.6, .2, -.2)}.get(shot["set"], (5.4, 3.8, .3, -.3))
             ducks((0, 0, 0), x.get("size", 1), n, place, x.get("seed", 4))

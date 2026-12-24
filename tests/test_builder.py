@@ -1350,3 +1350,25 @@ def test_a_sign_on_the_wall_and_a_phone_on_the_road_can_be_seen():
     o = one("sign", "wall", "living_room", "0:00")
     assert o["camera"]["on"][2] == 1.5 and o["props"][0]["at"][1] < o["camera"]["on"][1] + .1 < 1.7 and o["props"][0]["size"] < 1.3
     assert one("phone", "front", "street")["props"][0]["size"] >= 1.7
+
+
+def test_hiding_in_bed_is_in_the_bed_with_open_eyes():
+    s = _acted_script(dict(_beat("You hide in bed", "duck down", feel="panic"), things=[{"kind": "bed", "spot": "middle"}]), place="living_room")
+    c = stage.order(s["scenes"][0]["shots"][0], "living_room", True, 2, "x")["cast"][0]
+    assert c["does"] == "sleep" and c["bed"] and c["awake"]
+
+
+def test_a_face_shot_shows_only_that_face_and_a_smile_smiles():
+    from builder import acting
+    s = _acted_script({"say": "Your boss is quiet,", "feel": "suspense", "camera": {"shot": "medium", "on": "boss"}, "cast": [{"who": "boss", "does": "hips", "mood": "neutral", "spot": "right"}]},
+                      {"say": "and very slowly, he smiles.", "feel": "suspense", "camera": {"shot": "face", "on": "boss"}, "cast": [
+                          {"who": "boss", "does": "nod", "mood": "neutral", "spot": "right"}, {"who": "gus", "does": "stand", "mood": "scared", "spot": "middle", "holds": "megaphone"}]})
+    x = acting.mended(s)["scenes"][0]["shots"][1]
+    assert x["cast"][0]["becomes"] == "smug" and x["cast"][1]["becomes"] != "smug"
+    assert [c["who"] for c in stage.order(x, "office", False, 2, "x")["cast"]] == ["boss"]
+
+
+def test_the_teller_leans_on_one_word_a_sentence():
+    from builder import feel
+    s = _acted_script(dict(_beat("You open the door,"), stress="door"), dict(_beat("and the cat is gone."), stress="gone"), dict(_beat("Not good."), stress="good"))
+    assert [m for m in feel.marks(s) if m[1] == "stress"] == [(8, "stress", 2.5), (10, "stress", 2.5)]

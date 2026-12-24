@@ -315,6 +315,9 @@ def order(shot, place, night, seconds, out, seed=0):
     for c in sorted((c for c in shot["cast"] if c["does"] in ("fall", "sleep") and not any(t["kind"] == "bed" for t in shot["things"])), key=lambda c: c["who"] != "gus"):
         piles.setdefault(c["spot"], []).append(c["who"])
     piles = {who: (k, len(row)) for row in piles.values() for k, who in enumerate(row)}
+    beds = {t["spot"] for t in shot["things"] if t["kind"] == "bed"}
+    shot = dict(shot, cast=[dict(c, does="sleep", next=None, awake=True, holds=None) if c["spot"] in beds and c["does"] in ("duck down", "kneel", "sit", "cry", "fall") else c
+                            for c in shot["cast"]])                 # hiding, crying or dropping "in bed" is under the blanket, eyes open
     for i, c in enumerate(shot["cast"]):
         x, y, _ = spots[c["spot"]]
         while c["who"] not in piles and any(abs(x - o["at"][0]) < .55 and abs(y - o["at"][1]) < .5 for o in cast):
@@ -344,6 +347,8 @@ def order(shot, place, night, seconds, out, seed=0):
             p["talks"] = True
         if c["does"] == "sleep" and any(t["kind"] == "bed" and t["spot"] == c["spot"] for t in shot["things"]):
             p["bed"] = True
+            if c.get("awake"):
+                p["awake"] = True
         elif any(t["kind"] == "bed" and t["spot"] == c["spot"] for t in shot["things"]):
             p["at"][1] -= .85                                      # beside the bed, not in the middle of it
         if c["holds"]:
@@ -513,6 +518,10 @@ def order(shot, place, night, seconds, out, seed=0):
         if abs(dx) < 1.3:
             full = reads or any(c.get("holds") and abs(c["turn"]) < 30 for c in cast if c["who"] == focus)
             back, side = (max(back, 1.55), round(dx * .5 - .45, 3)) if full else (max(back, 1.4), round(dx * .5, 3))
+    if view == "face" and isinstance(focus, str):                   # only that face: no elbow or megaphone of somebody next to them
+        cast = [c for c in cast if c["who"] == focus]
+        for c in cast:
+            c["holds"] = {k: v for k, v in c.get("holds", {}).items() if k != "megaphone"}
     if view == "thing":                                             # a printer needs more room than a cup
         found = next((p for p, t in zip(props, shot["things"]) if t["kind"] == "printer" and (not on or t["spot"] == on)), None)
         if found:

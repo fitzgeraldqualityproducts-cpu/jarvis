@@ -164,7 +164,7 @@ THE STAGE. Use only these; nothing else can be drawn:
 {gag}
 Cut the story into shots, in order; every word belongs to exactly one shot. Cut where a storyteller would breathe: at a comma, a full stop,
 or before "and", "so", "because", "until", never inside a phrase. About {shot_words} words each; a blurt may be a shot of its own. Group shots into scenes by
-place, and move to a new place about every ten seconds: five or more, as far as the story allows.
+place. Go where the story goes, about every ten seconds and five or more places if it moves that often, but never jump away in the middle of something that happens in one place.
 Every shot shows what its own words mean at that moment, and never the same picture twice in a row. If the words name something that
 isn't on the lists, show gus reacting to it.
 ACT IT OUT. For each shot ask: what happens, who does it, with what, and what does it do to their face? Then pick the action that IS that verb ("you kick the
@@ -172,6 +172,8 @@ printer" is kick, never swat or point) and the face that goes with it. Standing,
 "then" is a second action in the same shot, for words that hold two moments: he walks in, then gasps; he types, then drops the phone. "word" is the word it starts
 on. Use it in about one shot in three. When somebody does something to somebody else, the other one reacts. "looks" = who or what they look at. "talks": true when that
 person is saying the words themselves. Whatever somebody picks up, drops, throws, types on, eats or cuts with goes in "holds".
+Things that pile up, burn, flood or break stay in that place until "gone", so they first appear in the shot whose words bring them, never before: nothing is given away early.
+A heap of banknotes is "papers" with a green color; a heap of pages is white. Climbing onto furniture can't be drawn: show the next moment.
 THE CAMERA tells it too. Never the same shot and person three times in a row, and the whole story uses at least six kinds. close or face when something sinks in; medium
 or wide when the body does something; track for running and walking; shoulder, then the other one's face, for an argument; low for whoever has the power, high or top for whoever
 lost it; pan to reveal; a reaction shot of somebody else right after something goes wrong; still for a deadpan punchline. The camera only moves for a reason.
