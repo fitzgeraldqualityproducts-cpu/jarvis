@@ -142,7 +142,7 @@ def carry(scenes):
             for t in x["things"]:
                 key = (t["kind"], None if t["kind"] in WHOLE else t["spot"])
                 old = was["things"].get(key)
-                things.append(dict(t, before=old["size"] if old else 0, start=0 if old else .12))
+                things.append(dict(t, before=min(old["size"], t["size"]) if old and t["kind"] == "papers" else old["size"] if old else 0, start=0 if old else .12))
                 seen.add(key)
             things += [dict(t, before=t["size"], start=0, enters="") for key, t in was["things"].items() if key not in seen]
             for t in things:

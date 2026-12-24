@@ -1380,3 +1380,14 @@ def test_looking_at_somebody_who_is_not_there_breaks_nothing():
     x["cast"][0]["looks"] = "wife"
     o = stage.order(x, "office", False, 2, "x")
     assert o["camera"]["move"] == "push" and o["camera"]["to"] is None
+
+
+def test_somebody_who_stops_screaming_does_not_scream():
+    from builder import acting
+    assert not acting.told("And your boss stops screaming,") and acting.told("And your boss is screaming,")
+
+
+def test_a_smaller_heap_never_buries_the_camera_first():
+    heap = lambda size: dict(_beat("You stand there"), things=[{"kind": "papers", "spot": "middle", "size": size}])      # noqa: E731
+    a, b = stage.carry(_acted_script(heap(3), heap(1.5))["scenes"])[0]["shots"]
+    assert b["things"][0]["before"] == 1.5 and stage.carry(_acted_script(heap(1), heap(2))["scenes"])[0]["shots"][1]["things"][0]["before"] == 1
