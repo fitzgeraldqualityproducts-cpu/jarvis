@@ -3,6 +3,7 @@ video's folder, so after a crash or restart it goes on from the last finished on
 import hashlib
 import json
 import shutil
+import time
 
 import numpy as np
 
@@ -13,10 +14,15 @@ SPEED, PITCH = 1.05, 1.0                 # pitch 1.06 = 6% higher, at the same s
 # Chatterbox acts the lines out in the sound of a Kokoro mix, with more feeling the higher the scene's panic (1 to 5).
 # None = Kokoro reads them itself. "sound" None = Chatterbox's own voice.
 ACT = {"sound": {"am_liam": .75, "am_fenrir": .25}, "feeling": (.8, .9, 1.1, 1.3, 1.5), "cfg_weight": .5, "gap": .2, "seed": 11}
-SOUND_CLIP = ("Oh no. Oh no, no, no! What did I just do? Okay, stay calm, stay calm, nobody saw that, right? "
-              "Oh my god, somebody definitely saw that!")
+# What the voice copies its manner from. This chatty one is Connor's pick (2026-12-24) over the panicky one before it ("Oh no. Oh no, no, no! ..."), which
+# made even the calm lines sound frightened.
+SOUND_CLIP = ("So, okay, you're not going to believe this. I was just standing there, totally fine, and then, oh my god, the whole thing fell over! "
+              "I mean, what do you even say to that? No, no, no, somebody definitely saw that!")
 RATE = 48000
 GAP = 0.10                               # a breath between scenes
+UNSURE = .3                              # how badly the listener may understand a line's best take before it's recorded some more
+TAKES = 3                                # times every line is recorded; delivery.choose() keeps the ones that sound like one person telling one story
+SLOW = 600                               # a take of the whole story that took longer than this many seconds: no more takes
 END = 0.7                                # the last picture holds this long after the last word
 SEEN = .6                                # the person a shot is about has their face in the picture this share of the time
 BATCH_S = 6.0                            # seconds of cartoon drawn per turn on the graphics card, so the studio never waits long
@@ -62,7 +68,7 @@ def voice(script, folder):
         if not len(loud):
             raise blender.BlenderError("the voice came out silent")
         x = x[max(0, loud[0] - int(.02 * rate)):loud[-1] + int(.06 * rate)]
-        x = np.interp(np.arange(int(len(x) * RATE / rate)) * rate / RATE, np.arange(len(x)), x)
+        x = delivery.resample(x, rate, RATE)
         spans.append((t, t + len(x) / RATE))
         parts += [x, np.zeros(int((END if i == len(says) - 1 else GAP) * RATE))]
         t = sum(map(len, parts)) / RATE
@@ -77,8 +83,8 @@ def _directed(script, act, folder):
     loudness, and the silences go where the story wants them. Same narrator all the way: one sound clip and the same model for every line."""
     from clipper import media
     from studio import narration, voicecheck
-    lines, marks, note = feel.voice_lines(script), feel.marks(script), folder / "voice.json"
-    key = _digest(["directed 1", lines, marks, act["sound"], act["seed"]])
+    lines, marks, most, note = feel.voice_lines(script), feel.marks(script), feel.commas(script), folder / "voice.json"
+    key = _digest(["directed 5", lines, marks, sorted(most.items()), act["sound"], SOUND_CLIP, act["seed"], TAKES])
     got = _done(note, key)
     if got and (folder / "voice.wav").exists():
         return got
@@ -91,35 +97,58 @@ def _directed(script, act, folder):
         return x[max(0, loud[0] - int(.02 * rate)):loud[-1] + int(.07 * rate)]
 
     segments = [dict({k: r[k] for k in ("exaggeration", "cfg_weight", "temperature")}, text=voicecheck.spoken(r["text"]), whole=True) for r in lines]
-    takes = [(clean(x, rate), rate) for x, rate in _acted([s["text"] for s in segments], None, act, folder, segments)]
-    count = [len(r["text"].split()) for r in lines]
-    seen = [delivery.heard(x, rate, n) for (x, rate), n in zip(takes, count)]
-    again = [i for i, r in enumerate(seen) if r["bad"] >= 1][:12]
-    kept = []
-    if again:                                                   # once more, with a nudge the other way
-        nudged = []
-        for i in again:
-            s, f = dict(segments[i]), seen[i]["faults"]
-            if "rushed" in f:
-                s["cfg_weight"] = max(.25, round(s["cfg_weight"] - .12, 2))
-            if "flat" in f:
-                s["exaggeration"] = min(feel.FEELING[1], round(s["exaggeration"] + .2, 2))
-            nudged.append(s)
+    count, takes, seen, tails = [len(r["text"].split()) for r in lines], [[] for _ in lines], [[] for _ in lines], 0
+
+    def record(which, seed):
+        """One more take of these lines, listened to word by word."""
+        nonlocal tails
+        some = [segments[i] for i in which]
+        new = [(clean(x, rate), rate) for x, rate in _acted([s["text"] for s in some], None, dict(act, seed=seed), folder, some)]
+        for i, (x, rate, unclear, cut) in zip(which, _listened(new, [s["text"] for s in some], folder)):
+            r = delivery.heard(x, rate, count[i])
+            takes[i].append((x, rate))
+            seen[i].append(dict(r, unclear=unclear, bad=round(r["bad"] + 3 * unclear, 2)))
+            tails += cut
+
+    for n in range(max(1, TAKES)):
+        began = time.time()
         try:
-            second = _acted([s["text"] for s in nudged], None, dict(act, seed=act["seed"] + 12), folder, nudged)
-            for i, (x, rate) in zip(again, second):
-                x = clean(x, rate)
-                r = delivery.heard(x, rate, count[i])
-                if r["bad"] < seen[i]["bad"] - delivery.SLACK:
-                    takes[i], seen[i] = (x, rate), r
-                    kept.append(i)
-        except Exception as e:                                  # the first takes are still there
-            print(f"(cartoon voice: no second takes: {type(e).__name__}: {e})", flush=True)
+            record(range(len(lines)), act["seed"] + 12 * n)
+        except Exception as e:                                  # the first take has to work; the others are a choice
+            if not n:
+                raise
+            print(f"(cartoon voice: only {n} take(s): {type(e).__name__}: {e})", flush=True)
+            break
+        if time.time() - began > SLOW:
+            break
+        if n == 0:                                              # what was wrong gets a nudge the other way in the next takes
+            for s, row in zip(segments, seen):
+                if "rushed" in row[0]["faults"]:
+                    s["cfg_weight"] = max(.25, round(s["cfg_weight"] - .12, 2))
+                if "flat" in row[0]["faults"]:
+                    s["exaggeration"] = min(feel.FEELING[1], round(s["exaggeration"] + .2, 2))
+    hard = [i for i, row in enumerate(seen) if min(r["unclear"] for r in row) > UNSURE]
+    for n in range(2 if hard else 0):                           # a word it stumbles over every time: two more tries, a bit steadier
+        for i in hard:
+            segments[i].update(temperature=max(.6, round(segments[i]["temperature"] - .08, 2)))
+        try:
+            record(hard, act["seed"] + 500 + 12 * n)
+        except Exception as e:
+            print(f"(cartoon voice: no extra takes: {type(e).__name__}: {e})", flush=True)
+            break
+    picked = delivery.choose(seen, lines)
+    takes, seen = [row[k] for row, k in zip(takes, picked)], [row[k] for row, k in zip(seen, picked)]
     parts, spans, t = [], [], 0.0
-    for (x, rate), r in zip(takes, lines):
-        x = np.interp(np.arange(int(len(x) * RATE / rate)) * rate / RATE, np.arange(len(x)), x).astype(np.float32)
-        if len(x) < .05 * RATE:
+    for (x, rate), r, s in zip(takes, lines, seen):
+        if len(x) < .05 * rate:
             raise blender.BlenderError("the voice came out silent")
+        faster = delivery.tempo(s, r)
+        if abs(faster - 1) > .02:
+            try:
+                x = narration._stretch(x, rate, faster)
+            except Exception as e:                              # it keeps its own tempo
+                print(f"(cartoon voice: tempo not changed: {type(e).__name__}: {e})", flush=True)
+        x = delivery.soften(delivery.resample(x, rate, RATE), RATE)
         parts += [np.zeros(int(r["pause"] * RATE), dtype=np.float32), delivery.even(x, r["gain"])]
         t += len(parts[-2]) / RATE
         spans.append((t, t + len(x) / RATE))
@@ -129,10 +158,57 @@ def _directed(script, act, folder):
     words, how = _timed(folder / "voice.wav", [r["text"] for r in lines], spans)
     done = {}
     if not how.startswith("estimated"):                         # a guessed time is no place to cut
+        wav, words, cut = delivery.tighten(wav, words, most, RATE)
         wav, words, done = delivery.put_marks(wav, words, marks, RATE)
+        done["tightened"] = cut
         media.write_wav(folder / "voice.wav", wav, RATE)
     return _done(note, key, {"seconds": round(len(wav) / RATE, 3), "words": words, "how": how,
-                             "delivery": dict(delivery.summary(seen), **done, second_takes=len(kept), feelings=[r["feel"] for r in lines])})
+                             "delivery": dict(delivery.report(seen, lines, words), **done, tails=tails, retried=[i + 1 for i in hard], unclear=[r["unclear"] for r in seen], takes=[k + 1 for k in picked], feelings=[r["feel"] for r in lines])})
+
+
+def _listened(takes, says, folder):
+    """[(sound, rate, how badly it's understood, how many stray noises were cut off)] for one take of some lines. Whisper hears them back: a word it misses, or
+    isn't sure of, is a word that came out slurred. Where a take starts or ends with a bit of sound beside a silence, it's heard without that bit too: when
+    all the words are still there, the bit was a stray noise."""
+    from clipper import media
+    from studio import voicecheck
+    as_is = [(x, rate, 0.0, 0) for x, rate in takes]
+    if not voicecheck.on():
+        return as_is
+    tries = [(i, x, None) for i, (x, _) in enumerate(takes)]
+    for cut in (delivery.without_tail, delivery.without_lead):
+        tries += [(i, y, cut) for i, y in ((i, cut(x, rate)) for i, (x, rate) in enumerate(takes)) if y is not None]
+    rate, wav, parts, pos = takes[0][1], [], [], 0
+    for _, x, _ in tries:
+        parts.append({"start": pos, "end": pos + len(x)})
+        wav += [x, np.zeros(int(.7 * rate), dtype=np.float32)]
+        pos += len(x) + len(wav[-1])
+    path = folder / "listen.wav"
+    try:
+        media.write_wav(path, np.concatenate(wav), rate)
+        got = [[] for _ in parts]
+        for w in voicecheck.hear(path) or []:
+            mid = (float(w["s"]) + float(w["e"])) / 2 * rate
+            k = next((k for k, p in enumerate(parts) if p["start"] - .3 * rate <= mid <= p["end"] + .3 * rate), None)
+            if k is not None:
+                got[k].append(w)
+    except Exception as e:
+        print(f"(cartoon voice: not listened back: {type(e).__name__}: {e})", flush=True)
+        return as_is
+    finally:
+        path.unlink(missing_ok=True)
+
+    def missed(i, words):
+        said = " ".join(str(w["w"]) for w in words)
+        extra = max(0, len(voicecheck.tokens(said)) - len(voicecheck.tokens(says[i])))
+        return voicecheck.error(says[i], said), min(1.0, sum(max(0.0, .5 - float(w.get("p", 1))) for w in words) + .15 * extra)
+    wrong = [missed(i, words) for (i, _, _), words in zip(tries, got)]
+    out = [(x, rate, round(2 * wrong[i][0] + wrong[i][1], 2), 0) for i, (x, _) in enumerate(takes)]
+    for (i, _, cut), (miss, doubt) in zip(tries[len(takes):], wrong[len(takes):]):
+        if miss <= wrong[i][0]:
+            y = cut(out[i][0], rate)                            # both ends of one line can have a noise
+            out[i] = (out[i][0] if y is None else y, rate, round(min(out[i][2], 2 * miss + doubt), 2), out[i][3] + 1)
+    return out
 
 
 def _timed(path, says, spans):

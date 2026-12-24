@@ -15,7 +15,7 @@ SECTIONS = {"visual": ("style", "camera", "editing", "transitions", "text_overla
                       "call_to_action"),
             "engagement": ("techniques", "why_it_works")}
 KINDS = ("picture", "footage", "photo", "card")
-PACE = 2.9                      # words a second of the approved voice (make.py): four finished videos measured 2.6, 3.6, 3.2 and 2.8
+PACE = 3.2                      # words a second of the approved voice (make.py), pauses included: its three samples measured 3.3, 3.3 and 3.4 (2026-12-24)
 MOTIONS = ("zoom in", "zoom out", "pan", "tilt", "still")
 
 # TikTok adds its own closing screen (logo, username, search bar) to every saved video; it isn't part of anyone's format

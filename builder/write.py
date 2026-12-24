@@ -18,10 +18,13 @@ from studio.jobs import Permanent, Transient
 IDEAS = 10
 REWRITES = 2
 COACHED = 1                  # one more try, with coaching, for a script that is still stuck (2 calls: write and check)
+GLUE = .5                    # this share of sentences starting with "so" or "and" is polished (four stories that Connor liked had 40 to 60%)
+BREATH = 45                  # words in one sentence; more can't be said in a breath, and the voice loses its thread
+WORN = 3                     # words in a row that at least this many of the last stories used are worn out
 GAPS = 2                     # a passed story with more places than this where a listener gets lost is polished once
 LONGEST, POLISHED = 1.15, 1.22      # a story's words, at most this many times the format's; a polished one may run a few words longer
 NOTE = 500                   # a note is never cut in the middle of a sentence: half a note is no help
-SCORES = ("flow", "logic", "progression", "funny", "clarity", "hook", "ending")
+SCORES = ("flow", "natural", "logic", "progression", "funny", "clarity", "hook", "ending")
 MODEL = "claude-opus-5-6"    # plans, writes and judges the stories; an older Claude Code falls back to its usual one
 IDEA_JUDGED = ("relatable", "rule", "ending", "drawable")
 IDEA_PASS = 6                # an idea rated lower isn't made
@@ -66,16 +69,24 @@ main joke; empty otherwise.
 
 JSON: {{"ideas": [{{"id": 0, "repeats": "", "why": "under 15 words", "scores": {{"relatable": 1-10, "rule": 1-10, "ending": 1-10, "drawable": 1-10}}}}]}}"""
 
+FORMULA = """THE SHAPE OF EVERY STORY, never broken: something goes wrong, every fix makes it worse, the price keeps going up, and only the very last moment
+pays it off. Each step leaves "you" in a worse spot than the one before: more people, more damage, more to lose. One false victory is allowed ("you're rich!"),
+right before the biggest fall. Nothing is solved before the end, no step repeats the last one at the same size, and nobody stops to explain a topic."""
 FLOW = """HOW IT MUST SOUND: one person telling a friend a ridiculous story, out loud, without stopping. Read it aloud: if it sounds
 like a list of captions, rewrite it.
-- THE TELLER IS FREAKING OUT, live, as it happens. They start by insisting it's fine, and lose their grip a little more with every
-  step: talking faster, blurting ("oh no", "that's fine, that's totally fine", "the entire fucking building!"), arguing with
-  themselves, repeating a word they can't believe. Three to six blurts in the whole story, more of them near the end, each one
-  different. It stays easy to follow: the blurts sit between the storytelling sentences, they never replace them.
-  "Okay, that's fine, you can just unplug the internet, except that wasn't the internet, that was the entire fucking building! And
-  now the elevator's stuck, and somebody's in there, and oh no. Oh no, no, no. It's him!"
-- Sentences run into each other: because, so, but, which, until, and now. Each one picks up what the last one left behind.
-- Mix long rolling sentences with a short one now and then for the punch. Never two very short sentences in a row, unless they're a blurt.
+- THE TELLER IS A PERSON, and this is happening to them right now. They have opinions: they're proud of a terrible plan, offended by an object, impressed by
+  their own bad luck, weirdly polite at the worst moment. They start out sure it's fine, get curious, then worried, then lose their grip. By the end they
+  blurt, argue with themselves and can't believe what they're saying. Two to five blurts in the whole story, more of them near the end, each in words that
+  only fit THIS moment ("that is not a door, that's the aquarium!"). It stays easy to follow: the blurts sit between the storytelling
+  sentences, they never replace them.
+- SAY IT, DON'T WRITE IT. Use what people really say out loud: "which, great", "I mean", "turns out", "the thing is", "so that's happening". A few times in the
+  story, never as a habit. If a line would look good in a book or sounds like a trailer, say it plainer.
+- Not every sentence is a big one. Build with ordinary ones, so the big ones land; at most a third of the sentences end in "!".
+- Sentences run into each other: because, but, which, until, except. Each one picks up what the last one left behind.
+- Start them in different ways: with a person, a thing, a sound, a time, what somebody says. At most four in ten begin with "so" or "and", and never two in a row.
+  "So you ..., so you ..., and your boss ..." is a list with glue.
+- Change the length all the time: a long rolling one, a middle one, a short one for the punch. None over 40 words, a voice runs out of breath. Never two very short
+  sentences in a row, unless they're a blurt.
 - Present tense, told to "you". Never say the name gus, never "you're drunk", and no repeated catchword ("wait", "so" every time).
 - One chain of cause and effect: every step happens BECAUSE of the last fix. At most five steps, so each one lands.
 - ONE LISTEN: nobody can rewind. The first two sentences say where you are, what you want, and the one thing that stops you, and that one
@@ -90,10 +101,12 @@ like a list of captions, rewrite it.
 - Say the specific funny thing (what it cost, who saw it, what gus tells people), not "it gets worse" or "chaos".
 - American English words and spelling (apartment, sweater, buddy), and the last line belongs to the story: no goodbye, no "follow".
 - Contractions, plain words, no narrator talk ("little did you know"), no rhetorical questions in the middle.
+Same old: "So you run to the store, and it's closed, so you run home. Oh no. Oh no, no, no!"
+Alive: "The store's closed, which, of course it is, it's three in the morning, and you're standing there in one shoe."
 Clunky: "You grab a slipper. You swing. You miss. You do not miss the lamp."
 Flows: "So you grab a slipper, take the biggest swing of your life, and miss the mosquito completely, but you do absolutely
 destroy the lamp." """
-HOUSE = FLOW + """
+HOUSE = FORMULA + "\n" + FLOW + """
 - The plan's silly rule is the joke, so the same rule coming back in every step is right, not repetition. What has to change is the
   place, the size and who gets caught in it.
 - The end turns the story around. It may be a twist or a callback; a pun alone isn't enough."""
@@ -104,6 +117,8 @@ PLAN_PROMPT = """Plan one 3D cartoon story for this TikTok channel: {channel}
 {learned}
 IDEA: {idea}
 Its angle is only a first thought. Keep the opening mistake and drop the rest if you find something funnier.
+
+{formula}
 
 Sketch THREE storylines for this idea. Don't write the script yet. For each one, find the ENDING first: one last moment that turns the
 story around, that nobody sees coming, and that makes sense because of something planted early on. Then find the steps that lead there,
@@ -141,7 +156,7 @@ STORY_PROMPT = """Write one story for this 3D cartoon TikTok channel, as it will
 IDEA: {idea}
 {plan}
 {flow}
-
+{worn}
 {liked}
 
 Only the words now: one spoken text of about {words} words. The pictures are planned later, but only this can be drawn, so
@@ -178,8 +193,10 @@ THE CAMERA tells it too. Never the same shot and person three times in a row, an
 or wide when the body does something; track for running and walking; shoulder, then the other one's face, for an argument; low for whoever has the power, high or top for whoever
 lost it; pan to reveal; a reaction shot of somebody else right after something goes wrong; still for a deadpan punchline. The camera only moves for a reason.
 "feel" is the feeling of the moment, and the voice, the face and the camera all follow it: {feels}. It changes with the story, never the same for more than four shots.
+Think of the teller's own voice: chatty or curious while it's still fine, worried when it dawns on them, then wilder, and a payoff said the way it feels (dry, relieved, crushed). Only
+feelings the words really have; two or three quiet shots between the loud ones make the loud ones work. A sentence keeps one feeling unless it really turns.
 "pause": short or long, a silence right BEFORE this shot's words: before a reveal or a punchline, or after something unexpected, at most one shot in six, and long at most
-four times. "stress": the one word in the shot the teller leans on, or empty. Things happen TO gus where the story says so: show him buried, chased, soaked, knocked over.
+four times. While things tumble over each other there are none. "stress": the one word in the shot the teller leans on, or empty. Things happen TO gus where the story says so: show him buried, chased, soaked, knocked over.
 THE FIRST SHOT decides whether anyone keeps watching. It shows trouble that is already happening: gus near the camera (close or medium, on
 gus), upset, with the thing that goes wrong in his hands, on him or right behind him. Never people just standing in a tidy room, never far away.
 
@@ -207,19 +224,22 @@ FOR COMPARISON, so don't ask for their events:
 which; empty otherwise. A gag or two in common, the police, a neighbor or a town in trouble isn't borrowing: put that in "fixes".
 
 Judge the story it is and make that one work: never ask for another plot, for more steps, or for new people or props to make it bigger. The
-pictures are planned later, so say nothing about shots, signs or cameras. Long rolling sentences are wanted here; never ask for shorter ones.
+pictures are planned later, so say nothing about shots, signs or cameras. Long rolling sentences are wanted here, next to short ones; don't ask for a story in short sentences.
 {before}{said}
-First find what's wrong and what works, then score 1-10 (8 = ready to film): logic (does each step cause the next?), flow (read aloud, is it one person
-telling a story?), progression (does it get bigger or more embarrassing, by its own logic?), funny, clarity (in one listen), hook,
+First find what's wrong and what works, then score 1-10 (8 = ready to film): logic (does each step cause the next?), flow (read aloud, does one sentence lead
+into the next, with changing lengths and beginnings?), natural (is this how a real, funny person talks, with opinions and reactions of their own? 5 = written text or a string of
+stock lines like "oh no, no, no"), progression (does every step leave "you" worse off than the last, by its own logic?), funny, clarity (in one listen), hook,
 ending. "unsafe": anything hateful, sexual, cruel about real people, about minors, or that teaches something dangerous; empty when there is nothing.
 
+"steps": the story's turns in order, 4 to 9 of them, each with "trouble": how bad things are for "you" at that moment, 1 (a tiny slip) to 10 (couldn't be worse). Judge
+them honestly; it's how we see whether the trouble really climbs. The last one is the payoff.
 When the scores are done, listen once more like someone scrolling past, who hasn't seen the plan, and list the "gaps": the places where that person would ask
 "wait, why?" or "who's that?", where a second rule or obstacle turns up, or where a side joke stops the story. Quote the few words and say what's missing.
 Only real ones: exaggeration and silly logic are the genre. The gaps are for polishing and don't lower the scores; without any, the list is empty.
 
 JSON: {{"fixes": ["what to change and how, one complete note each, under 45 words, the most important first, at most 4, none against another"], "keep":
 ["what already works and must stay, up to 3"], "biggest": "the one thing that holds it back most, and why", "example": "that part
-rewritten the way you mean it, in the story's own voice, 1-3 sentences", "unsafe": [], "borrowed": "", "scores": {{...}}, "gaps": ["the words where it happens: what the listener misses"], "opening": 0}}"""
+rewritten the way you mean it, in the story's own voice, 1-3 sentences", "unsafe": [], "borrowed": "", "scores": {{...}}, "steps": [{{"what": "under 8 words", "trouble": 1-10}}], "gaps": ["the words where it happens: what the listener misses"], "opening": 0}}"""
 
 
 def _whole(note, most=NOTE):
@@ -275,7 +295,7 @@ def _taken(project_id, video_id, dropped=()):
 def plan(p, idea, video_id, dropped=()):
     """{"lines": storylines, best first, "why"}: three ways to tell the idea, sketched ending first, in one call. {} when nothing
     usable came back: the script is then written straight from the idea."""
-    ans = ask.data(PLAN_PROMPT.format(channel=concept.text(p), brief=blueprint.story_brief(p["blueprint"]), learned=_learned(p) + learn.for_writer(p["id"]),
+    ans = ask.data(PLAN_PROMPT.format(channel=concept.text(p), brief=blueprint.story_brief(p["blueprint"]), formula=FORMULA, learned=_learned(p) + learn.for_writer(p["id"]),
                                       idea=_idea(idea), menu=stage.menu(), taken=_taken(p["id"], video_id, dropped)), "story plan", model=MODEL)
     ans = ans if isinstance(ans, dict) else {}
     lines = []
@@ -458,6 +478,85 @@ def choppy(text):
         return f"it sounds choppy: sentences average {sum(n) / len(n):.0f} words; join them into flowing storytelling (12 or more)"
     if any(a <= 4 and b <= 4 for a, b in zip(n, n[1:])):
         return "it sounds choppy: two very short sentences in a row; join them into one"
+    return None
+
+
+def _sentences(text):
+    return [x for x in re.split(r"(?<=[.!?])\s+", text) if x.strip()]
+
+
+def worn(project_id, video_id=0):
+    """Phrases the last stories keep using, the most used first. "Oh no. Oh no, no, no" was in seven of the first eight cartoons, because the rules quoted it."""
+    rows = db.q("SELECT script FROM videos WHERE project_id=? AND id<>? AND script IS NOT NULL AND state NOT IN ('failed','rejected') ORDER BY id DESC LIMIT 6", project_id, video_id)
+    counts = {}
+    for r in rows:
+        ws = original.words(spoken(db.loads(r["script"])))
+        for g in {" ".join(ws[i:i + 3]) for i in range(len(ws) - 2)}:
+            counts[g] = counts.get(g, 0) + 1
+    return [g for g, n in sorted(counts.items(), key=lambda x: (-x[1], x[0])) if n >= WORN][:14]
+
+
+def _joined(phrases):
+    """Overlapping pieces put back together: "thats fine thats" and "fine thats totally" are one phrase."""
+    out = [g.split() for g in phrases]
+    i = 0
+    while i < len(out):
+        j = next((j for j, g in enumerate(out) if j != i and g[:2] == out[i][-2:] and len(out[i]) < 8), None)
+        if j is None:
+            i += 1
+            continue
+        out[i] = out[i] + out[j][2:]
+        del out[j]
+        i = 0
+    return [" ".join(g) for g in out]
+
+
+def worn_text(phrases):
+    return ("WORN OUT, in most of the last stories, so find something fresh: " + "; ".join(f'"{g}"' for g in _joined(phrases)) + "\n\n") if phrases else "\n"
+
+
+def habits(text, old=()):
+    """What makes a story sound like a machine telling it, found by code. Reasons to polish a story that passed, never to drop it."""
+    sents, out = _sentences(text), []
+    first = [(original.words(x) or [""])[0] for x in sents]
+    glued = sum(w in ("so", "and") for w in first)
+    if len(sents) >= 8 and glued > GLUE * len(sents):
+        out.append(f"{glued} of its {len(sents)} sentences start with \"so\" or \"and\"; begin at least half of those in another way")
+    long = [x for x in sents if len(x.split()) > BREATH]
+    if long:
+        out.append(f"\"{' '.join(long[0].split()[:8])}...\" is one sentence of {len(long[0].split())} words; nobody has that much breath, so cut it in two or three")
+    if len(sents) >= 8 and sum(x.rstrip("\"')").endswith("!") for x in sents) > .5 * len(sents):
+        out.append("more than half of the sentences end in \"!\"; when everything is shouted, nothing is")
+    ws, spots, hit = original.words(text), [], -9
+    for i in range(len(ws) - 2):                                 # "oh no, oh no, no, no" is one spot, not five
+        if " ".join(ws[i:i + 3]) in old:
+            if i > hit + 2:
+                spots.append([i, i + 3])
+            spots[-1][1], hit = i + 3, i
+    if len(spots) > 2:
+        out.append("it leans on phrases from the last stories (" + "; ".join(dict.fromkeys('"' + " ".join(ws[a:b]) + '"' for a, b in spots[:6])) + "); say those moments in words that only fit this story")
+    return out
+
+
+def climbs(steps):
+    """Why the trouble doesn't keep growing, or None: from the judge's own steps. One false victory on the way is fine; the payoff itself isn't counted."""
+    bad = []
+    for x in steps if isinstance(steps, list) else []:
+        try:
+            bad.append((min(10.0, max(1.0, float(x["trouble"]))), str(x.get("what") or "")))
+        except (AttributeError, KeyError, TypeError, ValueError):
+            return None                                          # not a reason to turn a story down
+    if len(bad) < 4:
+        return None
+    way, top, stuck = bad[:-1], bad[0][0], []
+    for n, what in way[1:]:
+        if n <= top:
+            stuck.append(what)
+        top = max(top, n)
+    if len(stuck) > max(1, len(way) // 3):
+        return ("the trouble has to keep getting worse until the end, and it stands still at: " + "; ".join(w for w in stuck if w)[:200] + ". Make each of these cost more than the step before, or cut it")
+    if top - way[0][0] < 3:
+        return "the trouble hardly grows from the first step to the last; every fix has to cost more than the one before"
     return None
 
 
@@ -653,7 +752,7 @@ def write(video_id, beat=lambda s: None):
 
 def _story(video_id, p, idea, plot, draft, notes, verdict, tries, turn, beat):
     """The story that passed its checks, as a draft."""
-    bp, example, said = p["blueprint"], learn.examples(p["id"], video_id), learn.said(p["id"])
+    bp, example, said, old = p["blueprint"], learn.examples(p["id"], video_id), learn.said(p["id"]), worn(p["id"], video_id)
     for turn in range(turn, REWRITES + COACHED + 1):
         asked = notes if draft else []
         stuck = draft is not None and turn > REWRITES
@@ -668,7 +767,7 @@ def _story(video_id, p, idea, plot, draft, notes, verdict, tries, turn, beat):
                        + "\n- ".join(notes) + (coach(tries, verdict) if stuck else ""))
             ans = ask.data(STORY_PROMPT.format(
                 channel=concept.text(p), brief=blueprint.story_brief(bp), learned=_learned(p) + learn.for_writer(p["id"]), idea=_idea(idea),
-                plan=planned(plot, stuck), menu=stage.menu(), flow=HOUSE, liked=example, openings=OPENINGS, words=blueprint.numbers(bp)["words"], fix=fix), "story", model=MODEL)
+                worn=worn_text(old), plan=planned(plot, stuck), menu=stage.menu(), flow=HOUSE, liked=example, openings=OPENINGS, words=blueprint.numbers(bp)["words"], fix=fix), "story", model=MODEL)
             story = " ".join(str((ans if isinstance(ans, dict) else {}).get("story") or "").split())
             if not story:
                 raise Transient("the story came back empty")
@@ -688,15 +787,16 @@ def _story(video_id, p, idea, plot, draft, notes, verdict, tries, turn, beat):
             kept = db.video(video_id)["meta"].get("polished")
             if kept and (notes or verdict["average"] < kept["judge"]["average"]):      # polishing made it worse: the story that passed stands
                 draft, notes, verdict = kept["script"], [], kept["judge"]
-            elif not notes and not kept and len(verdict["gaps"]) > GAPS and turn < REWRITES:
+            elif not notes and not kept and (len(verdict["gaps"]) > GAPS or habits(draft["story"], old)) and turn < REWRITES:
                 # A story can score well and still lose people: the pizza story passed with 7.4, and Connor said it could flow better. It has
                 # passed, so this costs one rewrite and never the story. As a pass mark the gaps were too strict: 3 or more in all of the
                 # five stories tried, the approved ones too (2026-12-23).
                 db.merge_meta(video_id, polished={"script": draft, "judge": verdict})
-                notes = why = ["it's good and has passed; only polish it. A listener gets lost here, so close these by cutting or by setting "
-                               "up earlier, and leave the rest as it is: " + "; ".join(verdict["gaps"][:5]),
+                notes = why = (["it's good and has passed; only polish it, and keep its events, their order and its ending"] +
+                               (["a listener gets lost here, so close these by cutting or by setting up earlier: " + "; ".join(verdict["gaps"][:5])] if len(verdict["gaps"]) > GAPS else []) +
+                               habits(draft["story"], old) + [
                                f"it has {len(draft['story'].split())} words and may not get longer than {int(LONGEST * blueprint.numbers(bp)['words'])}, so for every "
-                               "word you add, cut one somewhere else"]
+                               "word you add, cut one somewhere else"])
             best = db.video(video_id)["meta"].get("best")
             if best and "story" not in best["script"]:                            # kept by the older way of writing
                 best = None
@@ -740,6 +840,9 @@ def judge(bp, draft, example, said=(), plot=None, asked=(), stuck=False):
     average = sum(scores.values()) / len(scores)
     weak = [k.replace("_", " ") for k, x in scores.items() if x < PASS_EACH]
     gaps = [_whole(g, 250) for g in ans.get("gaps") or [] if str(g).strip()] if isinstance(ans.get("gaps"), list) else []
+    flat = climbs(ans.get("steps"))
+    if flat:                                                     # Connor's one rule that never bends (2026-12-24)
+        fixes.append(_whole(flat))
     if weak or average < PASS_AVERAGE:
         fixes += [f"weak: {', '.join(weak)}"] if weak else [f"the average score is {average:.1f}, it needs {PASS_AVERAGE}"]
         fixes += [_whole(f) for f in ans.get("fixes") or [] if str(f).strip()][:4]
@@ -748,5 +851,5 @@ def judge(bp, draft, example, said=(), plot=None, asked=(), stuck=False):
         opening = int(ans.get("opening") or 0)
     except (TypeError, ValueError):
         opening = 0
-    return {"scores": scores, "average": round(average, 1), "fixes": fixes, "keep": [_whole(k, 200) for k in keep if str(k).strip()][:3], "gaps": gaps, "opening": opening if 0 < opening <= len(others) else 0,
+    return {"scores": scores, "average": round(average, 1), "fixes": fixes, "keep": [_whole(k, 200) for k in keep if str(k).strip()][:3], "gaps": gaps, "steps": ans.get("steps") if isinstance(ans.get("steps"), list) else [], "opening": opening if 0 < opening <= len(others) else 0,
             "biggest": _whole(ans.get("biggest"), 300), "example": _whole(ans.get("example"), 400)}
