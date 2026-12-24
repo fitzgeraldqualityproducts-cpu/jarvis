@@ -6,7 +6,7 @@ import shutil
 
 import numpy as np
 
-from builder import blender, compose, db, options, stage, video_dir
+from builder import blender, compose, db, delivery, feel, options, stage, video_dir
 
 VOICE = {"am_liam": .75, "am_fenrir": .25}  # Kokoro voices and how much of each
 SPEED, PITCH = 1.05, 1.0                 # pitch 1.06 = 6% higher, at the same speed
@@ -18,6 +18,7 @@ SOUND_CLIP = ("Oh no. Oh no, no, no! What did I just do? Okay, stay calm, stay c
 RATE = 48000
 GAP = 0.10                               # a breath between scenes
 END = 0.7                                # the last picture holds this long after the last word
+SEEN = .6                                # the person a shot is about has their face in the picture this share of the time
 BATCH_S = 6.0                            # seconds of cartoon drawn per turn on the graphics card, so the studio never waits long
 
 
@@ -42,10 +43,12 @@ def _done(path, digest, value=None):
 def voice(script, folder):
     """voice.wav plus when each word is said: {"seconds", "words": [[from, to, word]], "how"}."""
     from clipper import media
-    from studio import narration, video, voicecheck
+    from studio import narration, voicecheck
     says = [s["say"] for s in script["scenes"]]
     panic = [s.get("panic") or 1 for s in script["scenes"]]
     act = ACT if ACT and _can_act() else None
+    if act and feel.directed(script):
+        return _directed(script, act, folder)
     key, note = _digest([says, VOICE, SPEED, PITCH] + ([panic, act] if act else [])), folder / "voice.json"
     got = _done(note, key)
     if got and (folder / "voice.wav").exists():
@@ -65,10 +68,79 @@ def voice(script, folder):
         t = sum(map(len, parts)) / RATE
     wav = np.concatenate(parts)
     media.write_wav(folder / "voice.wav", wav, RATE)
-    words, how = [], "heard"
-    text = " ".join(says)
+    words, how = _timed(folder / "voice.wav", says, spans)
+    return _done(note, key, {"seconds": round(len(wav) / RATE, 3), "words": words, "how": how})
+
+
+def _directed(script, act, folder):
+    """The voice for a script whose shots have feelings: every sentence gets its own delivery (feel.voice_lines), is checked by ear and numbers, set to one
+    loudness, and the silences go where the story wants them. Same narrator all the way: one sound clip and the same model for every line."""
+    from clipper import media
+    from studio import narration, voicecheck
+    lines, marks, note = feel.voice_lines(script), feel.marks(script), folder / "voice.json"
+    key = _digest(["directed 1", lines, marks, act["sound"], act["seed"]])
+    got = _done(note, key)
+    if got and (folder / "voice.wav").exists():
+        return got
+
+    def clean(x, rate):
+        x = np.asarray(narration.tidy(x, rate), dtype=np.float32).reshape(-1)
+        loud = np.flatnonzero(np.abs(x) > .01)
+        if not len(loud):
+            return np.zeros(1, dtype=np.float32)
+        return x[max(0, loud[0] - int(.02 * rate)):loud[-1] + int(.07 * rate)]
+
+    segments = [dict({k: r[k] for k in ("exaggeration", "cfg_weight", "temperature")}, text=voicecheck.spoken(r["text"]), whole=True) for r in lines]
+    takes = [(clean(x, rate), rate) for x, rate in _acted([s["text"] for s in segments], None, act, folder, segments)]
+    count = [len(r["text"].split()) for r in lines]
+    seen = [delivery.heard(x, rate, n) for (x, rate), n in zip(takes, count)]
+    again = [i for i, r in enumerate(seen) if r["bad"] >= 1][:12]
+    kept = []
+    if again:                                                   # once more, with a nudge the other way
+        nudged = []
+        for i in again:
+            s, f = dict(segments[i]), seen[i]["faults"]
+            if "rushed" in f:
+                s["cfg_weight"] = max(.25, round(s["cfg_weight"] - .12, 2))
+            if "flat" in f:
+                s["exaggeration"] = min(feel.FEELING[1], round(s["exaggeration"] + .2, 2))
+            nudged.append(s)
+        try:
+            second = _acted([s["text"] for s in nudged], None, dict(act, seed=act["seed"] + 12), folder, nudged)
+            for i, (x, rate) in zip(again, second):
+                x = clean(x, rate)
+                r = delivery.heard(x, rate, count[i])
+                if r["bad"] < seen[i]["bad"] - delivery.SLACK:
+                    takes[i], seen[i] = (x, rate), r
+                    kept.append(i)
+        except Exception as e:                                  # the first takes are still there
+            print(f"(cartoon voice: no second takes: {type(e).__name__}: {e})", flush=True)
+    parts, spans, t = [], [], 0.0
+    for (x, rate), r in zip(takes, lines):
+        x = np.interp(np.arange(int(len(x) * RATE / rate)) * rate / RATE, np.arange(len(x)), x).astype(np.float32)
+        if len(x) < .05 * RATE:
+            raise blender.BlenderError("the voice came out silent")
+        parts += [np.zeros(int(r["pause"] * RATE), dtype=np.float32), delivery.even(x, r["gain"])]
+        t += len(parts[-2]) / RATE
+        spans.append((t, t + len(x) / RATE))
+        t += len(x) / RATE
+    wav = np.concatenate(parts + [np.zeros(int(END * RATE), dtype=np.float32)])
+    media.write_wav(folder / "voice.wav", wav, RATE)
+    words, how = _timed(folder / "voice.wav", [r["text"] for r in lines], spans)
+    done = {}
+    if not how.startswith("estimated"):                         # a guessed time is no place to cut
+        wav, words, done = delivery.put_marks(wav, words, marks, RATE)
+        media.write_wav(folder / "voice.wav", wav, RATE)
+    return _done(note, key, {"seconds": round(len(wav) / RATE, 3), "words": words, "how": how,
+                             "delivery": dict(delivery.summary(seen), **done, second_takes=len(kept), feelings=[r["feel"] for r in lines])})
+
+
+def _timed(path, says, spans):
+    """([[from, to, word]], how they were found): when each word is said."""
+    from studio import video
+    words, how, text = [], "heard", " ".join(says)
     try:
-        timed, info = video.word_times(folder / "voice.wav", text)
+        timed, info = video.word_times(path, text)
         words = [[float(w["s"]), float(w["e"]), w["w"]] for w in timed]
         how = str(info.get("method") if isinstance(info, dict) else info)[:80]
         if how.startswith("even spread"):                       # nothing was heard: the estimate per scene is closer
@@ -80,7 +152,7 @@ def voice(script, folder):
     if not words:
         words = [w for say, (a, b) in zip(says, spans) for w in estimate(say, a, b)]
         how = how if how.startswith("estimated") else "estimated by word length"
-    return _done(note, key, {"seconds": round(len(wav) / RATE, 3), "words": words, "how": how})
+    return words, how
 
 
 def _can_act():
@@ -88,8 +160,9 @@ def _can_act():
     return bool(engines.RUNNER) or engines.installed("chatterbox")
 
 
-def _acted(says, panic, act, folder):
-    """[(sound, rate)] for each scene, acted out by Chatterbox; sentences that came out garbled are recorded again."""
+def _acted(says, panic, act, folder, segments=None):
+    """[(sound, rate)] for each scene (or each of `segments`, with its own delivery), acted out by Chatterbox; sentences that came out garbled
+    are recorded again."""
     from studio import engines, narration
     clip, raw = None, folder / "acted.wav"
     if act["sound"]:
@@ -99,7 +172,7 @@ def _acted(says, panic, act, folder):
             x, rate = _mixed(SOUND_CLIP, act["sound"], 1.0)
             media.write_wav(clip, np.asarray(x, dtype=np.float32), rate)
     job = {"text": " ".join(says), "out": str(raw), "cfg_weight": act["cfg_weight"], "gap": act["gap"], "seed": act["seed"],
-           "segments": [{"text": s, "exaggeration": act["feeling"][min(5, max(1, p)) - 1], "cfg_weight": act["cfg_weight"]}
+           "segments": segments or [{"text": s, "exaggeration": act["feeling"][min(5, max(1, p)) - 1], "cfg_weight": act["cfg_weight"]}
                         for s, p in zip(says, panic)], **({"reference": str(clip)} if clip else {})}
     with engines.heavy("the cartoon's voice (Chatterbox)"):
         info = engines.run("chatterbox", "chatterbox_worker", job)
@@ -154,14 +227,62 @@ def timeline(script, said, fps):
     for s in stage.carry(script["scenes"]):
         for j, x in enumerate(s["shots"]):
             t = 0.0 if not out else said["words"][min(k, len(said["words"]) - 1)][0] - .04
-            out.append(dict(x, place=s["place"], night=s["night"], from_=t, sfx=s["sfx"] if j == 0 else "none"))
-            k += len(x["say"].split())
+            ws, cast = x["say"].split(), []
+            for c in x["cast"]:
+                if c.get("next"):                              # the second action starts on its word
+                    bare = lambda w: "".join(q for q in w.lower() if q.isalnum())      # noqa: E731
+                    at = next((i for i, w in enumerate(ws) if c["next"].get("word") and bare(w) == bare(c["next"]["word"].split()[-1])), None)
+                    if at is not None and k + at < len(said["words"]):
+                        c = dict(c, next_at=round(max(.05, said["words"][k + at][0] - t - .1), 2))
+                cast.append(c)
+            out.append(dict(x, cast=cast, place=s["place"], night=s["night"], from_=t, panic=s.get("panic") or 1, sfx=s["sfx"] if j == 0 else "none"))
+            k += len(ws)
     frames = [round(x["from_"] * fps) for x in out] + [round(said["seconds"] * fps)]
     for i in range(1, len(frames)):                            # never shorter than a third of a second
         frames[i] = max(frames[i], frames[i - 1] + max(4, fps // 3))
     for x, a, b in zip(out, frames, frames[1:]):
         x["from_"], x["seconds"] = a / fps, (b - a) / fps
     return out
+
+
+def rehearse(shots, folder, beat=lambda s: None):
+    """The shots, after a look through the camera before anything is drawn (no pictures, no Claude calls). When the person a shot is about is out of
+    the picture or hidden, the camera steps back or goes wide until they're seen. Returns (shots, what was changed)."""
+    from studio import engines
+    o = options.all()
+    if not o["rehearse"] or blender.RUNNER:
+        return shots, []
+    fps, w, h = o["draw_fps"], 270, 480
+    plan = lambda x, i: stage.order(x, x["place"], x["night"], x["seconds"], folder / "rehearsal", seed=i)      # noqa: E731
+    key = _digest([[{k: v for k, v in plan(x, i).items() if k != "out"} for i, x in enumerate(shots)], fps, _worker_version()])
+    got = _done(folder / "rehearsal.json", key)
+    if got is None:
+        tries = [{"back": 1.25}, {"shot": "medium", "back": 1.15}, {"shot": "wide"}]
+        fixes, best, todo = {}, {}, [i for i, x in enumerate(shots) if x["cast"] and x["camera"]["shot"] != "thing"]
+        for turn in range(len(tries) + 1):
+            if not todo:
+                break
+            beat("Rehearsing the shots" if not turn else "Moving the camera so everybody is seen")
+            here = [dict(shots[i], fix=tries[turn - 1]) if turn else shots[i] for i in todo]
+            try:
+                with engines.heavy("the cartoon's rehearsal (Blender)"):
+                    seen = blender.rehearse([plan(x, i) for x, i in zip(here, todo)], w, h, fps)
+            except blender.BlenderError as e:                   # a rehearsal is a bonus: the shots can be drawn without it
+                print(f"(cartoon: no rehearsal: {e})", flush=True)
+                return shots, []
+            left = []
+            for i, x, s in zip(todo, here, seen):
+                who = plan(x, i)["camera"]["on"]
+                rows = [s[who]] if isinstance(who, str) and who in s else list(s.values())
+                good = min((min(r["in"], r["free"]) for r in rows), default=1)
+                if i not in best or good > best[i] + .1:
+                    best[i] = good
+                    fixes[i] = tries[turn - 1] if turn else None
+                if good < SEEN:
+                    left.append(i)
+            todo = left
+        got = _done(folder / "rehearsal.json", key, {"fix": {str(i): f for i, f in fixes.items() if f}, "hidden": [i + 1 for i in todo]})
+    return [dict(x, fix=got["fix"][str(i)]) if str(i) in got["fix"] else x for i, x in enumerate(shots)], got
 
 
 def draw(shots, folder, beat=lambda s: None):
@@ -220,6 +341,11 @@ def effects(shots, seconds):
         kind = {"pop": "pop", "hit": "payoff", "rise": "rehook", "whoosh": "cut"}.get(x["sfx"])
         if kind:
             cues.append({"t": x["from_"], "kind": kind})
+        for c in x["cast"]:                                    # a thump when a foot or a body lands
+            for does, at in ((c["does"], 0), ((c.get("next") or {}).get("does"), c.get("next_at") or x["seconds"] * .45)):
+                hit = {"kick": .34, "shove": .36, "trip": .55, "stomp": .2, "drop": .7}.get(does)
+                if hit and at + hit < x["seconds"] + .2:
+                    cues.append({"t": x["from_"] + at + hit, "kind": "payoff"})
         if x.get("lamp") == "falls" or any(k["enters"] == "drops" for k in x["things"]) or any(c["does"] in ("fall", "swat") for c in x["cast"]):
             cues.append({"t": x["from_"] + .4, "kind": "payoff"})
         kinds = {k["kind"] for k in x["things"]}
@@ -282,13 +408,19 @@ def captions(script, said):
     return out
 
 
+def _shows(x):
+    """What a shot is meant to show, in a few words, for the last check."""
+    who = [f"{c['who']} {c['does']}" + (f", then {c['next']['does']}" if c.get("next") else "") + f" ({c['mood']})" for c in x["cast"]]
+    return "; ".join(who + [t["kind"] for t in x["things"][:3]])[:200]
+
+
 def make(video_id, beat=lambda s: None):
     """The finished video's path. Safe to call again after a stop."""
     v = db.video(video_id)
     script, folder, o = v["script"], video_dir(video_id), options.all()
     beat("Recording the voice")
     said = voice(script, folder)
-    shots = timeline(script, said, o["draw_fps"])
+    shots, seen = rehearse(timeline(script, said, o["draw_fps"]), folder, beat)
     folders = draw(shots, folder, beat)
     beat("Mixing the sound")
     wav, note = soundtrack(script, shots, said, folder, video_id)
@@ -296,6 +428,9 @@ def make(video_id, beat=lambda s: None):
     out = compose.video([{"frames": f, "seconds": x["seconds"], "fps": o["draw_fps"]} for f, x in zip(folders, shots)],
                         captions(script, said), wav, folder / "video.mp4", group=o["caption_words"])
     db.update("videos", video_id, path=str(out), seconds=said["seconds"])
+    if feel.directed(script):
+        from builder import acting
+        db.merge_meta(video_id, acting=acting.relevance(script), delivery=said.get("delivery"), rehearsal=seen or None)
     db.merge_meta(video_id, sound=note, timing=said["how"], shots=[{"from": x["from_"], "seconds": x["seconds"], "say": x["say"],
-                                                                    "place": x["place"], "shows": x["shows"]} for x in shots])
+                                                                    "place": x["place"], "feel": x.get("feel"), "shows": x["shows"] or _shows(x)} for x in shots])
     return out

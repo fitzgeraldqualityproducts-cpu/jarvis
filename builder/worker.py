@@ -14,6 +14,7 @@ from builder import blender, check, compose, concept, cover, db, learn, make, op
 TRIES = 4
 WAITS = (60, 600, 3600)
 STALE = 300                 # a job whose worker hasn't been heard from for this long belongs to nobody
+MOST_REPAIRS = 8            # more broken shots than this isn't a repair any more
 ACTIVE = ("writing", "making", "checking")
 _me = uuid.uuid4().hex[:8]
 _stop, _busy, _thread = threading.Event(), threading.Event(), None
@@ -144,6 +145,8 @@ def _video(vid, beat):
         if not bad and not seen:
             seen = check.look(vid)
             db.merge_meta(vid, look=seen)
+        if not bad and not v["meta"].get("repaired") and _repair(vid, v, seen, beat):
+            return
         notes = bad + [f"shot {p['shot']}: {p['what']}" for p in (seen or {}).get("problems", []) if p["level"] == "major"]
         ok = not bad and seen["ok"]
         db.update("videos", vid, state="ready" if ok else "held", checks=notes, note=None, error=None)
@@ -151,6 +154,30 @@ def _video(vid, beat):
         title = v["title"] or "The new video"
         db.log(f"\"{title}\" is ready to post on TikTok." if ok else f"\"{title}\" is finished, but have a look at it first: " + "; ".join(notes)[:200],
                v["project_id"], "tell")
+
+
+def _repair(vid, v, seen, beat):
+    """Shots the last check found broken get new pictures and are drawn again, once per video. The words and the voice stay. True when it's
+    going round again; when nothing better comes back, the video goes on as it is, with its notes."""
+    from builder import feel
+    wrong = {}
+    for p in seen.get("problems") or []:
+        if p["level"] == "major" and isinstance(p.get("shot"), int):
+            wrong[p["shot"]] = (wrong.get(p["shot"], "") + " " + p["what"]).strip()
+    if not wrong or len(wrong) > MOST_REPAIRS or not options.all()["repair"] or not feel.directed(v["script"]):
+        return False
+    beat("Planning better pictures for " + ", ".join(f"shot {k}" for k in sorted(wrong)))
+    try:
+        script = write.reshoot(v["script"], wrong)
+    except Exception as e:                                     # a repair is a bonus: without it the video waits for Connor's eyes
+        db.log(f"The weak shots couldn't be planned again: {type(e).__name__}: {e}", v["project_id"])
+        return False
+    db.merge_meta(vid, repaired=sorted(wrong) if script else [0], first_look=seen, look=None if script else seen)
+    if not script:
+        return False
+    db.update("videos", vid, script=script, state="making", attempts=0, error=None)
+    db.log(f"Drawing {len(wrong)} shot(s) of \"{v['title']}\" again: " + "; ".join(f"{k}: {t}" for k, t in sorted(wrong.items()))[:300], v["project_id"])
+    return True
 
 
 def handover(vid):
