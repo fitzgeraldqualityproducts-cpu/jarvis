@@ -1504,10 +1504,8 @@ def test_the_sound_is_converted_without_a_buzz_and_lines_never_click():
     assert z[0] == 0 and z[-1] == 0 and z[24000] == 1
 
 
-def test_a_take_that_is_slow_by_itself_is_not_slowed_down_again():
-    from builder import delivery, feel
-    line = {"text": "One two three four five six.", "tempo": .92}
-    assert delivery.tempo({"pace": delivery.WANT}, line) == .92 and delivery.tempo({"pace": delivery.WANT * .9}, line) == 1
+def test_half_a_sentence_of_a_few_words_stays_with_its_other_half():
+    from builder import feel
     s = write.tidy({"title": "T", "scenes": [{"place": "office", "panic": 2, "shots": [_beat("So you run home")]},
                                              {"place": "bedroom", "panic": 4, "shots": [_beat("and hide in bed until the alarm rings.", feel="panic")]}]})
     assert [r["text"] for r in feel.voice_lines(s)] == ["So you run home and hide in bed until the alarm rings."]

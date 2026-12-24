@@ -84,7 +84,7 @@ def _directed(script, act, folder):
     from clipper import media
     from studio import narration, voicecheck
     lines, marks, most, note = feel.voice_lines(script), feel.marks(script), feel.commas(script), folder / "voice.json"
-    key = _digest(["directed 4", lines, marks, sorted(most.items()), act["sound"], SOUND_CLIP, act["seed"], TAKES])
+    key = _digest(["directed 5", lines, marks, sorted(most.items()), act["sound"], SOUND_CLIP, act["seed"], TAKES])
     got = _done(note, key)
     if got and (folder / "voice.wav").exists():
         return got
@@ -128,9 +128,9 @@ def _directed(script, act, folder):
                 if "flat" in row[0]["faults"]:
                     s["exaggeration"] = min(feel.FEELING[1], round(s["exaggeration"] + .2, 2))
     hard = [i for i, row in enumerate(seen) if min(r["unclear"] for r in row) > UNSURE]
-    for n in range(2 if hard else 0):                           # a word it stumbles over every time: two more tries, a bit calmer
+    for n in range(2 if hard else 0):                           # a word it stumbles over every time: two more tries, a bit steadier
         for i in hard:
-            segments[i].update(exaggeration=max(feel.FEELING[0], round(segments[i]["exaggeration"] - .15, 2)), temperature=max(.6, round(segments[i]["temperature"] - .08, 2)))
+            segments[i].update(temperature=max(.6, round(segments[i]["temperature"] - .08, 2)))
         try:
             record(hard, act["seed"] + 500 + 12 * n)
         except Exception as e:

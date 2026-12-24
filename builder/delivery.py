@@ -12,7 +12,7 @@ FLAT = 1.6                        # semitones the pitch moves (standard deviatio
 LEVEL = -20.0                     # every sentence's loudness in dB before its own feeling's share
 ROOM = 2.5                        # semitones a line may be off the pitch its feeling asks for before it counts against a take
 LEAP = 8.0                        # semitones between two lines in a row; more sounds like somebody else took over
-STRETCH = (.92, 1.1)              # a line's tempo is never changed more than this: further and it warbles, which is heard as a robot
+STRETCH = (.85, 1.17)             # a line's tempo is never changed more than this. Connor heard .92 to 1.1 beside it and liked this better (2026-12-24)
 WANT = 3.35                       # words a second inside a line, about, before its feeling's tempo
 SWING = 1.35                      # a take may be this many times faster or slower than that and keeps its own pace: evening it all out sounded lifeless
 TAIL, STRAY = .6, .13             # a stray noise before the first word or after the last: it's shorter than this (s), with at least this much silence before it
@@ -167,7 +167,7 @@ def _cost(r, line, middle):
     elif last == "!" and r["end"] > 6:                          # and this is a squeal
         cost += .15 * min(8, r["end"] - 6)
     if n >= 6:
-        cost += 1.2 * max(0.0, abs(float(np.log2(max(.5, r["pace"]) / (WANT * line.get("tempo", 1))))) - .2)
+        cost += 1.2 * max(0.0, abs(float(np.log2(max(.5, r["pace"]) / (WANT * line.get("tempo", 1))))) - .3)
     if n >= 4:
         cost += .3 * max(0.0, LIVELY - r["pitch"])
     return cost, at
@@ -194,13 +194,11 @@ def choose(takes, lines):
 
 
 def tempo(r, line):
-    """How much faster (over 1) or slower to play a line: what its feeling asks for, as far as the take isn't that fast or slow by itself already (the less
-    a voice is worked on, the more human it stays). A take that came out far too fast or slow is brought back to the edge of what is still natural."""
+    """How much faster (over 1) or slower to play a line: what its feeling asks for. Only a take that came out far too fast or slow for that is
+    brought back, to the edge of what is still natural."""
     want = float(line.get("tempo", 1))
     if len(line["text"].split()) >= 6 and r["pace"]:
         off = r["pace"] / WANT
-        if (off - 1) * (want - 1) > 0:
-            want = max(1.0, want / off) if want > 1 else min(1.0, want / off)
         want *= SWING / off if off > SWING else 1 / SWING / off if off < 1 / SWING else 1
     return round(min(STRETCH[1], max(STRETCH[0], want)), 3)
 
@@ -223,13 +221,13 @@ def tighten(wav, words, most, rate):
         a, b = max(0.0, words[n - 1][1] - .08), words[n][0] + .08
         i = int(a * rate)
         f = _frames(wav[i:int(b * rate)], rate, hop)
-        quiet = f < .03 * speech                                 # an f or an h at the start of a word is hardly louder than this
+        quiet = f < .05 * speech
         run = end = best = 0
         for k, q in enumerate(quiet):
             run = run + 1 if q else 0
             if run > best:
                 best, end = run, k + 1
-        extra = best * hop - max(.05, most[n])
+        extra = best * hop - max(.03, most[n])
         if extra < .04:
             continue
         cut = i + int((end - best / 2) * hop * rate)                 # out of the middle, so both words keep their own ending and start
