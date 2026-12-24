@@ -27,7 +27,7 @@ VERBS = [(re.compile(r"\b(" + w + r")\b", re.I), does) for w, does in (
     (r"(laugh\w*|giggl\w*)", ("laugh",)), (r"(wav(e|es|ing))", ("wave",)), (r"(nod|nods|nodding)", ("nod",)), (r"(shrug\w*)", ("shrug",)),
     (r"(eat|eats|eating|chew\w*|bite|bites)", ("eat",)), (r"(gasp\w*)", ("gasp",)), (r"(carr(y|ies|ying)|lug\w*)", ("carry",)),
     (r"(cut|cuts|cutting|slic\w*) (the|a|your|his|her|it|open)", ("cut",)), (r"(stand|stands|get|gets) up", ("stand up",)), (r"(stomp\w*|tantrum)", ("stomp",)))]
-NOT = re.compile(r"(don't|doesn't|can't|cannot|won't|never|not|didn't|couldn't|without|stop|instead of|before you can|trying to|try to|want to|supposed to|about to)(\s+\w+){0,2}\s*$", re.I)
+NOT = re.compile(r"(don't|doesn't|can't|cannot|won't|never|not|didn't|couldn't|without|stop(s|ped)?|instead of|before you can|trying to|try to|want to|supposed to|about to)(\s+\w+){0,2}\s*$", re.I)
 NAMES = {"gus": r"you|you're|yourself|your (hand|face|foot|arm|knee)s?", "wife": r"wife", "neighbor": r"neighbou?r", "cop": r"cops?|police( officer)?|officer",
          "worker": r"worker|plumber|electrician|repairman|firefighter|fireman", "mailman": r"mailman", "boss": r"boss", "brother": r"brother-in-law|brother", "astronaut": r"astronauts?"}
 NAMES = {k: re.compile(rf"\b({v})\b", re.I) for k, v in NAMES.items()}
