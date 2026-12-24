@@ -215,7 +215,8 @@ class Person:
         c = dict(CAST[spec["who"]], **(spec.get("look") or {}))
         self.spec, self.c = spec, c
         skin, top, legs = mat(c["skin"], .5), mat(c["top"], .75), mat(c["legs"], .8)
-        self.root = empty((*spec.get("at", (0, 0)), spec.get("z", 0)), rot=(0, 0, math.radians(spec.get("turn", 0))))
+        self.ground = spec.get("z", 0)                               # the floor under this one: a ladder's step, or a lawn far below the roof
+        self.root = empty((*spec.get("at", (0, 0)), self.ground), rot=(0, 0, math.radians(spec.get("turn", 0))))
         s = c["height"]
         self.root.scale = (s, s, s)
         self.hips = empty((0, 0, .62), self.root)
@@ -744,6 +745,8 @@ def act(p, does, n, room=1.0, stops=False):
         swing(A["R"], 0, [(k * .3, -.95 if k % 2 else -.6) for k in range(int(n / .3) + 2)]), swing(F["R"], 0, [(k * .3, -2.05 if k % 2 else -1.45) for k in range(int(n / .3) + 2)])
         swing(A["R"], 1, [(0, .1), (.2, -.12), (n, -.12)]), swing(F["R"], 2, [(0, 0), (.2, .3), (n, .3)])
         swing(H, 0, [(k * .15, .12 if k % 2 else .0) for k in range(int(n / .15) + 2)])
+    elif does in ("climb", "hang"):
+        pass                                                       # aloft() does it
     else:
         swing(S, 1, [(0, -.02), (n / 2, .03), (n, -.02)])
         swing(H, 1, [(0, .03), (n / 2, -.04), (n, .03)])
@@ -754,6 +757,65 @@ UPPER = ("wave", "panic", "scream", "pour", "hold", "raise", "point", "facepalm"
 SEATED = ("sit", "kneel")
 LYING = ("sleep", "carried", "fall", "fly", "trip")
 GOES = ("walk", "run", "sneak")
+
+
+LEAN = .2                        # how much the ladder in rooftop() leans, in metres a metre
+FREE = ("wave", "scream", "point", "raise", "call", "announce", "facepalm", "hold", "swat", "throw", "drop", "cry", "think", "knock", "reach", "eat", "gasp", "pick up", "shrug", "laugh")
+
+
+def aloft(p, where, does, n, moving, seed=0):
+    """Somebody on the ladder or hanging from the roof's edge: whatever else they do, the feet keep a step and the hands keep hold. foot = on the lawn, holding
+    the ladder for somebody, as long as they do nothing else."""
+    if where == "foot" and does not in ("stand", "hold", "reach", "climb", "look around", "laugh", "nod"):
+        return
+    A, F, x = p.arm, p.fore, {"L": 1, "R": -1}
+    keys = TAKE["keys"]
+    grip = {o.name for o in ([p.root, p.hips] + [d[s] for d in (p.leg, p.shin) for s in "LR"])}
+    if where == "foot":
+        grip = {d[s].name for d in (A, F) for s in "LR"}
+    elif where == "edge":
+        grip |= {d[s].name for d in (A, F) for s in "LR"} | {p.spine.name}
+    elif does not in FREE:
+        grip |= {d[s].name for d in (A, F) for s in "LR"}
+    elif does != "scream":
+        grip |= {A["L"].name, F["L"].name}                          # one hand is enough
+    else:
+        grip |= {A["L"].name, F["L"].name}
+    for k in [k for k in keys if k[0] in grip]:
+        del keys[k]
+    x0, y0, z0 = p.root.location
+    s0 = p.root.scale[2]
+    if where == "foot":
+        for i in range(int(n / .3) + 3):
+            for s in "LR":
+                swing(A[s], 0, [(i * .3, -1.5 + .05 * math.sin(i * 1.9 + x[s]))]), swing(A[s], 1, [(i * .3, -x[s] * .05)]), swing(F[s], 0, [(i * .3, -.25)])
+        return
+    if where == "edge":
+        reach, z0 = 1.76 * s0, -1.76 * s0 - .04
+        wild = 1.0 if does in ("panic", "scream", "hang", "gasp") else .55
+        for i in range(int(n / .2) + 3):
+            t = i * .2
+            r = .07 * wild * math.sin(t * 3.4 + seed)
+            key(p.root, "location", t, (x0 - math.sin(r) * reach, y0, z0 + (1 - math.cos(r)) * reach)), swing(p.root, 1, [(t, r)])
+            for s in "LR":
+                k = math.sin(t * 6.5 + (0 if s == "L" else math.pi) + seed)
+                swing(p.leg[s], 0, [(t, -.3 * wild - .55 * wild * k)]), swing(p.shin[s], 0, [(t, .45 * wild + .45 * wild * k)])
+                swing(A[s], 1, [(t, -x[s] * 2.86)]), swing(F[s], 1, [(t, -x[s] * .02)]), swing(F[s], 0, [(t, -.05)]), swing(A[s], 0, [(t, .0)])
+        return
+    up = .75 if moving else 0.0                                      # one step is .27 m
+    speed = up / max(.5, n)
+    for i in range(int(n / .1) + 3):
+        t = i * .1
+        z = (min(t, n) - n) * speed
+        w = math.sin(math.pi * (min(t, n) - n) * speed / .27) if moving else (.85 if seed % 2 else -.85)
+        key(p.root, "location", t, (x0 + z * LEAN, y0, z0 + z))
+        for s in "LR":
+            v = .5 + .5 * w * x[s]                                   # 1 = this knee is up, and the other hand reaches
+            swing(p.leg[s], 0, [(t, -.35 - .95 * v)]), swing(p.shin[s], 0, [(t, .55 + 1.0 * v)])
+            if A[s].name in grip:
+                swing(A[s], 0, [(t, -1.95 + .55 * v)]), swing(A[s], 1, [(t, -x[s] * .08)]), swing(F[s], 0, [(t, -.75 - .35 * v)])
+    if p.spine.name not in {k[0] for k in keys if k[1] == "rotation_euler"}:
+        swing(p.spine, 0, [(0, .06), (n, .06)])
 
 
 def _curve(keys):
@@ -791,7 +853,7 @@ def _look(p, at):
     d = p.root.rotation_euler[2]
     dx, dy = (at[0] - x, at[1] - y) if at != "camera" else (0, -2.5)
     yaw = (math.atan2(dx, -dy) - d + math.pi) % (2 * math.pi) - math.pi
-    up = 0 if at == "camera" else math.atan2(at[2] - 1.4 * p.root.scale[2], max(.35, math.hypot(dx, dy)))
+    up = 0 if at == "camera" else math.atan2(at[2] - p.ground - 1.4 * p.root.scale[2], max(.35, math.hypot(dx, dy)))
     return max(-1.35, min(1.35, yaw)), max(-.7, min(.5, up))
 
 
@@ -814,7 +876,9 @@ def perform(p, c, n, seed=0, space=False, room=1.0):
         TAKE = {"joints": names, "keys": {}, "from": since}
         try:
             act(p, what, length, room, bool(nxt))
-            if space:
+            if c.get("on"):
+                aloft(p, c["on"], what, length, what in ("climb", "walk", "run", "sneak"), seed)
+            elif space:
                 TAKE["keys"].pop((p.root.name, "location", 2), None), TAKE["keys"].pop((p.root.name, "rotation_euler", 1), None)
                 afloat(p, length, seed)
             keys = TAKE["keys"]
@@ -858,7 +922,7 @@ def perform(p, c, n, seed=0, space=False, room=1.0):
 
     f, frames = fps(), max(2, round(n * fps()) + 1)
     lying = does in LYING or last in LYING
-    calm = not lying and does not in GOES and does not in ("jump", "cheer", "dance", "stomp", "kick")
+    calm = c.get("on") in (None, "foot") and not lying and does not in GOES and does not in ("jump", "cheer", "dance", "stomp", "kick")
     rnd = random.Random(seed * 31 + 7)
     ph = [rnd.uniform(0, 6.3) for _ in range(6)]
     looks = [] if lying or does == "turn" else [(t, _look(p, q)) for t, q in c.get("looks") or [[0, "camera"]]]
@@ -1213,6 +1277,14 @@ def boxes(at, parent=None, rot=(0, 0, 0), color="#c89355"):
     for x, y, z, a in ((-.22, 0, .19, .1), (.2, .05, .19, -.15), (0, 0, .55, .25)):
         o = box((.38, .36, .36), (x, y, z), mat(color, .85), e, (0, 0, a), .012)
         box((.06, .365, .365), (0, 0, 0), mat("#e8cf9f", .6), o, bevel=0)
+    return e
+
+
+def parcel(at, parent=None, rot=(0, 0, 0), color="#c89355", words=""):
+    e = empty(at, parent, rot)
+    box((.42, .3, .28), (0, 0, .14), mat(color, .9), e, bevel=.012), box((.07, .304, .284), (0, 0, .14), mat("#e9dcb8", .5), e, bevel=.004)
+    if words:
+        box((.36, .012, .13), (0, -.152, .14), mat("#fff8e8", .7), e, bevel=.003), text(words, min(.075, .5 / max(1, len(words))), (0, -.162, .115), mat("#2b2f3a", .7), e, depth=.002)
     return e
 
 
@@ -1593,11 +1665,11 @@ def knife(at, parent=None, rot=(0, 0, 0), color="#d5d8de"):
 
 # what stands or lies somewhere: (maker, natural colour)
 THINGS = {"bottle": bottle, "glass": glass, "slipper": slipper, "bucket": bucket, "phone": phone, "pan": pan, "hammer": hammer, "pizza": pizza,
-          "money": money, "cake": cake, "sign": sign, "boxes": boxes, "pizza boxes": pizza_boxes, "ladder": ladder, "cat": cat, "duck": duck, "hole": hole, "car": car,
+          "money": money, "cake": cake, "sign": sign, "boxes": boxes, "parcel": parcel, "pizza boxes": pizza_boxes, "ladder": ladder, "cat": cat, "duck": duck, "hole": hole, "car": car,
           "police car": police_car, "truck": truck, "toast": toast, "paper": paper, "screen": screen, "printer": printer,
           "megaphone": megaphone, "dog": dog, "beam": beam, "cookie": cookie, "chair": chair, "clock": clock, "bed": bed, "knife": knife}
 # how each is held: where it sits in the hand, and how it's turned
-HOLDS = {"bottle": ((0, -.05, -.1), (math.pi * .5, 0, 0)), "glass": ((0, -.05, -.1), (math.pi * .5, 0, 0)),
+HOLDS = {"parcel": ((0, -.12, -.1), (math.pi * .5, 0, 0)), "bottle": ((0, -.05, -.1), (math.pi * .5, 0, 0)), "glass": ((0, -.05, -.1), (math.pi * .5, 0, 0)),
          "slipper": ((0, -.02, -.17), (math.pi * .5, 0, math.pi)), "phone": ((0, -.055, -.05), (math.pi * .5, 0, 0)),
          "bucket": ((0, 0, -.33), (0, 0, 0)), "pan": ((0, .0, -.3), (-math.pi * .5, 0, 0)), "hammer": ((0, -.13, -.04), (math.pi * .5, 0, 0)),
          "money": ((0, -.08, -.05), (.4, 0, 0)), "pizza": ((0, -.2, -.05), (math.pi * .5, 0, 0)), "cookie": ((0, -.12, -.07), (math.pi * .5, 0, 0)), "cake": ((0, -.2, -.07), (math.pi * .5, 0, 0)),
@@ -1775,6 +1847,43 @@ def street(shot):
         light("SUN", (4, -5, 8), 4.2, "#fff1d6", .06, (0, .5, 0))
 
 
+def rooftop(shot):
+    """The house from the front at the height of its roof (z = 0): a roof to walk on, a gutter to hang from, a tall ladder on the left, the lawn 3.3 m down."""
+    night, down, r = shot.get("night", True), -3.3, random.Random(4)
+    wall, trim, tiles = mat("#8fc0d9", .9), mat("#fbf6ea", .7), [mat(c, .85) for c in ("#6d4a61", "#75506a", "#654358")]
+    box((40, 40, .1), (0, 0, down - .05), mat("#3e7a4c" if night else "#7cba5c", .95), bevel=0)
+    box((40, 1.5, .1), (0, -3.6, down - .035), mat("#cfcac0", .85), bevel=0), box((40, 4.4, .1), (0, -6.6, down - .04), mat("#3b3d48", .9), bevel=0)
+    box((4.1, 4.4, 3.2), (.75, 1.45, down + 1.6), wall, bevel=.03)
+    box((4.4, 4.9, .16), (.75, 1.45, -.13), trim, bevel=.02)
+    for j in range(9):                                              # rows of shingles
+        for i in range(-1, 9):
+            a, b = max(-1.42, -1.42 + (i + .5 * (j % 2)) * .5), min(2.92, -1.42 + (i + 1 + .5 * (j % 2)) * .5)
+            if b - a > .06:
+                box((b - a - .015, .5, .05), ((a + b) / 2, -.78 + j * .5, -.028), tiles[r.randrange(3)], rot=(.03, 0, 0), bevel=.012)
+    top = tube(2.1, 1.25, (.75, 3.2, .6), tiles[0], rot=(0, 0, math.pi / 4), r2=.4, seg=4, bevel=.03)
+    top.scale[0] = 1.0
+    box((.5, .5, 1.3), (1.75, 1.75, .6), mat("#b5654a", .9), bevel=.02), box((.6, .6, .12), (1.75, 1.75, 1.27), trim, bevel=.02)
+    tube(.06, 4.4, (.75, -1.08, -.06), trim, None, (0, math.pi / 2, 0))
+    for wx, wz, ww in ((-.55, -1.15, .8), (1.85, -1.15, .8), (1.75, -2.35, .95)):
+        box((ww + .16, .09, .95), (wx, -.76, wz), trim, bevel=.02), box((ww, .1, .8), (wx, -.77, wz), mat("#ffd98a" if night else "#a8d8ef", .15, glow=1.4 if night else 0, coat=0 if night else 1), bevel=.01)
+        box((.05, .12, .8), (wx, -.775, wz), trim, bevel=0)
+    box((.95, .1, 1.85), (.2, -.76, down + .98), trim, bevel=.02), box((.8, .12, 1.72), (.2, -.77, down + .9), mat("#d8443a", .5), bevel=.03), ball(.035, (.48, -.85, down + .88), mat("#e8c15a", .3, .8))
+    box((1.2, .6, .12), (.2, -1.04, down + .06), mat("#cfcac0", .8), bevel=.02)
+    lad, wood, tall = empty((-2.12, -.3, down), None, (0, math.atan(LEAN), 0)), mat("#e9b23a", .5), 4.2      # its top leans on the roof's left side
+    for y in (-.2, .2):
+        box((.045, .045, tall), (0, y, tall / 2), wood, lad, bevel=.012)
+    for k in range(15):
+        tube(.018, .4, (0, 0, .2 + k * .27), wood, lad, (math.pi / 2, 0, 0))
+    for x, y, c in ((-6.4, 5.5, "#e9a15b"), (6.6, 5.0, "#e58a8a"), (-2.6, 12, "#5d7fb8"), (3.8, 12.5, "#d99a55")):
+        house((x, y, down), c, night)
+    tree((-4.6, 2.4, down), 1.7), tree((4.3, 1.4, down), 1.5), tree((-9.5, 5, down), 1.9), tree((9.6, 4, down), 1.8)
+    sky(night)
+    if night:
+        light("AREA", (2.5, -4, 4), 330, "#9db4ff", 4, (0, .3, 0)), light("AREA", (-3, -4, 2), 220, "#ffd9b0", 2.5, (0, 0, -.5)), light("AREA", (0, -6, -.5), 160, "#ffd9b0", 3, (-.8, 0, -2.5))
+    else:
+        light("SUN", (4, -6, 7), 4.2, "#fff1d6", .06, (0, .5, 0))
+
+
 def sky(night):
     world("#24346b" if night else "#a8dcff", .55 if night else 1.0)
     box((90, .1, 40), (0, 32, 14), mat("#17265f" if night else "#8fd0f5", 1, glow=.6 if night else 1), bevel=0)
@@ -1896,7 +2005,7 @@ def house(at, color, night):
         box((.05, .07, .56), (x + dx, y - 1.02, z + 1.35), mat("#f4efe4", .7), bevel=0)
 
 
-SETS = {"living_room": living_room, "kitchen": kitchen, "bathroom": bathroom, "office": office, "store": store, "street": street, "town": town, "space": space}
+SETS = {"living_room": living_room, "kitchen": kitchen, "bathroom": bathroom, "office": office, "store": store, "street": street, "rooftop": rooftop, "town": town, "space": space}
 
 
 # ------------------------------------------------------------------------------------------ camera
@@ -1909,20 +2018,20 @@ def camera(spec, people, n, W, H):
     if isinstance(on, (list, tuple)):
         base, h = Vector(on), 0
         if spec.get("shot") in ("two", "wide", "medium", "low", "high", "down"):       # a point on the floor to stand people around
-            base, h = Vector((on[0], on[1], 0)), 1
+            base, h = Vector((on[0], on[1], spec.get("level", 0))), 1
     else:
         p = people.get(on) or next(iter(people.values()), None)
         base = Vector((*getattr(p, "home", p.root.location[:2]), 0)) if p else Vector((0, 0, 0))
         h = p.c["height"] if p else 1
-        base.z -= getattr(p, "low", 0)                             # somebody lying down: the camera comes down too
+        base.z += spec.get("level", 0) - getattr(p, "low", 0)                             # somebody lying down: the camera comes down too
     dist, height, aim, lens = {"wide": (4.0, 1.5, .85, 30), "medium": (2.45, 1.2, .98, 36), "close": (1.75, 1.42, 1.33, 42),
-                               "low": (2.2, .35, 1.0, 28), "high": (3.0, 2.7, .6, 30), "two": (3.4, 1.3, .92, 34), "far": (9.0, 2.1, 1.6, 32), "down": (2.75, 2.05, .02, 32), "sky": (9.5, 7.5, .3, 34), "thing": (1.35, .75, 0, 42), "screen": (1.3, .5, 0, 42), "face": (1.2, 1.4, 1.36, 47), "shoulder": (2.4, 1.5, 1.2, 36), "top": (1.75, 2.72, .75, 26)}[spec.get("shot", "medium")]
+                               "low": (2.2, .35, 1.0, 28), "high": (3.0, 2.7, .6, 30), "two": (3.4, 1.3, .92, 34), "far": (9.0, 2.1, 1.6, 32), "house": (8.2, .3, -.95, 36), "down": (2.75, 2.05, .02, 32), "sky": (9.5, 7.5, .3, 34), "thing": (1.35, .75, 0, 42), "screen": (1.3, .5, 0, 42), "face": (1.2, 1.4, 1.36, 47), "shoulder": (2.4, 1.5, 1.2, 36), "top": (1.75, 2.72, .75, 26)}[spec.get("shot", "medium")]
     a, dist = math.radians(spec.get("angle", 0)), dist * spec.get("back", 1)
     if spec.get("shot") == "sky":
         height *= spec.get("back", 1)
     target = base + Vector((spec.get("side", 0), 0, aim * (h or 1) + spec.get("up", 0)))      # up: room for a sign held high; side: for a page
     pos = base + Vector((math.sin(a) * dist + spec.get("side", 0), -math.cos(a) * dist, height if h else height))
-    pos.z = max(pos.z, spec.get("over", 0))                        # never inside a heap of paper
+    pos.z = max(pos.z, spec.get("level", 0) + spec.get("over", 0))                        # never inside a heap of paper
     past = people.get(spec.get("past"))
     if spec.get("shot") == "shoulder" and past:                    # from behind one of them, at the face of the other
         a0, b0 = Vector((*past.root.location[:2], 0)), Vector((*base[:2], 0))
@@ -1950,7 +2059,7 @@ def camera(spec, people, n, W, H):
         to = spec.get("to")
         if move == "pan":
             q = people.get(to) if isinstance(to, str) else None
-            to = Vector((*q.root.location[:2], aim * q.c["height"])) if q else Vector(to) if to else target + Vector((.8, 0, 0))
+            to = Vector((*q.root.location[:2], q.ground + aim * q.c["height"])) if q else Vector(to) if to else target + Vector((.8, 0, 0))
         for i in range(frames + 1):
             t = i / frames
             q, tt = pos.lerp(end, t), target.copy()
@@ -2001,8 +2110,13 @@ def build(shot, job):
     for c in shot.get("cast") or []:
         p = people[c["who"]] = Person(c)
         p.mood(c.get("mood", "neutral"))
-        if c.get("then") and c.get("does") != "sleep":
+        talks, turns = c.get("talks") or c.get("does") in ("eat", "laugh"), c["then"][1] if c.get("then") and c.get("does") != "sleep" else n
+        if talks:
+            p.talk(0, turns, 7)                                    # with the face they have by then, not the one that comes later
+        if turns < n:
             p.mood(c["then"][0], c["then"][1])
+            if c.get("talks") or talks and not c.get("next"):
+                p.talk(turns + .15, n, 8)
         if c.get("does") == "sleep" and not c.get("awake"):
             for side in "LR":
                 key(p.eye[side], "scale", 0, .06, 2)
@@ -2014,8 +2128,6 @@ def build(shot, job):
             for side in "LR":                                      # eyes blink when they jump somewhere else
                 z = p.eye[side].scale[2]
                 key(p.eye[side], "scale", max(0, t - .04), z, 2), key(p.eye[side], "scale", t + .05, z * .15, 2), key(p.eye[side], "scale", t + .13, z, 2)
-        if c.get("talks") or c.get("does") in ("eat", "laugh"):
-            p.talk(0, n, 7)
         for item, side in (c.get("holds") or {}).items():
             made = None
             at, rot = HOLDS[item]
@@ -2027,7 +2139,7 @@ def build(shot, job):
                 at, rot = (0, 0, min(at[1], -.1) - .06), (math.pi, 0, 0)
             elif c.get("does") == "call":                      # flat to the camera, so it reads as a phone
                 rot = (0, 0, 0)
-            kw = {"words": c["text"]} if c.get("text") and item in ("sign", "paper") else {}
+            kw = {"words": c["text"]} if c.get("text") and item in ("sign", "paper", "parcel") else {}
             if c.get("does") in ("type", "eat") and item in ("phone", "paper"):
                 rot = (math.pi * .75, 0, 0)
             if item == "megaphone":                            # at the mouth, wherever the head turns
@@ -2057,7 +2169,7 @@ def build(shot, job):
         k = x["kind"]
         kw = {"color": x["color"]} if x.get("color") else {}
         if k in THINGS:
-            if k in ("sign", "truck", "paper", "screen", "printer", "beam", "dog", "clock", "phone") and x.get("text"):
+            if k in ("sign", "truck", "paper", "screen", "printer", "beam", "dog", "clock", "phone", "parcel") and x.get("text"):
                 kw["words"] = x["text"]
             if k == "printer":
                 kw["toss"] = x.get("toss", 1)
@@ -2111,7 +2223,10 @@ def build(shot, job):
             on = people.get(x.get("on"))
             mosquito(x["at"], on.head if on else None, tuple(x.get("rot", (0, 0, 0))), x.get("size", 1), n, x.get("fly", False), x.get("to"))
         elif k == "tag":
-            e = empty(x["at"], rot=tuple(x.get("rot", (0, 0, 0))))
+            on = people.get(x.get("wear"))
+            e = empty((0, -.262 * on.c["belly"] - .012, .3), on.spine, (.12, 0, 0)) if on else empty(x["at"], rot=tuple(x.get("rot", (0, 0, 0))))
+            if on:
+                e.scale = (1.35,) * 3
             box((.26, .012, .16), (0, 0, 0), mat("#d8322c", .6), e, bevel=.005), box((.235, .014, .135), (0, 0, 0), mat("#fff8e8", .7), e, bevel=.004)
             text(x["text"], .04, (0, -.01, 0), mat("#d8322c", .6), e, depth=.002)
     camera(shot.get("camera") or {}, people, n, job["W"], job["H"])

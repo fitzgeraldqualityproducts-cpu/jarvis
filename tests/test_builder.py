@@ -1509,3 +1509,35 @@ def test_half_a_sentence_of_a_few_words_stays_with_its_other_half():
     s = write.tidy({"title": "T", "scenes": [{"place": "office", "panic": 2, "shots": [_beat("So you run home")]},
                                              {"place": "bedroom", "panic": 4, "shots": [_beat("and hide in bed until the alarm rings.", feel="panic")]}]})
     assert [r["text"] for r in feel.voice_lines(s)] == ["So you run home and hide in bed until the alarm rings."]
+
+
+# ------------------------------------------------------------------------------------------ the house with a ladder and a roof
+def _up(*cast, shot="medium", on=None, things=(), place="rooftop"):
+    from builder import stage
+    x = stage.tidy({"cast": [dict({"mood": "scared"}, **c) for c in cast], "things": list(things), "camera": {"shot": shot, "on": on}}, place)
+    return stage.order(stage.carry([{"place": place, "shots": [x]}])[0]["shots"][0], place, False, 2.0, "x")
+
+
+def test_climbing_and_hanging_happen_where_theres_a_ladder_and_a_roof():
+    o = _up({"who": "gus", "does": "hang", "spot": "middle"}, on="gus")
+    assert o["cast"][0]["on"] == "edge" and o["cast"][0]["z"] < -1.5 and o["camera"]["level"] == o["cast"][0]["z"]
+    o = _up({"who": "mailman", "does": "climb"}, on="mailman")
+    assert o["cast"][0]["on"] == "ladder" and o["cast"][0]["turn"] > 30
+    o = _up({"who": "gus", "does": "hang"}, {"who": "boss", "does": "climb", "spot": "left"}, place="office")
+    assert [c["does"] for c in o["cast"]] == ["panic", "reach"] and not any("on" in c or "z" in c for c in o["cast"]) and o["camera"]["level"] == 0
+
+
+def test_people_up_and_down_are_shown_with_the_whole_house_and_two_on_the_ladder_are_apart():
+    o = _up({"who": "gus", "does": "panic", "spot": "middle"}, {"who": "cop", "does": "climb"}, {"who": "worker", "does": "climb"}, shot="wide")
+    cop, worker = o["cast"][1:]
+    assert o["camera"]["shot"] == "house" and abs(cop["z"] - worker["z"]) > 1
+    o = _up({"who": "gus", "does": "hang"}, {"who": "neighbor", "does": "scream", "spot": "ground"}, shot="close", on="neighbor")
+    assert o["camera"]["shot"] == "close" and o["camera"]["on"] == "neighbor" and o["camera"]["level"] == -3.3
+    o = _up({"who": "gus", "does": "stand", "spot": "middle"}, things=[{"kind": "flood", "spot": "middle"}, {"kind": "ladder", "spot": "left"}])
+    assert not o["props"], "no flood hanging in the air, and the ladder is there already"
+
+
+def test_a_name_tag_is_worn_and_a_parcel_is_carried_with_its_name_on_it():
+    o = _up({"who": "mailman", "does": "carry", "spot": "ground", "holds": "parcel", "text": "JENNIFER"}, things=[{"kind": "tag", "spot": "ground", "text": "LINDA"}])
+    assert o["cast"][0]["holds"] == {"parcel": "both"} and o["cast"][0]["text"] == "JENNIFER" and o["props"][0]["wear"] == "mailman"
+    assert "wear" not in _up(things=[{"kind": "tag", "spot": "ground", "text": "LINDA"}])["props"][0]
