@@ -1,13 +1,21 @@
-"""Listens to the recorded lines with numbers instead of ears: is a sentence rushed, flat, cut off, or much louder than the rest? Lines that fail are
-recorded once more and the better take is kept. Then the silences go in: between sentences, and before a reveal in the middle of one.
+"""Listens to the recorded lines with numbers instead of ears: is a sentence rushed, flat, cut off, or in another voice than the ones around it? Every
+line is recorded a few times and choose() keeps the takes that sound most like one person telling one story. Then the timing: tempo() nudges a line
+faster or slower, tighten() takes out silences nobody would leave, and put_marks() adds the ones the story wants. report() sums the result up.
 
 No Claude calls. These numbers find faults; whether a line is funny is still for a person to hear."""
+import re
+
 import numpy as np
 
 RUSHED, DRAGS = 5.2, 1.3          # words a second in a sentence of six words or more
 FLAT = 1.6                        # semitones the pitch moves (standard deviation); a lively teller is at 2.5 and up
 LEVEL = -20.0                     # every sentence's loudness in dB before its own feeling's share
-SLACK = .3                        # a take needs to be this much better to replace the first
+ROOM = 2.5                        # semitones a line may be off the pitch its feeling asks for before it counts against a take
+LEAP = 6.0                        # semitones between two lines in a row; more sounds like somebody else took over
+STRETCH = (.9, 1.1)               # a line's tempo is never changed more than this: further and it sounds processed
+WANT = 3.35                       # words a second inside a line, about, before its feeling's tempo
+
+ENDING = re.compile(r"[.!?][\"')\u201d\u2019]*$")
 
 
 def _db(x):
@@ -30,15 +38,15 @@ def level(x):
     return 20 * float(np.log10(max(1e-6, float(np.sqrt(np.mean(loud ** 2))))))
 
 
-def pitch(x, rate):
-    """How much the voice goes up and down, in semitones (0 when there's too little voice to tell)."""
+def tones(x, rate):
+    """The voice's pitch in Hz, 50 times a second, only where there's a clear tone; [(frame number, Hz)]."""
     x = np.asarray(x, dtype=np.float32)
     step = max(1, int(rate // 8000))
     x, rate = x[:len(x) // step * step].reshape(-1, step).mean(axis=1), rate / step
     size, hop, out = int(rate * .04), int(rate * .02), []
     lo, hi = int(rate / 380), int(rate / 70)
     top = np.abs(x).max() if len(x) else 0
-    for i in range(0, len(x) - 2 * size, hop):
+    for n, i in enumerate(range(0, len(x) - 2 * size, hop)):
         w = x[i:i + 2 * size]
         if np.abs(w).max() < .12 * top:
             continue
@@ -48,10 +56,16 @@ def pitch(x, rate):
             continue
         k = lo + int(np.argmax(r[lo:hi]))
         if r[k] > .55 * r[0]:
-            out.append(rate / k)
-    if len(out) < 8:
+            out.append((n, rate / k))
+    return out
+
+
+def pitch(x, rate, got=None):
+    """How much the voice goes up and down, in semitones (0 when there's too little voice to tell)."""
+    hz = [f for _, f in (tones(x, rate) if got is None else got)]
+    if len(hz) < 8:
         return 0.0
-    semi = 12 * np.log2(np.asarray(out) / np.median(out))
+    semi = 12 * np.log2(np.asarray(hz) / np.median(hz))
     return round(float(np.std(semi[np.abs(semi) < 9])), 2)          # an octave off is a slip of the measuring
 
 
@@ -60,10 +74,13 @@ def heard(x, rate, words):
     x = np.asarray(x, dtype=np.float32).reshape(-1)
     f = _frames(x, rate)
     if not len(f) or f.max() < .003:
-        return {"faults": ["silent"], "bad": 9.0, "pace": 0, "pitch": 0}
+        return {"faults": ["silent"], "bad": 9.0, "pace": 0, "pitch": 0, "hz": 0, "end": 0}
     voiced = np.flatnonzero(f > f.max() * .05)
     secs = (voiced[-1] - voiced[0] + 1) * .02
-    pace, moves, faults, bad = round(words / max(.1, secs), 2), pitch(x, rate), [], 0.0
+    got = tones(x, rate)
+    pace, moves, faults, bad = round(words / max(.1, secs), 2), pitch(x, rate, got), [], 0.0
+    hz = float(np.median([f for _, f in got])) if len(got) >= 5 else 0.0
+    tail = [f for n, f in got if got[-1][0] - n < 15]                  # the last .3 s of voice
     if words >= 6 and pace > RUSHED:
         faults.append("rushed")
         bad += 1 + pace - RUSHED
@@ -87,7 +104,52 @@ def heard(x, rate, words):
     if most * .02 > .8:
         faults.append("a hole in the middle")
         bad += 1
-    return {"faults": faults, "bad": round(bad, 2), "pace": pace, "pitch": moves}
+    return {"faults": faults, "bad": round(bad, 2), "pace": pace, "pitch": moves, "hz": round(hz, 1),
+            "end": round(12 * float(np.log2(np.median(tail) / hz)), 1) if hz and len(tail) >= 3 else 0}
+
+
+def _cost(r, line, middle):
+    """How far one take is from what its line asks for (0 = just right), and how many semitones it sits above the teller's usual voice."""
+    if not r["hz"]:
+        return r["bad"] + 1, 0.0
+    at, n = 12 * float(np.log2(r["hz"] / middle)), len(line["text"].split())
+    cost = r["bad"] + .3 * max(0.0, abs(at - line.get("pitch", 0)) - ROOM)
+    last = line["text"].rstrip("\"')\u201d\u2019")[-1:]
+    if last == "." and r["end"] > 1:                             # a plain sentence that goes up at the end sounds like reading a list
+        cost += .15 * min(6, r["end"] - 1)
+    elif last == "!" and r["end"] > 6:                          # and this is a squeal
+        cost += .15 * min(8, r["end"] - 6)
+    if n >= 6:
+        cost += 1.2 * max(0.0, abs(float(np.log2(max(.5, r["pace"]) / (WANT * line.get("tempo", 1))))) - .15)
+    return cost, at
+
+
+def choose(takes, lines):
+    """Which take of each line to keep: [number]. takes = for every line, what heard() said about each of its takes. Not line by line but all together,
+    so a line also fits the ones around it: the same person, a moment later."""
+    hz = [r["hz"] for row in takes for r in row if r["hz"]]
+    middle = float(np.median(hz)) if hz else 150.0
+    best = []                                                    # per line, per take: (cost up to here, where it came from, semitones)
+    for i, row in enumerate(takes):
+        here = []
+        for r in row:
+            cost, at = _cost(r, lines[i], middle)
+            came = min(((c + .25 * max(0.0, abs(at - a) - LEAP), k) for k, (c, _, a) in enumerate(best[-1])), default=(0.0, 0)) if best else (0.0, 0)
+            here.append((cost + came[0], came[1], at))
+        best.append(here)
+    out, k = [], min(range(len(best[-1])), key=lambda j: best[-1][j][0]) if best else 0
+    for row in reversed(best):
+        out.append(k)
+        k = row[k][1]
+    return out[::-1]
+
+
+def tempo(r, line):
+    """How much faster (over 1) or slower to play a line: what its feeling asks for, and half of the way back when the take came out far from that."""
+    want = float(line.get("tempo", 1))
+    if len(line["text"].split()) >= 6 and r["pace"]:
+        want = (want * WANT * want / r["pace"]) ** .5
+    return round(min(STRETCH[1], max(STRETCH[0], want)), 3)
 
 
 def even(x, gain=0.0):
@@ -96,6 +158,38 @@ def even(x, gain=0.0):
     want = 10 ** ((min(12.0, max(-12.0, LEVEL - level(x))) + gain) / 20)
     top = float(np.abs(x).max()) if len(x) else 0
     return x * min(want, .97 / top if top else 1)
+
+
+def tighten(wav, words, most, rate):
+    """(sound, words, how many): silences longer than `most` ({number of a word: seconds before it}) made shorter. Only silence is taken out, never sound, and
+    a little of it always stays."""
+    wav, words = np.asarray(wav, dtype=np.float32), [list(w) for w in words]
+    speech = float(np.percentile(_frames(wav, rate), 90)) if len(wav) else 0
+    hop, n_cut = .01, 0
+    for n in sorted((n for n in most if 0 < n < len(words)), reverse=True):      # from the back, so the times in front stay right
+        a, b = max(0.0, words[n - 1][1] - .08), words[n][0] + .08
+        i = int(a * rate)
+        f = _frames(wav[i:int(b * rate)], rate, hop)
+        quiet = f < .05 * speech
+        run = end = best = 0
+        for k, q in enumerate(quiet):
+            run = run + 1 if q else 0
+            if run > best:
+                best, end = run, k + 1
+        extra = best * hop - max(.03, most[n])
+        if extra < .04:
+            continue
+        cut = i + int((end - best / 2) * hop * rate)                 # out of the middle, so both words keep their own ending and start
+        h, fade = int(extra * rate / 2), int(.004 * rate)
+        front, back = wav[:cut - h].copy(), wav[cut + h:].copy()
+        front[-fade:] *= np.linspace(1, 0, len(front[-fade:]))
+        back[:fade] *= np.linspace(0, 1, len(back[:fade]))
+        wav, gone = np.concatenate([front, back]), 2 * h / rate
+        for w in words[n:]:
+            w[0], w[1] = round(w[0] - gone, 3), round(w[1] - gone, 3)
+        words[n - 1][1] = round(min(words[n - 1][1], words[n][0]), 3)
+        n_cut += 1
+    return wav, words, n_cut
 
 
 def put_marks(wav, words, marks, rate):
@@ -146,3 +240,31 @@ def summary(rows):
     p, m = [r["pace"] for r in good], [r["pitch"] for r in good if r["pitch"]]
     return {"sentences": len(rows), "pace": [min(p), round(float(np.mean(p)), 2), max(p)], "pace_varies": round(float(np.std(p)), 2),
             "pitch": round(float(np.mean(m)), 2) if m else 0, "faults": [[i + 1, *r["faults"]] for i, r in enumerate(rows) if r["faults"]]}
+
+
+def report(rows, lines, words):
+    """What the finished narration is like, and "notes": where it would still sound like a machine. For the log and the page; it never stops a video."""
+    out, notes = summary(rows), []
+    good = [(r, x) for r, x in zip(rows, lines) if r["hz"]]
+    if len(good) < 3:
+        return dict(out, notes=notes)
+    middle = float(np.median([r["hz"] for r, _ in good]))
+    at = [12 * float(np.log2(r["hz"] / middle)) for r, _ in good]
+    leaps = [abs(b - a) for a, b in zip(at, at[1:])]
+    wild = [i + 1 for i, d in enumerate(leaps) if d > LEAP + 3]
+    if len(wild) > max(1, len(good) // 8):
+        notes.append(f"the voice jumps to another pitch {len(wild)} times, as if somebody else took over")
+    gaps = [round(b[0] - a[1], 3) for a, b in zip(words, words[1:]) if ENDING.search(a[2])]
+    odd = sum(b[0] - a[1] > .3 for a, b in zip(words, words[1:]) if not ENDING.search(a[2]) and a[2][-1:] not in ",;:")
+    vary = float(np.std(gaps) / max(.05, np.mean(gaps))) if len(gaps) >= 5 else None
+    if vary is not None and vary < .2:
+        notes.append("the pauses between sentences are all the same length")
+    if odd > max(2, len(words) // 60):
+        notes.append(f"it stops in the middle of a phrase {odd} times")
+    if out.get("pitch") and out["pitch"] < FLAT + .4:
+        notes.append("the voice hardly goes up and down")
+    loud, held = ([a for a, (_, x) in zip(at, good) if x["feel"] in k] for k in (("panic", "surprise", "excited", "angry"), ("suspense", "drama", "sad", "calm")))
+    if len(loud) > 2 and len(held) > 2 and np.mean(loud) < np.mean(held):
+        notes.append("the wild moments don't sound any wilder than the quiet ones")
+    return dict(out, leap=[round(float(np.mean(leaps)), 1), round(max(leaps), 1)], pause=[round(float(np.mean(gaps)), 2), round(float(np.std(gaps)), 2)] if gaps else None,
+                odd_stops=odd, silence=round(1 - sum(b - a for a, b, _ in words) / max(.1, words[-1][1]), 2) if words else None, notes=notes)
