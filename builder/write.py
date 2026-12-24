@@ -12,7 +12,7 @@ import difflib
 import json
 import re
 
-from builder import ask, blueprint, concept, db, examples, learn, original, stage
+from builder import acting, ask, blueprint, concept, db, examples, feel, learn, original, stage
 from studio.jobs import Permanent, Transient
 
 IDEAS = 10
@@ -163,14 +163,25 @@ Cut the story into shots, in order; every word belongs to exactly one shot. Cut 
 or before "and", "so", "because", "until", never inside a phrase. About {shot_words} words each; a blurt may be a shot of its own. Group shots into scenes by
 place, and move to a new place about every ten seconds: five or more, as far as the story allows.
 Every shot shows what its own words mean at that moment, and never the same picture twice in a row. If the words name something that
-isn't on the lists, show gus reacting to it. Things happen TO gus where the story says so: show him buried, chased, soaked, knocked over.
+isn't on the lists, show gus reacting to it.
+ACT IT OUT. For each shot ask: what happens, who does it, with what, and what does it do to their face? Then pick the action that IS that verb ("you kick the
+printer" is kick, never swat or point) and the face that goes with it. Standing, hips and hold are for people who really do nothing, about one shot in six.
+"then" is a second action in the same shot, for words that hold two moments: he walks in, then gasps; he types, then drops the phone. "word" is the word it starts
+on. Use it in about one shot in three. When somebody does something to somebody else, the other one reacts. "looks" = who or what they look at. "talks": true when that
+person is saying the words themselves. Whatever somebody picks up, drops, throws, types on, eats or cuts with goes in "holds".
+THE CAMERA tells it too. Never the same shot and person three times in a row, and the whole story uses at least six kinds. close or face when something sinks in; medium
+or wide when the body does something; track for running and walking; shoulder, then the other one's face, for an argument; low for whoever has the power, high or top for whoever
+lost it; pan to reveal; a reaction shot of somebody else right after something goes wrong; still for a deadpan punchline. The camera only moves for a reason.
+"feel" is the feeling of the moment, and the voice, the face and the camera all follow it: {feels}. It changes with the story, never the same for more than four shots.
+"pause": short or long, a silence right BEFORE this shot's words: before a reveal or a punchline, or after something unexpected, at most one shot in six, and long at most
+four times. "stress": the one word in the shot the teller leans on, or empty. Things happen TO gus where the story says so: show him buried, chased, soaked, knocked over.
 THE FIRST SHOT decides whether anyone keeps watching. It shows trouble that is already happening: gus near the camera (close or medium, on
 gus), upset, with the thing that goes wrong in his hands, on him or right behind him. Never people just standing in a tidy room, never far away.
 
 JSON: {{"scenes": [{{"beat": "beat name", "place": "", "night":
 true, "panic": 1-5 (1 = "this is fine", 5 = screaming; it climbs through the story, and may drop for the last joke), "sfx": "whoosh|pop|hit|rise|none", "shots": [{{"say": "this shot's words, exactly as in the story", "camera": {{"shot",
-"move", "on": "person or spot"}}, "cast": [{{"who", "spot", "does", "mood", "becomes": "a second mood, or empty", "holds",
-"facing", "text": "on the sign or paper they hold", "mess": 0-1 (food splashed on them), "cream": true (only after a cake went in their face)}}], "things": [{{"kind", "spot", "size", "color", "text", "enters"}}], "gone": [], "lamp_falls": false}}]}}],
+"move", "on": "person or spot", "from", "to": "only for pan"}}, "feel", "pause": "short|long, or empty", "stress": "", "cast": [{{"who", "spot", "does", "mood", "then": {{"does", "mood",
+"word"}} (or leave it out), "becomes": "a second mood, or empty", "holds", "looks", "talks": false, "facing", "text": "on the sign or paper they hold", "mess": 0-1 (food splashed on them), "cream": true (only after a cake went in their face)}}], "things": [{{"kind", "spot", "size", "color", "text", "enters"}}], "gone": [], "lamp_falls": false}}]}}],
 "strong": [8-15 single words from the story to colour in the captions], "music": "10-20 words: instrumental, mood", "caption":
 "TikTok caption, 1-2 short sentences, no swearing", "hashtags": [3-5 without #]}}{fix}"""
 
@@ -483,7 +494,7 @@ def shot_problems(project, script):
             if t == last:
                 out.append(f"scene {i} shows the same picture twice in a row ({t[:60]})")
             last = t
-    return out
+    return out + acting.problems(script)
 
 
 HANGING = set("a an the your his her their my its and so but because until or if that which who of to in on at for from with into you he she it they "
@@ -526,8 +537,8 @@ def shots(p, title, story, plot, beat=lambda s: None):
     fix, best, bad = "", None, None
     for _ in range(2):
         beat("Planning the pictures")
-        got = fitted(story, dict(tidy(ask.data(SHOTS_PROMPT.format(story=story, menu=stage.menu(), shot_words=SHOT_WORDS, fix=fix,
-                                                                 gag=f"\nTHE RUNNING GAG, in nearly every scene if the story still has it: {gag}\n" if gag else ""), "shot plan", model=MODEL)), title=title))
+        got = acting.mended(fitted(story, dict(tidy(ask.data(SHOTS_PROMPT.format(story=story, menu=stage.menu(), shot_words=SHOT_WORDS, fix=fix, feels="; ".join(f"{k} ({v[0]})" for k, v in feel.FEELS.items()),
+                                                                 gag=f"\nTHE RUNNING GAG, in nearly every scene if the story still has it: {gag}\n" if gag else ""), "shot plan", model=MODEL)), title=title)))
         notes = shot_problems(p, got)
         if best is None or len(notes) < len(bad):
             best, bad = got, notes
@@ -539,6 +550,48 @@ def shots(p, title, story, plot, beat=lambda s: None):
     first = best["scenes"][0]["shots"]
     first[0] = stage.opening(first[0])
     return best
+
+
+RESHOOT_PROMPT = """These shots of a finished 3D cartoon came out wrong. Plan new pictures for them; every word stays exactly as it is.
+
+THE STORY:
+{story}
+
+THE STAGE. Use only these; nothing else can be drawn:
+{menu}
+
+WHAT IS WRONG (with the pictures as they were planned):
+{wrong}
+
+For each one, find a simpler and clearer picture that shows what its words say: the right action, the right people, nothing in front of their faces. When something
+can't be drawn, show the person it happens to, reacting. Keep the place, and what the shots around it show.
+
+JSON: {{"shots": [{{"shot": number, "camera": {{"shot", "move", "on"}}, "feel", "cast": [{{"who", "spot", "does", "mood", "then": {{"does", "mood", "word"}}, "holds", "looks", "facing", "text"}}],
+"things": [{{"kind", "spot", "size", "color", "text", "enters"}}], "gone": []}}]}}"""
+
+
+def reshoot(script, wrong):
+    """The script with new pictures for the shots in `wrong` ({number from 1: what's wrong}), in one call. Words, order and places stay."""
+    script, k, rows, at = json.loads(json.dumps(script)), 0, [], {}
+    for s in script["scenes"]:
+        for i, x in enumerate(s["shots"]):
+            k += 1
+            if k in wrong:
+                at[k] = (s, i)
+                rows.append(json.dumps({"shot": k, "place": s["place"], "words": x["say"], "wrong": wrong[k], "was": {a: x.get(a) for a in ("camera", "cast", "things")}}))
+    ans = ask.data(RESHOOT_PROMPT.format(story=spoken(script), menu=stage.menu(), wrong="\n".join(rows)), "new pictures", model=MODEL)
+    new = 0
+    for x in ans.get("shots") or [] if isinstance(ans, dict) else []:
+        n = x.get("shot") if isinstance(x, dict) else None
+        if n not in at:
+            continue
+        s, i = at[n]
+        t = stage.tidy(x, s["place"])
+        if t:
+            old = s["shots"][i]
+            s["shots"][i] = dict(t, say=old["say"], feel=old.get("feel"), pause=old.get("pause"), stress=old.get("stress"))      # the voice is recorded already
+            new += 1
+    return acting.mended(script) if new else None
 
 
 def _draft(title, story, openings=()):

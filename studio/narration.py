@@ -398,7 +398,7 @@ def _retakes(x, rate, info, job, raw):
         retake = dict(job, out=str(redo), seed=seed, segments=[
             {"text": parts[i]["text"], "pause_before": 0.0,
              **{k: v for k, v in (segs[parts[i]["seg"]] if parts[i].get("seg", -1) < len(segs) else {}).items()
-                if k in ("exaggeration", "cfg_weight")}} for i in todo])
+                if k in ("exaggeration", "cfg_weight", "temperature", "whole")}} for i in todo])
         try:
             ans = engines.run("chatterbox", "chatterbox_worker", retake)
             y, r2 = read_any_wav(redo)

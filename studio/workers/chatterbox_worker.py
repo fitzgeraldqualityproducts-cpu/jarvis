@@ -5,7 +5,7 @@
 Reads the script one sentence at a time (Chatterbox is best on short passages), with a short pause
 between sentences, then writes one mono WAV. With "reference" (a few seconds of the channel's Kokoro
 voice) it speaks in that voice, so the channel sounds the same, just more natural. With "segments" ([{text,
-exaggeration, cfg_weight, pause_before}], one per script line) each line gets its own delivery: more feeling
+exaggeration, cfg_weight, pause_before, temperature?, whole?}], one per script line; whole = don't split it into sentences) each line gets its own delivery: more feeling
 and a short pause before the payoff, so the big number lands."""
 import json
 import re
@@ -50,7 +50,9 @@ try:
     for si, seg in enumerate(segs):
         skw = {"exaggeration": float(seg.get("exaggeration", kw["exaggeration"])),
                "cfg_weight": float(seg.get("cfg_weight", kw["cfg_weight"]))}
-        for j, s in enumerate(sentences(seg["text"])):
+        if seg.get("temperature"):
+            skw["temperature"] = float(seg["temperature"])
+        for j, s in enumerate([seg["text"]] if seg.get("whole") and len(seg["text"]) <= 260 else sentences(seg["text"])):
             if chunks:
                 pause = max(base_gap, float(seg.get("pause_before", 0))) if j == 0 else base_gap
                 chunks.append(np.zeros(int(rate * pause), dtype=np.float32))

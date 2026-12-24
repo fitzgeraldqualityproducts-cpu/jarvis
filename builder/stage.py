@@ -5,6 +5,8 @@ not on the lists is refused here, so a script can never ask for something the dr
 import math
 import re
 
+from builder.feel import FEELS
+
 ROOM = {"middle": (0, -.1, 0), "left": (-.75, 0, 0), "right": (.75, -.1, 0), "front": (.1, -.75, 0), "back": (.1, .7, 0),
         "wall": (-1.75, 1.93, 1.85), "air": (0, -.6, 1.35), "in front of face": (-.3, -.5, 1.5)}
 PLACES = {
@@ -32,19 +34,26 @@ CAST = {"gus": "the star: young man, messy blond hair, teal hoodie, jeans, red s
         "neighbor": "old neighbour in a pink robe and curlers", "cop": "police officer", "worker": "worker in a helmet",
         "mailman": "mailman in light blue with a cap", "boss": "his boss in a dark suit", "brother": "his brother-in-law: red shirt, big beard", "astronaut": "astronaut in a white space suit"}
 DOES = ("stand", "wave", "panic", "scream", "pour", "hips", "hold", "stumble", "swat", "raise", "point", "walk", "run", "facepalm", "shrug",
-        "dance", "fall", "carry", "call", "announce", "sit", "sleep", "fly", "carried")
-MOODS = ("neutral", "happy", "smug", "worried", "shocked", "angry", "dead inside", "scream")
-HOLDS = ("bottle", "glass", "slipper", "phone", "bucket", "pan", "hammer", "money", "pizza", "cake", "sign", "duck", "cat", "paper", "megaphone", "dog", "cookie")
+        "dance", "fall", "carry", "call", "announce", "sit", "sleep", "fly", "carried", "kick", "stomp", "jump", "cheer", "gasp", "look around", "turn",
+        "pick up", "drop", "throw", "reach", "shove", "hug", "pull", "cry", "laugh", "think", "nod", "shake head", "type", "kneel", "duck down",
+        "trip", "knock", "stand up", "cut", "eat", "sneak")
+GOES = ("walk", "run", "sneak")
+LYING = ("sleep", "fly", "carried")
+AIMED = ("kick", "shove", "reach", "point", "hug", "pull", "knock", "throw", "pick up", "swat")      # done to somebody or something: they face it
+HITS = {"kick": .34, "shove": .36, "swat": .46, "knock": .13}                 # when it lands, seconds after the action starts
+MOODS = ("neutral", "happy", "smug", "worried", "shocked", "angry", "dead inside", "scream", "confused", "sad", "scared", "excited", "disbelief", "frustrated")
+HOLDS = ("bottle", "glass", "slipper", "phone", "bucket", "pan", "hammer", "money", "pizza", "cake", "sign", "duck", "cat", "paper", "megaphone", "dog", "cookie", "clock", "knife")
 OBJECTS = ("bottle", "glass", "slipper", "bucket", "phone", "pan", "hammer", "pizza", "money", "cake", "sign", "boxes", "pizza boxes", "ladder", "cat",
-           "duck", "hole", "car", "police car", "truck", "toast", "paper", "screen", "printer", "megaphone", "dog", "beam", "cookie", "chair")
+           "duck", "hole", "car", "police car", "truck", "toast", "paper", "screen", "printer", "megaphone", "dog", "beam", "cookie", "chair", "clock", "bed", "knife")
 THINGS = OBJECTS + ("papers", "stain", "fire", "smoke", "mosquito", "tag", "flood", "crowd", "jet", "paint", "ducks")
-STAYS = ("stain", "fire", "smoke", "hole", "flood", "boxes", "pizza boxes", "ladder", "truck", "police car", "crowd", "jet", "papers", "printer", "paint", "ducks", "beam")   # damage doesn't undo itself
+STAYS = ("stain", "fire", "smoke", "hole", "flood", "boxes", "pizza boxes", "ladder", "truck", "police car", "crowd", "jet", "papers", "printer", "paint", "ducks", "beam", "bed")   # damage doesn't undo itself
 ENTERS = ("drops", "drives", "pops", "escapes")
 WHOLE = ("flood", "papers", "ducks", "beam", "printer")          # one of each in a place, whatever spot it's given
 BIG = ("truck", "car", "police car")                  # on the road, between the camera and the people: only in far shots
-CAMERAS = ("wide", "medium", "close", "low", "high", "far", "thing")
-DISTANCE = {"wide": 4.0, "medium": 2.45, "close": 1.75, "low": 2.2, "high": 3.0, "two": 3.4, "far": 9.0}      # as in blender_worker.camera
-MOVES = ("push", "crash", "pull", "slide", "shake")
+CAMERAS = ("wide", "medium", "close", "low", "high", "far", "thing", "face", "shoulder", "top")
+DISTANCE = {"wide": 4.0, "medium": 2.45, "close": 1.75, "low": 2.2, "high": 3.0, "two": 3.4, "far": 9.0, "face": 1.2, "shoulder": 2.4, "top": 1.75}      # as in blender_worker.camera
+MOVES = ("push", "crash", "pull", "slide", "shake", "still", "track", "pan", "tilt", "arc")
+SIDES = {"front": 0, "left": -32, "right": 32}
 TURNS = {"camera": 0, "left": -55, "right": 55, "away": 170}
 
 
@@ -54,11 +63,18 @@ def menu():
     return (f"PLACES:\n{places}\nPEOPLE: " + "; ".join(f"{k} ({v})" for k, v in CAST.items()) +
             f"\nACTIONS: {', '.join(DOES)}\nMOODS: {', '.join(MOODS)}\nCAN HOLD: {', '.join(HOLDS)}"
             f"\nTHINGS: {', '.join(THINGS)}. Each takes size 0.5-3 and color #hex. flood = liquid of any colour over the whole floor, size = "
-            f"how deep; papers = loose sheets piling up over the whole floor, size = how deep (3 = up to the neck); boxes = moving boxes, pizza boxes = stacks of them (size = how many); hole = smashed wall (spot wall); jet = liquid bursting from it (same spot); sign, tag, truck, paper and screen show \"text\" (12 letters). screen = the email on an office computer (left desk or right desk, camera thing on that desk). sleep = lies on the floor asleep with Zzz; carried = hangs limp in the arms of the other person in the shot; fly = launched through the air. Someone who holds a sign or paper gets \"text\" too; a paper leaves the face free, a sign covers it. A pizza, cookie or cake in the spot \"in front of face\" is in the mouth of whoever the camera is on. printer = an office printer gone mad, throwing pages (its \"text\" = a big red button that says that). paint = \"text\" painted on every roof (town) or across the Earth (space). ducks = a crowd of hopping rubber ducks over the whole floor, size = how many. dog = a small fluffy white dog, wagging (\"text\" hoodie or tie dresses him, cookie puts one in his mouth). chair = the boss's big swivel chair; a dog, cat or duck in the same spot sits in it. beam = a low wooden beam across the room at forehead height, \"text\" on its sign. megaphone is held with the action announce. Town signs go on roof left, roof right, roof near and far.  enters: drops (falls in), "
+            f"how deep; papers = loose sheets piling up over the whole floor, size = how deep (3 = up to the neck); boxes = moving boxes, pizza boxes = stacks of them (size = how many); hole = smashed wall (spot wall); jet = liquid bursting from it (same spot); sign, tag, truck, paper and screen show \"text\" (12 letters). screen = the email on an office computer (left desk or right desk, camera thing on that desk). sleep = lies asleep with Zzz, on the bed when there's one in the same spot; clock = a ringing alarm clock; bed = a whole bed (set it up in any room to make a bedroom); a phone among the THINGS with \"text\" is a big phone showing that message (camera thing); carried = hangs limp in the arms of the other person in the shot; fly = launched through the air. Someone who holds a sign or paper gets \"text\" too; a paper leaves the face free, a sign covers it. A pizza, cookie or cake in the spot \"in front of face\" is in the mouth of whoever the camera is on. printer = an office printer gone mad, throwing pages (its \"text\" = a big red button that says that). paint = \"text\" painted on every roof (town) or across the Earth (space). ducks = a crowd of hopping rubber ducks over the whole floor, size = how many. dog = a small fluffy white dog, wagging (\"text\" hoodie or tie dresses him, cookie puts one in his mouth). chair = the boss's big swivel chair; a dog, cat or duck in the same spot sits in it. beam = a low wooden beam across the room at forehead height, \"text\" on its sign. megaphone is held with the action announce. Town signs go on roof left, roof right, roof near and far.  enters: drops (falls in), "
             f"drives (rolls in), pops (jumps up, like toast), escapes (flies out through the window). Stay until \"gone\" lists them: {', '.join(STAYS)}."
             f"\nLAMP: \"lamp_falls\": true in a living_room shot knocks the lamp over; it stays down."
             f"\nCAMERA: {', '.join(CAMERAS)} (thing = a close look at one thing; far = the whole street, or the town from much higher up); moves: {', '.join(MOVES)}"
-            f"\nFACING: {', '.join(TURNS)}")
+            f"\nFACING: {', '.join(TURNS)}"
+            "\nHOW THE NEW ACTIONS LOOK: gasp = jumps back, hands to the cheeks; stomp = a tantrum; turn = whips round to us; pick up = bends down and takes what they "
+            "hold; drop = it slips out of their hand; throw = hurls what they hold; pull = tugs with all their weight; type = thumbs on a phone they hold, or keys; kneel = begs; "
+            "duck down = folds up small; trip = falls flat on the face (fall = onto the back); sneak = tiptoes; cut = saws with a knife; cry = fountains of tears. "
+            "kick, shove, swat and knock hit whoever or whatever stands next to them, and it shakes or stumbles."
+            "\nMORE CAMERA: face = only the face, for the moment it sinks in; shoulder = past one person's shoulder at the face of the other, for arguments (two people); "
+            "top = from above, somebody small and helpless; low = from the floor, somebody scary or big. Moves: track = runs along beside them; pan = swings over to \"to\" (a person or spot) "
+            "halfway, to reveal it; tilt = from the feet up to the face; arc = circles them; still = doesn't move, for a deadpan joke. \"from\": front, left or right.")
 
 
 def _pick(v, allowed, default):
@@ -76,6 +92,7 @@ def tidy(x, place):
             cast.append({"who": c["who"], "spot": _pick(c.get("spot"), [k for k in spots if spots[k][2] < .1], "middle"), "does": _pick(c.get("does"), DOES, "stand"),
                          "mood": _pick(c.get("mood"), MOODS, "neutral"), "becomes": _pick(c.get("becomes"), MOODS, None),
                          "holds": _pick(c.get("holds"), HOLDS, None), "facing": _pick(c.get("facing"), TURNS, "camera"),
+                         "next": _next(c.get("then")), "looks": c.get("looks") if c.get("looks") in (*CAST, *spots, "camera") else None, "talks": bool(c.get("talks")),
                          "text": str(c.get("text") or "")[:12], "mess": min(1.0, max(0.0, _num(c.get("mess"), 0))), "cream": bool(c.get("cream"))})
     if place == "town":
         cast = []
@@ -85,8 +102,18 @@ def tidy(x, place):
     cam = x.get("camera") if isinstance(x.get("camera"), dict) else {}
     return {"cast": cast[:3], "things": things, "gone": [k for k in x.get("gone") or [] if k in STAYS],
             "lamp_falls": bool(x.get("lamp_falls")) and place == "living_room", "shows": str(x.get("shows") or "")[:200],
-            "camera": {"shot": _pick(cam.get("shot"), CAMERAS, "medium" if cast else "thing"), "move": _pick(cam.get("move"), MOVES, "push"),
+            "feel": str(x.get("feel") or "").lower() if str(x.get("feel") or "").lower() in FEELS else None,
+            "pause": _pick(x.get("pause"), ("short", "long"), None), "stress": str(x.get("stress") or "")[:30],
+            "camera": {**({"from": cam["from"]} if cam.get("from") in SIDES else {}), **({"to": cam["to"]} if cam.get("to") in [c["who"] for c in cast] + list(spots) else {}),
+                       "shot": _pick(cam.get("shot"), CAMERAS, "medium" if cast else "thing"), "move": _pick(cam.get("move"), MOVES, "push"),
                        "on": _pick(cam.get("on"), [c["who"] for c in cast] + list(spots), None)}}
+
+
+def _next(x):
+    """The second thing somebody does in a shot: {"does", "mood", "word": it starts as this word is said}, or None."""
+    if not isinstance(x, dict) or x.get("does") not in DOES or x["does"] in ("carry", "carried"):
+        return None
+    return {"does": x["does"], "mood": _pick(x.get("mood"), MOODS, None), "word": str(x.get("word") or "")[:30]}
 
 
 def _thing(t, spots):
@@ -103,7 +130,7 @@ def carry(scenes):
     the shot says it's gone. Shots seen again show it as it was left (no second falling lamp, no flood rising from nothing)."""
     out, left = [], {}
     for s in scenes:
-        shots = []
+        shots, dirty = [], {}                                       # who is covered in what, to the end of the scene
         for x in s["shots"]:
             was = left.setdefault(s["place"], {"things": {}, "lamp": False})
             for k in x["gone"]:
@@ -118,7 +145,12 @@ def carry(scenes):
             for t in things:
                 if t["kind"] in STAYS:
                     was["things"][(t["kind"], None if t["kind"] in WHOLE else t["spot"])] = t
-            shots.append(dict(x, things=things[:7], lamp="falls" if x["lamp_falls"] and not was["lamp"] else "down" if was["lamp"] else ""))
+            cast = []
+            for c in x["cast"]:
+                was_on = dirty.get(c["who"], (0, False))
+                dirty[c["who"]] = (max(was_on[0], c["mess"]), was_on[1] or bool(c.get("cream")))
+                cast.append(dict(c, mess=dirty[c["who"]][0], cream=dirty[c["who"]][1]))
+            shots.append(dict(x, cast=cast, things=things[:7], lamp="falls" if x["lamp_falls"] and not was["lamp"] else "down" if was["lamp"] else ""))
             was["lamp"] = was["lamp"] or x["lamp_falls"]
         out.append(dict(s, shots=shots))
     return out
@@ -133,7 +165,7 @@ def _num(v, default):
 
 def text(shot):
     """What a shot shows in a few words, to notice two that are the same."""
-    return " ".join([shot["camera"]["shot"]] + [f"{c['who']} {c['does']} {c['mood']} {c['spot']} {c['holds'] or ''}" for c in shot["cast"]] +
+    return " ".join([shot["camera"]["shot"]] + [f"{c['who']} {c['does']} {c['mood']} {c['spot']} {c['holds'] or ''} {(c.get('next') or {}).get('does', '')}" for c in shot["cast"]] +
                     [f"{t['kind']} {t['spot']}" for t in shot["things"]])
 
 
@@ -144,7 +176,7 @@ QUIET = ("stand", "sit", "walk", "wave", "hold", "point", "hips")
 def calm(shot):
     """True when a shot shows people just being there: nobody upset, nobody doing much, and nothing gone wrong around them."""
     return bool(shot["cast"]) and not shot["things"] and not shot["lamp_falls"] and all(
-        c["does"] in QUIET and c["mood"] in CALM and c["becomes"] in (None, *CALM) and not c["mess"] for c in shot["cast"])
+        c["does"] in QUIET and c["mood"] in CALM and c["becomes"] in (None, *CALM) and not c["mess"] and (c.get("next") or {}).get("does", "stand") in QUIET for c in shot["cast"])
 
 
 def opening(shot):
@@ -155,9 +187,9 @@ def opening(shot):
     cam = shot["camera"]
     who = next((c for c in shot["cast"] if c["who"] == cam["on"]), next((c for c in shot["cast"] if c["who"] == "gus"), shot["cast"][0]))
     moving = who["does"] in ("walk", "run")
-    if cam["shot"] in ("wide", "high", "far", "medium"):
+    if cam["shot"] in ("wide", "high", "far", "medium", "top", "shoulder"):
         cam = dict(cam, shot="medium" if moving or shot["things"] or who["holds"] else "close", on=who["who"])
-    if cam["move"] in ("pull", "slide"):
+    if cam["move"] in ("pull", "slide", "pan", "tilt", "still"):
         cam = dict(cam, move="push")
     cam = dict(cam, tight=True)                                     # on that one person, also when others are there
     cast = [dict(c, becomes="shocked") if c is who and c["mood"] in CALM and c["becomes"] in (None, *CALM) else c for c in shot["cast"]]
@@ -209,8 +241,70 @@ def _printer(p, t, cast):
         p["toss"] = 1 if p["at"][0] >= min(cast, key=lambda c: abs(c["at"][0] - p["at"][0]))["at"][0] else -1
 
 
+def _spot_of(name, shot, cast, spots):
+    """Where a person or spot is, at eye or thing height."""
+    who = next((p for p in cast if p["who"] == name), None)
+    if who:
+        return [who["at"][0], who["at"][1], .8 if who["does"] in ("sit", "sleep", "kneel", "fall") else 1.4]
+    x, y, z = spots[name]
+    return [x, y, z + .3 if z > .1 or any(t["spot"] == name for t in shot["things"]) else .15]
+
+
+def _play(cast, props, shot, seconds, spots):
+    """What people do to each other and to things: they face it, stand close enough, look at it, and it reacts when it's hit."""
+    here = {c["who"]: c for c in shot["cast"]}
+    solid = [(t, p) for t, p in zip(shot["things"], props) if t["kind"] in OBJECTS and t["spot"] not in ("in front of face", "wall", "air") and p["at"][1] < .9 and not p.get("face")]
+    for p in cast:
+        c, then = here[p["who"]], (p.get("next") or [None, 0])
+        doing = [(d, t) for d, t in ((p["does"], 0), (then[0], then[1])) if d in AIMED]
+        looks = c.get("looks")
+        other = next((o for o in cast if o["who"] == looks), None) or next((o for o in cast if o is not p), None)
+        thing = next(((t, q) for t, q in solid if t["spot"] == looks), None) or min(solid, key=lambda r: abs(r[1]["at"][0] - p["at"][0]), default=None)
+        if doing and doing[0][0] in ("kick", "swat", "pull", "knock", "pick up", "reach") and thing and looks not in CAST or not other:
+            aim = thing and ("thing", thing[1])
+        else:
+            aim = ("person", other)
+        if doing and aim:
+            kind, q = aim
+            does, t = doing[0]
+            dx = q["at"][0] - p["at"][0]
+            side = 1 if dx >= 0 else -1
+            if does in ("kick", "shove", "hug", "pull", "knock"):
+                gap = {"hug": .44, "shove": .88, "kick": .82}.get(does, .62) if kind == "person" else .45 * q.get("size", 1) + .36
+                if abs(q["at"][1] - p["at"][1]) < 1.2 and q["at"][2:3] < [.6]:
+                    p["at"] = [round(q["at"][0] - side * gap, 3), q["at"][1]]
+            if abs(dx) > .15 and not (p.get("text") and "paper" in p.get("holds", {})):
+                p["turn"] = side * (72 if does in ("kick", "shove", "hug", "pull", "knock") else 52)
+            if does in HITS:
+                at = round(t + HITS[does], 2)
+                if kind == "thing":
+                    q["hit"], q["hit_way"] = [at], side
+                elif does != "knock" and q["does"] in QUIET and not q.get("next"):
+                    q["next"] = ["stumble", at]
+            if does == "hug" and kind == "person" and q["does"] in QUIET and not q.get("next"):
+                q["next" if t else "does"] = ["hug", t] if t else "hug"
+                q["turn"] = -p["turn"]
+        if looks == "camera" or p["does"] in ("type", "sleep"):
+            see = [[0, "camera"]] if p["does"] != "type" else [[0, [p["at"][0] + math.sin(math.radians(p["turn"])) * .4, p["at"][1] - math.cos(math.radians(p["turn"])) * .4, 1.0]]]
+        elif looks and looks != p["who"]:
+            see = [[0, "camera"], [round(min(.3, seconds * .2), 2), _spot_of(looks, shot, cast, spots)]]
+        elif other:                                                 # people look at each other, and now and then at us
+            see = [[0, _spot_of(other["who"], shot, cast, spots)]]
+            if shot.get("feel") == "funny" or p["who"] == "gus" and seconds > 1.6:
+                see.append([round(seconds * .62, 2), "camera"])
+        elif thing and shot.get("feel"):
+            q = thing[1]["at"]
+            see = [[0, "camera"], [round(seconds * .25, 2), [q[0], q[1], q[2] + .35]], [round(seconds * .7, 2), "camera"]]
+        else:
+            see = [[0, "camera"]]
+        p["looks"] = see
+
+
 def order(shot, place, night, seconds, out, seed=0):
-    """The drawing order for blender_worker.py."""
+    """The drawing order for blender_worker.py. shot["fix"] (from make.rehearse) = a camera that shows more, when somebody was out of the picture."""
+    fix = shot.get("fix") or {}
+    if fix.get("shot"):
+        shot = dict(shot, camera=dict(shot["camera"], shot=fix["shot"], move="push"))
     spots = PLACES[place]["spots"]
     cast, props = [], []
     for i, c in enumerate(shot["cast"]):
@@ -229,6 +323,17 @@ def order(shot, place, night, seconds, out, seed=0):
                 p["does"] = "fly"
         if c["becomes"]:
             p["then"] = [c["becomes"], round(seconds * .3, 2)]
+        if c.get("next") and seconds > .8 and "in_arms" not in p:
+            at = round(min(max(.25, c.get("next_at") or seconds * .45), seconds - .35), 2)
+            p["next"] = [c["next"]["does"], at]
+            if c["next"]["mood"]:
+                p["then"] = [c["next"]["mood"], at]
+        if c.get("talks"):
+            p["talks"] = True
+        if c["does"] == "sleep" and any(t["kind"] == "bed" and t["spot"] == c["spot"] for t in shot["things"]):
+            p["bed"] = True
+        elif any(t["kind"] == "bed" and t["spot"] == c["spot"] for t in shot["things"]):
+            p["at"][1] -= .85                                      # beside the bed, not in the middle of it
         if c["holds"]:
             p["holds"] = {c["holds"]: "both" if c["does"] == "carry" else "R"}
         if c.get("text"):
@@ -256,7 +361,7 @@ def order(shot, place, night, seconds, out, seed=0):
         if t["kind"] == "stain":
             p["at"][2] += .02
             p["r"] = .18 * t["size"]
-        elif t["kind"] in ("tag", "sign", "truck", "paper", "screen", "printer", "paint", "beam", "dog"):
+        elif t["kind"] in ("tag", "sign", "truck", "paper", "screen", "printer", "paint", "beam", "dog", "clock", "phone"):
             p["text"] = t["text"] or {"tag": "NEW", "sign": "SORRY"}.get(t["kind"], "")
         if t["kind"] == "printer":                                  # as big as a person it would hide everybody
             _printer(p, t, cast)
@@ -277,7 +382,19 @@ def order(shot, place, night, seconds, out, seed=0):
         if t["enters"]:
             p[t["enters"]] = True if t["enters"] in ("drops", "pops", "escapes") else (-7.0 if spot[0] < 0 else 7.0)
         props.append(p)
+    lies = next((p for p in props if p["kind"] == "bed"), None)
+    moved = {}
+    for p, t in zip(props, shot["things"]):                         # what would be inside the bed is on it, in front
+        if lies and p is not lies and t["kind"] in OBJECTS and p["at"][2] < .4 and not p.get("face") and abs(p["at"][0] - lies["at"][0]) < 1.15 and abs(p["at"][1] - lies["at"][1]) < .6:
+            p["at"] = [lies["at"][0] - .3, lies["at"][1] - .36, .43]
+            p["size"], moved[t["spot"]] = min(p["size"], .9), p["at"]
+    _play(cast, props, shot, seconds, spots)
+    for p in cast:                                                  # walking goes past the bed, not through it
+        if lies and p["does"] in GOES and abs(p["at"][0] - lies["at"][0]) < 2.6:
+            p["at"][1] = min(p["at"][1], round(lies["at"][1] - 1.25, 3))
     cam, on = shot["camera"], shot["camera"]["on"]
+    if on in moved and cam["shot"] == "thing":
+        spots = dict(spots, **{on: moved[on]})
     focus = on if on in CAST else list(spots[on]) if on else (cast[0]["who"] if cast else props[0]["at"])
     view = "sky" if place == "town" else cam["shot"]
     if view in ("low", "close", "medium") and any(t["kind"] == "printer" and t["spot"] == on for t in shot["things"]):
@@ -286,12 +403,27 @@ def order(shot, place, night, seconds, out, seed=0):
         near = min(math.hypot(c["at"][0] - focus[0], c["at"][1] - focus[1]) for c in cast)
         if near > (1.6 if view == "wide" else 1.0):                 # aimed at a far window, the camera would leave everybody out
             focus = cast[0]["who"]
-    if any(p["does"] in ("fly", "carried", "sleep") for p in cast) and view in ("medium", "close", "low", "two"):
+    acts = {d for p in cast for d in (p["does"], (p.get("next") or [None])[0])}
+    past = None
+    if view == "shoulder":                                          # two people who face each other, or it's just a close look
+        b = next((p for p in cast if p["who"] == focus), cast[-1] if cast else None)
+        a = next((p for p in cast if p is not b), None)
+        if a and b and not acts & {"trip", "fall", *LYING, "walk", "run", "sneak"}:
+            side = 1 if b["at"][0] >= a["at"][0] else -1
+            mid = max(-.6, min(.7, (a["at"][0] + b["at"][0]) / 2))
+            a["at"], b["at"] = [round(mid - side * .62, 3), -.1], [round(mid + side * .62, 3), -.1]
+            a["turn"], b["turn"], focus, past = side * 88, -side * 62, b["who"], a["who"]
+            a["looks"], b["looks"] = [[0, [*b["at"], 1.4]]], [[0, [*a["at"], 1.4]]]
+        else:
+            view = "medium"
+    if acts & {"trip", *LYING} and view in ("medium", "close", "low", "two", "face", "top"):
         view = "wide"                                               # a whole body lying sideways needs the room
-    if view == "close" and any({"megaphone", "sign", "cake"} & set(p.get("holds", {})) or "paper" in p.get("holds", {}) and p.get("text") for p in cast if p["who"] == focus):
+    if view in ("close", "face") and acts & {"jump", "cheer", "fall", "pick up", "kick", "duck down", "stomp", "run", "dance", "throw", "drop"}:
+        view = "medium"                                             # up close the action itself would be out of the picture
+    if view in ("close", "face") and any({"megaphone", "sign", "cake"} & set(p.get("holds", {})) or "paper" in p.get("holds", {}) and p.get("text") for p in cast if p["who"] == focus):
         view = "medium"                                             # up close it hides the face, or its words are cut off
     reads = next((p for p in cast if "paper" in p.get("holds", {}) and p.get("text")), None)
-    if reads and view in ("medium", "close", "low"):                # words are to be read: near whoever holds them, all of the page in it
+    if reads and view in ("medium", "close", "low", "face", "top"):                # words are to be read: near whoever holds them, all of the page in it
         view, focus, cam = "medium", reads["who"], dict(cam, tight=True, move="push" if cam["move"] == "crash" else cam["move"])
     aloft = any(p["does"] == "raise" and p.get("holds") for p in cast)
     if aloft and view == "low":
@@ -308,6 +440,11 @@ def order(shot, place, night, seconds, out, seed=0):
     if view == "thing" and any(t["kind"] == "dog" and t["spot"] == on for t in shot["things"]):
         lap = .5 if any(t["kind"] == "chair" and t["spot"] == on for t in shot["things"]) else 0
         focus, back = [focus[0], focus[1], focus[2] + .33 + lap], back * 1.25    # his face, not his feet
+    if view == "thing":
+        tall = next((t for t in shot["things"] if t["kind"] in ("clock", "phone", "bed") and (not on or t["spot"] == on)), None)
+        if tall:                                                    # its middle, not its feet
+            up, more = {"clock": (.15, .95), "phone": (.4 if tall["text"] else .05, 1.15 if tall["text"] else 1.0), "bed": (.35, 2.3)}[tall["kind"]]
+            focus, back = [focus[0], focus[1], focus[2] + up * tall["size"]], more * max(.8, tall["size"])
     if view == "sky" and any(t["kind"] == "paint" for t in shot["things"]):
         back = {"far": 1.15, "high": .85}.get(cam["shot"], .7)      # near enough to read the roofs
     if view in ("medium", "low", "wide") and len(cast) > 1 and place != "town" and not (cam.get("tight") and view != "wide"):
@@ -320,6 +457,10 @@ def order(shot, place, night, seconds, out, seed=0):
         xs += [p["at"][0] for p in props if p["kind"] == "printer" and abs(p["at"][1] - cast[0]["at"][1]) < .7]      # it's one of them
         view, focus = "two" if view != "wide" else "wide", [sum(xs) / len(xs), cast[0]["at"][1], 1.0 if view != "wide" else .8]
         back = min(1.6, max(1.0, (max(xs) - min(xs) + 1.1) / (1.75 if view == "two" else 2.35)))      # both of them fit, arms and all
+    elif view in ("high", "top") and len(cast) > 1 and place != "town" and not cam.get("tight"):
+        xs = [c["at"][0] for c in cast]                             # looking down on all of them, not only on one
+        focus, back = [sum(xs) / len(xs), cast[0]["at"][1], .6], min(1.4, max(.8, (max(xs) - min(xs) + .9) / 1.9))
+        view = "high"
     if aloft and view in ("medium", "two"):                         # room for what's held above the head
         if view == "medium" and any("sign" in p.get("holds", {}) for p in cast):
             view, back = "wide", 1.02
@@ -368,10 +509,34 @@ def order(shot, place, night, seconds, out, seed=0):
     angle = 0 if view in ("far", "sky") or place == "space" else (-14, 10, -6, 16)[seed % 4]
     if cast and view in DISTANCE:
         _clear(props, cast, view, focus, angle, back)
-    move = "still" if cam["move"] == "slide" and any(c["does"] in ("walk", "run") for c in cast) else cam["move"]      # or they'd leave the picture
+    if shot.get("feel") and angle and view not in ("thing", "screen") and not reads:      # a bolder side, and not always the same one
+        angle = SIDES[cam["from"]] if cam.get("from") else (-20, 12, -8, 24)[seed % 4]
+        angle = max(-18, min(18, angle)) if view == "wide" else angle
+    move, goer = cam["move"], next((c for c in cast if c["does"] in GOES and focus == c["who"]), None)
+    if goer and view in ("medium", "close", "low", "face", "high"):
+        move = "track"                                              # beside them all the way
+        goer["far"] = 1
+    elif move == "track" or move == "slide" and any(c["does"] in GOES for c in cast):
+        move = "still" if any(c["does"] in GOES for c in cast) else "push"      # or they'd leave the picture
+    to = None
+    if move == "pan":
+        to = _spot_of(cam["to"], shot, cast, spots) if cam.get("to") and cam["to"] != focus else None
+        move = "pan" if to and view in ("medium", "close", "face", "low") and not reads else "push"
+    if move in ("tilt", "arc") and view not in ("medium", "close", "low", "two"):
+        move = "push"
+    back = round(back * fix.get("back", 1), 3)
     out = {"set": place, "night": night, "seconds": seconds, "out": str(out), "cast": cast, "props": props, "seed": seed,
-           "camera": {"shot": view, "move": move, "on": focus, "angle": angle, "back": back, "side": side, "over": round(.36 * heap + .55, 3) if heap else 0,
-                      "up": .45 if view == "wide" and any(p["does"] == "raise" and "sign" in p.get("holds", {}) for p in cast) else 0}}
+           "camera": {"shot": view, "move": move, "on": focus, "angle": angle, "back": back, "side": side, "past": past, "to": to,
+                      "hand": .005 if shot.get("feel") in ("panic", "suspense") and move in ("push", "still", "pan") and view in ("medium", "close", "low", "two", "face") else 0,
+                      "over": round(.36 * heap + .55, 3) if heap else 0,
+                      "up": .5 if view == "high" and isinstance(focus, list) else .45 if view == "wide" and any(p["does"] == "raise" and "sign" in p.get("holds", {}) for p in cast) else 0}}
+    out["throws"] = {}
+    for c in shot["cast"]:                                          # what's thrown goes at whoever they look at, and just past them
+        a, b = (next((p for p in cast if p["who"] == who), None) for who in (c["who"], c.get("looks")))
+        if a and "throw" in (a["does"], (a.get("next") or [""])[0]) and len(cast) > 1 and a is not b:
+            b = b or next(p for p in cast if p is not a)
+            way = 1 if b["at"][0] >= a["at"][0] else -1
+            out["throws"][a["who"]] = [round(b["at"][0] + way * .3, 3), b["at"][1], 1.15]
     if shot.get("lamp"):
         out["lamp_falls"] = .3 if shot["lamp"] == "falls" else -.7
     return out

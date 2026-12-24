@@ -1148,3 +1148,180 @@ def test_a_polished_story_may_run_a_few_words_long(monkeypatch):
     assert write.LONGEST * want < n <= write.POLISHED * want
     asked = _answers(monkeypatch, [GOOD, dict(FINE, gaps=GAPS), better, FINE])
     assert "kitchen" in write.spoken(write.write(vid)) and len(asked) == 4 and "cut one somewhere else" in asked[2]
+
+
+# ------------------------------------------------------------------------------------------ acting, camera and voice (phase 5)
+def _acted_script(*shots, place="office", panic=2):
+    return write.tidy({"title": "T", "scenes": [{"place": place, "panic": panic, "shots": list(shots)}]})
+
+
+def _beat(say, does="stand", feel="calm", **k):
+    return {"say": say, "feel": feel, "camera": {"shot": "medium", "on": "gus"}, "cast": [{"who": "gus", "does": does, "mood": "neutral", "spot": "middle", **k}]}
+
+
+def test_the_words_are_acted_out_and_never_rewritten():
+    from builder import acting
+    s = _acted_script(_beat("You kick the desk", feel="angry"), _beat("and then you run.", feel="panic"))
+    before = write.spoken(s)
+    low = acting.relevance(s)
+    assert low["weak"] == [1, 2] and any("kick" in m for r in acting.report(s) for m in r[2])
+    acting.mended(s)
+    assert [x["cast"][0]["does"] for x in s["scenes"][0]["shots"]] == ["kick", "run"]
+    assert write.spoken(s) == before and acting.relevance(s)["score"] > low["score"]
+
+
+def test_standing_still_on_purpose_is_no_fault():
+    from builder import acting
+    still = _acted_script(_beat("Nobody says a word.", feel="funny", mood="dead inside"))["scenes"][0]["shots"][0]
+    lazy = _acted_script(_beat("Nobody says a word.", feel="excited"))["scenes"][0]["shots"][0]
+    assert "nobody does anything" not in acting.score(still, "office")[1] and "nobody does anything" in acting.score(lazy, "office")[1]
+
+
+def test_a_screen_that_says_snooze_needs_nobody_asleep():
+    from builder import acting
+    assert not acting.told("and it says, snooze.", "")
+
+
+def test_a_second_action_starts_on_its_word():
+    from builder import make
+    s = _acted_script(_beat("You walk in and then you gasp loudly", "walk", then={"does": "gasp", "mood": "shocked", "word": "gasp"}))
+    words = [[i * .4, i * .4 + .3, w] for i, w in enumerate(write.spoken(s).split())]
+    x = make.timeline(s, {"seconds": 3.6, "words": words}, 15)[0]
+    assert x["cast"][0]["next_at"] == pytest.approx(6 * .4 - .1, abs=.01)
+    o = stage.order(x, "office", False, x["seconds"], "x")
+    assert o["cast"][0]["next"][0] == "gasp" and o["cast"][0]["then"][0] == "shocked"
+
+
+def test_what_is_thrown_goes_at_the_other_one():
+    s = _acted_script({"say": "He throws it at you", "feel": "angry", "camera": {"shot": "medium", "on": "boss"}, "cast": [
+        {"who": "boss", "does": "throw", "mood": "angry", "spot": "right", "holds": "clock", "looks": "gus"}, {"who": "gus", "does": "duck down", "mood": "scared", "spot": "left"}]})
+    o = stage.order(s["scenes"][0]["shots"][0], "office", False, 2, "x")
+    him = {c["who"]: c["at"][0] for c in o["cast"]}
+    assert o["throws"]["boss"][0] < him["gus"] < him["boss"]
+
+
+def test_nobody_walks_through_the_bed():
+    s = _acted_script(dict(_beat("You walk", "walk", facing="right"), things=[{"kind": "bed", "spot": "middle"}]), place="living_room")
+    o = stage.order(s["scenes"][0]["shots"][0], "living_room", False, 2, "x")
+    bed = next(p for p in o["props"] if p["kind"] == "bed")
+    assert o["cast"][0]["at"][1] <= bed["at"][1] - 1.2
+
+
+def test_the_voice_plan_keeps_every_word_and_stays_in_the_safe_range():
+    from builder import feel
+    s = _acted_script(dict(_beat("Everything is fine today.", feel="calm")), dict(_beat("Then the whole ceiling", feel="surprise"), stress="ceiling"),
+                      dict(_beat("falls right on your head.", feel="surprise"), pause="short"), panic=5)
+    lines = feel.voice_lines(s)
+    assert " ".join(r["text"] for r in lines) == write.spoken(s) and lines[0]["pause"] == 0
+    assert lines[0]["exaggeration"] < lines[1]["exaggeration"] <= feel.FEELING[1]
+    assert {m[1] for m in feel.marks(s)} == {"pause", "stress"} and set(feel.FEELS) >= {r["feel"] for r in lines}
+
+
+def test_the_checks_hear_a_flat_a_rushed_and_a_cut_off_line():
+    from builder import delivery
+    t = np.arange(24000 * 3) / 24000
+    fade = np.minimum(1, np.minimum(t, 3 - t) * 10)
+    flat = (np.sin(np.cumsum(2 * np.pi * (130 + 4 * np.sin(2 * np.pi * .7 * t)) / 24000)) * .4 * fade).astype(np.float32)
+    lively = (np.sin(np.cumsum(2 * np.pi * (130 + 40 * np.sin(2 * np.pi * .7 * t)) / 24000)) * .4 * fade).astype(np.float32)
+    assert delivery.heard(flat, 24000, 8)["faults"] == ["flat"]
+    assert delivery.heard(lively, 24000, 8)["faults"] == [] and delivery.pitch(lively, 24000) > delivery.pitch(flat, 24000)
+    assert "rushed" in delivery.heard(lively, 24000, 24)["faults"]
+    assert "cut off" in delivery.heard(lively[:36000], 24000, 5)["faults"]
+    assert abs(delivery.level(delivery.even(lively * .2)) - delivery.level(delivery.even(lively))) < .2
+
+
+def test_a_pause_never_cuts_a_word_and_moves_the_later_ones():
+    from builder import delivery
+    rate, tone = 24000, lambda n: (np.sin(np.arange(int(24000 * n)) / 12) * .4).astype(np.float32)
+    wav = np.concatenate([tone(.5), np.zeros(int(.1 * rate), np.float32), tone(.5)])
+    words = [[0, .5, "one"], [.6, 1.1, "two"]]
+    out, moved, done = delivery.put_marks(wav, words, [(1, "pause", .4)], rate)
+    assert done["pauses"] == 1 and moved[1][0] == pytest.approx(.9, abs=.02) and len(out) / rate == pytest.approx(1.4, abs=.02)
+    out, moved, done = delivery.put_marks(tone(1.1), [[0, .55, "one"], [.55, 1.1, "two"]], [(1, "pause", .4)], rate)
+    assert done["pauses"] == 0 and len(out) == len(tone(1.1))
+
+
+def _chatterbox(jobs):
+    from clipper import media
+
+    def fake(tool, worker, job, timeout):
+        jobs.append(job)
+        parts, pos, wav = [], 0, []
+        for i, s in enumerate(job["segments"]):
+            n = int(24000 * .35 * len(s["text"].split()))
+            t = np.arange(n) / 24000
+            wav.append((np.sin(np.cumsum(2 * np.pi * (130 + 40 * np.sin(2 * np.pi * .7 * t)) / 24000)) * .4 * np.minimum(1, np.minimum(t, n / 24000 - t) * 10)).astype(np.float32))
+            parts.append({"seg": i, "text": s["text"], "start": pos, "end": pos + n})
+            pos += n
+        media.write_wav(Path(job["out"]), np.concatenate(wav), 24000)
+        return {"parts": parts, "rate": 24000}
+    return fake
+
+
+def test_each_sentence_gets_its_own_feeling(tmp_path, monkeypatch):
+    from builder import make
+    from studio import engines, narration, video, voicecheck
+    jobs, story = [], _acted_script(_beat("Everything is completely fine today.", feel="calm"), _beat("Then the ceiling falls on your head!", feel="panic"))
+    monkeypatch.setattr(engines, "RUNNER", _chatterbox(jobs))
+    monkeypatch.setattr(voicecheck, "on", lambda: False)
+    monkeypatch.setattr(narration, "SYNTH", lambda t, v, s: (np.zeros(24000, np.float32) + .1, 24000))
+    monkeypatch.setattr(video, "word_times", lambda *a, **k: ([], {"method": "even spread"}))
+    said = make.voice(story, tmp_path)
+    segs = jobs[0]["segments"]
+    assert len(segs) == 2 and all(s["whole"] for s in segs) and segs[0]["exaggeration"] < segs[1]["exaggeration"]
+    assert [w[2] for w in said["words"]] == write.spoken(story).split() and said["delivery"]["feelings"] == ["calm", "panic"]
+    n = len(jobs)
+    assert make.voice(story, tmp_path) == said and len(jobs) == n               # recorded once
+
+
+def test_the_rehearsal_steps_back_until_somebody_is_seen(tmp_path, monkeypatch):
+    from builder import blender, make
+    shots = [dict(x, place="office", night=False, seconds=2.0) for x in _acted_script(_beat("You wave", "wave"), _beat("and wave again", "wave"))["scenes"][0]["shots"]]
+    asked = []
+
+    def look(orders, w, h, fps, timeout=900):
+        asked.append(len(orders))
+        good = {"gus": {"in": 1, "free": 1, "moves": .1, "size": .2}}
+        return [good if o["camera"]["back"] > 1 or i == 0 and len(orders) == 2 else {"gus": {"in": .1, "free": .1, "moves": .1, "size": .2}} for i, o in enumerate(orders)]
+    monkeypatch.setattr(blender, "rehearse", look)
+    out, got = make.rehearse(shots, tmp_path)
+    assert asked == [2, 1] and "fix" not in out[0] and out[1]["fix"] == {"back": 1.25} and got["hidden"] == []
+    make.rehearse(shots, tmp_path)
+    assert asked == [2, 1]                                                       # remembered
+
+    def broken(*a, **k):
+        raise blender.BlenderError("no")
+    monkeypatch.setattr(blender, "rehearse", broken)
+    assert make.rehearse(shots[:1], tmp_path) == (shots[:1], [])                 # drawn without it
+
+
+def test_broken_shots_are_planned_and_drawn_again_once(monkeypatch, studio_box):
+    from builder import worker
+    vid = _made(monkeypatch, {"score": 5, "problems": [{"shot": 2, "level": "major", "what": "nobody swings"}]})
+    story = json.loads(json.dumps(STORY))
+    for s in story["scenes"]:
+        for x in s["shots"]:
+            x["feel"] = "funny"
+    db.update("videos", vid, script=write.tidy(story))
+    words, asked = write.spoken(write.tidy(story)), []
+    monkeypatch.setattr(write, "reshoot", lambda script, wrong: asked.append(dict(wrong)) or script)
+    _run_until_idle()
+    v = db.video(vid)
+    assert asked == [{2: "nobody swings"}] and v["state"] == "held" and v["meta"]["repaired"] == [2] and write.spoken(v["script"]) == words
+
+
+def test_new_pictures_never_touch_the_words(monkeypatch):
+    s = _acted_script(dict(_beat("You kick it", feel="angry"), pause="short"), _beat("and leave.", feel="sad"))
+    ans = {"shots": [{"shot": 1, "say": "Something else", "feel": "calm", "camera": {"shot": "low", "on": "gus"}, "cast": [{"who": "gus", "does": "kick", "mood": "angry", "spot": "left"}]}, {"shot": 9}]}
+    monkeypatch.setattr(claude, "RUNNER", lambda *a: json.dumps(ans))
+    new = write.reshoot(s, {1: "he stands there"})
+    x = new["scenes"][0]["shots"][0]
+    assert (x["say"], x["feel"], x["pause"], x["camera"]["shot"], x["cast"][0]["does"]) == ("You kick it", "angry", "short", "low", "kick")
+    assert write.spoken(new) == write.spoken(s) and s["scenes"][0]["shots"][0]["cast"][0]["does"] == "stand"
+
+
+def test_a_shot_that_shows_something_else_is_broken(monkeypatch, studio_box):
+    vid = _made(monkeypatch, {"score": 8, "problems": [], "relevance": [{"shot": 1, "fits": 2}, "x"], "variety": 7})
+    _run_until_idle()
+    look = db.video(vid)["meta"]["look"]
+    assert [p["shot"] for p in look["problems"] if p["level"] == "major"] == [1] and look["fits"] < 8

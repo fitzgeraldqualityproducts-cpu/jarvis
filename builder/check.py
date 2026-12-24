@@ -8,15 +8,19 @@ import numpy as np
 from builder import ask, db, video_dir
 
 PASS = 6
-PROMPT = """These sheets show one still from each shot of a finished 3D cartoon TikTok, in order, numbered. The big word on each
-still is a caption that changes with every spoken word. Shot words:
+PROMPT = """These sheets show two stills from each shot of a finished 3D cartoon TikTok, in order: 3a is early in shot 3, 3b is late in it. The big
+words on each still are a caption that changes with every spoken word. Shot words, who does what, and the feeling meant:
 {shots}
 
 You are the last check before it's posted. "major" = a viewer would notice something broken or not understand the joke: a shot
 that shows something else than its words, a person cut off or stuck inside furniture, an empty or dark picture, a caption that
 can't be read. Taste is not major. The simple cartoon style is wanted.
+Go through the shots one by one: does the picture show what the words say? Is the right person there, doing that, with the thing they need, and with a face that
+fits? Is it well framed: is the face or the action free and big enough? Do a and b differ, or does somebody stand frozen who shouldn't (a deadpan or stunned moment may be
+still)? Does it fit the shots around it (same place, same things, same mess)? Are the same few pictures used over and over? A shot that shows the wrong action is major.
 
-JSON: {{"score": 1-10, "problems": [{{"shot": number, "level": "major|minor", "what": ""}}]}}"""
+JSON: {{"score": 1-10, "problems": [{{"shot": number, "level": "major|minor", "what": ""}}], "relevance": [{{"shot": number, "fits": 1-10}} for the shots under 7 only],
+"variety": 1-10 (angles, distances, actions)}}"""
 
 
 def technical(path, seconds, words):
@@ -67,18 +71,20 @@ def technical(path, seconds, words):
     return out
 
 
-def sheets(path, shots, folder, per=12):
-    """Numbered stills, one per shot (its middle), up to 12 on a sheet."""
+def sheets(path, shots, folder, per=12, at=(.22, .82)):
+    """Numbered stills, an early and a late one per shot, up to 12 shots on a sheet."""
     import cv2
     cap, tiles, files = cv2.VideoCapture(str(path)), [], []
     for i, s in enumerate(shots, 1):
-        cap.set(cv2.CAP_PROP_POS_MSEC, 1000 * (s["from"] + s["seconds"] * .55))
-        ok, f = cap.read()
-        t = cv2.resize(f, (270, 480), interpolation=cv2.INTER_AREA) if ok else np.zeros((480, 270, 3), np.uint8)
-        cv2.rectangle(t, (0, 0), (54, 34), (0, 0, 0), -1)
-        cv2.putText(t, str(i), (6, 26), cv2.FONT_HERSHEY_SIMPLEX, .8, (255, 255, 255), 2)
-        tiles.append(t)
+        for u, part in zip(at, "ab"):
+            cap.set(cv2.CAP_PROP_POS_MSEC, 1000 * (s["from"] + s["seconds"] * u))
+            ok, f = cap.read()
+            t = cv2.resize(f, (216, 384), interpolation=cv2.INTER_AREA) if ok else np.zeros((384, 216, 3), np.uint8)
+            cv2.rectangle(t, (0, 0), (62, 30), (0, 0, 0), -1)
+            cv2.putText(t, f"{i}{part}", (5, 23), cv2.FONT_HERSHEY_SIMPLEX, .7, (255, 255, 255), 2)
+            tiles.append(t)
     cap.release()
+    per *= len(at)
     for k in range(0, len(tiles), per):
         part = tiles[k:k + per] + [np.zeros_like(tiles[0])] * (-len(tiles[k:k + per]) % 6)
         f = folder / f"look_{k // per + 1}.jpg"
@@ -91,7 +97,7 @@ def look(video_id):
     v = db.video(video_id)
     folder, shots = video_dir(video_id), v["meta"]["shots"]
     pics = sheets(folder / "video.mp4", shots, folder)
-    ans = ask.data(PROMPT.format(shots=json.dumps([{"shot": i, "words": s["say"], "meant_to_show": s["shows"]} for i, s in enumerate(shots, 1)])),
+    ans = ask.data(PROMPT.format(shots=json.dumps([{"shot": i, "words": s["say"], "meant_to_show": s["shows"], **({"feeling": s["feel"]} if s.get("feel") else {})} for i, s in enumerate(shots, 1)])),
                    "video check", images=pics)
     try:
         score = float(ans["score"])
@@ -100,4 +106,13 @@ def look(video_id):
         raise Transient("the video check came back without a score")
     probs = [{"shot": p.get("shot"), "level": "major" if p.get("level") == "major" else "minor", "what": str(p.get("what") or "")[:240]}
              for p in ans.get("problems") or [] if isinstance(p, dict)]
-    return {"score": score, "problems": probs, "ok": score >= PASS and sum(p["level"] == "major" for p in probs) <= 1}
+    fits = {}
+    for r in ans.get("relevance") or [] if isinstance(ans.get("relevance"), list) else []:
+        try:
+            fits[int(r["shot"])] = float(r["fits"])
+        except (AttributeError, KeyError, TypeError, ValueError):
+            continue
+    for n, x in fits.items():                                   # a picture that has nothing to do with its words is broken, whatever it was called
+        if x <= 3 and not any(p["shot"] == n and p["level"] == "major" for p in probs):
+            probs.append({"shot": n, "level": "major", "what": next((p["what"] for p in probs if p["shot"] == n), "the picture doesn't show what the words say")})
+    return {"score": score, "problems": probs, "fits": round(sum(fits.get(i, 8.0) for i in range(1, len(shots) + 1)) / max(1, len(shots)), 1), "variety": ans.get("variety"), "ok": score >= PASS and sum(p["level"] == "major" for p in probs) <= 1}

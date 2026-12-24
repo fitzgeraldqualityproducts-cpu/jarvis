@@ -12,8 +12,8 @@ TITLE_W, TITLE_H = 960, 470     # the title's room
 FOOT = 105                      # kept free under it: TikTok puts the number of views there
 HOW_MANY = 6
 YELLOW = "#ffa928"
-MOOD = {"scream": 3, "shocked": 2.5, "angry": 1.5, "worried": 1.5, "dead inside": 1.5}
-SHOT = {"medium": 2, "close": 1.5, "low": 1.5, "wide": .5}
+MOOD = {"scream": 3, "shocked": 2.5, "angry": 1.5, "worried": 1.5, "dead inside": 1.5, "scared": 2.5, "disbelief": 2, "frustrated": 1.5, "excited": 1.5, "confused": 1.5, "sad": 1}
+SHOT = {"medium": 2, "close": 1.5, "face": 1.5, "shoulder": -.5, "low": 1.5, "wide": .5}
 
 
 def score(shot, panic=1):

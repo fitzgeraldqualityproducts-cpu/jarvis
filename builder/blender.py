@@ -54,6 +54,12 @@ def engine():
     return "cycles" if sys.platform.startswith("linux") else "eevee"
 
 
+def rehearse(shots, w, h, fps, timeout=900):
+    """What the camera would see in these shots, without drawing them: [{who: {"in", "free", "moves", "size"}} or None]."""
+    clips = run({"shots": shots, "W": w, "H": h, "fps": fps, "engine": engine(), "measure": True}, WORKER, timeout)
+    return [c.get("seen") for c in clips]
+
+
 def draw(shots, w, h, fps, samples, timeout=1500):
     """Draws the shots' frames into their folders. Raises BlenderError when any shot failed; finished frames are kept."""
     job = {"shots": shots, "W": w, "H": h, "fps": fps, "engine": engine(), "samples": samples, "bounces": 2}

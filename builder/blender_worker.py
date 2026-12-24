@@ -143,7 +143,15 @@ def text(s, size, at, m, parent=None, rot=(math.pi / 2, 0, 0), depth=0.01):
     return _place(o, at, m, parent, rot)
 
 
+TAKE = None                      # while somebody acts: {(joint, what, axis): [(t, value)]}, turned into frames by perform()
+
+
 def key(o, what, t, value, axis=None):
+    if TAKE is not None and o.name in TAKE["joints"]:
+        for i, v in ([(axis, value)] if axis is not None else enumerate(value)):
+            TAKE["keys"].setdefault((o.name, what, i), []).append((t, v))
+        return
+    t += TAKE["from"] if TAKE is not None else 0                    # tears and Zzz start with their own action
     f = 1 + t * bpy.context.scene.render.fps
     cur = getattr(o, what)
     if axis is None:
@@ -179,7 +187,11 @@ CAST = {
 MOODS = {   # brow lift, brow tilt, eye open, mouth width, mouth open, mouth curve
     "neutral": (0, 0, 1, .10, .012, 0), "happy": (.02, -.12, 1, .15, .07, 1), "smug": (.02, .25, .6, .13, .012, 1),
     "worried": (.03, -.45, 1.08, .09, .03, -1), "shocked": (.045, -.2, 1.35, .085, .15, 0), "angry": (-.035, .5, .8, .13, .05, -1),
-    "dead inside": (-.005, 0, .45, .11, .01, 0), "scream": (.045, -.35, 1.35, .15, .2, 0)}
+    "dead inside": (-.005, 0, .45, .11, .01, 0), "scream": (.045, -.35, 1.35, .15, .2, 0),
+    "confused": (.015, -.1, 1.02, .08, .02, -.5), "sad": (.01, -.55, .82, .1, .02, -1.3), "scared": (.04, -.5, 1.3, .12, .07, -1.2),
+    "excited": (.045, -.1, 1.22, .16, .13, 1), "disbelief": (.03, .05, 1.2, .07, .05, 0), "frustrated": (-.03, .38, .7, .14, .03, -1.4)}
+UNEVEN = {"confused": .05, "smug": .02, "disbelief": .045}         # one eyebrow this much higher than the other
+PUPILS = {"shocked": .72, "scream": .7, "scared": .68, "disbelief": .75, "happy": 1.08, "excited": 1.15, "sad": 1.12}      # small with fright, big with joy
 
 
 BROW_Y = -.168
@@ -237,6 +249,7 @@ class Person:
             ball((.082, .14, .06), (0, -.05, -.265), shoe, self.shin[side])
             box((.15, .26, .03), (0, -.05, -.3), mat("#ffffff", .6), self.shin[side], bevel=.014)
         self.rest()
+        self.joints = [self.root, self.hips, self.spine, self.neck, self.head] + [d[s] for d in (self.arm, self.fore, self.hand, self.leg, self.shin) for s in "LR"]
 
     def _head(self, c, skin):
         h = self.head = empty((0, 0, .0), self.neck)
@@ -318,6 +331,8 @@ class Person:
             last = tt != t or t == 0
             for side, x in (("L", 1), ("R", -1)):
                 if last:
+                    lift = MOODS.get(name, MOODS["neutral"])[0] + (UNEVEN.get(name, 0) if side == "L" else -.3 * UNEVEN.get(name, 0))
+                    key(self.lid[side], "scale", tt, (PUPILS.get(name, 1),) * 3)
                     key(self.brow[side], "location", tt, .356 + lift, 2)
                     key(self.brow[side], "location", tt, self.brow_y + lift * .8, 1)          # the head slopes back up there
                     key(self.brow[side], "rotation_euler", tt, -x * tilt, 1)
@@ -326,6 +341,7 @@ class Person:
                     self.brow[side].keyframe_insert("location", frame=1 + tt * fps())
                     self.brow[side].keyframe_insert("rotation_euler", index=1, frame=1 + tt * fps())
                     self.eye[side].keyframe_insert("scale", index=2, frame=1 + tt * fps())
+                    self.lid[side].keyframe_insert("scale", frame=1 + tt * fps())
             if last:
                 self.lips(tt, w * .55, max(.012, o * .55))
 
@@ -367,8 +383,9 @@ def swing(o, axis, pairs):
         key(o, "rotation_euler", t, v, axis)
 
 
-def act(p, does, n):
-    """One action over n seconds. Everything also breathes a little so nobody stands frozen."""
+def act(p, does, n, room=1.0, stops=False):
+    """One action over n seconds. Everything also breathes a little so nobody stands frozen. room: how many metres somebody can walk
+    here; stops: they end up in their spot (something else follows) instead of passing through it."""
     A, F, S, H = p.arm, p.fore, p.spine, p.head
     t = 0.0
     while t <= n + .6:
@@ -450,8 +467,11 @@ def act(p, does, n):
     elif does in ("sleep", "carried"):      # on their side, face to the camera: asleep on the floor, or limp in somebody's arms
         x0, y0, z0 = p.root.location
         tall, up = .8 * p.root.scale[2], .27 if does == "sleep" else .98
+        if does == "sleep" and p.spec.get("bed"):
+            up += BED
+            p.spec["bed"] = up
         p.root.rotation_euler[1], p.root.location = -1.5, (x0 + tall, y0, z0 + up)
-        p.home, p.low = (x0, y0), .55 if does == "sleep" else 0
+        p.home, p.low = (x0, y0), (.55 if not p.spec.get("bed") else .2) if does == "sleep" else 0
         A["L"].rotation_euler, F["L"].rotation_euler = (-.5, .3, 0), (-1.0, 0, 0)
         if does == "sleep":
             A["R"].rotation_euler, F["R"].rotation_euler = (-.9, 1.6, 0), (-1.2, 0, 0)
@@ -490,22 +510,407 @@ def act(p, does, n):
     elif does == "point":
         swing(A["R"], 0, [(0, 0), (.15, -1.6), (n, -1.55)])
         F["R"].rotation_euler = (0, 0, 0)
-    elif does == "walk" or does == "run":
-        beat, reach = (.34, .55) if does == "walk" else (.2, .95)
+    elif does in ("walk", "run", "sneak"):
+        speed, beat, least = {"walk": (1.2, .29, .24), "run": (3.2, .17, .62), "sneak": (.6, .42, .3)}[does]
+        go = min(room, speed * n)                                   # never through a wall
+        # steps as long as the way they really cover, so the feet don't slide
+        reach = max(least, math.asin(min(.9, go / max(n, .1) * beat / 1.16)))
         for s in "LR":
             pairs = [(k * beat, (reach if (k + (s == "L")) % 2 else -reach)) for k in range(int(n / beat) + 2)]
             swing(p.leg[s], 0, pairs)
-            swing(p.shin[s], 0, [(t, .1 if v < 0 else .6) for t, v in pairs])
-            swing(A[s], 0, [(t, -v * .8) for t, v in pairs])
+            swing(p.shin[s], 0, [q for t, v in pairs for q in ((t, .08 if v < 0 else .3), (t + beat / 2, .2 if v < 0 else {"walk": .75, "run": 1.7, "sneak": 1.2}[does]))])
+            swing(A[s], 0, [(t, -v * (.85 if does != "sneak" else .2) - (.7 if does == "sneak" else 0)) for t, v in pairs])
+            F[s].rotation_euler = {"walk": (-.4, 0, 0), "run": (-1.6, 0, 0), "sneak": (-1.5, 0, 0)}[does]
+        steps = range(int(2 * n / beat) + 3)
+        z0 = p.root.location[2]
+        for k in steps:                                             # up between two steps, down on each
+            key(p.root, "location", k * beat / 2, z0 + ({"walk": .025, "run": .075, "sneak": .015}[does] if k % 2 else 0), 2)
+        swing(p.hips, 2, [(k * beat, .1 if k % 2 else -.1) for k in range(int(n / beat) + 2)])
+        swing(S, 2, [(k * beat, -.16 if k % 2 else .16) for k in range(int(n / beat) + 2)])
+        S.rotation_euler[0] = {"walk": .05, "run": .3, "sneak": .38}[does]
+        H.rotation_euler[0] = {"walk": 0, "run": -.2, "sneak": -.28}[does]
         d, x0, y0 = p.root.rotation_euler[2], *p.root.location[:2]
-        go = min(.9, (1.1 if does == "walk" else 2.4) * n)          # passes through its spot, and never through a wall
         p.home = (x0, y0)
-        p.root.location = (x0 - math.sin(d) * go / 2, y0 + math.cos(d) * go / 2, p.root.location[2])
-        key(p.root, "location", 0, p.root.location[:])
-        key(p.root, "location", n, (p.root.location[0] + math.sin(d) * go, p.root.location[1] - math.cos(d) * go, p.root.location[2]))
+        for t, u in ((0, -1 if stops else -.5), (n, 0 if stops else .5)):
+            key(p.root, "location", t, x0 + math.sin(d) * go * u, 0), key(p.root, "location", t, y0 - math.cos(d) * go * u, 1)
+    elif does == "kick":        # winds up, kicks, and the whole body goes with it
+        for t0 in ([0, 1.05] if n > 2.0 else [0]):
+            swing(p.leg["R"], 0, [(t0, 0), (t0 + .22, .75), (t0 + .36, -1.45), (t0 + .5, -1.3), (t0 + .85, 0)])
+            swing(p.shin["R"], 0, [(t0, 0), (t0 + .22, 1.5), (t0 + .36, .05), (t0 + .5, .2), (t0 + .85, 0)])
+            swing(p.leg["L"], 0, [(t0, 0), (t0 + .22, -.15), (t0 + .36, .22), (t0 + .85, 0)])
+            swing(S, 0, [(t0, 0), (t0 + .22, .25), (t0 + .36, -.42), (t0 + .5, -.35), (t0 + .85, .05)])
+            swing(A["L"], 0, [(t0, 0), (t0 + .22, .7), (t0 + .36, -1.3), (t0 + .85, -.2)]), swing(A["R"], 0, [(t0, 0), (t0 + .22, -.9), (t0 + .36, .9), (t0 + .85, 0)])
+            swing(A["L"], 1, [(t0, -.3), (t0 + .36, -1.0), (t0 + .85, -.4)]), swing(A["R"], 1, [(t0, .3), (t0 + .36, 1.0), (t0 + .85, .4)])
+    elif does == "stomp":       # a tantrum: feet up and down, fists shaking
+        z0 = p.root.location[2]
+        for k in range(int(n / .2) + 2):
+            for s in "LR":
+                up = (k + (s == "L")) % 2
+                swing(p.leg[s], 0, [(k * .2, -1.0 if up else 0)]), swing(p.shin[s], 0, [(k * .2, 1.35 if up else 0)])
+                swing(A[s], 0, [(k * .2, -.55 if up else .15)])
+            swing(S, 1, [(k * .2, .1 if k % 2 else -.1)]), key(p.root, "location", (k + .5) * .2, z0 + .045, 2), key(p.root, "location", k * .2, z0, 2)
+        for s in "LR":
+            A[s].rotation_euler[1], F[s].rotation_euler = -x[s] * .45, (-1.35, 0, 0)
+        S.rotation_euler[0] = .16
+    elif does in ("jump", "cheer"):
+        z0, cycle, high = p.root.location[2], (.62, .42) if does == "jump" else (.44, .13), .1
+        cycle, up = cycle
+        for k in range(int(n / cycle) + 1):
+            t0 = k * cycle
+            for f, z, a, arm in ((0, 0, 0, .6), (.24, -high, .62, .15), (.42, up * .6, .05, 2.5), (.6, up, .45, 2.75), (.8, up * .45, .1, 2.4), (.92, -high * .7, .5, 1.6)):
+                t = t0 + f * cycle
+                key(p.root, "location", t, z0 + z, 2)
+                for s in "LR":
+                    swing(p.leg[s], 0, [(t, -a)]), swing(p.shin[s], 0, [(t, 2 * a)])
+                    swing(A[s], 1, [(t, -x[s] * (arm if does == "jump" or not k and f < .4 else 2.55 + (.2 if f in (.24, .6) else -.15)))])
+                swing(S, 0, [(t, a * .4)])
+    elif does == "gasp":        # jumps back a little, hands fly to the cheeks
+        x0, y0, z0 = p.root.location
+        d = p.root.rotation_euler[2]
+        for t, u, z in ((0, 0, 0), (.1, .3, .09), (.22, 1, 0), (n + .5, 1.15, 0)):
+            key(p.root, "location", t, (x0 - math.sin(d) * .2 * u, y0 + math.cos(d) * .2 * u, z0 + z))
+        swing(S, 0, [(0, .05), (.16, -.24), (n, -.14)]), swing(H, 0, [(0, 0), (.16, -.12), (n, .02)])
+        for s in "LR":
+            swing(A[s], 0, [(0, -.1), (.2, -.98), (n, -.94)]), swing(A[s], 1, [(0, -x[s] * .22), (.2, -x[s] * .5), (n, -x[s] * .46)])
+            swing(F[s], 0, [(0, -.25), (.2, -2.0)] + [(.2 + k * .09, -2.0 + (.05 if k % 2 else -.05)) for k in range(1, int(n / .09) + 1)])
+            swing(F[s], 2, [(0, 0), (.2, x[s] * .35)])
+    elif does == "look around":
+        t0 = 0
+        while t0 < n + .4:
+            swing(H, 2, [(t0, 0), (t0 + .2, .75), (t0 + .55, .8), (t0 + .8, -.75), (t0 + 1.2, -.8), (t0 + 1.45, 0)])
+            swing(S, 2, [(t0 + .05, 0), (t0 + .28, .3), (t0 + .6, .32), (t0 + .9, -.3), (t0 + 1.25, -.32), (t0 + 1.5, 0)])
+            t0 += 1.6
+        swing(S, 0, [(0, .02), (.25, .14), (n, .1)])
+        for s in "LR":
+            A[s].rotation_euler, F[s].rotation_euler = (-.25, -x[s] * .45, 0), (-.9, 0, 0)
+    elif does == "turn":        # had their back to us and whips round
+        d, z0 = p.root.rotation_euler[2], p.root.location[2]
+        way = -1 if d > .1 else 1
+        t0 = min(.35, n * .25)
+        swing(p.root, 2, [(0, d + way * 2.9), (t0, d + way * 2.95), (t0 + .32, d - way * .12), (t0 + .45, d), (n + .5, d)])
+        swing(H, 2, [(0, 0), (t0 - .08, 0), (t0 + .08, -way * .6), (t0 + .4, 0)])
+        key(p.root, "location", t0, z0, 2), key(p.root, "location", t0 + .15, z0 + .06, 2), key(p.root, "location", t0 + .32, z0, 2)
+        for s in "LR":
+            swing(A[s], 1, [(0, -x[s] * .22), (t0, -x[s] * .25), (t0 + .22, -x[s] * 1.0), (t0 + .5, -x[s] * .4)])
+    elif does == "pick up":     # all the way down to the floor and up again
+        g = min(.55, n * .4)
+        p.grab, z0 = g, p.root.location[2]
+        for t, a, lean, arm in ((0, 0, 0, 0), (g, .95, 1.1, -.55), (g + .1, .95, 1.1, -.55), (g + .5, 0, -.05, -.45), (n + .5, 0, 0, -.45)):
+            key(p.root, "location", t, z0 - .54 * (1 - math.cos(a)) * p.root.scale[2], 2)
+            for s in "LR":
+                swing(p.leg[s], 0, [(t, -a)]), swing(p.shin[s], 0, [(t, 2 * a)])
+            swing(S, 0, [(t, lean)]), swing(A["R"], 0, [(t, arm)])
+        swing(F["R"], 0, [(0, -.2), (g, -.1), (g + .5, -1.3), (n, -1.3)]), swing(A["R"], 1, [(0, .2), (g, 0), (g + .5, .45), (n, .45)])
+        swing(A["L"], 0, [(0, 0), (g, .5), (g + .5, 0)]), swing(H, 0, [(0, 0), (g, -.35), (g + .5, .1), (n, 0)])
+    elif does == "drop":        # it slips out of the hand, and they stare after it
+        p.lets_go = min(.4, n * .3)
+        t0 = p.lets_go
+        swing(A["R"], 0, [(0, -.5), (t0, -.55), (t0 + .12, -.8), (n, -.65)]), swing(A["R"], 1, [(0, .45), (t0 + .12, .75), (n, .65)])
+        swing(F["R"], 0, [(0, -1.25), (t0, -1.25), (t0 + .12, -.75), (n, -.8)])
+        swing(A["L"], 1, [(0, -.22), (t0, -.25), (t0 + .15, -.8), (n, -.6)]), swing(F["L"], 0, [(0, -.25), (t0 + .15, -.9), (n, -.8)])
+        swing(H, 0, [(0, .05), (t0, .05), (t0 + .2, .42), (n, .38)]), swing(S, 0, [(0, 0), (t0, 0), (t0 + .2, .14), (n, .1)])
+    elif does == "throw":
+        p.lets_go = .42
+        swing(A["R"], 0, [(0, -.4), (.3, -3.3), (.42, -1.9), (.52, -.7), (n, -.5)]), swing(A["R"], 1, [(0, .3), (.3, .35), (n, .2)])
+        swing(F["R"], 0, [(0, -.5), (.3, -1.5), (.42, -.2), (n, -.2)])
+        swing(S, 0, [(0, 0), (.3, -.32), (.46, .42), (n, .2)]), swing(S, 2, [(0, 0), (.3, -.5), (.46, .4), (n, .15)])
+        swing(A["L"], 0, [(0, 0), (.3, -1.5), (.46, .5), (n, .2)])
+        swing(p.leg["L"], 0, [(0, 0), (.25, -.7), (.42, -.25), (n, -.2)]), swing(p.shin["L"], 0, [(0, 0), (.25, .8), (.42, .2), (n, .15)])
+    elif does == "reach":
+        swing(A["R"], 0, [(0, -.2), (.3, -1.75), (n, -1.6)]), swing(F["R"], 0, [(0, -.7), (.3, -.08), (n, -.12)])
+        swing(S, 0, [(0, 0), (.3, .36), (n, .4)]), swing(S, 2, [(0, 0), (.3, .4), (n, .42)])
+        swing(A["L"], 0, [(0, 0), (.3, .65), (n, .6)]), swing(H, 0, [(0, 0), (.3, -.25), (n, -.25)])
+        swing(p.leg["L"], 0, [(0, 0), (.3, .35), (n, .4)]), swing(p.leg["R"], 0, [(0, 0), (.3, -.35), (n, -.38)])
+    elif does == "shove":       # both hands, with a run-up of one step
+        x0, y0, z0 = p.root.location
+        d = p.root.rotation_euler[2]
+        for t, u in ((0, 0), (.24, -.07), (.38, .2), (n, .17)):
+            key(p.root, "location", t, (x0 + math.sin(d) * u, y0 - math.cos(d) * u, z0))
+        for s in "LR":
+            swing(A[s], 0, [(0, -.2), (.24, .35), (.38, -1.55), (n, -1.4)]), swing(F[s], 0, [(0, -.4), (.24, -2.1), (.38, -.05), (n, -.15)])
+        swing(S, 0, [(0, 0), (.24, -.2), (.38, .38), (n, .28)])
+        swing(p.leg["L"], 0, [(0, 0), (.24, -.3), (.38, -.6), (n, -.5)]), swing(p.shin["L"], 0, [(0, 0), (.24, .6), (.38, .5), (n, .4)]), swing(p.leg["R"], 0, [(0, 0), (.38, .5), (n, .45)])
+    elif does == "hug":
+        for s in "LR":
+            swing(A[s], 0, [(0, -.3), (.2, -1.35), (n, -1.35)]), swing(A[s], 1, [(0, -x[s] * .3), (.2, -x[s] * 1.0), (.42, x[s] * .1), (n, x[s] * .14)])
+            swing(F[s], 0, [(0, -.3), (.2, -.2), (.42, -.75), (n, -.85)]), swing(F[s], 2, [(0, 0), (.2, 0), (.42, -x[s] * .8), (n, -x[s] * .85)])
+        swing(S, 0, [(0, 0), (.42, .24), (n, .26)]), swing(S, 1, [(.45 + k * .3, .09 if k % 2 else -.09) for k in range(int(n / .3) + 1)])
+        swing(H, 1, [(0, 0), (.42, .3), (n, .32)])
+    elif does == "pull":        # leans back with all their weight, and nothing gives
+        for s in "LR":
+            A[s].rotation_euler = (-1.15, x[s] * .12, 0)
+            swing(F[s], 0, [(k * .3, -.1 if k % 2 else -.5) for k in range(int(n / .3) + 2)])
+            swing(p.leg[s], 0, [(0, 0), (.25, -.55), (n, -.6)]), swing(p.shin[s], 0, [(0, 0), (.25, .35), (n, .4)])
+        swing(S, 0, [(0, .1)] + [(.25 + k * .3, -.42 if k % 2 else -.2) for k in range(int(n / .3) + 2)])
+        swing(H, 0, [(k * .3, -.15 if k % 2 else .15) for k in range(int(n / .3) + 2)])
+    elif does == "cry":         # shoulders shaking, head thrown back, fountains
+        for s in "LR":
+            A[s].rotation_euler[1] = -x[s] * .32
+            swing(A[s], 0, [(k * .13, -.12 if k % 2 else .06) for k in range(int(n / .13) + 2)])
+            F[s].rotation_euler = (-.7, 0, 0)
+        swing(S, 0, [(k * .13, .1 if k % 2 else .0) for k in range(int(n / .13) + 2)])
+        swing(H, 0, [(0, 0), (.25, -.24), (n, -.2)]), swing(H, 1, [(k * .5, .1 if k % 2 else -.1) for k in range(int(n / .5) + 2)])
+        water, drops = mat("#6fc3f5", .15, coat=1), 7
+        for s in "LR":
+            for i in range(drops):
+                o, every = ball((.02, .02, .03), (0, 0, 0), water, H, seg=12), .5
+                for k in range(-1, int(n / every) + 1):
+                    t0 = k * every + i * every / drops
+                    for u in (0, .3, .6, 1):
+                        key(o, "location", max(0, t0 + u * .46), (x[s] * (.085 + .16 * u), -.21 - .13 * u, .235 + .16 * u - .62 * u * u))
+                        key(o, "scale", max(0, t0 + u * .46), (.3 + u * 1.1,) * 3 if u < 1 else (.01,) * 3)
+    elif does == "laugh":
+        swing(S, 0, [(k * .12, -.2 if k % 2 else -.04) for k in range(int(n / .12) + 2)]), swing(H, 0, [(0, 0), (.2, -.3), (n, -.26)])
+        A["R"].rotation_euler, F["R"].rotation_euler = (-.5, -.12, 0), (-1.5, 0, .75)
+        A["L"].rotation_euler = (0, -.35, 0)
+        swing(F["L"], 0, [(k * .24, -.3 if k % 2 else -.9) for k in range(int(n / .24) + 2)])
+        swing(p.leg["L"], 0, [(k * .24, 0 if k % 2 else -.18) for k in range(int(n / .24) + 2)])
+    elif does == "think":       # hand on the chin
+        swing(A["R"], 0, [(0, -.2), (.3, -.85), (n, -.85)]), swing(A["R"], 1, [(0, .2), (.3, -.12), (n, -.12)])
+        swing(F["R"], 0, [(0, -.3), (.3, -2.05), (n, -2.0)]), swing(F["R"], 2, [(0, 0), (.3, .3), (n, .3)])
+        A["L"].rotation_euler, F["L"].rotation_euler = (-.42, .1, 0), (-1.45, 0, -.75)
+        swing(H, 1, [(0, 0), (.35, .2), (n * .6, .2), (n, -.12)]), swing(H, 0, [(0, 0), (.35, -.08), (n, -.04)])
+    elif does in ("nod", "shake head"):
+        k = range(int(n / .17) + 2)
+        swing(H, 0 if does == "nod" else 2, [(i * .17, (.26 if i % 2 else -.06) if does == "nod" else (.42 if i % 2 else -.42)) for i in k])
+        for s in "LR":
+            A[s].rotation_euler = (-.05, -x[s] * .28, 0)
+        if does == "shake head":                                    # and waves it off
+            for s in "LR":
+                A[s].rotation_euler = (-.75, -x[s] * .1, 0)
+                swing(F[s], 2, [(i * .17, x[s] * (.45 if i % 2 else -.4)) for i in k])
+                F[s].rotation_euler[0] = -.95
+    elif does == "type":        # both hands on a phone or keyboard, thumbs going
+        for s in "LR":
+            A[s].rotation_euler = (-.55, x[s] * .1, 0)
+            F[s].rotation_euler = (-1.3, 0, -x[s] * .42)
+            swing(F[s], 0, [(k * .08, -1.3 + (.07 if (k + (s == "L")) % 2 else -.03)) for k in range(int(n / .08) + 2)])
+        swing(H, 0, [(0, .1), (.2, .3), (n, .32)]), swing(S, 0, [(0, 0), (n, .1)])
+    elif does == "kneel":       # on their knees, hands together, begging
+        z0 = p.root.location[2]
+        for t, u in ((0, 0), (.28, 1), (.36, .93), (.44, 1), (n + .5, 1)):
+            key(p.root, "location", t, z0 - .27 * u * p.root.scale[2], 2)
+            for s in "LR":
+                swing(p.shin[s], 0, [(t, 1.5 * u)]), swing(p.leg[s], 0, [(t, .06 * u)])
+        for s in "LR":
+            swing(A[s], 0, [(0, -.2), (.35, -1.0)] + [(.35 + k * .14, -1.0 + (.1 if k % 2 else -.06)) for k in range(1, int(n / .14) + 1)])
+            swing(A[s], 1, [(0, -x[s] * .22), (.35, x[s] * .14), (n, x[s] * .14)])
+            swing(F[s], 0, [(0, -.3), (.35, -1.15), (n, -1.15)]), swing(F[s], 2, [(0, 0), (.35, -x[s] * .5), (n, -x[s] * .5)])
+        swing(S, 0, [(0, 0), (.35, .16), (n, .1)]), swing(H, 0, [(0, 0), (.35, -.28), (n, -.24)])
+    elif does == "duck down":   # folds up small, arms over the head
+        z0, a = p.root.location[2], 1.05
+        for t, u in ((0, 0), (.18, 1), (n + .5, 1)):
+            key(p.root, "location", t, z0 - .54 * (1 - math.cos(a * u)) * p.root.scale[2], 2), swing(S, 0, [(t, .62 * u)])
+            for s in "LR":
+                swing(p.leg[s], 0, [(t, -a * u)]), swing(p.shin[s], 0, [(t, 2 * a * u)])
+                swing(A[s], 0, [(t, -2.35 * u)]), swing(F[s], 0, [(t, -.3 - 1.6 * u)]), swing(A[s], 1, [(t, -x[s] * (.22 + .1 * u))])
+        swing(H, 0, [(0, 0), (.18, -.2), (n * .6, -.2), (n * .75, -.5), (n, -.45)])
+    elif does == "trip":        # one step too many, then flat on the face
+        x0, y0, z0 = p.root.location
+        d = p.root.rotation_euler[2]
+        for t, u, z, r in ((0, -1.3, 0, 0), (.22, -.95, 0, .1), (.4, -.75, .22, .75), (.56, -.6, .17, 1.52), (.66, -.55, .22, 1.42), (.76, -.53, .17, 1.52), (n + .7, -.53, .17, 1.52)):
+            key(p.root, "location", t, (x0 + math.sin(d) * u, y0 - math.cos(d) * u, z0 + z)), swing(p.root, 0, [(t, r)])
+        for s in "LR":
+            swing(A[s], 0, [(0, -.3 * x[s]), (.22, .4 * x[s]), (.45, -2.6), (n, -2.7)])
+            swing(p.leg[s], 0, [(0, .4 * x[s]), (.2, -.5 * x[s]), (.45, .5), (.6, .1), (n, .05)]), swing(p.shin[s], 0, [(0, .3), (.45, 1.0), (.7, .9 if s == "L" else .1), (1.1, .05), (n, .05)])
+        swing(H, 0, [(0, 0), (.4, -.5), (.56, -.45), (.62, -.2), (n, -.35)])
+    elif does == "knock":
+        A["R"].rotation_euler = (-1.75, .1, 0)
+        swing(F["R"], 0, [(k * .13, -.35 if k % 2 else -1.0) for k in range(int(n / .13) + 2)]), swing(S, 0, [(k * .13, .12 if k % 2 else .05) for k in range(int(n / .13) + 2)])
+    elif does == "stand up":
+        z0 = p.root.location[2]
+        low = z0 - (p.hips.location[2] - .13) * p.root.scale[2]
+        for t, z, a, b, lean in ((0, low, -1.5, 0, 0), (.12, low, -1.5, .5, .3), (.34, z0 - .12, -.7, 1.3, .6), (.55, z0, 0, 0, -.06), (n + .5, z0, 0, 0, 0)):
+            key(p.root, "location", t, z, 2), swing(S, 0, [(t, lean)])
+            for s in "LR":
+                swing(p.leg[s], 0, [(t, a)]), swing(p.shin[s], 0, [(t, b)])
+                swing(A[s], 1, [(t, -x[s] * (.3 + .6 * lean))])
+    elif does == "cut":
+        A["R"].rotation_euler, A["L"].rotation_euler, F["L"].rotation_euler = (-.75, .05, 0), (-.7, 0, 0), (-.8, 0, -.4)
+        swing(F["R"], 0, [(k * .16, -.45 if k % 2 else -.95) for k in range(int(n / .16) + 2)]), swing(H, 0, [(0, .1), (.2, .32), (n, .32)])
+        S.rotation_euler[0] = .22
+    elif does == "eat":
+        swing(A["R"], 0, [(k * .3, -.95 if k % 2 else -.6) for k in range(int(n / .3) + 2)]), swing(F["R"], 0, [(k * .3, -2.05 if k % 2 else -1.45) for k in range(int(n / .3) + 2)])
+        swing(A["R"], 1, [(0, .1), (.2, -.12), (n, -.12)]), swing(F["R"], 2, [(0, 0), (.2, .3), (n, .3)])
+        swing(H, 0, [(k * .15, .12 if k % 2 else .0) for k in range(int(n / .15) + 2)])
     else:
         swing(S, 1, [(0, -.02), (n / 2, .03), (n, -.02)])
         swing(H, 1, [(0, .03), (n / 2, -.04), (n, .03)])
+
+
+UPPER = ("wave", "panic", "scream", "pour", "hold", "raise", "point", "facepalm", "shrug", "call", "announce", "cry", "laugh", "think", "nod",
+         "shake head", "type", "cut", "eat", "swat", "throw", "drop", "look around", "reach", "stand", "hips", "knock")      # leave the legs alone
+SEATED = ("sit", "kneel")
+LYING = ("sleep", "carried", "fall", "fly", "trip")
+GOES = ("walk", "run", "sneak")
+
+
+def _curve(keys):
+    """t -> value, smoothly through the keys and never past them (monotone cubic, much like Blender's own)."""
+    pts = {}
+    for t, v in keys:
+        pts[round(max(0.0, t), 4)] = v
+    ts = sorted(pts)
+    vs = [pts[t] for t in ts]
+    if len(ts) == 1:
+        return lambda t: vs[0]
+    d = [(b - a) / (q - p) for a, b, p, q in zip(vs, vs[1:], ts, ts[1:])]
+    m = [0.0] + [0.0 if a * b <= 0 else 2 * a * b / (a + b) for a, b in zip(d, d[1:])] + [0.0]
+
+    def at(t):
+        if t <= ts[0]:
+            return vs[0]
+        if t >= ts[-1]:
+            return vs[-1]
+        i = next(k for k in range(len(ts) - 1) if t <= ts[k + 1])
+        h = ts[i + 1] - ts[i]
+        u = (t - ts[i]) / h
+        return ((1 + 2 * u) * (1 - u) ** 2 * vs[i] + u * (1 - u) ** 2 * h * m[i] + u * u * (3 - 2 * u) * vs[i + 1] + u * u * (u - 1) * h * m[i + 1])
+    return at
+
+
+def _smooth(u):
+    u = min(1.0, max(0.0, u))
+    return u * u * (3 - 2 * u)
+
+
+def _look(p, at):
+    """(left-right, up-down) to turn the eyes from straight ahead to a point; "camera" = straight at us."""
+    x, y = p.root.location[:2]
+    d = p.root.rotation_euler[2]
+    dx, dy = (at[0] - x, at[1] - y) if at != "camera" else (0, -2.5)
+    yaw = (math.atan2(dx, -dy) - d + math.pi) % (2 * math.pi) - math.pi
+    up = 0 if at == "camera" else math.atan2(at[2] - 1.4 * p.root.scale[2], max(.35, math.hypot(dx, dy)))
+    return max(-1.35, min(1.35, yaw)), max(-.7, min(.5, up))
+
+
+def perform(p, c, n, seed=0, space=False, room=1.0):
+    """What somebody does in a shot, written into every frame: one action, or two that run into each other ("next": [action, from
+    when]). On top of both comes what makes a body look alive: weight, follow-through, a wandering look and small shifts."""
+    global TAKE
+    does, nxt = c.get("does", "stand"), c.get("next")
+    names = {o.name: o for o in p.joints}
+    base = {(o.name, w, i): getattr(o, w)[i] for o in p.joints for w in ("location", "rotation_euler", "scale") for i in range(3)}
+    z0, takes, home = p.root.location[2], [], None
+    p.grab = p.lets_go = None
+
+    def record(what, length, first, since=0.0):
+        global TAKE
+        for (o, w, i), v in base.items():
+            getattr(names[o], w)[i] = v
+        for i, v in enumerate(first):
+            p.root.location[i] = v
+        TAKE = {"joints": names, "keys": {}, "from": since}
+        try:
+            act(p, what, length, room, bool(nxt))
+            if space:
+                TAKE["keys"].pop((p.root.name, "location", 2), None), TAKE["keys"].pop((p.root.name, "rotation_euler", 1), None)
+                afloat(p, length, seed)
+            keys = TAKE["keys"]
+        finally:
+            TAKE = None
+        still = {k: getattr(names[k[0]], k[1])[k[2]] for k in base}
+        return {k: _curve(keys[k]) if k in keys else (lambda t, v=still[k]: v) for k in base}, set(keys)
+
+    start = tuple(p.root.location[:2])
+    at = min(max(.25, nxt[1]), max(.3, n - .35)) if nxt else None
+    first, moving = record(does, at if nxt and does in GOES else n, start)
+    home = getattr(p, "home", None)
+    grab, go = p.grab, p.lets_go
+    takes.append(first)
+    if nxt:
+        here = tuple(first[(p.root.name, "location", i)](at) for i in (0, 1))
+        then, more = record(nxt[0], n - at, here if does not in LYING else start, at)
+        if does in SEATED and nxt[0] in UPPER:                      # still on the floor, with new arms
+            low = {o.name for o in [p.root, p.hips] + [d[s] for d in (p.leg, p.shin) for s in "LR"]}
+            then.update({k: (lambda t, f=first[k]: f(t + at)) for k in base if k[0] in low})
+        takes.append(then)
+        moving = {k for k in base if k in moving or k in more or abs(first[k](at) - then[k](0)) > 1e-4}
+        grab, go = (grab if grab is not None else p.grab + at if p.grab is not None else None), (go if go is not None else p.lets_go + at if p.lets_go is not None else None)
+    p.grab, p.lets_go = grab, go
+    p.home = home or start                                          # where the camera expects them
+    down = does if does in SEATED and (not nxt or nxt[0] in UPPER) else nxt[0] if nxt else ""
+    if down in SEATED:                                              # the camera sits down with them
+        p.low = {"sit": .46, "kneel": .25}[down]
+    last = nxt[0] if nxt else does
+    # a hand that holds something up keeps it up while the legs walk
+    if does in GOES and c.get("holds"):
+        r = p.arm["R"].name, p.fore["R"].name
+        for k, v in {(r[0], 0): -.5, (r[0], 1): .3, (r[1], 0): -1.35}.items():
+            takes[0][(k[0], "rotation_euler", k[1])] = lambda t, v=v: v + .05 * math.sin(t * 11)
+
+    def pose(k, t):
+        if not nxt:
+            return takes[0][k](t)
+        a, b, w = takes[0][k](t), takes[1][k](max(0, t - at)), _smooth((t - at) / .26)
+        return a + (b - a) * w
+
+    f, frames = fps(), max(2, round(n * fps()) + 1)
+    lying = does in LYING or last in LYING
+    calm = not lying and does not in GOES and does not in ("jump", "cheer", "dance", "stomp", "kick")
+    rnd = random.Random(seed * 31 + 7)
+    ph = [rnd.uniform(0, 6.3) for _ in range(6)]
+    looks = [] if lying or does == "turn" else [(t, _look(p, q)) for t, q in c.get("looks") or [[0, "camera"]]]
+    springy = {o.name for o in [p.spine, p.neck, p.head] + [d[s] for d in (p.arm, p.fore) for s in "LR"]}
+    extra = {}                                                      # (joint, axis) -> t -> added turn
+
+    def add(o, axis, fn):
+        extra[(o.name, axis)] = fn
+    loose = .35 if last == "stand" and does == "stand" else .2
+    add(p.head, 1, lambda t: loose * (.09 * math.sin(t * 2.1 + ph[0]) + .05 * math.sin(t * 5.3 + ph[1])))
+    add(p.spine, 2, lambda t: loose * .12 * math.sin(t * 1.7 + ph[2]))
+    if calm and does not in SEATED and last not in SEATED and not space:      # weight from one leg to the other
+        lean = lambda t: .028 * math.sin(t * 2.3 + ph[3])           # noqa: E731
+        base_x = p.hips.location[0]
+        first_x = takes[0][(p.hips.name, "location", 0)]
+        takes[0][(p.hips.name, "location", 0)] = lambda t: first_x(t) + lean(t)
+        if nxt:
+            takes[1][(p.hips.name, "location", 0)] = lambda t: base_x + lean(t + at)
+        moving.add((p.hips.name, "location", 0))
+        for s in "LR":
+            add(p.leg[s], 1, lambda t: lean(t) / .55)
+        add(p.spine, 1, lambda t: -lean(t) * 1.6)
+
+    def gaze(t, i):
+        v = looks[0][1][i]
+        for t1, q in looks[1:]:
+            v += (q[i] - v) * _smooth((t - t1) / .16)
+        return v
+    if looks:
+        add(p.neck, 2, lambda t: max(-.55, min(.55, .5 * gaze(t, 0)))), add(p.neck, 0, lambda t: -.45 * gaze(t, 1))
+        for i in range(frames):
+            t = i / f
+            for s, x in (("L", 1), ("R", -1)):
+                rest = gaze(t, 0) - max(-.55, min(.55, .5 * gaze(t, 0)))
+                p.lid[s].location = (max(-.022, min(.022, rest * .05 + gaze(t, 0) * .012)), -.012, max(-.022, min(.022, gaze(t, 1) * .045)))
+                p.lid[s].keyframe_insert("location", frame=1 + i)
+
+    p.path = [tuple(pose((p.root.name, "location", a), i / f) for a in range(3)) for i in range(frames)]
+    held = bool(c.get("holds"))
+    for k in base:
+        name, what, axis = k
+        plus = extra.get((name, axis)) if what == "rotation_euler" else None
+        if k not in moving and not plus:
+            getattr(names[name], what)[axis] = takes[0][k](0)
+            continue
+        want = [pose(k, i / f / 8) + (plus(i / f / 8) if plus else 0) for i in range(frames * 8)]
+        if what == "rotation_euler" and name in springy:            # muscles, not motors: a little late, and past the mark before it settles
+            v, speed, w, h = want[0], 0.0, 2 * math.pi * 5.5, 1 / f / 8
+            for i, q in enumerate(want):
+                speed += (w * w * (q - v) - 2 * .55 * w * speed) * h
+                v += speed * h
+                want[i] = v
+        o = names[name]
+        for i in range(frames):
+            getattr(o, what)[axis] = want[i * 8]
+            o.keyframe_insert(what, index=axis, frame=1 + i)
+        for s in "LR":                                              # loose wrists drag behind the forearm
+            if name == p.fore[s].name and what == "rotation_euler" and axis == 0 and not (held and s == "R"):
+                for i in range(frames):
+                    v = (want[min(len(want) - 1, i * 8 + 4)] - want[max(0, i * 8 - 4)]) * f
+                    p.hand[s].rotation_euler[0] = max(-.6, min(.6, -.045 * v))
+                    p.hand[s].keyframe_insert("rotation_euler", index=0, frame=1 + i)
+    return [t for t, _ in looks[1:]]
 
 
 # ------------------------------------------------------------------------------------------ things
@@ -670,8 +1075,16 @@ def bucket(at, parent=None, rot=(0, 0, 0), color="#4aa3df"):
     return e
 
 
-def phone(at, parent=None, rot=(0, 0, 0), color="#22242c"):
+def phone(at, parent=None, rot=(0, 0, 0), color="#22242c", words=""):
+    """words = a message on it: then it's a big phone, for a close look."""
     e = empty(at, parent, rot)
+    if words:
+        box((.42, .03, .74), (0, 0, .4), mat(color, .3), e, bevel=.05), box((.38, .01, .66), (0, -.014, .4), mat("#dff0ff", .4, glow=.45), e, bevel=.004)
+        lines = words.split()[:3]
+        box((.33, .012, .1 + .085 * len(lines)), (0, -.02, .43), mat("#3478f6", .4, glow=.35), e, bevel=.005)
+        for i, w in enumerate(lines):
+            text(w, min(.085, .42 / max(4, len(w))), (0, -.03, .43 + ((len(lines) - 1) / 2 - i) * .085), mat("#ffffff", .5, glow=.8), e, depth=.001)
+        return e
     box((.075, .014, .15), (0, 0, 0), mat(color, .3), e, bevel=.012), box((.065, .004, .13), (0, -.007, 0), mat("#8fd3ff", .3, glow=.9), e, bevel=0)
     return e
 
@@ -1127,17 +1540,54 @@ def toast(at, parent=None, rot=(0, 0, 0), color="#5a3420"):
     return e
 
 
+def clock(at, parent=None, rot=(0, 0, 0), color="#e2574c", words=""):
+    """An alarm clock with two bells, ringing itself off the table. words = what its face says instead of hands."""
+    e, n, dark = empty(at, parent, rot), bpy.context.scene.frame_end / fps(), mat("#2b2f3a", .4)
+    b = empty((0, 0, .15), e)
+    tube(.13, .09, (0, 0, 0), mat(color, .3, coat=.8), b, (math.pi / 2, 0, 0)), tube(.112, .095, (0, -.001, 0), mat("#fffaf0", .5), b, (math.pi / 2, 0, 0))
+    if words:
+        text(words, min(.085, .3 / max(4, len(words))), (0, -.052, 0), mat("#c8202c", .5), b, depth=.002)
+    else:
+        box((.012, .01, .075), (0, -.053, .03), dark, b, bevel=0), box((.055, .01, .012), (.025, -.053, 0), dark, b, bevel=0)
+    for x in (-1, 1):
+        ball((.055, .05, .04), (x * .075, 0, .145), mat("#e8c15a", .25, .8), b, (0, x * .5, 0)), tube(.014, .08, (x * .07, 0, -.13), dark, b, (0, -x * .35, 0))
+    box((.02, .02, .07), (0, 0, .16), dark, b, bevel=.004)
+    for k in range(int(n / .067) + 2):
+        key(b, "rotation_euler", k * .067, .13 if k % 2 else -.13, 1), key(b, "location", k * .067, .15 + (.02 if k % 2 else 0), 2)
+    return e
+
+
+def bed(at, parent=None, rot=(0, 0, 0), color="#5a7fd0"):
+    """A bed seen from its long side, pillow on the left. Its mattress is BED high."""
+    e = empty(at, parent, rot)
+    wood, sheet = mat("#9a6a3c", .6), mat("#fbf6ea", .9)
+    box((2.05, 1.0, .18), (0, 0, .2), wood, e, bevel=.03), box((1.95, .94, .2), (0, 0, BED - .1), sheet, e, bevel=.07, seg=5)
+    box((.09, 1.06, .95), (-1.03, 0, .48), wood, e, bevel=.03), box((.09, 1.06, .55), (1.03, 0, .28), wood, e, bevel=.03)
+    ball((.24, .36, .1), (-.74, 0, BED + .05), mat("#ffffff", .95), e), box((1.12, 1.03, .58), (.45, 0, BED + .21), mat(color, .9), e, bevel=.24, seg=6)
+    return e
+
+
+BED = .42
+
+
+def knife(at, parent=None, rot=(0, 0, 0), color="#d5d8de"):
+    e = empty(at, parent, rot)
+    box((.012, .035, .2), (0, 0, .13), mat(color, .2, .9), e, bevel=.004), box((.026, .036, .12), (0, 0, -.02), mat("#2b2f3a", .5), e, bevel=.01)
+    return e
+
+
 # what stands or lies somewhere: (maker, natural colour)
 THINGS = {"bottle": bottle, "glass": glass, "slipper": slipper, "bucket": bucket, "phone": phone, "pan": pan, "hammer": hammer, "pizza": pizza,
           "money": money, "cake": cake, "sign": sign, "boxes": boxes, "pizza boxes": pizza_boxes, "ladder": ladder, "cat": cat, "duck": duck, "hole": hole, "car": car,
           "police car": police_car, "truck": truck, "toast": toast, "paper": paper, "screen": screen, "printer": printer,
-          "megaphone": megaphone, "dog": dog, "beam": beam, "cookie": cookie, "chair": chair}
+          "megaphone": megaphone, "dog": dog, "beam": beam, "cookie": cookie, "chair": chair, "clock": clock, "bed": bed, "knife": knife}
 # how each is held: where it sits in the hand, and how it's turned
 HOLDS = {"bottle": ((0, -.05, -.1), (math.pi * .5, 0, 0)), "glass": ((0, -.05, -.1), (math.pi * .5, 0, 0)),
          "slipper": ((0, -.02, -.17), (math.pi * .5, 0, math.pi)), "phone": ((0, -.055, -.05), (math.pi * .5, 0, 0)),
          "bucket": ((0, 0, -.33), (0, 0, 0)), "pan": ((0, .0, -.3), (-math.pi * .5, 0, 0)), "hammer": ((0, -.13, -.04), (math.pi * .5, 0, 0)),
          "money": ((0, -.08, -.05), (.4, 0, 0)), "pizza": ((0, -.2, -.05), (math.pi * .5, 0, 0)), "cookie": ((0, -.12, -.07), (math.pi * .5, 0, 0)), "cake": ((0, -.2, -.07), (math.pi * .5, 0, 0)),
-         "sign": ((0, .0, -.05), (math.pi * .5, 0, 0)), "paper": ((0, .2, -.13), (math.pi * .5, 0, 0)), "duck": ((0, -.1, -.05), (math.pi * .5, 0, 0)), "cat": ((0, -.18, -.1), (math.pi * .5, 0, 0)), "dog": ((0, -.22, -.1), (math.pi * .5, 0, 0)), "megaphone": ((0, -.27, .06), (0, 0, 0))}
+         "sign": ((0, .0, -.05), (math.pi * .5, 0, 0)), "paper": ((0, .2, -.13), (math.pi * .5, 0, 0)), "duck": ((0, -.1, -.05), (math.pi * .5, 0, 0)), "cat": ((0, -.18, -.1), (math.pi * .5, 0, 0)), "dog": ((0, -.22, -.1), (math.pi * .5, 0, 0)), "megaphone": ((0, -.27, .06), (0, 0, 0)),
+         "clock": ((0, -.12, -.1), (math.pi * .5, 0, 0)), "knife": ((0, -.02, -.05), (math.pi * .75, 0, 0))}
 
 
 # ------------------------------------------------------------------------------------------ places
@@ -1443,7 +1893,7 @@ def camera(spec, people, n, W, H):
     on = spec.get("on")
     if isinstance(on, (list, tuple)):
         base, h = Vector(on), 0
-        if spec.get("shot") in ("two", "wide", "medium", "low"):       # a point on the floor to stand people around
+        if spec.get("shot") in ("two", "wide", "medium", "low", "high"):       # a point on the floor to stand people around
             base, h = Vector((on[0], on[1], 0)), 1
     else:
         p = people.get(on) or next(iter(people.values()), None)
@@ -1451,13 +1901,20 @@ def camera(spec, people, n, W, H):
         h = p.c["height"] if p else 1
         base.z -= getattr(p, "low", 0)                             # somebody lying down: the camera comes down too
     dist, height, aim, lens = {"wide": (4.0, 1.5, .85, 30), "medium": (2.45, 1.2, .98, 36), "close": (1.75, 1.42, 1.33, 42),
-                               "low": (2.2, .35, 1.0, 28), "high": (3.0, 2.7, .6, 30), "two": (3.4, 1.3, .92, 34), "far": (9.0, 2.1, 1.6, 32), "sky": (9.5, 7.5, .3, 34), "thing": (1.35, .75, 0, 42), "screen": (1.3, .5, 0, 42)}[spec.get("shot", "medium")]
+                               "low": (2.2, .35, 1.0, 28), "high": (3.0, 2.7, .6, 30), "two": (3.4, 1.3, .92, 34), "far": (9.0, 2.1, 1.6, 32), "sky": (9.5, 7.5, .3, 34), "thing": (1.35, .75, 0, 42), "screen": (1.3, .5, 0, 42), "face": (1.2, 1.4, 1.36, 47), "shoulder": (2.4, 1.5, 1.2, 36), "top": (1.75, 2.72, .75, 26)}[spec.get("shot", "medium")]
     a, dist = math.radians(spec.get("angle", 0)), dist * spec.get("back", 1)
     if spec.get("shot") == "sky":
         height *= spec.get("back", 1)
     target = base + Vector((spec.get("side", 0), 0, aim * (h or 1) + spec.get("up", 0)))      # up: room for a sign held high; side: for a page
     pos = base + Vector((math.sin(a) * dist + spec.get("side", 0), -math.cos(a) * dist, height if h else height))
     pos.z = max(pos.z, spec.get("over", 0))                        # never inside a heap of paper
+    past = people.get(spec.get("past"))
+    if spec.get("shot") == "shoulder" and past:                    # from behind one of them, at the face of the other
+        a0, b0 = Vector((*past.root.location[:2], 0)), Vector((*base[:2], 0))
+        way = (a0 - b0).normalized()
+        off = Vector((-way.y, way.x, 0)) * (1 if way.x < 0 else -1)          # the side the room is open to
+        pos = a0 + way * 1.15 + off * .78 + Vector((0, 0, 1.55 * past.c["height"]))
+        target = b0 + way * .12 + off * .04 + Vector((0, 0, 1.17 * h))
     c.lens, c.sensor_fit, c.sensor_height = lens, "VERTICAL", 36
     c.dof.use_dof, c.dof.focus_distance, c.dof.aperture_fstop = True, (target - pos).length, spec.get("fstop", 2.2)
     move = spec.get("move", "push")
@@ -1468,8 +1925,41 @@ def camera(spec, people, n, W, H):
         end = pos.lerp(target, .27)
     elif move == "pull":
         pos = pos.lerp(target, .2)
+    elif move == "still":
+        end = pos.copy()
     elif move == "slide":
         end = pos + Vector((.35, 0, 0))
+    runner = people.get(on) if isinstance(on, str) else None
+    if move in ("track", "pan", "tilt", "arc") or spec.get("hand"):
+        frames, home = max(2, round(n * fps())), getattr(runner, "home", None) or (base.x, base.y)
+        to = spec.get("to")
+        if move == "pan":
+            q = people.get(to) if isinstance(to, str) else None
+            to = Vector((*q.root.location[:2], aim * q.c["height"])) if q else Vector(to) if to else target + Vector((.8, 0, 0))
+        for i in range(frames + 1):
+            t = i / frames
+            q, tt = pos.lerp(end, t), target.copy()
+            if move == "track" and runner:                         # beside them all the way
+                x, y = runner.path[max(0, min(len(runner.path) - 1, i - 1))][:2]
+                d = Vector((x - home[0], y - home[1], 0))
+                q, tt = pos + d, target + d
+            elif move == "pan":
+                u = _smooth((t - .3) / .32)
+                tt = target.lerp(to, u)
+                q = pos + Vector(((to.x - target.x) * .55 * u, 0, 0))
+            elif move == "tilt":                                   # from the floor up to the face
+                u = _smooth(t / .7)
+                tt = target.lerp(Vector((target.x, target.y, max(.1, target.z - .85))), 1 - u)
+            elif move == "arc":
+                around = pos - target
+                turn = (t - .5) * .55
+                q = target + Vector((around.x * math.cos(turn) - around.y * math.sin(turn), around.x * math.sin(turn) + around.y * math.cos(turn), around.z))
+            if spec.get("hand"):
+                k = spec["hand"] * dist
+                s2 = i / fps()
+                q = q + Vector((k * math.sin(s2 * 5.1 + 1), 0, k * .8 * math.sin(s2 * 6.7)))
+            key(o, "location", i / fps(), q), key(o, "rotation_euler", i / fps(), (tt - q).to_track_quat("-Z", "Y").to_euler())
+        return o
     steps = max(2, int(n * 6))
     for i in range(steps + 1):
         u = i / steps
@@ -1480,6 +1970,7 @@ def camera(spec, people, n, W, H):
             q += Vector((r.uniform(-.03, .03), 0, r.uniform(-.03, .03)))
         key(o, "location", u * n, q)
         key(o, "rotation_euler", u * n, (tt - q).to_track_quat("-Z", "Y").to_euler())
+    return o
 
 
 # ------------------------------------------------------------------------------------------ one shot
@@ -1491,7 +1982,7 @@ def build(shot, job):
     n = float(shot["seconds"])
     s.frame_start, s.frame_end = 1, max(1, round(n * s.render.fps))
     SETS[shot["set"]](shot)
-    people, looks = {}, []
+    people, looks, loose = {}, [], []
     for c in shot.get("cast") or []:
         p = people[c["who"]] = Person(c)
         p.mood(c.get("mood", "neutral"))
@@ -1502,12 +1993,16 @@ def build(shot, job):
                 key(p.eye[side], "scale", 0, .06, 2)
         else:
             p.blink(n, len(people))
-        act(p, c.get("does", "stand"), n)
-        if shot["set"] == "space":
-            afloat(p, n, len(people))
-        if c.get("talks"):
+        sideways = abs(math.sin(math.radians(c.get("turn", 0)))) > .5
+        room = (8.0 if c.get("far") else 2.2) if shot["set"] == "street" and sideways else 1.7 if sideways else .9
+        for t in perform(p, c, n, len(people) + int(shot.get("seed", 0)), shot["set"] == "space", room):
+            for side in "LR":                                      # eyes blink when they jump somewhere else
+                z = p.eye[side].scale[2]
+                key(p.eye[side], "scale", max(0, t - .04), z, 2), key(p.eye[side], "scale", t + .05, z * .15, 2), key(p.eye[side], "scale", t + .13, z, 2)
+        if c.get("talks") or c.get("does") in ("eat", "laugh"):
             p.talk(0, n, 7)
         for item, side in (c.get("holds") or {}).items():
+            made = None
             at, rot = HOLDS[item]
             if item in ("pizza", "cookie") and c.get("does") == "raise":                           # its top to the camera
                 at, rot = (0, at[1] * .3, -.2), (-math.pi * .5, 0, 0)
@@ -1518,12 +2013,18 @@ def build(shot, job):
             elif c.get("does") == "call":                      # flat to the camera, so it reads as a phone
                 rot = (0, 0, 0)
             kw = {"words": c["text"]} if c.get("text") and item in ("sign", "paper") else {}
+            if c.get("does") in ("type", "eat") and item in ("phone", "paper"):
+                rot = (math.pi * .75, 0, 0)
             if item == "megaphone":                            # at the mouth, wherever the head turns
                 THINGS[item](at, p.head)
             elif side == "both":                                 # carried in front of the belly
                 THINGS[item]((0, -.5, .2), p.spine, **kw)
             else:
-                THINGS[item](at, p.hand[side], rot, **kw)
+                made = THINGS[item](at, p.hand[side], rot, **kw)
+                if item == "clock":                                # as big as a face it would hide one
+                    made.scale = (.62,) * 3
+                if p.grab is not None or p.lets_go is not None:
+                    loose.append((p, item, made, kw))
         if c.get("cream"):                                     # a cake went in this face: the eyes stay free
             r, white, pink = random.Random(5), mat("#fff6ea", .5, coat=.3), mat("#f59ab5", .5, coat=.3)
             for k, (x, z) in enumerate(((0, .03), (-.09, .06), (.09, .05), (-.15, .13), (.15, .12), (-.05, .1), (.06, .1), (0, .2), (-.12, .34), (.05, .38), (.13, .33), (-.03, .36))):
@@ -1535,12 +2036,13 @@ def build(shot, job):
                 a, z = r.uniform(-1.1, 1.1), r.uniform(.05, .45)
                 k = .25 - z * .11
                 ball((r.uniform(.015, .05), .008, r.uniform(.015, .055)), (math.sin(a) * k, -math.cos(a) * k, z), m, p.spine, (0, 0, a))
+    leave(loose, n, shot.get("throws") or {})
     wine = mat(shot.get("tint", "#8c1026"), .25, coat=.6)
     for x in shot.get("props") or []:
         k = x["kind"]
         kw = {"color": x["color"]} if x.get("color") else {}
         if k in THINGS:
-            if k in ("sign", "truck", "paper", "screen", "printer", "beam", "dog") and x.get("text"):
+            if k in ("sign", "truck", "paper", "screen", "printer", "beam", "dog", "clock", "phone") and x.get("text"):
                 kw["words"] = x["text"]
             if k == "printer":
                 kw["toss"] = x.get("toss", 1)
@@ -1552,6 +2054,10 @@ def build(shot, job):
             e.scale = (x.get("size", 1) if k not in ("screen", "pizza boxes") else 1,) * 3
             if x.get("drives"):
                 key(e, "location", 0, (x["at"][0] + x["drives"], x["at"][1], x["at"][2])), key(e, "location", min(n, .8), tuple(x["at"]))
+            for t in x.get("hit") or []:                            # somebody's foot or hand just landed on it
+                way = x.get("hit_way", 1)
+                for dt, a in ((0, 0), (.05, .3), (.16, -.14), (.27, .08), (.38, 0)):
+                    key(e, "rotation_euler", t + dt, way * a, 1), key(e, "location", t + dt, x["at"][0] + way * max(0, a) * .35, 0)
             if x.get("pops"):
                 z = x["at"][2]
                 for t, dz in ((0, -.16), (.25, -.16), (.4, .3), (.5, .36), (.6, .3), (.75, -.03), (n + .1, -.03)):
@@ -1594,6 +2100,75 @@ def build(shot, job):
             box((.26, .012, .16), (0, 0, 0), mat("#d8322c", .6), e, bevel=.005), box((.235, .014, .135), (0, 0, 0), mat("#fff8e8", .7), e, bevel=.004)
             text(x["text"], .04, (0, -.01, 0), mat("#d8322c", .6), e, depth=.002)
     camera(shot.get("camera") or {}, people, n, job["W"], job["H"])
+    return people
+
+
+def leave(loose, n, throws):
+    """Things that get picked up, dropped or thrown: in the hand for one part of the shot, on their own for the rest."""
+    s, f = bpy.context.scene, fps()
+    for p, item, made, kw in loose:
+        size = made.scale[0]
+        for t, there in ((p.grab, True), (p.lets_go, False)):
+            if t is None:
+                continue
+            k = 1 + round(t * f)
+            s.frame_set(k)
+            where = made.matrix_world.translation.copy()
+            floor = Vector((where.x, where.y, .06 if item not in ("paper", "sign") else .02))
+            o = THINGS[item](tuple(floor if there else where), rot=(0, 0, .6), **kw)
+            for frame, hand in ((1, not there), (k - 1, not there), (k, there)):       # in the hand, or not
+                v = size if hand else .0001
+                made.scale = (v, v, v)
+                made.keyframe_insert("scale", frame=max(1, frame))
+                v = .0001 if hand else size
+                o.scale = (v, v, v)
+                o.keyframe_insert("scale", frame=max(1, frame))
+            if there:
+                continue
+            to = Vector(throws[p.spec["who"]]) if p.spec["who"] in throws else None
+            if to is None and "throw" in (p.spec.get("does"), (p.spec.get("next") or [""])[0]):      # nowhere special: far off
+                d = p.root.rotation_euler[2]
+                to = where + Vector((math.sin(d) * 2.6, -math.cos(d) * 2.6, -.9))
+            fall = .34 if to is None else .45
+            to = floor if to is None else to
+            for i in range(9):
+                u = i / 8
+                q = where.lerp(to, u)
+                q.z = where.z + (to.z - where.z) * u * u if fall < .4 else where.z + (to.z - where.z) * u + .55 * u * (1 - u)
+                key(o, "location", t + u * fall, q), key(o, "rotation_euler", t + u * fall, 2.2 * u if fall < .4 else 9 * u, 0)
+            for dt, z in ((.1, .12), (.2, 0), (.26, .04), (.32, 0)):
+                key(o, "location", t + fall + dt, max(.05, floor.z) + z if to.z < .3 else max(.05, to.z * (1 - dt / .32)), 2)
+    s.frame_set(1)
+
+
+def measure(shot, people):
+    """What the camera really sees, without drawing anything: for everybody, how often the face is in the picture and free, and how
+    much moves. Asked before a shot is drawn (make.rehearse)."""
+    from bpy_extras.object_utils import world_to_camera_view as view
+    s, cam = bpy.context.scene, bpy.context.scene.camera
+    marks = [1 + round((s.frame_end - 1) * u) for u in (.08, .2, .32, .44, .56, .68, .8, .94)]
+    seen = {who: {"in": 0, "free": 0, "moves": 0.0, "size": 0.0} for who in people}
+    last = {}
+    for k in marks:
+        s.frame_set(k)
+        dep, eye = bpy.context.evaluated_depsgraph_get(), cam.matrix_world.translation
+        for who, p in people.items():
+            face, got = p.head.matrix_world @ Vector((0, -.2, .2)), seen[who]
+            q = view(s, cam, face)
+            inside = q.z > 0 and .04 < q.x < .96 and .1 < q.y < .97
+            got["in"] += inside / len(marks)
+            top = view(s, cam, p.head.matrix_world @ Vector((0, 0, .45)))
+            got["size"] = max(got["size"], abs(top.y - q.y) * 2)
+            if inside:
+                hit, _, _, _, o, _ = s.ray_cast(dep, eye, (face - eye).normalized(), distance=max(.01, (face - eye).length - .16))
+                while hit and o is not None and o != p.root:
+                    o = o.parent
+                got["free"] += (not hit or o == p.root) / len(marks)
+            spots = [view(s, cam, j.matrix_world.translation) for j in (p.head, p.hand["L"], p.hand["R"], p.hips, p.shin["L"], p.shin["R"])]
+            if who in last:
+                got["moves"] += sum(math.hypot((a.x - b.x) * .5625, a.y - b.y) for a, b in zip(spots, last[who])) / 6
+            last[who] = spots
+    return {who: {a: round(v, 3) for a, v in got.items()} for who, got in seen.items()}
 
 
 def render(shot, job):
@@ -1617,7 +2192,12 @@ def render(shot, job):
     s.view_settings.exposure = shot.get("exposure", .35)
     out = Path(shot["out"])
     out.mkdir(parents=True, exist_ok=True)
-    if job.get("only") is not None:
+    if isinstance(job.get("only"), list):                           # stills at these shares of the shot
+        for i, u in enumerate(job["only"]):
+            s.frame_set(1 + round(u * (s.frame_end - 1)))
+            r.filepath = str(out / f"still{i}.jpg")
+            bpy.ops.render.render(write_still=True)
+    elif job.get("only") is not None:
         s.frame_set(1 + round(min(job["only"], shot["seconds"]) * r.fps))
         r.filepath = str(out / "still.jpg")
         bpy.ops.render.render(write_still=True)
@@ -1633,7 +2213,10 @@ def main():
     for shot in job["shots"]:
         t = time.time()
         try:
-            build(shot, job)
+            people = build(shot, job)
+            if job.get("measure"):
+                clips.append({"out": shot["out"], "ok": True, "seen": measure(shot, people)})
+                continue
             render(shot, job)
             clips.append({"out": shot["out"], "ok": True, "seconds": round(time.time() - t, 1)})
         except Exception as e:
