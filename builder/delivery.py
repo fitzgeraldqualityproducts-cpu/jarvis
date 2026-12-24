@@ -15,7 +15,7 @@ LEAP = 8.0                        # semitones between two lines in a row; more s
 STRETCH = (.92, 1.1)              # a line's tempo is never changed more than this: further and it warbles, which is heard as a robot
 WANT = 3.35                       # words a second inside a line, about, before its feeling's tempo
 SWING = 1.35                      # a take may be this many times faster or slower than that and keeps its own pace: evening it all out sounded lifeless
-TAIL, STRAY = .6, .13             # a stray noise after the last word: it's shorter than this (s), with at least this much silence before it
+TAIL, STRAY = .6, .13             # a stray noise before the first word or after the last: it's shorter than this (s), with at least this much silence before it
 LIVELY = 4.5                      # semitones the pitch moves in a line full of feeling; of two good takes the livelier one is kept
 
 ENDING = re.compile(r"[.!?][\"')\u201d\u2019]*$")
@@ -107,6 +107,12 @@ def without_tail(x, rate):
     gaps = np.flatnonzero(np.diff(on) > STRAY * 100)
     gaps = [g for g in gaps if (on[-1] - on[g + 1]) * .01 < TAIL and (on[g] - on[0]) * .01 > .2]
     return x[:int((on[gaps[0]] + 5) * .01 * rate)] if gaps else None
+
+
+def without_lead(x, rate):
+    """The same for a stray syllable before the first word."""
+    cut = without_tail(np.asarray(x, dtype=np.float32).reshape(-1)[::-1], rate)
+    return None if cut is None else cut[::-1]
 
 
 def heard(x, rate, words):

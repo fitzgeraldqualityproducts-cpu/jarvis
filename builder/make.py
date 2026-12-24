@@ -84,7 +84,7 @@ def _directed(script, act, folder):
     from clipper import media
     from studio import narration, voicecheck
     lines, marks, most, note = feel.voice_lines(script), feel.marks(script), feel.commas(script), folder / "voice.json"
-    key = _digest(["directed 3", lines, marks, sorted(most.items()), act["sound"], SOUND_CLIP, act["seed"], TAKES])
+    key = _digest(["directed 4", lines, marks, sorted(most.items()), act["sound"], SOUND_CLIP, act["seed"], TAKES])
     got = _done(note, key)
     if got and (folder / "voice.wav").exists():
         return got
@@ -167,18 +167,19 @@ def _directed(script, act, folder):
 
 
 def _listened(takes, says, folder):
-    """[(sound, rate, how badly it's understood, 1 when a stray noise was cut off)] for one take of some lines. Whisper hears them back: a word it misses, or
-    isn't sure of, is a word that came out slurred. Where a take has a bit of sound after a silence at its end, it's heard without that bit too: when all the
-    words are still there, the bit was a stray noise."""
+    """[(sound, rate, how badly it's understood, how many stray noises were cut off)] for one take of some lines. Whisper hears them back: a word it misses, or
+    isn't sure of, is a word that came out slurred. Where a take starts or ends with a bit of sound beside a silence, it's heard without that bit too: when
+    all the words are still there, the bit was a stray noise."""
     from clipper import media
     from studio import voicecheck
     as_is = [(x, rate, 0.0, 0) for x, rate in takes]
     if not voicecheck.on():
         return as_is
-    short = [delivery.without_tail(x, rate) for x, rate in takes]
-    tries = [(i, x) for i, (x, _) in enumerate(takes)] + [(i, x) for i, x in enumerate(short) if x is not None]
+    tries = [(i, x, None) for i, (x, _) in enumerate(takes)]
+    for cut in (delivery.without_tail, delivery.without_lead):
+        tries += [(i, y, cut) for i, y in ((i, cut(x, rate)) for i, (x, rate) in enumerate(takes)) if y is not None]
     rate, wav, parts, pos = takes[0][1], [], [], 0
-    for i, x in tries:
+    for _, x, _ in tries:
         parts.append({"start": pos, "end": pos + len(x)})
         wav += [x, np.zeros(int(.7 * rate), dtype=np.float32)]
         pos += len(x) + len(wav[-1])
@@ -198,12 +199,15 @@ def _listened(takes, says, folder):
         path.unlink(missing_ok=True)
 
     def missed(i, words):
-        return voicecheck.error(says[i], " ".join(str(w["w"]) for w in words)), min(1.0, sum(max(0.0, .5 - float(w.get("p", 1))) for w in words))
-    wrong = [missed(i, words) for (i, _), words in zip(tries, got)]
+        said = " ".join(str(w["w"]) for w in words)
+        extra = max(0, len(voicecheck.tokens(said)) - len(voicecheck.tokens(says[i])))
+        return voicecheck.error(says[i], said), min(1.0, sum(max(0.0, .5 - float(w.get("p", 1))) for w in words) + .15 * extra)
+    wrong = [missed(i, words) for (i, _, _), words in zip(tries, got)]
     out = [(x, rate, round(2 * wrong[i][0] + wrong[i][1], 2), 0) for i, (x, _) in enumerate(takes)]
-    for (i, x), (miss, doubt) in zip(tries[len(takes):], wrong[len(takes):]):
+    for (i, _, cut), (miss, doubt) in zip(tries[len(takes):], wrong[len(takes):]):
         if miss <= wrong[i][0]:
-            out[i] = (x, rate, round(2 * miss + doubt, 2), 1)
+            y = cut(out[i][0], rate)                            # both ends of one line can have a noise
+            out[i] = (out[i][0] if y is None else y, rate, round(min(out[i][2], 2 * miss + doubt), 2), out[i][3] + 1)
     return out
 
 

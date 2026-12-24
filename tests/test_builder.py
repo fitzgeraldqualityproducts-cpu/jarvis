@@ -1487,6 +1487,9 @@ def test_a_stray_noise_after_the_last_word_is_cut_and_a_real_word_is_not(tmp_pat
     one, two = make._listened([(line, rate)] * 2, ["you run home", "please do stop"], tmp_path)
     assert one[3] == 1 and len(one[0]) < len(line) and two[3] == 0 and len(two[0]) == len(line) and two[2] == 0
     assert not (tmp_path / "listen.wav").exists()
+    monkeypatch.setattr(voicecheck, "HEAR", lambda path: [{"w": w, "s": a + .1 * k, "e": a + .1 * k + .05} for a in (.4, 2.1) for k, w in enumerate("you run home".split())])
+    lead = make._listened([(line[::-1], rate)], ["you run home"], tmp_path)[0]
+    assert lead[3] == 1 and np.allclose(lead[0], line[::-1][-len(lead[0]):]), "a noise before the first word goes too"
     monkeypatch.setattr(voicecheck, "HEAR", lambda path: [{"w": "you", "s": 0, "e": .1, "p": .2}])
     assert make._listened([(tone(1.0), rate)], ["you run home"], tmp_path)[0][2] > make.UNSURE
 
