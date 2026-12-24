@@ -10,22 +10,22 @@ import re
 # tempo (the finished line, a little faster or slower), pitch (semitones above or below this teller's usual voice); faces that fit
 FEELS = {
     "calm": ("everything's fine, chatty", (-.05, .5, 0, 0, .16, 1, -1), ("neutral", "happy", "smug")),
-    "curious": ("leaning in: huh, what's that?", (.05, .42, .04, 0, .2, .98, 0), ("confused", "neutral", "smug", "worried", "disbelief")),
-    "funny": ("the punchline or a dry remark, said a bit too calmly", (0, .4, .04, 0, .36, .97, -1.5), ()),
-    "suspense": ("something's about to happen: slower, held back", (-.1, .32, 0, -1.5, .4, .93, -2), ("worried", "scared", "confused", "shocked", "disbelief", "dead inside")),
-    "surprise": ("it just happened", (.15, .48, .06, 1, .14, 1.02, 2), ("shocked", "scream", "scared", "disbelief", "excited", "confused", "worried")),
-    "worried": ("it's dawning on you that this is bad", (.05, .42, .02, -.5, .22, 1, 0), ("worried", "scared", "confused", "sad", "shocked", "disbelief")),
-    "panic": ("losing it, words tumbling out", (.2, .5, .06, 1, .05, 1.08, 2.5), ("scream", "shocked", "scared", "worried", "frustrated", "angry")),
-    "drama": ("a heavy, serious moment, no joke in it", (.05, .36, 0, 0, .42, .94, -2), ("angry", "sad", "worried", "shocked", "dead inside", "scared", "scream", "disbelief")),
-    "excited": ("it's working, pure joy", (.15, .5, .05, 1, .08, 1.05, 2), ("excited", "happy", "smug")),
-    "sad": ("defeated or touched", (-.05, .36, 0, -1, .4, .94, -2), ("sad", "worried", "dead inside")),
-    "angry": ("furious or fed up, through the teeth", (.15, .45, 0, 1, .1, 1.03, 1), ("angry", "frustrated", "scream")),
-    "relief": ("phew: the shoulders drop, for now or for good", (-.05, .4, 0, -.5, .44, .96, -1.5), ("happy", "neutral", "smug", "excited", "sad")),
+    "curious": ("leaning in: huh, what's that?", (.05, .42, .04, 0, .2, .97, 0), ("confused", "neutral", "smug", "worried", "disbelief")),
+    "funny": ("the punchline or a dry remark, said a bit too calmly", (0, .4, .04, 0, .36, .93, -2), ()),
+    "suspense": ("something's about to happen: slower, held back", (-.1, .32, 0, -1.5, .4, .86, -3), ("worried", "scared", "confused", "shocked", "disbelief", "dead inside")),
+    "surprise": ("it just happened", (.15, .48, .06, 1, .14, 1.04, 3), ("shocked", "scream", "scared", "disbelief", "excited", "confused", "worried")),
+    "worried": ("it's dawning on you that this is bad", (.05, .42, .02, -.5, .22, .98, 0), ("worried", "scared", "confused", "sad", "shocked", "disbelief")),
+    "panic": ("losing it, words tumbling out", (.2, .5, .06, 1, .05, 1.13, 4), ("scream", "shocked", "scared", "worried", "frustrated", "angry")),
+    "drama": ("a heavy, serious moment, no joke in it", (.05, .36, 0, 0, .42, .88, -2.5), ("angry", "sad", "worried", "shocked", "dead inside", "scared", "scream", "disbelief")),
+    "excited": ("it's working, pure joy", (.15, .5, .05, 1, .08, 1.08, 3), ("excited", "happy", "smug")),
+    "sad": ("defeated or touched", (-.05, .36, 0, -1, .4, .88, -3), ("sad", "worried", "dead inside")),
+    "angry": ("furious or fed up, through the teeth", (.15, .45, 0, 1, .1, 1.06, 2), ("angry", "frustrated", "scream")),
+    "relief": ("phew: the shoulders drop, for now or for good", (-.05, .4, 0, -.5, .44, .92, -2), ("happy", "neutral", "smug", "excited", "sad")),
 }
-# How much feeling at panic 1 to 5. Until 2026-12-24 it was .8 to 1.35 (1.6 in a panic), three times what the voice is made for: it shrieked in one
-# sentence and mumbled in the next, up to 19 semitones apart, so it didn't sound like one person.
-BASE = (.5, .55, .65, .75, .85)
-FEELING = (.4, 1.1)
+# How much feeling at panic 1 to 5. Two mistakes to stay between: .8 to 1.35 (1.6 in a panic) with a single take leapt up to 19 semitones between two
+# sentences; .5 to .85 (1.1) was steady, but Connor missed the old one's emotion (2026-12-24). delivery.choose() keeps the leaps out now.
+BASE = (.65, .75, .9, 1.05, 1.2)
+FEELING = (.5, 1.45)
 PAUSES = {"short": .34, "long": .6}
 MOST_LONG = 5                                    # long pauses in a whole story: more of them and it stops flowing
 SHORT = 4                                        # a sentence of fewer words is spoken in one breath with its neighbour; alone it comes out garbled
@@ -81,7 +81,7 @@ def voice_lines(script):
                     want = "long" if longs <= MOST_LONG else "short"
                 row = {"text": " ".join(v for v, _, _ in part), "scene": i, "feel": feel, "panic": panic,
                        "exaggeration": round(min(FEELING[1], max(FEELING[0], BASE[panic - 1] + more)), 2), "cfg_weight": pace,
-                       "temperature": round(.8 + vary, 2), "gain": round(gain + .25 * (panic - 3), 2), "tempo": round(tempo + .015 * (panic - 3), 3), "pitch": pitch}
+                       "temperature": round(.8 + vary, 2), "gain": round(gain + .25 * (panic - 3), 2), "tempo": round(tempo + .02 * (panic - 3), 3), "pitch": pitch}
                 last = out[-1] if out else None
                 row["pause"] = PAUSES[want] if want else _breath(last, row, breath, inside=bool(last) and not ENDS.search(last["text"]))
                 if last and not want and last["scene"] == i and min(len(last["text"].split()), len(part)) < SHORT and len(last["text"] + row["text"]) < 200:

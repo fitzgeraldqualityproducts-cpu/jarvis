@@ -11,9 +11,11 @@ RUSHED, DRAGS = 5.2, 1.3          # words a second in a sentence of six words or
 FLAT = 1.6                        # semitones the pitch moves (standard deviation); a lively teller is at 2.5 and up
 LEVEL = -20.0                     # every sentence's loudness in dB before its own feeling's share
 ROOM = 2.5                        # semitones a line may be off the pitch its feeling asks for before it counts against a take
-LEAP = 6.0                        # semitones between two lines in a row; more sounds like somebody else took over
-STRETCH = (.9, 1.1)               # a line's tempo is never changed more than this: further and it sounds processed
+LEAP = 8.0                        # semitones between two lines in a row; more sounds like somebody else took over
+STRETCH = (.85, 1.17)             # a line's tempo is never changed more than this: further and it sounds processed
 WANT = 3.35                       # words a second inside a line, about, before its feeling's tempo
+SWING = 1.35                      # a take may be this many times faster or slower than that and keeps its own pace: evening it all out sounded lifeless
+LIVELY = 4.5                      # semitones the pitch moves in a line full of feeling; of two good takes the livelier one is kept
 
 ENDING = re.compile(r"[.!?][\"')\u201d\u2019]*$")
 
@@ -120,7 +122,9 @@ def _cost(r, line, middle):
     elif last == "!" and r["end"] > 6:                          # and this is a squeal
         cost += .15 * min(8, r["end"] - 6)
     if n >= 6:
-        cost += 1.2 * max(0.0, abs(float(np.log2(max(.5, r["pace"]) / (WANT * line.get("tempo", 1))))) - .15)
+        cost += 1.2 * max(0.0, abs(float(np.log2(max(.5, r["pace"]) / (WANT * line.get("tempo", 1))))) - .3)
+    if n >= 4:
+        cost += .3 * max(0.0, LIVELY - r["pitch"])
     return cost, at
 
 
@@ -145,10 +149,12 @@ def choose(takes, lines):
 
 
 def tempo(r, line):
-    """How much faster (over 1) or slower to play a line: what its feeling asks for, and half of the way back when the take came out far from that."""
+    """How much faster (over 1) or slower to play a line: what its feeling asks for. Only a take that came out far too fast or slow for that is
+    brought back, to the edge of what is still natural."""
     want = float(line.get("tempo", 1))
     if len(line["text"].split()) >= 6 and r["pace"]:
-        want = (want * WANT * want / r["pace"]) ** .5
+        off = r["pace"] / WANT
+        want *= SWING / off if off > SWING else 1 / SWING / off if off < 1 / SWING else 1
     return round(min(STRETCH[1], max(STRETCH[0], want)), 3)
 
 
