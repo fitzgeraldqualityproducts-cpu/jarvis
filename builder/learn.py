@@ -26,6 +26,7 @@ RETIRED = ("format_match", "visuals")          # scored until 2026-12-23, when t
 NOTE = ("Cartoons", "Cartoon maker")
 ADVICE = {
     "flow": "it reads like captions, not like one person telling a story",
+    "natural": "it sounds written, or like stock lines, not like a real person with opinions talking",
     "logic": "a step doesn't follow from the one before, or something happens without a reason",
     "progression": "the steps don't get bigger, or the same kind of trouble comes twice",
     "funny": "it says that things get worse instead of showing one specific, ridiculous thing",

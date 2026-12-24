@@ -1391,3 +1391,79 @@ def test_a_smaller_heap_never_buries_the_camera_first():
     heap = lambda size: dict(_beat("You stand there"), things=[{"kind": "papers", "spot": "middle", "size": size}])      # noqa: E731
     a, b = stage.carry(_acted_script(heap(3), heap(1.5))["scenes"])[0]["shots"]
     assert b["things"][0]["before"] == 1.5 and stage.carry(_acted_script(heap(1), heap(2))["scenes"])[0]["shots"][1]["things"][0]["before"] == 1
+
+
+# ------------------------------------------------------------------------------------------ natural narration
+TROUBLE = [{"what": f"step {i}", "trouble": n} for i, n in enumerate((2, 4, 6, 8, 9, 3))]
+
+
+def test_a_story_whose_trouble_stands_still_goes_back_and_a_climbing_one_passes(monkeypatch):
+    assert write.climbs(TROUBLE) is None and write.climbs(None) is None and write.climbs([{"what": "x"}] * 6) is None
+    assert write.climbs([dict(x, trouble=n) for x, n in zip(TROUBLE, (3, 5, 2, 8, 10, 1))]) is None, "one false victory is fine"
+    assert "stands still at: step 1; step 2; step 3" in write.climbs([dict(x, trouble=n) for x, n in zip(TROUBLE, (6, 6, 5, 6, 9, 1))])
+    assert "hardly grows" in write.climbs([dict(x, trouble=n) for x, n in zip(TROUBLE, (3, 3.5, 4, 4.5, 5, 1))])
+    _, vid = _project()
+    flat = dict(FINE, steps=[dict(x, trouble=4) for x in TROUBLE])
+    asked = _answers(monkeypatch, [GOOD, flat, GOOD, dict(FINE, steps=TROUBLE)])
+    write.write(vid)
+    assert len(asked) == 4 and "stands still" in asked[2] and all(write.FORMULA in a for a in asked)
+
+
+def test_glued_shouted_and_breathless_stories_are_noticed():
+    glue = "So you run to the old store today. And the man is not there at all. " * 5
+    assert "start with" in write.habits(glue)[0]
+    assert "that much breath" in write.habits("You walk " + "and walk " * 30 + "home.")[0]
+    assert write.habits("The store is closed today, which figures. You bang on the door anyway, and a light goes on upstairs.") == []
+
+
+def test_phrases_from_the_last_stories_are_worn_out(monkeypatch):
+    pid, vid = _project()
+    for i in range(4):
+        db.insert("videos", project_id=pid, key=f"o{i}", state="ready", script=write.tidy(_script(f"Number {i} is fine, that's totally fine. Oh no. Oh no, no, no, story {i}.")))
+    old = write.worn(pid, vid)
+    assert "oh no no" in old and "thats totally fine" in old and not any("number" in g for g in old)
+    assert write.habits("Oh no. Oh no, no, no, a cat.", old) == [], "once is fine"
+    assert "leans on" in write.habits("Oh no, no, no, a cat. That's totally fine by me. A dog comes in. Oh no, no, no, a dog.", old)[0]
+    asked = _answers(monkeypatch, [GOOD, FINE])
+    write.write(vid)
+    assert "WORN OUT" in asked[0] and "WORN OUT" not in asked[1]
+
+
+def test_the_take_that_fits_its_neighbours_wins():
+    from builder import delivery
+    take = lambda hz, **k: dict({"faults": [], "bad": 0.0, "pace": 3.3, "pitch": 3.0, "hz": hz, "end": -2}, **k)      # noqa: E731
+    lines = [{"text": "One two three four five six.", "pitch": 0, "tempo": 1, "feel": "calm"}] * 3
+    assert delivery.choose([[take(150), take(290)], [take(300), take(155)], [take(150, bad=2.0), take(160)]], lines) == [0, 1, 1]
+    assert delivery.choose([[take(150, end=9), take(150)]], lines[:1]) == [1], "a plain sentence doesn't end on a squeal"
+    assert delivery.tempo(take(150, pace=9), lines[0]) == delivery.STRETCH[0] and delivery.tempo(take(150, pace=1), lines[0]) == delivery.STRETCH[1]
+
+
+def test_silences_nobody_would_leave_are_taken_out_and_no_sound_is_lost():
+    from builder import delivery
+    rate, tone = 24000, lambda n: (np.sin(np.arange(int(24000 * n)) / 12) * .4).astype(np.float32)
+    wav = np.concatenate([tone(.5), np.zeros(int(.5 * rate), np.float32), tone(.5)])
+    out, moved, n = delivery.tighten(wav, [[0, .5, "one"], [1.0, 1.5, "two"]], {1: .1}, rate)
+    assert n == 1 and len(out) / rate == pytest.approx(1.1, abs=.03) and moved[1][0] == pytest.approx(.6, abs=.03)
+    assert np.abs(out).sum() == pytest.approx(np.abs(wav).sum(), rel=.01)
+    out, moved, n = delivery.tighten(tone(1.5), [[0, .5, "one"], [1.0, 1.5, "two"]], {1: .1}, rate)
+    assert n == 0 and len(out) == len(tone(1.5))
+
+
+def test_a_long_sentence_that_turns_is_spoken_in_two_parts_and_pauses_follow_the_story():
+    from builder import feel
+    s = _acted_script(dict(_beat("You walk into the kitchen for one small glass of cold water,", feel="calm")),
+                      dict(_beat("and the whole floor is gone and you can see the neighbors.", feel="panic")), dict(_beat("They wave at you.", feel="funny")), panic=4)
+    lines = feel.voice_lines(s)
+    assert [r["feel"] for r in lines] == ["calm", "panic", "funny"] and " ".join(r["text"] for r in lines) == write.spoken(s)
+    assert lines[1]["pause"] < .15 < lines[2]["pause"], "no gap at a comma, and a moment to land after the shock"
+    assert lines[1]["tempo"] > lines[2]["tempo"] and 12 in feel.commas(s) and feel.commas(s)[12] < .2
+    assert set(feel.FEELS) >= {"curious", "worried", "relief"} and all(feel.FEELING[0] <= r["exaggeration"] <= feel.FEELING[1] for r in lines)
+
+
+def test_the_report_hears_jumps_and_machine_pauses():
+    from builder import delivery
+    rows = [{"faults": [], "bad": 0, "pace": 3, "pitch": 3.0, "hz": hz, "end": 0} for hz in (100, 260, 100, 260, 100, 260, 100)]
+    lines = [{"feel": f, "text": "x"} for f in ("panic", "calm") * 3 + ("panic",)]
+    words = [[i, i + .6, "end."] for i in range(8)]
+    notes = " ".join(delivery.report(rows, lines, words)["notes"])
+    assert "somebody else took over" in notes and "same length" in notes and "any wilder" in notes
