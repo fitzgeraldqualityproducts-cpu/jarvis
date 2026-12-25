@@ -218,6 +218,11 @@ def _subject(shot, before):
 SNAP = re.compile(r"\b(?:snap|break|broke|rip|tear|tore)\w*", re.I)
 
 
+def stage_curb():
+    from builder import stage
+    return stage.CURB
+
+
 def stage_holds():
     from builder import stage
     return stage.HOLDS
@@ -405,15 +410,17 @@ def carry(scenes):
             before = {k: dict(w) for k, w in world.items()}
             for a in acts:
                 _after(a, world, pose, place, here)
-            said, show = x["say"].lower(), []
+            said, show, asks = x["say"].lower(), [], {t["kind"] for t in x["things"]}
             for k, w in before.items():
                 on_wall = k in WALLED or w.get("on") in WALLED
-                if w.get("hidden") and k not in touched:
+                if (w.get("hidden") or w.get("over") and w["over"] not in here) and k not in touched:
                     continue
                 if w.get("held") or w.get("on") in here:
                     if w.get("on") in here or w.get("held") in here:
                         show.append(w)
                 elif w["place"] == place:
+                    if k in VEHICLES and not (k in touched or k in asks or x["camera"]["on"] == k or re.search(rf"\b{k}s?\b", said) or any(q.get("on") == k and n in touched for n, q in before.items())):
+                        continue                                    # it drove on; a parked one only fills the picture
                     about = k in touched or w.get("on") in touched or w.pop("new", False) or any(q in said for q in (k, "sign" if k == "notice" else k)) or x["camera"]["on"] == k
                     if not on_wall or about:
                         show.append(w)
@@ -795,7 +802,19 @@ def direct(order, shot, seconds, spots, place):
             elif k == a.get("what"):
                 S.objects[k]["fresh"] = True
     for k in VEHICLES:                                              # what happens to a car happens in the middle of the road
-        if k in S.objects and not (S.wall and S.wall["kind"] in WALLED):
+        used = any(k in (a.get("what"), a.get("to")) for a in acts)
+        if k in S.objects and not used:                             # only there: at the curb behind the people, or not at all
+            if any(c["at"][1] > stage_curb() - .8 for c in order["cast"]) or any(w["kind"] in ("couch", "bed") for w in S.objects.values()):
+                S.objects.pop(k)
+                for n in [n for n, w in S.objects.items() if w.get("taped") and next((q for q in world if q["kind"] == n), {}).get("on") == k]:
+                    S.objects.pop(n)
+            else:
+                mid = sum(c["at"][0] for c in order["cast"]) / max(1, len(order["cast"]))
+                was, S.objects[k]["at"] = S.objects[k]["at"], [round(mid + (.75 if len(order["cast"]) < 2 else .1), 3), stage_curb(), 0]
+                for n, w in S.objects.items():                      # and what hangs on it goes with it
+                    if next((q for q in world if q["kind"] == n), {}).get("on") == k:
+                        w["at"] = [round(v + b - a, 3) for v, a, b in zip(w["at"], was, S.objects[k]["at"])]
+        elif k in S.objects and not (S.wall and S.wall["kind"] in WALLED):
             S.objects[k]["at"] = [.45, -1.35, 0]
             for i, c in enumerate(c for c in order["cast"] if c["who"] not in doing and c["who"] not in [a.get("to") for a in acts]):
                 c["at"] = [round(-1.15 - .5 * i, 3), -1.45]        # who watches stands beside it, not behind it
@@ -1573,27 +1592,29 @@ def run_over(S, a, t, end, place):
     long, deep, _, _ = (v * o["size"] for v in size(car))
     wheel = (.72 if car != "truck" else 1.25) * o["size"]
     y = -1.3
-    x = -.25
+    x, foot = -.55, .05                                             # beside the bumper, one leg stretched out to where the wheel comes
+    near = y - deep / 2 - .04
     b = S.beats(to)
-    b["root"] = [[0, x, y - deep / 2 - .2, 14]]
+    b["root"] = [[0, x, near, 0]]
     at = t + max(.45, min(end - t - .6, (a["at"] - t) if a.get("at") is not None else (end - t) * .45))
-    stop = x + .12 + wheel                                          # where the middle of the car is when the front wheel is on the foot
+    stop = foot + wheel                                             # where the middle of the car is when the front wheel is on the foot
     o["at"] = [round(stop + 3.2, 3), y, 0]
     S.event(car, 0, "drive", path=[[0, stop + 3.2, y, 0, 0], [round(at, 3), stop, y, 0, 0], [round(at + .09, 3), stop - .05, y, .085, .06], [round(at + .2, 3), stop - .08, y, .05, .035], [round(S.n + .1, 3), stop - .08, y, .05, .035]])
-    b["foot"] = {"side": "L", "from": 0, "back": .62}
-    b["lean"] = [[max(0, at - .3), .06], [at + .1, .28], [min(S.n, at + .5), .2]]
+    b["foot"] = {"side": "L", "from": 0, "out": .62}
+    b["lean"] = [[max(0, at - .3), .04], [at + .1, .3], [min(S.n, at + .5), .24]]
     c = S.cast[to]
     c["does"] = "stand"
     c["then"] = ["scream", round(at, 2)]
-    for s, k in (("R", -1), ("L", 1)):                              # both arms shoot up and shake
-        rows = [(at, None), (at + .14, _b(k * .42, -.12, 1.78))]
-        while rows[-1][0] + .16 < S.n:
-            rows.append((rows[-1][0] + .16, _b(k * (.42 if len(rows) % 2 else .5), -.12, 1.78 if len(rows) % 2 else 1.68)))
-        S.hand(to, s, *rows)
-    S.look(to, (0, [x + 1.5, y, .8]), (at, [x + .3, y, .3]), (min(S.n, at + .25), "camera"))
-    S.contacts.append({"t": round(at + .12, 3), "who": to, "with": "foot L", "what": car, "at": [x + .12, y - deep / 2, .1], "tool": .22})
+    rows, u = [(at, None)], at + .14                                # one hand grabs the leg, the other one beats on the bonnet
+    while u < S.n + .16:
+        rows.append((u, _w(foot + .1, near + .05, 1.0 if len(rows) % 2 else .72)))
+        u += .16
+    S.hand(to, "L", *rows)
+    S.hand(to, "R", (at, None), (at + .16, _w(x + .2, near - .28, .62)), (S.n, _w(x + .2, near - .28, .62)))
+    S.look(to, (0, [x + 2, y, .8]), (at, [foot, near, .1]), (min(S.n, at + .3), "camera"))
+    S.contacts.append({"t": round(at + .12, 3), "who": to, "with": "foot L", "what": car, "at": [foot, near, .1], "tool": .22})
     S.shake = True
-    S.see += [(x - .55, y - deep / 2 - .2, 1.85), (x + 1.25, y, .9), (x, y, 0)]
+    S.see += [(x - .4, near, 1.7), (foot + 1.1, near, .9), (x, near - .1, 0)]
 
 
 def land_on(S, a, t, end, place):
@@ -1623,14 +1644,16 @@ def land_on(S, a, t, end, place):
     hip = (x, y + .3, .17)
     b["seat"] = {"at": [round(v, 3) for v in hip], "kind": "stuck", "tip": 1.5, "t": round(max(0, at - .04), 3), "quick": .12}
     c["does"] = "stand"
-    lift = .3
-    rest = [x, y + .3 + deep * .3, lift]
-    tilt = -.1
+    lift = .36                                                      # on their back, up to the shoulders
+    rest = [x, y + .16 + deep * .12, lift]
+    tilt, over = -.16, 0
+    if kind in ("couch", "chair", "table"):                         # upside down, the feet in the air: nobody thinks it's just standing there
+        over, tilt, rest = 3.14, .08, [x, y + .1 + deep * .3, high + .1]
     if a.get("kept"):
-        S.event(kind, 0, "drive", path=[[0, *rest, 0], [S.n + .1, *rest, 0]], lean=tilt)
+        S.event(kind, 0, "drive", path=[[0, *rest, over], [S.n + .1, *rest, over]], lean=tilt)
     else:
         o["at"] = [rest[0], rest[1], 3.6]
-        S.event(kind, 0, "drive", path=[[0, rest[0], rest[1], 3.9, 0], [round(max(.02, at - .34), 3), rest[0], rest[1], 3.7, .12], [round(at, 3), *rest, 0], [round(at + .1, 3), rest[0], rest[1], lift + .12, -.03], [round(at + .22, 3), *rest, 0], [S.n + .1, *rest, 0]], lean=tilt, sharp=True)
+        S.event(kind, 0, "drive", path=[[0, rest[0], rest[1], 3.9 + rest[2] - lift, over * .6], [round(max(.02, at - .34), 3), rest[0], rest[1], 3.7 + rest[2] - lift, over * .7 + .12], [round(at, 3), *rest, over], [round(at + .1, 3), rest[0], rest[1], rest[2] + .12, over - .03], [round(at + .22, 3), *rest, over], [S.n + .1, *rest, over]], lean=tilt, sharp=True)
         c["then"] = ["scream" if (c.get("then") or [""])[0] not in ("dead inside", "disbelief") else c["then"][0], round(at, 2)]
         S.shake = True
         S.contacts.append({"t": round(min(S.n - .05, at + .3), 3), "who": to, "with": "seat", "what": kind, "at": None, "own": True})
