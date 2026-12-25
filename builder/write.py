@@ -12,7 +12,7 @@ import difflib
 import json
 import re
 
-from builder import acting, ask, blueprint, concept, db, examples, feel, learn, original, stage
+from builder import acting, artist, ask, blueprint, concept, db, examples, feel, learn, noises, original, stage
 from studio.jobs import Permanent, Transient
 
 IDEAS = 10
@@ -25,6 +25,7 @@ GAPS = 2                     # a passed story with more places than this where a
 LONGEST, POLISHED = 1.15, 1.22      # a story's words, at most this many times the format's; a polished one may run a few words longer
 NOTE = 500                   # a note is never cut in the middle of a sentence: half a note is no help
 SCORES = ("flow", "natural", "logic", "progression", "funny", "clarity", "hook", "ending")
+LEFT = 2                     # Claude calls kept for the video when it learns to draw something: a second shot plan and the last check. A repair may wait for tomorrow's
 MODEL = "claude-opus-5-6"    # plans, writes and judges the stories; an older Claude Code falls back to its usual one
 IDEA_JUDGED = ("relatable", "rule", "ending", "drawable")
 IDEA_PASS = 6                # an idea rated lower isn't made
@@ -134,7 +135,7 @@ different kind of ending. Not every story needs the police, the whole town or a 
 thing somebody does or says; "it gets out of hand" isn't one.
 The teller is "you", who is gus. Nothing hateful, sexual, cruel about real people, about minors, or that teaches something dangerous.
 
-ONLY THIS CAN BE DRAWN, and the big moments have to be on it:
+THIS CAN BE DRAWN. The big moments need to be on it, or on what the last lines of it allow:
 {menu}
 
 TAKEN. Don't use these plots, their main jokes or their kind of ending again:
@@ -159,8 +160,8 @@ IDEA: {idea}
 {worn}
 {liked}
 
-Only the words now: one spoken text of about {words} words. The pictures are planned later, but only this can be drawn, so
-let what happens fit it:
+Only the words now: one spoken text of about {words} words. The pictures are planned later, but only this can be drawn (with
+what the last lines of it allow), so let what happens fit it:
 {menu}
 
 Told to "you", who is gus. No slurs, nothing sexual, nothing cruel about real people or groups, no minors, no instructions for anything dangerous.
@@ -174,14 +175,14 @@ SHOTS_PROMPT = """Plan the pictures for this 3D cartoon story.
 THE STORY, finished. Don't change, drop or add a single word:
 {story}
 
-THE STAGE. Use only these; nothing else can be drawn:
+THE STAGE. Use only this:
 {menu}
-{gag}
+{gag}{learned}
 Cut the story into shots, in order; every word belongs to exactly one shot. Cut where a storyteller would breathe: at a comma, a full stop,
 or before "and", "so", "because", "until", never inside a phrase. About {shot_words} words each; a blurt may be a shot of its own. Group shots into scenes by
 place. Go where the story goes, about every ten seconds and five or more places if it moves that often, but never jump away in the middle of something that happens in one place.
 Every shot shows what its own words mean at that moment, and never the same picture twice in a row. If the words name something that
-isn't on the lists, show gus reacting to it.
+can't be drawn, show gus reacting to it.
 ACT IT OUT. For each shot ask: what happens, who does it, with what, and what does it do to their face? Then pick the action that IS that verb ("you kick the
 printer" is kick, never swat or point) and the face that goes with it. Standing, hips and hold are for people who really do nothing, about one shot in six.
 "then" is a second action in the same shot, for words that hold two moments: he walks in, then gasps; he types, then drops the phone. "word" is the word it starts
@@ -197,15 +198,18 @@ Think of the teller's own voice: chatty or curious while it's still fine, worrie
 feelings the words really have; two or three quiet shots between the loud ones make the loud ones work. A sentence keeps one feeling unless it really turns.
 "pause": short or long, a silence right BEFORE this shot's words: before a reveal or a punchline, or after something unexpected, at most one shot in six, and long at most
 four times. While things tumble over each other there are none. "stress": the one word in the shot the teller leans on, or empty. Things happen TO gus where the story says so: show him buried, chased, soaked, knocked over.
+"sounds": real noises on the word where they happen, from this list only: {noises}. Use them where one makes the joke land or tells what can't be seen (sirens
+getting closer, a door slamming behind him, crickets after a bad idea): in about one shot in three, at most two in a shot, never the same one again and again. Knocks,
+kicks, falls and footsteps the picture shows are heard by themselves.
 THE FIRST SHOT decides whether anyone keeps watching. It shows trouble that is already happening: gus near the camera (close or medium, on
 gus), upset, with the thing that goes wrong in his hands, on him or right behind him. Never people just standing in a tidy room, never far away.
 
 JSON: {{"scenes": [{{"beat": "beat name", "place": "", "night":
 true, "panic": 1-5 (1 = "this is fine", 5 = screaming; it climbs through the story, and may drop for the last joke), "sfx": "whoosh|pop|hit|rise|none", "shots": [{{"say": "this shot's words, exactly as in the story", "camera": {{"shot",
 "move", "on": "person or spot", "from", "to": "only for pan"}}, "feel", "pause": "short|long, or empty", "stress": "", "cast": [{{"who", "spot", "does", "mood", "then": {{"does", "mood",
-"word"}} (or leave it out), "becomes": "a second mood, or empty", "holds", "looks", "talks": false, "facing", "text": "on the sign or paper they hold", "mess": 0-1 (food splashed on them), "cream": true (only after a cake went in their face)}}], "things": [{{"kind", "spot", "size", "color", "text", "enters"}}], "gone": [], "lamp_falls": false}}]}}],
+"word"}} (or leave it out), "becomes": "a second mood, or empty", "holds", "looks", "talks": false, "facing", "text": "on the sign or paper they hold", "mess": 0-1 (food splashed on them), "cream": true (only after a cake went in their face)}}], "things": [{{"kind", "spot", "size", "color", "text", "enters"}}], "gone": [], "lamp_falls": false, "sounds": [{{"noise", "word"}}]}}]}}],
 "strong": [8-15 single words from the story to colour in the captions], "music": "10-20 words: instrumental, mood", "caption":
-"TikTok caption, 1-2 short sentences, no swearing", "hashtags": [3-5 without #]}}{fix}"""
+"TikTok caption, 1-2 short sentences, no swearing", "hashtags": [3-5 without #]{new}}}{fix}"""
 
 JUDGE_PROMPT = """You are the editor of this 3D cartoon TikTok channel: strict about what's weak, fair about what was asked for.
 
@@ -296,7 +300,7 @@ def plan(p, idea, video_id, dropped=()):
     """{"lines": storylines, best first, "why"}: three ways to tell the idea, sketched ending first, in one call. {} when nothing
     usable came back: the script is then written straight from the idea."""
     ans = ask.data(PLAN_PROMPT.format(channel=concept.text(p), brief=blueprint.story_brief(p["blueprint"]), formula=FORMULA, learned=_learned(p) + learn.for_writer(p["id"]),
-                                      idea=_idea(idea), menu=stage.menu(), taken=_taken(p["id"], video_id, dropped)), "story plan", model=MODEL)
+                                      idea=_idea(idea), menu=stage.menu(new=True), taken=_taken(p["id"], video_id, dropped)), "story plan", model=MODEL)
     ans = ans if isinstance(ans, dict) else {}
     lines = []
     for x in ans["storylines"] if isinstance(ans.get("storylines"), list) else []:
@@ -362,7 +366,7 @@ def ideas(project_id):
     """Adds new ideas to the project's list; returns how many."""
     p = db.project(project_id)
     used = [r["title"] for r in db.q("SELECT title FROM ideas WHERE project_id=? ORDER BY id DESC LIMIT 60", project_id)]
-    ans = ask.data(IDEA_PROMPT.format(channel=concept.text(p), brief=blueprint.brief(p["blueprint"]), n=IDEAS, subject=p["blueprint"]["subject"] or "unknown", menu=stage.menu(),
+    ans = ask.data(IDEA_PROMPT.format(channel=concept.text(p), brief=blueprint.brief(p["blueprint"]), n=IDEAS, subject=p["blueprint"]["subject"] or "unknown", menu=stage.menu(new=True),
                                       learned=_learned(p), used="; ".join(used) or "nothing yet", taken=_taken(project_id, 0)), "ideas")
     n = 0
     for i in (ans.get("ideas") if isinstance(ans, dict) else None) or []:
@@ -382,7 +386,7 @@ def rate(project_id):
     """Rates the ideas that wait, in one call, and drops the weak ones and the repeats. The best one always stays. Returns how many stay."""
     p, rows = db.project(project_id), db.q("SELECT * FROM ideas WHERE project_id=? AND status='new' AND video_id IS NULL ORDER BY id LIMIT 40", project_id)
     used = [r["title"] for r in db.q("SELECT title FROM ideas WHERE project_id=? AND status<>'new' ORDER BY id DESC LIMIT 40", project_id)]
-    ans = ask.data(RATE_PROMPT.format(channel=concept.text(p), menu=stage.menu(), taken=_taken(project_id, 0) + "\n- other used ideas: " + ("; ".join(used) or "none"),
+    ans = ask.data(RATE_PROMPT.format(channel=concept.text(p), menu=stage.menu(new=True), taken=_taken(project_id, 0) + "\n- other used ideas: " + ("; ".join(used) or "none"),
                                       ideas="\n".join(json.dumps({k: r[k] for k in ("id", "title", "hook", "angle", "category")}) for r in rows)), "idea rating", model=MODEL)
     got = {}
     for x in (ans.get("ideas") if isinstance(ans, dict) and isinstance(ans.get("ideas"), list) else []):
@@ -426,17 +430,17 @@ def spoken(script):
 def tidy(ans):
     if not isinstance(ans, dict) or not isinstance(ans.get("scenes"), list):
         raise Transient("the script came back without scenes")
-    scenes = []
+    scenes, places = [], stage.places()
     for s in ans["scenes"]:
         if not isinstance(s, dict):
             continue
-        place = s.get("place") if s.get("place") in stage.PLACES else (scenes[-1]["place"] if scenes else next(iter(stage.PLACES)))
+        place = s.get("place") if s.get("place") in places else (scenes[-1]["place"] if scenes else next(iter(stage.PLACES)))
         shots = []
         for x in s.get("shots") or []:
             say = " ".join(str(x.get("say") or "").split()) if isinstance(x, dict) else ""
             t = stage.tidy(x, place)
             if t and say:
-                shots.append(dict(t, say=say))
+                shots.append(dict(t, say=say, sounds=noises.tidy(x.get("sounds"), say)))
             elif say and shots:                              # nothing drawable: its words stay with the shot before
                 shots[-1]["say"] += " " + say
             elif say:
@@ -635,15 +639,20 @@ def fitted(story, script):
     return script
 
 
-def shots(p, title, story, plot, beat=lambda s: None):
-    """The finished script: the passed story cut into shots. One call, and one more when code finds something wrong with it."""
+def shots(p, title, story, plot, beat=lambda s: None, video_id=None):
+    """The finished script: the passed story cut into shots. One call, and one more when code finds something wrong with it. What the plan asks for and
+    nobody drew before is learned first (artist.py)."""
     gag = (((plot or {}).get("lines") or [{}])[0]).get("gag")
     fix, best, bad = "", None, None
-    for _ in range(2):
+    for turn in range(2):
         beat("Planning the pictures")
-        got = acting.mended(fitted(story, dict(tidy(ask.data(SHOTS_PROMPT.format(story=story, menu=stage.menu(), shot_words=SHOT_WORDS, fix=fix, feels="; ".join(f"{k} ({v[0]})" for k, v in feel.FEELS.items()),
-                                                                 gag=f"\nTHE RUNNING GAG, in nearly every scene if the story still has it: {gag}\n" if gag else ""), "shot plan", model=MODEL)), title=title)))
-        notes = shot_problems(p, got)
+        new = not turn and artist.spare(LEFT)                  # the second plan makes do with what there is by then
+        ans = ask.data(SHOTS_PROMPT.format(story=story, menu=stage.menu(new=new), shot_words=SHOT_WORDS, fix=fix, noises=noises.menu(), feels="; ".join(f"{k} ({v[0]})" for k, v in feel.FEELS.items()),
+                                           gag=f"\nTHE RUNNING GAG, in nearly every scene if the story still has it: {gag}\n" if gag else "", learned=learn.for_planner(p["id"]),
+                                           new=",\n" + artist.NEW_JSON + " (only what your shots use and the lists lack; empty when nothing is)" if new else ""), "shot plan", model=MODEL)
+        cannot = artist.from_script(ans, video_id, beat, LEFT) if new else []
+        got = acting.mended(fitted(story, dict(tidy(ans), title=title)))
+        notes = [f"\"{n}\" couldn't be drawn; show that moment with what's on the lists" for n in cannot] + shot_problems(p, got)
         if best is None or len(notes) < len(bad):
             best, bad = got, notes
         if not bad:
@@ -666,24 +675,39 @@ THE STAGE. Use only these; nothing else can be drawn:
 
 WHAT IS WRONG (with the pictures as they were planned):
 {wrong}
-
+{seen}
 For each one, find a simpler and clearer picture that shows what its words say: the right action, the right people, nothing in front of their faces. When something
-can't be drawn, show the person it happens to, reacting. Keep the place, and what the shots around it show.
+can't be drawn, show the person it happens to, reacting. Keep the place, and what the shots around it show. "stays_for_later" = things that the next shots
+still show because this one brought them: keep them, moved or smaller if they are in the way.
 
 JSON: {{"shots": [{{"shot": number, "camera": {{"shot", "move", "on"}}, "feel", "cast": [{{"who", "spot", "does", "mood", "then": {{"does", "mood", "word"}}, "holds", "looks", "facing", "text"}}],
 "things": [{{"kind", "spot", "size", "color", "text", "enters"}}], "gone": []}}]}}"""
 
 
-def reshoot(script, wrong):
-    """The script with new pictures for the shots in `wrong` ({number from 1: what's wrong}), in one call. Words, order and places stay."""
+def _later(script, scene, shot):
+    """The damage this shot brings that later shots in the same place count on."""
+    after, found = False, False
+    for s in script["scenes"]:
+        for x in s["shots"]:
+            found = found or after and s["place"] == scene["place"]
+            after = after or x is shot
+    kinds = sorted({t["kind"] for t in shot.get("things") or [] if t["kind"] in stage.STAYS}) if found else []
+    return {"stays_for_later": kinds} if kinds else {}
+
+
+def reshoot(script, wrong, images=()):
+    """The script with new pictures for the shots in `wrong` ({number from 1: what's wrong}), in one call. Words, order and places stay.
+    images: sheets of how those shots look now."""
     script, k, rows, at = json.loads(json.dumps(script)), 0, [], {}
     for s in script["scenes"]:
         for i, x in enumerate(s["shots"]):
             k += 1
             if k in wrong:
                 at[k] = (s, i)
-                rows.append(json.dumps({"shot": k, "place": s["place"], "words": x["say"], "wrong": wrong[k], "was": {a: x.get(a) for a in ("camera", "cast", "things")}}))
-    ans = ask.data(RESHOOT_PROMPT.format(story=spoken(script), menu=stage.menu(), wrong="\n".join(rows)), "new pictures", model=MODEL)
+                rows.append(json.dumps({"shot": k, "place": s["place"], "words": x["say"], "wrong": wrong[k], "was": {a: x.get(a) for a in ("camera", "cast", "things")},
+                                        **_later(script, s, x)}))
+    ans = ask.data(RESHOOT_PROMPT.format(story=spoken(script), menu=stage.menu(), wrong="\n".join(rows), seen="\nThe sheets show them as they look now, with their numbers.\n" if images else ""),
+                   "new pictures", images=images, model=MODEL)
     new = 0
     for x in ans.get("shots") or [] if isinstance(ans, dict) else []:
         n = x.get("shot") if isinstance(x, dict) else None
@@ -692,8 +716,9 @@ def reshoot(script, wrong):
         s, i = at[n]
         t = stage.tidy(x, s["place"])
         if t:
+            t = stage.opening(t) if n == 1 else t
             old = s["shots"][i]
-            s["shots"][i] = dict(t, say=old["say"], feel=old.get("feel"), pause=old.get("pause"), stress=old.get("stress"))      # the voice is recorded already
+            s["shots"][i] = dict(t, say=old["say"], feel=old.get("feel"), pause=old.get("pause"), stress=old.get("stress"), sounds=old.get("sounds") or [])      # the voice is recorded already
             new += 1
     return acting.mended(script) if new else None
 
@@ -744,7 +769,7 @@ def write(video_id, beat=lambda s: None):
             if plot:
                 db.log(f"Story plan for \"{idea['title']}\", the best of {len(plot['lines'])}: {plot['lines'][0]['joke']}", p["id"])
         draft = _story(video_id, p, idea, plot, draft, notes, verdict, tries, int(meta.get("rewrites") or 0) if draft else 0, beat)
-    script = shots(p, draft["title"], draft["story"], db.video(video_id)["meta"].get("plan"), beat)
+    script = shots(p, draft["title"], draft["story"], db.video(video_id)["meta"].get("plan"), beat, video_id)
     db.update("videos", video_id, script=script, title=script["title"])
     learn.passed(video_id, script)
     return script
@@ -767,7 +792,7 @@ def _story(video_id, p, idea, plot, draft, notes, verdict, tries, turn, beat):
                        + "\n- ".join(notes) + (coach(tries, verdict) if stuck else ""))
             ans = ask.data(STORY_PROMPT.format(
                 channel=concept.text(p), brief=blueprint.story_brief(bp), learned=_learned(p) + learn.for_writer(p["id"]), idea=_idea(idea),
-                worn=worn_text(old), plan=planned(plot, stuck), menu=stage.menu(), flow=HOUSE, liked=example, openings=OPENINGS, words=blueprint.numbers(bp)["words"], fix=fix), "story", model=MODEL)
+                worn=worn_text(old), plan=planned(plot, stuck), menu=stage.menu(new=True), flow=HOUSE, liked=example, openings=OPENINGS, words=blueprint.numbers(bp)["words"], fix=fix), "story", model=MODEL)
             story = " ".join(str((ans if isinstance(ans, dict) else {}).get("story") or "").split())
             if not story:
                 raise Transient("the story came back empty")

@@ -9,7 +9,7 @@ import threading
 import time
 import uuid
 
-from builder import blender, check, compose, concept, cover, db, learn, make, options, stage, video_dir, write
+from builder import artist, blender, check, compose, concept, cover, db, learn, make, options, stage, video_dir, write
 
 TRIES = 4
 WAITS = (60, 600, 3600)
@@ -145,6 +145,7 @@ def _video(vid, beat):
         if not bad and not seen:
             seen = check.look(vid)
             db.merge_meta(vid, look=seen)
+            artist.want(seen.get("missing"), vid)              # what couldn't be drawn is on the list to learn, whatever happens to this video
         if not bad and not v["meta"].get("repaired") and _repair(vid, v, seen, beat):
             return
         notes = bad + [f"shot {p['shot']}: {p['what']}" for p in (seen or {}).get("problems", []) if p["level"] == "major"]
@@ -166,6 +167,11 @@ def _repair(vid, v, seen, beat):
             wrong[p["shot"]] = (wrong.get(p["shot"], "") + " " + p["what"]).strip()
     if not wrong or len(wrong) > MOST_REPAIRS or not options.all()["repair"] or not feel.directed(v["script"]):
         return False
+    missing = seen.get("missing") or []
+    new = artist.learn(artist.want(missing, vid), beat, keep=2) if missing else []
+    for m in missing:                                          # those shots can show it now
+        if artist.bare(m.get("name")) in new and isinstance(m.get("shot"), int):
+            wrong[m["shot"]] = (wrong.get(m["shot"], "") + f" It can be drawn now: use the {m['kind']} \"{artist.bare(m['name'])}\".").strip()
     beat("Planning better pictures for " + ", ".join(f"shot {k}" for k in sorted(wrong)))
     try:
         script = write.reshoot(v["script"], wrong)
@@ -329,8 +335,10 @@ def tick():
         learn.weekly()
     except Exception as e:                                     # a note is never worth stopping a cartoon for
         db.log(f"The weekly cartoon note didn't get written: {type(e).__name__}: {e}")
-    if db.get("paused") or not db.one(f"SELECT 1 FROM videos WHERE state IN {ACTIVE}"):
+    if db.get("paused"):
         return False
+    if not db.one(f"SELECT 1 FROM videos WHERE state IN {ACTIVE}"):
+        return _practice()
     heavy = "'making','checking'" if blender.installed() and not waiting() else "'none'"
     vid = _claim("videos", f"state IN ('writing',{heavy})")
     if not vid:
@@ -345,6 +353,27 @@ def tick():
     finally:
         _busy.clear()
     return True
+
+
+def _practice():
+    """Nothing to make right now: learns to draw something that was missing, with calls today's cartoon didn't need."""
+    if artist.practiced() or not artist.spare() or waiting():
+        return False
+    if db.one("SELECT 1 FROM projects WHERE running='on'") and not db.one("SELECT 1 FROM videos WHERE created>=?", _day_start()):
+        return False                                           # today's own cartoon goes first
+    _busy.set()
+    try:
+        return artist.practice(lambda note: None if not _stop.is_set() else _closing())
+    except Exception as e:                                     # practice is never worth stopping for
+        db.log(f"No drawing practice today: {type(e).__name__}: {e}")
+        return False
+    finally:
+        _busy.clear()
+
+
+def _closing():
+    from studio.jobs import Interrupted
+    raise Interrupted("Jarvis is closing")
 
 
 def working():

@@ -7,7 +7,7 @@ import time
 
 import numpy as np
 
-from builder import blender, compose, db, delivery, feel, options, stage, video_dir
+from builder import blender, compose, db, delivery, feel, noises, options, stage, video_dir
 
 VOICE = {"am_liam": .75, "am_fenrir": .25}  # Kokoro voices and how much of each
 SPEED, PITCH = 1.05, 1.0                 # pitch 1.06 = 6% higher, at the same speed
@@ -311,7 +311,8 @@ def timeline(script, said, fps):
                     if at is not None and k + at < len(said["words"]):
                         c = dict(c, next_at=round(max(.05, said["words"][k + at][0] - t - .1), 2))
                 cast.append(c)
-            out.append(dict(x, cast=cast, place=s["place"], night=s["night"], from_=t, panic=s.get("panic") or 1, sfx=s["sfx"] if j == 0 else "none"))
+            at = [(noise, said["words"][min(k + i, len(said["words"]) - 1)][0] - t, who) for noise, i, who in noises.spoken(x)]
+            out.append(dict(x, cast=cast, noises=[(noise, round(max(0.0, a), 3), who) for noise, a, who in at], place=s["place"], night=s["night"], from_=t, panic=s.get("panic") or 1, sfx=s["sfx"] if j == 0 else "none"))
             k += len(ws)
     frames = [round(x["from_"] * fps) for x in out] + [round(said["seconds"] * fps)]
     for i in range(1, len(frames)):                            # never shorter than a third of a second
@@ -330,34 +331,38 @@ def rehearse(shots, folder, beat=lambda s: None):
         return shots, []
     fps, w, h = o["draw_fps"], 270, 480
     plan = lambda x, i: stage.order(x, x["place"], x["night"], x["seconds"], folder / "rehearsal", seed=i)      # noqa: E731
-    key = _digest([[{k: v for k, v in plan(x, i).items() if k != "out"} for i, x in enumerate(shots)], fps, _worker_version()])
-    got = _done(folder / "rehearsal.json", key)
-    if got is None:
-        tries = [{"back": 1.25}, {"shot": "medium", "back": 1.15}, {"shot": "wide"}]
-        fixes, best, todo = {}, {}, [i for i, x in enumerate(shots) if x["cast"] and x["camera"]["shot"] != "thing"]
-        for turn in range(len(tries) + 1):
-            if not todo:
-                break
-            beat("Rehearsing the shots" if not turn else "Moving the camera so everybody is seen")
-            here = [dict(shots[i], fix=tries[turn - 1]) if turn else shots[i] for i in todo]
-            try:
-                with engines.heavy("the cartoon's rehearsal (Blender)"):
-                    seen = blender.rehearse([plan(x, i) for x, i in zip(here, todo)], w, h, fps)
-            except blender.BlenderError as e:                   # a rehearsal is a bonus: the shots can be drawn without it
-                print(f"(cartoon: no rehearsal: {e})", flush=True)
-                return shots, []
-            left = []
-            for i, x, s in zip(todo, here, seen):
-                who = plan(x, i)["camera"]["on"]
-                rows = [s[who]] if isinstance(who, str) and who in s else list(s.values())
-                good = min((min(r["in"], r["free"]) for r in rows), default=1)
-                if i not in best or good > best[i] + .1:
-                    best[i] = good
-                    fixes[i] = tries[turn - 1] if turn else None
-                if good < SEEN:
-                    left.append(i)
-            todo = left
-        got = _done(folder / "rehearsal.json", key, {"fix": {str(i): f for i, f in fixes.items() if f}, "hidden": [i + 1 for i in todo]})
+    keys = [_digest([{k: v for k, v in plan(x, i).items() if k != "out"}, fps]) for i, x in enumerate(shots)]
+    path, version = folder / "rehearsal.json", "shots " + _worker_version()
+    known = _done(path, version) or {}                         # {a shot's key: [its fix, still hidden]}: after new pictures only those are rehearsed again
+    tries = [{"back": 1.25}, {"shot": "medium", "back": 1.15}, {"shot": "wide"}]
+    fixes, best, todo = {}, {}, [i for i, x in enumerate(shots) if x["cast"] and x["camera"]["shot"] != "thing" and keys[i] not in known]
+    asked = list(todo)
+    for turn in range(len(tries) + 1):
+        if not todo:
+            break
+        beat("Rehearsing the shots" if not turn else "Moving the camera so everybody is seen")
+        here = [dict(shots[i], fix=tries[turn - 1]) if turn else shots[i] for i in todo]
+        try:
+            with engines.heavy("the cartoon's rehearsal (Blender)"):
+                seen = blender.rehearse([plan(x, i) for x, i in zip(here, todo)], w, h, fps)
+        except blender.BlenderError as e:                       # a rehearsal is a bonus: the shots can be drawn without it
+            print(f"(cartoon: no rehearsal: {e})", flush=True)
+            return shots, []
+        left = []
+        for i, x, s in zip(todo, here, seen):
+            who = plan(x, i)["camera"]["on"]
+            rows = [s[who]] if isinstance(who, str) and who in s else list(s.values())
+            good = min((min(r["in"], r["free"]) for r in rows), default=1)
+            if i not in best or good > best[i] + .1:
+                best[i] = good
+                fixes[i] = tries[turn - 1] if turn else None
+            if good < SEEN:
+                left.append(i)
+        todo = left
+    if asked:
+        known = _done(path, version, {**known, **{keys[i]: [fixes.get(i), i in todo] for i in asked}})
+    mine = {i: known[k] for i, k in enumerate(keys) if k in known}
+    got = {"fix": {str(i): f for i, (f, _) in mine.items() if f}, "hidden": [i + 1 for i, (_, h) in mine.items() if h]}
     return [dict(x, fix=got["fix"][str(i)]) if str(i) in got["fix"] else x for i, x in enumerate(shots)], got
 
 
@@ -404,14 +409,14 @@ def _worker_version():
     return hashlib.sha1(blender.WORKER.read_bytes()).hexdigest()[:8]
 
 
-def effects(shots, seconds):
-    """Sound effects from the pictures: whooshes at scene changes, a thump when something falls, fire crackling, a mosquito."""
+def effects(shots, seconds, voice):
+    """Sound effects from the pictures and the words: real noises (noises.py), whooshes at scene changes, a thump under what falls, rushing water, a mosquito."""
     from studio import sound
     n = int(seconds * RATE)
     t, rng = np.arange(n) / RATE, np.random.default_rng(4)
     cues = []
     out = np.zeros(n, dtype=np.float32)
-    burning, buzzing, water = np.zeros(n), np.zeros(n), np.zeros(n)
+    buzzing, water = np.zeros(n), np.zeros(n)
     for x in shots:
         a, b = int(x["from_"] * RATE), int((x["from_"] + x["seconds"]) * RATE)
         kind = {"pop": "pop", "hit": "payoff", "rise": "rehook", "whoosh": "cut"}.get(x["sfx"])
@@ -425,13 +430,10 @@ def effects(shots, seconds):
         if x.get("lamp") == "falls" or any(k["enters"] == "drops" for k in x["things"]) or any(c["does"] in ("fall", "swat") for c in x["cast"]):
             cues.append({"t": x["from_"] + .4, "kind": "payoff"})
         kinds = {k["kind"] for k in x["things"]}
-        for name, track in (("fire", burning), ("mosquito", buzzing), ("flood", water)):
+        for name, track in (("mosquito", buzzing), ("flood", water)):
             if name in kinds:
                 track[a:b] = 1
     soft = lambda e: np.convolve(e[::480], np.ones(8) / 8, "same").repeat(480)[:n] if n > 4800 else e      # noqa: E731
-    if burning.any():
-        pops = (rng.random(n) > .9995) * rng.uniform(-1, 1, n)
-        out += _pad(soft(burning), n) * (.14 * np.convolve(pops, np.exp(-np.arange(200) / 40), "same") + .09 * np.convolve(rng.normal(0, 1, n), np.ones(90) / 90, "same"))
     if water.any():
         out += _pad(soft(water), n) * .10 * np.convolve(rng.normal(0, 1, n), np.ones(60) / 60, "same") * (1 + .5 * np.sin(2 * np.pi * .7 * t))
     if buzzing.any():
@@ -442,6 +444,7 @@ def effects(shots, seconds):
     if fx is not None:
         m = min(n, len(fx))
         out[:m] += fx[:m]
+    out += noises.track(noises.cues(shots), _pad(voice, n))
     return out.astype(np.float32)
 
 
@@ -456,7 +459,7 @@ def soundtrack(script, shots, said, folder, vid):
     n = said["seconds"]
     v, rate = media.read_wav(folder / "voice.wav")
     v = _pad(v[:, 0], int(n * RATE))
-    mix = v + effects(shots, n)[:len(v)]
+    mix = v + _pad(effects(shots, n, v), len(v))
     media.write_wav(folder / "mix.wav", mix / max(1.0, float(np.abs(mix).max())), RATE)
     src, note = folder / "mix.wav", "no music (its tool isn't installed)"
     if script["music"] and engines.installed("acestep") and options.all()["music"]:
@@ -497,6 +500,11 @@ def make(video_id, beat=lambda s: None):
     beat("Recording the voice")
     said = voice(script, folder)
     shots, seen = rehearse(timeline(script, said, o["draw_fps"]), folder, beat)
+    from builder import preview
+    better = preview.check(video_id, script, shots, folder, beat)
+    if better:
+        script = better
+        shots, seen = rehearse(timeline(script, said, o["draw_fps"]), folder, beat)
     folders = draw(shots, folder, beat)
     beat("Mixing the sound")
     wav, note = soundtrack(script, shots, said, folder, video_id)

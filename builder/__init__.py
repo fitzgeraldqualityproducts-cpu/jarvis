@@ -19,10 +19,13 @@ Modules:
     concept         three channel ideas and the chosen one's strategy document and artwork
     original        similarity checks against the reference and against earlier videos
     write           story ideas, the story plan (three storylines, the funniest wins), scripts and the script quality gate
+    artist          learns to draw what isn't on the lists yet, from the story's wishes and the last check's list of errors
     examples        the standard example stories the writer learns the sound from
     learn           keeps every draft and Connor's remarks, and gives the writer the lessons (weekly note in Obsidian)
     blender_worker  draws the shots (runs inside the blender environment)
     cover           the cover picture: the best drawings with the title on them
+    preview         quick stills of every shot, checked by Claude before the drawing; broken ones get new pictures
+    noises          real sound effects: which one, when and how loud
     compose         frames + voice + sounds + captions -> the finished video
 
 Data lives in studio_data/builder/, which updates and self-edits already never touch."""

@@ -212,7 +212,7 @@ class Person:
     """Joints are empties; actions turn them. Facing -Y (toward the camera)."""
 
     def __init__(self, spec):
-        c = dict(CAST[spec["who"]], **(spec.get("look") or {}))
+        c = dict(CAST.get(spec["who"], CAST["gus"]), **(spec.get("look") or {}))
         self.spec, self.c = spec, c
         skin, top, legs = mat(c["skin"], .5), mat(c["top"], .75), mat(c["legs"], .8)
         self.ground = spec.get("z", 0)                               # the floor under this one: a ladder's step, or a lawn far below the roof
@@ -249,6 +249,8 @@ class Person:
             shoe = mat(c["shoes"], .45)
             ball((.082, .14, .06), (0, -.05, -.265), shoe, self.shin[side])
             box((.15, .26, .03), (0, -.05, -.3), mat("#ffffff", .6), self.shin[side], bevel=.014)
+        for part, joint in (("head", self.head), ("body", self.spine)):      # what a learned person wears
+            cook(spec.get("wears") or {}, joint, only=part)
         self.rest()
         self.joints = [self.root, self.hips, self.spine, self.neck, self.head] + [d[s] for d in (self.arm, self.fore, self.hand, self.leg, self.shin) for s in "LR"]
 
@@ -394,6 +396,8 @@ def act(p, does, n, room=1.0, stops=False):
         key(S, "scale", t + .3, 1.018, 2)
         t += .6
     x = {"L": 1, "R": -1}
+    if does in OWN_MOVES:
+        return moves(p, OWN_MOVES[does], n)
     if does == "wave":
         swing(A["R"], 1, [(0, .22), (.2, 2.6)])
         swing(F["R"], 1, [(k * .16, (.5 if k % 2 else -.3)) for k in range(int(n / .16) + 1)])
@@ -1808,9 +1812,10 @@ def store(shot):
 
 
 def tree(at, s=1.0):
-    tube(.09 * s, .9 * s, (at[0], at[1], at[2] + .45 * s), mat("#7a4e30", .8), r2=.06 * s)
+    out = [tube(.09 * s, .9 * s, (at[0], at[1], at[2] + .45 * s), mat("#7a4e30", .8), r2=.06 * s)]
     for dx, dz, k in ((0, 1.35, .52), (-.28, 1.1, .38), (.3, 1.15, .36)):
-        ball(k * s, (at[0] + dx * s, at[1] - .05, at[2] + dz * s), mat("#4f9a4e" if dx else "#5cab55", .85), seg=24)
+        out.append(ball(k * s, (at[0] + dx * s, at[1] - .05, at[2] + dz * s), mat("#4f9a4e" if dx else "#5cab55", .85), seg=24))
+    return out
 
 
 def home(x, y, color, night, door="#c8483c"):
@@ -2008,6 +2013,147 @@ def house(at, color, night):
 SETS = {"living_room": living_room, "kitchen": kitchen, "bathroom": bathroom, "office": office, "store": store, "street": street, "rooftop": rooftop, "town": town, "space": space}
 
 
+# ------------------------------------------------------------------------------------------ learned drawings
+# Things, places, people and moves that Jarvis worked out himself (builder/artist.py) come in as recipes: plain numbers and names, checked before they get
+# here, never program code. A shot brings the ones it uses in shot["learned"]: {"thing": {name: recipe}, "place", "person", "action"}.
+FINISH = {"matte": dict(rough=.85), "plastic": dict(rough=.4, coat=.3), "metal": dict(rough=.22, metal=.9), "glass": dict(rough=.05, coat=1), "glow": dict(rough=.4, glow=2.5)}
+OWN_THINGS, OWN_HOLDS, OWN_PLACES, OWN_MOVES = {}, {}, {}, {}
+
+
+def turned(v):
+    return tuple(math.radians(a) for a in v)
+
+
+def piece(x, at, parent, color, words):
+    """One shape of a recipe."""
+    kind, rot = x["shape"], turned(x.get("rot") or (0, 0, 0))
+    m = mat(color if color and x.get("tint") else x.get("color") or "#cccccc", **FINISH[x.get("finish") or "matte"])
+    if kind == "box":
+        return box(x["size"], at, m, parent, rot, bevel=x.get("round", .02))
+    if kind == "ball":
+        return ball(tuple(x["size"]), at, m, parent, rot, seg=28)
+    if kind == "tube":
+        return tube(x["r"], x["h"], at, m, parent, rot, r2=x.get("r2"), bevel=min(.012, x["r"] * .3), seg=32)
+    if kind == "turned":
+        return lathe([tuple(q) for q in x["profile"]], at, m, parent, rot, seg=32, smooth=1)
+    if kind == "hose":
+        o = ribbon([tuple(q) for q in x["points"]], x["r"], m, parent)
+        o.location, o.rotation_euler = at, rot
+        return o
+    if kind == "text":
+        said = words or "" if x["words"] == "*" else x["words"]
+        return text(said, x["size"], at, m, parent, (math.pi / 2 + rot[0], rot[1], rot[2]), depth=.004)
+    return (THINGS[x["name"]] if x["name"] != "tree" else tree_at)(at, parent, rot)      # one of the drawings that were there already
+
+
+def tree_at(at, parent=None, rot=(0, 0, 0)):
+    e = empty(at, parent, rot)
+    for o in tree((0, 0, 0)):
+        o.parent = e
+    return e
+
+
+def moving_part(e, move, n):
+    """Something that keeps going: blades that spin, a sign that swings, a boat that bobs."""
+    axis, by, every, what = "xyz".index(move["axis"]), move["by"], move["every"], move["what"]
+    base = e.rotation_euler[axis] if what in ("spin", "swing") else e.location[axis]
+    steps = min(600, int((n + .5) / every * 8) + 2)
+    for i in range(steps):
+        t = i * every / 8
+        if what == "spin":
+            key(e, "rotation_euler", t, base + math.radians(by) * t / every, axis)
+        elif what == "swing":
+            key(e, "rotation_euler", t, base + math.radians(by) * math.sin(2 * math.pi * t / every), axis)
+        else:
+            key(e, "location", t, base + by * math.sin(2 * math.pi * t / every), axis)
+
+
+def cook(recipe, parent, color="", words="", only=None):
+    """Puts a recipe's shapes under one joint. only: "head" or "body", for what a person wears."""
+    n, groups = bpy.context.scene.frame_end / fps(), {}
+    for name, g in (recipe.get("groups") or {}).items():
+        groups[name] = empty(tuple(g["at"]), parent)
+        moving_part(groups[name], g["move"], n)
+    for x in recipe.get("parts") or []:
+        if only and x.get("on", "head") != only:
+            continue
+        g, at = groups.get(x.get("in")), Vector(x.get("at") or (0, 0, 0))
+        home = Vector(recipe["groups"][x["in"]]["at"]) if g else Vector((0, 0, 0))
+        again = x.get("repeat") or {"n": 1, "step": (0, 0, 0)}
+        for i in range(again["n"]):
+            piece(x, tuple(at - home + Vector(again["step"]) * i), g or parent, color, words)
+
+
+def learned_thing(recipe):
+    def make(at, parent=None, rot=(0, 0, 0), color="", words=""):
+        e = empty(at, parent, rot)
+        inner = empty(tuple(-v for v in recipe["grip"]) if parent and recipe.get("grip") else (0, 0, 0), e)      # held where a hand would take it
+        cook(recipe, inner, color, words)
+        return e
+    return make
+
+
+def learned_place(recipe):
+    def make(shot):
+        night = shot.get("night", True)
+        if recipe["inside"]:
+            shell(shot, recipe["wall"], recipe["floor"], recipe.get("boards"), recipe.get("window", False))
+            if not recipe.get("window"):
+                light("POINT", (.2, .3, 2.6), 26, "#fff0d8", .25)
+        else:
+            box((90, 90, .1), (0, 0, -.05), mat(recipe["floor"], .95), bevel=0)
+            sky(night)
+            if night:
+                light("AREA", (2.5, -4, 5), 330, "#9db4ff", 4, (0, .5, .8)), light("AREA", (-3, -3.5, 3), 230, "#ffd9b0", 2.5, (0, .5, .8))
+            else:
+                light("SUN", (4, -5, 8), 4.2, "#fff1d6", .06, (0, .5, 0))
+        cook(recipe, empty())
+    return make
+
+
+def moves(p, recipe, n):
+    """A learned action: poses in seconds, over and over when it loops. What a pose leaves out stays as it was. The feet stay on the floor by themselves."""
+    x, s = {"L": 1, "R": -1}, p.root.scale[2]
+    x0, y0, z0 = p.root.location
+    turn0, now = p.root.rotation_euler[2], {}
+    loop, poses, t0 = recipe.get("loop") or 0, recipe["poses"], 0.0
+    todo = [(q["at"], q) for q in poses]
+    while loop and t0 < n:
+        t0 += loop
+        todo += [(t0 + q["at"], q) for q in poses]
+    for t, q in todo:
+        for k, v in q.items():
+            if isinstance(v, dict):
+                now[k] = dict(now.get(k) or {}, **v)
+        g = lambda part, what, rest=0.0: math.radians((now.get(part) or {}).get(what, rest))      # noqa: E731
+        lowest = .1                                                 # sitting on the floor
+        for side, a, b in (("L", "left_arm", "left_leg"), ("R", "right_arm", "right_leg")):
+            swing(p.arm[side], 0, [(t, -g(a, "forward"))]), swing(p.arm[side], 1, [(t, -x[side] * g(a, "out", 12))])
+            swing(p.fore[side], 0, [(t, -g(a, "bend", 14))]), swing(p.fore[side], 1, [(t, x[side] * g(a, "fold"))])
+            up, bend = g(b, "forward"), g(b, "bend")
+            swing(p.leg[side], 0, [(t, -up)]), swing(p.leg[side], 1, [(t, -x[side] * g(b, "out"))]), swing(p.shin[side], 0, [(t, bend)])
+            knee = .27 * math.cos(up)
+            lowest = max(lowest, (knee + .06), (knee + .31 * math.cos(up - bend)) * math.cos(g(b, "out")))
+        swing(p.spine, 0, [(t, g("body", "lean"))]), swing(p.spine, 1, [(t, g("body", "tilt"))]), swing(p.spine, 2, [(t, g("body", "twist"))])
+        swing(p.head, 0, [(t, g("head", "nod"))]), swing(p.head, 1, [(t, g("head", "tilt"))]), swing(p.head, 2, [(t, g("head", "turn"))])
+        whole = now.get("whole") or {}
+        key(p.root, "location", t, (x0 + whole.get("side", 0), y0, z0 + whole.get("jump", 0) - (.58 - min(.58, lowest)) * s))
+        swing(p.root, 2, [(t, turn0 + math.radians(whole.get("spin", 0)))])
+
+
+def learn(shot):
+    """Makes the learned drawings of this shot available under their own names."""
+    got = shot.get("learned") or {}
+    for d in (OWN_THINGS, OWN_HOLDS, OWN_PLACES, OWN_MOVES):
+        d.clear()
+    for name, r in (got.get("thing") or {}).items():
+        OWN_THINGS[name] = learned_thing(r)
+        OWN_HOLDS[name] = ((0, -.05, -.08), (math.pi * .5, 0, 0))
+    OWN_PLACES.update({name: learned_place(r) for name, r in (got.get("place") or {}).items()})
+    OWN_MOVES.update(got.get("action") or {})
+    return got.get("person") or {}
+
+
 # ------------------------------------------------------------------------------------------ camera
 def camera(spec, people, n, W, H):
     c = bpy.data.cameras.new("c")
@@ -2105,9 +2251,12 @@ def build(shot, job):
     s.render.fps = int(job.get("fps", 30))
     n = float(shot["seconds"])
     s.frame_start, s.frame_end = 1, max(1, round(n * s.render.fps))
-    SETS[shot["set"]](shot)
+    who = learn(shot)
+    (OWN_PLACES.get(shot["set"]) or SETS[shot["set"]])(shot)
     people, looks, loose = {}, [], []
     for c in shot.get("cast") or []:
+        if c["who"] in who:
+            c = dict(c, look=dict(who[c["who"]]["look"], hood=False, brow_out=0, head=(1, 1, 1), brows=None), wears=who[c["who"]])
         p = people[c["who"]] = Person(c)
         p.mood(c.get("mood", "neutral"))
         talks, turns = c.get("talks") or c.get("does") in ("eat", "laugh"), c["then"][1] if c.get("then") and c.get("does") != "sleep" else n
@@ -2124,13 +2273,14 @@ def build(shot, job):
             p.blink(n, len(people))
         sideways = abs(math.sin(math.radians(c.get("turn", 0)))) > .5
         room = (8.0 if c.get("far") else 2.2) if shot["set"] == "street" and sideways else 1.7 if sideways else .9
+        room = 0.0 if c.get("stays") else room                      # on a treadmill or a stage: on the spot
         for t in perform(p, c, n, len(people) + int(shot.get("seed", 0)), shot["set"] == "space", room):
             for side in "LR":                                      # eyes blink when they jump somewhere else
                 z = p.eye[side].scale[2]
                 key(p.eye[side], "scale", max(0, t - .04), z, 2), key(p.eye[side], "scale", t + .05, z * .15, 2), key(p.eye[side], "scale", t + .13, z, 2)
         for item, side in (c.get("holds") or {}).items():
             made = None
-            at, rot = HOLDS[item]
+            at, rot = OWN_HOLDS.get(item) or HOLDS[item]
             if item in ("pizza", "cookie") and c.get("does") == "raise":                           # its top to the camera
                 at, rot = (0, at[1] * .3, -.2), (-math.pi * .5, 0, 0)
             if item in ("pizza", "cookie") and c.get("does") in ("hold", "sit"):                   # flat in the hand it's only an edge
@@ -2139,15 +2289,15 @@ def build(shot, job):
                 at, rot = (0, 0, min(at[1], -.1) - .06), (math.pi, 0, 0)
             elif c.get("does") == "call":                      # flat to the camera, so it reads as a phone
                 rot = (0, 0, 0)
-            kw = {"words": c["text"]} if c.get("text") and item in ("sign", "paper", "parcel") else {}
+            kw = {"words": c["text"]} if c.get("text") and (item in ("sign", "paper", "parcel") or item in OWN_THINGS) else {}
             if c.get("does") in ("type", "eat") and item in ("phone", "paper"):
                 rot = (math.pi * .75, 0, 0)
             if item == "megaphone":                            # at the mouth, wherever the head turns
                 THINGS[item](at, p.head)
             elif side == "both":                                 # carried in front of the belly
-                THINGS[item]((0, -.5, .2), p.spine, **kw)
+                _maker(item)((0, -.5, .2), p.spine, **kw)
             else:
-                made = THINGS[item](at, p.hand[side], rot, **kw)
+                made = _maker(item)(at, p.hand[side], rot, **kw)
                 if item == "clock":                                # as big as a face it would hide one
                     made.scale = (.62,) * 3
                 if p.grab is not None or p.lets_go is not None:
@@ -2168,8 +2318,8 @@ def build(shot, job):
     for x in shot.get("props") or []:
         k = x["kind"]
         kw = {"color": x["color"]} if x.get("color") else {}
-        if k in THINGS:
-            if k in ("sign", "truck", "paper", "screen", "printer", "beam", "dog", "clock", "phone", "parcel") and x.get("text"):
+        if k in THINGS or k in OWN_THINGS:
+            if (k in ("sign", "truck", "paper", "screen", "printer", "beam", "dog", "clock", "phone", "parcel") or k in OWN_THINGS) and x.get("text"):
                 kw["words"] = x["text"]
             if k == "printer":
                 kw["toss"] = x.get("toss", 1)
@@ -2177,7 +2327,7 @@ def build(shot, job):
                 kw["size"] = x.get("size", 1)
             if x.get("face") in people:                             # in somebody's mouth: it goes where the head goes
                 kw["parent"] = people[x["face"]].head
-            e = THINGS[k](x["at"], rot=tuple(x.get("rot", (0, 0, 0))), **({a: v for a, v in kw.items() if k != "glass" or a == "parent"}))
+            e = _maker(k)(x["at"], rot=tuple(x.get("rot", (0, 0, 0))), **({a: v for a, v in kw.items() if k != "glass" or a == "parent"}))
             e.scale = (x.get("size", 1) if k not in ("screen", "pizza boxes") else 1,) * 3
             if x.get("drives"):
                 key(e, "location", 0, (x["at"][0] + x["drives"], x["at"][1], x["at"][2])), key(e, "location", min(n, .8), tuple(x["at"]))
@@ -2233,6 +2383,10 @@ def build(shot, job):
     return people
 
 
+def _maker(kind):
+    return OWN_THINGS.get(kind) or THINGS[kind]
+
+
 def leave(loose, n, throws):
     """Things that get picked up, dropped or thrown: in the hand for one part of the shot, on their own for the rest."""
     s, f = bpy.context.scene, fps()
@@ -2245,7 +2399,7 @@ def leave(loose, n, throws):
             s.frame_set(k)
             where = made.matrix_world.translation.copy()
             floor = Vector((where.x, where.y, .06 if item not in ("paper", "sign") else .02))
-            o = THINGS[item](tuple(floor if there else where), rot=(0, 0, .6), **kw)
+            o = _maker(item)(tuple(floor if there else where), rot=(0, 0, .6), **kw)
             for frame, hand in ((1, not there), (k - 1, not there), (k, there)):       # in the hand, or not
                 v = size if hand else .0001
                 made.scale = (v, v, v)
@@ -2322,13 +2476,14 @@ def render(shot, job):
     s.view_settings.exposure = shot.get("exposure", .35)
     out = Path(shot["out"])
     out.mkdir(parents=True, exist_ok=True)
-    if isinstance(job.get("only"), list):                           # stills at these shares of the shot
-        for i, u in enumerate(job["only"]):
+    only = shot.get("only", job.get("only"))
+    if isinstance(only, list):                                      # stills at these shares of the shot
+        for i, u in enumerate(only):
             s.frame_set(1 + round(u * (s.frame_end - 1)))
             r.filepath = str(out / f"still{i}.jpg")
             bpy.ops.render.render(write_still=True)
-    elif job.get("only") is not None:
-        s.frame_set(1 + round(min(job["only"], shot["seconds"]) * r.fps))
+    elif only is not None:
+        s.frame_set(1 + round(min(only, shot["seconds"]) * r.fps))
         r.filepath = str(out / "still.jpg")
         bpy.ops.render.render(write_still=True)
     else:

@@ -30,15 +30,15 @@ def _studio_wants():
         return True
 
 
-def room():
-    """(True, "") or (False, why) for one more call now."""
+def room(calls=1):
+    """(True, "") or (False, why) for this many more calls now."""
     from studio import claude, config
     o = options.all()
-    if used() >= o["claude_per_day"]:
-        return False, f"today's {o['claude_per_day']} Claude calls for this module are used"
+    if used() + calls > o["claude_per_day"]:
+        return False, f"today's {o['claude_per_day']} Claude calls for this module are used" + (" or needed for the rest" if calls > 1 else "")
     cap = config.general()["claude_calls_per_day"]
     keep = o["studio_reserve"] if _studio_wants() else 0
-    if claude.used_today() >= cap - keep:
+    if claude.used_today() + calls > cap - keep:
         return False, "HussUniversity needs the rest of today's Claude calls" if keep else "today's Claude calls are used up"
     return True, ""
 

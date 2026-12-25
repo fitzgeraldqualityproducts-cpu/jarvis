@@ -3,6 +3,7 @@
 *.ps1 text eol=crlf
 *.png binary
 *.m4a binary
+*.mp3 binary
 *.ico binary
 READ?ME?FIRST.txt text eol=crlf
 *.woff2 binary
