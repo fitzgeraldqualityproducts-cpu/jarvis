@@ -28,6 +28,7 @@ FINISHES = ("matte", "plastic", "metal", "glass", "glow")
 SHAPES = ("box", "ball", "tube", "turned", "hose", "text", "thing")
 STYLES = ("mop", "bun", "curlers", "cap", "helmet", "beard", "side", "bald")
 LIMITS = {"thing": (4.0, 45), "place": (30.0, 80), "person": (1.0, 16)}      # how far from the middle, how many parts
+BIGGER, SMALLEST = 1.5, .16      # a thing is drawn at most this much bigger than in real life, but never shorter than this (metres)
 PIECES = 220                    # shapes in one drawing, repeats counted
 W, H = 288, 512
 TRYING = {}                     # (kind, name) -> recipe, while test pictures of it are drawn
@@ -57,7 +58,7 @@ PARTS, every one with "shape", "at" [x, y, z] (its centre), "color" "#hex", "fin
 Moving parts: "groups": {{"blades": {{"at": [the point it turns around], "move": {{"what": "spin|swing|bob", "axis": "x|y|z", "by": degrees (spin: per "every"; swing: to each side) or
 metres (bob), "every": seconds}}}}}} and "in": "blades" on its parts (their "at" stays measured from the whole drawing's middle).
 
-thing: {{"parts", "groups", "held": true when it's carried in one hand (then "grip": [x, y, z] where the hand holds it), "stand": [x, y, z] ONLY when people stand on it (a stage, a
+thing: {{"long": how long its longest side is in REAL life, in metres (a tv remote .18, a tv 1.2, a door 2.1), and build it at most half as big again, "parts", "groups", "held": true when it's carried in one hand (then "grip": [x, y, z] where the hand holds it), "stand": [x, y, z] ONLY when people stand on it (a stage, a
 treadmill): where their feet are, "facing": "left|right" when one walks on it that way, "stays": true when it stays in the room until somebody takes it away}}. It stands on z = 0, its middle at x = y = 0, its front to -y.
 place: {{"inside": true|false, "floor": "#hex", "wall": "#hex" (inside), "boards": "wood|tiles|", "window": true|false, "parts", "groups", "spots": {{"name": [x, y, z]}} (2-5 useful
 extra ones: z 0 to stand there, or the height of a table top)}}. Inside is a room: side walls at x -2.6 and 3.2, back wall at y 2, ceiling at 3; floor, walls and light are there already. Outside is open ground under a sky. People act
@@ -83,6 +84,8 @@ For each row, first forget what it should be: what would a stranger say this is,
 {wanted}
 Score 1-10. 8 = a stranger names it at once and it looks finished; 7 = clear, small flaws; 5 = could be something else; 3 = a pile of shapes. A row of an action shows moments of one move, left to right. Be strict: what
 passes is used in every cartoon from now on. Parts that float, stick through each other or through a person, hide a face, or a place that could be any place: under 7.
+SIZE: compare every thing with the person next to it (1.7 m tall). A bit bigger than real is fine; something for one hand that is as long as an arm, or a thing so big that only a piece of it is seen next to a person and
+nobody could say what it is, gets 5 at most: say in "wrong" how long it should be.
 "wrong": what to change, concretely (which part, where it should be, how big), the worst first, at most 4.
 
 JSON: {{"drawings": [{{"row": number, "seen": "what a stranger would say", "score": 1-10, "wrong": []}}]}}"""
@@ -122,7 +125,7 @@ def known(kind):
 
 def ready(kind):
     """{name: recipe} of what new scripts may use."""
-    return {r["name"]: json.loads(r["recipe"]) for r in _rows(kind, ("ready",))}
+    return {r["name"]: json.loads(r["recipe"]) for r in _rows(kind, ("ready",)) if (r["score"] or 0) >= PASS or not r["redo"]}      # one that a second look found bad waits for its new version
 
 
 def menu():
@@ -330,6 +333,24 @@ def _in_the_way(span):
     return acting or front
 
 
+def _shrink(parts, groups, k):
+    """The same thing, k times as big."""
+    for p in parts:
+        for key in ("at", "size", "r", "r2", "h", "round", "profile", "points"):
+            if key in p:
+                p[key] = _times(p[key], k)
+        if p.get("repeat"):
+            p["repeat"]["step"] = _times(p["repeat"]["step"], k)
+    for g in groups.values():
+        g["at"] = _times(g["at"], k)
+        if g["move"]["what"] == "bob":
+            g["move"]["by"] = _times(g["move"]["by"], k)
+
+
+def _times(v, k):
+    return [_times(q, k) for q in v] if isinstance(v, list) else round(v * k, 5)
+
+
 def clean(x):
     """(recipe with only what can be drawn, what had to be changed), or (None, why) when nothing is left of it."""
     kind, notes, about = x.get("kind"), [], " ".join(str(x.get("about") or "").split())[:110]
@@ -365,11 +386,19 @@ def clean(x):
     for q in [*parts, *groups.values()]:
         q["at"] = [round(a + b, 4) for a, b in zip(q["at"], move)]
     box = [round(b - a, 3) for a, b in ((x0, x1), (y0, y1), (z0, z1))]
+    long = _n(x.get("long"), 0, 30)
+    small = max(SMALLEST, long * BIGGER) / max(box) if long and not x.get("stand") else 1
+    if small < 1 and not any(p["shape"] == "thing" for p in parts):
+        _shrink(parts, groups, small)
+        notes.append(f"it was {max(box):.2f} m and in real life it's {long:g} m, so it was made smaller")
+        box, move = [round(v * small, 3) for v in box], [v * small for v in move]
+    else:
+        small = 1
     if held and max(box) > 2.2:
         held = notes.append("it's too big to be held in one hand") or False
     out = {"about": about, "parts": parts, "groups": groups, "box": box, "held": held, "stays": bool(x.get("stays")) and not held}
     if held:
-        out["grip"] = [round(a + b, 4) for a, b in zip(_xyz(x.get("grip"), 2), move)]
+        out["grip"] = [round(a * small + b, 4) for a, b in zip(_xyz(x.get("grip"), 2), move)]
     if isinstance(x.get("stand"), (list, tuple)) and len(x["stand"]) == 3 and not held:
         at = [a + b for a, b in zip(_xyz(x["stand"], 2), move)]
         out["stand"] = [round(_n(at[0], -box[0] / 2, box[0] / 2), 3), round(_n(at[1], -box[1] / 2, box[1] / 2), 3), round(_n(at[2], 0, min(1.3, box[2])), 3)]
@@ -436,6 +465,10 @@ def _tests(kind, name, r):
         return [("living_room", {"things": [{"kind": name, "spot": "table"}], "camera": cam("thing", "table")}, (.5,)), ("living_room", {"cast": [dict(gus, spot="middle", does="hold", holds=name)], "camera": cam("medium", "gus")}, (.5,)),
                 ("living_room", {"cast": [dict(gus, spot="middle", does="raise", holds=name)], "camera": cam("medium", "gus")}, (.5,))]
     spot = "front" if not r.get("stand") else "middle"
+    if not r["groups"]:                                         # nothing on it moves: the third picture is a close one with somebody at it, like most shots in a video
+        return [("living_room", {"things": [{"kind": name, "spot": spot}], "camera": cam("thing", spot)}, (.5,)),
+                ("street", {"cast": [dict(gus, spot="left" if not r.get("stand") else "middle", does="stand" if not r.get("stand") else "cheer")], "things": [{"kind": name, "spot": "middle"}], "camera": cam("wide", "middle")}, (.5,)),
+                ("living_room", {"cast": [dict(gus, spot="middle", does="shrug")], "things": [{"kind": name, "spot": "middle"}], "camera": cam("medium", "gus")}, (.5,))]
     return [("living_room", {"things": [{"kind": name, "spot": spot}], "camera": cam("thing", spot)}, (.5,)),
             ("street", {"cast": [dict(gus, spot="left" if not r.get("stand") else "middle", does="stand" if not r.get("stand") else "cheer")], "things": [{"kind": name, "spot": "middle"}], "camera": cam("wide", "middle")}, (.25, .75))]
 
@@ -575,8 +608,8 @@ def _keep(r, best):
         db.update("drawings", r["id"], state="ready", recipe=json.dumps(best[1]), score=best[0], notes=best[2], tries=tries, redo=None)
         db.log(f"I learned to draw something new: {r['name']} ({best[0]:g}/10).")
         return True
-    if r["state"] == "ready":                                       # the one there was stays
-        db.update("drawings", r["id"], tries=tries, redo=None)
+    if r["state"] == "ready":                                       # the one there was stays, unless a second look found it bad
+        db.update("drawings", r["id"], tries=tries, redo=None, state="ready" if (r["score"] or 0) >= PASS else "off")
         return False
     db.update("drawings", r["id"], state="failed" if tries >= TRIES else "wanted", tries=tries, score=best[0] if best else None, notes=best[2] if best else ["no recipe that can be drawn"])
     db.log(f"I can't draw {r['name']} well enough yet ({best[0]:g}/10)." if best else f"I couldn't work out how to draw {r['name']} yet.")
@@ -617,7 +650,23 @@ def catch_up():
     return True
 
 
+def second_look():
+    """Once: the things learned before their size was checked get another look, next to a person. One Claude call. The bad ones are drawn again."""
+    rows = [r for r in _rows("thing", ("ready",)) if not r["redo"]][-6:]
+    if rows and not spare():
+        return False
+    db.put("drawings_second_look", time.time())                     # first, so it can't go wrong every day
+    if not rows:
+        return False
+    for i, (score, wrong, _) in _judged(rows, {r["id"]: json.loads(r["recipe"]) for r in rows}, data_dir("drawings") / "second-look.jpg").items():
+        if 0 < score < PASS:                                        # 0 = the check left it out
+            db.update("drawings", i, score=score, notes=wrong, redo="; ".join(wrong)[:300] or "it looks wrong next to a person")
+    return True
+
+
 def practiced():
+    if not db.get("drawings_second_look") and _rows("thing", ("ready",)):
+        return False
     return db.get("practiced") == time.strftime("%Y-%m-%d")
 
 
@@ -626,7 +675,8 @@ def practice(beat=lambda s: None):
     if practiced() or not spare():
         return False
     db.put("practiced", time.strftime("%Y-%m-%d"))                  # first, so a day it goes wrong isn't tried all day
-    asked, ids = catch_up(), pending()
+    looked = not db.get("drawings_second_look") and second_look()
+    asked, ids = catch_up() or looked, pending()
     if ids and spare():
         learn(ids, beat)
         return True
