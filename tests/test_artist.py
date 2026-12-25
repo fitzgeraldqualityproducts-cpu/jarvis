@@ -273,6 +273,13 @@ def test_a_bad_one_that_doesnt_get_better_isnt_offered_any_more(monkeypatch, box
     assert "remote" not in artist.ready("thing") and "remote" in artist.known("thing")
 
 
+def test_a_built_in_drawing_replaces_a_learned_one_of_the_same_name(monkeypatch):
+    _know(MOP, MILL)
+    artist.want([{"kind": "thing", "name": "keys", "look": "a bunch of keys"}])
+    monkeypatch.setattr(stage, "THINGS", {**dict.fromkeys(stage.THINGS), "mop": "", "keys": ""})
+    assert list(artist.known("thing")) == ["treadmill"] == list(artist.ready("thing")) and not artist.pending()
+
+
 def test_everything_a_recipe_may_hold_is_known_to_the_drawing_step():
     src = (Path(blender.__file__).parent / "blender_worker.py").read_text(encoding="utf-8")
     own = src[src.index("# ---", src.index("SETS = ")):src.index("def camera(")]
