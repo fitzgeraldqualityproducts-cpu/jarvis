@@ -1736,3 +1736,15 @@ def test_noises_stay_under_the_narration_and_a_missing_file_is_only_silence(monk
     monkeypatch.setattr(noises, "FOLDER", Path("nowhere"))
     assert not noises.track([{"t": .5, "noise": "siren", "for": 2.0}], voice).any()
     noises.clip.cache_clear()
+
+
+def test_nothing_floats_over_a_mouth_and_a_megaphone_leaves_the_face_free():
+    o = _order("office", camera={"shot": "close", "on": "gus"}, cast=[{"who": "gus", "does": "panic"}], things=[{"kind": "phone", "spot": "air", "size": .5}])
+    phone, gus = o["props"][0], o["cast"][0]
+    assert abs(phone["at"][0] - gus["at"][0]) > .2 and phone["at"][2] > 1.6
+    o = _order("office", camera={"shot": "thing", "on": "air"}, things=[{"kind": "phone", "spot": "air", "size": .5}])
+    assert o["props"][0]["at"][2] == 1.35                                        # a close look at the thing itself stays as it was
+    gus = _order("office", camera={"shot": "medium", "on": "gus"}, cast=[{"who": "gus", "does": "scream", "holds": "megaphone"}])["cast"][0]
+    assert gus["does"] == "announce" and abs(gus["turn"]) > 45
+    gus = _order("office", camera={"shot": "medium", "on": "gus"}, cast=[{"who": "gus", "does": "cry", "holds": "megaphone"}])["cast"][0]
+    assert gus["does"] == "cry" and abs(gus["turn"]) < 45

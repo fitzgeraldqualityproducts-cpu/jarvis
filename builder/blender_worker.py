@@ -2280,6 +2280,9 @@ def build(shot, job):
                 key(p.eye[side], "scale", max(0, t - .04), z, 2), key(p.eye[side], "scale", t + .05, z * .15, 2), key(p.eye[side], "scale", t + .13, z, 2)
         for item, side in (c.get("holds") or {}).items():
             made = None
+            if item == "megaphone" and "announce" not in (c.get("does"), (c.get("next") or [""])[0]):      # hanging from the hand: the face stays free
+                THINGS[item]((0, -.03, -.1), p.hand["L" if side == "both" else side], (math.pi * .5, 0, 0))
+                continue
             at, rot = OWN_HOLDS.get(item) or HOLDS[item]
             if item in ("pizza", "cookie") and c.get("does") == "raise":                           # its top to the camera
                 at, rot = (0, at[1] * .3, -.2), (-math.pi * .5, 0, 0)
@@ -2298,6 +2301,8 @@ def build(shot, job):
                 _maker(item)((0, -.5, .2), p.spine, **kw)
             else:
                 made = _maker(item)(at, p.hand[side], rot, **kw)
+                if item == "cake" and "eat" in (c.get("does"), (c.get("next") or [""])[0]):      # a whole one at the mouth hides the face
+                    made.scale = (.5,) * 3
                 if item == "clock":                                # as big as a face it would hide one
                     made.scale = (.62,) * 3
                 if p.grab is not None or p.lets_go is not None:
