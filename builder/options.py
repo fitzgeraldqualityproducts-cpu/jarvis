@@ -16,11 +16,12 @@ DEFAULTS = {
     "preview": 1,                   # Claude looks at a quick still of every shot before the drawing, and the broken ones are planned again (2 more calls at most, and 2 to 4 when it learns to draw something new)
     "preview_again": 1,             # and once more at the new ones, with one more try for what is still broken (2 more calls at most)
     "repair": 1,                    # draw shots again, once, when the finished video shows something wrong (2 more Claude calls at most)
+    "story_check": 1,               # before the voice: every line is held against what can be drawn; what is missing is learned, or the line changes (1 more call)
     "learn_new": 1,                 # learn to draw things, places, people and moves that aren't on the lists yet (2 to 4 Claude calls each time)
     "caption_words": 3,             # words on screen at once; 3 = phrases that turn yellow (Connor picked them, 2026-12-22)
 }
 LIMITS = {"videos_per_day": (0, 3), "claude_per_day": (0, 140), "studio_reserve": (0, 40), "min_seconds": (10, 180), "max_seconds": (15, 180),
-          "draw_fps": (8, 30), "draw_height": (320, 1920), "draw_samples": (1, 128), "music": (0, 1), "rehearse": (0, 1), "preview": (0, 1), "preview_again": (0, 1), "repair": (0, 1), "learn_new": (0, 1), "caption_words": (1, 4)}
+          "draw_fps": (8, 30), "draw_height": (320, 1920), "draw_samples": (1, 128), "music": (0, 1), "rehearse": (0, 1), "preview": (0, 1), "preview_again": (0, 1), "repair": (0, 1), "story_check": (0, 1), "learn_new": (0, 1), "caption_words": (1, 4)}
 
 
 def all():

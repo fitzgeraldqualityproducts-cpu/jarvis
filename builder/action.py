@@ -43,7 +43,8 @@ SAID_AS = {"sign": "notice", "note": "notice", "poster": "notice", "tub": "batht
 BREAKS = ("smash", "explode")
 BURIES = .4                                                        # a thing with a front bigger than this (square metres) buries whoever it lands on
 HANDS_ON_FACE = ("facepalm", "gasp", "call", "eat", "think", "type", "hug", "sleep", "fall", "fly", "carried", "cry", "climb", "hang", "crawl", "kneel", "announce")
-WORDS = {"attach": 7, "throw": 5, "give": 5, "put": 6, "sit": 2, "explode": 3, "slam": 3, "get stuck": 3, "kiss": 5, "run over": 5, "land on": 3, "snap": 4, "lean out": 3, "drop": 3, "hide": 5}             # an action takes time: at least this many words in its shot (otherwise 4)
+WORDS = {"attach": 7, "throw": 5, "give": 5, "put": 6, "sit": 2, "explode": 3, "slam": 3, "get stuck": 3, "kiss": 5, "run over": 5, "land on": 3, "snap": 4, "lean out": 3, "drop": 3, "hide": 5}             # an action takes time: at least this many words in its shot (otherwise 5)
+PACE = 3.8                                                         # words said in a second
 MOST = 2                                                           # actions in one shot
 GAP = .16                                                          # metres a hand may be off before it counts as not touching
 SMALL = .07                                                        # share of the picture's height that 60 cm around the hand must fill
@@ -70,7 +71,23 @@ JSON = '"action": [{"who", "do", "what", "to", "with", "ends", "text", "word"}] 
 
 def words_for(do):
     """How many words a shot needs, so there's time to see this action."""
-    return WORDS.get(do) or (moves.get(do) or {}).get("words") or 4
+    return WORDS.get(do) or (moves.get(do) or {}).get("words") or 5
+
+
+def need(do):
+    """What an action takes: "what", "to" or both."""
+    return (moves.verb(do) or ("",))[0].split()
+
+
+def short(shot):
+    """How many words this shot lacks to show its actions, 0 when it has enough."""
+    want = sum(words_for(a["do"]) for a in shot.get("action") or [] if not a.get("kept"))
+    return max(0, want - len(shot["say"].split()))
+
+
+def seconds_for(shot):
+    """How long this shot's actions take to be seen."""
+    return sum(words_for(a["do"]) for a in shot.get("action") or [] if not a.get("kept")) / PACE
 
 
 def menu():
@@ -113,7 +130,7 @@ def tidy(rows, cast, things, place, spots, people):
         if do not in VERBS:                                         # one of moves.py
             to = to or what
             tool = tool or _name(moves.get(do).get("with"))
-            if not moves.fits(do, to in people) or to in FLOOR or to in spots and not can(to):
+            if not moves.fits(do, to in people) or to in FLOOR or to not in people and not can(to) or to not in people and moves.too_big(do, size(to)):
                 continue
         if do in ("pick up", "tear off", "drop", "snap") and not what:
             what = to

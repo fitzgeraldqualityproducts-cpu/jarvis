@@ -7,7 +7,7 @@ The lists grow by themselves: what Jarvis learned to draw (artist.py) counts as 
 import math
 import re
 
-from builder import action
+from builder import action, moves
 from builder.feel import FEELS
 
 ROOM = {"middle": (0, -.1, 0), "left": (-.75, 0, 0), "right": (.75, -.1, 0), "front": (.1, -.75, 0), "back": (.1, .7, 0),
@@ -99,7 +99,7 @@ def names():
     from builder import artist
     more = {k: list(artist.ready(k)) for k in artist.KINDS}
     return (f"places: {', '.join([*PLACES, *more['place']])}. people: {', '.join([*CAST, *more['person']])}. actions: {', '.join([*DOES, *more['action']])}. "
-            f"things: {', '.join([*THINGS, *more['thing']])}.")
+            f"things: {', '.join([*THINGS, *more['thing']])}. actions that touch something (kind touch): {', '.join([*action.VERBS, *moves.offered()])}.")
 
 
 def menu(new=False):

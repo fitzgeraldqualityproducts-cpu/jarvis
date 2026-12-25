@@ -12,7 +12,7 @@ import difflib
 import json
 import re
 
-from builder import acting, action, artist, ask, blueprint, concept, db, examples, feel, learn, noises, original, stage
+from builder import acting, action, artist, ask, blueprint, concept, db, drawable, examples, feel, learn, noises, original, stage
 from studio.jobs import Permanent, Transient
 
 IDEAS = 10
@@ -644,19 +644,20 @@ def fitted(story, script):
     return script
 
 
-def shots(p, title, story, plot, beat=lambda s: None, video_id=None):
+def shots(p, title, story, plot, beat=lambda s: None, video_id=None, moments=()):
     """The finished script: the passed story cut into shots. One call, and one more when code finds something wrong with it. What the plan asks for and
-    nobody drew before is learned first (artist.py)."""
+    nobody drew before is learned first (artist.py). moments = the actions that were checked before (drawable.py): they're in the plan, whatever comes back."""
     gag = (((plot or {}).get("lines") or [{}])[0]).get("gag")
     fix, best, bad = "", None, None
     for turn in range(2):
         beat("Planning the pictures")
         new = not turn and artist.spare(LEFT)                  # the second plan makes do with what there is by then
         ans = ask.data(SHOTS_PROMPT.format(story=story, menu=stage.menu(new=new), shot_words=SHOT_WORDS, fix=fix, action=action.JSON, noises=noises.menu(), feels="; ".join(f"{k} ({v[0]})" for k, v in feel.FEELS.items()),
-                                           gag=f"\nTHE RUNNING GAG, in nearly every scene if the story still has it: {gag}\n" if gag else "", learned=learn.for_planner(p["id"]),
+                                           gag=f"\nTHE RUNNING GAG, in nearly every scene if the story still has it: {gag}\n" if gag else "", learned=drawable.told(moments) + learn.for_planner(p["id"]),
                                            new=",\n" + artist.NEW_JSON + " (only what your shots use and the lists lack; empty when nothing is)" if new else ""), "shot plan", model=MODEL)
         cannot = artist.from_script(ans, video_id, beat, LEFT) if new else []
-        got = acting.mended(fitted(story, dict(tidy(ans), title=title)))
+        got, put = drawable.into_shots(fitted(story, dict(tidy(ans), title=title)), moments)
+        got, _ = drawable.roomy(acting.mended(got))
         notes = [f"\"{n}\" couldn't be drawn; show that moment with what's on the lists" for n in cannot] + shot_problems(p, got)
         if best is None or len(notes) < len(bad):
             best, bad = got, notes
@@ -775,7 +776,8 @@ def write(video_id, beat=lambda s: None):
             if plot:
                 db.log(f"Story plan for \"{idea['title']}\", the best of {len(plot['lines'])}: {plot['lines'][0]['joke']}", p["id"])
         draft = _story(video_id, p, idea, plot, draft, notes, verdict, tries, int(meta.get("rewrites") or 0) if draft else 0, beat)
-    script = shots(p, draft["title"], draft["story"], db.video(video_id)["meta"].get("plan"), beat, video_id)
+    draft, moments = drawable.check(draft, video_id, lambda story: story_problems(p, draft["title"], story, video_id, POLISHED), beat)
+    script = shots(p, draft["title"], draft["story"], db.video(video_id)["meta"].get("plan"), beat, video_id, moments)
     db.update("videos", video_id, script=script, title=script["title"])
     learn.passed(video_id, script)
     return script

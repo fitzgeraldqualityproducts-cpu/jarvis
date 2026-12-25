@@ -33,31 +33,31 @@ def _me(side, forward, up):
 # what every second story needs; each was drawn and looked at before it came on this list (2026-12-25)
 OWN = {
     "knock on": {"about": "knocks on a door, window or thing with the knuckles", "said": "knocks on", "after": "it was knocked on, somebody has to come", "to": "thing", "words": 4, "like": ["knock"],
-                 "steps": [{"secs": .35, "right": _on(-.5, .72, .14)}, {"secs": .11, "right": _on(-.5, .72), "now": "hit"}, {"secs": .13, "right": _on(-.5, .72, .14)}], "again": [1, 2]},
+                 "steps": [{"secs": .35, "right": _on(-.5, .62, .14)}, {"secs": .11, "right": _on(-.5, .62), "now": "hit"}, {"secs": .13, "right": _on(-.5, .62, .14)}], "again": [1, 2]},
     "bang on": {"about": "hammers with both fists on a door or thing", "said": "bangs on", "after": "it shakes from the fists", "to": "thing", "words": 5, "like": ["knock", "swat"],
-                "steps": [{"secs": .35, "right": _on(-.5, .8, .3), "left": _on(.3, .7, .05), "lean": 8}, {"secs": .12, "right": _on(-.5, .7), "left": _on(.3, .85, .3), "now": "hit"}, {"secs": .12, "right": _on(-.5, .85, .3), "left": _on(.3, .7), "now": "hit"}], "again": [1, 2]},
+                "steps": [{"secs": .35, "right": _on(-.2, .72, .2), "left": _on(-.7, .6, .05)}, {"secs": .12, "right": _on(-.2, .62), "left": _on(-.7, .72, .2), "now": "hit"}, {"secs": .12, "right": _on(-.2, .72, .2), "left": _on(-.7, .6), "now": "hit"}], "again": [1, 2]},
     "scrub": {"about": "rubs something clean with both hands", "said": "scrubs", "after": "it's being scrubbed hard", "to": "thing", "words": 5, "like": ["swat", "reach"],
               "steps": [{"secs": .4, "right": _on(-.6, .75), "left": _on(-.3, .62), "lean": 14}, {"secs": .16, "right": _on(.4, .8), "left": _on(.6, .66), "now": "hit"}, {"secs": .16, "right": _on(-.6, .66), "left": _on(-.3, .56)}], "again": [1, 2]},
     "shake": {"about": "grabs a person or thing with both hands and shakes it", "said": "shakes", "after": "it's shaken back and forth", "to": "any", "words": 4, "like": ["hug", "shove"],
-              "steps": [{"secs": .4, "right": _on(-.7, .78), "left": _on(-.1, .78)}, {"secs": .28, "now": "shake", "lean": 8}, {"secs": .28, "now": "shake", "lean": -4}], "again": [1, 2]},
+              "steps": [{"secs": .4, "right": _on(-.55, .76), "left": _on(-1, .78)}, {"secs": .28, "now": "shake", "lean": 6}, {"secs": .28, "now": "shake", "lean": -4}], "again": [1, 2]},
     "poke": {"about": "pokes somebody or something with one finger", "said": "pokes", "after": "it was poked, and nobody likes that", "to": "any", "words": 4, "like": ["point", "swat"],
              "steps": [{"secs": .35, "right": _on(-.5, .72, .26)}, {"secs": .12, "right": _on(-.5, .72), "now": "hit"}, {"secs": .22, "right": _on(-.5, .72, .24)}], "again": [1, 2]},
     "tap": {"about": "taps somebody on the shoulder, or lightly on a thing", "said": "taps", "after": "it was tapped", "to": "any", "words": 4, "like": ["knock", "swat"],
-            "steps": [{"secs": .4, "right": _on(-.8, .84, .12)}, {"secs": .14, "right": _on(-.8, .84)}, {"secs": .16, "right": _on(-.8, .86, .12)}], "again": [1, 2]},
+            "steps": [{"secs": .4, "right": _on(-.8, .76, .14)}, {"secs": .14, "right": _on(-.8, .76)}, {"secs": .16, "right": _on(-.8, .78, .14)}], "again": [1, 2]},
     "pat": {"about": "pats a person, a pet or a thing kindly", "said": "pats", "after": "it was patted", "to": "any", "words": 4, "like": ["hug", "reach"],
-            "steps": [{"secs": .4, "right": _on(-.6, .98, .1)}, {"secs": .2, "right": _on(-.6, .98)}, {"secs": .2, "right": _on(-.6, 1.0, .1)}], "again": [1, 2]},
+            "steps": [{"secs": .4, "right": _on(-.75, .79, .12)}, {"secs": .2, "right": _on(-.75, .77)}, {"secs": .2, "right": _on(-.75, .82, .12)}], "again": [1, 2]},
     "slap": {"about": "a slap across the face", "said": "slaps", "after": "they stumble from the slap", "to": "person", "words": 3, "like": ["swat"],
-             "steps": [{"secs": .4, "right": _me(.62, .1, 1.5), "lean": -6}, {"secs": .12, "right": _on(-.75, .9), "lean": 10, "now": "stumbles"}, {"secs": .4, "right": _me(-.2, .45, 1.2)}]},
+             "steps": [{"secs": .4, "right": _me(.62, .1, 1.5), "lean": -6}, {"secs": .12, "right": _on(-.75, .9), "lean": 6, "now": "stumbles"}, {"secs": .4, "right": _me(-.2, .45, 1.2)}]},
     "shake hands with": {"about": "two people shake hands", "said": "shakes hands with", "after": "they shook on it", "to": "person", "words": 5, "like": ["reach"],
-                         "steps": [{"secs": .4, "right": _on(-1, .6, .32)}, {"secs": .14, "right": _on(-1, .64, .32)}, {"secs": .14, "right": _on(-1, .56, .32)}], "again": [1, 2], "both": True},
+                         "steps": [{"secs": .4, "right": _on(-.8, .6, .27)}, {"secs": .14, "right": _on(-.8, .66, .27)}, {"secs": .14, "right": _on(-.8, .55, .27)}], "again": [1, 2], "both": True, "far": .96},
     "lean on": {"about": "holds a door, box or thing shut or up with both hands and all their weight", "said": "leans on", "after": "they push against it with all their weight", "to": "thing", "words": 4, "like": ["shove"],
-                "steps": [{"secs": .4, "right": _on(-.6, .72), "left": _on(.2, .72), "lean": 18}, {"secs": .22, "lean": 24, "now": "hit"}, {"secs": .22, "lean": 16}], "again": [1, 2]},
+                "steps": [{"secs": .4, "right": _on(-.3, .66), "left": _on(-.8, .6), "lean": 14}, {"secs": .22, "lean": 18, "now": "hit"}, {"secs": .22, "lean": 12}], "again": [1, 2]},
     "lift": {"about": "lifts a thing with both arms, up over the head", "said": "lifts", "after": "they hold it up high", "to": "thing", "words": 5, "like": ["pick up", "raise", "carry"],
              "steps": [{"secs": .5, "right": _on(-.8, .5), "left": _on(.8, .5)}, {"secs": .12, "now": "takes"}, {"secs": .4, "right": _me(.27, .4, 1.1), "left": _me(-.27, .4, 1.1), "lean": -4}, {"secs": .5, "right": _me(.27, .14, 1.98), "left": _me(-.27, .14, 1.98), "lean": -4}]},
     "search": {"about": "digs through a thing (a box, a car, a couch) with both hands, in a hurry", "said": "searches", "after": "it was searched and nothing found", "to": "thing", "words": 5, "like": ["reach", "look around"],
                "steps": [{"secs": .4, "right": _on(-.6, .95), "left": _on(-.1, .95), "lean": 22}, {"secs": .2, "right": _on(-.1, .8), "left": _on(-.6, 1.0, .1), "now": "hit"}, {"secs": .2, "right": _on(-.6, 1.0, .1), "left": _on(-.1, .8)}], "again": [1, 2]},
     "tickle": {"about": "tickles somebody with both hands", "said": "tickles", "after": "they wriggle", "to": "person", "words": 4, "like": ["hug"],
-               "steps": [{"secs": .4, "right": _on(-.7, .62), "left": _on(-.1, .62), "lean": 10}, {"secs": .12, "right": _on(-.7, .66), "left": _on(-.1, .58), "now": "shake"}, {"secs": .12, "right": _on(-.7, .58), "left": _on(-.1, .66), "now": "shake"}], "again": [1, 2]},
+               "steps": [{"secs": .4, "right": _on(-.55, .6), "left": _on(-1, .62)}, {"secs": .12, "right": _on(-.55, .66), "left": _on(-1, .56), "now": "shake"}, {"secs": .12, "right": _on(-.55, .56), "left": _on(-1, .66), "now": "shake"}], "again": [1, 2]},
 }
 
 
@@ -86,9 +86,20 @@ def fits(do, to_person):
     return not r or r["to"] == "any" or (r["to"] == "person") == bool(to_person)
 
 
+def too_big(do, size):
+    """A thing that would hide them when they lift it."""
+    return any(s.get("now") == "takes" for s in get(do)["steps"]) and (size[2] > .6 or size[0] > .75)
+
+
+def offered():
+    """all(), without what a second look found bad or Connor took off the list."""
+    from builder import artist
+    return {**artist.ready("touch"), **OWN}
+
+
 def menu():
     """The list for the planner."""
-    return "; ".join(f"{k} ({r['about']}; to: {'person or thing' if r['to'] == 'any' else r['to']}{', with: ' + r['with'] if r.get('with') else ''})" for k, r in all().items())
+    return "; ".join(f"{k} ({r['about']}; to: {'person or thing' if r['to'] == 'any' else r['to']}{', with: ' + r['with'] if r.get('with') else ''})" for k, r in offered().items())
 
 
 # ------------------------------------------------------------------------------------------ recipes from Claude: only what can be done
@@ -161,7 +172,7 @@ def _rounds(r, secs):
     return [(s["secs"] * k, s) for s in out]
 
 
-def _target(S, to, place, k):
+def _target(S, to, place, k, far):
     """(a function from "on" to a hand key, where they stand, the middle of it, its half width)."""
     from builder import action
     if to in S.cast:
@@ -172,20 +183,19 @@ def _target(S, to, place, k):
             a = math.radians(90 * along)                            # 0 = the middle of the front, -90 = the side next to whoever does it
             r = .235 if high < .82 else .2
             return {"p": to, "at": [round(-k * math.sin(a) * (r + off), 3), round(-math.cos(a) * (r + off), 3), round(min(1.0, high) * h, 3)]}
-        return on, (x + k * .72, y - .06), (x, y, .8 * h), .2
+        return on, (x + k * far, y - .02), (x, y, .8 * h), .2
     (x, y, _), half = action._surface(S, to, .5, place)
     base = 0 if to in action.WALLED else S.objects[to]["at"][2] if to in S.objects else action.FURNITURE.get(place, {}).get(to, (0, 0, 0))[2]
     high = action.size(to)[2] * (S.objects[to]["size"] if to in S.objects else 1)
     z = lambda v: base + v * high if to not in action.WALLED else .1 + v * 1.8      # noqa: E731
-    flat = to in action.WALLED or half > .3
-    reach = min(half, .34)
+    flat = to in action.WALLED or half > .5                        # a front to stand beside, not a thing with a side to touch
 
     def on(along, up, off):
-        side = x - k * along * reach * (.95 if flat else 1)
+        side = x + k * (.12 - .16 * along) if flat else x + k * half * max(-1, min(1, -2 * along))      # beside their body, so the hands are seen
         back = 0 if flat or abs(along) < .5 else action.size(to)[1] / 2
         top = min(1.65, z(up))
         return {"w": [round(side + (k * off if not flat and along < -.5 else 0), 3), round(y - (off if flat or along >= -.5 else 0) - .01 + back, 3), round(top + (off if up > .9 and not flat else 0), 3)]}
-    stand = (x + k * .3, y - .52) if flat else (x + k * (half + .42), y + .02)
+    stand = (x + k * .62, y - .3) if flat else (x + k * (half + .42), y + .02)
     return on, stand, (x, y, min(1.4, z(.6))), half
 
 
@@ -199,15 +209,16 @@ def play(S, a, t, end, place):
     if tool:
         _, t = action._ready(S, who, tool, t, end, place, x)
     k = action._side(S, who, x)
-    on, stand, middle, half = _target(S, to, place, k)
+    on, stand, middle, half = _target(S, to, place, k, r.get("far") or .66)
     long = {"hammer": .22, "pan": .3, "bottle": .2, "knife": .2}.get(tool, max(0.0, min(.6, max(action.size(tool)[:3]) * .5)) if tool else 0)
     near = math.hypot(S.at(who)[0] - stand[0], S.at(who)[1] - stand[1]) < .15
     go = 0.0 if near or end - t < .9 else min(.45, (end - t) * .22)
-    turn = action._yaw(stand, middle, 112 if not person else 78)
+    turn = action._yaw(stand, middle, 94 if not person else 78)
     action._path(S, who, stand, turn, t, t + max(go, .06), .6)
     if person and "beats" not in S.cast[to]:
         S.cast[to]["turn"] = k * 34
     t += go
+    swap = not person and not tool and k < 0 and to in action.WALLED      # the hand next to the wall: the other one would be hidden behind their back
     lean, here, touched, shifts, sign, gave = [[round(t, 3), 0]], list(stand), set(), [], 1, False
     keys = {"R": [(t, None if not tool else action._b(*action.HOLD_AT["R"]))], "L": [(t, None)]}
     for secs, s in _rounds(r, end - t):
@@ -217,7 +228,7 @@ def play(S, a, t, end, place):
             S.go(who, [[t, *here, turn]])
         if s.get("lean") is not None:
             lean.append([round(t, 3), round(math.radians(s["lean"]), 3)])
-        for side, name in (("R", "right"), ("L", "left")):
+        for side, name in (("L", "right"), ("R", "left")) if swap else (("R", "right"), ("L", "left")):
             v = s.get(name)
             if v is None:
                 last = keys[side][-1][1]
@@ -228,7 +239,7 @@ def play(S, a, t, end, place):
                 keys[side].append((t, None))
                 continue
             if "me" in v:
-                q = action._b(-v["me"][0] if side == "R" else -v["me"][0], -v["me"][1], v["me"][2])
+                q = action._b(v["me"][0] if swap else -v["me"][0], -v["me"][1], v["me"][2])
             else:
                 q = on(*v["on"])
                 if long and side == "R":                            # the tool touches it, the fist is that much nearer to them
@@ -270,7 +281,7 @@ def play(S, a, t, end, place):
     if r.get("both") and person:                                    # the other one's hand comes to meet it
         S.beats(to)
         S.go(to, [[0, *S.at(to), k * 62]])
-        S.hand(to, "R", *[(q[0], {"w": [round(S.at(to)[0] + k * .3, 3), round(S.at(to)[1] - .05, 3), round(q[1]["at"][2], 3)]} if q[1] else None) for q in keys["R"]])
+        S.hand(to, "R", *[(q[0], {"w": [round(S.at(to)[0] + q[1]["at"][0] * .88, 3), round(S.at(to)[1] + q[1]["at"][1], 3), round(q[1]["at"][2], 3)]} if q[1] else None) for q in keys["R"]])
     if shifts and not gave and "beats" not in S.cast[to]:
         S.cast[to]["shift"] = [[round(max(0, shifts[0][0] - .15), 3), 0, 0], *shifts, [round(min(S.n, shifts[-1][0] + .25), 3), 0, 0]]
         S.cast[to].setdefault("then", ["disbelief", round(shifts[0][0], 2)])

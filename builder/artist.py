@@ -4,6 +4,7 @@ scenes that it hasnt seen before").
 Where a wish comes from:
     the story      the shot planner may ask for something that isn't on the lists ("new", see INVITE)
     the last check the list of shots and errors names what the kit couldn't draw ("missing", see check.py)
+    common things  COMMON, what stories need most, on a day without other wishes
     old videos     catch_up() reads the errors of the videos made before this existed, once
 How it's learned, learn(): Claude writes a RECIPE (shapes, colours, joints: plain numbers, never program code) -> clean() keeps only what the drawing step
 knows and what fits -> Blender draws a few test pictures -> Claude looks at them without mercy -> one better try -> 7 out of 10 or it isn't used.
@@ -17,9 +18,9 @@ import re
 import time
 from contextlib import contextmanager
 
-from builder import ask, blender, data_dir, db, options
+from builder import ask, blender, data_dir, db, moves, options
 
-KINDS = ("thing", "place", "person", "action")
+KINDS = ("thing", "place", "person", "action", "touch")
 PASS = 7                        # a drawing under this isn't used
 MOST = 3                        # new drawings learned together
 TRIES = 2                       # times it's tried (each with one better try) before it's given up
@@ -33,12 +34,27 @@ PIECES = 220                    # shapes in one drawing, repeats counted
 W, H = 288, 512
 TRYING = {}                     # (kind, name) -> recipe, while test pictures of it are drawn
 
+# What funny everyday stories need most and the kit doesn't have, the most useful first. On a day without wishes from a story, practice() takes the next ones (Connor, 2026-12-25).
+COMMON = [{"kind": k, "name": n, "look": look} for k, n, look in (
+    ("touch", "grab by the collar", "grabs a person's shirt with both hands right under the chin and pulls them close"), ("action", "slip", "one foot shoots up forwards, both arms windmill, the body tips back"),
+    ("touch", "wrestle", "holds on to a thing or a person with both arms and tugs it left and right with the whole body"), ("thing", "blanket", "a big folded blanket, thick and soft"),
+    ("touch", "paint", "paints a wall or thing with a brush, long strokes up and down"), ("action", "faint", "back of the hand to the forehead, sways, the knees give way"),
+    ("thing", "suitcase", "a big travel suitcase with a handle and two straps"), ("touch", "sniff", "bends down to a thing or person with the nose close to it, one hand on it, twice"),
+    ("action", "shiver", "arms wrapped around the body, the whole body trembles, knees together"), ("place", "garage", "a home garage: workbench with tools on the wall, shelves with boxes, a big rolling door at the back"),
+    ("touch", "comb", "combs a person's or a pet's hair with one hand, long strokes from the top down"), ("thing", "trash can", "a round metal trash can with a lid and two handles"),
+    ("action", "flex", "both arms up and bent, showing the muscles, first one side, then the other"), ("thing", "shovel", "a garden shovel with a wooden handle, held in one hand"),
+    ("place", "restaurant", "a small restaurant: tables with white cloths at the back, a counter, lamps, a menu board"), ("touch", "tie up", "both hands go round and round a person or thing with a rope and pull it tight"),
+    ("thing", "washing machine", "a white front-loading washing machine with a round glass door and knobs"), ("action", "salute", "stands very straight, right hand to the forehead, then sharply down"),
+    ("thing", "shopping cart", "a metal supermarket cart with a handle and four wheels"), ("place", "backyard", "a garden behind a house: fence, a tree, a shed, a barbecue, flower beds"),
+    ("touch", "measure", "stretches both hands apart along a thing or person, from one side to the other, twice"), ("thing", "lawn mower", "a red push lawn mower with a long handle, four wheels"),
+    ("place", "hospital room", "a hospital room: a bed with rails at the back, a monitor on a stand, a curtain, a big red cross on the wall"), ("thing", "mop", "a mop with a long handle and white strands, held in one hand"))]
+
 INVITE = """
 SOMETHING NEW: you aren't stuck with these lists. Whenever the story needs a place, person, thing or action that is NOT on them, use it: Jarvis then learns to
 draw it. Up to three new ones a story, new places and people first. Each has to be buildable from simple solid shapes (a treadmill, a barber shop, a clown, mopping the floor): no
 writing longer than 12 letters, nothing see-through or liquid, no real brand or person, and no action that needs two bodies wound together. What the lists already have, or nearly have, isn't new."""             # Connor, 2026-12-25: "add new people or places whenever so that script writing isnt limited"
 
-NEW_JSON = """"new": [{"kind": "thing|place|person|action", "name": "1-3 plain lowercase words, written exactly like that in the shots too", "look": "what it is and looks like in one or two sentences; for an action what the body does"}]"""
+NEW_JSON = """"new": [{"kind": "thing|place|person|action|touch (an action in which hands touch a person or thing, used in \"action\" with \"to\")", "name": "1-3 plain lowercase words, written exactly like that in the shots too", "look": "what it is and looks like in one or two sentences; for an action or touch what the body and hands do"}]"""
 
 RECIPE_PROMPT = """You build drawings for a 3D cartoon (simple, round, colourful shapes, like a good vinyl toy). Write a recipe for each of these:
 {wanted}
@@ -70,6 +86,10 @@ action: {{"loop": seconds one round takes (0 = done once, then held), "with": th
 "out": 0-170 sideways; "bend": elbow 0-140 forward; "fold": elbow 0-140 inwards across the body}}, "right_arm", "left_leg": {{"forward", "out", "bend": knee}}, "right_leg", "body": {{"lean": forward,
 "tilt": sideways, "twist"}}, "head": {{"nod": down, "tilt", "turn"}}, "whole": {{"jump": metres up, "side": metres, "spin": degrees}}}}]}}. Degrees. A pose may leave out what stays as it was. 3 to 8 poses; in a loop the
 last one flows into the first. Feet find the floor by themselves. The body stays upright. Make it big: small angles can't be seen. The teller faces the camera, so a move sideways reads better than one towards it.
+touch: an action in which hands really touch a person or a thing. {{"said": "scrubs" (he scrubs the car), "after": how it ends, under 10 words, "to": "person|thing|any", "with": the thing it needs in the hand, or empty, "words": 3-9, how many spoken words it takes to
+see it (4 a second), "steps": [{{"secs": how long it takes to get there, "right": where that hand goes, "left", "lean": degrees forward -25 to 50, "step": metres closer (+) or back (-), "now": {touches}}}], "again": [first, last]: these steps (counted from 0) repeat while there's time}}. 2 to 8 steps; leave out what stays as it was.
+A hand goes to {{"on": [along, high, off]}} = on the one it's done to: along -1 the side next to whoever does it, 0 the front, 1 the far side; high 0 the feet, 1 the top; off = metres in front of it, 0 = touching, at least one step has 0 | {{"me": [side, forward, up]}} = in front of their
+own body, in metres, up from the floor (shoulders 1.35; side .25 = the hand's own side) | "free". They stand beside it already, seen from the side; along -1 to 0 is where hands can be seen. Arms are .55 long, so both hands stay near each other. Example, knocking: {knock}
 {lessons}{before}
 JSON: {{"drawings": [{{"kind", "name": exactly as given, "about": "for the writer's list, under 14 words: what it is", ...the recipe's own fields}}]}}
 
@@ -82,7 +102,7 @@ LOOK_PROMPT = """These are test pictures of new drawings for a simple 3D cartoon
 
 For each row, first forget what it should be: what would a stranger say this is, in one second on a phone? Then compare it with what was wanted:
 {wanted}
-Score 1-10. 8 = a stranger names it at once and it looks finished; 7 = clear, small flaws; 5 = could be something else; 3 = a pile of shapes. A row of an action shows moments of one move, left to right. Be strict: what
+Score 1-10. 8 = a stranger names it at once and it looks finished; 7 = clear, small flaws; 5 = could be something else; 3 = a pile of shapes. A row of an action or a touch shows moments of one move, left to right; for a touch the hands have to get to the other person or the thing and really be on it. Be strict: what
 passes is used in every cartoon from now on. Parts that float, stick through each other or through a person, hide a face, or a place that could be any place: under 7.
 SIZE: compare every thing with the person next to it (1.7 m tall). A bit bigger than real is fine; something for one hand that is as long as an arm, or a thing so big that only a piece of it is seen next to a person and
 nobody could say what it is, gets 5 at most: say in "wrong" how long it should be.
@@ -122,6 +142,8 @@ def _built_in(kind):
     """Every name that means something without learning. A thing may be called like a spot: the bathtub in the bathroom is part of the room, one on the lawn is a thing."""
     from builder import action, stage
     words = {*stage.CAST, *stage.THINGS, *action.WALLED, *stage.DOES, *stage.PLACES, *(k.replace("_", " ") for k in stage.PLACES), "camera"}
+    if kind == "touch":
+        return {*action.VERBS, *moves.OWN}
     return words if kind == "thing" else words | {s for p in stage.PLACES.values() for s in p["spots"]}
 
 
@@ -139,7 +161,7 @@ def ready(kind):
 
 def menu():
     """The lines for the writer's lists, or "" while nothing was learned."""
-    got = {k: ready(k) for k in KINDS}
+    got = {k: ready(k) for k in KINDS if k != "touch"}               # those are in action.menu()
     if not any(got.values()):
         return ""
     from builder import stage
@@ -362,6 +384,8 @@ def clean(x):
     kind, notes, about = x.get("kind"), [], " ".join(str(x.get("about") or "").split())[:110]
     if kind == "action":
         return _clean_action(x, about)
+    if kind == "touch":
+        return moves.clean(x, about)
     if kind not in LIMITS:
         return None, ["it isn't one of the kinds"]
     parts = _parts(x, kind, notes)
@@ -467,6 +491,9 @@ def _tests(kind, name, r):
     if kind == "action":
         need = r.get("with")
         return [("living_room", {"cast": [dict(gus, spot="middle", does=name, holds=need or None)], "camera": cam("wide", "gus")}, (.1, .3, .5, .7))]
+    if kind == "touch":                                         # on a person and on a thing, wherever it can be done
+        do = lambda to, **k: {"cast": [gus], "action": [{"who": "gus", "do": name, "to": to, "with": r.get("with")}], "camera": cam("medium"), **k}      # noqa: E731
+        return ([("living_room", do("brother"), (.25, .6, .9))] if r["to"] != "thing" else []) + ([("kitchen", do("printer", things=[{"kind": "printer", "spot": "right"}]), (.25, .6, .9))] if r["to"] != "person" else [])
     if r["held"]:
         return [("living_room", {"things": [{"kind": name, "spot": "table"}], "camera": cam("thing", "table")}, (.5,)), ("living_room", {"cast": [dict(gus, spot="middle", does="hold", holds=name)], "camera": cam("medium", "gus")}, (.5,)),
                 ("living_room", {"cast": [dict(gus, spot="middle", does="raise", holds=name)], "camera": cam("medium", "gus")}, (.5,))]
@@ -493,7 +520,7 @@ def picture(recipes, path):
         for n, ((kind, name), r) in enumerate(recipes.items(), 1):
             tiles = []
             for k, (place, x, when) in enumerate(_tests(kind, name, r)):
-                shot = dict(stage.tidy(dict(x, shows=""), place), lamp="")
+                shot = dict(stage.tidy(dict(x, shows=""), place), lamp="", say="")
                 out = folder / f"{n}-{k}"
                 jobs.setdefault(when, []).append(stage.order(shot, place, False, 2.0, out, seed=n + k))
                 tiles += [out / f"still{i}.jpg" for i in range(len(when))]
@@ -528,7 +555,8 @@ def _recipes(rows, tried=None, sheet=None):
         before = ("\nYOUR FIRST TRY is in the picture (a row for each, in this order). Give the whole recipe again with this put right, and keep what was good:\n" +
                   "\n".join(f"- {r['name']}: {'; '.join(tried[r['id']][1])}\n  {json.dumps(tried[r['id']][0])}" for r in rows) + "\n")
     from builder import stage
-    ans = ask.data(RECIPE_PROMPT.format(wanted=wanted, finishes="|".join(FINISHES), things=", ".join(stage.OBJECTS), styles=", ".join(STYLES), lessons=_lessons([r["kind"] for r in rows]), before=before),
+    ans = ask.data(RECIPE_PROMPT.format(wanted=wanted, finishes="|".join(FINISHES), things=", ".join(stage.OBJECTS), styles=", ".join(STYLES), lessons=_lessons([r["kind"] for r in rows]), before=before,
+                                          touches=" | ".join(f'"{n}"' for n in moves.NOW), knock=json.dumps({k: moves.OWN["knock on"][k] for k in ("said", "after", "to", "words", "steps", "again")})),
                    "new drawing", images=[sheet] if sheet else (), timeout=900, model=_model())
     got = {}
     for x in ans.get("drawings") or [] if isinstance(ans, dict) and isinstance(ans.get("drawings"), list) else []:
@@ -670,6 +698,12 @@ def second_look():
     return True
 
 
+def usual():
+    """The next few of COMMON that nobody has tried yet, as wishes."""
+    known = {r["name"] for r in db.q("SELECT name FROM drawings")}
+    return want([x for x in COMMON if x["name"] not in known][:MOST])
+
+
 def practiced():
     if not db.get("drawings_second_look") and _rows("thing", ("ready",)):
         return False
@@ -682,7 +716,7 @@ def practice(beat=lambda s: None):
         return False
     db.put("practiced", time.strftime("%Y-%m-%d"))                  # first, so a day it goes wrong isn't tried all day
     looked = not db.get("drawings_second_look") and second_look()
-    asked, ids = catch_up() or looked, pending()
+    asked, ids = catch_up() or looked, pending() or usual()
     if ids and spare():
         learn(ids, beat)
         return True
