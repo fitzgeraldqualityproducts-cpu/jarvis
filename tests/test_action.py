@@ -214,3 +214,26 @@ def test_dragged_by_the_ankles_is_lying_down_and_a_pan_on_the_head_leaves_stars(
     assert gus["does"] == "fall" and gus["down"] and gus["shift"][-1][1] > .3
     b = _orders(_scene("street", ("he throws it at your head", {"cast": [dict(him, holds="pan"), GUS], "action": [{"who": "brother", "do": "throw", "what": "pan", "to": "gus"}]})))[0]
     assert [x["who"] for x in b["stars"]] == ["gus"]
+
+
+def test_a_car_from_before_does_not_push_people_out_of_the_picture():
+    """The hammer cartoon, 2026-12-25: after the car had been over his foot, six later shots showed an empty street with a car."""
+    two = {"cast": [{"who": "brother", "spot": "middle"}, {"who": "wife", "spot": "left"}]}
+    s = _scene("street", ("he drives it over your foot", {"cast": [GUS], "action": [{"do": "run over", "what": "car", "to": "gus"}]}), ("He points at you", two), ("get out of my car", two), ("at the door", {"cast": [GUS], "things": [{"kind": "car", "spot": "road"}]}))
+    alone = _orders(_scene("street", ("He points at you", two)))[0]
+    a, b, c, d = _orders(s)
+    at = lambda o: [x["at"] for x in o["cast"]]
+    assert at(b) == at(c) == at(alone) and not b.get("objects"), "it drove on"
+    car = next(o for o in c["objects"] if o["kind"] == "car")
+    assert car["at"][1] == stage.CURB and all(p[1] < stage.CURB - .7 for p in at(c)), "parked behind them when the words are about it"
+
+
+def test_a_planned_car_is_seen_behind_the_people():
+    x = _orders(_scene("street", ("he sold you your car last month,", {"cast": [GUS, {"who": "mailman", "spot": "right"}], "things": [{"kind": "car", "spot": "road"}], "camera": {"shot": "two", "on": "gus"}})))[0]
+    assert [p["at"][1] for p in x["props"] if p["kind"] == "car"] == [stage.CURB]
+
+
+def test_a_couch_that_landed_on_somebody_lies_upside_down_and_leaves_with_them():
+    a, b = _orders(_scene("street", ("the couch lands on you", {"cast": [GUS], "action": [{"do": "land on", "what": "couch", "to": "gus"}]}), ("she laughs", {"cast": [{"who": "wife", "spot": "middle"}]})))
+    couch = next(o for o in a["objects"] if o["kind"] == "couch")
+    assert couch["events"][0]["path"][-1][-1] > 3 and not b.get("objects")

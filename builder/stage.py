@@ -60,7 +60,8 @@ STAYS = ("stain", "fire", "smoke", "hole", "flood", "boxes", "pizza boxes", "lad
 ENTERS = ("drops", "drives", "pops", "escapes")
 WHOLE = ("flood", "papers", "ducks", "beam", "printer")          # one of each in a place, whatever spot it's given
 SMALL = ("phone", "glass", "bottle", "money", "toast", "cookie", "knife", "slipper", "hammer")
-BIG = ("truck", "car", "police car")                  # on the road, between the camera and the people: only in far shots
+BIG = ("truck", "car", "police car")                  # on the road, between the camera and the people: only in far shots; else at the curb behind them
+CURB = .95
 CAMERAS = ("wide", "medium", "close", "low", "high", "far", "thing", "face", "shoulder", "top")
 DISTANCE = {"wide": 4.0, "medium": 2.45, "close": 1.75, "low": 2.2, "high": 3.0, "two": 3.4, "far": 9.0, "face": 1.2, "shoulder": 2.4, "top": 1.75}      # as in blender_worker.camera
 MOVES = ("push", "crash", "pull", "slide", "shake", "still", "track", "pan", "tilt", "arc")
@@ -688,7 +689,12 @@ def _order(shot, place, night, seconds, out, seed=0):
             cast = []                                               # half a person at the edge only distracts
             found["toss"] = 4 * found.get("toss", 1)                # its pages fly well past the words on it
     if view != "far" and place == "street":
+        curb = next((p for p in props if p["kind"] in BIG), None)
         props = [p for p in props if p["kind"] not in BIG]
+        if curb and view not in ("thing", "screen") and cast and all(c["at"][1] < CURB - .8 for c in cast):      # parked behind the people: the words are about it
+            mid = sum(c["at"][0] for c in cast) / len(cast)
+            curb["at"][:2] = [round(mid + (.75 if len(cast) < 2 else .1), 3), CURB]
+            props.append(curb)
     big = [p for p in props if p["kind"] in BIG]
     if big and view == "far":                                       # one vehicle at a time, with the people beside it, not behind it
         keep = max(big, key=lambda p: (p["kind"] == "truck", p.get("start", 0)))

@@ -2482,8 +2482,15 @@ def choreograph(p, c, n, paths):
                 p.shin[side].rotation_euler[0] += 2 * low
         foot = b.get("foot")                                        # one leg back, where the wheel comes
         if foot and t >= foot["from"]:
-            p.leg[foot["side"]].rotation_euler[0], p.shin[foot["side"]].rotation_euler[0] = foot["back"], .1
-            p.root.location[2] -= .05 * size
+            k = min(1, (t - foot["from"]) / .15) if foot["from"] else 1
+            if foot.get("out"):                                     # stretched out to the side, the other knee bent
+                s, o = foot["side"], "R" if foot["side"] == "L" else "L"
+                p.leg[s].rotation_euler[1], p.shin[s].rotation_euler[0] = -k * foot["out"] * (1 if s == "L" else -1), 0
+                p.leg[o].rotation_euler[0], p.shin[o].rotation_euler[0] = -.55 * k, .95 * k
+                p.root.location[2] -= .8 * (1 - math.cos(foot["out"])) * k * size
+            else:
+                p.leg[foot["side"]].rotation_euler[0], p.shin[foot["side"]].rotation_euler[0] = foot["back"], .1
+                p.root.location[2] -= .05 * size
         p.spine.rotation_euler[0] += lean
         if lean > .3 and not (seat and seat["kind"] == "stuck"):
             p.head.rotation_euler[0] -= .4 * (lean - .3)
