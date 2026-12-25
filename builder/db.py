@@ -37,6 +37,9 @@ MIGRATIONS = ["""
     CREATE INDEX drafts_video ON drafts(video_id)
 """, """
     ALTER TABLE ideas ADD COLUMN rating REAL
+""", """
+    CREATE TABLE drawings (id INTEGER PRIMARY KEY, kind TEXT, name TEXT UNIQUE, look TEXT, state TEXT DEFAULT 'wanted', recipe TEXT, score REAL,
+        notes TEXT DEFAULT '[]', redo TEXT, tries INTEGER DEFAULT 0, video_id INTEGER, created REAL, updated REAL)
 """]
 
 _conns = {}
@@ -134,7 +137,7 @@ def _enc(v):
 
 
 def update(table, row_id, **cols):
-    if table in ("projects", "tasks", "videos"):
+    if table in ("projects", "tasks", "videos", "drawings"):
         cols["updated"] = time.time()
     return run(f"UPDATE {table} SET {', '.join(f'{k}=?' for k in cols)} WHERE id=?", *map(_enc, cols.values()), row_id)
 

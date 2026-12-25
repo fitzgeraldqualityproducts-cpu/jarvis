@@ -60,6 +60,11 @@ def rehearse(shots, w, h, fps, timeout=900):
     return [c.get("seen") for c in clips]
 
 
+def stills(shots, w, h, fps, when, samples=24):
+    """Pictures at these shares of each shot (still0.jpg, still1.jpg, ... in its folder), to try something out."""
+    return run({"shots": shots, "W": w, "H": h, "fps": fps, "engine": engine(), "samples": samples, "bounces": 2, "only": list(when)}, WORKER)
+
+
 def draw(shots, w, h, fps, samples, timeout=1500):
     """Draws the shots' frames into their folders. Raises BlenderError when any shot failed; finished frames are kept."""
     job = {"shots": shots, "W": w, "H": h, "fps": fps, "engine": engine(), "samples": samples, "bounces": 2}

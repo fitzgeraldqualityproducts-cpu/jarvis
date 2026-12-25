@@ -1,7 +1,9 @@
 """What the cartoon can show, in words the writer uses, and how those become a drawing order for blender_worker.py.
 
 The writer picks a place, people, things and a camera from these lists and says where they are with named spots. Anything
-not on the lists is refused here, so a script can never ask for something the drawing step would have to fake."""
+not on the lists is refused here, so a script can never ask for something the drawing step would have to fake.
+
+The lists grow by themselves: what Jarvis learned to draw (artist.py) counts as one of them, under its own name."""
 import math
 import re
 
@@ -64,8 +66,46 @@ SIDES = {"front": 0, "left": -32, "right": 32}
 TURNS = {"camera": 0, "left": -55, "right": 55, "away": 170}
 
 
-def menu():
-    """The lists as the writer reads them."""
+def learned(kind):
+    """{name: recipe} of what Jarvis taught himself to draw: kind = thing, place, person or action."""
+    from builder import artist
+    return artist.known(kind)
+
+
+def places():
+    """Every place there is, the learned ones too, with their spots."""
+    more = learned("place")
+    return dict(PLACES, **{k: {"about": r["about"], "spots": {**{a: v for a, v in ROOM.items() if r["inside"] or a != "wall"}, **{a: tuple(v) for a, v in r["spots"].items()}}}
+                           for k, r in more.items()}) if more else PLACES
+
+
+def _people():
+    return (*CAST, *learned("person"))
+
+
+def _does():
+    return (*DOES, *learned("action"))
+
+
+def _stays(kind):
+    return kind in STAYS or bool((learned("thing").get(kind) or {}).get("stays"))
+
+
+def names():
+    """Everything that can be drawn, by name only."""
+    from builder import artist
+    more = {k: list(artist.ready(k)) for k in artist.KINDS}
+    return (f"places: {', '.join([*PLACES, *more['place']])}. people: {', '.join([*CAST, *more['person']])}. actions: {', '.join([*DOES, *more['action']])}. "
+            f"things: {', '.join([*THINGS, *more['thing']])}.")
+
+
+def menu(new=False):
+    """The lists as the writer reads them, with what was learned since. new: it may also ask for something that isn't there yet (artist.INVITE)."""
+    from builder import artist
+    return _menu() + artist.menu() + (artist.INVITE if new and artist.on() else "")
+
+
+def _menu():
     places = "\n".join(f"- {k}: {v['about']}. Spots: {', '.join(v['spots'])}" for k, v in PLACES.items())
     return (f"PLACES:\n{places}\nPEOPLE: " + "; ".join(f"{k} ({v})" for k, v in CAST.items()) +
             f"\nACTIONS: {', '.join(DOES)}\nMOODS: {', '.join(MOODS)}\nCAN HOLD: {', '.join(HOLDS)}"
@@ -90,20 +130,21 @@ def _pick(v, allowed, default):
 
 def tidy(x, place):
     """One shot from the writer with only things that exist, or None when nothing would be on screen."""
-    if not isinstance(x, dict) or place not in PLACES:
+    if not isinstance(x, dict) or place not in places():
         return None
-    spots = PLACES[place]["spots"]
+    spots, people, acts, own = places()[place]["spots"], _people(), _does(), learned("thing")
+    holds = (*HOLDS, *(k for k, r in own.items() if r["held"]))
     cast = []
     for c in x.get("cast") or []:
-        if isinstance(c, dict) and c.get("who") in CAST and c["who"] not in [p["who"] for p in cast]:
-            cast.append({"who": c["who"], "spot": _pick(c.get("spot"), [k for k in spots if spots[k][2] < .1], "middle"), "does": _pick(c.get("does"), DOES, "stand"),
+        if isinstance(c, dict) and c.get("who") in people and c["who"] not in [p["who"] for p in cast]:
+            cast.append({"who": c["who"], "spot": _pick(c.get("spot"), [k for k in spots if spots[k][2] < .1], "middle"), "does": _pick(c.get("does"), acts, "stand"),
                          "mood": _pick(c.get("mood"), MOODS, "neutral"), "becomes": _pick(c.get("becomes"), MOODS, None),
-                         "holds": _pick(c.get("holds"), HOLDS, None), "facing": _pick(c.get("facing"), TURNS, "camera"),
-                         "next": _next(c.get("then")), "looks": c.get("looks") if c.get("looks") in (*CAST, *spots, "camera") else None, "talks": bool(c.get("talks")),
+                         "holds": _pick(c.get("holds"), holds, None), "facing": _pick(c.get("facing"), TURNS, "camera"),
+                         "next": _next(c.get("then"), acts), "looks": c.get("looks") if c.get("looks") in (*people, *spots, "camera") else None, "talks": bool(c.get("talks")),
                          "text": str(c.get("text") or "")[:12], "mess": min(1.0, max(0.0, _num(c.get("mess"), 0))), "cream": bool(c.get("cream"))})
     if place == "town":
         cast = []
-    things = [_thing(t, spots) for t in x.get("things") or [] if isinstance(t, dict) and t.get("kind") in THINGS][:5]
+    things = [_thing(t, spots) for t in x.get("things") or [] if isinstance(t, dict) and (t.get("kind") in THINGS or t.get("kind") in own)][:5]
     if not cast and not things:
         return None
     cam = x.get("camera") if isinstance(x.get("camera"), dict) else {}
@@ -113,7 +154,7 @@ def tidy(x, place):
         c.update(_aloft(c, place))
     if not cast and not things:
         return None
-    return {"cast": cast[:3], "things": things, "gone": [k for k in x.get("gone") or [] if k in STAYS],
+    return {"cast": cast[:3], "things": things, "gone": [k for k in x.get("gone") or [] if isinstance(k, str) and _stays(k)],
             "lamp_falls": bool(x.get("lamp_falls")) and place == "living_room", "shows": str(x.get("shows") or "")[:200],
             "feel": str(x.get("feel") or "").lower() if str(x.get("feel") or "").lower() in FEELS else None,
             "pause": _pick(x.get("pause"), ("short", "long"), None), "stress": str(x.get("stress") or "")[:30],
@@ -138,9 +179,9 @@ def _aloft(c, place):
     return {}
 
 
-def _next(x):
+def _next(x, acts):
     """The second thing somebody does in a shot: {"does", "mood", "word": it starts as this word is said}, or None."""
-    if not isinstance(x, dict) or x.get("does") not in DOES or x["does"] in ("carry", "carried"):
+    if not isinstance(x, dict) or x.get("does") not in acts or x["does"] in ("carry", "carried"):
         return None
     return {"does": x["does"], "mood": _pick(x.get("mood"), MOODS, None), "word": str(x.get("word") or "")[:30]}
 
@@ -173,7 +214,7 @@ def carry(scenes):
                 seen.add(key)
             things += [dict(t, before=t["size"], start=0, enters="") for key, t in was["things"].items() if key not in seen]
             for t in things:
-                if t["kind"] in STAYS:
+                if _stays(t["kind"]):
                     was["things"][(t["kind"], None if t["kind"] in WHOLE else t["spot"])] = t
             cast = []
             for c in x["cast"]:
@@ -240,20 +281,42 @@ def _clear(props, cast, view, focus, angle, back):
             return py < y + .6 and py + 1.7 > eye[1]
         if math.hypot(px - x, py - y) < .45:                        # standing inside it
             return True
-        if (2.0 if p["kind"] == "ladder" else .74) * p["size"] < (.35 if view == "low" else .9):
+        if (p["box"][2] if "box" in p else 2.0 if p["kind"] == "ladder" else .74) * p["size"] < (.35 if view == "low" else .9):
             return False                                            # low enough to look over
         dx, dy = eye[0] - x, eye[1] - y
         u = min(1.0, max(0.0, ((px - x) * dx + (py - y) * dy) / (dx * dx + dy * dy)))
-        return math.hypot(px - x - u * dx, py - y - u * dy) < .4 * p["size"] + .25
+        return math.hypot(px - x - u * dx, py - y - u * dy) < (max(p["box"][:2]) / 2 if "box" in p else .4) * p["size"] + .25
 
     for p in props:
-        if p["kind"] in ("boxes", "pizza boxes", "ladder", "crowd"):
+        if p["kind"] in ("boxes", "pizza boxes", "ladder", "crowd") or "box" in p and not p.get("under") and not p.get("face") and p["at"][2] < .3:
             for who in sorted(cast, key=lambda c: c["at"][1]):      # the one furthest back last
                 if blocks(p, who):
-                    p["at"][1] = round(who["at"][1] + (.8 if who["does"] in ("fall", "sleep") else 0) + (.65 if p["kind"] == "crowd" else .35 + .4 * p["size"]), 3)
+                    p["at"][1] = round(who["at"][1] + (.8 if who["does"] in ("fall", "sleep") else 0) + (.65 if p["kind"] == "crowd" else .35 + (p["box"][1] / 2 if "box" in p else .4) * p["size"]), 3)
 
 
 PRINTER = 1.0                     # at most this big: already as high as somebody's chest
+
+
+def _own(p, recipe, cast, inside):
+    """A learned thing among people: they stand on it when that's what it's for (a stage, a trampoline), and otherwise never inside it."""
+    p["box"], w, d = recipe["box"], recipe["box"][0] * p["size"] / 2, recipe["box"][1] * p["size"] / 2
+    if p["at"][2] >= .3:
+        return
+    for c in cast:
+        dx, dy = c["at"][0] - p["at"][0], c["at"][1] - p["at"][1]
+        if c.get("on") or c.get("bed") or abs(dx) > w + .3 or abs(dy) > d + .25:
+            continue
+        if recipe.get("stand") and max(abs(dx), abs(dy)) < .3 and c["does"] not in LYING + FLAT and not p.get("under"):
+            x, y, z = (v * p["size"] for v in recipe["stand"])
+            c["at"], c["z"], c["stays"], p["under"] = [round(p["at"][0] + x, 3), round(p["at"][1] + y, 3)], round(z, 3), True, c["who"]
+            if c["does"] in GOES and recipe.get("facing"):
+                c["turn"] = recipe["facing"]
+        elif not p.get("under") and w < .8:                     # beside it, on the side they're on already
+            p["at"][0] = round(c["at"][0] + (-1 if dx > 0 else 1) * (w + .38), 3)
+        elif not p.get("under"):
+            p["at"][1] = round(c["at"][1] + d + .35, 3)
+    if inside and not p.get("under"):                           # not through the walls
+        p["at"][:2] = [round(max(-2.5 + w, min(3.1 - w, p["at"][0])), 3), round(min(1.9 - d, p["at"][1]), 3)]
 
 
 def _printer(p, t, cast):
@@ -285,15 +348,15 @@ def _spot_of(name, shot, cast, spots):
 
 def _play(cast, props, shot, seconds, spots):
     """What people do to each other and to things: they face it, stand close enough, look at it, and it reacts when it's hit."""
-    here = {c["who"]: c for c in shot["cast"]}
-    solid = [(t, p) for t, p in zip(shot["things"], props) if t["kind"] in OBJECTS and t["spot"] not in ("in front of face", "wall", "air") and p["at"][1] < .9 and not p.get("face")]
+    here, people = {c["who"]: c for c in shot["cast"]}, _people()
+    solid = [(t, p) for t, p in zip(shot["things"], props) if (t["kind"] in OBJECTS or "box" in p) and t["spot"] not in ("in front of face", "wall", "air") and p["at"][1] < .9 and not p.get("face")]
     for p in cast:
         c, then = here[p["who"]], (p.get("next") or [None, 0])
         doing = [(d, t) for d, t in ((p["does"], 0), (then[0], then[1])) if d in AIMED]
         looks = c.get("looks")
         other = next((o for o in cast if o["who"] == looks), None) or next((o for o in cast if o is not p), None)
         thing = next(((t, q) for t, q in solid if t["spot"] == looks), None) or min(solid, key=lambda r: abs(r[1]["at"][0] - p["at"][0]), default=None)
-        if doing and doing[0][0] in ("kick", "swat", "pull", "knock", "pick up", "reach") and thing and looks not in CAST or not other:
+        if doing and doing[0][0] in ("kick", "swat", "pull", "knock", "pick up", "reach") and thing and looks not in people or not other:
             aim = thing and ("thing", thing[1])
         else:
             aim = ("person", other)
@@ -338,7 +401,7 @@ def order(shot, place, night, seconds, out, seed=0):
     fix = shot.get("fix") or {}
     if fix.get("shot"):
         shot = dict(shot, camera=dict(shot["camera"], shot=fix["shot"], move="push"))
-    spots = PLACES[place]["spots"]
+    spots, own = places()[place]["spots"], {k: learned(k) for k in ("thing", "place", "person", "action")}
     cast, props = [], []
     piles = {}                                                      # two who fall in the same place: one on top of the other, the star at the bottom
     for c in sorted((c for c in shot["cast"] if c["does"] in ("fall", "sleep") and not any(t["kind"] == "bed" for t in shot["things"])), key=lambda c: c["who"] != "gus"):
@@ -414,6 +477,11 @@ def order(shot, place, night, seconds, out, seed=0):
         if by:
             by["does"], by["turn"], p["turn"] = "carry", 0, 0
             p["at"] = [by["at"][0], by["at"][1] - .34]
+    for p in cast:                                                  # a learned move takes more room than a gesture
+        if (own["action"].get(p["does"]) or {}).get("body"):
+            for o in cast:
+                if o is not p and not o.get("on") and abs(o["at"][0] - p["at"][0]) < 1.1 and abs(o["at"][1] - p["at"][1]) < .6:
+                    o["at"][0] = round(p["at"][0] + (1.1 if o["at"][0] >= p["at"][0] else -1.1), 3)
     for t in shot["things"]:
         spot = spots[t["spot"]]
         machine = t["kind"] == "printer" or any(o["kind"] == "printer" and o["spot"] == t["spot"] for o in shot["things"])
@@ -423,6 +491,9 @@ def order(shot, place, night, seconds, out, seed=0):
             p["r"] = .18 * t["size"]
         elif t["kind"] in ("tag", "sign", "truck", "paper", "screen", "printer", "paint", "beam", "dog", "clock", "phone", "parcel"):
             p["text"] = t["text"] or {"tag": "NEW", "sign": "SORRY"}.get(t["kind"], "")
+        elif t["kind"] in own["thing"]:
+            p["text"] = t["text"]
+            _own(p, own["thing"][t["kind"]], cast, place in PLACES and place not in ("street", "rooftop", "town", "space") or bool((own["place"].get(place) or {}).get("inside")))
         if t["kind"] in ("sign", "clock", "paper") and t["spot"] == "wall":      # in front of the curtains and shelves, not behind them
             p["size"] = max(1.0, min(1.25, p["size"]))
             p["at"] = [max(-.55, min(.55, spot[0])), 1.3, round(1.5 - {"sign": .68, "clock": .15}.get(t["kind"], 0) * p["size"], 3)]
@@ -447,10 +518,10 @@ def order(shot, place, night, seconds, out, seed=0):
             p["before"] = t.get("before", 0)
         if t["kind"] in ("dog", "cat", "duck") and any(o["kind"] == "chair" and o["spot"] == t["spot"] for o in shot["things"]):
             p["at"][2] += .5
-        if t["spot"] == "in front of face" and t["kind"] in OBJECTS and cast:      # that person's face, wherever they stand
+        if t["spot"] == "in front of face" and (t["kind"] in OBJECTS or "box" in p) and cast:      # that person's face, wherever they stand
             p["face"] = next((c for c in cast if c["who"] == shot["camera"]["on"]), cast[0])["who"]
             p["at"], p["rot"] = ([0, -.3, .02], [-1.2, 0, 0]) if t["kind"] == "cake" else ([0, -.27, .03], [math.pi / 2 if t["kind"] in ("pizza", "cookie") else 0, 0, 0])
-            p["size"] = min(p["size"], {"pizza": .65, "cake": 1.2, "paper": .85}.get(t["kind"], 1.0))      # the eyes stay free
+            p["size"] = min(p["size"], {"pizza": .65, "cake": 1.2, "paper": .85}.get(t["kind"], .3 / max(p["box"]) if "box" in p else 1.0))      # the eyes stay free
         if t["enters"]:
             p[t["enters"]] = True if t["enters"] in ("drops", "pops", "escapes") else (-7.0 if spot[0] < 0 else 7.0)
         props.append(p)
@@ -467,7 +538,7 @@ def order(shot, place, night, seconds, out, seed=0):
     cam, on = shot["camera"], shot["camera"]["on"]
     if on in moved and cam["shot"] == "thing":
         spots = dict(spots, **{on: moved[on]})
-    focus = on if on in CAST else list(spots[on]) if on else (cast[0]["who"] if cast else props[0]["at"])
+    focus = on if on in _people() else list(spots[on]) if on else (cast[0]["who"] if cast else props[0]["at"])
     view = "sky" if place == "town" else cam["shot"]
     if view in ("low", "close", "medium") and any(t["kind"] == "printer" and t["spot"] == on for t in shot["things"]):
         view = "thing"                                              # aimed at the printer: that's what it's about
@@ -501,14 +572,14 @@ def order(shot, place, night, seconds, out, seed=0):
             view = "medium"
     if acts & {"trip", *LYING} and view in ("medium", "close", "low", "two", "face", "top"):
         view = "wide"                                               # a whole body lying sideways needs the room
-    if view in ("close", "face") and acts & {"jump", "cheer", "fall", "pick up", "kick", "duck down", "stomp", "run", "dance", "throw", "drop"}:
+    if view in ("close", "face") and acts & {"jump", "cheer", "fall", "pick up", "kick", "duck down", "stomp", "run", "dance", "throw", "drop"} | acts & {k for k, r in own["action"].items() if r["body"]}:
         view = "medium"                                             # up close the action itself would be out of the picture
     if view in ("close", "face") and any({"megaphone", "sign", "cake"} & set(p.get("holds", {})) or "paper" in p.get("holds", {}) and p.get("text") for p in cast if p["who"] == focus):
         view = "medium"                                             # up close it hides the face, or its words are cut off
     reads = next((p for p in cast if "paper" in p.get("holds", {}) and p.get("text")), None)
     if reads and view in ("medium", "close", "low", "face", "top"):                # words are to be read: near whoever holds them, all of the page in it
         view, focus, cam = "medium", reads["who"], dict(cam, tight=True, move="push" if cam["move"] == "crash" else cam["move"])
-    if cast and view != "thing" and view != "far" and place in PLACES and place not in ("town", "space") and all("lift" in p for p in cast) and not any(p.get("bed") for p in cast):
+    if cast and view != "thing" and view != "far" and place not in ("town", "space") and all("lift" in p for p in cast) and not any(p.get("bed") for p in cast):
         xs, ys = [p["at"][0] for p in cast], [p["at"][1] for p in cast]
         view, focus = "down", [round(sum(xs) / len(xs) - .25, 3), sum(ys) / len(ys), 0]      # everybody lies on the floor: the camera looks down at them
         broad = max(1.0, min(1.5, (max(xs) - min(xs) + 1.7) / 2.1))
@@ -537,6 +608,10 @@ def order(shot, place, night, seconds, out, seed=0):
             focus, back = [*hung["at"][:2], 1.5], hung["size"]
         elif any(t["kind"] in SMALL and t["spot"] == on and not t["text"] for t in shot["things"]):
             focus, back = [focus[0], focus[1], focus[2] + .1], .8
+        mine = next((p for p, t in zip(props, shot["things"]) if t["kind"] in own["thing"] and (not on or t["spot"] == on)), None)
+        if mine:                                                    # all of it, whatever size it is
+            w, d, h = (v * mine["size"] for v in mine["box"])
+            focus, back = [*mine["at"][:2], round(mine["at"][2] + h / 2, 3)], round(min(3.2, max(.45, (d / 2 + max(1.7 * h, 2.7 * w)) / 1.35)), 3)
     if view == "sky" and any(t["kind"] == "paint" for t in shot["things"]):
         back = {"far": 1.15, "high": .85}.get(cam["shot"], .7)      # near enough to read the roofs
     if view in ("medium", "low", "wide") and len(cast) > 1 and place != "town" and not (cam.get("tight") and view != "wide"):
@@ -643,6 +718,11 @@ def order(shot, place, night, seconds, out, seed=0):
             b = b or next(p for p in cast if p is not a)
             way = 1 if b["at"][0] >= a["at"][0] else -1
             out["throws"][a["who"]] = [round(b["at"][0] + way * .3, 3), b["at"][1], 1.15]
+    used = {"thing": [t["kind"] for t in shot["things"]] + [c["holds"] for c in shot["cast"]], "place": [place], "person": [c["who"] for c in shot["cast"]],
+            "action": [d for c in shot["cast"] for d in (c["does"], (c.get("next") or {}).get("does"))]}
+    mine = {k: {name: own[k][name] for name in used[k] if name in own[k]} for k in used}
+    if any(mine.values()):                                          # how to draw what's new, for the drawing step
+        out["learned"] = {k: v for k, v in mine.items() if v}
     if shot.get("lamp"):
         out["lamp_falls"] = .3 if shot["lamp"] == "falls" else -.7
     return out
