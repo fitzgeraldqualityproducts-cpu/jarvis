@@ -13,11 +13,12 @@ DEFAULTS = {
     "draw_samples": 24,
     "music": 1,
     "rehearse": 1,                  # look through the camera before drawing, and step back when somebody is out of the picture
+    "preview": 1,                   # Claude looks at a quick still of every shot before the drawing, and the broken ones are planned again (2 more calls at most)
     "repair": 1,                    # draw shots again, once, when the finished video shows something wrong (2 more Claude calls at most)
     "caption_words": 3,             # words on screen at once; 3 = phrases that turn yellow (Connor picked them, 2026-12-22)
 }
 LIMITS = {"videos_per_day": (0, 3), "claude_per_day": (0, 100), "studio_reserve": (0, 40), "min_seconds": (10, 180), "max_seconds": (15, 180),
-          "draw_fps": (8, 30), "draw_height": (320, 1920), "draw_samples": (1, 128), "music": (0, 1), "rehearse": (0, 1), "repair": (0, 1), "caption_words": (1, 4)}
+          "draw_fps": (8, 30), "draw_height": (320, 1920), "draw_samples": (1, 128), "music": (0, 1), "rehearse": (0, 1), "preview": (0, 1), "repair": (0, 1), "caption_words": (1, 4)}
 
 
 def all():

@@ -330,34 +330,38 @@ def rehearse(shots, folder, beat=lambda s: None):
         return shots, []
     fps, w, h = o["draw_fps"], 270, 480
     plan = lambda x, i: stage.order(x, x["place"], x["night"], x["seconds"], folder / "rehearsal", seed=i)      # noqa: E731
-    key = _digest([[{k: v for k, v in plan(x, i).items() if k != "out"} for i, x in enumerate(shots)], fps, _worker_version()])
-    got = _done(folder / "rehearsal.json", key)
-    if got is None:
-        tries = [{"back": 1.25}, {"shot": "medium", "back": 1.15}, {"shot": "wide"}]
-        fixes, best, todo = {}, {}, [i for i, x in enumerate(shots) if x["cast"] and x["camera"]["shot"] != "thing"]
-        for turn in range(len(tries) + 1):
-            if not todo:
-                break
-            beat("Rehearsing the shots" if not turn else "Moving the camera so everybody is seen")
-            here = [dict(shots[i], fix=tries[turn - 1]) if turn else shots[i] for i in todo]
-            try:
-                with engines.heavy("the cartoon's rehearsal (Blender)"):
-                    seen = blender.rehearse([plan(x, i) for x, i in zip(here, todo)], w, h, fps)
-            except blender.BlenderError as e:                   # a rehearsal is a bonus: the shots can be drawn without it
-                print(f"(cartoon: no rehearsal: {e})", flush=True)
-                return shots, []
-            left = []
-            for i, x, s in zip(todo, here, seen):
-                who = plan(x, i)["camera"]["on"]
-                rows = [s[who]] if isinstance(who, str) and who in s else list(s.values())
-                good = min((min(r["in"], r["free"]) for r in rows), default=1)
-                if i not in best or good > best[i] + .1:
-                    best[i] = good
-                    fixes[i] = tries[turn - 1] if turn else None
-                if good < SEEN:
-                    left.append(i)
-            todo = left
-        got = _done(folder / "rehearsal.json", key, {"fix": {str(i): f for i, f in fixes.items() if f}, "hidden": [i + 1 for i in todo]})
+    keys = [_digest([{k: v for k, v in plan(x, i).items() if k != "out"}, fps]) for i, x in enumerate(shots)]
+    path, version = folder / "rehearsal.json", "shots " + _worker_version()
+    known = _done(path, version) or {}                         # {a shot's key: [its fix, still hidden]}: after new pictures only those are rehearsed again
+    tries = [{"back": 1.25}, {"shot": "medium", "back": 1.15}, {"shot": "wide"}]
+    fixes, best, todo = {}, {}, [i for i, x in enumerate(shots) if x["cast"] and x["camera"]["shot"] != "thing" and keys[i] not in known]
+    asked = list(todo)
+    for turn in range(len(tries) + 1):
+        if not todo:
+            break
+        beat("Rehearsing the shots" if not turn else "Moving the camera so everybody is seen")
+        here = [dict(shots[i], fix=tries[turn - 1]) if turn else shots[i] for i in todo]
+        try:
+            with engines.heavy("the cartoon's rehearsal (Blender)"):
+                seen = blender.rehearse([plan(x, i) for x, i in zip(here, todo)], w, h, fps)
+        except blender.BlenderError as e:                       # a rehearsal is a bonus: the shots can be drawn without it
+            print(f"(cartoon: no rehearsal: {e})", flush=True)
+            return shots, []
+        left = []
+        for i, x, s in zip(todo, here, seen):
+            who = plan(x, i)["camera"]["on"]
+            rows = [s[who]] if isinstance(who, str) and who in s else list(s.values())
+            good = min((min(r["in"], r["free"]) for r in rows), default=1)
+            if i not in best or good > best[i] + .1:
+                best[i] = good
+                fixes[i] = tries[turn - 1] if turn else None
+            if good < SEEN:
+                left.append(i)
+        todo = left
+    if asked:
+        known = _done(path, version, {**known, **{keys[i]: [fixes.get(i), i in todo] for i in asked}})
+    mine = {i: known[k] for i, k in enumerate(keys) if k in known}
+    got = {"fix": {str(i): f for i, (f, _) in mine.items() if f}, "hidden": [i + 1 for i, (_, h) in mine.items() if h]}
     return [dict(x, fix=got["fix"][str(i)]) if str(i) in got["fix"] else x for i, x in enumerate(shots)], got
 
 
@@ -497,6 +501,11 @@ def make(video_id, beat=lambda s: None):
     beat("Recording the voice")
     said = voice(script, folder)
     shots, seen = rehearse(timeline(script, said, o["draw_fps"]), folder, beat)
+    from builder import preview
+    better = preview.check(video_id, script, shots, folder, beat)
+    if better:
+        script = better
+        shots, seen = rehearse(timeline(script, said, o["draw_fps"]), folder, beat)
     folders = draw(shots, folder, beat)
     beat("Mixing the sound")
     wav, note = soundtrack(script, shots, said, folder, video_id)

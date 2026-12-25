@@ -2322,13 +2322,14 @@ def render(shot, job):
     s.view_settings.exposure = shot.get("exposure", .35)
     out = Path(shot["out"])
     out.mkdir(parents=True, exist_ok=True)
-    if isinstance(job.get("only"), list):                           # stills at these shares of the shot
-        for i, u in enumerate(job["only"]):
+    only = shot.get("only", job.get("only"))
+    if isinstance(only, list):                                      # stills at these shares of the shot
+        for i, u in enumerate(only):
             s.frame_set(1 + round(u * (s.frame_end - 1)))
             r.filepath = str(out / f"still{i}.jpg")
             bpy.ops.render.render(write_still=True)
-    elif job.get("only") is not None:
-        s.frame_set(1 + round(min(job["only"], shot["seconds"]) * r.fps))
+    elif only is not None:
+        s.frame_set(1 + round(min(only, shot["seconds"]) * r.fps))
         r.filepath = str(out / "still.jpg")
         bpy.ops.render.render(write_still=True)
     else:
