@@ -71,7 +71,13 @@ def draw(shots, w, h, fps, samples, timeout=1500):
     return run(job, WORKER, timeout)
 
 
-def run(job, worker, timeout=1500):
+def peek(shots, w, h, fps, samples, timeout=900):
+    """Single pictures (still0.jpg, still1.jpg ...) of each shot at the shares of it in shot["only"]. [{"ok", "error"}]: one that can't be drawn doesn't stop the rest."""
+    job = {"shots": shots, "W": w, "H": h, "fps": fps, "engine": engine(), "samples": samples, "bounces": 2}
+    return run(job, WORKER, timeout, strict=False)
+
+
+def run(job, worker, timeout=1500, strict=True):
     """One job for a Blender worker script (the cartoon's, or studio/workers/craft3d_worker.py). Same errors as draw()."""
     if RUNNER:
         ans = RUNNER(job)
@@ -93,6 +99,6 @@ def run(job, worker, timeout=1500):
                 raise BlenderError("Blender stopped: " + (p.stderr or p.stdout or "no message").strip()[-300:])
             ans = json.loads(pout.read_text(encoding="utf-8"))
     bad = [c for c in ans["clips"] if not c["ok"]]
-    if bad:
+    if bad and strict:
         raise BlenderError(f"{len(bad)} shot(s) couldn't be drawn: {bad[0]['error']}")
     return ans["clips"]

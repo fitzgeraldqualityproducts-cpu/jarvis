@@ -24,6 +24,7 @@ Modules:
     learn           keeps every draft and Connor's remarks, and gives the writer the lessons (weekly note in Obsidian)
     blender_worker  draws the shots (runs inside the blender environment)
     cover           the cover picture: the best drawings with the title on them
+    preview         quick stills of every shot, checked by Claude before the drawing; broken ones get new pictures
     noises          real sound effects: which one, when and how loud
     compose         frames + voice + sounds + captions -> the finished video
 

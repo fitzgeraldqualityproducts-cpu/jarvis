@@ -1288,11 +1288,13 @@ def test_the_rehearsal_steps_back_until_somebody_is_seen(tmp_path, monkeypatch):
     assert asked == [2, 1] and "fix" not in out[0] and out[1]["fix"] == {"back": 1.25} and got["hidden"] == []
     make.rehearse(shots, tmp_path)
     assert asked == [2, 1]                                                       # remembered
+    make.rehearse([shots[0], dict(shots[1], camera=dict(shots[1]["camera"], shot="low"))], tmp_path)
+    assert asked[2] == 1                                                         # one new picture: only that one is looked at again
 
     def broken(*a, **k):
         raise blender.BlenderError("no")
     monkeypatch.setattr(blender, "rehearse", broken)
-    assert make.rehearse(shots[:1], tmp_path) == (shots[:1], [])                 # drawn without it
+    assert make.rehearse(shots[:1], tmp_path / "new") == (shots[:1], [])               # drawn without it
 
 
 def test_broken_shots_are_planned_and_drawn_again_once(monkeypatch, studio_box):
@@ -1308,6 +1310,122 @@ def test_broken_shots_are_planned_and_drawn_again_once(monkeypatch, studio_box):
     _run_until_idle()
     v = db.video(vid)
     assert asked == [{2: "nobody swings"}] and v["state"] == "held" and v["meta"]["repaired"] == [2] and write.spoken(v["script"]) == words
+
+
+def _directed_video(monkeypatch):
+    """A video ready to be drawn, whose shots have a feeling (only those get new pictures)."""
+    vid = _made(monkeypatch)
+    story = json.loads(json.dumps(STORY))
+    for s in story["scenes"]:
+        for x in s["shots"]:
+            x["feel"] = "funny"
+    db.update("videos", vid, script=write.tidy(story))
+    return vid
+
+
+def _test_pictures(monkeypatch, fail=()):
+    """Blender's quick stills, as grey squares. Returns the numbers of the shots it was asked for."""
+    import cv2
+    from builder import blender
+    asked = []
+
+    def stills(orders, w, h, fps, samples, timeout=900):
+        out = []
+        for o in orders:
+            n = int(Path(o["out"]).name) + 1
+            asked.append(n)
+            if n not in fail:
+                for k in range(len(o["only"])):
+                    cv2.imwrite(str(Path(o["out"]) / f"still{k}.jpg"), np.full((h, w, 3), 90, np.uint8))
+            out.append({"ok": n not in fail, "error": "no such thing"})
+        return out
+    monkeypatch.setattr(blender, "peek", stills)
+    monkeypatch.setattr(blender, "RUNNER", None)
+    monkeypatch.setattr(blender, "installed", lambda: True)
+    return asked
+
+
+def _checked(vid, tmp_path):
+    from builder import make, preview
+    v = db.video(vid)
+    words = write.spoken(v["script"]).split()
+    said = {"seconds": len(words) * .3 + .7, "words": [[i * .3, i * .3 + .28, w] for i, w in enumerate(words)]}
+    return preview.check(vid, v["script"], make.timeline(v["script"], said, 10), tmp_path)
+
+
+def test_broken_pictures_are_planned_again_before_the_drawing(tmp_path, monkeypatch, studio_box):
+    vid, drawn, prompts = _directed_video(monkeypatch), _test_pictures(monkeypatch, fail=(3,)), []
+
+    def fake(prompt, timeout, web):
+        prompts.append(prompt)
+        if "quick test pictures" in prompt:
+            return json.dumps({"broken": [{"shot": 2, "what": "nobody swings"}, {"shot": 99, "what": "?"}, "x", {"shot": 1, "what": ""}]})
+        return json.dumps({"shots": [{"shot": 2, "camera": {"shot": "low", "on": "gus"}, "cast": [{"who": "gus", "does": "swat", "mood": "angry", "holds": "slipper", "spot": "left"}]}]})
+    monkeypatch.setattr(claude, "RUNNER", fake)
+    before = write.spoken(db.video(vid)["script"])
+    new = _checked(vid, tmp_path)
+    v = db.video(vid)
+    assert drawn == list(range(1, len(drawn) + 1)) and len(prompts) == 2 and "nobody swings" in prompts[1] and "can't be drawn at all" in prompts[1] and "The sheets show them" in prompts[1]
+    assert v["script"] == new and write.spoken(new) == before and v["meta"]["preview"]["changed"] and set(v["meta"]["preview"]["wrong"]) == {"2", "3"}
+    assert [x for s in new["scenes"] for x in s["shots"]][1]["camera"]["shot"] == "low"
+    assert _checked(vid, tmp_path) is None and len(prompts) == 2                 # once per video
+
+
+def test_good_pictures_cost_one_look_and_a_restart_pays_for_it_once(tmp_path, monkeypatch, studio_box):
+    vid, drawn, prompts = _directed_video(monkeypatch), _test_pictures(monkeypatch), []
+    monkeypatch.setattr(claude, "RUNNER", lambda prompt, *a: prompts.append(prompt) or json.dumps({"broken": []}))
+    assert _checked(vid, tmp_path) is None and len(prompts) == 1
+    n = len(drawn)
+    db.merge_meta(vid, preview=None)                                             # as if Jarvis stopped before writing it down
+    assert _checked(vid, tmp_path) is None and len(prompts) == 1 and len(drawn) == n
+
+
+def test_a_video_is_drawn_without_the_picture_check_when_it_cannot_run(tmp_path, monkeypatch, studio_box):
+    from builder import ask, blender, options, preview
+    vid, drawn = _directed_video(monkeypatch), _test_pictures(monkeypatch)
+    options.save({"claude_per_day": 2})                                          # the check of the finished video comes first
+    assert _checked(vid, tmp_path) is None and drawn == [] and "skipped" in db.video(vid)["meta"]["preview"]
+    options.save({"claude_per_day": 15})
+    assert ask.room(preview.CALLS)[0]
+
+    def broken(*a, **k):
+        raise blender.BlenderError("no")
+    monkeypatch.setattr(blender, "peek", broken)
+    db.merge_meta(vid, preview=None)
+    assert _checked(vid, tmp_path) is None and "BlenderError" in db.video(vid)["meta"]["preview"]["skipped"]
+    db.merge_meta(vid, preview=None)
+    options.save({"preview": 0})
+    assert _checked(vid, tmp_path) is None and not db.video(vid)["meta"]["preview"]
+
+
+def test_stopping_the_video_stops_the_picture_check(tmp_path, monkeypatch, studio_box):
+    from builder import preview
+    vid = _directed_video(monkeypatch)
+    _test_pictures(monkeypatch)
+
+    def stop(note):
+        raise jobs.Interrupted("you stopped it")
+    s = db.video(vid)["script"]
+    shots = [dict(x, place=c["place"], night=False, seconds=1.5) for c in s["scenes"] for x in c["shots"]]
+    with pytest.raises(jobs.Interrupted):
+        preview.check(vid, s, shots, tmp_path, stop)
+    assert not db.video(vid)["meta"].get("preview")
+
+
+def test_a_shot_that_changes_halfway_is_looked_at_twice():
+    from builder import preview
+    x = {"seconds": 2.0, "camera": {"move": "push"}, "cast": [{"next": {"does": "gasp"}, "next_at": 1.0}]}
+    a, b = preview.moments(x)
+    assert a < .5 < b < 1 and len(preview.moments(dict(x, cast=[{"next": None}]))) == 1
+
+
+def test_new_pictures_keep_the_damage_later_shots_count_on(monkeypatch):
+    fire = {"kind": "fire", "spot": "left"}
+    s = _acted_script(dict(_beat("You burn it"), things=[fire]), _beat("and leave."))
+    asked = []
+    monkeypatch.setattr(claude, "RUNNER", lambda prompt, *a: asked.append(prompt) or json.dumps({"shots": []}))
+    assert write.reshoot(s, {1: "x"}) is None and write.reshoot(s, {2: "x"}) is None
+    assert '"stays_for_later": ["fire"]' in asked[0] and '"stays_for_later": [' not in asked[1]
 
 
 def test_new_pictures_never_touch_the_words(monkeypatch):

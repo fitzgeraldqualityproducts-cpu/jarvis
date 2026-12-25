@@ -675,24 +675,39 @@ THE STAGE. Use only these; nothing else can be drawn:
 
 WHAT IS WRONG (with the pictures as they were planned):
 {wrong}
-
+{seen}
 For each one, find a simpler and clearer picture that shows what its words say: the right action, the right people, nothing in front of their faces. When something
-can't be drawn, show the person it happens to, reacting. Keep the place, and what the shots around it show.
+can't be drawn, show the person it happens to, reacting. Keep the place, and what the shots around it show. "stays_for_later" = things that the next shots
+still show because this one brought them: keep them, moved or smaller if they are in the way.
 
 JSON: {{"shots": [{{"shot": number, "camera": {{"shot", "move", "on"}}, "feel", "cast": [{{"who", "spot", "does", "mood", "then": {{"does", "mood", "word"}}, "holds", "looks", "facing", "text"}}],
 "things": [{{"kind", "spot", "size", "color", "text", "enters"}}], "gone": []}}]}}"""
 
 
-def reshoot(script, wrong):
-    """The script with new pictures for the shots in `wrong` ({number from 1: what's wrong}), in one call. Words, order and places stay."""
+def _later(script, scene, shot):
+    """The damage this shot brings that later shots in the same place count on."""
+    after, found = False, False
+    for s in script["scenes"]:
+        for x in s["shots"]:
+            found = found or after and s["place"] == scene["place"]
+            after = after or x is shot
+    kinds = sorted({t["kind"] for t in shot.get("things") or [] if t["kind"] in stage.STAYS}) if found else []
+    return {"stays_for_later": kinds} if kinds else {}
+
+
+def reshoot(script, wrong, images=()):
+    """The script with new pictures for the shots in `wrong` ({number from 1: what's wrong}), in one call. Words, order and places stay.
+    images: sheets of how those shots look now."""
     script, k, rows, at = json.loads(json.dumps(script)), 0, [], {}
     for s in script["scenes"]:
         for i, x in enumerate(s["shots"]):
             k += 1
             if k in wrong:
                 at[k] = (s, i)
-                rows.append(json.dumps({"shot": k, "place": s["place"], "words": x["say"], "wrong": wrong[k], "was": {a: x.get(a) for a in ("camera", "cast", "things")}}))
-    ans = ask.data(RESHOOT_PROMPT.format(story=spoken(script), menu=stage.menu(), wrong="\n".join(rows)), "new pictures", model=MODEL)
+                rows.append(json.dumps({"shot": k, "place": s["place"], "words": x["say"], "wrong": wrong[k], "was": {a: x.get(a) for a in ("camera", "cast", "things")},
+                                        **_later(script, s, x)}))
+    ans = ask.data(RESHOOT_PROMPT.format(story=spoken(script), menu=stage.menu(), wrong="\n".join(rows), seen="\nThe sheets show them as they look now, with their numbers.\n" if images else ""),
+                   "new pictures", images=images, model=MODEL)
     new = 0
     for x in ans.get("shots") or [] if isinstance(ans, dict) else []:
         n = x.get("shot") if isinstance(x, dict) else None
@@ -701,6 +716,7 @@ def reshoot(script, wrong):
         s, i = at[n]
         t = stage.tidy(x, s["place"])
         if t:
+            t = stage.opening(t) if n == 1 else t
             old = s["shots"][i]
             s["shots"][i] = dict(t, say=old["say"], feel=old.get("feel"), pause=old.get("pause"), stress=old.get("stress"), sounds=old.get("sounds") or [])      # the voice is recorded already
             new += 1
