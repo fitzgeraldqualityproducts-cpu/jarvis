@@ -5,7 +5,7 @@ import math
 
 import numpy as np
 
-from builder import ask, db, video_dir
+from builder import artist, ask, db, stage, video_dir
 
 PASS = 6
 PROMPT = """These sheets show two stills from each shot of a finished 3D cartoon TikTok, in order: 3a is early in shot 3, 3b is late in it. The big
@@ -18,9 +18,13 @@ can't be read. Taste is not major. The simple cartoon style is wanted.
 Go through the shots one by one: does the picture show what the words say? Is the right person there, doing that, with the thing they need, and with a face that
 fits? Is it well framed: is the face or the action free and big enough? Do a and b differ, or does somebody stand frozen who shouldn't (a deadpan or stunned moment may be
 still)? Does it fit the shots around it (same place, same things, same mess)? Are the same few pictures used over and over? A shot that shows the wrong action is major.
+"missing": what the kit lacks. It can draw {names}
+When a shot failed because it needed a thing, place, person or action that isn't among these, name it, at most 3: it will be learned. Framing, planning or a
+badly placed prop isn't that: then the list stays empty. Something from this list of its own newer drawings that came out wrong itself also belongs there, by its name, with "wrong": {own}.
 
 JSON: {{"score": 1-10, "problems": [{{"shot": number, "level": "major|minor", "what": ""}}], "relevance": [{{"shot": number, "fits": 1-10}} for the shots under 7 only],
-"variety": 1-10 (angles, distances, actions)}}"""
+"variety": 1-10 (angles, distances, actions), "missing": [{{"shot": number, "kind": "thing|place|person|action", "name": "1-3 plain words", "look": "what it is and looks like, one or two
+sentences; for an action what the body does", "wrong": "only for a drawing that exists"}}]}}"""
 
 
 def technical(path, seconds, words):
@@ -97,7 +101,8 @@ def look(video_id):
     v = db.video(video_id)
     folder, shots = video_dir(video_id), v["meta"]["shots"]
     pics = sheets(folder / "video.mp4", shots, folder)
-    ans = ask.data(PROMPT.format(shots=json.dumps([{"shot": i, "words": s["say"], "meant_to_show": s["shows"], **({"feeling": s["feel"]} if s.get("feel") else {})} for i, s in enumerate(shots, 1)])),
+    ans = ask.data(PROMPT.format(shots=json.dumps([{"shot": i, "words": s["say"], "meant_to_show": s["shows"], **({"feeling": s["feel"]} if s.get("feel") else {})} for i, s in enumerate(shots, 1)]),
+                                names=stage.names(), own=", ".join(n for k in artist.KINDS for n in artist.ready(k)) or "none yet"),
                    "video check", images=pics)
     try:
         score = float(ans["score"])
@@ -115,4 +120,5 @@ def look(video_id):
     for n, x in fits.items():                                   # a picture that has nothing to do with its words is broken, whatever it was called
         if x <= 3 and not any(p["shot"] == n and p["level"] == "major" for p in probs):
             probs.append({"shot": n, "level": "major", "what": next((p["what"] for p in probs if p["shot"] == n), "the picture doesn't show what the words say")})
-    return {"score": score, "problems": probs, "fits": round(sum(fits.get(i, 8.0) for i in range(1, len(shots) + 1)) / max(1, len(shots)), 1), "variety": ans.get("variety"), "ok": score >= PASS and sum(p["level"] == "major" for p in probs) <= 1}
+    return {"score": score, "problems": probs, "fits": round(sum(fits.get(i, 8.0) for i in range(1, len(shots) + 1)) / max(1, len(shots)), 1), "variety": ans.get("variety"),
+            "missing": [m for m in ans.get("missing") or [] if isinstance(m, dict)][:artist.MOST] if isinstance(ans.get("missing"), list) else [], "ok": score >= PASS and sum(p["level"] == "major" for p in probs) <= 1}

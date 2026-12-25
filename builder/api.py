@@ -4,7 +4,7 @@ import os
 import subprocess
 import sys
 
-from builder import ask, blender, concept, cover, data_dir, db, learn, options, video_dir, worker, write
+from builder import artist, ask, blender, concept, cover, data_dir, db, learn, options, video_dir, worker, write
 
 STEPS = {"writing": "Writing", "making": "Making", "checking": "Checking", "ready": "Ready to post", "held": "Needs your eyes",
          "posted": "Posted", "failed": "Didn't work", "rejected": "Turned down"}
@@ -15,7 +15,7 @@ def state():
     tasks = db.q("SELECT id, project_id, kind, status, note, error, not_before FROM tasks WHERE status IN ('queued','running','failed') ORDER BY id DESC LIMIT 20")
     return {"projects": projects, "tasks": tasks, "blender": blender.installed(), "paused": bool(db.get("paused")),
             "waiting": worker.waiting(), "claude": {"used": ask.used(), "max": options.all()["claude_per_day"]},
-            "options": options.all(), "log": db.q("SELECT t, level, msg FROM log ORDER BY id DESC LIMIT 60")}
+            "options": options.all(), "drawings": artist.shown(), "log": db.q("SELECT t, level, msg FROM log ORDER BY id DESC LIMIT 60")}
 
 
 def _project(pid):
@@ -55,6 +55,18 @@ def _changed(f):
         return int(f.stat().st_mtime * 1000) if f else 0
     except OSError:
         return 0
+
+
+def drawing(row_id):
+    """The test picture of something Jarvis learned to draw, or None."""
+    return artist.file(row_id)
+
+
+def _drawing(use):
+    def f(req):
+        name = artist.switch(req["drawing"], use)
+        return f"I'll use the {name} in new cartoons again." if use else f"I won't use the {name} in new cartoons."
+    return f
 
 
 def media(kind, vid, n=None):
@@ -256,7 +268,7 @@ def _options(req):
 
 ACTIONS = {"link": _link, "concepts": _concepts, "choose": _choose, "ideas": _ideas, "make": _make, "run": _run, "stop": _stop, "auto_off": _auto_off,
            "approve": _approve, "posted": _posted, "reject": _reject, "cover": _cover, "retry": _retry, "rescript": _rescript, "feedback": _feedback, "folder": _folder,
-           "pause": _pause(True), "resume": _pause(False), "options": _options,
+           "drawing_on": _drawing(True), "drawing_off": _drawing(False), "pause": _pause(True), "resume": _pause(False), "options": _options,
            "install": lambda _: _queue("install", None, "Downloading Blender. It's about 430 MB, so this takes a few minutes.")}
 
 
