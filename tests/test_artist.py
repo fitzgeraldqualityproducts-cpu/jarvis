@@ -239,6 +239,47 @@ def test_a_repair_learns_what_was_missing_first(monkeypatch, box):
     assert "no clown" in told[1] and 'use the person "clown"' in told[1] and db.video(vid)["state"] == "making"
 
 
+REMOTE = {"kind": "thing", "name": "remote", "about": "tv remote", "held": True, "grip": [0, 0, .3], "long": .18,
+          "parts": [{"shape": "box", "at": [0, 0, .45], "size": [.2, .1, .9], "round": .04}, {"shape": "ball", "at": [0, -.05, .2], "size": [.03, .02, .03], "repeat": {"n": 4, "step": [0, 0, .15]}}]}
+
+
+def test_a_thing_is_about_as_big_as_in_real_life():
+    r, notes = artist.clean(REMOTE)
+    assert .25 < max(r["box"]) < .28 and "real life" in notes[0]
+    spans = artist._size(r["parts"])
+    assert abs(spans[2][0]) < .001 and abs(spans[2][1] - r["box"][2]) < .002 and .08 < r["grip"][2] < .1
+    assert artist.clean(dict(REMOTE, long=.8))[0]["box"][2] == .9              # that's no exaggeration
+    assert artist.clean(dict(REMOTE, long="big"))[0]["box"][2] == .9
+    assert max(artist.clean(dict(REMOTE, long=.01))[0]["box"]) == pytest.approx(artist.SMALLEST, abs=.002)
+    assert artist.clean(dict(MILL, long=.2))[0]["box"][0] > 1.5                # people have to fit on it
+
+
+def test_what_was_learned_before_gets_one_second_look_and_a_bad_one_is_drawn_again(monkeypatch, box):
+    _know({k: v for k, v in REMOTE.items() if k != "long"}, MOP)
+    db.put("drawings_caught_up", 1)
+    db.put("practiced", artist.time.strftime("%Y-%m-%d"))
+    assert not artist.practiced()
+    asked = _claude(monkeypatch, [REMOTE], [[4, 8], [8]])
+    assert artist.practice() and len(asked) == 3
+    assert artist.ready("thing")["remote"]["box"][2] < .3 and "mop" in artist.ready("thing")
+    assert artist.practiced() and not artist.practice() and len(asked) == 3
+
+
+def test_a_bad_one_that_doesnt_get_better_isnt_offered_any_more(monkeypatch, box):
+    _know(REMOTE)
+    db.put("drawings_caught_up", 1)
+    _claude(monkeypatch, [REMOTE], [[4], [4], [5]])
+    artist.practice()
+    assert "remote" not in artist.ready("thing") and "remote" in artist.known("thing")
+
+
+def test_a_built_in_drawing_replaces_a_learned_one_of_the_same_name(monkeypatch):
+    _know(MOP, MILL)
+    artist.want([{"kind": "thing", "name": "keys", "look": "a bunch of keys"}])
+    monkeypatch.setattr(stage, "THINGS", {**dict.fromkeys(stage.THINGS), "mop": "", "keys": ""})
+    assert list(artist.known("thing")) == ["treadmill"] == list(artist.ready("thing")) and not artist.pending()
+
+
 def test_everything_a_recipe_may_hold_is_known_to_the_drawing_step():
     src = (Path(blender.__file__).parent / "blender_worker.py").read_text(encoding="utf-8")
     own = src[src.index("# ---", src.index("SETS = ")):src.index("def camera(")]

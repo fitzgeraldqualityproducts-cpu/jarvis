@@ -1345,12 +1345,13 @@ def _test_pictures(monkeypatch, fail=()):
     return asked
 
 
-def _checked(vid, tmp_path):
+def _checked(vid, tmp_path, twice=False):
     from builder import make, preview
     v = db.video(vid)
     words = write.spoken(v["script"]).split()
     said = {"seconds": len(words) * .3 + .7, "words": [[i * .3, i * .3 + .28, w] for i, w in enumerate(words)]}
-    return preview.check(vid, v["script"], make.timeline(v["script"], said, 10), tmp_path)
+    again = (lambda s: make.timeline(s, said, 10)) if twice else None
+    return preview.check(vid, v["script"], make.timeline(v["script"], said, 10), tmp_path, again=again)
 
 
 def test_broken_pictures_are_planned_again_before_the_drawing(tmp_path, monkeypatch, studio_box):
@@ -1378,6 +1379,67 @@ def test_good_pictures_cost_one_look_and_a_restart_pays_for_it_once(tmp_path, mo
     n = len(drawn)
     db.merge_meta(vid, preview=None)                                             # as if Jarvis stopped before writing it down
     assert _checked(vid, tmp_path) is None and len(prompts) == 1 and len(drawn) == n
+
+
+def _picky(monkeypatch, broken, missing=()):
+    """Claude, who finds these shots broken: one list per look. Returns the prompts of his looks and of his new plans."""
+    looks, plans, left = [], [], list(broken)
+
+    def fake(prompt, timeout, web):
+        if "quick test pictures" in prompt:
+            looks.append(prompt)
+            return json.dumps({"broken": left.pop(0), "missing": missing if len(looks) == 1 else []})
+        plans.append(prompt)
+        return json.dumps({"shots": [{"shot": 2, "camera": {"shot": ("low", "high")[len(plans) - 1], "on": "gus"}, "cast": [{"who": "gus", "does": "swat", "mood": "angry", "spot": "left"}]}]})
+    monkeypatch.setattr(claude, "RUNNER", fake)
+    return looks, plans
+
+
+def _camera(vid):
+    return [x for s in db.video(vid)["script"]["scenes"] for x in s["shots"]][1]["camera"]["shot"]
+
+
+def test_new_pictures_get_a_second_look_and_one_more_try(tmp_path, monkeypatch, studio_box):
+    vid, drawn = _directed_video(monkeypatch), _test_pictures(monkeypatch)
+    looks, plans = _picky(monkeypatch, [[{"shot": 2, "what": "nobody swings"}], [{"shot": 2, "what": "his face is hidden"}, {"shot": 1, "what": "not asked"}]])
+    words = write.spoken(db.video(vid)["script"])
+    new, seen = _checked(vid, tmp_path, twice=True), None
+    seen = db.video(vid)["meta"]["preview"]
+    assert len(looks) == 2 and len(plans) == 2 and "his face is hidden" in plans[1] and "nobody swings" in plans[1] and "not asked" not in plans[1]
+    assert '"shot": 2' in looks[1] and '"shot": 1,' not in looks[1], "only the new pictures"
+    assert drawn.count(2) == 2 and drawn.count(1) == 1, "the others aren't drawn again"
+    assert _camera(vid) == "high" and new == db.video(vid)["script"] and write.spoken(new) == words
+    assert seen["still"] == {"2": "his face is hidden"} and seen["changed_again"] and "recheck" not in seen
+    assert _checked(vid, tmp_path, twice=True) is None and len(looks) == 2
+
+
+def test_good_new_pictures_cost_one_more_look_and_a_stop_in_between_goes_on_there(tmp_path, monkeypatch, studio_box):
+    from builder import options
+    vid = _directed_video(monkeypatch)
+    _test_pictures(monkeypatch)
+    looks, plans = _picky(monkeypatch, [[{"shot": 2, "what": "nobody swings"}], []])
+    first = _checked(vid, tmp_path)                                              # no second look without the shots to look at
+    assert first and len(looks) == 1 and db.video(vid)["meta"]["preview"]["still"] is None
+    db.merge_meta(vid, preview={"wrong": {"2": "nobody swings"}, "changed": True, "recheck": [2]})       # as if Jarvis stopped right after the new plan
+    assert _checked(vid, tmp_path, twice=True) is None and len(looks) == 2 and len(plans) == 1 and _camera(vid) == "low"
+    options.save({"preview_again": 0})
+    db.merge_meta(vid, preview={"wrong": {"2": "nobody swings"}, "changed": True, "recheck": [2]})
+    assert _checked(vid, tmp_path, twice=True) is None and len(looks) == 2
+
+
+def test_what_was_missing_is_learned_before_the_new_plan(tmp_path, monkeypatch, studio_box):
+    from builder import artist
+    vid, asked = _directed_video(monkeypatch), []
+    _test_pictures(monkeypatch)
+    tub = {"shot": 2, "kind": "thing", "name": "bathtub", "look": "a white tub"}
+    _, plans = _picky(monkeypatch, [[{"shot": 2, "what": "no bathtub"}]], [tub, {"shot": 9, "kind": "thing", "name": "window", "look": "a window"}])
+
+    def learn(ids, beat=None, keep=0):
+        asked.append(([db.one("SELECT name FROM drawings WHERE id=?", i)["name"] for i in ids], keep))
+        return ["bathtub"]
+    monkeypatch.setattr(artist, "learn", learn)
+    assert _checked(vid, tmp_path) and asked == [(["bathtub", "window"], 4)], "parts of a room can be learned as things of their own"
+    assert 'It can be drawn now: use the thing \\"bathtub\\"' in plans[0] and db.video(vid)["meta"]["preview"]["learned"] == ["bathtub"]
 
 
 def test_a_video_is_drawn_without_the_picture_check_when_it_cannot_run(tmp_path, monkeypatch, studio_box):

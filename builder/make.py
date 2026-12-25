@@ -501,7 +501,7 @@ def make(video_id, beat=lambda s: None):
     said = voice(script, folder)
     shots, seen = rehearse(timeline(script, said, o["draw_fps"]), folder, beat)
     from builder import preview
-    better = preview.check(video_id, script, shots, folder, beat)
+    better = preview.check(video_id, script, shots, folder, beat, lambda s: rehearse(timeline(s, said, o["draw_fps"]), folder, beat)[0])
     if better:
         script = better
         shots, seen = rehearse(timeline(script, said, o["draw_fps"]), folder, beat)
