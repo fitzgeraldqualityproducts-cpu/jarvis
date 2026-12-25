@@ -12,7 +12,7 @@ import difflib
 import json
 import re
 
-from builder import acting, ask, blueprint, concept, db, examples, feel, learn, original, stage
+from builder import acting, ask, blueprint, concept, db, examples, feel, learn, noises, original, stage
 from studio.jobs import Permanent, Transient
 
 IDEAS = 10
@@ -197,13 +197,16 @@ Think of the teller's own voice: chatty or curious while it's still fine, worrie
 feelings the words really have; two or three quiet shots between the loud ones make the loud ones work. A sentence keeps one feeling unless it really turns.
 "pause": short or long, a silence right BEFORE this shot's words: before a reveal or a punchline, or after something unexpected, at most one shot in six, and long at most
 four times. While things tumble over each other there are none. "stress": the one word in the shot the teller leans on, or empty. Things happen TO gus where the story says so: show him buried, chased, soaked, knocked over.
+"sounds": real noises on the word where they happen, from this list only: {noises}. Use them where one makes the joke land or tells what can't be seen (sirens
+getting closer, a door slamming behind him, crickets after a bad idea): in about one shot in three, at most two in a shot, never the same one again and again. Knocks,
+kicks, falls and footsteps the picture shows are heard by themselves.
 THE FIRST SHOT decides whether anyone keeps watching. It shows trouble that is already happening: gus near the camera (close or medium, on
 gus), upset, with the thing that goes wrong in his hands, on him or right behind him. Never people just standing in a tidy room, never far away.
 
 JSON: {{"scenes": [{{"beat": "beat name", "place": "", "night":
 true, "panic": 1-5 (1 = "this is fine", 5 = screaming; it climbs through the story, and may drop for the last joke), "sfx": "whoosh|pop|hit|rise|none", "shots": [{{"say": "this shot's words, exactly as in the story", "camera": {{"shot",
 "move", "on": "person or spot", "from", "to": "only for pan"}}, "feel", "pause": "short|long, or empty", "stress": "", "cast": [{{"who", "spot", "does", "mood", "then": {{"does", "mood",
-"word"}} (or leave it out), "becomes": "a second mood, or empty", "holds", "looks", "talks": false, "facing", "text": "on the sign or paper they hold", "mess": 0-1 (food splashed on them), "cream": true (only after a cake went in their face)}}], "things": [{{"kind", "spot", "size", "color", "text", "enters"}}], "gone": [], "lamp_falls": false}}]}}],
+"word"}} (or leave it out), "becomes": "a second mood, or empty", "holds", "looks", "talks": false, "facing", "text": "on the sign or paper they hold", "mess": 0-1 (food splashed on them), "cream": true (only after a cake went in their face)}}], "things": [{{"kind", "spot", "size", "color", "text", "enters"}}], "gone": [], "lamp_falls": false, "sounds": [{{"noise", "word"}}]}}]}}],
 "strong": [8-15 single words from the story to colour in the captions], "music": "10-20 words: instrumental, mood", "caption":
 "TikTok caption, 1-2 short sentences, no swearing", "hashtags": [3-5 without #]}}{fix}"""
 
@@ -436,7 +439,7 @@ def tidy(ans):
             say = " ".join(str(x.get("say") or "").split()) if isinstance(x, dict) else ""
             t = stage.tidy(x, place)
             if t and say:
-                shots.append(dict(t, say=say))
+                shots.append(dict(t, say=say, sounds=noises.tidy(x.get("sounds"), say)))
             elif say and shots:                              # nothing drawable: its words stay with the shot before
                 shots[-1]["say"] += " " + say
             elif say:
@@ -641,7 +644,7 @@ def shots(p, title, story, plot, beat=lambda s: None):
     fix, best, bad = "", None, None
     for _ in range(2):
         beat("Planning the pictures")
-        got = acting.mended(fitted(story, dict(tidy(ask.data(SHOTS_PROMPT.format(story=story, menu=stage.menu(), shot_words=SHOT_WORDS, fix=fix, feels="; ".join(f"{k} ({v[0]})" for k, v in feel.FEELS.items()),
+        got = acting.mended(fitted(story, dict(tidy(ask.data(SHOTS_PROMPT.format(story=story, menu=stage.menu(), shot_words=SHOT_WORDS, fix=fix, noises=noises.menu(), feels="; ".join(f"{k} ({v[0]})" for k, v in feel.FEELS.items()),
                                                                  gag=f"\nTHE RUNNING GAG, in nearly every scene if the story still has it: {gag}\n" if gag else ""), "shot plan", model=MODEL)), title=title)))
         notes = shot_problems(p, got)
         if best is None or len(notes) < len(bad):
@@ -693,7 +696,7 @@ def reshoot(script, wrong):
         t = stage.tidy(x, s["place"])
         if t:
             old = s["shots"][i]
-            s["shots"][i] = dict(t, say=old["say"], feel=old.get("feel"), pause=old.get("pause"), stress=old.get("stress"))      # the voice is recorded already
+            s["shots"][i] = dict(t, say=old["say"], feel=old.get("feel"), pause=old.get("pause"), stress=old.get("stress"), sounds=old.get("sounds") or [])      # the voice is recorded already
             new += 1
     return acting.mended(script) if new else None
 
