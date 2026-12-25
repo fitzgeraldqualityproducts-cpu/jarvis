@@ -1,0 +1,280 @@
+"""More actions in which somebody touches a person or a thing: knocking, scrubbing, shaking somebody awake, poking, lifting.
+
+The big ones (action.VERBS) each have their own choreography. These are RECIPES instead: plain numbers that say where the hands go, step by step, and play()
+turns them into the same choreography, with a place to stand, hands that really arrive, a reaction, and a camera that sees it. Because a recipe is only
+numbers, Jarvis can learn more of them himself (kind "touch" in artist.py), and what a story needs isn't limited to this list.
+
+A recipe:
+    about, said ("scrubs"), after ("the toilet is clean"), to: "person" | "thing" | "any", words: how many the shot needs, with: a tool it can't do without, or ""
+    steps: [{"secs", "right", "left", "lean", "step", "now"}], what stays as it was is left out
+        right / left    {"on": [along, high, off]} = on the one it's done to: along -1 (the side next to them) 0 (the front) 1 (the far side), high 0 (feet) to 1 (top), off = metres in
+                        front of it, 0 touches | {"me": [side, forward, up]} = in front of their own body, metres, up from the floor | "free"
+        lean            degrees forward        step   metres closer (+) or back (-)
+        now             "hit" (it shakes), "shake" (back and forth), "takes" (it's in their hands from here), "drops", "breaks", "tips over", "stumbles", "falls"
+    again: [first step, last step]: these go round and round for as long as there's time"""
+import math
+
+HOLDS = ("takes", "drops")
+TO_THINGS, TO_PEOPLE = ("hit", "shake", "takes", "drops", "breaks", "tips over"), ("hit", "shake", "stumbles", "falls")
+NOW = tuple(dict.fromkeys(TO_THINGS + TO_PEOPLE))
+MOST_STEPS = 8
+ROUNDS = 6                      # times "again" goes round at most
+READY = {"me": [.24, .34, 1.1]}
+
+
+def _on(along, high, off=0.0):
+    return {"on": [along, high, off]}
+
+
+def _me(side, forward, up):
+    return {"me": [side, forward, up]}
+
+
+# what every second story needs; each was drawn and looked at before it came on this list (2026-12-25)
+OWN = {
+    "knock on": {"about": "knocks on a door, window or thing with the knuckles", "said": "knocks on", "after": "it was knocked on, somebody has to come", "to": "thing", "words": 4, "like": ["knock"],
+                 "steps": [{"secs": .35, "right": _on(-.5, .72, .14)}, {"secs": .11, "right": _on(-.5, .72), "now": "hit"}, {"secs": .13, "right": _on(-.5, .72, .14)}], "again": [1, 2]},
+    "bang on": {"about": "hammers with both fists on a door or thing", "said": "bangs on", "after": "it shakes from the fists", "to": "thing", "words": 5, "like": ["knock", "swat"],
+                "steps": [{"secs": .35, "right": _on(-.5, .8, .3), "left": _on(.3, .7, .05), "lean": 8}, {"secs": .12, "right": _on(-.5, .7), "left": _on(.3, .85, .3), "now": "hit"}, {"secs": .12, "right": _on(-.5, .85, .3), "left": _on(.3, .7), "now": "hit"}], "again": [1, 2]},
+    "scrub": {"about": "rubs something clean with both hands", "said": "scrubs", "after": "it's being scrubbed hard", "to": "thing", "words": 5, "like": ["swat", "reach"],
+              "steps": [{"secs": .4, "right": _on(-.6, .75), "left": _on(-.3, .62), "lean": 14}, {"secs": .16, "right": _on(.4, .8), "left": _on(.6, .66), "now": "hit"}, {"secs": .16, "right": _on(-.6, .66), "left": _on(-.3, .56)}], "again": [1, 2]},
+    "shake": {"about": "grabs a person or thing with both hands and shakes it", "said": "shakes", "after": "it's shaken back and forth", "to": "any", "words": 4, "like": ["hug", "shove"],
+              "steps": [{"secs": .4, "right": _on(-.7, .78), "left": _on(-.1, .78)}, {"secs": .28, "now": "shake", "lean": 8}, {"secs": .28, "now": "shake", "lean": -4}], "again": [1, 2]},
+    "poke": {"about": "pokes somebody or something with one finger", "said": "pokes", "after": "it was poked, and nobody likes that", "to": "any", "words": 4, "like": ["point", "swat"],
+             "steps": [{"secs": .35, "right": _on(-.5, .72, .26)}, {"secs": .12, "right": _on(-.5, .72), "now": "hit"}, {"secs": .22, "right": _on(-.5, .72, .24)}], "again": [1, 2]},
+    "tap": {"about": "taps somebody on the shoulder, or lightly on a thing", "said": "taps", "after": "it was tapped", "to": "any", "words": 4, "like": ["knock", "swat"],
+            "steps": [{"secs": .4, "right": _on(-.8, .84, .12)}, {"secs": .14, "right": _on(-.8, .84)}, {"secs": .16, "right": _on(-.8, .86, .12)}], "again": [1, 2]},
+    "pat": {"about": "pats a person, a pet or a thing kindly", "said": "pats", "after": "it was patted", "to": "any", "words": 4, "like": ["hug", "reach"],
+            "steps": [{"secs": .4, "right": _on(-.6, .98, .1)}, {"secs": .2, "right": _on(-.6, .98)}, {"secs": .2, "right": _on(-.6, 1.0, .1)}], "again": [1, 2]},
+    "slap": {"about": "a slap across the face", "said": "slaps", "after": "they stumble from the slap", "to": "person", "words": 3, "like": ["swat"],
+             "steps": [{"secs": .4, "right": _me(.62, .1, 1.5), "lean": -6}, {"secs": .12, "right": _on(-.75, .9), "lean": 10, "now": "stumbles"}, {"secs": .4, "right": _me(-.2, .45, 1.2)}]},
+    "shake hands with": {"about": "two people shake hands", "said": "shakes hands with", "after": "they shook on it", "to": "person", "words": 5, "like": ["reach"],
+                         "steps": [{"secs": .4, "right": _on(-1, .6, .32)}, {"secs": .14, "right": _on(-1, .64, .32)}, {"secs": .14, "right": _on(-1, .56, .32)}], "again": [1, 2], "both": True},
+    "lean on": {"about": "holds a door, box or thing shut or up with both hands and all their weight", "said": "leans on", "after": "they push against it with all their weight", "to": "thing", "words": 4, "like": ["shove"],
+                "steps": [{"secs": .4, "right": _on(-.6, .72), "left": _on(.2, .72), "lean": 18}, {"secs": .22, "lean": 24, "now": "hit"}, {"secs": .22, "lean": 16}], "again": [1, 2]},
+    "lift": {"about": "lifts a thing with both arms, up over the head", "said": "lifts", "after": "they hold it up high", "to": "thing", "words": 5, "like": ["pick up", "raise", "carry"],
+             "steps": [{"secs": .5, "right": _on(-.8, .5), "left": _on(.8, .5)}, {"secs": .12, "now": "takes"}, {"secs": .4, "right": _me(.27, .4, 1.1), "left": _me(-.27, .4, 1.1), "lean": -4}, {"secs": .5, "right": _me(.27, .14, 1.98), "left": _me(-.27, .14, 1.98), "lean": -4}]},
+    "search": {"about": "digs through a thing (a box, a car, a couch) with both hands, in a hurry", "said": "searches", "after": "it was searched and nothing found", "to": "thing", "words": 5, "like": ["reach", "look around"],
+               "steps": [{"secs": .4, "right": _on(-.6, .95), "left": _on(-.1, .95), "lean": 22}, {"secs": .2, "right": _on(-.1, .8), "left": _on(-.6, 1.0, .1), "now": "hit"}, {"secs": .2, "right": _on(-.6, 1.0, .1), "left": _on(-.1, .8)}], "again": [1, 2]},
+    "tickle": {"about": "tickles somebody with both hands", "said": "tickles", "after": "they wriggle", "to": "person", "words": 4, "like": ["hug"],
+               "steps": [{"secs": .4, "right": _on(-.7, .62), "left": _on(-.1, .62), "lean": 10}, {"secs": .12, "right": _on(-.7, .66), "left": _on(-.1, .58), "now": "shake"}, {"secs": .12, "right": _on(-.7, .58), "left": _on(-.1, .66), "now": "shake"}], "again": [1, 2]},
+}
+
+
+def all():
+    """{name: recipe}: the ones above and the ones Jarvis learned."""
+    from builder import stage
+    return {**stage.learned("touch"), **OWN}
+
+
+def get(do):
+    return OWN.get(do) or (all().get(do) if do else None)
+
+
+def verb(do):
+    """What an action needs, how it's said and the gestures that mean the same, as in action.VERBS. None when nobody knows it."""
+    from builder import action
+    if do in action.VERBS:
+        return action.VERBS[do]
+    r = get(do)
+    return ("to", r["said"], tuple(r.get("like") or ())) if r else None
+
+
+def fits(do, to_person):
+    """Can it be done to a person, or to a thing?"""
+    r = get(do)
+    return not r or r["to"] == "any" or (r["to"] == "person") == bool(to_person)
+
+
+def menu():
+    """The list for the planner."""
+    return "; ".join(f"{k} ({r['about']}; to: {'person or thing' if r['to'] == 'any' else r['to']}{', with: ' + r['with'] if r.get('with') else ''})" for k, r in all().items())
+
+
+# ------------------------------------------------------------------------------------------ recipes from Claude: only what can be done
+def _n(v, lo, hi, default=0.0):
+    try:
+        v = float(v)
+        return round(min(hi, max(lo, v)), 3) if math.isfinite(v) else default
+    except (TypeError, ValueError):
+        return default
+
+
+def _place(v):
+    """Where a hand goes, cleaned up, or None."""
+    if v == "free":
+        return v
+    if isinstance(v, dict):
+        for k, box in (("on", ((-1, 1), (0, 1.05), (0, .8))), ("me", ((-.7, .7), (-.3, .6), (.3, 2.05)))):
+            q = v.get(k)
+            if isinstance(q, (list, tuple)) and len(q) in (2, 3):
+                q = [*q, 0][:3]
+                return {k: [_n(x, *r) for x, r in zip(q, box)]}
+    return None
+
+
+def clean(x, about):
+    """(recipe, notes) or (None, why), like artist.clean()."""
+    to = x.get("to") if x.get("to") in ("person", "thing", "any") else "any"
+    steps, notes = [], []
+    for s in (x.get("steps") or [])[:MOST_STEPS] if isinstance(x.get("steps"), list) else []:
+        if not isinstance(s, dict):
+            continue
+        q = {"secs": _n(s.get("secs"), .08, 1.5, .3)}
+        for side in ("right", "left"):
+            at = _place(s.get(side))
+            if at:
+                q[side] = at
+        if s.get("lean") is not None:
+            q["lean"] = _n(s["lean"], -25, 50)
+        if s.get("step"):
+            q["step"] = _n(s["step"], -.8, .5)
+        if s.get("now") in NOW:
+            if to != "any" and s["now"] not in (TO_PEOPLE if to == "person" else TO_THINGS):
+                notes.append(f"\"{s['now']}\" isn't possible with a {to}")
+            else:
+                q["now"] = s["now"]
+        steps.append(q)
+    touches = [s for s in steps for side in ("right", "left") if isinstance(s.get(side), dict) and s[side].get("on") and s[side]["on"][2] <= .02]
+    if len(steps) < 2:
+        return None, ["it needs at least two steps"]
+    if not touches:
+        return None, ["no hand ever touches it: at least one step needs \"on\" with 0 metres off"]
+    again = x.get("again")
+    ok = isinstance(again, (list, tuple)) and len(again) == 2 and all(isinstance(v, int) for v in again) and 0 <= again[0] <= again[1] < len(steps) and not any(s.get("now") in HOLDS for s in steps[again[0]:again[1] + 1])
+    said = " ".join(str(x.get("said") or "").split())[:30]
+    return {"about": about, "said": said or str(x.get("name") or "touches"), "after": " ".join(str(x.get("after") or "").split())[:80], "to": to, "words": int(_n(x.get("words"), 3, 9, 5)),
+            "with": " ".join(str(x.get("with") or "").lower().split())[:24], "steps": steps, **({"again": list(again)} if ok else {})}, notes
+
+
+# ------------------------------------------------------------------------------------------ the choreography
+def _rounds(r, secs):
+    """The steps as they're played in `secs` seconds: "again" as often as there's time for, then all of it squeezed or not. [(seconds, step)]"""
+    steps, again = r["steps"], r.get("again")
+    out = [dict(s) for s in steps]
+    if again:
+        a, b = again
+        loop, rest = steps[a:b + 1], sum(s["secs"] for s in steps) - sum(s["secs"] for s in steps[a:b + 1])
+        n = max(1, min(ROUNDS, int((secs - rest) / max(.1, sum(s["secs"] for s in loop)))))
+        out = [dict(s) for s in (*steps[:a], *(loop * n), *steps[b + 1:])]
+    k = min(1.0, secs / max(.1, sum(s["secs"] for s in out)))
+    return [(s["secs"] * k, s) for s in out]
+
+
+def _target(S, to, place, k):
+    """(a function from "on" to a hand key, where they stand, the middle of it, its half width)."""
+    from builder import action
+    if to in S.cast:
+        x, y = S.at(to)
+        h = 1.7 * S.h(to)
+
+        def on(along, high, off):
+            a = math.radians(90 * along)                            # 0 = the middle of the front, -90 = the side next to whoever does it
+            r = .235 if high < .82 else .2
+            return {"p": to, "at": [round(-k * math.sin(a) * (r + off), 3), round(-math.cos(a) * (r + off), 3), round(min(1.0, high) * h, 3)]}
+        return on, (x + k * .72, y - .06), (x, y, .8 * h), .2
+    (x, y, _), half = action._surface(S, to, .5, place)
+    base = 0 if to in action.WALLED else S.objects[to]["at"][2] if to in S.objects else action.FURNITURE.get(place, {}).get(to, (0, 0, 0))[2]
+    high = action.size(to)[2] * (S.objects[to]["size"] if to in S.objects else 1)
+    z = lambda v: base + v * high if to not in action.WALLED else .1 + v * 1.8      # noqa: E731
+    flat = to in action.WALLED or half > .3
+    reach = min(half, .34)
+
+    def on(along, up, off):
+        side = x - k * along * reach * (.95 if flat else 1)
+        back = 0 if flat or abs(along) < .5 else action.size(to)[1] / 2
+        top = min(1.65, z(up))
+        return {"w": [round(side + (k * off if not flat and along < -.5 else 0), 3), round(y - (off if flat or along >= -.5 else 0) - .01 + back, 3), round(top + (off if up > .9 and not flat else 0), 3)]}
+    stand = (x + k * .3, y - .52) if flat else (x + k * (half + .42), y + .02)
+    return on, stand, (x, y, min(1.4, z(.6))), half
+
+
+def play(S, a, t, end, place):
+    """One of these actions, from t to end."""
+    from builder import action
+    r, who, to = get(a["do"]), a["who"], a["to"]
+    person = to in S.cast
+    x = S.at(to)[0] if person else action._surface(S, to, None, place)[0][0]
+    tool = a.get("with") if a.get("with") != to else None
+    if tool:
+        _, t = action._ready(S, who, tool, t, end, place, x)
+    k = action._side(S, who, x)
+    on, stand, middle, half = _target(S, to, place, k)
+    long = {"hammer": .22, "pan": .3, "bottle": .2, "knife": .2}.get(tool, max(0.0, min(.6, max(action.size(tool)[:3]) * .5)) if tool else 0)
+    near = math.hypot(S.at(who)[0] - stand[0], S.at(who)[1] - stand[1]) < .15
+    go = 0.0 if near or end - t < .9 else min(.45, (end - t) * .22)
+    turn = action._yaw(stand, middle, 112 if not person else 78)
+    action._path(S, who, stand, turn, t, t + max(go, .06), .6)
+    if person and "beats" not in S.cast[to]:
+        S.cast[to]["turn"] = k * 34
+    t += go
+    lean, here, touched, shifts, sign, gave = [[round(t, 3), 0]], list(stand), set(), [], 1, False
+    keys = {"R": [(t, None if not tool else action._b(*action.HOLD_AT["R"]))], "L": [(t, None)]}
+    for secs, s in _rounds(r, end - t):
+        t += secs
+        if s.get("step"):
+            here[0] -= k * s["step"]
+            S.go(who, [[t, *here, turn]])
+        if s.get("lean") is not None:
+            lean.append([round(t, 3), round(math.radians(s["lean"]), 3)])
+        for side, name in (("R", "right"), ("L", "left")):
+            v = s.get(name)
+            if v is None:
+                last = keys[side][-1][1]
+                if last is not None:
+                    keys[side].append((t, last))
+                continue
+            if v == "free":
+                keys[side].append((t, None))
+                continue
+            if "me" in v:
+                q = action._b(-v["me"][0] if side == "R" else -v["me"][0], -v["me"][1], v["me"][2])
+            else:
+                q = on(*v["on"])
+                if long and side == "R":                            # the tool touches it, the fist is that much nearer to them
+                    q = {c: ([q[c][0] + k * long * .7, q[c][1] - long * .55, q[c][2] + long * .3] if c in ("w", "at") else q[c]) for c in q}
+                if v["on"][2] <= .02 and side not in touched:
+                    touched.add(side)
+                    if person:
+                        S.touch(t, who, side, to, on=to, tool=long + .1)
+                    else:
+                        S.touch(t, who, side, to, at=on(*v["on"])["w"], tool=long + .02)
+            keys[side].append((t, dict(q, swing=1) if secs < .2 else q))
+        now = s.get("now")
+        if not now:
+            continue
+        if person:
+            if now in ("stumbles", "falls"):
+                action._react(S, to, now, t, -k)
+                gave = True
+            else:
+                shifts += [[round(t, 3), sign * (.07 if now == "shake" else .03), 0]]
+                sign = -sign
+        elif to in S.objects:
+            if now == "takes":
+                hand, how, rest = action._grip(S, who, to, "R")
+                S.event(to, t, "held", by=who, hand="both", **{**how, "mode": "up", "off_by": [0, -.02, -action.size(to)[3]]})
+                S.has[who] = to
+            elif now == "drops":
+                S.event(to, t, "rest", at=[round(here[0] - k * .5, 3), round(here[1] - .2, 3), .01], rot=[0, 0, 0])
+                S.has.pop(who, None)
+            elif now in ("breaks", "tips over"):
+                S.event(to, t, "break" if now == "breaks" else "tip", way=-k)
+            else:
+                S.event(to, t, "hit", way=sign * -k)
+                sign = -sign
+    for side, rows in keys.items():
+        if any(q for _, q in rows):
+            S.hand(who, side, *rows)
+    S.beats(who)["lean"] = lean + [[round(min(S.n, t + .3), 3), lean[-1][1]]]
+    if r.get("both") and person:                                    # the other one's hand comes to meet it
+        S.beats(to)
+        S.go(to, [[0, *S.at(to), k * 62]])
+        S.hand(to, "R", *[(q[0], {"w": [round(S.at(to)[0] + k * .3, 3), round(S.at(to)[1] - .05, 3), round(q[1]["at"][2], 3)]} if q[1] else None) for q in keys["R"]])
+    if shifts and not gave and "beats" not in S.cast[to]:
+        S.cast[to]["shift"] = [[round(max(0, shifts[0][0] - .15), 3), 0, 0], *shifts, [round(min(S.n, shifts[-1][0] + .25), 3), 0, 0]]
+        S.cast[to].setdefault("then", ["disbelief", round(shifts[0][0], 2)])
+    S.look(who, (0, list(middle)))
+    S.see += [middle, (*stand, 1.66 * S.h(who)), (stand[0] + k * .2, stand[1], 1.0), (middle[0] - k * min(half, .5), middle[1], middle[2])]
+    if any(s.get("now") == "takes" for s in r["steps"]):
+        S.see.append((*stand, 2.05 + action.size(to)[2] * .5))

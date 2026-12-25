@@ -10,6 +10,8 @@ The drawing step (choreograph() and act_out() in blender_worker.py) only follows
 import math
 import re
 
+from builder import moves
+
 # action: (what it needs, how it's said, the older gestures that mean the same)
 VERBS = {
     "pick up": ("what", "picks up", ("pick up", "reach")), "attach": ("what to", "sticks", ("swat", "reach")), "tear off": ("what", "tears off", ("pull", "reach")),
@@ -66,6 +68,16 @@ A shot with an action has 5 to 12 words, so there's time to see all of it. The t
 JSON = '"action": [{"who", "do", "what", "to", "with", "ends", "text", "word"}] (only when somebody really touches, moves, breaks or uses something)'
 
 
+def words_for(do):
+    """How many words a shot needs, so there's time to see this action."""
+    return WORDS.get(do) or (moves.get(do) or {}).get("words") or 4
+
+
+def menu():
+    """The actions for the planner, with the ones from moves.py."""
+    return MENU + f"\nMORE of them, all with \"to\": {moves.menu()}."
+
+
 def _name(v):
     v = " ".join(str(v or "").lower().replace("_", " ").split())
     v = re.sub(r"^(the|a|an|his|her|your|their) ", "", v)
@@ -92,12 +104,17 @@ def tidy(rows, cast, things, place, spots, people):
     if place in ("town", "space", "rooftop"):                      # nobody stands on a floor there
         return out
     for r in rows if isinstance(rows, list) else [rows] if isinstance(rows, dict) else []:
-        if not isinstance(r, dict) or r.get("do") not in VERBS or len(out) == MOST:
+        if not isinstance(r, dict) or not isinstance(r.get("do"), str) or not moves.verb(r["do"]) or len(out) == MOST:
             continue
         do, who = r["do"], r.get("who") if r.get("who") in people else None
         what, to, tool = _name(r.get("what")), _name(r.get("to")), _name(r.get("with"))
         if do in ("sit", "lie", "get stuck", "open", "close", "slam", "smash", "hit", "kick", "push", "drag", "press", "explode", "kiss", "lean out") and not to and what:
             to = what                                              # "smash what: tv" means the same
+        if do not in VERBS:                                         # one of moves.py
+            to = to or what
+            tool = tool or _name(moves.get(do).get("with"))
+            if not moves.fits(do, to in people) or to in FLOOR or to in spots and not can(to):
+                continue
         if do in ("pick up", "tear off", "drop", "snap") and not what:
             what = to
         if do == "smash" and to in SNAPS and to != "notice" and (not tool or tool == to):      # a hammer isn't hit, it snaps
@@ -110,7 +127,7 @@ def tidy(rows, cast, things, place, spots, people):
             who = cast[0]["who"] if len(cast) == 1 else None
             if not who:
                 continue
-        need = VERBS[do][0].split()
+        need = moves.verb(do)[0].split()
         if "what" in need and not can(what) or what in WALLED:
             continue
         there = to in people or can(to) or to in FURNITURE.get(place, {}) or to in FLOOR or to in spots
@@ -295,7 +312,7 @@ def guessed(shot, place, before=""):
 
 def gestures(shot):
     """The older gestures that mean the same as this shot's actions."""
-    return {g for a in shot.get("action") or [] if not a.get("kept") for g in VERBS[a["do"]][2]}
+    return {g for a in shot.get("action") or [] if not a.get("kept") for g in moves.verb(a["do"])[2]}
 
 
 def problems(shot, place):
@@ -304,7 +321,7 @@ def problems(shot, place):
     same = {"attach": {"put"}, "open": {"kick", "push", "smash"}, "slam": {"close"}, "close": {"slam"}, "lie": {"sit"}, "sit": {"lie"}, "explode": {"smash"}, "snap": {"smash", "tear off", "hit", "throw"}, "smash": {"hit", "kick", "throw", "explode", "snap"}, "push": {"throw", "kick", "hit", "drag", "slam"}, "drop": {"put", "throw", "smash"},
             "land on": {"push", "throw", "smash", "hit"}, "lean out": {"get stuck", "open", "close"}, "get stuck": {"lean out"}, "kiss": set(), "drag": set(), "hide": set(), "run over": {"push", "hit"}}
     out = [f"the words say somebody does \"{do}\"; show it with \"action\"" for do in asked(shot["say"]) if do not in have and not have & same.get(do, set())]
-    need = sum(WORDS.get(a["do"], 4) for a in shot.get("action") or [] if not a.get("kept"))
+    need = sum(words_for(a["do"]) for a in shot.get("action") or [] if not a.get("kept"))
     if need and len(shot["say"].split()) < need - 1:
         out.append(f"too few words ({len(shot['say'].split())}) to see the action happen; give this shot about {need} words")
     return out
@@ -469,6 +486,8 @@ def _after(a, world, pose, place, here):
         pose[who] = {k: a.get(k) for k in ("who", "do", "to", "ends", "what", "with", "text", "word")}
         if to in MOVABLE and to not in FURNITURE.get(place, {}):
             _entry(world, to, place)
+    elif do not in VERBS and any(q.get("now") == "takes" for q in moves.get(do)["steps"]) and to not in here:
+        _entry(world, to, place, held=who, on=None)
     if a.get("with") and who:
         _entry(world, a["with"], place, held=who, on=None)
 
@@ -801,7 +820,7 @@ def direct(order, shot, seconds, spots, place):
     total, t0 = sum(share) or 1, 0.0
     for a, k in zip(acts, share):
         end = seconds - .22 if k and a is [x for x in acts if not x.get("kept")][-1] else t0 + (seconds - .22) * k / total
-        ACTS[a["do"]](S, a, t0, max(t0 + .3, end) if k else 0.0, place)
+        ACTS.get(a["do"], moves.play)(S, a, t0, max(t0 + .3, end) if k else 0.0, place)
         t0 = end if k else t0
     for a in acts:                                                  # and at the end they're still in the picture
         for who in dict.fromkeys((a.get("who"), a.get("to"))):
@@ -1805,7 +1824,7 @@ def plan(shot):
         if a.get("kept"):
             out.append({"still": f"{a['to']} is still under the {a['what']}" if a["do"] == "land on" else f"{a['who']} is still {'leaning out of' if a['do'] == 'lean out' else 'stuck in' if a['do'] == 'get stuck' else 'in' if a['to'] == 'bathtub' else 'on'} the {a['to']}"})
             continue
-        said, was, what, to = VERBS[a["do"]][1], a.get("from") or {}, a.get("what"), a.get("to")
+        said, was, what, to = moves.verb(a["do"])[1], a.get("from") or {}, a.get("what"), a.get("to")
         first = was.get(what) or was.get(to) or {}
         before = f"{first['kind']} " + (f"in {first['held']}'s hand" if first.get("held") else f"on the {first['on']}" if first.get("on") else first.get("state", "whole")) if first else ""
         the = lambda k: k if k in ("gus", "wife", "neighbor", "cop", "worker", "mailman", "boss", "brother", "astronaut") else f"the {k}"      # noqa: E731
@@ -1814,7 +1833,7 @@ def plan(shot):
         after = {"attach": f"the {what} stays on {the(to or '')}", "pick up": f"{a['who']} holds the {what}", "tear off": f"{a['who']} holds the {what}", "give": f"{to} holds the {what}", "smash": f"the {to} is broken", "explode": f"the {to} is destroyed",
                  "open": f"the {to} is open", "close": f"the {to} is shut", "slam": f"the {to} is shut", "sit": f"{a['who']} sits", "lie": f"{a['who']} lies in it", "get stuck": f"{a['who']} is stuck halfway",
                  "throw": f"the {what} hits {the(to or '')}", "put": f"the {what} lies there", "drop": f"the {what} lies on the floor", "hide": f"the {what} is gone, under {a['who']}'s clothes", "snap": f"half of the {what} in each hand", "run over": f"the wheel stands on {to}'s foot and {to} screams", "land on": f"{to} lies under the {what}, only head and arms out",
-                 "kiss": f"{a['who']}'s lips are on {the(to or '')}", "lean out": f"{a['who']} is seen in the window"}.get(a["do"]) or a["ends"] or f"{the(to or '')} reacts"
+                 "kiss": f"{a['who']}'s lips are on {the(to or '')}", "lean out": f"{a['who']} is seen in the window"}.get(a["do"]) or a["ends"] or (moves.get(a["do"]) or {}).get("after") or f"{the(to or '')} reacts"
         out.append({**({"before": before} if before else {}), "action": line, "after": after})
     return out
 

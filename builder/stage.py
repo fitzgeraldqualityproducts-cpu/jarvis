@@ -104,7 +104,7 @@ def names():
 def menu(new=False):
     """The lists as the writer reads them, with what was learned since. new: it may also ask for something that isn't there yet (artist.INVITE)."""
     from builder import artist
-    return _menu() + action.MENU + artist.menu() + (artist.INVITE if new and artist.on() else "")
+    return _menu() + action.menu() + artist.menu() + (artist.INVITE if new and artist.on() else "")
 
 
 def _menu():
