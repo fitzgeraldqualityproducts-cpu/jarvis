@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 import bpy
-from mathutils import Euler, Vector
+from mathutils import Euler, Matrix, Vector
 
 MATS = {}
 
@@ -749,6 +749,20 @@ def act(p, does, n, room=1.0, stops=False):
         swing(A["R"], 0, [(k * .3, -.95 if k % 2 else -.6) for k in range(int(n / .3) + 2)]), swing(F["R"], 0, [(k * .3, -2.05 if k % 2 else -1.45) for k in range(int(n / .3) + 2)])
         swing(A["R"], 1, [(0, .1), (.2, -.12), (n, -.12)]), swing(F["R"], 2, [(0, 0), (.2, .3), (n, .3)])
         swing(H, 0, [(k * .15, .12 if k % 2 else .0) for k in range(int(n / .15) + 2)])
+    elif does == "crawl":       # on hands and knees, across the picture
+        x0, y0, z0 = p.root.location
+        d, go, k = p.root.rotation_euler[2], min(room, .55 * n), p.root.scale[2]
+        p.root.rotation_euler[0] = 1.32
+        p.home, p.low = (x0, y0), .75
+        for i in range(int(n / .1) + 3):
+            t = i * .1
+            u, w = t / max(.1, n) - .5, math.sin(t * 7.5)
+            back = .55 * k                                          # the hips are where they stood
+            key(p.root, "location", t, (x0 + math.sin(d) * (go * u - back), y0 - math.cos(d) * (go * u - back), z0 + .3 * k + .015 * abs(w)))
+            for s, q in (("L", w), ("R", -w)):
+                swing(p.leg[s], 0, [(t, -1.35 - .28 * q)]), swing(p.shin[s], 0, [(t, 1.5)])
+                swing(A[s], 0, [(t, -1.35 + .3 * q)]), swing(F[s], 0, [(t, -.12)]), swing(A[s], 1, [(t, -x[s] * .08)])
+        swing(H, 0, [(0, -.75), (n, -.75)])
     elif does in ("climb", "hang"):
         pass                                                       # aloft() does it
     else:
@@ -759,7 +773,7 @@ def act(p, does, n, room=1.0, stops=False):
 UPPER = ("wave", "panic", "scream", "pour", "hold", "raise", "point", "facepalm", "shrug", "call", "announce", "cry", "laugh", "think", "nod",
          "shake head", "type", "cut", "eat", "swat", "throw", "drop", "look around", "reach", "stand", "hips", "knock")      # leave the legs alone
 SEATED = ("sit", "kneel")
-LYING = ("sleep", "carried", "fall", "fly", "trip")
+LYING = ("sleep", "carried", "fall", "fly", "trip", "crawl")
 GOES = ("walk", "run", "sneak")
 
 
@@ -1667,18 +1681,149 @@ def knife(at, parent=None, rot=(0, 0, 0), color="#d5d8de"):
     return e
 
 
+def notice(at, parent=None, rot=(0, 0, 0), color="#fff6df", words="OUT OF ORDER"):
+    """A hand-written sheet of card, without a stick: what gets taped to doors, walls and people. Its middle is its origin."""
+    e = empty(at, parent, rot)
+    box((.54, .014, .36), (0, 0, 0), mat(color, .85), e, bevel=.004)
+    lines = words.split()[:3] or [""]
+    if len(lines) == 3 and len(lines[0]) + len(lines[1]) < 9:
+        lines = [" ".join(lines[:2]), lines[2]]
+    size = min(.15, .66 / max(4, *map(len, lines)), .3 / len(lines))
+    for i, w in enumerate(lines):
+        text(w, size, (0, -.012, ((len(lines) - 1) / 2 - i) * size * 1.08), mat("#c8202c", .7), e, depth=.002)
+    return e
+
+
+def remote(at, parent=None, rot=(0, 0, 0), color="#2b2f3a"):
+    e = empty(at, parent, rot)
+    box((.062, .03, .2), (0, 0, .03), mat(color, .4), e, bevel=.012), tube(.013, .012, (0, -.016, .1), mat("#ff4a3d", .4, glow=1.2), e, (math.pi / 2, 0, 0), bevel=0)
+    for i in range(6):
+        box((.014, .008, .014), (-.011 + .022 * (i % 2), -.016, .06 - .025 * (i // 2)), mat("#dfe4ec", .5), e, bevel=.003)
+    return e
+
+
+def vase(at, parent=None, rot=(0, 0, 0), color="#4a78c8"):
+    e = empty(at, parent, rot)
+    lathe([(.001, 0), (.07, 0), (.12, .1), (.125, .18), (.07, .29), (.055, .33), (.075, .37), (.06, .37), (.04, .33), (.001, .3)], (0, 0, 0), mat(color, .2, coat=.8), e, smooth=1)
+    tube(.126, .03, (0, 0, .16), mat("#f6f1e8", .4), e, bevel=.005)
+    return e
+
+
+def stool(at, parent=None, rot=(0, 0, 0), color="#b98044"):
+    """A small round table, for things to be picked up from."""
+    e = empty(at, parent, rot)
+    tube(.21, .045, (0, 0, .53), mat(color, .5), e), tube(.03, .5, (0, 0, .26), mat("#6e4224", .5), e), tube(.15, .03, (0, 0, .015), mat("#6e4224", .5), e)
+    return e
+
+
+def tv(at, parent=None, rot=(0, 0, 0), color="#7cc8ff"):
+    """A television on its low cupboard, picture on."""
+    e = empty(at, parent, rot)
+    box((1.15, .4, .42), (0, .02, .21), mat("#8f5a33", .5), e, bevel=.03), box((.5, .012, .28), (-.27, -.185, .21), mat("#a86f42", .5), e, bevel=.01), box((.5, .012, .28), (.27, -.185, .21), mat("#a86f42", .5), e, bevel=.01)
+    box((.3, .16, .05), (0, 0, .45), mat("#1b1d24", .3), e, bevel=.015), box((1.1, .07, .68), (0, 0, .82), mat("#1b1d24", .3), e, bevel=.02)
+    box((1.02, .01, .6), (0, -.034, .82), mat(color, .3, glow=.7), e, bevel=0)
+    ball((.12, .008, .12), (-.2, -.038, .86), mat("#ffd54a", .5, glow=1.0), e), box((1.02, .008, .16), (0, -.038, .6), mat("#5fae62", .5, glow=.5), e, bevel=0)
+    return e
+
+
+def toilet(at, parent=None, rot=(0, 0, 0), color="#ffffff"):
+    e, white = empty(at, parent, rot), mat(color, .15, coat=1)
+    lathe([(.02, 0), (.17, 0), (.14, .15), (.2, .34), (.24, .4), (.23, .44), (.02, .44)], (0, -.12, 0), white, e, smooth=1), box((.5, .22, .45), (0, .25, .62), white, e, bevel=.06, seg=5)
+    ball((.24, .29, .03), (0, -.12, .45), mat("#f3f0e8", .3), e)
+    return e
+
+
+def bathtub(at, parent=None, rot=(0, 0, 0), color="#ffffff"):
+    """An open tub with water in it: whoever lies in it is seen from the chest up."""
+    e, white = empty(at, parent, rot), mat(color, .15, coat=1)
+    for y in (-.42, .42):
+        box((1.9, .1, .52), (0, y, .32), white, e, bevel=.045, seg=5)
+    for x in (-.9, .9):
+        box((.1, .9, .52), (x, 0, .32), white, e, bevel=.045, seg=5)
+    box((1.8, .8, .1), (0, 0, .11), white, e, bevel=.03), box((1.76, .8, .02), (0, 0, .46), mat("#8ed3ea", .05, coat=1), e, bevel=0)
+    for x in (-.75, .75):
+        for y in (-.32, .32):
+            ball(.06, (x, y, .05), mat("#d5d8de", .15, 1.0), e, seg=16)
+    for i in range(9):
+        ball(.07 + .02 * (i % 3), (-.2 + i * .11, -.2 + .13 * (i % 4), .47), mat("#fbfdff", .6), e, seg=14)
+    return e
+
+
+WALLS = {"living_room": ("#6fb7ac", "#c98f56", "wood"), "kitchen": ("#f2c879", "#efe6d6", "tiles"), "bathroom": ("#9fd3e0", "#f2f2ee", "tiles"), "office": ("#a9b8d6", "#6e7486", None),
+         "store": ("#f4f0e4", "#dcd8cc", "tiles"), "street": ("#8fc0d9", "", None)}
+WALL_Y = .95                     # where the wall with the door or window in it stands: right behind the people
+SILL, WINDOW = .95, (.98, .82)   # how high the window begins, and its size
+DOOR = (.94, 2.06)
+
+
+def front_wall(kind, x, color, trim="#f4efe4"):
+    """A wall right behind the people with a door or a window in it, or plain. Returns the part that swings open."""
+    w, t, y, leaf = mat(color, .9), mat(trim, .7), WALL_Y + .05, None
+    hole = {"door": (DOOR[0], 0, DOOR[1]), "window": (WINDOW[0], SILL, SILL + WINDOW[1])}.get(kind)
+    if not hole:
+        box((9, .1, 3.1), (0, y, 1.55), w, bevel=0)
+    else:
+        wide, low, high = hole
+        for a, b in ((-4.5, x - wide / 2), (x + wide / 2, 4.5)):
+            box((b - a, .1, 3.1), ((a + b) / 2, y, 1.55), w, bevel=0)
+        box((wide, .1, 3.1 - high), (x, y, (3.1 + high) / 2), w, bevel=0)
+        if low:
+            box((wide, .1, low), (x, y, low / 2), w, bevel=0)
+        for k in (-1, 1):
+            box((.09, .16, high - low + .09), (x + k * (wide / 2 + .03), y - .01, (high + low) / 2 + .02), t, bevel=.012)
+        box((wide + .2, .17, .09), (x, y - .01, high + .04), t, bevel=.012)
+        if low:
+            box((wide + .24, .24, .06), (x, y - .04, low - .02), t, bevel=.012)
+            leaf = empty((x - wide / 2, y + .06, (low + high) / 2))                # the sash, open to the inside
+            for z in (-1, 1):
+                box((wide, .03, .05), (wide / 2, 0, z * (high - low) / 2), t, leaf, bevel=.008)
+            for k in (0, .5, 1):
+                box((.045, .03, high - low), (wide * k, 0, 0), t, leaf, bevel=.008)
+        else:
+            leaf, d = empty((x - wide / 2, y, 0)), mat("#c8693f", .5)
+            box((wide, .06, high), (wide / 2, 0, high / 2), d, leaf, bevel=.012)
+            for z, h in ((.55, .7), (1.48, .85)):
+                box((wide - .3, .012, h), (wide / 2, -.034, z), mat("#b55a33", .5), leaf, bevel=.01)
+            ball(.042, (wide - .1, -.085, 1.0), mat("#e8c15a", .25, .8), leaf), tube(.03, .03, (wide - .1, -.045, 1.0), mat("#e8c15a", .25, .8), leaf, (math.pi / 2, 0, 0))
+        box((wide + 1.6, .05, 3), (x, y + 1.3, 1.5), mat("#3a3348", .9), bevel=0)      # the dark room behind
+    if not hole or not hole[1]:
+        box((9, .05, .13), (0, y - .06, .065), t, bevel=.01) if not hole else [box((b - a, .05, .13), ((a + b) / 2, y - .06, .065), t, bevel=.01) for a, b in ((-4.5, x - hole[0] / 2 - .07), (x + hole[0] / 2 + .07, 4.5))]
+    return leaf
+
+
+def hallway(shot, spec):
+    """The place seen straight at one of its walls: the floor and light it always has, without its furniture. Returns the part that opens."""
+    place, recipe = shot["set"], ((shot.get("learned") or {}).get("place") or {}).get(shot["set"])
+    color, floor, boards = (recipe["wall"], recipe["floor"], recipe.get("boards")) if recipe and recipe.get("inside") else WALLS.get(place, WALLS["street"])
+    if floor:
+        shell(shot, color, floor, boards, window=False)
+        light("AREA", (.3, -2.6, 2.7), 60, "#fff0d8", 1.6, (0, .9, 1.1))
+    else:
+        (OWN_PLACES.get(place) or SETS[place])(shot)
+        light("AREA", (.4, -3.2, 2.9), 120 if shot.get("night", True) else 40, "#fff0d8", 1.8, (0, .9, 1.1))
+    leaf = front_wall(spec["kind"], spec.get("x", 0), color)
+    if spec["kind"] != "wall" and floor:                            # a picture, so it isn't a bare wall
+        side = -1 if spec.get("x", 0) > .2 else 1
+        box((.4, .03, .5), (spec.get("x", 0) + side * 1.02, WALL_Y - .02, 1.75), mat("#2c2a2a", .5), bevel=.01), box((.32, .035, .42), (spec.get("x", 0) + side * 1.02, WALL_Y - .022, 1.75), mat("#ef7f5a", .8), bevel=0)
+    if leaf:
+        leaf.rotation_euler[2] = math.radians(spec.get("open", 0))
+    return leaf
+
+
 # what stands or lies somewhere: (maker, natural colour)
 THINGS = {"bottle": bottle, "glass": glass, "slipper": slipper, "bucket": bucket, "phone": phone, "pan": pan, "hammer": hammer, "pizza": pizza,
           "money": money, "cake": cake, "sign": sign, "boxes": boxes, "parcel": parcel, "pizza boxes": pizza_boxes, "ladder": ladder, "cat": cat, "duck": duck, "hole": hole, "car": car,
           "police car": police_car, "truck": truck, "toast": toast, "paper": paper, "screen": screen, "printer": printer,
-          "megaphone": megaphone, "dog": dog, "beam": beam, "cookie": cookie, "chair": chair, "clock": clock, "bed": bed, "knife": knife}
+          "megaphone": megaphone, "dog": dog, "beam": beam, "cookie": cookie, "chair": chair, "clock": clock, "bed": bed, "knife": knife,
+          "notice": notice, "remote": remote, "vase": vase, "stool": stool, "tv": tv, "toilet": toilet, "bathtub": bathtub}
 # how each is held: where it sits in the hand, and how it's turned
 HOLDS = {"parcel": ((0, -.12, -.1), (math.pi * .5, 0, 0)), "bottle": ((0, -.05, -.1), (math.pi * .5, 0, 0)), "glass": ((0, -.05, -.1), (math.pi * .5, 0, 0)),
          "slipper": ((0, -.02, -.17), (math.pi * .5, 0, math.pi)), "phone": ((0, -.055, -.05), (math.pi * .5, 0, 0)),
-         "bucket": ((0, 0, -.33), (0, 0, 0)), "pan": ((0, .0, -.3), (-math.pi * .5, 0, 0)), "hammer": ((0, -.13, -.04), (math.pi * .5, 0, 0)),
+         "bucket": ((0, 0, -.33), (0, 0, 0)), "pan": ((0, .0, -.3), (math.pi * .5, 0, 0)), "hammer": ((0, -.13, -.04), (math.pi * .5, 0, 0)),
          "money": ((0, -.08, -.05), (.4, 0, 0)), "pizza": ((0, -.2, -.05), (math.pi * .5, 0, 0)), "cookie": ((0, -.12, -.07), (math.pi * .5, 0, 0)), "cake": ((0, -.2, -.07), (math.pi * .5, 0, 0)),
          "sign": ((0, .0, -.05), (math.pi * .5, 0, 0)), "paper": ((0, .2, -.13), (math.pi * .5, 0, 0)), "duck": ((0, -.1, -.05), (math.pi * .5, 0, 0)), "cat": ((0, -.18, -.1), (math.pi * .5, 0, 0)), "dog": ((0, -.22, -.1), (math.pi * .5, 0, 0)), "megaphone": ((0, -.27, .06), (0, 0, 0)),
-         "clock": ((0, -.12, -.1), (math.pi * .5, 0, 0)), "knife": ((0, -.02, -.05), (math.pi * .75, 0, 0))}
+         "clock": ((0, -.12, -.1), (math.pi * .5, 0, 0)), "knife": ((0, -.02, -.05), (math.pi * .75, 0, 0)),
+         "notice": ((0, .1, -.16), (math.pi * .5, 0, 0)), "remote": ((0, -.06, -.05), (math.pi * .5, 0, 0)), "vase": ((0, -.12, -.1), (math.pi * .5, 0, 0))}
 
 
 # ------------------------------------------------------------------------------------------ places
@@ -1758,12 +1903,12 @@ def bathroom(shot):
     for i in range(9):
         box((7, .012, .012), (0, 1.946, .3 + i * .3), mat("#dff1f5", .5), bevel=0)
     white, chrome = mat("#ffffff", .15, coat=1), mat("#d5d8de", .15, 1.0)
-    e = empty((-1.0, 1.25, 0))                                       # tub
-    box((1.9, .95, .55), (0, 0, .33), white, e, bevel=.2, seg=8), box((1.6, .68, .06), (0, 0, .6), mat("#8ed3ea", .05, coat=1), e, bevel=.02)
-    tube(.02, .4, (-.75, .4, .8), chrome, e), tube(.018, .2, (-.75, .31, .98), chrome, e, (math.pi / 2, 0, 0))
-    e = empty((1.75, 1.35, 0))                                       # toilet
-    lathe([(.02, 0), (.17, 0), (.14, .15), (.2, .34), (.24, .4), (.23, .44), (.02, .44)], (0, -.12, 0), white, e, smooth=1), box((.5, .22, .45), (0, .25, .62), white, e, bevel=.06, seg=5)
-    ball((.24, .29, .03), (0, -.12, .45), mat("#f3f0e8", .3), e)
+    gone = shot.get("without") or []                                 # it's one of the things that do something in this shot
+    if "bathtub" not in gone:
+        bathtub((-1.0, 1.25, 0))
+        tube(.02, .4, (-1.75, 1.72, .8), chrome), tube(.018, .2, (-1.75, 1.63, .98), chrome, rot=(math.pi / 2, 0, 0))
+    if "toilet" not in gone:
+        toilet((1.75, 1.35, 0))
     box((.62, .42, .12), (.55, 1.65, .84), white, bevel=.05, seg=5), tube(.06, .8, (.55, 1.7, .4), white)
     tube(.015, .16, (.55, 1.78, .97), chrome), box((.62, .03, .8), (.55, 1.93, 1.62), mat("#b98044", .5)), box((.54, .035, .72), (.55, 1.925, 1.62), mat("#dfeef5", .03, 1.0), bevel=0)
     lathe([(.001, 0), (.6, 0), (.62, .015), (.001, .02)], (.1, .1, 0), mat("#f6b0b8", .95), smooth=0, seg=48)
@@ -2154,6 +2299,510 @@ def learn(shot):
     return got.get("person") or {}
 
 
+# ------------------------------------------------------------------------------------------ choreography
+# What really happens between people and things (planned in action.py): somebody walks to a thing, the hand lands on it, it goes with the hand, it's stuck to
+# the door, it flies and breaks. A person brings "beats", a thing its "events"; both are written into every frame, on top of what perform() made.
+UPPER_ARM, FOREARM = .28, .30    # shoulder to elbow, elbow to the middle of the hand
+REACH = .555
+
+
+def _span(keys, t):
+    """(the key before t, the one after, how far between them 0-1, softly)."""
+    if t <= keys[0][0]:
+        return keys[0], keys[0], 0.0
+    for a, b in zip(keys, keys[1:]):
+        if t < b[0]:
+            return a, b, _smooth((t - a[0]) / max(1e-4, b[0] - a[0]))
+    return keys[-1], keys[-1], 0.0
+
+
+def _between(keys, t):
+    a, b, u = _span(keys, t)
+    return [p + (q - p) * u for p, q in zip(a[1:], b[1:])]
+
+
+def _walked(c, n):
+    """Where somebody is in every frame: [(x, y, turn in radians)], from their "root" keys, or None when perform() decides."""
+    keys = (c.get("beats") or {}).get("root")
+    if not keys:
+        return None
+    return [(x, y, math.radians(a)) for x, y, a in (_between(keys, i / fps()) for i in range(max(2, round(n * fps()) + 1)))]
+
+
+def _world(p):
+    return p.root.matrix_basis @ p.hips.matrix_basis @ p.spine.matrix_basis
+
+
+def _palm(p, side, body=None):
+    return (body or _world(p)) @ (p.arm[side].matrix_basis @ (p.fore[side].matrix_basis @ Vector((0, 0, -FOREARM))))
+
+
+def _to(p, side, goal, body, w=1.0):
+    """Bends one arm so the hand is at `goal`: shoulder and elbow worked out like a real arm, the elbow pointing down and out. w = how much of it."""
+    x = 1 if side == "L" else -1
+    shoulder = p.arm[side].location
+    v = body.inverted() @ goal - shoulder
+    d = min(UPPER_ARM + FOREARM - .012, max(.09, v.length))
+    u = v.normalized() if v.length > 1e-5 else Vector((0, -1, 0))
+    hint = Vector((x * .55, .5, -.75))
+    out = hint - u * hint.dot(u)
+    out = out.normalized() if out.length > 1e-4 else Vector((x, 0, 0))
+    cos = lambda a, b, c: max(-1.0, min(1.0, (a * a + b * b - c * c) / (2 * a * b)))      # noqa: E731
+    lift = math.acos(cos(UPPER_ARM, d, FOREARM))
+    along = u * math.cos(lift) + out * math.sin(lift)
+    back = (out - along * out.dot(along)).normalized()
+    m = Matrix((back.cross(-along), back, -along)).transposed()      # the arm hangs along its own -Z, and the elbow bends to -Y
+    bend = math.acos(cos(UPPER_ARM, FOREARM, d)) - math.pi
+    q, f = m.to_quaternion(), Euler((bend, 0, 0)).to_quaternion()
+    if w < 1:
+        q, f = p.arm[side].rotation_euler.to_quaternion().slerp(q, w), p.fore[side].rotation_euler.to_quaternion().slerp(f, w)
+    p.arm[side].rotation_euler, p.fore[side].rotation_euler = q.to_euler("XYZ"), f.to_euler("XYZ")
+
+
+def choreograph(p, c, n, paths):
+    """Writes a person's beats over what perform() made: the way they go, how they bend, where the hands are, what they look at."""
+    s, b, f = bpy.context.scene, c["beats"], fps()
+    path, frames, size = paths[c["who"]], max(2, round(n * fps()) + 1), p.root.scale[2]
+    rooted, seat, steps = bool(b.get("root")), b.get("seat"), [0.0]
+    for q, r in zip(path, path[1:]):
+        steps.append(steps[-1] + math.hypot(r[0] - q[0], r[1] - q[1]))
+    base, want = [], []
+    joints = p.joints
+
+    def pose(i, down=0.0, arms=True):
+        """Everything for one frame except keys. down = how far they bend to get at something low."""
+        for o, (loc, rot) in zip(joints, base[i]):
+            o.location, o.rotation_euler = loc, rot
+        t = i / f
+        x, y, turn = path[i]
+        if rooted:
+            p.root.location, p.root.rotation_euler = (x, y, p.ground), (0, 0, turn)
+            fast = (steps[min(i + 1, frames - 1)] - steps[max(0, i - 1)]) * f / 2 / size
+            if fast > .12:
+                stride, phase = .62 * min(1, fast / .9), math.pi * steps[i] / (.46 * size)
+                for side, k in (("L", 0), ("R", math.pi)):
+                    p.leg[side].rotation_euler = (-stride * math.sin(phase + k), 0, 0)
+                    p.shin[side].rotation_euler = (.12 + stride * 1.2 * max(0, math.cos(phase + k)), 0, 0)
+                p.root.location[2] += .02 * abs(math.sin(phase)) * min(1, fast)
+                p.spine.rotation_euler[0] += min(.22, fast * .07)
+        lean = _between(b["lean"], t)[0] if b.get("lean") else 0.0
+        low = 0.0
+        if seat:
+            u = _smooth((t - seat["t"]) / .45) if seat["t"] > 0 else 1.0
+            (sx, sy, sz), kind = seat["at"], seat["kind"]
+            if kind == "stuck":
+                a = seat["tip"] * u
+                hip = Vector((sx, sy, sz)) * u + Vector((x, y, p.ground + .62 * size)) * (1 - u)
+                p.root.rotation_euler = (a, 0, turn)
+                up = Euler((a, 0, turn)).to_matrix() @ Vector((0, 0, .62 * size))
+                p.root.location = hip - up
+                p.head.rotation_euler[0] = p.head.rotation_euler[0] * (1 - u) - .55 * u
+                p.neck.rotation_euler[0] = -.35 * u
+                for side, k in (("L", 0), ("R", math.pi)):
+                    p.leg[side].rotation_euler = (-.45 * u * math.sin(t * 13 + k) - .1, 0, 0)
+                    p.shin[side].rotation_euler = (.5 * u + .45 * u * math.sin(t * 13 + k + 1), 0, 0)
+            else:
+                z = sz - .49 * size
+                p.root.location = Vector((x, y, p.ground)).lerp(Vector((sx, sy, z)), u) + Vector((0, 0, .06 * math.sin(math.pi * u) if u < 1 else 0))
+                for side, k in (("L", 1), ("R", -1)):
+                    p.leg[side].rotation_euler = (-1.5 * u, 0, k * (.12 if kind == "tub" else .18) * u)
+                    p.shin[side].rotation_euler = ((1.45 if kind == "sit" and sz > .3 else .15) * u, 0, 0)
+                lean += (-.42 if kind == "tub" else 0) * u
+                if seat.get("off") is not None and t > seat["off"]:         # blown off it, once around, down on the floor
+                    v = min(1.0, (t - seat["off"]) / .55)
+                    end = Vector((*seat["to"], .03 - .49 * size))
+                    p.root.location = Vector((sx, sy, z)).lerp(end, v) + Vector((0, 0, 1.1 * math.sin(math.pi * v)))
+                    p.root.rotation_euler[0] = -2 * math.pi * v
+                    for side in "LR":
+                        p.shin[side].rotation_euler[0] *= 1 - v
+        elif down > 0:
+            low = min(1.32, max(0.0, down - .25) * 1.02)
+            lean += min(1.35, .85 * down)
+        if low:
+            p.root.location[2] -= .54 * (1 - math.cos(low)) * size
+            for side in "LR":
+                p.leg[side].rotation_euler[0] -= low
+                p.shin[side].rotation_euler[0] += 2 * low
+        p.spine.rotation_euler[0] += lean
+        if lean > .3 and not (seat and seat["kind"] == "stuck"):
+            p.head.rotation_euler[0] -= .4 * (lean - .3)
+        body = _world(p)
+        if arms:
+            for side in "LR":
+                keys = b.get(side)
+                if keys:
+                    goal, w = hand(side, keys, t, body)
+                    if w > 0:
+                        _to(p, side, goal, body, w)
+        look = b.get("look")
+        if look:
+            a, z, u = _span(look, t)
+            q, r = (gaze(k[1], body, i) for k in (a, z))
+            yaw, nod = q[0] + (r[0] - q[0]) * u, q[1] + (r[1] - q[1]) * u
+            p.neck.rotation_euler[2] = .8 * yaw
+            p.neck.rotation_euler[0] = (0 if not seat or seat["kind"] != "stuck" else p.neck.rotation_euler[0]) - .5 * nod
+            for side in "LR":
+                p.lid[side].location = (max(-.022, min(.022, yaw * .02)), -.012, max(-.022, min(.022, nod * .04)))
+
+    def gaze(at, body, i):
+        eye = p.root.matrix_basis @ Vector((0, 0, 1.4))
+        if at == "camera":
+            to = Vector((0, -4.0, 1.3))
+        elif isinstance(at, str):
+            q = paths.get(at)
+            to = Vector((*q[min(i, len(q) - 1)][:2], 1.3)) if q else Vector((0, -4.0, 1.3))
+        else:
+            to = Vector(at)
+        v = to - eye
+        yaw = (math.atan2(v.x, -v.y) - p.root.rotation_euler[2] + math.pi) % (2 * math.pi) - math.pi
+        return max(-1.25, min(1.25, yaw)), max(-.8, min(.5, math.atan2(v.z, max(.3, math.hypot(v.x, v.y)))))
+
+    def spot(k, side, body, i):
+        """Where one hand key is in the world, or None for a hand that's free. {"w"} = a point, {"b"} = in front of the body, {"p"} = on somebody."""
+        if k is None:
+            return None
+        if "w" in k:
+            return Vector(k["w"])
+        if "b" in k:
+            return p.root.matrix_basis @ Vector(k["b"])
+        q = paths[k["p"]][i]
+        a = Vector(k["at"])
+        return Vector((q[0], q[1], 0)) + (Euler((0, 0, q[2])).to_matrix() @ a if k.get("turns") else a)
+
+    def hand(side, keys, t, body):
+        a, z, u = _span(keys, t)
+        i = min(frames - 1, round(t * f))
+        q, r = spot(a[1], side, body, i), spot(z[1], side, body, i)
+        if q is None and r is None:
+            return None, 0
+        free = _palm(p, side, body)
+        w = 1.0 if q is not None and r is not None else min(1.0, 2.5 * (u if q is None else 1 - u))
+        q, r = q if q is not None else free, r if r is not None else free
+        goal = q.lerp(r, u)
+        if a[1] is not None and z[1] is not None and a is not z and (r - q).length > .5 and "swing" not in (z[1] or {}):
+            goal.z += .1 * math.sin(math.pi * u)                    # hands travel in an arc
+        return goal, w
+
+    for i in range(frames):
+        s.frame_set(1 + i)
+        base.append([(tuple(o.location), tuple(o.rotation_euler)) for o in joints])
+    for i in range(frames):                                         # how far down must they go to get at it?
+        need = 0.0
+        if not seat and (b.get("L") or b.get("R")):
+            for k in range(33):
+                need = k * .05
+                pose(i, need, arms=False)
+                body, far = _world(p), 0.0
+                for side in "LR":
+                    if b.get(side):
+                        goal, w = hand(side, b[side], i / f, body)
+                        a, z, _ = _span(b[side], i / f)
+                        if w >= 1 and any(q and "b" not in q for q in (a[1], z[1])):
+                            far = max(far, (goal - body @ p.arm[side].location).length / size)
+                if far <= REACH:
+                    break
+            else:
+                need = min(range(33), key=lambda k: abs(k * .05 - .35)) * .05      # it can't be reached: a little is better than folding up
+        want.append(need)
+    wide = [max(want[max(0, i - 3):i + 4]) for i in range(frames)]
+    for i in range(frames):
+        pose(i, sum(wide[max(0, i - 3):i + 4]) / len(wide[max(0, i - 3):i + 4]))
+        for o in joints:
+            o.keyframe_insert("location", frame=1 + i), o.keyframe_insert("rotation_euler", frame=1 + i)
+        for side in "LR":
+            p.lid[side].keyframe_insert("location", frame=1 + i)
+    if rooted:
+        p.path = [(x, y, p.ground) for x, y, _ in path]
+        p.home = path[-1][:2]
+
+
+def nudge(p, shift, n):
+    """Somebody who was pushed or hit goes with it: [[t, dx, dy]...] added to where they are."""
+    s, rows = bpy.context.scene, []
+    for i in range(max(2, round(n * fps()) + 1)):
+        s.frame_set(1 + i)
+        dx, dy = _between(shift, i / fps())
+        rows.append((p.root.location[0] + dx, p.root.location[1] + dy))
+    for i, (x, y) in enumerate(rows):
+        p.root.location[0], p.root.location[1] = x, y
+        p.root.keyframe_insert("location", index=0, frame=1 + i), p.root.keyframe_insert("location", index=1, frame=1 + i)
+
+
+FRAGILE = ("glass", "bottle", "vase", "cake")                       # only pieces are left; everything else stays there, smashed
+
+
+def _bounds(e):
+    bpy.context.view_layer.update()
+    pts = [o.matrix_world @ Vector(q) for o in e.children_recursive if o.type in ("MESH", "FONT", "CURVE") for q in o.bound_box]
+    return (Vector([min(q[i] for q in pts) for i in range(3)]), Vector([max(q[i] for q in pts) for i in range(3)])) if pts else (Vector((-.1,) * 3), Vector((.1,) * 3))
+
+
+def _damage(e, kind, seed):
+    """A hole with cracks on the front of a thing, hidden until it breaks."""
+    lo, hi = _bounds(e)
+    inv, r = e.matrix_world.inverted(), random.Random(seed)
+    if kind == "tv":                                                # the screen, not its cupboard
+        lo = Vector((lo.x + .05, lo.y, lo.z + .5 * (hi.z - lo.z)))
+        lo.y = e.matrix_world.translation.y - .04 * e.scale[0]
+    mid, wide, high = (lo + hi) / 2, hi.x - lo.x, hi.z - lo.z
+    big = min(wide, high) * .42
+    d = empty(inv @ Vector((mid.x, lo.y - .012, mid.z)), e)
+    k = 1 / max(.01, e.scale[0])
+    pts, m = [], 15
+    for i in range(m):
+        a, q = 2 * math.pi * i / m, big * (r.uniform(.75, 1.05) if i % 2 else r.uniform(.38, .6))
+        pts.append((k * math.cos(a) * q * min(1.5, wide / max(.01, high)), 0, k * math.sin(a) * q))
+    me = bpy.data.meshes.new("hole")
+    me.from_pydata([(0, 0, 0)] + pts, [], [(0, i + 1, (i + 1) % m + 1) for i in range(m)])
+    o = bpy.data.objects.new("hole", me)
+    bpy.context.collection.objects.link(o)
+    _place(o, (0, 0, 0), mat("#0b0a10", 1), d, (0, 0, 0))
+    for i in range(9):
+        a, q = 2 * math.pi * i / 9 + r.uniform(-.2, .2), big * r.uniform(1.0, 1.45)
+        box((k * q * .9, .004 * k, .011 * k), (k * math.cos(a) * q * .75, -.004 * k, k * math.sin(a) * q * .62), mat("#ffffff", .3, glow=.5), d, (0, -a, 0), bevel=0)
+    return d
+
+
+def _colors(e):
+    """The materials a thing is made of, for its pieces."""
+    out = []
+    for o in e.children_recursive:
+        out += [m.material for m in o.material_slots if m.material and m.material not in out]
+    return out or [mat("#cfc8ba", .6)]
+
+
+def _pieces(e, kind, t, n, way, seed):
+    """Bits that burst off a thing at t and stay on the floor. t < 0: they lie there already."""
+    lo, hi = _bounds(e)
+    mid, r, ms, size = (lo + hi) / 2, random.Random(seed), _colors(e), max(hi - lo)
+    if kind == "tv":
+        mid.z = lo.z + .72 * (hi.z - lo.z)
+    if kind == "vase":
+        ms = ms * 2
+    for i in range(22 if size > .5 else 15):
+        k = min(.13, max(.028, size * r.uniform(.07, .17)))
+        me = bpy.data.meshes.new("bit")
+        me.from_pydata([(-k, 0, -k * .6), (k * .9, 0, -k * .5), (k * r.uniform(-.4, .4), 0, k), (0, k * .35, 0)], [], [(0, 1, 2), (0, 3, 1), (1, 3, 2), (2, 3, 0)])
+        o = bpy.data.objects.new("bit", me)
+        bpy.context.collection.objects.link(o)
+        _place(o, (0, 0, 0), mat("#0b0a10", .4) if kind == "tv" and i % 3 == 0 else mat("#bfe0ff", .15, coat=1) if kind == "tv" else ms[i % len(ms)], None, (0, 0, 0))
+        a, far = r.uniform(0, 6.283), r.uniform(.25, .62 + .4 * size)
+        at = Vector((mid.x + r.uniform(-.3, .3) * (hi.x - lo.x), lo.y - .02, mid.z + r.uniform(-.25, .25) * (hi.z - lo.z)))
+        end = Vector((mid.x + math.cos(a) * far + way * .2, min(lo.y - .06, mid.y - abs(math.sin(a)) * far * .9), .02))
+        spin = Vector((r.uniform(5, 12), r.uniform(-9, 9), r.uniform(-9, 9)))
+        flat = Vector((1.57, 0, r.uniform(0, 6)))
+        if t < 0:
+            o.location, o.rotation_euler = end, flat
+            continue
+        last = r.uniform(.42, .7)
+        key(o, "scale", 0, (.0001,) * 3), key(o, "scale", max(.001, t - .01), (.0001,) * 3), key(o, "scale", t + .02, (1, 1, 1))
+        for j in range(9):
+            u = j / 8
+            q = at.lerp(end, u)
+            q.z = at.z + (end.z - at.z) * u * u + .55 * u * (1 - u)
+            key(o, "location", t + u * last, q), key(o, "rotation_euler", t + u * last, flat + spin * (1 - u))
+
+
+def blast(at, t, n, seed=3):
+    """An explosion: a flash, a ball of fire that opens, smoke and sparks."""
+    r = random.Random(seed)
+    for i in range(16):
+        a, z = r.uniform(0, 6.28), r.uniform(-.2, 1)
+        o, c = ball(r.uniform(.1, .2), at, mat(("#fff2b0", "#ffb52e", "#f2662a")[i % 3], 1, glow=(5, 3.4, 2.4)[i % 3]), seg=16), r.uniform(.3, .85)
+        to = Vector(at) + Vector((math.cos(a) * c, -abs(math.sin(a)) * c * .5, .1 + z * c))
+        key(o, "scale", 0, (.0001,) * 3), key(o, "scale", max(.001, t - .01), (.0001,) * 3), key(o, "scale", t + .09, (2.0,) * 3), key(o, "scale", t + .32, (1.5,) * 3), key(o, "scale", t + .55, (.0001,) * 3)
+        key(o, "location", t, at), key(o, "location", t + .13, Vector(at).lerp(to, .8)), key(o, "location", t + .55, to + Vector((0, 0, .25)))
+    for i in range(14):
+        a, c = r.uniform(0, 6.28), r.uniform(.2, .8)
+        o = ball(r.uniform(.14, .26), at, mat(("#5d5a63", "#77737d", "#48454d")[i % 3], 1), seg=16)
+        to = Vector(at) + Vector((math.cos(a) * c, math.sin(a) * .3 * c, .5 + r.uniform(0, .9)))
+        key(o, "scale", 0, (.0001,) * 3), key(o, "scale", max(.001, t + .12), (.0001,) * 3), key(o, "scale", t + .5, (1.2,) * 3), key(o, "scale", t + 2.2, (.9,) * 3)
+        key(o, "location", t + .12, at), key(o, "location", t + .5, Vector(at).lerp(to, .7)), key(o, "location", t + 2.2, to + Vector((0, 0, .5)))
+
+
+def stream(rows, color, n):
+    """Liquid that falls from where a vessel is tipped: rows = [(t, from, to)] while it pours."""
+    r, m = random.Random(8), mat(color, .1, coat=1)
+    for i, (t, a, z) in enumerate(rows):
+        for _ in range(5):
+            o = ball(r.uniform(.03, .065), a, m, seg=10)
+            end = Vector(z) + Vector((r.uniform(-.2, .2), r.uniform(-.06, .06), 0))
+            key(o, "scale", 0, (.0001,) * 3), key(o, "scale", max(.001, t - .01), (.0001,) * 3), key(o, "scale", t + .02, (1, 1, 1.5))
+            for u in (0, .35, .7, 1):
+                q = Vector(a).lerp(end, u)
+                q.z = a[2] + (end.z - a[2]) * u * u
+                key(o, "location", t + .3 * u, q)
+            out = end + Vector((r.uniform(-.3, .3), r.uniform(-.25, -.02), .1))
+            key(o, "location", t + .4, out), key(o, "location", t + .62, (out.x, out.y, .02)), key(o, "scale", t + .62, (1, 1, .4)), key(o, "scale", t + .9, (.0001,) * 3)
+
+
+def act_out(x, people, paths, n, leaf):
+    """One thing with a story of its own in this shot: where it is and what holds it in every frame, and when it breaks."""
+    s, f, frames = bpy.context.scene, fps(), max(2, round(n * fps()) + 1)
+    kind, events, size = x["kind"], sorted(x.get("events") or [], key=lambda e: e["t"]), x.get("size", 1)
+    seed = 3 + len(kind)
+    if kind in ("door", "window", "wall"):
+        if leaf:
+            for e in events:
+                if e["do"] == "open":
+                    key(leaf, "rotation_euler", e["t"], math.radians(e["was"]), 2), key(leaf, "rotation_euler", e["t"] + e["secs"], math.radians(e["deg"]), 2)
+                    if e.get("slam"):
+                        key(leaf, "rotation_euler", e["t"] + e["secs"] + .07, math.radians(e["deg"] + 4), 2), key(leaf, "rotation_euler", e["t"] + e["secs"] + .14, math.radians(e["deg"]), 2)
+                elif e["do"] == "hit":
+                    a = leaf.rotation_euler[2]
+                    for dt, v in ((0, 0), (.04, .05), (.1, -.02), (.18, 0)):
+                        key(leaf, "rotation_euler", e["t"] + dt, a + v, 2)
+        return None
+    kw = {**({"color": x["color"]} if x.get("color") else {}), **({"words": x["text"]} if x.get("text") and (kind in ("notice", "sign", "paper", "parcel", "phone", "clock", "truck", "printer") or kind in OWN_THINGS) else {})}
+    made = _maker(kind)((0, 0, 0), None, (0, 0, 0), **({} if kind == "glass" else kw))
+    made.scale = (size,) * 3
+    tape = _tape(made) if kind == "notice" else []
+    rest = Matrix.LocRotScale(Vector(x["at"]), Euler(x.get("rot") or (0, 0, 0)), Vector((size,) * 3))
+    made.matrix_basis = rest
+    break_t = next((e["t"] for e in events if e["do"] == "break"), None)
+    if x.get("broken"):
+        break_t = -1.0
+    way = next((e.get("way", 1) for e in events if e["do"] == "break"), 1)
+    rows, now, pouring, taped = [], {"do": "rest", "at": x["at"], "rot": x.get("rot") or (0, 0, 0), "t": -1, "tape": x.get("taped")}, [], []
+    for i in range(frames):
+        s.frame_set(1 + i)
+        t = i / f
+        for e in events:
+            if e["do"] in ("held", "rest", "worn", "fly", "with") and now["t"] < e["t"] <= t + 1e-6:
+                now = dict(e, was=rows[-1] if rows else rest, off=None)
+        do = now["do"]
+        if do == "rest":
+            m = Matrix.LocRotScale(Vector(now["at"]), Euler(now.get("rot") or (0, 0, 0)), Vector((size,) * 3))
+        elif do == "worn":
+            q = people[now["by"]]
+            m = q.spine.matrix_world @ Matrix.LocRotScale(Vector((0, -.262 * q.c["belly"] - .02, .3)), Euler((.12, 0, 0)), Vector((size * .78,) * 3))
+        elif do == "with":                                          # dragged or pushed along
+            q = paths[now["by"]]
+            if now["off"] is None:
+                j = min(i, len(q) - 1)
+                now["off"] = Vector((now["was"].translation.x - q[j][0], now["was"].translation.y - q[j][1], now["was"].translation.z))
+            j = min(i, len(q) - 1)
+            m = Matrix.LocRotScale(Vector((q[j][0], q[j][1], 0)) + now["off"], now["was"].to_quaternion(), Vector((size,) * 3))
+        elif do == "fly":
+            u, a, z = (t - now["t"]) / now["secs"], now["was"].translation, Vector(now["to"])
+            land = Vector(now["land"]) if now.get("land") else z
+            if u < 1:
+                q = a.lerp(z, u)
+                q.z += now.get("arc", .3) * 4 * u * (1 - u)
+                turn = Euler((now.get("spin", 6) * u, 0, 0))
+            else:                                                   # bounces off and drops
+                v = min(1.0, (t - now["t"] - now["secs"]) / .38)
+                q = z.lerp(land, v)
+                q.z = z.z + (land.z - z.z) * v * v + (.08 * math.sin(math.pi * v) if land != z else 0)
+                turn = Euler((now.get("spin", 6) * (1 - v) + (now.get("flat", 1.57) * v), 0, .5 * v))
+            m = Matrix.LocRotScale(q, turn, Vector((size,) * 3))
+        else:
+            q, side = people[now["by"]], now["hand"]
+            if side == "both" or now.get("mode") == "up":
+                turn = math.radians(now["yaw"]) if "yaw" in now else q.root.rotation_euler[2]
+                at = (_mid(q) if side == "both" else q.hand[side].matrix_world @ Vector((0, 0, -.03))) + Euler((0, 0, turn)).to_matrix() @ Vector(now.get("off_by") or (0, 0, 0))
+                m = Matrix.LocRotScale(at, Euler((0, 0, turn)), Vector((size,) * 3))
+            else:
+                at, rot = OWN_HOLDS.get(kind) or HOLDS.get(kind, ((0, -.08, -.08), (math.pi * .5, 0, 0)))
+                m = q.hand[side].matrix_world.normalized() @ Matrix.LocRotScale(Vector(at), Euler(rot), Vector((size,) * 3))
+            for e in events:
+                if e["do"] == "pour" and e["t"] <= t:
+                    u = _smooth((t - e["t"]) / .3)
+                    tip = Euler((0, e["way"] * 2.1 * u, 0)).to_matrix().to_4x4()
+                    top = m.translation + Vector((0, 0, .1))
+                    m = Matrix.Translation(top) @ tip @ Matrix.Translation(-top) @ m
+                    if u > .5 and t < e["t"] + e["secs"] and i % 2 == 0:
+                        pouring.append((t, tuple(m @ Vector((0, 0, .2))), tuple(e["to"]), e.get("color") or "#4aa3df"))
+        if "was" in now and do in ("held", "rest", "worn") and t - now["t"] < .14:         # settles into the hand, or onto the door
+            u = _smooth((t - now["t"]) / .14)
+            a, z = now["was"], m
+            m = Matrix.LocRotScale(a.translation.lerp(z.translation, u), a.to_quaternion().slerp(z.to_quaternion(), u), Vector((size,) * 3).lerp(z.to_scale(), u))
+        for e in events:
+            if e["do"] == "hit" and 0 <= t - e["t"] < .4:
+                u = t - e["t"]
+                m = Matrix.Translation(Vector((e.get("way", 1) * .05 * math.exp(-u * 8), 0, 0))) @ m @ Euler((0, e.get("way", 1) * .22 * math.exp(-u * 9) * math.sin(u * 34), 0)).to_matrix().to_4x4()
+        taped.append(bool(now.get("tape")) or do == "worn")
+        rows.append(m)
+    if x.get("tipped") or any(e["do"] == "tip" for e in events):
+        t0 = next((e["t"] for e in events if e["do"] == "tip"), -1)
+        for i in range(frames):
+            u = _smooth((i / f - t0) / .3) if t0 >= 0 else 1
+            rows[i] = rows[i] @ Euler((0, way * .16 * u, 0)).to_matrix().to_4x4()
+    if break_t is not None:
+        at = rows[min(frames - 1, max(0, round(break_t * f)))]
+        made.matrix_basis = at
+        _pieces(made, kind, break_t, n, way, seed)
+        hurt = None if kind in FRAGILE else _damage(made, kind, seed)
+        k = max(1, 1 + round(break_t * f))
+        for o, before, after in ((made, 1, .0001 if kind in FRAGILE else 1), (hurt, .0001, 1)):
+            if o is None:
+                continue
+            if o is hurt:
+                for frame, v in ((1, after if k <= 1 else before), (max(1, k - 1), after if k <= 1 else before), (k, after)):
+                    o.scale = (v,) * 3
+                    o.keyframe_insert("scale", frame=frame)
+        if kind in FRAGILE:
+            rows = [m if i / f < break_t else Matrix.LocRotScale(m.translation, m.to_quaternion(), Vector((.0001,) * 3)) for i, m in enumerate(rows)]
+    for i, m in enumerate(rows):
+        made.location, made.rotation_euler, made.scale = m.translation, m.to_euler("XYZ", made.rotation_euler), m.to_scale()
+        for w in ("location", "rotation_euler", "scale"):
+            made.keyframe_insert(w, frame=1 + i)
+        for o in tape:
+            o.scale = (1 if taped[i] else .0001,) * 3
+            o.keyframe_insert("scale", frame=1 + i)
+    for color in {q[3] for q in pouring}:
+        stream([q[:3] for q in pouring if q[3] == color], color, n)
+    return made
+
+
+def _tape(e):
+    out = []
+    for x in (-1, 1):
+        out.append(box((.17, .006, .055), (x * .25, -.014, .17), mat("#f3c21a", .5), e, (0, x * .7, 0), .002))
+    return out
+
+
+def _mid(p):
+    return (p.hand["L"].matrix_world.translation + p.hand["R"].matrix_world.translation) / 2
+
+
+def snore(x, y, z, n):
+    """Zzz over somebody who sleeps where they sit."""
+    for k in range(int(n / .9) + 2):
+        o, t = text("Z", .11 + .05 * (k % 3), (x, y, z), mat("#ffffff", .6, glow=.6)), (k - 1) * .9
+        key(o, "scale", max(0, t - .01), (.01,) * 3), key(o, "scale", max(0, t + .3), (1,) * 3), key(o, "scale", max(.01, t + 1.7), (.01,) * 3)
+        key(o, "location", max(0, t), (x, y, z)), key(o, "location", max(.01, t + 1.8), (x + .3, y, z + .7))
+
+
+def touching(shot, people, objects, n):
+    """Did it really happen? For every moment something has to be touched: how far the hand or foot is from it, and whether the camera sees that spot
+    [{"t", "who", "what", "gap": metres, "in": 0/1, "free": 0/1, "size": how big the action is in the picture}]."""
+    from bpy_extras.object_utils import world_to_camera_view as view
+    s, cam, out = bpy.context.scene, bpy.context.scene.camera, []
+    for c in shot.get("contacts") or []:
+        s.frame_set(max(1, min(s.frame_end, 1 + round(c["t"] * fps()))))
+        p = people.get(c["who"])
+        if not p:
+            out.append(dict(c, gap=9.0, free=0, size=0.0, **{"in": 0}))
+            continue
+        limbs = [p.head.matrix_world.translation.copy()] if c["with"] == "seat" else [p.shin["R"].matrix_world @ Vector((0, -.12, -.26))] if c["with"] == "foot" else [p.hand[k].matrix_world @ Vector((0, 0, -.03)) for k in ("LR" if c["with"] == "both" else c["with"])]
+        if c.get("on") in people:                                   # somebody who moves
+            to = people[c["on"]].root.matrix_world @ Vector((0, 0, 1.0))
+            gap = min(math.hypot(q.x - to.x, q.y - to.y) for q in limbs) - .24 - c.get("tool", 0)
+        elif c.get("own"):                                          # nothing to reach for: it only has to be seen
+            gap = 0.0
+        else:
+            to = Vector(c["at"])
+            gap = min((q - to).length for q in limbs) - c.get("tool", 0)
+        spot = sum(limbs, Vector()) / len(limbs)
+        q, eye = view(s, cam, spot), cam.matrix_world.translation
+        near, graph = [spot + Vector(o) for o in ((0, 0, 0), (.2, 0, 0), (-.2, 0, 0), (0, 0, .2))], bpy.context.evaluated_depsgraph_get()
+        hit = all(s.ray_cast(graph, eye, (v - eye).normalized(), distance=max(.01, (v - eye).length - .3))[0] for v in near)       # a hand half behind a body still shows
+        a, b = view(s, cam, spot + Vector((0, 0, .3))), view(s, cam, spot - Vector((0, 0, .3)))
+        out.append(dict(c, gap=round(max(0.0, gap), 3), free=0 if hit else 1, size=round(abs(a.y - b.y), 3), **{"in": int(q.z > 0 and .02 < q.x < .98 and .05 < q.y < .97)}))
+    return out
+
+
 # ------------------------------------------------------------------------------------------ camera
 def camera(spec, people, n, W, H):
     c = bpy.data.cameras.new("c")
@@ -2171,7 +2820,7 @@ def camera(spec, people, n, W, H):
         h = p.c["height"] if p else 1
         base.z += spec.get("level", 0) - getattr(p, "low", 0)                             # somebody lying down: the camera comes down too
     dist, height, aim, lens = {"wide": (4.0, 1.5, .85, 30), "medium": (2.45, 1.2, .98, 36), "close": (1.75, 1.42, 1.33, 42),
-                               "low": (2.2, .35, 1.0, 28), "high": (3.0, 2.7, .6, 30), "two": (3.4, 1.3, .92, 34), "far": (9.0, 2.1, 1.6, 32), "house": (8.2, .3, -.95, 36), "down": (2.75, 2.05, .02, 32), "sky": (9.5, 7.5, .3, 34), "thing": (1.35, .75, 0, 42), "screen": (1.3, .5, 0, 42), "face": (1.2, 1.4, 1.36, 47), "shoulder": (2.4, 1.5, 1.2, 36), "top": (1.75, 2.72, .75, 26)}[spec.get("shot", "medium")]
+                               "low": (2.2, .35, 1.0, 28), "high": (3.0, 2.7, .6, 30), "two": (3.4, 1.3, .92, 34), "far": (9.0, 2.1, 1.6, 32), "house": (8.2, .3, -.95, 36), "down": (2.75, 2.05, .02, 32), "sky": (9.5, 7.5, .3, 34), "thing": (1.35, .75, 0, 42), "screen": (1.3, .5, 0, 42), "face": (1.2, 1.4, 1.36, 47), "shoulder": (2.4, 1.5, 1.2, 36), "top": (1.75, 2.72, .75, 26), "act": (1.0, .28, 0, 34)}[spec.get("shot", "medium")]
     a, dist = math.radians(spec.get("angle", 0)), dist * spec.get("back", 1)
     if spec.get("shot") == "sky":
         height *= spec.get("back", 1)
@@ -2252,8 +2901,9 @@ def build(shot, job):
     n = float(shot["seconds"])
     s.frame_start, s.frame_end = 1, max(1, round(n * s.render.fps))
     who = learn(shot)
-    (OWN_PLACES.get(shot["set"]) or SETS[shot["set"]])(shot)
+    leaf = hallway(shot, shot["wall"]) if shot.get("wall") else (OWN_PLACES.get(shot["set"]) or SETS[shot["set"]])(shot) and None
     people, looks, loose = {}, [], []
+    paths = {c["who"]: _walked(c, n) for c in shot.get("cast") or []}      # where everybody is, for whoever touches them
     for c in shot.get("cast") or []:
         if c["who"] in who:
             c = dict(c, look=dict(who[c["who"]]["look"], hood=False, brow_out=0, head=(1, 1, 1), brows=None), wears=who[c["who"]])
@@ -2270,7 +2920,8 @@ def build(shot, job):
             for side in "LR":
                 key(p.eye[side], "scale", 0, .06, 2)
         else:
-            p.blink(n, len(people))
+            if not (c.get("beats") or {}).get("asleep"):
+                p.blink(n, len(people))
         sideways = abs(math.sin(math.radians(c.get("turn", 0)))) > .5
         room = (8.0 if c.get("far") else 2.2) if shot["set"] == "street" and sideways else 1.7 if sideways else .9
         room = 0.0 if c.get("stays") else room                      # on a treadmill or a stage: on the spot
@@ -2319,6 +2970,29 @@ def build(shot, job):
                 k = .25 - z * .11
                 ball((r.uniform(.015, .05), .008, r.uniform(.015, .055)), (math.sin(a) * k, -math.cos(a) * k, z), m, p.spine, (0, 0, a))
     leave(loose, n, shot.get("throws") or {})
+    for c in shot.get("cast") or []:                               # first who is only moved, so whoever moves them can follow
+        p, frames = people[c["who"]], max(2, round(n * fps()) + 1)
+        if c.get("shift"):
+            nudge(p, c["shift"], n)
+        if not paths[c["who"]]:
+            paths[c["who"]] = []
+            for i in range(frames):
+                s.frame_set(1 + i)
+                paths[c["who"]].append((p.root.location[0], p.root.location[1], p.root.rotation_euler[2]))
+    for c in shot.get("cast") or []:
+        if c.get("beats"):
+            choreograph(people[c["who"]], c, n, paths)
+            if c["beats"].get("asleep"):
+                a, down = c["beats"]["seat"]["at"], c["beats"]["seat"]["t"]
+                for side in "LR":
+                    if down:
+                        key(people[c["who"]].eye[side], "scale", down + .3, 1, 2)
+                    key(people[c["who"]].eye[side], "scale", down + .45 if down else 0, .06, 2)
+                snore(a[0], a[1] - .25, a[2] + 1.25, n)
+    objects = [act_out(x, people, paths, n, leaf) for x in shot.get("objects") or []]
+    for x in shot.get("blasts") or []:
+        blast(x["at"], x["t"], n)
+    s.frame_set(1)
     wine = mat(shot.get("tint", "#8c1026"), .25, coat=.6)
     for x in shot.get("props") or []:
         k = x["kind"]
@@ -2505,7 +3179,7 @@ def main():
         try:
             people = build(shot, job)
             if job.get("measure"):
-                clips.append({"out": shot["out"], "ok": True, "seen": measure(shot, people)})
+                clips.append({"out": shot["out"], "ok": True, "seen": measure(shot, people), "acts": touching(shot, people, None, float(shot["seconds"]))})
                 continue
             render(shot, job)
             clips.append({"out": shot["out"], "ok": True, "seconds": round(time.time() - t, 1)})

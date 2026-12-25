@@ -239,7 +239,7 @@ def test_a_repair_learns_what_was_missing_first(monkeypatch, box):
     assert "no clown" in told[1] and 'use the person "clown"' in told[1] and db.video(vid)["state"] == "making"
 
 
-REMOTE = {"kind": "thing", "name": "remote", "about": "tv remote", "held": True, "grip": [0, 0, .3], "long": .18,
+REMOTE = {"kind": "thing", "name": "flute", "about": "tv remote", "held": True, "grip": [0, 0, .3], "long": .18,
           "parts": [{"shape": "box", "at": [0, 0, .45], "size": [.2, .1, .9], "round": .04}, {"shape": "ball", "at": [0, -.05, .2], "size": [.03, .02, .03], "repeat": {"n": 4, "step": [0, 0, .15]}}]}
 
 
@@ -261,7 +261,7 @@ def test_what_was_learned_before_gets_one_second_look_and_a_bad_one_is_drawn_aga
     assert not artist.practiced()
     asked = _claude(monkeypatch, [REMOTE], [[4, 8], [8]])
     assert artist.practice() and len(asked) == 3
-    assert artist.ready("thing")["remote"]["box"][2] < .3 and "mop" in artist.ready("thing")
+    assert artist.ready("thing")["flute"]["box"][2] < .3 and "mop" in artist.ready("thing")
     assert artist.practiced() and not artist.practice() and len(asked) == 3
 
 
@@ -270,7 +270,7 @@ def test_a_bad_one_that_doesnt_get_better_isnt_offered_any_more(monkeypatch, box
     db.put("drawings_caught_up", 1)
     _claude(monkeypatch, [REMOTE], [[4], [4], [5]])
     artist.practice()
-    assert "remote" not in artist.ready("thing") and "remote" in artist.known("thing")
+    assert "flute" not in artist.ready("thing") and "flute" in artist.known("thing")
 
 
 def test_a_built_in_drawing_replaces_a_learned_one_of_the_same_name(monkeypatch):

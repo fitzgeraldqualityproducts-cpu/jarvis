@@ -120,8 +120,8 @@ def _rows(kind, states):
 
 def _built_in(kind):
     """Every name that means something without learning. A thing may be called like a spot: the bathtub in the bathroom is part of the room, one on the lawn is a thing."""
-    from builder import stage
-    words = {*stage.CAST, *stage.THINGS, *stage.DOES, *stage.PLACES, *(k.replace("_", " ") for k in stage.PLACES), "camera"}
+    from builder import action, stage
+    words = {*stage.CAST, *stage.THINGS, *action.WALLED, *stage.DOES, *stage.PLACES, *(k.replace("_", " ") for k in stage.PLACES), "camera"}
     return words if kind == "thing" else words | {s for p in stage.PLACES.values() for s in p["spots"]}
 
 

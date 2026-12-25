@@ -24,7 +24,7 @@ def fresh(tmp_path, monkeypatch):
 
 def _dict_keys(name):
     for n in ast.parse(WORKER.read_text(encoding="utf-8")).body:
-        if isinstance(n, ast.Assign) and n.targets[0].id == name:
+        if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == name:
             return {k.value for k in n.value.keys}
 
 
@@ -1282,7 +1282,7 @@ def test_the_rehearsal_steps_back_until_somebody_is_seen(tmp_path, monkeypatch):
     def look(orders, w, h, fps, timeout=900):
         asked.append(len(orders))
         good = {"gus": {"in": 1, "free": 1, "moves": .1, "size": .2}}
-        return [good if o["camera"]["back"] > 1 or i == 0 and len(orders) == 2 else {"gus": {"in": .1, "free": .1, "moves": .1, "size": .2}} for i, o in enumerate(orders)]
+        return [(good if o["camera"]["back"] > 1 or i == 0 and len(orders) == 2 else {"gus": {"in": .1, "free": .1, "moves": .1, "size": .2}}, []) for i, o in enumerate(orders)]
     monkeypatch.setattr(blender, "rehearse", look)
     out, got = make.rehearse(shots, tmp_path)
     assert asked == [2, 1] and "fix" not in out[0] and out[1]["fix"] == {"back": 1.25} and got["hidden"] == []
@@ -1431,15 +1431,15 @@ def test_what_was_missing_is_learned_before_the_new_plan(tmp_path, monkeypatch, 
     from builder import artist
     vid, asked = _directed_video(monkeypatch), []
     _test_pictures(monkeypatch)
-    tub = {"shot": 2, "kind": "thing", "name": "bathtub", "look": "a white tub"}
-    _, plans = _picky(monkeypatch, [[{"shot": 2, "what": "no bathtub"}]], [tub, {"shot": 9, "kind": "thing", "name": "window", "look": "a window"}])
+    tub = {"shot": 2, "kind": "thing", "name": "hot tub", "look": "a white tub"}
+    _, plans = _picky(monkeypatch, [[{"shot": 2, "what": "no hot tub"}]], [tub, {"shot": 9, "kind": "thing", "name": "garage", "look": "a garage"}])
 
     def learn(ids, beat=None, keep=0):
         asked.append(([db.one("SELECT name FROM drawings WHERE id=?", i)["name"] for i in ids], keep))
-        return ["bathtub"]
+        return ["hot tub"]
     monkeypatch.setattr(artist, "learn", learn)
-    assert _checked(vid, tmp_path) and asked == [(["bathtub", "window"], 4)], "parts of a room can be learned as things of their own"
-    assert 'It can be drawn now: use the thing \\"bathtub\\"' in plans[0] and db.video(vid)["meta"]["preview"]["learned"] == ["bathtub"]
+    assert _checked(vid, tmp_path) and asked == [(["hot tub", "garage"], 4)], "parts of a room can be learned as things of their own"
+    assert 'It can be drawn now: use the thing \\"hot tub\\"' in plans[0] and db.video(vid)["meta"]["preview"]["learned"] == ["hot tub"]
 
 
 def test_a_video_is_drawn_without_the_picture_check_when_it_cannot_run(tmp_path, monkeypatch, studio_box):
@@ -1758,7 +1758,7 @@ def test_the_writer_picks_noises_and_they_land_on_their_word():
     ans["scenes"][0]["shots"][1]["sounds"] = [{"noise": "crickets", "word": "badly."}, {"noise": "kazoo", "word": "you"}]
     s = write.tidy(ans)
     assert s["scenes"][0]["shots"][1]["sounds"] == [{"noise": "crickets", "word": "badly."}] and s["scenes"][0]["shots"][0]["sounds"] == []
-    assert "crickets" in write.SHOTS_PROMPT.format(story="", menu="", shot_words=1, fix="", feels="", gag="", learned="", new="", noises=noises.menu())
+    assert "crickets" in write.SHOTS_PROMPT.format(story="", menu="", shot_words=1, fix="", feels="", gag="", learned="", new="", noises=noises.menu(), action="")
     got = _heard(_noisy("so you miss it badly.", sounds=[{"noise": "crickets", "word": "badly"}]))
     assert [(c["noise"], c["t"]) for c in got] == [("crickets", 1.2)]
 

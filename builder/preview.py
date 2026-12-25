@@ -7,7 +7,7 @@ import json
 
 import numpy as np
 
-from builder import artist, ask, blender, db, feel, make, options, stage, write
+from builder import action, artist, ask, blender, db, feel, make, options, stage, write
 from studio.jobs import Interrupted
 
 SIZE = (288, 512)            # the stills are for one look on a sheet
@@ -19,11 +19,14 @@ CALLS = 3                    # needs this many free calls today: the look, the n
 TILE = (216, 384)
 ACROSS, DOWN = 6, 4          # tiles on a sheet
 
-PROMPT = """These sheets show quick test pictures of a 3D cartoon TikTok, before the real drawing, in story order. The number on a picture is its shot; 3a and 3b are the
-same shot at two moments. The words of each shot, its place, and what was planned:
+PROMPT = """These sheets show quick test pictures of a 3D cartoon TikTok, before the real drawing, in story order. The number on a picture is its shot; 3a, 3b and 3c are the
+same shot at two or three moments. The words of each shot, its place, and what was planned:
 {shots}
 
 Find the shots that would come out broken, while they can still be changed. Broken = a viewer would notice something wrong or wouldn't understand the joke:
+- "must_show" lists what has to happen, step by step ("before", "action", "after"). In the pictures a to c the right person has to get to the right thing, really touch it, and leave it
+  the way "after" says. Someone beside the thing, or a gesture in the air, doesn't count, and neither does something that can only be understood from the words
+- a thing somebody uses, or that was attached, moved or broken in an earlier shot, is somewhere else, whole again, or in a hand without having been picked up
 - it shows something else than its words: the wrong action, the wrong person, or the thing the words are about is missing
 - something covers a mouth or eyes, however small it is (food being eaten may touch the mouth, not hide the face)
 - a face or the action is hidden, cut off or far too small, or the camera is inside or behind something
@@ -45,6 +48,8 @@ JSON: {{"broken": [{{"shot": number, "what": "what is wrong with the picture, un
 def moments(shot):
     """When to look, as shares of the shot: once while it's going on, or before and after when something changes halfway."""
     secs = max(.1, shot["seconds"])
+    if action.moments(shot):                                   # before, while it's touched, and how it ends
+        return action.moments(shot)
     turn = max([c.get("next_at") or secs * .45 for c in shot["cast"] if c.get("next")] or [0])
     if turn and secs > .8:
         turn = min(turn, secs - .35) / secs
@@ -83,7 +88,7 @@ def sheets(pictures, folder, name="preview"):
     import cv2
     tiles, files = [], []
     for n, row in pictures.items():
-        for part, f in zip("ab" if len(row) > 1 else " ", row):
+        for part, f in zip("abc" if len(row) > 1 else " ", row):
             t = cv2.resize(cv2.imdecode(np.fromfile(str(f), np.uint8), cv2.IMREAD_COLOR), TILE, interpolation=cv2.INTER_AREA)
             cv2.rectangle(t, (0, 0), (62, 30), (0, 0, 0), -1)
             cv2.putText(t, f"{n}{part}".strip(), (5, 23), cv2.FONT_HERSHEY_SIMPLEX, .7, (255, 255, 255), 2)
@@ -100,7 +105,7 @@ def sheets(pictures, folder, name="preview"):
 
 def look(shots, pictures, folder, name="preview"):
     """({shot number: what's wrong}, the worst first, [what the kit has no drawing for]): one Claude call."""
-    rows = [{"shot": i, "words": x["say"], "place": x["place"], "planned": x["shows"] or make._shows(x), **({"feeling": x["feel"]} if x.get("feel") else {})}
+    rows = [{"shot": i, "words": x["say"], "place": x["place"], "planned": x["shows"] or make._shows(x), **({"must_show": action.plan(x)} if x.get("action") else {}), **({"feeling": x["feel"]} if x.get("feel") else {})}
             for i, x in enumerate(shots, 1) if i in pictures]
     ans = ask.data(PROMPT.format(shots="\n".join(json.dumps(r) for r in rows), names=stage.names(), own=", ".join(n for k in artist.KINDS for n in artist.ready(k)) or "none yet"),
                    "picture check", images=sheets(pictures, folder, name))
@@ -127,6 +132,9 @@ def _seen(shots, numbers, folder, beat, name):
         wrong, missing = look(shots, pictures, folder, name) if pictures else ({}, [])
         found = make._done(path, key, {"wrong": [[n, what] for n, what in wrong.items()], "missing": missing})
     wrong = {**{n: "it can't be drawn at all" for n in failed if mine(n)}, **dict(found["wrong"])}
+    for n, x in enumerate(shots, 1):                           # measured in the rehearsal: a hand that never gets there, an action nobody can see
+        if x.get("trouble") and mine(n):
+            wrong[n] = "; ".join(t for t in (wrong.get(n), x["trouble"]) if t)[:300]
     return dict(list(wrong.items())[:MOST]), found["missing"], pictures
 
 

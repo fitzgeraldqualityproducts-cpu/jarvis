@@ -12,7 +12,7 @@ import difflib
 import json
 import re
 
-from builder import acting, artist, ask, blueprint, concept, db, examples, feel, learn, noises, original, stage
+from builder import acting, action, artist, ask, blueprint, concept, db, examples, feel, learn, noises, original, stage
 from studio.jobs import Permanent, Transient
 
 IDEAS = 10
@@ -188,6 +188,11 @@ printer" is kick, never swat or point) and the face that goes with it. Standing,
 "then" is a second action in the same shot, for words that hold two moments: he walks in, then gasps; he types, then drops the phone. "word" is the word it starts
 on. Use it in about one shot in three. When somebody does something to somebody else, the other one reacts. "looks" = who or what they look at. "talks": true when that
 person is saying the words themselves. Whatever somebody picks up, drops, throws, types on, eats or cuts with goes in "holds".
+SHOW THE ACTION ITSELF, never only its topic. A viewer without sound must see what happens. When the words say somebody does something to a thing or a person, that shot has an
+"action": "he tapes a sign on the bathroom door" is him pressing the sheet on that door until it hangs there, never him standing beside a sign; "you put a hammer through the TV"
+is the hammer hitting the screen and the screen breaking. For each shot ask who does it, to exactly which thing, how things were before, what the hands do, and how it ends.
+Then follow the things: what was attached, moved, broken or handed over stays so in the next shots, and nothing appears in a hand that nobody picked up or got. What a shot does causes what the next one shows.
+Shots with an "action" may be 5 to 12 words long. The person in "action" is in "cast" too, with the mood; leave their "does" at stand.
 Things that pile up, burn, flood or break stay in that place until "gone", so they first appear in the shot whose words bring them, never before: nothing is given away early.
 A heap of banknotes is "papers" with a green color; a heap of pages is white. Climbing onto furniture can't be drawn: show the next moment.
 THE CAMERA tells it too. Never the same shot and person three times in a row, and the whole story uses at least six kinds. close or face when something sinks in; medium
@@ -207,7 +212,7 @@ gus), upset, with the thing that goes wrong in his hands, on him or right behind
 JSON: {{"scenes": [{{"beat": "beat name", "place": "", "night":
 true, "panic": 1-5 (1 = "this is fine", 5 = screaming; it climbs through the story, and may drop for the last joke), "sfx": "whoosh|pop|hit|rise|none", "shots": [{{"say": "this shot's words, exactly as in the story", "camera": {{"shot",
 "move", "on": "person or spot", "from", "to": "only for pan"}}, "feel", "pause": "short|long, or empty", "stress": "", "cast": [{{"who", "spot", "does", "mood", "then": {{"does", "mood",
-"word"}} (or leave it out), "becomes": "a second mood, or empty", "holds", "looks", "talks": false, "facing", "text": "on the sign or paper they hold", "mess": 0-1 (food splashed on them), "cream": true (only after a cake went in their face)}}], "things": [{{"kind", "spot", "size", "color", "text", "enters"}}], "gone": [], "lamp_falls": false, "sounds": [{{"noise", "word"}}]}}]}}],
+"word"}} (or leave it out), "becomes": "a second mood, or empty", "holds", "looks", "talks": false, "facing", "text": "on the sign or paper they hold", "mess": 0-1 (food splashed on them), "cream": true (only after a cake went in their face)}}], {action}, "things": [{{"kind", "spot", "size", "color", "text", "enters"}}], "gone": [], "lamp_falls": false, "sounds": [{{"noise", "word"}}]}}]}}],
 "strong": [8-15 single words from the story to colour in the captions], "music": "10-20 words: instrumental, mood", "caption":
 "TikTok caption, 1-2 short sentences, no swearing", "hashtags": [3-5 without #]{new}}}{fix}"""
 
@@ -647,7 +652,7 @@ def shots(p, title, story, plot, beat=lambda s: None, video_id=None):
     for turn in range(2):
         beat("Planning the pictures")
         new = not turn and artist.spare(LEFT)                  # the second plan makes do with what there is by then
-        ans = ask.data(SHOTS_PROMPT.format(story=story, menu=stage.menu(new=new), shot_words=SHOT_WORDS, fix=fix, noises=noises.menu(), feels="; ".join(f"{k} ({v[0]})" for k, v in feel.FEELS.items()),
+        ans = ask.data(SHOTS_PROMPT.format(story=story, menu=stage.menu(new=new), shot_words=SHOT_WORDS, fix=fix, action=action.JSON, noises=noises.menu(), feels="; ".join(f"{k} ({v[0]})" for k, v in feel.FEELS.items()),
                                            gag=f"\nTHE RUNNING GAG, in nearly every scene if the story still has it: {gag}\n" if gag else "", learned=learn.for_planner(p["id"]),
                                            new=",\n" + artist.NEW_JSON + " (only what your shots use and the lists lack; empty when nothing is)" if new else ""), "shot plan", model=MODEL)
         cannot = artist.from_script(ans, video_id, beat, LEFT) if new else []
@@ -676,12 +681,13 @@ THE STAGE. Use only these; nothing else can be drawn:
 WHAT IS WRONG (with the pictures as they were planned):
 {wrong}
 {seen}
-For each one, find a simpler and clearer picture that shows what its words say: the right action, the right people, nothing in front of their faces. When something
+For each one, find a simpler and clearer picture that shows what its words say: the right action, the right people, nothing in front of their faces. When the words say somebody
+does something to a thing or a person, use "action", so it's really seen from beginning to end; a gesture beside the thing isn't enough. When something
 can't be drawn, show the person it happens to, reacting. Keep the place, and what the shots around it show. "stays_for_later" = things that the next shots
 still show because this one brought them: keep them, moved or smaller if they are in the way.
 
 JSON: {{"shots": [{{"shot": number, "camera": {{"shot", "move", "on"}}, "feel", "cast": [{{"who", "spot", "does", "mood", "then": {{"does", "mood", "word"}}, "holds", "looks", "facing", "text"}}],
-"things": [{{"kind", "spot", "size", "color", "text", "enters"}}], "gone": []}}]}}"""
+{action}, "things": [{{"kind", "spot", "size", "color", "text", "enters"}}], "gone": []}}]}}"""
 
 
 def _later(script, scene, shot):
@@ -704,9 +710,9 @@ def reshoot(script, wrong, images=()):
             k += 1
             if k in wrong:
                 at[k] = (s, i)
-                rows.append(json.dumps({"shot": k, "place": s["place"], "words": x["say"], "wrong": wrong[k], "was": {a: x.get(a) for a in ("camera", "cast", "things")},
+                rows.append(json.dumps({"shot": k, "place": s["place"], "words": x["say"], "wrong": wrong[k], "was": {a: x.get(a) for a in ("camera", "cast", "action", "things")},
                                         **_later(script, s, x)}))
-    ans = ask.data(RESHOOT_PROMPT.format(story=spoken(script), menu=stage.menu(), wrong="\n".join(rows), seen="\nThe sheets show them as they look now, with their numbers.\n" if images else ""),
+    ans = ask.data(RESHOOT_PROMPT.format(action=action.JSON, story=spoken(script), menu=stage.menu(), wrong="\n".join(rows), seen="\nThe sheets show them as they look now, with their numbers.\n" if images else ""),
                    "new pictures", images=images, model=MODEL)
     new = 0
     for x in ans.get("shots") or [] if isinstance(ans, dict) else []:

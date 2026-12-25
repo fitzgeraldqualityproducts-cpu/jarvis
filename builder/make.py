@@ -7,7 +7,7 @@ import time
 
 import numpy as np
 
-from builder import blender, compose, db, delivery, feel, noises, options, stage, video_dir
+from builder import action, blender, compose, db, delivery, feel, noises, options, stage, video_dir
 
 VOICE = {"am_liam": .75, "am_fenrir": .25}  # Kokoro voices and how much of each
 SPEED, PITCH = 1.05, 1.0                 # pitch 1.06 = 6% higher, at the same speed
@@ -312,6 +312,9 @@ def timeline(script, said, fps):
                         c = dict(c, next_at=round(max(.05, said["words"][k + at][0] - t - .1), 2))
                 cast.append(c)
             at = [(noise, said["words"][min(k + i, len(said["words"]) - 1)][0] - t, who) for noise, i, who in noises.spoken(x)]
+            if x.get("action"):                                # each action lands on its word
+                bare = lambda w: "".join(q for q in w.lower() if q.isalnum())      # noqa: E731
+                x = dict(x, action=action.timed(x["action"], [(said["words"][k + i][0], w) for i, w in enumerate(ws) if k + i < len(said["words"])], t, bare))
             out.append(dict(x, cast=cast, noises=[(noise, round(max(0.0, a), 3), who) for noise, a, who in at], place=s["place"], night=s["night"], from_=t, panic=s.get("panic") or 1, sfx=s["sfx"] if j == 0 else "none"))
             k += len(ws)
     frames = [round(x["from_"] * fps) for x in out] + [round(said["seconds"] * fps)]
@@ -332,16 +335,20 @@ def rehearse(shots, folder, beat=lambda s: None):
     fps, w, h = o["draw_fps"], 270, 480
     plan = lambda x, i: stage.order(x, x["place"], x["night"], x["seconds"], folder / "rehearsal", seed=i)      # noqa: E731
     keys = [_digest([{k: v for k, v in plan(x, i).items() if k != "out"}, fps]) for i, x in enumerate(shots)]
-    path, version = folder / "rehearsal.json", "shots " + _worker_version()
-    known = _done(path, version) or {}                         # {a shot's key: [its fix, still hidden]}: after new pictures only those are rehearsed again
+    path, version = folder / "rehearsal.json", "shots 2 " + _worker_version()
+    known = _done(path, version) or {}                         # {a shot's key: [its fix, still hidden, what's wrong with its action]}: after new pictures only those are rehearsed again
+    around = [{"back": 1.25}, {"turn": 24}, {"turn": -24}, {"turn": 40, "back": 1.1}]        # for a shot with an action: look at it from somewhere else
+    trouble, does = {}, lambda x: action.moments(x) is not None      # noqa: E731
     tries = [{"back": 1.25}, {"shot": "medium", "back": 1.15}, {"shot": "wide"}]
-    fixes, best, todo = {}, {}, [i for i, x in enumerate(shots) if x["cast"] and x["camera"]["shot"] != "thing" and keys[i] not in known]
+    hidden = set()
+    fixes, best, todo = {}, {}, [i for i, x in enumerate(shots) if (x["cast"] and x["camera"]["shot"] != "thing" or does(x)) and keys[i] not in known]
     asked = list(todo)
-    for turn in range(len(tries) + 1):
+    fixed = lambda i, turn: (around if does(shots[i]) else tries)[turn - 1]      # noqa: E731
+    for turn in range(len(around) + 1):
         if not todo:
             break
         beat("Rehearsing the shots" if not turn else "Moving the camera so everybody is seen")
-        here = [dict(shots[i], fix=tries[turn - 1]) if turn else shots[i] for i in todo]
+        here = [dict(shots[i], fix=fixed(i, turn)) if turn else shots[i] for i in todo]
         try:
             with engines.heavy("the cartoon's rehearsal (Blender)"):
                 seen = blender.rehearse([plan(x, i) for x, i in zip(here, todo)], w, h, fps)
@@ -349,21 +356,31 @@ def rehearse(shots, folder, beat=lambda s: None):
             print(f"(cartoon: no rehearsal: {e})", flush=True)
             return shots, []
         left = []
-        for i, x, s in zip(todo, here, seen):
+        for i, x, (s, acts) in zip(todo, here, seen):
+            if does(x):                                         # what matters is that the action is seen, not every face
+                bad = action.judge(acts)
+                good = 1 - max((b for _, b in bad), default=0)
+                if i not in best or good > best[i] + .1:
+                    best[i], trouble[i] = good, "; ".join(dict.fromkeys(t for t, _ in bad))
+                    fixes[i] = fixed(i, turn) if turn else None
+                if good < SEEN and turn < len(around) and not any("reach" in t for t, _ in bad):      # a hand that's too far off isn't the camera's fault
+                    left.append(i)
+                continue
             who = plan(x, i)["camera"]["on"]
             rows = [s[who]] if isinstance(who, str) and who in s else list(s.values())
             good = min((min(r["in"], r["free"]) for r in rows), default=1)
             if i not in best or good > best[i] + .1:
                 best[i] = good
-                fixes[i] = tries[turn - 1] if turn else None
-            if good < SEEN:
+                fixes[i] = fixed(i, turn) if turn else None
+            if good < SEEN and turn < len(tries):
                 left.append(i)
+        hidden |= {i for i in todo if i not in left and best.get(i, 1) < SEEN and not does(shots[i])}
         todo = left
     if asked:
-        known = _done(path, version, {**known, **{keys[i]: [fixes.get(i), i in todo] for i in asked}})
+        known = _done(path, version, {**known, **{keys[i]: [fixes.get(i), i in hidden, trouble.get(i, "")] for i in asked}})
     mine = {i: known[k] for i, k in enumerate(keys) if k in known}
-    got = {"fix": {str(i): f for i, (f, _) in mine.items() if f}, "hidden": [i + 1 for i, (_, h) in mine.items() if h]}
-    return [dict(x, fix=got["fix"][str(i)]) if str(i) in got["fix"] else x for i, x in enumerate(shots)], got
+    got = {"fix": {str(i): r[0] for i, r in mine.items() if r[0]}, "hidden": [i + 1 for i, r in mine.items() if r[1]], "actions": {str(i + 1): r[2] for i, r in mine.items() if r[2]}}
+    return [dict(x, **({"fix": got["fix"][str(i)]} if str(i) in got["fix"] else {}), **({"trouble": mine[i][2]} if i in mine and mine[i][2] else {})) for i, x in enumerate(shots)], got
 
 
 def draw(shots, folder, beat=lambda s: None):
@@ -489,7 +506,8 @@ def captions(script, said):
 
 def _shows(x):
     """What a shot is meant to show, in a few words, for the last check."""
-    who = [f"{c['who']} {c['does']}" + (f", then {c['next']['does']}" if c.get("next") else "") + f" ({c['mood']})" for c in x["cast"]]
+    acts = [f"{p['action']}, so {p['after']}" if "action" in p else p["still"] for p in action.plan(x)]
+    who = acts + [f"{c['who']} {c['does']}" + (f", then {c['next']['does']}" if c.get("next") else "") + f" ({c['mood']})" for c in x["cast"]]
     return "; ".join(who + [t["kind"] for t in x["things"][:3]])[:200]
 
 
@@ -516,5 +534,5 @@ def make(video_id, beat=lambda s: None):
         from builder import acting
         db.merge_meta(video_id, acting=acting.relevance(script), delivery=said.get("delivery"), rehearsal=seen or None)
     db.merge_meta(video_id, sound=note, timing=said["how"], shots=[{"from": x["from_"], "seconds": x["seconds"], "say": x["say"],
-                                                                    "place": x["place"], "feel": x.get("feel"), "shows": x["shows"] or _shows(x)} for x in shots])
+                                                                    "place": x["place"], "feel": x.get("feel"), "shows": x["shows"] or _shows(x), "plan": action.plan(x)} for x in shots])
     return out
