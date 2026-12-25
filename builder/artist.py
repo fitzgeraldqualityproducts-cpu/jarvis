@@ -114,15 +114,15 @@ def bare(name):
 
 def _rows(kind, states):
     """The learned drawings, without those that a built-in one of the same name has replaced since."""
-    built = _built_in()
+    built = _built_in(kind)
     return [r for r in db.q(f"SELECT * FROM drawings WHERE kind=? AND recipe IS NOT NULL AND state IN ({','.join('?' * len(states))}) ORDER BY id", kind, *states) if r["name"] not in built]
 
 
-def _built_in():
-    """Every name that means something without learning."""
+def _built_in(kind):
+    """Every name that means something without learning. A thing may be called like a spot: the bathtub in the bathroom is part of the room, one on the lawn is a thing."""
     from builder import stage
     words = {*stage.CAST, *stage.THINGS, *stage.DOES, *stage.PLACES, *(k.replace("_", " ") for k in stage.PLACES), "camera"}
-    return words | {s for p in stage.PLACES.values() for s in p["spots"]}
+    return words if kind == "thing" else words | {s for p in stage.PLACES.values() for s in p["spots"]}
 
 
 def known(kind):
@@ -160,7 +160,7 @@ def menu():
 # ------------------------------------------------------------------------------------------ wishes
 def _taken(kind, name):
     """True when that name means something else already."""
-    return name in _built_in() or bool(db.one("SELECT 1 FROM drawings WHERE name=? AND kind<>?", name, kind))
+    return name in _built_in(kind) or bool(db.one("SELECT 1 FROM drawings WHERE name=? AND kind<>?", name, kind))
 
 
 def want(items, video_id=None):
@@ -186,8 +186,7 @@ def want(items, video_id=None):
 
 
 def pending():
-    built = _built_in()
-    return [r["id"] for r in db.q("SELECT id, name FROM drawings WHERE state='wanted' OR (state='ready' AND redo IS NOT NULL) ORDER BY id") if r["name"] not in built]
+    return [r["id"] for r in db.q("SELECT id, kind, name FROM drawings WHERE state='wanted' OR (state='ready' AND redo IS NOT NULL) ORDER BY id") if r["name"] not in _built_in(r["kind"])]
 
 
 def spare(keep=0):
