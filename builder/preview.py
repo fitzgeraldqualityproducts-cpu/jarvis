@@ -1,17 +1,20 @@
 """A look at the pictures before the long drawing: a quick still or two of every shot, one Claude call that points out the broken
-ones, and one more that plans new pictures for those. It happens once per video. The words and the voice stay.
+ones, and one more that plans new pictures for those. What the shots needed and nobody could draw is learned first (artist.learn). The new
+pictures get one more look, and what is still wrong one more try. It happens once per video. The words and the voice stay.
 
 It's a bonus: when Blender, Claude or the day's calls don't allow it, the video is drawn as planned and check.look() still sees it at the end."""
 import json
 
 import numpy as np
 
-from builder import ask, blender, db, feel, make, options, stage, write
+from builder import artist, ask, blender, db, feel, make, options, stage, write
+from studio.jobs import Interrupted
 
 SIZE = (288, 512)            # the stills are for one look on a sheet
 SAMPLES = 12
 BATCH = 8                    # shots per turn on the graphics card, so the studio never waits long
 MOST = 20                    # shots planned again at most, the worst first
+KEEP = 4                     # calls left alone while learning: the new plan, the second look, its new plan, and the check of the finished video
 CALLS = 3                    # needs this many free calls today: the look, the new plan, and the check of the finished video
 TILE = (216, 384)
 ACROSS, DOWN = 6, 4          # tiles on a sheet
@@ -30,7 +33,13 @@ Find the shots that would come out broken, while they can still be changed. Brok
 Go through them one by one. These are single moments out of moving pictures: a pose caught halfway, a still scene, soft shadows, grain, or a caption that isn't there yet
 are fine, and so is the simple cartoon style. Taste isn't a reason. A picture that only stands in for something is fine when it gets the joke across.
 
-JSON: {{"broken": [{{"shot": number, "what": "what is wrong with the picture, under 30 words"}}, the worst first]}}"""
+"missing": what the kit lacks. It can draw {names}
+When a shot is broken because it needs a thing, place, person or action that isn't among these, name it, at most 3: it will be learned right away. Something that is only a
+fixed part of one place (the bathtub in the bathroom) counts as missing when a shot needs it somewhere else, or needs somebody in it. Framing, planning or a badly placed
+prop isn't that: then the list stays empty. One of its own newer drawings that came out wrong itself also belongs there, by its name, with "wrong": {own}.
+
+JSON: {{"broken": [{{"shot": number, "what": "what is wrong with the picture, under 30 words"}}, the worst first], "missing": [{{"shot": number, "kind": "thing|place|person|action",
+"name": "1-3 plain words", "look": "what it is and looks like, one or two sentences; for an action what the body does", "wrong": "only for a drawing that exists"}}]}}"""
 
 
 def moments(shot):
@@ -89,54 +98,100 @@ def sheets(pictures, folder, name="preview"):
     return files
 
 
-def look(shots, pictures, folder):
-    """{shot number: what's wrong}, the worst first: one Claude call."""
+def look(shots, pictures, folder, name="preview"):
+    """({shot number: what's wrong}, the worst first, [what the kit has no drawing for]): one Claude call."""
     rows = [{"shot": i, "words": x["say"], "place": x["place"], "planned": x["shows"] or make._shows(x), **({"feeling": x["feel"]} if x.get("feel") else {})}
             for i, x in enumerate(shots, 1) if i in pictures]
-    ans = ask.data(PROMPT.format(shots="\n".join(json.dumps(r) for r in rows)), "picture check", images=sheets(pictures, folder))
-    wrong = {}
-    for p in ans.get("broken") or [] if isinstance(ans, dict) else []:
+    ans = ask.data(PROMPT.format(shots="\n".join(json.dumps(r) for r in rows), names=stage.names(), own=", ".join(n for k in artist.KINDS for n in artist.ready(k)) or "none yet"),
+                   "picture check", images=sheets(pictures, folder, name))
+    ans, wrong = ans if isinstance(ans, dict) else {}, {}
+    for p in ans.get("broken") or [] if isinstance(ans.get("broken"), list) else []:
         n = p.get("shot") if isinstance(p, dict) else None
-        if n in pictures and str(p.get("what") or "").strip():
+        if isinstance(n, int) and n in pictures and str(p.get("what") or "").strip():
             wrong.setdefault(n, " ".join(str(p["what"]).split())[:240])
-    return wrong
+    missing = ans.get("missing") if isinstance(ans.get("missing"), list) else []
+    return wrong, [m for m in missing if isinstance(m, dict)][:artist.MOST]
 
 
-def check(video_id, script, shots, folder, beat=lambda s: None):
-    """The script with better pictures for the shots that would have come out broken, or None when it stays as it is."""
-    from studio.jobs import Interrupted
+def _seen(shots, numbers, folder, beat, name):
+    """look() at these shots (None = all of them). What was paid for before a restart isn't asked again."""
+    files, failed = stills(shots, folder, beat)
+    if len(failed) > len(shots) / 2:                           # that's Blender, not the plan
+        raise blender.BlenderError(next(iter(failed.values())))
+    mine = lambda n: numbers is None or n in numbers      # noqa: E731
+    pictures = {i: f for i, f in enumerate(files, 1) if f and mine(i)}
+    path, key = folder / f"{name}.json", make._digest([shots, numbers, make._worker_version()])
+    beat("Looking at the test pictures" if numbers is None else "Looking at the new pictures")
+    found = make._done(path, key)
+    if found is None:
+        wrong, missing = look(shots, pictures, folder, name) if pictures else ({}, [])
+        found = make._done(path, key, {"wrong": [[n, what] for n, what in wrong.items()], "missing": missing})
+    wrong = {**{n: "it can't be drawn at all" for n in failed if mine(n)}, **dict(found["wrong"])}
+    return dict(list(wrong.items())[:MOST]), found["missing"], pictures
+
+
+def _learned(missing, wrong, video_id, beat):
+    """Learns to draw what the shots lacked, when today's calls allow it. Returns (what to tell the planner per shot, the new names)."""
+    wrong, new = dict(wrong), artist.learn(artist.want(missing, video_id), beat, keep=KEEP) if missing else []
+    for m in missing:
+        n = m.get("shot")
+        if artist.bare(m.get("name")) in new and isinstance(n, int) and n in wrong:
+            wrong[n] += f" It can be drawn now: use the {m['kind']} \"{artist.bare(m['name'])}\"."
+    return wrong, new
+
+
+def check(video_id, script, shots, folder, beat=lambda s: None, again=None):
+    """The script with better pictures for the shots that would have come out broken, or None when it stays as it is.
+    again(script) = its shots, ready to be drawn: with it, the new pictures get a second look, and what is still broken one more try."""
     v = db.video(video_id)
-    if not options.all()["preview"] or v["meta"].get("preview") or not feel.directed(script) or blender.RUNNER:
+    done = v["meta"].get("preview") or {}
+    if not options.all()["preview"] or done and not done.get("recheck") or not feel.directed(script) or blender.RUNNER:
         return None
-    if not ask.room(CALLS)[0]:
-        db.log(f"No picture check before drawing \"{v['title']}\": {ask.room(CALLS)[1]}.", v["project_id"])
-        db.merge_meta(video_id, preview={"skipped": "no calls left"})
-        return None
-    new, wrong, seen = None, {}, folder / "preview.json"
-    try:
-        files, failed = stills(shots, folder, beat)
-        if len(failed) > len(shots) / 2:                       # that's Blender, not the plan
-            raise blender.BlenderError(next(iter(failed.values())))
-        pictures = {i: f for i, f in enumerate(files, 1) if f}
-        beat("Looking at the test pictures")
-        key = make._digest([shots, make._worker_version()])
-        found = make._done(seen, key)                          # a look that was paid for before a restart
-        if found is None:
-            found = make._done(seen, key, [[n, what] for n, what in look(shots, pictures, folder).items()])
-        wrong = {**{n: "it can't be drawn at all" for n in failed}, **dict(found)}
-        wrong = dict(list(wrong.items())[:MOST])
-        if wrong:
-            beat(f"Planning better pictures for {len(wrong)} shot(s)")
-            new = write.reshoot(script, wrong, images=sheets({n: pictures[n] for n in sorted(wrong) if n in pictures}, folder, "broken"))
-    except Interrupted:
-        raise
-    except Exception as e:
-        db.log(f"The picture check before drawing didn't work out: {type(e).__name__}: {e}", v["project_id"])
-        db.merge_meta(video_id, preview={"skipped": f"{type(e).__name__}: {e}"[:200], "wrong": wrong})
-        return None
-    if new:
-        db.update("videos", video_id, script=new)
-    db.merge_meta(video_id, preview={"wrong": wrong, "changed": bool(new)})
-    db.log(f"Looked at \"{v['title']}\" before drawing it: " + (f"{len(wrong)} shot(s) " + ("get better pictures. " if new else "look weak. ") +
-           "; ".join(f"{n}: {t}" for n, t in sorted(wrong.items())) if wrong else "every picture fits.")[:400], v["project_id"])
-    return new
+    new = None
+    if not done:
+        ok, why = ask.room(CALLS)
+        if not ok:
+            db.log(f"No picture check before drawing \"{v['title']}\": {why}.", v["project_id"])
+            db.merge_meta(video_id, preview={"skipped": "no calls left"})
+            return None
+        wrong, names = {}, []
+        try:
+            wrong, missing, pictures = _seen(shots, None, folder, beat, "preview")
+            if wrong:
+                told, names = _learned(missing, wrong, video_id, beat)
+                beat(f"Planning better pictures for {len(wrong)} shot(s)")
+                new = write.reshoot(script, told, images=sheets({n: pictures[n] for n in sorted(wrong) if n in pictures}, folder, "broken"))
+        except Interrupted:
+            raise
+        except Exception as e:
+            db.log(f"The picture check before drawing didn't work out: {type(e).__name__}: {e}", v["project_id"])
+            db.merge_meta(video_id, preview={"skipped": f"{type(e).__name__}: {e}"[:200], "wrong": wrong})
+            return None
+        if new:
+            db.update("videos", video_id, script=new)
+        done = {"wrong": wrong, "changed": bool(new), "learned": names, **({"recheck": sorted(wrong)} if new else {})}
+        db.merge_meta(video_id, preview=done)
+        db.log(f"Looked at \"{v['title']}\" before drawing it: " + (f"{len(wrong)} shot(s) " + ("get better pictures. " if new else "look weak. ") +
+               "; ".join(f"{n}: {t}" for n, t in sorted(wrong.items())) if wrong else "every picture fits.")[:400], v["project_id"])
+    if not done.get("recheck"):
+        return new
+    better, still = None, None
+    if again and options.all()["preview_again"] and ask.room(CALLS)[0]:
+        try:
+            now = new or script
+            still, _, pictures = _seen(again(now), done["recheck"], folder, beat, "preview-again")
+            if still:
+                beat(f"One more try for {len(still)} shot(s)")
+                told = {n: f"{t} (The picture before this one was wrong too: {done['wrong'].get(n) or done['wrong'].get(str(n))} So take a different way to show it.)" for n, t in still.items()}
+                better = write.reshoot(now, told, images=sheets({n: pictures[n] for n in sorted(still) if n in pictures}, folder, "still-broken"))
+        except Interrupted:
+            raise
+        except Exception as e:                                 # the first new pictures are good enough to go on with
+            db.log(f"The second look at the new pictures didn't work out: {type(e).__name__}: {e}", v["project_id"])
+        if better:
+            db.update("videos", video_id, script=better)
+        if still is not None:
+            db.log(f"A second look at \"{v['title']}\": " + (f"{len(still)} of the {len(done['recheck'])} new pictures were still wrong" +
+                   (" and got one more try. " if better else ". ") + "; ".join(f"{n}: {t}" for n, t in sorted(still.items())) if still else "all the new pictures fit.")[:400], v["project_id"])
+    db.merge_meta(video_id, preview={**{k: x for k, x in done.items() if k != "recheck"}, "still": still, "changed_again": bool(better)})
+    return better or new

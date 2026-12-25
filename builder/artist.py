@@ -147,10 +147,11 @@ def menu():
 
 # ------------------------------------------------------------------------------------------ wishes
 def _taken(kind, name):
-    """True when that name means something else already."""
+    """True when that name means something else already. A thing may be called like a spot: the bathtub in the bathroom is part of the room, one on the lawn is a thing."""
     from builder import stage
     words = {*stage.CAST, *stage.THINGS, *stage.DOES, *stage.PLACES, *(k.replace("_", " ") for k in stage.PLACES), "camera"}
-    words |= {s for p in stage.PLACES.values() for s in p["spots"]}
+    if kind != "thing":
+        words |= {s for p in stage.PLACES.values() for s in p["spots"]}
     return name in words or bool(db.one("SELECT 1 FROM drawings WHERE name=? AND kind<>?", name, kind))
 
 
