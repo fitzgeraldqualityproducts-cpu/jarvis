@@ -1339,7 +1339,7 @@ def _test_pictures(monkeypatch, fail=()):
                     cv2.imwrite(str(Path(o["out"]) / f"still{k}.jpg"), np.full((h, w, 3), 90, np.uint8))
             out.append({"ok": n not in fail, "error": "no such thing"})
         return out
-    monkeypatch.setattr(blender, "stills", stills)
+    monkeypatch.setattr(blender, "peek", stills)
     monkeypatch.setattr(blender, "RUNNER", None)
     monkeypatch.setattr(blender, "installed", lambda: True)
     return asked
@@ -1390,7 +1390,7 @@ def test_a_video_is_drawn_without_the_picture_check_when_it_cannot_run(tmp_path,
 
     def broken(*a, **k):
         raise blender.BlenderError("no")
-    monkeypatch.setattr(blender, "stills", broken)
+    monkeypatch.setattr(blender, "peek", broken)
     db.merge_meta(vid, preview=None)
     assert _checked(vid, tmp_path) is None and "BlenderError" in db.video(vid)["meta"]["preview"]["skipped"]
     db.merge_meta(vid, preview=None)

@@ -66,7 +66,7 @@ def draw(shots, w, h, fps, samples, timeout=1500):
     return run(job, WORKER, timeout)
 
 
-def stills(shots, w, h, fps, samples, timeout=900):
+def peek(shots, w, h, fps, samples, timeout=900):
     """Single pictures (still0.jpg, still1.jpg ...) of each shot at the shares of it in shot["only"]. [{"ok", "error"}]: one that can't be drawn doesn't stop the rest."""
     job = {"shots": shots, "W": w, "H": h, "fps": fps, "engine": engine(), "samples": samples, "bounces": 2}
     return run(job, WORKER, timeout, strict=False)

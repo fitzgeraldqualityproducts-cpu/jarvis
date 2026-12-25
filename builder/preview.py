@@ -59,7 +59,7 @@ def stills(shots, folder, beat=lambda s: None):
         part = todo[k:k + BATCH]
         beat(f"Test pictures: shot {part[0][0] + 1} of {len(shots)}")
         with engines.heavy("the cartoon's test pictures (Blender)"):
-            clips = blender.stills([order for _, order, _ in part], *SIZE, fps, SAMPLES)
+            clips = blender.peek([order for _, order, _ in part], *SIZE, fps, SAMPLES)
         for (i, order, key), clip in zip(part, clips):
             if clip["ok"]:
                 make._done(folder / "preview" / f"{i:03d}" / "drawn.json", key, True)
