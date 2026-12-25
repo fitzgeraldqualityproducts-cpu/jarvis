@@ -17,24 +17,31 @@ VERBS = {
     "kick": ("to", "kicks", ("kick",)), "push": ("to", "pushes", ("shove",)), "drag": ("to", "drags", ("pull", "carry")), "give": ("what to", "hands", ("reach", "hold")),
     "open": ("to", "opens", ("pull", "shove", "reach")), "close": ("to", "closes", ("shove", "pull")), "slam": ("to", "slams", ("shove", "pull")), "sit": ("to", "sits down on", ("sit",)),
     "lie": ("to", "lies down in", ("sleep", "sit")), "get stuck": ("to", "gets stuck in", ("panic", "climb", "crawl")), "pour": ("what to", "pours", ("pour",)),
-    "press": ("to", "presses", ("point", "reach", "knock")), "explode": ("to", "explodes", ())}
+    "press": ("to", "presses", ("point", "reach", "knock")), "explode": ("to", "explodes", ()),
+    "drop": ("what", "drops", ("drop",)), "snap": ("what", "snaps in two", ("pull",)), "kiss": ("to", "kisses", ("hug", "eat")), "lean out": ("to", "leans out of", ("wave", "scream", "point")),
+    "run over": ("what to", "drives over", ("jump",)), "land on": ("what to", "lands on", ("crawl", "duck down", "fall"))}
+ALONE = ("explode", "run over", "land on")                         # the thing does it, nobody has to
 # what a thing measures: width, depth, height, and how high its middle is above its own origin
 SIZES = {"notice": (.54, .02, .36, 0), "sign": (.56, .04, .84, .42), "paper": (.36, .02, .44, .16), "phone": (.08, .02, .15, 0), "remote": (.07, .03, .2, .03), "hammer": (.19, .09, .34, .05), "pan": (.27, .45, .05, .02),
          "bottle": (.09, .09, .35, .17), "glass": (.08, .08, .2, .1), "vase": (.25, .25, .37, .18), "bucket": (.25, .25, .22, .11), "cake": (.3, .3, .25, .12), "pizza": (.4, .4, .03, .02), "money": (.18, .1, .04, .02),
          "slipper": (.14, .32, .1, .03), "cookie": (.16, .16, .03, .01), "knife": (.03, .04, .3, .07), "duck": (.25, .3, .28, .14), "cat": (.3, .45, .45, .22), "dog": (.35, .5, .5, .25), "clock": (.28, .12, .36, .17),
          "parcel": (.42, .34, .32, .16), "boxes": (.6, .5, .9, .45), "pizza boxes": (.45, .45, .6, .3), "printer": (.8, .6, 1.0, .5), "tv": (1.15, .42, 1.16, .58), "toilet": (.5, .75, .85, .42), "bathtub": (1.9, .94, .6, .3),
          "chair": (.7, .7, 1.1, .5), "stool": (.42, .42, .55, .28), "couch": (2.0, .85, .9, .45), "bed": (2.05, 1.0, .9, .4), "toast": (.14, .05, .14, .07), "megaphone": (.25, .4, .25, 0), "ladder": (.5, .3, 2.0, 1.0),
-         "door": (.94, .08, 2.06, 1.0), "window": (.98, .1, .82, 1.36), "wall": (2.0, .1, 2.2, 1.35), "screen": (.6, .1, .5, .2), "fridge": (.78, .72, 1.9, .95), "table": (.92, .92, .39, .2), "counter": (1.8, .66, .92, .46)}
+         "door": (.94, .08, 2.06, 1.0), "window": (.98, .1, .82, 1.36), "wall": (2.0, .1, 2.2, 1.35), "screen": (.6, .1, .5, .2), "fridge": (.78, .72, 1.9, .95), "table": (.92, .92, .39, .2), "counter": (1.8, .66, .92, .46),
+         "car": (2.3, 1.06, 1.05, .5), "police car": (2.3, 1.06, 1.12, .5), "truck": (3.6, 1.3, 1.85, .9)}
+VEHICLES = ("car", "police car", "truck")
+SNAPS = {"hammer": "z", "knife": "z", "pan": "y", "remote": "y", "notice": "x", "paper": "x", "cookie": "x", "sign": "z"}      # what breaks in two in the hands, and along which side it is long
 WALLED = ("door", "window", "wall")                                # drawn as a wall right behind the people
 WALL_Y = .95                                                       # as in blender_worker.front_wall
 FURNITURE = {"bathroom": {"toilet": (1.75, 1.35, 0), "bathtub": (-1.0, 1.25, 0)}, "living_room": {"couch": (-.15, 1.1, 0), "table": (1.02, .05, 0)}, "kitchen": {"fridge": (2.35, 1.5, 0), "counter": (.65, 1.53, 0)}}
-MOVABLE = ("toilet", "bathtub")                                    # drawn as things of their own when something happens to them
+MOVABLE = ("toilet", "bathtub", "couch")                                    # drawn as things of their own when something happens to them
 SEAT = {"toilet": (0, -.16, .47), "couch": (.45, -.18, .56), "chair": (0, -.05, .5), "bathtub": (-.42, 0, .2), "bed": (.0, -.3, .44), "table": (0, 0, .39), "boxes": (0, 0, .9), "stool": (0, 0, .55)}
 FLOOR = ("floor", "ground")
-SAID_AS = {"sign": "notice", "note": "notice", "poster": "notice", "tub": "bathtub", "bath": "bathtub", "television": "tv", "sofa": "couch", "front door": "door", "bathroom door": "door", "controller": "remote"}
+SAID_AS = {"sign": "notice", "note": "notice", "poster": "notice", "tub": "bathtub", "bath": "bathtub", "television": "tv", "sofa": "couch", "front door": "door", "bathroom door": "door", "controller": "remote", "flying couch": "couch", "falling couch": "couch", "van": "truck"}
 BREAKS = ("smash", "explode")
+BURIES = .4                                                        # a thing with a front bigger than this (square metres) buries whoever it lands on
 HANDS_ON_FACE = ("facepalm", "gasp", "call", "eat", "think", "type", "hug", "sleep", "fall", "fly", "carried", "cry", "climb", "hang", "crawl", "kneel", "announce")
-WORDS = {"attach": 7, "throw": 5, "give": 5, "put": 6, "sit": 2, "explode": 3, "slam": 3, "get stuck": 3}             # an action takes time: at least this many words in its shot (otherwise 4)
+WORDS = {"attach": 7, "throw": 5, "give": 5, "put": 6, "sit": 2, "explode": 3, "slam": 3, "get stuck": 3, "kiss": 5, "run over": 5, "land on": 3, "snap": 4, "lean out": 3, "drop": 3}             # an action takes time: at least this many words in its shot (otherwise 4)
 MOST = 2                                                           # actions in one shot
 GAP = .16                                                          # metres a hand may be off before it counts as not touching
 SMALL = .07                                                        # share of the picture's height that 60 cm around the hand must fill
@@ -45,11 +52,16 @@ It's then shown from beginning to end: they get there, the hand closes on it, it
 - do = pick up (what) | attach (what, to: door, wall, a person, or a thing: tapes or hangs it there) | tear off (what: something attached) | put (what, to: a spot, "floor", or on a thing) | throw (what, to: a person,
   thing, wall or window) | smash (to: the thing; with: hammer, pan or empty for the fist; it breaks and stays broken) | hit (to: person or thing; with) | kick (to) | push (to: person or thing) | drag (to: person or thing) |
   give (what, to: person) | open, close, slam (to: door or window) | sit (to: toilet, bathtub, couch, chair, bed, stool) | lie (to: bathtub or bed) | get stuck (to: window; ends "legs" shows only the kicking legs from inside,
-  else head and arms from outside) | pour (what: bucket, bottle or glass, to: person or thing) | press (to: a thing or button; with: remote) | explode (to: the thing; nobody does it, leave "who" empty)
+  else head and arms from outside) | pour (what: bucket, bottle or glass, to: person or thing) | press (to: a thing or button; with: remote) | explode (to: the thing; nobody does it, leave "who" empty) |
+  drop (what they hold: it slips out of the hand) | snap (what: hammer, pan, knife, remote, notice, paper: breaks in two in their hands) | kiss (to: a thing they hold up, or a person) |
+  lean out (to: window; out of a window to wave, yell or look) | run over (what: car, police car or truck, to: person; its wheel ends up on their foot; "who" empty) |
+  land on (what: any thing, a couch or tv too, to: person; it falls on them and they're stuck under it; "who" empty)
 - ends = what it does to a person (stumbles, falls, flies) or thing (breaks, shakes, tips over), when that isn't obvious
 - word = the word of the shot on which it lands
 - text = what stands on a notice (12 letters)
 More things for this: notice (a sheet to tape on doors, walls, people; no stick), door, window, wall (seen straight on, with that place's colours), tv, toilet, bathtub (also outside), remote, vase, stool.
+Use it in EVERY shot whose words name something that is done to a thing or a person: in a good story that's a third of the shots or more. Never show such words with somebody who only stands there and looks shocked.
+"Off the porch" and "out the door" are a push (to: person, ends: flies) on the street: the porch is drawn by itself.
 A shot with an action has 5 to 12 words, so there's time to see all of it. The thing that's used was seen or picked up before, or is picked up in the same shot. Give the person hit, pushed or handed something their place in "cast"."""
 JSON = '"action": [{"who", "do", "what", "to", "with", "ends", "text", "word"}] (only when somebody really touches, moves, breaks or uses something)'
 
@@ -84,11 +96,17 @@ def tidy(rows, cast, things, place, spots, people):
             continue
         do, who = r["do"], r.get("who") if r.get("who") in people else None
         what, to, tool = _name(r.get("what")), _name(r.get("to")), _name(r.get("with"))
-        if do in ("sit", "lie", "get stuck", "open", "close", "slam", "smash", "hit", "kick", "push", "drag", "press", "explode", "pick up", "tear off") and not to and what and do not in ("pick up", "tear off"):
+        if do in ("sit", "lie", "get stuck", "open", "close", "slam", "smash", "hit", "kick", "push", "drag", "press", "explode", "kiss", "lean out") and not to and what:
             to = what                                              # "smash what: tv" means the same
-        if do in ("pick up", "tear off") and not what:
+        if do in ("pick up", "tear off", "drop", "snap") and not what:
             what = to
-        if do != "explode" and not who:
+        if do == "smash" and to in SNAPS and to != "notice" and (not tool or tool == to):      # a hammer isn't hit, it snaps
+            do, what = "snap", to
+        if do == "run over" and what in people:                     # who drives doesn't matter
+            what = tool if tool in VEHICLES else "car"
+        if do == "run over" and not what:
+            what = "car"
+        if do not in ALONE and not who:
             who = cast[0]["who"] if len(cast) == 1 else None
             if not who:
                 continue
@@ -98,6 +116,10 @@ def tidy(rows, cast, things, place, spots, people):
         there = to in people or can(to) or to in FURNITURE.get(place, {}) or to in FLOOR or to in spots
         if "to" in need and (not there or to == who):
             continue
+        if do in ("run over", "land on") and to not in people or do == "run over" and what not in VEHICLES or do == "land on" and what in WALLED or do == "snap" and what not in SNAPS:
+            continue
+        if do == "lean out" and to != "window" or do == "kiss" and not (to in people or can(to) and size(to)[2] < .6 and to not in WALLED):
+            continue
         if do in ("open", "close", "slam") and to not in ("door", "window") or do == "get stuck" and to != "window" or do in ("sit", "lie") and to not in SEAT and to not in FLOOR:
             continue
         if do == "lie" and to not in ("bathtub", "bed") or do in ("give",) and to not in people:
@@ -106,9 +128,9 @@ def tidy(rows, cast, things, place, spots, people):
             continue
         if do == "attach" and to in (*FLOOR, *spots) and not can(to):
             to = "wall"
-        a = {"who": who, "do": do, "what": what if "what" in need else None, "to": to if "to" in need else None, "with": tool if can(tool) and tool not in WALLED else None,
+        a = {"who": who if do not in ALONE else None, "do": do, "what": what if "what" in need else None, "to": to if "to" in need else None, "with": tool if can(tool) and tool not in WALLED else None,
              "ends": str(r.get("ends") or "").lower()[:40], "text": str(r.get("text") or "")[:14], "word": str(r.get("word") or "")[:30]}
-        for name in (who, a["to"]):                                # everybody it takes is in the picture
+        for name in (a["who"], a["to"]):                                # everybody it takes is in the picture
             if name in people and name not in [c["who"] for c in cast]:
                 if len(cast) > 2:
                     cast.pop(next(i for i in range(len(cast) - 1, -1, -1) if cast[i]["who"] not in (who, a["to"])))
@@ -130,7 +152,14 @@ OBVIOUS = [(re.compile(p, re.I), do) for p, do in (
     (r"\b(?:toilet|tv|printer|oven|fridge|car) (?:explodes?|blows? up|exploded)\b", "explode"),
     (r"\b(?:smash(?:es|ed)?|put (?:a|your|the) \w+ through|break(?:s|ing)?|broke|shatter(?:s|ed)?|destroy(?:s|ed)?)\b(?: \w+){0,3}? (?:tv|television|screen|window|vase|printer|phone|clock|glass|bottle|toilet|door)\b", "smash"),
     (r"\b(?:sleep(?:s|ing)?|lying|lies?|lay)\b(?: \w+){0,2} (?:in|into) (?:the|your|a|his|her) (?:bath)?tub\b", "lie"), (r"\b(?:sit|sits|sat|sitting)\b(?: \w+){0,2} (?:in|on|into) (?:the|your|a|his|her) (?:bath)?(?:toilet|tub|couch)\b", "sit"),
-    (r"\bstuck\b(?: \w+){0,3} (?:halfway|window)\b", "get stuck"))]
+    (r"\bstuck\b(?: \w+){0,3} (?:halfway|window)\b", "get stuck"),
+    (r"\b(?:wav|yell|shout|scream|lean|look|peek|star)\w*(?: \w+){0,3} (?:from|out of|out)(?: \w+){0,3} window\b", "lean out"),
+    (r"\b(?:drives?|drove|runs?|ran|rolls?|rolled)(?: \w+){0,3} over (?:your|his|her|my|gus's)(?: \w+)? (?:foot|feet|leg|toes?)\b", "run over"),
+    (r"\b(?:lands?|landed|falls?|fell|drops|crash(?:es|ed)?)(?: \w+){0,2} (?:on|onto) (?:you|him|her|gus|your (?:head|wife|boss|brother|neighbor))\b", "land on"),
+    (r"\b(?:kiss(?:es|ed)?|smooch(?:es|ed)?)\b(?!(?: \w+){0,4} (?:goodbye|bye)\b)(?! my\b)", "kiss"),
+    (r"\b(?:snap(?:s|ped)?|breaks?|broke|rips?|ripped|tears?|tore)(?: \w+){0,4} (?:hammer|pan|knife|remote|note|letter|paper|contract)\b", "snap"),
+    (r"\b(?:drops?|dropped)(?: \w+){0,2} (?:hammer|pan|phone|bottle|glass|vase|cake|pizza|remote|megaphone|parcel|bucket|knife|money|clock|slipper|duck)\b", "drop"),
+    (r"\b(?:shov(?:e|es|ed)|push(?:es|ed)?|throws?|threw|kicks?|kicked) (?:you|him|her|gus|your (?:wife|boss|brother|neighbor))\b(?: \w+){0,3} (?:off|out|down|over|away|into)\b", "push"))]
 NOT = re.compile(r"(don't|doesn't|can't|cannot|won't|never|not|didn't|couldn't|without|instead of|trying to|want to|supposed to|about to|if you|almost|nearly)(\s+\w+){0,2}\s*$", re.I)
 
 
@@ -163,6 +192,24 @@ def _subject(shot, before):
     return shot["camera"]["on"] if shot["camera"]["on"] in cast else cast[0]
 
 
+SNAP = re.compile(r"\b(?:snap|break|broke|rip|tear|tore)\w*", re.I)
+
+
+def stage_holds():
+    from builder import stage
+    return stage.HOLDS
+
+
+def _whom(words, cast):
+    """Who "lands on you", "shoves him" or "over your foot" is about, of the people in the shot."""
+    from builder import acting
+    named = next((k for k, rx in acting._names().items() if k in cast and k != "gus" and rx.search(words)), None)
+    if named or re.search(r"\b(you|your|gus|gus's|my)\b", words, re.I):
+        return named or ("gus" if "gus" in cast else None)
+    others = [c for c in cast if c != "gus" and (c == "wife") == bool(re.search(r"\bher\b", words, re.I))]
+    return others[-1] if others else None
+
+
 def guessed(shot, place, before=""):
     """An action the plan forgot, when words and picture leave only one reading: {"who", "do", ...} or None."""
     say, cast = shot["say"], [c["who"] for c in shot["cast"]]
@@ -191,6 +238,31 @@ def guessed(shot, place, before=""):
         if do in ("lie", "sit"):
             to = next((k for k, rx in (("toilet", r"\btoilet\b"), ("bathtub", r"tub\b"), ("couch", r"\bcouch\b")) if re.search(rx, say, re.I)), None)
             return {"who": who, "do": do, "to": to} if to else None
+        if do == "snap":
+            to = next((SAID_AS.get(k, k) if k != "note" else "notice" for k in ("hammer", "pan", "knife", "remote", "note", "paper") if re.search(rf"\b{k}\b", say, re.I)), "paper")
+            return {"who": who, "do": do, "what": to, "word": SNAP.search(say).group(0) if SNAP.search(say) else ""}
+        if do == "drop":
+            what = next((k for k in stage_holds() if re.search(rf"\b{k}\b", say, re.I)), None)
+            return {"who": who, "do": do, "what": what, "word": "drops" if "drops" in say.lower() else "dropped"} if what else None
+        if do == "lean out":
+            return {"who": who, "do": do, "to": "window"}
+        if do == "kiss":
+            thing = next((k for k in (*stage_holds(), *(t["kind"] for t in shot["things"])) if re.search(rf"\b{re.escape(k)}\b", say[re.search(r"\b(?:kiss|smooch)", say, re.I).start():], re.I)), None)
+            other = next((c for c in cast if c != who), None)
+            return {"who": who, "do": do, "to": thing or other, "word": re.search(r"\b(?:kiss|smooch)\w*", say, re.I).group(0)} if thing or other else None
+        if do in ("run over", "land on"):
+            m = next(rx for rx, d in OBVIOUS if d == do).search(say)
+            hit = _whom(m.group(0), cast)
+            if do == "run over":
+                return {"do": do, "what": next((k for k in VEHICLES if k in named), "car"), "to": hit, "word": say[:m.end()].split()[-1]} if hit else None
+            thing = next((k for k in (*named, *stage_holds(), "couch", "tv", "bed", "printer", "toilet", "bathtub", "car") if k and can(_name(k)) and re.search(rf"\b{re.escape(k)}\b", before[-90:] + " " + say[:m.start()], re.I)), None) \
+                or next((t["kind"] for t in shot["things"] if t.get("enters") == "drops" and can(_name(t["kind"]))), None)
+            return {"do": do, "what": thing, "to": hit, "word": say[:m.end()].split()[-1]} if hit and thing else None
+        if do == "push":
+            m = next(rx for rx, d in OBVIOUS if d == do).search(say)
+            hit = _whom(m.group(0), cast)
+            who = next((c for c in cast if c != hit), None) if who == hit else who
+            return {"who": who, "do": do, "to": hit, "ends": "flies", "word": m.group(0).split()[0]} if hit and who and hit != who else None
         if do == "get stuck":
             return {"who": who, "do": do, "to": "window"} if re.search(r"window", before + " " + say, re.I) else None
     if place == "bathroom" and re.search(r"\b(?:you|he|she) sits?(?: down)?[.,!]*$", say, re.I) and "couch" not in say:
@@ -200,6 +272,10 @@ def guessed(shot, place, before=""):
         for step in (c, c.get("next") or {}):
             if step.get("does") == "throw" and c["holds"] and c["holds"] not in ("megaphone",):
                 return {"who": c["who"], "do": "throw", "what": c["holds"], "to": c.get("looks") if c.get("looks") in cast and c.get("looks") != c["who"] else other or "floor", "word": (c.get("next") or {}).get("word", "")}
+            if step.get("does") == "shove" and other and c.get("looks") in (None, other):
+                return {"who": c["who"], "do": "push", "to": other, "ends": "stumbles", "word": (c.get("next") or {}).get("word", "")}
+            if step.get("does") == "drop" and c["holds"]:
+                return {"who": c["who"], "do": "drop", "what": c["holds"], "word": (c.get("next") or {}).get("word", "")}
             if step.get("does") == "pick up" and c["holds"]:
                 return {"who": c["who"], "do": "pick up", "what": c["holds"], "word": (c.get("next") or {}).get("word", "")}
     return None
@@ -213,7 +289,8 @@ def gestures(shot):
 def problems(shot, place):
     """What's still missing for the words of this shot, as a note for the planner ([] = nothing)."""
     have = {a["do"] for a in shot.get("action") or []}
-    same = {"attach": {"put"}, "smash": {"hit", "kick", "throw", "explode"}, "open": {"kick", "push", "smash"}, "slam": {"close"}, "close": {"slam"}, "lie": {"sit"}, "sit": {"lie"}, "explode": {"smash"}}
+    same = {"attach": {"put"}, "open": {"kick", "push", "smash"}, "slam": {"close"}, "close": {"slam"}, "lie": {"sit"}, "sit": {"lie"}, "explode": {"smash"}, "snap": {"smash", "tear off", "hit", "throw"}, "smash": {"hit", "kick", "throw", "explode", "snap"}, "push": {"throw", "kick", "hit", "drag", "slam"}, "drop": {"put", "throw", "smash"},
+            "land on": {"push", "throw", "smash", "hit"}, "lean out": {"get stuck", "open", "close"}, "get stuck": {"lean out"}, "kiss": set(), "run over": {"push", "hit"}}
     out = [f"the words say somebody does \"{do}\"; show it with \"action\"" for do in asked(shot["say"]) if do not in have and not have & same.get(do, set())]
     need = sum(WORDS.get(a["do"], 4) for a in shot.get("action") or [] if not a.get("kept"))
     if need and len(shot["say"].split()) < need - 1:
@@ -236,18 +313,29 @@ def carry(scenes):
             for k in x.get("gone") or []:
                 world.pop(SAID_AS.get(k, k), None)
             cast, here = [dict(c) for c in x["cast"]], {c["who"]: c for c in x["cast"]}
+            for a in acts:                                         # "stuck in the window" and "waving from the window" aren't the same
+                if a["do"] == "get stuck" and "stuck" not in x["say"].lower() and "lean out" in asked(x["say"]):
+                    a["do"] = "lean out"
             touched = {n for a in acts for n in (a.get("what"), a.get("to"), a.get("with")) if n}
             things = []
             for t in x["things"]:
                 kind = "notice" if (t["kind"] == "sign" or t["kind"] == "tag" and world.get("notice", {}).get("on") in here) and "notice" in world and (not t["text"] or t["text"] in ("SORRY", "NEW") or t["text"] == world["notice"].get("text")) else t["kind"]
+                kind = SAID_AS.get(kind, kind) if SAID_AS.get(kind) in world or SAID_AS.get(kind) in touched else kind
                 old = world.get(kind)
+                if kind in FURNITURE.get(place, {}) and kind not in touched and not old:
+                    continue                                       # the room has one
+                if old and t["color"] and old["color"] and t["color"].lower() != old["color"].lower() and kind not in WALLED:
+                    world.pop(kind)                                # another one: the new hammer isn't the broken one
+                    old = None
+                elif old and t["color"]:
+                    old["color"] = old["color"] or t["color"]
                 if t["kind"] == "tag" and any(a.get("what") == "notice" and a["to"] in here for a in acts):
                     continue                                       # it's only being put on now
                 if old and (old["place"] == place or old.get("on") in here or old.get("held") in here):
                     continue                                       # it's known: shown as it was left, below
                 if kind in WALLED or kind in ("notice", "tv", "toilet", "bathtub") or kind in touched:
                     if t.get("start", 1) or kind not in world:
-                        world[kind] = {"kind": kind, "place": place, "spot": t["spot"], "size": t["size"], "color": t["color"], "text": t["text"], "on": "wall" if kind == "notice" and t["spot"] == "wall" else None, "held": None,
+                        world[kind] = {"kind": kind, "place": place, "spot": t["spot"], "size": min(t["size"], 1.3) if size(kind)[2] < .6 else t["size"], "color": t["color"], "text": t["text"], "on": "wall" if kind == "notice" and t["spot"] == "wall" else None, "held": None,
                                        "state": "whole", "open": 0, "new": True}
                     continue
                 things.append(t)
@@ -269,11 +357,16 @@ def carry(scenes):
                         held.update(held=None, on=None, place=place, spot="floor")
                 elif held and c["holds"] != held["kind"]:
                     held.update(held=None, on=None, place=place, spot="floor")
-            moved = {a["who"] for a in acts if a["do"] in ("sit", "lie", "get stuck")}
+            moved = {a["who"] for a in acts if a["do"] in ("sit", "lie", "get stuck", "lean out")} | {a["to"] for a in acts if a["do"] == "land on"}
             for who, p in list(pose.items()):                      # who sat down still sits there
                 c = here.get(who)
-                if who in moved or c and (c["does"] in ("walk", "run", "sneak", "jump", "stand up", "crawl", "fly", "fall", "climb", "dance", "trip") or any(a["who"] == who or a["to"] == who and a["do"] in ("push", "drag") for a in acts)):
+                under = p["do"] == "land on"                       # crawling doesn't get anybody out from under a couch
+                if under and world.get(p["what"], {}).get("over") != who:
                     pose.pop(who)
+                elif who in moved or c and (c["does"] in ("walk", "run", "sneak", "jump", "stand up", *(() if under else ("crawl", "trip", "fall")), "fly", "climb", "dance") or any(a["who"] == who or a["to"] == who and a["do"] in ("push", "drag") for a in acts)):
+                    pose.pop(who)
+                    if under:
+                        world[p["what"]].pop("over", None)
                 elif c:
                     acts.insert(0, dict(p, kept=True))
             for a in acts:                                         # what's written on it when it's already in their hands
@@ -314,8 +407,24 @@ def _after(a, world, pose, place, here):
     a["from"] = {k: dict(world[k]) for k in (what, to, a.get("with")) if k in world}
     if a.get("text") and what:
         _entry(world, what, place, text=a["text"])
+    if what in world:
+        world[what].pop("over", None)
     if do in ("pick up", "tear off"):
         _entry(world, what, place, held=who, on=None)
+    elif do == "kiss":
+        if to not in here:
+            _entry(world, to, place, held=who, on=None)
+    elif do == "drop":
+        _entry(world, what, place, held=None, on=None, spot="floor", state="broken" if what in ("glass", "bottle", "vase", "cake") else world.get(what, {}).get("state", "whole"))
+    elif do == "snap":
+        _entry(world, what, place, held=who, on=None, state="broken")
+    elif do == "run over":
+        _entry(world, what, place, held=None, on=None, spot=None)
+    elif do == "land on":
+        _entry(world, what, place, held=None, on=None, spot="floor")
+        if size(what)[2] * size(what)[0] > BURIES:
+            world[what]["over"] = to
+            pose[to] = {k: a.get(k) for k in ("who", "do", "to", "ends", "what", "with", "text", "word")}
     elif do == "attach":
         _entry(world, what, place, held=None, on=to, spot=None)
         if to in WALLED:
@@ -340,7 +449,7 @@ def _after(a, world, pose, place, here):
             _entry(world, to, place, open=70)
     elif do in ("open", "close", "slam"):
         _entry(world, to, place, open=70 if do == "open" else 0)
-    elif do in ("sit", "lie", "get stuck"):
+    elif do in ("sit", "lie", "get stuck", "lean out"):
         pose[who] = {k: a.get(k) for k in ("who", "do", "to", "ends", "what", "with", "text", "word")}
         if to in MOVABLE and to not in FURNITURE.get(place, {}):
             _entry(world, to, place)
@@ -363,7 +472,7 @@ class _Scene:
         self.shot, self.n, self.place = shot, seconds, place
         self.cast = {c["who"]: c for c in order["cast"]}
         self.objects, self.contacts, self.blasts, self.see = {}, [], [], []
-        self.wall, self.shake, self.has = None, False, {}
+        self.wall, self.shake, self.has, self.hearts = None, False, {}, None
         self.tall = {"gus": .98, "wife": .97, "neighbor": .86, "cop": 1.03, "mailman": .97, "boss": 1.05, "brother": 1.1}
 
     def h(self, who):
@@ -492,6 +601,8 @@ def _add(S, w, spots, place):
         o["taped"] = True
     if w.get("on") in S.cast:
         o["events"].append({"t": 0, "do": "worn", "by": w["on"]})
+    if w.get("over") in S.cast:
+        o["over"] = w["over"]
     if w.get("held") in S.cast:
         S.has[w["held"]] = w["kind"]
     if w["kind"] == "notice" and not o["text"]:
@@ -506,6 +617,8 @@ def _grip(S, who, kind, side):
     """How somebody holds a thing: ("both" | "L" | "R", extra for the "held" event, {hand: where it rests})."""
     from builder import stage
     wide, deep, high, mid = (v * S.objects[kind]["size"] for v in size(kind))
+    if kind in SNAPS and S.objects[kind].get("broken"):             # half of it in each hand
+        return "both", {"mode": "halves", "long": SNAPS[kind]}, {"R": (-.27, -.42, 1.08), "L": (.27, -.42, 1.08)}
     if kind == "notice":
         k = -1 if side == "R" else 1                               # the sheet hangs beside the hand, words to us
         return side, {"mode": "up", "yaw": 0, "off_by": [-k * .0, -.05, .1]}, {side: (k * .2, -.4, .98)}
@@ -597,9 +710,14 @@ def direct(order, shot, seconds, spots, place):
     if place in ("town", "space", "rooftop"):
         return order
     doing = [a["who"] for a in acts if a.get("who")]
+    porch = place == "street" and re.search(r"\b(porch|doorstep|front door|front steps)\b", shot["say"], re.I) and any(a["do"] in ("push", "kick", "throw", "drag") for a in acts if not a.get("kept"))
+    if porch and not on_wall:
+        on_wall = "door"
     if on_wall:
         lead = S.cast.get(doing[0]) if doing else next(iter(S.cast.values()), None)
         S.wall = {"kind": on_wall, "x": .3 if not lead or lead["at"][0] <= .3 else -.3, "open": next((w.get("open", 0) for w in world if w["kind"] == on_wall), 0)}
+        if porch:
+            S.wall["porch"] = True
         for c in order["cast"]:
             c["at"] = [round(max(-1.15, min(1.15, c["at"][0])), 3), round(min(.3, c["at"][1]), 3)]
         order["props"] = [p for p in order["props"] if p["at"][1] < .7 or p.get("face")]
@@ -619,14 +737,18 @@ def direct(order, shot, seconds, spots, place):
         if S.wall and w["kind"] not in WALLED and not w.get("on") and not w.get("held") and w["kind"] not in names - {k["kind"] for k in world}:
             if not any(w["kind"] in (a.get("what"), a.get("to"), a.get("with")) for a in acts):
                 continue                                            # behind that wall
-        if w["kind"] in FURNITURE.get(place, {}) and w["state"] == "whole" and not any(a["do"] == "explode" and a["to"] == w["kind"] for a in acts):
+        if w["kind"] in VEHICLES and not any(w["kind"] in (a.get("what"), a.get("to")) or a.get("what") == "notice" and w["kind"] == a.get("to") for a in acts) and acts:
+            continue                                                # a parked car would stand in front of it
+        if w.get("on") in VEHICLES and w["on"] not in {q for a in acts for q in (a.get("what"), a.get("to"))}:
+            continue                                                # what hangs on it isn't there either
+        if w["kind"] in FURNITURE.get(place, {}) and w["state"] == "whole" and not w.get("over") and w["kind"] not in {a["what"] for a in acts if a["do"] in ALONE} and not any(a["do"] == "explode" and a["to"] == w["kind"] for a in acts):
             continue                                                # it stands in the room anyway
         _add(S, w, spots, place)
     for a in acts:                                                  # new things
         for k in (a.get("what"), a.get("to"), a.get("with")):
             if not k or k in S.objects or k in S.cast or k in FLOOR or not can(k):
                 continue
-            if k in FURNITURE.get(place, {}) and not (a["do"] in BREAKS or "break" in a["ends"]):
+            if k in FURNITURE.get(place, {}) and not (a["do"] in BREAKS or a["do"] in ALONE and k == a.get("what") or "break" in a["ends"]):
                 continue
             w = _entry({}, k, place, text=a.get("text") or "")
             _add(S, w, spots, place)
@@ -634,6 +756,11 @@ def direct(order, shot, seconds, spots, place):
                 S.objects[k]["at"] = [.35 if size(k)[0] < 1.0 else .3, .25 if size(k)[1] < .6 else .4, 0]
             elif k == a.get("what"):
                 S.objects[k]["fresh"] = True
+    for k in VEHICLES:                                              # what happens to a car happens in the middle of the road
+        if k in S.objects and not (S.wall and S.wall["kind"] in WALLED):
+            S.objects[k]["at"] = [.45, -1.35, 0]
+            for i, c in enumerate(c for c in order["cast"] if c["who"] not in doing and c["who"] not in [a.get("to") for a in acts]):
+                c["at"] = [round(-1.15 - .5 * i, 3), -1.45]        # who watches stands beside it, not behind it
     for c in order["cast"]:                                         # what they hold at the start
         for k in list(c.get("holds") or {}):
             kind = SAID_AS.get(k, k)
@@ -657,9 +784,13 @@ def direct(order, shot, seconds, spots, place):
         end = seconds - .22 if k and a is [x for x in acts if not x.get("kept")][-1] else t0 + (seconds - .22) * k / total
         ACTS[a["do"]](S, a, t0, max(t0 + .3, end) if k else 0.0, place)
         t0 = end if k else t0
+    for a in acts:                                                  # and at the end they're still in the picture
+        for who in dict.fromkeys((a.get("who"), a.get("to"))):
+            if who in S.cast and not a.get("kept") and a["do"] not in ("sit", "lie", "get stuck", "lean out"):
+                S.contacts.append({"t": round(max(.05, seconds - .1), 3), "who": who, "with": "seat", "what": a.get("what") or (a["to"] if a["to"] != who else a["who"]), "at": None, "own": True, "end": True})
     for who, c in S.cast.items():                                   # whoever only watches, watches
-        if doing and who not in doing and "beats" not in c and "next" not in c and S.contacts and c["does"] in ("stand", "sit", "hips", "hold"):
-            at = S.contacts[-1]
+        if doing and who not in doing and "beats" not in c and "next" not in c and [q for q in S.contacts if not q.get("end")] and c["does"] in ("stand", "sit", "hips", "hold"):
+            at = [q for q in S.contacts if not q.get("end")][-1]
             c["looks"] = [[0, [*S.cast[doing[0]]["at"], 1.4]], [round(max(.1, at["t"] - .1), 2), [*(at.get("at") or [*S.at(at.get("on") or at["who"]), 1.3])]]]
     for w in list(S.objects.values()):
         w["events"].sort(key=lambda e: e["t"])
@@ -671,9 +802,11 @@ def direct(order, shot, seconds, spots, place):
     out = [k for k in MOVABLE if k in S.objects and k in FURNITURE.get(place, {})]
     if out:
         order["without"] = out
+    if S.hearts:
+        order["hearts"] = S.hearts
     if S.blasts:
         order["blasts"] = S.blasts
-    order["contacts"] = S.contacts
+    order["contacts"] = [dict(q, t=min(q["t"], round(seconds - .02, 3))) for q in S.contacts]
     _camera(S, order, shot, acts, place)
     return order
 
@@ -1205,6 +1338,202 @@ def sit(S, a, t, end, place):
     S.see += [(at[0], at[1], at[2] + .95), (at[0], at[1], max(.05, at[2] - .3))] + ([(at[0] - .5, at[1], .3), (at[0] + .75, at[1], .4)] if kind == "tub" else [(at[0] - .35, at[1], .5), (at[0] + .35, at[1], .5)])
 
 
+def lean_out(S, a, t, end, place):
+    """Out of an open window as far as the belly, to wave, yell or look."""
+    who, b, x = a["who"], S.beats(a["who"]), S.wall["x"]
+    was = S.cast[who].get("was")
+    b["root"] = [[0, x, WALL_Y + .6, 0]]
+    b["seat"] = {"at": [round(x, 3), WALL_Y + .2, 1.1], "kind": "stuck", "calm": True, "tip": .5, "t": 0 if a.get("kept") or end - t < 1.0 else .25}
+    wave = was in ("wave", "stand", "cheer", "hold", "look around", "cry", "nod", None) and not re.search(r"\b(yell|shout|scream)", S.shot.get("say") or "", re.I)
+    S.cast[who]["does"] = "wave" if wave else was if was in ("scream", "point", "laugh", "panic") else "scream"
+    S.wall["open"] = 95
+    S.hand(who, "L", (0, _w(x + .3, WALL_Y - .06, .98)))
+    S.look(who, (0, "camera"))
+    if not a.get("kept"):
+        S.contacts.append({"t": round(S.n * .7, 3), "who": who, "with": "seat", "what": "window", "at": None, "own": True})
+    S.see += [(x - .62, WALL_Y, 2.05), (x + .62, WALL_Y, .7), (x, WALL_Y - .4, 1.2)]
+
+
+def drop(S, a, t, end, place):
+    who, kind = a["who"], a["what"]
+    if S.has.get(who) != kind:
+        _has(S, who, kind)
+    if "root" not in S.beats(who):
+        S.go(who, [[0, *S.at(who), 0]])
+    hand, how, rest = _grip(S, who, kind, "R")
+    x, y = S.at(who)
+    plan = fit([("hold", .6, .25, True), ("slip", .2, .12, False), ("fall", .34, .28, False), ("after", .7, .4, False)], end - t, _word(S, a, t, end - .5))
+    go, down = t + plan["slip"][1], t + plan["fall"][1]
+    for s, at in rest.items():                                      # the hand springs open and stays there, empty
+        S.hand(who, s, (max(.02, go - .15), _b(*at)), (go + .08, _b(at[0] * 1.35, at[1], at[2] + .16)), (min(S.n, go + .7), _b(at[0] * 1.35, at[1], at[2] + .12)))
+    side = 0 if hand == "both" else -.24 if hand == "R" else .24
+    low = .03 if size(kind)[3] else size(kind)[1] / 2 + .01
+    spot = (x + side * 1.25, y - .52, low)
+    S.event(kind, go, "fly", to=[round(v, 3) for v in spot], secs=round(down - go, 3), arc=.03, spin=1.57, land=[round(v, 3) for v in (spot[0] - .06, spot[1] - .04, low)], flat=1.57 if size(kind)[2] < .5 else 0)
+    if kind in ("glass", "bottle", "vase", "cake"):
+        S.event(kind, down, "break", way=1)
+    S.contacts.append({"t": round(max(.02, go - .04), 3), "who": who, "with": hand if hand != "both" else "R", "what": kind, "at": None, "own": True})
+    S.look(who, (0, "camera"), (go + .05, "camera"), (down, list(spot)), (min(S.n, down + .4), list(spot)))
+    S.see += [spot, (x - .4, y, 1.0), (x + .4, y, 1.0)]
+    S.has.pop(who, None)
+
+
+def snap(S, a, t, end, place):
+    who, kind = a["who"], a["what"]
+    if S.has.get(who) != kind:
+        if end - t > 2.0 and not S.objects[kind].get("fresh"):
+            _, t = _ready(S, who, kind, t, end, place, S.at(who)[0])
+        else:
+            _has(S, who, kind)
+    if "root" not in S.beats(who):
+        S.go(who, [[0, *S.at(who), 0]])
+    x, y = S.at(who)
+    plan = fit([("lift", .4, .18, True), ("bend", .5, .25, False), ("snap", .1, .08, False), ("after", .9, .45, False)], end - t, _word(S, a, t, end - .4))
+    at = t + plan["snap"][1]
+    up = plan.get("lift", plan["bend"])[0] + t
+    S.event(kind, max(.01, up), "held", by=who, hand="both", mode="across", long=SNAPS[kind])
+    for s, k in (("R", -1), ("L", 1)):
+        S.hand(who, s, (max(.02, up + .1), _b(k * .15, -.44, 1.12)), (at - .08, _b(k * .13, -.44, 1.16)), (at, _b(k * .25, -.44, 1.16, swing=1)), (min(S.n, at + .3), _b(k * .28, -.42, 1.1)))
+    S.event(kind, at, "snap", by=who, hand="both", mode="halves", long=SNAPS[kind])
+    S.contacts.append({"t": round(at + .05, 3), "who": who, "with": "both", "what": kind, "at": None, "own": True})
+    S.look(who, (0, [x, y - .5, 1.1]), (at + .1, [x, y - .5, 1.1]), (min(S.n, at + .4), "camera"))
+    S.cast[who]["then"] = [S.cast[who].get("mood") if S.cast[who].get("mood") in ("scream", "angry", "disbelief") else "shocked", round(at, 2)]
+    S.see += [(x - .5, y, 1.1), (x + .5, y, 1.1), (x, y, .75)]
+    S.has[who] = kind
+
+
+def kiss(S, a, t, end, place):
+    who, to = a["who"], a["to"]
+    if to in S.cast:
+        x, y = S.at(to)
+        k = _side(S, who, x)
+        stand = (x + k * .5, y - .03)
+        plan = fit([("go", .6, .15, True), ("lean", .4, .25, False), ("kiss", .6, .35, False), ("after", .3, .1, True)], end - t, _word(S, a, t, end))
+        _path(S, who, stand, k * -78, t, t + plan["lean"][0] + .04, .8)
+        at = t + plan["lean"][1]
+        S.beats(who)["lean"] = [[t + plan["lean"][0], 0], [at, .24], [t + plan["kiss"][1], .24], [min(S.n, t + plan["kiss"][1] + .3), 0]]
+        for s, dy in (("R", -.12), ("L", .12)):
+            S.hand(who, s, (t + plan["lean"][0], None), (at, _w(x + k * .2, y + (dy if k < 0 else -dy), 1.12 * S.h(to))), (t + plan["kiss"][1], _w(x + k * .2, y + (dy if k < 0 else -dy), 1.12 * S.h(to))), (min(S.n, t + plan["kiss"][1] + .3), None))
+        S.touch(at, who, "R", to, on=to)
+        if "beats" not in S.cast[to]:
+            mood = S.cast[to]
+            S.go(to, [[0, x, y, k * 24]])
+            S.look(to, (0, "camera"))
+            mood["then"] = mood.get("then") or ["shocked", round(at, 2)]
+        S.see += [(x, y, 1.7), (*stand, 1.7), (x, y, 1.0)]
+        S.hearts = {"t": round(at + .08, 3), "at": [round(x + k * .25, 3), y - .2, 1.62 * S.h(to)]}
+        return
+    if S.has.get(who) != to:
+        if S.objects[to].get("fresh") or end - t < 1.7:
+            _has(S, who, to)
+        else:
+            _, t = _ready(S, who, to, t, end, place, S.at(who)[0])
+    if "root" not in S.beats(who):
+        S.go(who, [[0, *S.at(who), 0]])
+    x, y = S.at(who)
+    if not S.beats(who).get("root") or S.beats(who)["root"][-1][0] < t:
+        S.go(who, [[max(.01, t), x, y, S.turn(who)], [t + .25, x, y, 62]])
+    hand, how, rest = _grip(S, who, to, "R")
+    wide, deep, high, mid = (v * S.objects[to]["size"] for v in size(to))
+    h = S.h(who)
+    lips = 1.31 * h
+    tall = {"hammer": .15, "knife": .12, "bottle": .1, "sign": .3}.get(to, .02) * S.objects[to]["size"]      # from the hand to the part that gets the kiss
+    plan = fit([("lift", .5, .25, False), ("kiss", .7, .4, False), ("after", .3, .12, True)], end - t, None if a.get("at") is None else max(.2, min(end - t - .4, a["at"] - t + .35)))
+    a0, a1, a2 = t + plan["lift"][0], t + plan["lift"][1], t + plan["kiss"][1]
+    for s in ("R", "L") if hand == "both" else ("R",):
+        gx = (-.08 if s == "R" else .08) if hand != "both" else (-1 if s == "R" else 1) * min(.2, wide / 2)
+        near = _b(gx + (.1 if hand != "both" else 0), -.54 * h - (deep / 2 if hand == "both" else 0), lips - tall)
+        S.hand(who, s, (a0, _b(*rest[s])), (a1, near), (a2, near), (min(S.n, a2 + .3), _b(gx * 1.5, -.5, lips - tall - .1)))
+    S.beats(who)["lean"] = [[a0, 0], [a1, .13], [a2, .13], [min(S.n, a2 + .3), 0]]
+    if hand != "both" and to != "notice":                           # upright in the hand, so all of it is seen
+        S.event(to, max(.01, a0), "held", by=who, hand=hand, mode="up", off_by=[0, 0, -mid if mid > .06 else 0])
+    S.contacts.append({"t": round(a1 + .05, 3), "who": who, "with": "R", "what": to, "at": None, "own": True})
+    S.look(who, (t, "camera"), (a1, [x + .35, y - .6, 1.3 * h]), (a2, [x + .35, y - .6, 1.3 * h]), (min(S.n, a2 + .3), "camera"))
+    S.hearts = {"t": round(a1 + .08, 3), "at": [round(x + .5, 3), round(y - .35, 3), round(1.32 * h, 3)]}
+    S.see += [(x - .42, y, 1.95 * h), (x + .7, y, .85)]
+    S.has[who] = to
+
+
+def run_over(S, a, t, end, place):
+    """The car comes from the right, its front wheel rolls onto the foot and stays there."""
+    car, to = a["what"], a["to"]
+    o = S.objects[car]
+    long, deep, _, _ = (v * o["size"] for v in size(car))
+    wheel = (.72 if car != "truck" else 1.25) * o["size"]
+    y = -1.3
+    x = -.25
+    b = S.beats(to)
+    b["root"] = [[0, x, y - deep / 2 - .2, 14]]
+    at = t + max(.45, min(end - t - .6, (a["at"] - t) if a.get("at") is not None else (end - t) * .45))
+    stop = x + .12 + wheel                                          # where the middle of the car is when the front wheel is on the foot
+    o["at"] = [round(stop + 3.2, 3), y, 0]
+    S.event(car, 0, "drive", path=[[0, stop + 3.2, y, 0, 0], [round(at, 3), stop, y, 0, 0], [round(at + .09, 3), stop - .05, y, .085, .06], [round(at + .2, 3), stop - .08, y, .05, .035], [round(S.n + .1, 3), stop - .08, y, .05, .035]])
+    b["foot"] = {"side": "L", "from": 0, "back": .62}
+    b["lean"] = [[max(0, at - .3), .06], [at + .1, .28], [min(S.n, at + .5), .2]]
+    c = S.cast[to]
+    c["does"] = "stand"
+    c["then"] = ["scream", round(at, 2)]
+    for s, k in (("R", -1), ("L", 1)):                              # both arms shoot up and shake
+        rows = [(at, None), (at + .14, _b(k * .42, -.12, 1.78))]
+        while rows[-1][0] + .16 < S.n:
+            rows.append((rows[-1][0] + .16, _b(k * (.42 if len(rows) % 2 else .5), -.12, 1.78 if len(rows) % 2 else 1.68)))
+        S.hand(to, s, *rows)
+    S.look(to, (0, [x + 1.5, y, .8]), (at, [x + .3, y, .3]), (min(S.n, at + .25), "camera"))
+    S.contacts.append({"t": round(at + .12, 3), "who": to, "with": "foot L", "what": car, "at": [x + .12, y - deep / 2, .1], "tool": .22})
+    S.shake = True
+    S.see += [(x - .55, y - deep / 2 - .2, 1.85), (x + 1.25, y, .9), (x, y, 0)]
+
+
+def land_on(S, a, t, end, place):
+    """A thing comes down on somebody. A big one buries them: only head and arms stick out from under it."""
+    kind, to = a["what"], a["to"]
+    o = S.objects[kind]
+    wide, deep, high, mid = (v * o["size"] for v in size(kind))
+    big = size(kind)[2] * size(kind)[0] > BURIES
+    x, y = S.at(to)
+    x, y = max(-.5, min(.5, x)), min(y, -.35)
+    c = S.cast[to]
+    at = .0 if a.get("kept") else t + max(.3, min(end - t - .5, (a["at"] - t) if a.get("at") is not None else (end - t) * .4))
+    if not big:                                                     # bounces off the head
+        c["at"] = [round(x, 3), round(y, 3)]
+        top = 1.72 * S.h(to)
+        o["at"] = [round(x, 3), y - .02, top + 2.4]
+        S.event(kind, max(.02, at - .28), "fly", to=[round(x, 3), round(y - .04, 3), round(top, 3)], secs=min(.28, at - .02), arc=0, spin=1.2, land=[round(x + .5, 3), round(y - .3, 3), .03], flat=1.57 if high < .5 else 0)
+        if kind in ("glass", "bottle", "vase", "cake"):
+            S.event(kind, at, "break", way=1)
+        _react(S, to, a["ends"] or "stumbles", at, 1)
+        S.contacts.append({"t": round(at, 3), "who": to, "with": "seat", "what": kind, "at": None, "own": True})
+        S.see += [(x - .3, y, top + .35), (x + .6, y, .05)]
+        return
+    b = S.beats(to)
+    b["root"] = [[0, x, y, 0]]
+    hip = (x, y + .3, .17)
+    b["seat"] = {"at": [round(v, 3) for v in hip], "kind": "stuck", "tip": 1.5, "t": round(max(0, at - .04), 3), "quick": .12}
+    c["does"] = "stand"
+    lift = .3
+    rest = [x, y + .3 + deep * .3, lift]
+    tilt = -.1
+    if a.get("kept"):
+        S.event(kind, 0, "drive", path=[[0, *rest, 0], [S.n + .1, *rest, 0]], lean=tilt)
+    else:
+        o["at"] = [rest[0], rest[1], 3.6]
+        S.event(kind, 0, "drive", path=[[0, rest[0], rest[1], 3.9, 0], [round(max(.02, at - .34), 3), rest[0], rest[1], 3.7, .12], [round(at, 3), *rest, 0], [round(at + .1, 3), rest[0], rest[1], lift + .12, -.03], [round(at + .22, 3), *rest, 0], [S.n + .1, *rest, 0]], lean=tilt, sharp=True)
+        c["then"] = ["scream" if (c.get("then") or [""])[0] not in ("dead inside", "disbelief") else c["then"][0], round(at, 2)]
+        S.shake = True
+        S.contacts.append({"t": round(min(S.n - .05, at + .3), 3), "who": to, "with": "seat", "what": kind, "at": None, "own": True})
+    lively = c.get("was") in ("cheer", "raise", "wave", "panic", "scream", "dance", "laugh") or c.get("mood") in ("excited", "scared", "scream")
+    for s, k in (("R", -1), ("L", 1)):                              # arms out in front, one of them slaps the floor
+        rows = [(at + .02, None)] if not a.get("kept") else []
+        u, i = at + .16 if not a.get("kept") else 0, 0
+        while u < S.n + .2:
+            z = (.42 if lively else .16) if (i + (k > 0)) % 2 else .05
+            rows.append((u, _w(x + k * .42, y - .62, z)))
+            u, i = u + .22, i + 1
+        S.hand(to, s, *rows)
+    S.look(to, *([(0, [x, y, 3.5]), (max(.05, at - .05), [x, y, 3.0]), (at + .15, "camera")] if not a.get("kept") else [(0, "camera")]))
+    S.see += [(x - min(.8, wide / 2), y, high + lift), (x + min(.8, wide / 2), y, high + lift), (x, y - .6, 0)] + ([(x, y, 1.75)] if not a.get("kept") else [])
+
+
 def get_stuck(S, a, t, end, place):
     who, legs = a["who"], "leg" in (a["ends"] or "")
     x, b = S.wall["x"], S.beats(who)
@@ -1232,7 +1561,7 @@ def pour(S, a, t, end, place):
         x, y, top = p[0], p[1], p
     hand, t = _ready(S, who, kind, t, end, place, x)
     k = _side(S, who, x)
-    over = max(1.05, min(1.8, top[2] + .36))
+    over = max(1.05, min(1.76, top[2] + .36))
     plan = fit([("go", .4, .1, True), ("lift", .45, .3, False), ("tip", .25, .2, False), ("pour", .9, .45, False), ("after", .2, .1, True)], end - t)
     stand = (x + k * .68, y + .04)
     _path(S, who, stand, _yaw(stand, (x, y), 78), t, t + plan["lift"][0] + .05, .6)
@@ -1316,7 +1645,8 @@ def explode(S, a, t, end, place):
 
 
 ACTS = {"pick up": pick_up, "attach": attach, "tear off": tear_off, "put": put, "throw": throw, "smash": smash, "hit": smash, "kick": kick, "push": push, "drag": drag, "give": give, "open": door, "close": door, "slam": door,
-        "sit": sit, "lie": sit, "get stuck": get_stuck, "pour": pour, "press": press, "explode": explode}
+        "sit": sit, "lie": sit, "get stuck": get_stuck, "pour": pour, "press": press, "explode": explode,
+        "drop": drop, "snap": snap, "kiss": kiss, "lean out": lean_out, "run over": run_over, "land on": land_on}
 
 
 # ------------------------------------------------------------------------------------------ the camera
@@ -1341,6 +1671,10 @@ def _camera(S, order, shot, acts, place):
                     break
                 r[1] = near
             pts.append((near + (.12 if near == x1 else -.12 if near == x0 else 0), rows[0][2], 1.2))
+    for who in {n for a in acts for n in (a.get("who"), a.get("to")) if n in S.cast}:      # with the head on
+        b = S.cast[who].get("beats") or {}
+        if not b.get("seat") and not S.cast[who].get("shift"):
+            pts.append((*S.at(who), 1.78 * S.h(who)))
     others = [(*S.at(w), 1.5) for w in S.cast if (w not in [a.get("who") for a in acts] and w not in [a.get("to") for a in acts])]
     xs = [p[0] for p in pts]
     for p in others:                                                # somebody who watches is in it when they're near
@@ -1349,7 +1683,7 @@ def _camera(S, order, shot, acts, place):
     x0, x1, y0 = min(xs), max(xs), min(p[1] for p in pts)
     z0, z1 = max(0, min(p[2] for p in pts)), max(p[2] for p in pts)
     dist = max((x1 - x0) / 2 + .24, .5) / WIDE
-    dist = max(dist, ((z1 - z0) / 2 + .2) / HIGH, 1.9) * fix.get("back", 1)
+    dist = max(dist, ((z1 - z0) / 2 + .16) / HIGH, 1.9) * fix.get("back", 1)
     if acts and all(a.get("kept") for a in acts) and cam["shot"] in ("close", "face"):
         dist *= .72                                                 # nobody moves: near enough for the face
         z0 = z1 - .5
@@ -1364,7 +1698,7 @@ def _camera(S, order, shot, acts, place):
     on = [round((x0 + x1) / 2, 3), round(y0 + .1 if not S.wall else (y0 + WALL_Y) / 2, 3), round((z0 + z1) / 2 - .05, 3)]
     if S.wall or on[1] > .4:                                        # the wall is further back than the people in front of it
         dist += .15
-    order["camera"] = {"shot": "act", "move": move, "on": on, "angle": angle, "back": round(min(5.4, dist * (1.07 if move == "push" else 1)), 3), "side": 0, "past": None, "to": None, "level": 0, "hand": 0, "over": cam.get("over", 0), "up": 0}
+    order["camera"] = {"shot": "act", "move": move, "on": on, "angle": angle, "back": round(min(6.2, dist * (1.07 if move == "push" else 1)), 3), "side": 0, "past": None, "to": None, "level": 0, "hand": 0, "over": cam.get("over", 0), "up": 0}
     x = on[0]                                                       # what stands between the camera and the action goes
     order["props"] = [p for p in order["props"] if p.get("face") or p.get("wear") or p["kind"] in ("flood", "papers", "ducks", "smoke", "fire", "stain", "jet", "hole", "mosquito") or not (p["at"][1] < y0 - .1 and abs(p["at"][0] - x) < (x1 - x0) / 2 + .3)]
 
@@ -1375,17 +1709,18 @@ def plan(shot):
     out = []
     for a in shot.get("action") or []:
         if a.get("kept"):
-            out.append({"still": f"{a['who']} is still {'stuck in' if a['do'] == 'get stuck' else 'in' if a['to'] == 'bathtub' else 'on'} the {a['to']}"})
+            out.append({"still": f"{a['to']} is still under the {a['what']}" if a["do"] == "land on" else f"{a['who']} is still {'leaning out of' if a['do'] == 'lean out' else 'stuck in' if a['do'] == 'get stuck' else 'in' if a['to'] == 'bathtub' else 'on'} the {a['to']}"})
             continue
         said, was, what, to = VERBS[a["do"]][1], a.get("from") or {}, a.get("what"), a.get("to")
         first = was.get(what) or was.get(to) or {}
         before = f"{first['kind']} " + (f"in {first['held']}'s hand" if first.get("held") else f"on the {first['on']}" if first.get("on") else first.get("state", "whole")) if first else ""
         the = lambda k: k if k in ("gus", "wife", "neighbor", "cop", "worker", "mailman", "boss", "brother", "astronaut") else f"the {k}"      # noqa: E731
-        line = f"{a['who'] or the(to)} {said}" + (f" {the(what)}" if what else "") + (f" {'to' if a['do'] == 'give' else 'on' if a['do'] in ('attach', 'put', 'pour') else 'at' if a['do'] == 'throw' else ''} {the(to)}" if to and a["who"] else "")
+        line = f"{a['who'] or the(what or to)} {said}" + (f" {the(what)}" if what and a["who"] else "") + (f" {'to' if a['do'] == 'give' else 'on' if a['do'] in ('attach', 'put', 'pour') else 'at' if a['do'] == 'throw' else ''} {the(to) + ("'s foot" if a["do"] == "run over" else "")}" if to and (a["who"] or what) else "")
         line = " ".join(line.split()) + (f" with the {a['with']}" if a.get("with") else "")
         after = {"attach": f"the {what} stays on {the(to or '')}", "pick up": f"{a['who']} holds the {what}", "tear off": f"{a['who']} holds the {what}", "give": f"{to} holds the {what}", "smash": f"the {to} is broken", "explode": f"the {to} is destroyed",
                  "open": f"the {to} is open", "close": f"the {to} is shut", "slam": f"the {to} is shut", "sit": f"{a['who']} sits", "lie": f"{a['who']} lies in it", "get stuck": f"{a['who']} is stuck halfway",
-                 "throw": f"the {what} hits {the(to or '')}", "put": f"the {what} lies there"}.get(a["do"]) or a["ends"] or f"{the(to or '')} reacts"
+                 "throw": f"the {what} hits {the(to or '')}", "put": f"the {what} lies there", "drop": f"the {what} lies on the floor", "snap": f"half of the {what} in each hand", "run over": f"the wheel stands on {to}'s foot and {to} screams", "land on": f"{to} lies under the {what}, only head and arms out",
+                 "kiss": f"{a['who']}'s lips are on {the(to or '')}", "lean out": f"{a['who']} is seen in the window"}.get(a["do"]) or a["ends"] or f"{the(to or '')} reacts"
         out.append({**({"before": before} if before else {}), "action": line, "after": after})
     return out
 
@@ -1425,7 +1760,7 @@ def heard(shot):
     lands = {c["what"]: c["t"] for c in order.get("contacts") or [] if not c.get("own")}
     for a in shot["action"]:
         t = lands.get(a["what"] or a["to"])
-        noise = {"attach": "slap", "tear off": "paper rip", "hit": "pan clang" if a.get("with") == "pan" else "slap", "kick": "punch", "push": "punch"}.get(a["do"])
+        noise = {"attach": "slap", "tear off": "paper rip", "hit": "pan clang" if a.get("with") == "pan" else "slap", "kick": "punch", "push": "punch", "snap": "crash", "drop": "body fall" if size(a["what"] or "phone")[2] > .5 else "pop", "land on": "crash", "run over": "crash", "kiss": "pop"}.get(a["do"])
         if t is not None and noise and not a.get("kept"):
             out.append((t, noise))
     out += [(c["next"][1] + .4, "body fall") for c in order["cast"] if (c.get("next") or [""])[0] == "fall"]
@@ -1445,6 +1780,10 @@ def judge(rows):
     for r in rows or []:
         if not r.get("own") and r["gap"] > GAP:
             out.append((f"{r['who']}'s {'foot' if r['with'] == 'foot' else 'hand'} doesn't reach the {r['what']} ({r['gap'] * 100:.0f} cm away)", 1.0))
+        if r.get("end"):                                            # at the end their face has to be there, whatever is in front of the rest
+            if not r["in"]:
+                out.append((f"{r['who']} is out of the picture when it's over", .9))
+            continue
         if not r["in"]:
             out.append((f"{r['who']} and the {r['what']} are out of the picture when it happens", 1.0))
         elif not r["free"]:

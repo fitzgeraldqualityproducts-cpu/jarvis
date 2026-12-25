@@ -36,13 +36,14 @@ def test_every_action_can_be_planned_everywhere_and_shown_in_any_time():
     """No combination of an action, a place and a length stops the drawing, and every one says what is touched when, inside the shot."""
     want = {"pick up": {"what": "bottle"}, "attach": {"what": "notice", "to": "door"}, "tear off": {"what": "notice"}, "put": {"what": "parcel", "to": "floor"}, "throw": {"what": "vase", "to": "wall"}, "smash": {"to": "tv", "with": "hammer"},
             "hit": {"to": "wife", "with": "pan"}, "kick": {"to": "printer", "ends": "tips over"}, "push": {"to": "wife", "ends": "falls"}, "drag": {"to": "wife"}, "give": {"what": "money", "to": "wife"}, "open": {"to": "door"},
-            "close": {"to": "door"}, "slam": {"to": "door"}, "sit": {"to": "chair"}, "lie": {"to": "bathtub"}, "get stuck": {"to": "window"}, "pour": {"what": "bucket", "to": "wife"}, "press": {"to": "clock"}, "explode": {"to": "toilet"}}
+            "close": {"to": "door"}, "slam": {"to": "door"}, "sit": {"to": "chair"}, "lie": {"to": "bathtub"}, "get stuck": {"to": "window"}, "pour": {"what": "bucket", "to": "wife"}, "press": {"to": "clock"}, "explode": {"to": "toilet"},
+            "drop": {"what": "pan"}, "snap": {"what": "hammer"}, "kiss": {"to": "wife"}, "lean out": {"to": "window"}, "run over": {"what": "car", "to": "gus"}, "land on": {"what": "couch", "to": "gus"}}
     assert set(want) == set(action.VERBS) == set(action.ACTS)
     for place in ("living_room", "bathroom", "street", "kitchen"):
         for do, more in want.items():
             for secs in (.5, 1.2, 3.0):
                 for spot in ("left", "right"):
-                    s = _scene(place, ("some words here", {"cast": [dict(GUS, spot=spot)], "action": [dict(more, do=do, **({} if do == "explode" else {"who": "gus"}))]}))
+                    s = _scene(place, ("some words here", {"cast": [dict(GUS, spot=spot)], "action": [dict(more, do=do, **({} if do in action.ALONE else {"who": "gus"}))]}))
                     o = _orders(s, seconds=secs)[0]
                     json.dumps(o)
                     assert o["camera"]["shot"] == "act", (place, do)
@@ -99,7 +100,8 @@ def test_only_actions_that_can_be_shown_are_kept():
 
 
 @pytest.mark.parametrize("say, do, to", [("so you tape an out of order sign to the bathroom door", "attach", "door"), ("and you slam the front door", "slam", "door"), ("so you put a hammer through the TV", "smash", "tv"),
-                                         ("and then the toilet explodes", "explode", "toilet"), ("you sit.", "sit", "toilet"), ("you sleep in the bathtub", "lie", "bathtub"), ("you're stuck halfway out the window", "get stuck", "window")])
+                                         ("and then the toilet explodes", "explode", "toilet"), ("you sit.", "sit", "toilet"), ("you sleep in the bathtub", "lie", "bathtub"), ("you're stuck halfway out the window", "get stuck", "window"), ("and he drives it over your goddamn foot", "run over", "gus"), ("and the couch lands on you", "land on", "gus"),
+                                         ("while you wave from the bedroom window", "lean out", "window"), ("and you kiss that shiny hammer", "kiss", "hammer")])
 def test_a_plan_that_forgot_the_action_gets_it_from_the_words(say, do, to):
     script = {"scenes": [_scene("bathroom", (say, {"cast": [GUS]}))]}
     got = acting.mended(script)["scenes"][0]["shots"][0]["action"]
@@ -108,7 +110,7 @@ def test_a_plan_that_forgot_the_action_gets_it_from_the_words(say, do, to):
 
 
 def test_words_that_only_talk_about_it_get_no_action():
-    for say in ("you never slam the door", "you don't want to smash the TV", "the door is open", "it's a sign from above", "you're inside your own smashed TV"):
+    for say in ("you never slam the door", "you don't want to smash the TV", "the door is open", "it's a sign from above", "you're inside your own smashed TV", "you can kiss your job goodbye"):
         assert action.asked(say) == [], say
 
 
@@ -145,3 +147,43 @@ def test_actions_make_their_own_noise():
     x = dict(s["shots"][0], place="living_room", night=False, seconds=2.2, from_=0.0)
     assert "glass break" in [n for _, n in action.heard(x)] and "glass break" in [c["noise"] for c in noises.cues([x])]
     assert all(n in noises.NOISES for n in ("crash", "door slam", "door creak", "splash", "explosion", "slap", "paper rip", "pan clang", "punch", "body fall"))
+
+
+def test_what_the_first_whole_cartoon_missed_is_seen_in_its_words():
+    """Its own sentences (2026-12-25): only 7 of 56 shots had an action, because the words weren't recognised or there was nothing to show them with."""
+    want = {"You just snapped the hammer": "snap", "and he drives it over your goddamn foot.": "run over", "so she shoves you off your own fucking porch,": "push", "and lands on you.": "land on", "but your wife's brother kisses that shiny hammer,": "kiss",
+            "and he drops the hammer,": "drop", "at the old lady waving from your bedroom window,": "lean out"}
+    for say, do in want.items():
+        assert do in action.asked(say), say
+    s = _scene("street", ("and your couch flies out", {"cast": [GUS]}), ("and lands on you.", {"cast": [GUS]}), ("so she shoves you off your own fucking porch,", {"cast": [GUS, {"who": "neighbor", "spot": "right"}], "camera": {"shot": "wide", "on": "gus"}}))
+    out = acting.mended({"scenes": [s]})["scenes"][0]["shots"]
+    assert [(a["do"], a["what"], a["to"]) for a in out[1]["action"]] == [("land on", "couch", "gus")] and [(a["who"], a["do"], a["to"], a["ends"]) for a in out[2]["action"]] == [("neighbor", "push", "gus", "flies")]
+
+
+def test_a_couch_buries_somebody_until_they_get_away():
+    under = {"cast": [dict(GUS, does="crawl")]}
+    a, b, c = _orders(_scene("street", ("the couch lands on you", {"cast": [GUS], "action": [{"do": "land on", "what": "flying couch", "to": "gus"}]}), ("and you wave from under it", under), ("then you run", {"cast": [dict(GUS, does="run")]})))
+    assert a["cast"][0]["beats"]["seat"]["quick"] and a["cast"][0]["beats"]["seat"]["t"] > .2 and b["cast"][0]["beats"]["seat"]["t"] == 0
+    assert "beats" not in c["cast"][0] and any(o["kind"] == "couch" for o in c["objects"]), "the couch is still there, nobody is under it"
+    home = _orders(_scene("living_room", ("the couch lands on you", {"cast": [GUS], "action": [{"do": "land on", "what": "couch", "to": "gus"}]})))[0]
+    assert home["without"] == ["couch"], "it's the couch of that room, not a second one"
+
+
+def test_a_new_hammer_is_not_the_broken_one():
+    old, new = {"kind": "hammer", "spot": "front", "size": 2, "color": "#8A5A33"}, {"kind": "hammer", "spot": "table", "color": "#F4F8FF"}
+    a, b = _orders(_scene("living_room", ("You just snapped the hammer", {"cast": [GUS], "things": [old], "action": [{"who": "gus", "do": "smash", "to": "hammer"}]}),
+                          ("so you buy a new one", {"cast": [GUS], "things": [new], "action": [{"who": "gus", "do": "pick up", "what": "hammer"}]})))
+    (x,), y = a["objects"], next(o for o in b["objects"] if o["kind"] == "hammer")
+    assert [e["do"] for e in x["events"]][-1] == "snap" and x["size"] <= 1.3 and not y.get("broken") and y["color"] == "#F4F8FF"
+
+
+def test_a_shove_off_the_porch_has_a_porch_and_no_parked_car_in_front_of_it():
+    two = [{"who": "neighbor", "spot": "left"}, {"who": "gus", "spot": "right"}]
+    s = _scene("street", ("he tapes it to the car", {"cast": [GUS], "action": [{"who": "gus", "do": "attach", "what": "notice", "to": "car", "text": "MINE"}]}), ("she shoves you off your own porch", {"cast": two, "action": [{"who": "neighbor", "do": "push", "to": "gus", "ends": "flies"}]}))
+    a, b = _orders(s)
+    assert b["wall"]["porch"] and not {"car", "notice"} & {o["kind"] for o in b["objects"]} and {"car", "notice"} <= {o["kind"] for o in a["objects"]}
+
+
+def test_whoever_is_gone_from_the_picture_at_the_end_is_noticed():
+    row = {"t": 1.9, "who": "gus", "with": "seat", "what": "neighbor", "gap": 0, "in": 0, "free": 0, "size": .1, "own": True, "end": True}
+    assert "when it's over" in action.judge([row])[0][0] and action.judge([dict(row, **{"in": 1})]) == []
