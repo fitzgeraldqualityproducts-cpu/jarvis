@@ -605,6 +605,10 @@ def direct(order, shot, seconds, spots, place):
         order["props"] = [p for p in order["props"] if p["at"][1] < .7 or p.get("face")]
         if not any(w["kind"] == on_wall for w in world):
             world.insert(0, _entry({}, on_wall, place))
+    if place == "living_room" and not S.wall and acts and not {"table"} & names:      # in front of the coffee table, not in it
+        for c in order["cast"]:
+            if .5 < c["at"][0] < 1.55 and -.5 < c["at"][1] < .55:
+                c["at"][1] = -.62
     # things of this shot that the choreography takes over
     order["props"] = [p for p in order["props"] if SAID_AS.get(p["kind"], p["kind"]) not in names or p.get("face")]
     if names & {"notice"}:
@@ -974,6 +978,9 @@ def smash(S, a, t, end, place):
     v = (stand[0] - k * .02 - aim[0], stand[1] - aim[1], .9 * (1.2 - aim[2]))
     d = max(.01, math.sqrt(sum(q * q for q in v)))
     fist = tuple(p + q / d * long for p, q in zip(aim, v))
+    if tool and to in S.cast:                                       # against the side of the head, a little nearer to us so nothing hides it
+        aim = (mark[0] + k * .12, mark[1] - .14, 1.5 * S.h(to))
+        fist = (aim[0] + k * long * .85, aim[1] - .1, aim[2] + .02)
     breaks = a["do"] == "smash" or "break" in a["ends"]
     plan = fit([("go", .45, .12, True), ("wind", .4, .26, False), ("strike", .12, .1, False), ("after", .75, .4, False)], end - t, _word(S, a, t, end - .4))
     _path(S, who, stand, turn, t, t + plan["wind"][0] + .06, .7)

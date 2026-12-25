@@ -1819,7 +1819,7 @@ THINGS = {"bottle": bottle, "glass": glass, "slipper": slipper, "bucket": bucket
 # how each is held: where it sits in the hand, and how it's turned
 HOLDS = {"parcel": ((0, -.12, -.1), (math.pi * .5, 0, 0)), "bottle": ((0, -.05, -.1), (math.pi * .5, 0, 0)), "glass": ((0, -.05, -.1), (math.pi * .5, 0, 0)),
          "slipper": ((0, -.02, -.17), (math.pi * .5, 0, math.pi)), "phone": ((0, -.055, -.05), (math.pi * .5, 0, 0)),
-         "bucket": ((0, 0, -.33), (0, 0, 0)), "pan": ((0, .0, -.3), (-math.pi * .5, 0, 0)), "hammer": ((0, -.13, -.04), (math.pi * .5, 0, 0)),
+         "bucket": ((0, 0, -.33), (0, 0, 0)), "pan": ((0, .0, -.3), (math.pi * .5, 0, 0)), "hammer": ((0, -.13, -.04), (math.pi * .5, 0, 0)),
          "money": ((0, -.08, -.05), (.4, 0, 0)), "pizza": ((0, -.2, -.05), (math.pi * .5, 0, 0)), "cookie": ((0, -.12, -.07), (math.pi * .5, 0, 0)), "cake": ((0, -.2, -.07), (math.pi * .5, 0, 0)),
          "sign": ((0, .0, -.05), (math.pi * .5, 0, 0)), "paper": ((0, .2, -.13), (math.pi * .5, 0, 0)), "duck": ((0, -.1, -.05), (math.pi * .5, 0, 0)), "cat": ((0, -.18, -.1), (math.pi * .5, 0, 0)), "dog": ((0, -.22, -.1), (math.pi * .5, 0, 0)), "megaphone": ((0, -.27, .06), (0, 0, 0)),
          "clock": ((0, -.12, -.1), (math.pi * .5, 0, 0)), "knife": ((0, -.02, -.05), (math.pi * .75, 0, 0)),
@@ -2788,7 +2788,7 @@ def touching(shot, people, objects, n):
         limbs = [p.head.matrix_world.translation.copy()] if c["with"] == "seat" else [p.shin["R"].matrix_world @ Vector((0, -.12, -.26))] if c["with"] == "foot" else [p.hand[k].matrix_world @ Vector((0, 0, -.03)) for k in ("LR" if c["with"] == "both" else c["with"])]
         if c.get("on") in people:                                   # somebody who moves
             to = people[c["on"]].root.matrix_world @ Vector((0, 0, 1.0))
-            gap = min(math.hypot(q.x - to.x, q.y - to.y) for q in limbs) - .24
+            gap = min(math.hypot(q.x - to.x, q.y - to.y) for q in limbs) - .24 - c.get("tool", 0)
         elif c.get("own"):                                          # nothing to reach for: it only has to be seen
             gap = 0.0
         else:
