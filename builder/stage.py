@@ -71,7 +71,7 @@ TURNS = {"camera": 0, "left": -55, "right": 55, "away": 170}
 def learned(kind):
     """{name: recipe} of what Jarvis taught himself to draw: kind = thing, place, person or action."""
     from builder import artist
-    return {k: r for k, r in artist.known(kind).items() if kind != "thing" or k not in (*THINGS, *action.WALLED) or (kind, k) in artist.TRYING}
+    return artist.known(kind)
 
 
 def places():
