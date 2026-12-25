@@ -1115,6 +1115,14 @@ def couch(at, turn=0, color="#f7f1e3", w=2.0):
     return e
 
 
+def fridge(at, parent=None, rot=(0, 0, 0), color="#e2574c"):
+    e, m, chrome = empty(at, parent, rot), mat(color, .3, coat=.7), mat("#d5d8de", .15, 1.0)
+    box((.78, .72, 1.25), (0, 0, .64), m, e, bevel=.07, seg=5), box((.78, .72, .62), (0, 0, 1.59), m, e, bevel=.07, seg=5)
+    for z, h in ((1.02, .34), (1.5, .24)):
+        box((.035, .05, h), (-.3, -.385, z), chrome, e, bevel=.012)
+    return e
+
+
 def loose_couch(at, parent=None, rot=(0, 0, 0), color="#f7f1e3"):
     """The couch as a thing that can fly, fall and be carried."""
     e = couch((0, 0, 0), 0, color)
@@ -1861,7 +1869,7 @@ THINGS = {"bottle": bottle, "glass": glass, "slipper": slipper, "bucket": bucket
           "money": money, "cake": cake, "sign": sign, "boxes": boxes, "parcel": parcel, "pizza boxes": pizza_boxes, "ladder": ladder, "cat": cat, "duck": duck, "hole": hole, "car": car,
           "police car": police_car, "truck": truck, "toast": toast, "paper": paper, "screen": screen, "printer": printer,
           "megaphone": megaphone, "dog": dog, "beam": beam, "cookie": cookie, "chair": chair, "clock": clock, "bed": bed, "knife": knife,
-          "notice": notice, "remote": remote, "vase": vase, "stool": stool, "tv": tv, "toilet": toilet, "bathtub": bathtub, "couch": loose_couch}
+          "notice": notice, "remote": remote, "vase": vase, "stool": stool, "tv": tv, "toilet": toilet, "bathtub": bathtub, "couch": loose_couch, "fridge": fridge}
 # how each is held: where it sits in the hand, and how it's turned
 HOLDS = {"parcel": ((0, -.12, -.1), (math.pi * .5, 0, 0)), "bottle": ((0, -.05, -.1), (math.pi * .5, 0, 0)), "glass": ((0, -.05, -.1), (math.pi * .5, 0, 0)),
          "slipper": ((0, -.02, -.17), (math.pi * .5, 0, math.pi)), "phone": ((0, -.055, -.05), (math.pi * .5, 0, 0)),
@@ -1933,8 +1941,8 @@ def kitchen(shot):
     for x in (-.68, -.42):
         for y in (1.42, 1.68):
             tube(.09, .015, (x, y, .925), mat("#23232a", .5))
-    fridge = mat("#e2574c", .3, coat=.7)
-    box((.78, .72, 1.25), (2.35, 1.5, .64), fridge, bevel=.07, seg=5), box((.78, .72, .62), (2.35, 1.5, 1.59), fridge, bevel=.07, seg=5)
+    if "fridge" not in (shot.get("without") or []):
+        fridge((2.35, 1.5, 0))
     for z in (.95, 1.5):
         box((.035, .05, .3), (2.05, 1.12, z), mat("#d5d8de", .25, .9), bevel=.012)
     for i, c in enumerate(("#7cc47e", "#f5a742", "#5aa7e0")):
@@ -2752,6 +2760,19 @@ def snapped(made, kind, core, rows, split, size, lies, n):
                 h.keyframe_insert(w, frame=1 + i)
 
 
+def stars(p, t, n):
+    """Stars that circle a head that was just hit."""
+    ring, m = empty((0, 0, .47), p.head, (.16, 0, 0)), mat("#ffd22e", .35, glow=1.3)
+    for i in range(5):
+        a = 2 * math.pi * i / 5
+        e = empty((math.cos(a) * .34, math.sin(a) * .34, .03 * (i % 2)), ring)
+        for k in range(3):
+            box((.115, .03, .034), (0, 0, 0), m, e, (0, k * math.pi / 3, 0), .008)
+        key(e, "scale", 0, (.0001,) * 3), key(e, "scale", max(.001, t - .01), (.0001,) * 3), key(e, "scale", t + .1, (1.3,) * 3), key(e, "scale", t + .2, (1,) * 3), key(e, "scale", t + 1.5, (1,) * 3), key(e, "scale", t + 1.7, (.0001,) * 3)
+    for k in range(int(n / .2) + 2):
+        key(ring, "rotation_euler", k * .2, k * .9, 2)
+
+
 def hearts(at, t, n):
     """Three little hearts that float up from a kiss."""
     for i in range(3):
@@ -2814,7 +2835,8 @@ def act_out(x, people, paths, n, leaf):
                 u = min(1.0, max(0.0, (t - a[0]) / (b[0] - a[0])))
                 u = u * u if b[3] < a[3] else 1 - (1 - u) ** 2
             q = [v + (w - v) * u for v, w in zip(a[1:], b[1:])]
-            m = Matrix.LocRotScale(Vector(q[:3]), Euler((now.get("lean", 0), q[3], 0)), Vector((size,) * 3))
+            k = _between(now["sizes"], t)[0] if now.get("sizes") else 1.0
+            m = Matrix.LocRotScale(Vector(q[:3]), Euler((now.get("lean", 0), q[3], 0)), Vector((size * k,) * 3))
         elif now.get("mode") in ("across", "halves"):               # held out in both hands, its long side from one to the other
             q = people[now["by"]]
             turn = Euler((0, 0, q.root.rotation_euler[2])).to_matrix().to_4x4()
@@ -3140,6 +3162,8 @@ def build(shot, job):
     objects = [act_out(x, people, paths, n, leaf) for x in shot.get("objects") or []]
     for x in shot.get("blasts") or []:
         blast(x["at"], x["t"], n)
+    for x in shot.get("stars") or []:
+        stars(people[x["who"]], x["t"], n)
     if shot.get("hearts"):
         hearts(shot["hearts"]["at"], shot["hearts"]["t"], n)
     s.frame_set(1)

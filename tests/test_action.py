@@ -37,7 +37,7 @@ def test_every_action_can_be_planned_everywhere_and_shown_in_any_time():
     want = {"pick up": {"what": "bottle"}, "attach": {"what": "notice", "to": "door"}, "tear off": {"what": "notice"}, "put": {"what": "parcel", "to": "floor"}, "throw": {"what": "vase", "to": "wall"}, "smash": {"to": "tv", "with": "hammer"},
             "hit": {"to": "wife", "with": "pan"}, "kick": {"to": "printer", "ends": "tips over"}, "push": {"to": "wife", "ends": "falls"}, "drag": {"to": "wife"}, "give": {"what": "money", "to": "wife"}, "open": {"to": "door"},
             "close": {"to": "door"}, "slam": {"to": "door"}, "sit": {"to": "chair"}, "lie": {"to": "bathtub"}, "get stuck": {"to": "window"}, "pour": {"what": "bucket", "to": "wife"}, "press": {"to": "clock"}, "explode": {"to": "toilet"},
-            "drop": {"what": "pan"}, "snap": {"what": "hammer"}, "kiss": {"to": "wife"}, "lean out": {"to": "window"}, "run over": {"what": "car", "to": "gus"}, "land on": {"what": "couch", "to": "gus"}}
+            "hide": {"what": "pan"}, "drop": {"what": "pan"}, "snap": {"what": "hammer"}, "kiss": {"to": "wife"}, "lean out": {"to": "window"}, "run over": {"what": "car", "to": "gus"}, "land on": {"what": "couch", "to": "gus"}}
     assert set(want) == set(action.VERBS) == set(action.ACTS)
     for place in ("living_room", "bathroom", "street", "kitchen"):
         for do, more in want.items():
@@ -187,3 +187,30 @@ def test_a_shove_off_the_porch_has_a_porch_and_no_parked_car_in_front_of_it():
 def test_whoever_is_gone_from_the_picture_at_the_end_is_noticed():
     row = {"t": 1.9, "who": "gus", "with": "seat", "what": "neighbor", "gap": 0, "in": 0, "free": 0, "size": .1, "own": True, "end": True}
     assert "when it's over" in action.judge([row])[0][0] and action.judge([dict(row, **{"in": 1})]) == []
+
+
+def test_what_the_second_whole_cartoon_missed_is_seen_in_its_words():
+    """Its own sentences: the pan that never went up the hoodie, the ankles that looked like a hug, the car that broke by itself."""
+    him = {"who": "brother", "spot": "left"}
+    pan = dict(GUS, holds="pan")
+    for say, cast, want in (("so you stuff it up your hoodie", [pan], ("gus", "hide", "pan", None)), ("and it slides out of your hoodie", [pan], ("gus", "drop", "pan", None)),
+                            ("he yanks you out by the ankles", [him, GUS], ("brother", "drag", None, "gus")), ("so he hammers the whole street", [dict(him, holds="hammer")], ("brother", "smash", None, "car"))):
+        a = acting.mended({"scenes": [_scene("street", (say, {"cast": cast}))]})["scenes"][0]["shots"][0]["action"]
+        assert [(x["who"], x["do"], x["what"] or None, x["to"] or None) for x in a] == [want], say
+
+
+def test_a_pan_up_the_hoodie_stays_out_of_sight_until_it_slides_out():
+    a, b, c = _orders(_scene("kitchen", ("you hide it", {"cast": [dict(GUS, holds="pan")], "action": [{"who": "gus", "do": "hide", "what": "pan"}]}), ("you smile", {"cast": [GUS]}),
+                             ("and it slides out", {"cast": [GUS], "action": [{"who": "gus", "do": "drop", "what": "pan"}]})))
+    size = lambda x: next(e["sizes"] for o in x["objects"] if o["kind"] == "pan" for e in o["events"] if e.get("sizes"))
+    assert size(a)[0][1] == 1 and size(a)[-1][1] < .01 and size(c)[0][1] < .01 and size(c)[-1][1] == 1
+    assert not any(o["kind"] == "pan" for o in b.get("objects") or []) and not b["cast"][0].get("holds")
+
+
+def test_dragged_by_the_ankles_is_lying_down_and_a_pan_on_the_head_leaves_stars():
+    him = {"who": "brother", "spot": "left"}
+    a = _orders(_scene("street", ("he yanks you out by the ankles", {"cast": [him, GUS], "action": [{"who": "brother", "do": "drag", "to": "gus", "ends": "by the ankles"}]})))[0]
+    gus = next(c for c in a["cast"] if c["who"] == "gus")
+    assert gus["does"] == "fall" and gus["down"] and gus["shift"][-1][1] > .3
+    b = _orders(_scene("street", ("he throws it at your head", {"cast": [dict(him, holds="pan"), GUS], "action": [{"who": "brother", "do": "throw", "what": "pan", "to": "gus"}]})))[0]
+    assert [x["who"] for x in b["stars"]] == ["gus"]
