@@ -5,10 +5,10 @@ import math
 
 import numpy as np
 
-from builder import artist, ask, db, stage, video_dir
+from builder import action, artist, ask, db, stage, video_dir
 
 PASS = 6
-PROMPT = """These sheets show two stills from each shot of a finished 3D cartoon TikTok, in order: 3a is early in shot 3, 3b is late in it. The big
+PROMPT = """These sheets show two or three stills from each shot of a finished 3D cartoon TikTok, in order: 3a is early in shot 3, 3b is later in it. The big
 words on each still are a caption that changes with every spoken word. Shot words, who does what, and the feeling meant:
 {shots}
 
@@ -18,12 +18,15 @@ can't be read. Taste is not major. The simple cartoon style is wanted.
 Go through the shots one by one: does the picture show what the words say? Is the right person there, doing that, with the thing they need, and with a face that
 fits? Is it well framed: is the face or the action free and big enough? Do a and b differ, or does somebody stand frozen who shouldn't (a deadpan or stunned moment may be
 still)? Does it fit the shots around it (same place, same things, same mess)? Are the same few pictures used over and over? A shot that shows the wrong action is major.
+A shot with "must_show" has three stills: before, during and after an action. Look at them without the words first, then ask:
+{questions}
+"actions": the shots where an answer is no, with the numbers of those questions. A caption or a pose caught halfway is no reason.
 "missing": what the kit lacks. It can draw {names}
 When a shot failed because it needed a thing, place, person or action that isn't among these, name it, at most 3: it will be learned. Framing, planning or a
 badly placed prop isn't that: then the list stays empty. Something from this list of its own newer drawings that came out wrong itself also belongs there, by its name, with "wrong": {own}.
 
 JSON: {{"score": 1-10, "problems": [{{"shot": number, "level": "major|minor", "what": ""}}], "relevance": [{{"shot": number, "fits": 1-10}} for the shots under 7 only],
-"variety": 1-10 (angles, distances, actions), "missing": [{{"shot": number, "kind": "thing|place|person|action", "name": "1-3 plain words", "look": "what it is and looks like, one or two
+"actions": [{{"shot": number, "no": [question numbers], "what": "what is seen instead, under 25 words"}}], "variety": 1-10 (angles, distances, actions), "missing": [{{"shot": number, "kind": "thing|place|person|action", "name": "1-3 plain words", "look": "what it is and looks like, one or two
 sentences; for an action what the body does", "wrong": "only for a drawing that exists"}}]}}"""
 
 
@@ -75,12 +78,12 @@ def technical(path, seconds, words):
     return out
 
 
-def sheets(path, shots, folder, per=12, at=(.22, .82)):
-    """Numbered stills, an early and a late one per shot, up to 12 shots on a sheet."""
+def sheets(path, shots, folder, per=12, at=(.22, .82), acted=(.12, .5, .92)):
+    """Numbered stills, an early and a late one per shot and three of an action, up to 24 on a sheet."""
     import cv2
     cap, tiles, files = cv2.VideoCapture(str(path)), [], []
     for i, s in enumerate(shots, 1):
-        for u, part in zip(at, "ab"):
+        for u, part in zip(acted if any("action" in p for p in s.get("plan") or []) else at, "abc"):
             cap.set(cv2.CAP_PROP_POS_MSEC, 1000 * (s["from"] + s["seconds"] * u))
             ok, f = cap.read()
             t = cv2.resize(f, (216, 384), interpolation=cv2.INTER_AREA) if ok else np.zeros((384, 216, 3), np.uint8)
@@ -101,8 +104,8 @@ def look(video_id):
     v = db.video(video_id)
     folder, shots = video_dir(video_id), v["meta"]["shots"]
     pics = sheets(folder / "video.mp4", shots, folder)
-    ans = ask.data(PROMPT.format(shots=json.dumps([{"shot": i, "words": s["say"], "meant_to_show": s["shows"], **({"feeling": s["feel"]} if s.get("feel") else {})} for i, s in enumerate(shots, 1)]),
-                                names=stage.names(), own=", ".join(n for k in artist.KINDS for n in artist.ready(k)) or "none yet"),
+    ans = ask.data(PROMPT.format(shots=json.dumps([{"shot": i, "words": s["say"], "meant_to_show": s["shows"], **({"must_show": s["plan"]} if s.get("plan") else {}), **({"feeling": s["feel"]} if s.get("feel") else {})} for i, s in enumerate(shots, 1)]),
+                                questions="\n".join(f"{n}. {q}" for n, q in enumerate(action.QUESTIONS, 1)), names=stage.names(), own=", ".join(n for k in artist.KINDS for n in artist.ready(k)) or "none yet"),
                    "video check", images=pics)
     try:
         score = float(ans["score"])
@@ -120,5 +123,14 @@ def look(video_id):
     for n, x in fits.items():                                   # a picture that has nothing to do with its words is broken, whatever it was called
         if x <= 3 and not any(p["shot"] == n and p["level"] == "major" for p in probs):
             probs.append({"shot": n, "level": "major", "what": next((p["what"] for p in probs if p["shot"] == n), "the picture doesn't show what the words say")})
-    return {"score": score, "problems": probs, "fits": round(sum(fits.get(i, 8.0) for i in range(1, len(shots) + 1)) / max(1, len(shots)), 1), "variety": ans.get("variety"),
+    failed = {}
+    for r in ans.get("actions") or [] if isinstance(ans.get("actions"), list) else []:
+        n, no = (r.get("shot"), r.get("no")) if isinstance(r, dict) else (None, None)
+        no = [q for q in no if isinstance(q, int) and 1 <= q <= len(action.QUESTIONS)] if isinstance(no, list) else []
+        if not (isinstance(n, int) and 1 <= n <= len(shots) and no and any("action" in p for p in shots[n - 1].get("plan") or [])):
+            continue
+        failed[n] = no
+        if set(no) & set(action.MUST) and not any(p["shot"] == n and p["level"] == "major" for p in probs):      # it doesn't show the action: drawn again
+            probs.append({"shot": n, "level": "major", "what": ("the action isn't shown: " + (str(r.get("what") or "") or action.QUESTIONS[no[0] - 1]))[:240]})
+    return {"score": score, "problems": probs, "actions": {"shown": sum(any("action" in p for p in s.get("plan") or []) for s in shots), "failed": {str(n): q for n, q in failed.items()}}, "fits": round(sum(fits.get(i, 8.0) for i in range(1, len(shots) + 1)) / max(1, len(shots)), 1), "variety": ans.get("variety"),
             "missing": [m for m in ans.get("missing") or [] if isinstance(m, dict)][:artist.MOST] if isinstance(ans.get("missing"), list) else [], "ok": score >= PASS and sum(p["level"] == "major" for p in probs) <= 1}

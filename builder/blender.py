@@ -55,9 +55,9 @@ def engine():
 
 
 def rehearse(shots, w, h, fps, timeout=900):
-    """What the camera would see in these shots, without drawing them: [{who: {"in", "free", "moves", "size"}} or None]."""
+    """What the camera would see in these shots, without drawing them: [({who: {"in", "free", "moves", "size"}}, what was touched: rows for action.judge())]."""
     clips = run({"shots": shots, "W": w, "H": h, "fps": fps, "engine": engine(), "measure": True}, WORKER, timeout)
-    return [c.get("seen") for c in clips]
+    return [(c.get("seen") or {}, c.get("acts") or []) for c in clips]
 
 
 def stills(shots, w, h, fps, when, samples=24):

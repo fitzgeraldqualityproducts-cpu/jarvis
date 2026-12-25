@@ -7,6 +7,7 @@ The lists grow by themselves: what Jarvis learned to draw (artist.py) counts as 
 import math
 import re
 
+from builder import action
 from builder.feel import FEELS
 
 ROOM = {"middle": (0, -.1, 0), "left": (-.75, 0, 0), "right": (.75, -.1, 0), "front": (.1, -.75, 0), "back": (.1, .7, 0),
@@ -43,16 +44,17 @@ CAST = {"gus": "the star: young man, messy blond hair, teal hoodie, jeans, red s
 DOES = ("stand", "wave", "panic", "scream", "pour", "hips", "hold", "stumble", "swat", "raise", "point", "walk", "run", "facepalm", "shrug",
         "dance", "fall", "carry", "call", "announce", "sit", "sleep", "fly", "carried", "kick", "stomp", "jump", "cheer", "gasp", "look around", "turn",
         "pick up", "drop", "throw", "reach", "shove", "hug", "pull", "cry", "laugh", "think", "nod", "shake head", "type", "kneel", "duck down",
-        "trip", "knock", "stand up", "cut", "eat", "sneak", "climb", "hang")
+        "trip", "knock", "stand up", "cut", "eat", "sneak", "climb", "hang", "crawl")
 FLAT = ("fall", "sleep", "trip")                                  # ends up on the floor
 GOES = ("walk", "run", "sneak")
-LYING = ("sleep", "fly", "carried")
+LYING = ("sleep", "fly", "carried", "crawl")
 AIMED = ("kick", "shove", "reach", "point", "hug", "pull", "knock", "throw", "pick up", "swat")      # done to somebody or something: they face it
 HITS = {"kick": .34, "shove": .36, "swat": .46, "knock": .13}                 # when it lands, seconds after the action starts
 MOODS = ("neutral", "happy", "smug", "worried", "shocked", "angry", "dead inside", "scream", "confused", "sad", "scared", "excited", "disbelief", "frustrated")
-HOLDS = ("bottle", "glass", "slipper", "phone", "bucket", "pan", "hammer", "money", "pizza", "cake", "sign", "duck", "cat", "paper", "megaphone", "dog", "cookie", "clock", "knife", "parcel")
+HOLDS = ("bottle", "glass", "slipper", "phone", "bucket", "pan", "hammer", "money", "pizza", "cake", "sign", "duck", "cat", "paper", "megaphone", "dog", "cookie", "clock", "knife", "parcel", "notice", "remote", "vase")
 OBJECTS = ("bottle", "glass", "slipper", "bucket", "phone", "pan", "hammer", "pizza", "money", "cake", "sign", "boxes", "pizza boxes", "ladder", "cat",
-           "duck", "hole", "car", "police car", "truck", "toast", "paper", "screen", "printer", "megaphone", "dog", "beam", "cookie", "chair", "clock", "bed", "knife", "parcel")
+           "duck", "hole", "car", "police car", "truck", "toast", "paper", "screen", "printer", "megaphone", "dog", "beam", "cookie", "chair", "clock", "bed", "knife", "parcel",
+           "notice", "remote", "vase", "stool", "tv", "toilet", "bathtub")
 THINGS = OBJECTS + ("papers", "stain", "fire", "smoke", "mosquito", "tag", "flood", "crowd", "jet", "paint", "ducks")
 STAYS = ("stain", "fire", "smoke", "hole", "flood", "boxes", "pizza boxes", "ladder", "truck", "police car", "crowd", "jet", "papers", "printer", "paint", "ducks", "beam", "bed")   # damage doesn't undo itself
 ENTERS = ("drops", "drives", "pops", "escapes")
@@ -69,7 +71,7 @@ TURNS = {"camera": 0, "left": -55, "right": 55, "away": 170}
 def learned(kind):
     """{name: recipe} of what Jarvis taught himself to draw: kind = thing, place, person or action."""
     from builder import artist
-    return artist.known(kind)
+    return {k: r for k, r in artist.known(kind).items() if kind != "thing" or k not in (*THINGS, *action.WALLED) or (kind, k) in artist.TRYING}
 
 
 def places():
@@ -102,7 +104,7 @@ def names():
 def menu(new=False):
     """The lists as the writer reads them, with what was learned since. new: it may also ask for something that isn't there yet (artist.INVITE)."""
     from builder import artist
-    return _menu() + artist.menu() + (artist.INVITE if new and artist.on() else "")
+    return _menu() + action.MENU + artist.menu() + (artist.INVITE if new and artist.on() else "")
 
 
 def _menu():
@@ -117,7 +119,7 @@ def _menu():
             f"\nFACING: {', '.join(TURNS)}"
             "\nHOW THE NEW ACTIONS LOOK: gasp = jumps back, hands to the cheeks; stomp = a tantrum; turn = whips round to us; pick up = bends down and takes what they "
             "hold; drop = it slips out of their hand; throw = hurls what they hold; pull = tugs with all their weight; type = thumbs on a phone they hold, or keys; kneel = begs; "
-            "duck down = folds up small; trip = falls flat on the face (fall = onto the back); sneak = tiptoes; climb = up the ladder and hang = dangles from the roof's edge (both only in the rooftop place; anyone on a ladder or edge spot stays on it, whatever else they do there); cut = saws with a knife; cry = fountains of tears. "
+            "duck down = folds up small; trip = falls flat on the face (fall = onto the back); sneak = tiptoes; crawl = on hands and knees; climb = up the ladder and hang = dangles from the roof's edge (both only in the rooftop place; anyone on a ladder or edge spot stays on it, whatever else they do there); cut = saws with a knife; cry = fountains of tears. "
             "kick, shove, swat and knock hit whoever or whatever stands next to them, and it shakes or stumbles."
             "\nMORE CAMERA: face = only the face, for the moment it sinks in; shoulder = past one person's shoulder at the face of the other, for arguments (two people); "
             "top = from above, somebody small and helpless; low = from the floor, somebody scary or big. Moves: track = runs along beside them; pan = swings over to \"to\" (a person or spot) "
@@ -144,17 +146,18 @@ def tidy(x, place):
                          "text": str(c.get("text") or "")[:12], "mess": min(1.0, max(0.0, _num(c.get("mess"), 0))), "cream": bool(c.get("cream"))})
     if place == "town":
         cast = []
-    things = [_thing(t, spots) for t in x.get("things") or [] if isinstance(t, dict) and (t.get("kind") in THINGS or t.get("kind") in own)][:5]
-    if not cast and not things:
+    things = [_thing(t, spots) for t in x.get("things") or [] if isinstance(t, dict) and (t.get("kind") in THINGS or t.get("kind") in own or t.get("kind") in action.WALLED and place not in ("town", "space", "rooftop"))][:5]
+    acts = action.tidy(x.get("action"), cast, things, place, spots, people)
+    if not cast and not things and not acts:
         return None
     cam = x.get("camera") if isinstance(x.get("camera"), dict) else {}
     if place == "rooftop":                                          # what covers a floor would hang in the air
         things = [t for t in things if t["kind"] not in (*WHOLE, *BIG, "ladder", "crowd", "hole", "jet", "stain")]
     for c in cast:
         c.update(_aloft(c, place))
-    if not cast and not things:
+    if not cast and not things and not acts:
         return None
-    return {"cast": cast[:3], "things": things, "gone": [k for k in x.get("gone") or [] if isinstance(k, str) and _stays(k)],
+    return {**({"action": acts} if acts else {}), "cast": cast[:3], "things": things, "gone": [k for k in x.get("gone") or [] if isinstance(k, str) and _stays(k)],
             "lamp_falls": bool(x.get("lamp_falls")) and place == "living_room", "shows": str(x.get("shows") or "")[:200],
             "feel": str(x.get("feel") or "").lower() if str(x.get("feel") or "").lower() in FEELS else None,
             "pause": _pick(x.get("pause"), ("short", "long"), None), "stress": str(x.get("stress") or "")[:30],
@@ -225,7 +228,7 @@ def carry(scenes):
             shots.append(dict(x, cast=cast, things=things[:7], lamp="falls" if x["lamp_falls"] and not was["lamp"] else "down" if was["lamp"] else ""))
             was["lamp"] = was["lamp"] or x["lamp_falls"]
         out.append(dict(s, shots=shots))
-    return out
+    return action.carry(out)
 
 
 def _num(v, default):
@@ -238,7 +241,7 @@ def _num(v, default):
 def text(shot):
     """What a shot shows in a few words, to notice two that are the same."""
     return " ".join([shot["camera"]["shot"]] + [f"{c['who']} {c['does']} {c['mood']} {c['spot']} {c['holds'] or ''} {(c.get('next') or {}).get('does', '')}" for c in shot["cast"]] +
-                    [f"{t['kind']} {t['spot']}" for t in shot["things"]])
+                    [f"{t['kind']} {t['spot']}" for t in shot["things"]] + [f"{a['who']} {a['do']} {a['what']} {a['to']}" for a in shot.get("action") or []])
 
 
 CALM = ("neutral", "happy", "smug")
@@ -397,7 +400,17 @@ def _play(cast, props, shot, seconds, spots):
 
 
 def order(shot, place, night, seconds, out, seed=0):
-    """The drawing order for blender_worker.py. shot["fix"] (from make.rehearse) = a camera that shows more, when somebody was out of the picture."""
+    """The drawing order for blender_worker.py, with the choreography of its actions (action.py)."""
+    spots = places()[place]["spots"]
+    if any(k in shot for k in ("action", "world")) and not shot["cast"] and not shot["things"]:      # only the thing itself: a toilet that explodes
+        first = next((w["kind"] for w in shot.get("world") or []), None) or next((a["to"] for a in shot.get("action") or [] if a["to"]), None)
+        shot = dict(shot, camera=dict(shot["camera"], shot="wide", on=None), things=[_thing({"kind": first or "stool", "spot": "middle"}, spots)])
+    made = _order(shot, place, night, seconds, out, seed)
+    return action.direct(made, shot, seconds, spots, place) if shot.get("action") or shot.get("world") else made
+
+
+def _order(shot, place, night, seconds, out, seed=0):
+    """The drawing order without what people do to things. shot["fix"] (from make.rehearse) = a camera that shows more, when somebody was out of the picture."""
     fix = shot.get("fix") or {}
     if fix.get("shot"):
         shot = dict(shot, camera=dict(shot["camera"], shot=fix["shot"], move="push"))

@@ -6,7 +6,7 @@ problems()   the shots that are still wrong, as notes for the planner's second t
 The words are never touched. Standing still on purpose (a deadpan joke, a held breath) isn't counted as a missing animation."""
 import re
 
-from builder import feel, stage
+from builder import action, feel, stage
 
 PASS = 6                         # a shot under this shows something else than its words
 MOST_WEAK = 2                    # this many weak shots are let through; more go back to the planner once
@@ -52,6 +52,11 @@ def _acts(c):
     return [c["does"]] + ([c["next"]["does"]] if c.get("next") else [])
 
 
+def _doing(shot):
+    """Everything somebody does in it, an action that touches something counted as the gestures it takes the place of."""
+    return {d for c in shot["cast"] for d in _acts(c)} | action.gestures(shot)
+
+
 def _shots(script):
     return [(s, x) for s in script["scenes"] for x in s["shots"]]
 
@@ -75,9 +80,17 @@ def mended(script):
     no camera that looks the same way at the same person three times in a row. Marks what it changed in shot["mended"]."""
     before, run = "", []
     for s, x in _shots(script):
-        fixed, cast = [], {c["who"]: c for c in x["cast"]}
+        fixed = []
+        guess = action.guessed(x, s["place"], before) if len(x["say"].split()) > 1 else None
+        if guess:
+            place = stage.places()[s["place"]]
+            acts = action.tidy([guess], x["cast"], x["things"], s["place"], place["spots"], (*stage.CAST, *stage.learned("person")))
+            if acts:
+                x["action"] = acts
+                fixed.append(f"action: {acts[0]['do']} {acts[0]['what'] or acts[0]['to']}")
+        cast = {c["who"]: c for c in x["cast"]}
         for who, does in told(x["say"], before):
-            if any(d in does for c in x["cast"] for d in _acts(c)):
+            if _doing(x) & set(does):
                 continue
             c = cast.get(who) if who else x["cast"][0] if len(x["cast"]) == 1 else None
             if c and c["does"] in PASSIVE and not c.get("next") and not (does[0] in ("throw", "drop") and not c["holds"]) and not c.get("text"):
@@ -121,7 +134,7 @@ def score(shot, place, before="", last=None, lasting=()):
     """(0-10, [what's missing]) for one shot. last = the shot before it, lasting = things that are still there from before."""
     points, out = 10.0, []
     cast = {c["who"]: c for c in shot["cast"]}
-    doing = {d for c in shot["cast"] for d in _acts(c)}
+    doing = _doing(shot)
     for who, does in told(shot["say"], before):
         if doing & set(does):
             continue
@@ -133,13 +146,13 @@ def score(shot, place, before="", last=None, lasting=()):
     if gone and not (cast and any(c.get("next") or c["does"] not in PASSIVE for c in shot["cast"])):
         points -= 2
         out.append(f"the {gone[0]} isn't in the picture")
-    have = {t["kind"] for t in shot["things"]} | {c["holds"] for c in shot["cast"] if c["holds"]} | set(lasting)
+    have = {t["kind"] for t in shot["things"]} | {a.get(k) for a in shot.get("action") or [] for k in ("what", "to", "with")} | {c["holds"] for c in shot["cast"] if c["holds"]} | set(lasting)
     lost = [k for k, rx in PROPS.items() if rx.search(shot["say"]) and not have & {k, *STAND_IN.get(k, ())}]
     if lost:
         points -= 1.5
         out.append(f"no {lost[0]} to be seen")
     on_purpose = shot.get("feel") in ("funny", "suspense", "sad", "drama") and any(c["mood"] in ("dead inside", "disbelief", "shocked", "sad", "smug") or c.get("becomes") for c in shot["cast"])
-    still = shot["cast"] and all(c["does"] in ("stand", "hips", "hold", "sit") and not c.get("next") for c in shot["cast"]) and not any(t.get("enters") for t in shot["things"])
+    still = shot["cast"] and not shot.get("action") and all(c["does"] in ("stand", "hips", "hold", "sit") and not c.get("next") for c in shot["cast"]) and not any(t.get("enters") for t in shot["things"])
     if still and not on_purpose:
         points -= 2
         out.append("nobody does anything")
@@ -147,7 +160,7 @@ def score(shot, place, before="", last=None, lasting=()):
     if faces and shot["cast"] and not any(m in faces for c in shot["cast"] for m in (c["mood"], c.get("becomes"), (c.get("next") or {}).get("mood"))):
         points -= 1.5
         out.append(f"no face looks {shot['feel']}")
-    if last and (last["camera"]["shot"], last["camera"]["on"]) == (shot["camera"]["shot"], shot["camera"]["on"]) and [_acts(c) for c in last["cast"]] == [_acts(c) for c in shot["cast"]]:
+    if last and (last["camera"]["shot"], last["camera"]["on"]) == (shot["camera"]["shot"], shot["camera"]["on"]) and [_acts(c) for c in last["cast"]] == [_acts(c) for c in shot["cast"]] and not shot.get("action"):
         points -= 2
         out.append("nearly the same picture as the one before")
     return max(0.0, points), out
@@ -175,7 +188,7 @@ def relevance(script):
     acts = {d for x in shots for c in x["cast"] for d in _acts(c)}
     return {"score": round(sum(r[1] for r in rows) / max(1, len(rows)), 1), "weak": [r[0] for r in rows if r[1] < PASS], "actions": len(acts),
             "cameras": len({x["camera"]["shot"] for x in shots}), "moves": len({x["camera"]["move"] for x in shots}), "faces": len({m for x in shots for c in x["cast"] for m in (c["mood"], c.get("becomes")) if m}),
-            "feelings": len({x.get("feel") for x in shots if x.get("feel")}), "two_actions": sum(any(c.get("next") for c in x["cast"]) for x in shots), "shots": len(shots)}
+            "feelings": len({x.get("feel") for x in shots if x.get("feel")}), "two_actions": sum(any(c.get("next") for c in x["cast"]) for x in shots), "shown": sum(bool(x.get("action")) for x in shots), "shots": len(shots)}
 
 
 def problems(script):
@@ -184,7 +197,8 @@ def problems(script):
         return []
     weak = [r for r in report(script) if r[1] < PASS]
     out = [f"shot {k} (\"{say[:50]}\") doesn't show its words: {'; '.join(missing)}" for k, _, missing, say in weak] if len(weak) > MOST_WEAK else []
+    out += [f"\"{x['say'][:50]}\": {why}" for s, x in _shots(script) for why in action.problems(x, s["place"])]
     long = [x for _, x in _shots(script)]
     if len(long) >= 20 and len({x["camera"]["shot"] for x in long}) < 5:
         out.append("the camera only knows a few kinds of shots; use at least six over the whole story")
-    return out[:10]
+    return out[:14]

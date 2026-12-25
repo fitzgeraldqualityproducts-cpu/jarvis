@@ -12,6 +12,8 @@ from pathlib import Path
 
 import numpy as np
 
+from builder import action
+
 FOLDER = Path(__file__).resolve().parent / "noises_audio"
 RATE = 48000
 # name: (file or None when made here, kind, longest seconds). hit = short, on a moment; long = goes on for a bit; bed = as long as the shot, far behind the voice
@@ -125,7 +127,11 @@ def cues(shots):
         there = set(kinds)
         if x.get("lamp") == "falls":
             asked.append((2, a + .5, "light bulb break"))
+        asked += [(2, a + t, noise) for t, noise in action.heard(x)]
+        busy = {q.get("who") for q in x.get("action") or []}
         for c in x["cast"]:
+            if c["who"] in busy:                                    # what they do is heard above
+                continue
             two = c.get("next") or {}
             turn = c.get("next_at") or x["seconds"] * .45
             for does, at, until in ((c["does"], 0, turn if two else x["seconds"]), (two.get("does"), turn, x["seconds"])):
