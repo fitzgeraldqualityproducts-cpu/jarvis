@@ -1578,7 +1578,7 @@ def test_the_writer_picks_noises_and_they_land_on_their_word():
     ans["scenes"][0]["shots"][1]["sounds"] = [{"noise": "crickets", "word": "badly."}, {"noise": "kazoo", "word": "you"}]
     s = write.tidy(ans)
     assert s["scenes"][0]["shots"][1]["sounds"] == [{"noise": "crickets", "word": "badly."}] and s["scenes"][0]["shots"][0]["sounds"] == []
-    assert "crickets" in write.SHOTS_PROMPT.format(story="", menu="", shot_words=1, fix="", feels="", gag="", noises=noises.menu())
+    assert "crickets" in write.SHOTS_PROMPT.format(story="", menu="", shot_words=1, fix="", feels="", gag="", learned="", new="", noises=noises.menu())
     got = _heard(_noisy("so you miss it badly.", sounds=[{"noise": "crickets", "word": "badly"}]))
     assert [(c["noise"], c["t"]) for c in got] == [("crickets", 1.2)]
 

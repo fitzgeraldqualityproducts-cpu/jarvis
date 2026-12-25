@@ -77,6 +77,7 @@ section+section{margin-top:48px}
 .covers{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}.covers .cov{border-radius:8px}.covers .cov[aria-pressed=true]{outline:3px solid var(--acc);outline-offset:2px}
 .len{position:absolute;right:8px;top:8px;background:rgba(0,0,0,.62);color:#fff;border-radius:6px;padding:3px 7px;font-size:13px;line-height:1.2}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:28px 18px}
+.grid.wide{grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}.try{width:100%;border-radius:14px;background:var(--soft);display:block}
 .tile h3{margin-top:10px}
 .tile .q{padding:4px 0;min-height:32px;justify-content:flex-start;text-align:left}
 .tile form{display:flex;gap:6px;margin-top:6px}.tile input{width:100%}
@@ -291,6 +292,18 @@ function ideas(p) {
     p.ideas.length ? p.ideas.map(i => el("div", {cls: "line"}, el("div", {}, el("h3", {}, i.title), el("p", {cls: "mute"}, i.hook)),
       el("div", {cls: "row"}, B("Make this one", "make", {project: p.id, idea: i.id}, "", busy || !S.blender)))) : el("p", {cls: "empty"}, "Jarvis is thinking some up. This takes a few minutes."))];
 }
+const KIND = {thing: "Thing", place: "Place", person: "Person", action: "Move"};
+function drawings() {
+  const by = s => S.drawings.filter(d => s.includes(d.state)), use = by(["ready"]), off = by(["off"]), next = by(["wanted"]), hard = by(["failed"]), on = !!S.options.learn_new;
+  const card = d => el("article", {cls: "tile"}, d.picture ? el("img", {cls: "try", src: `/cartoons/drawing/${d.id}?v=${d.changed}`, alt: "Test pictures of " + d.name, loading: "lazy"}) : null,
+    el("h3", {}, cap(d.name)), el("p", {cls: "mute sm any"}, `${KIND[d.kind]}. ${cap(d.about)}`),
+    d.state === "ready" ? B("Stop using it", "drawing_off", {drawing: d.id}, "q") : B("Use it again", "drawing_on", {drawing: d.id}, "q"));
+  const list = (title, rows, note) => rows.length ? el("section", {}, el("div", {cls: "head"}, el("h2", {}, title)), el("p", {cls: "mute sm"}, note), rows.map(d => el("div", {cls: "line"}, el("div", {}, el("h3", {}, cap(d.name)), el("p", {cls: "mute sm any"}, d.about))))) : null;
+  return [el("section", {}, el("div", {cls: "head"}, el("h2", {}, "Learned to draw"), B(on ? "Stop learning new drawings" : "Learn new drawings", "options", {options: {learn_new: on ? 0 : 1}}, on ? "q" : "p")),
+      use.length ? el("div", {cls: "grid wide"}, use.map(card)) : el("p", {cls: "empty"}, on ? "Nothing yet. When a story needs a place, person, thing or move that Jarvis can't draw, he works it out and it shows up here." : "Learning is off, so stories only use what Jarvis can draw already.")),
+    list("Learning next", next, "From stories, and from the errors found in finished cartoons."), list("Not good enough yet", hard, "Jarvis tried these and didn't like the result, so he doesn't use them."),
+    off.length ? el("section", {}, el("details", {"data-k": "off"}, el("summary", {}, `Not used any more (${off.length})`), el("div", {cls: "grid wide"}, off.map(card)))) : null];
+}
 const file_ = (p, f) => `/cartoons/brand/${p.id}/${f}`;
 function avatar(p, big) {
   const cls = "av" + (big ? " big" : "");
@@ -373,7 +386,7 @@ function draw() {
   if (!S) return;
   if (!cur()) pid = S.projects.length ? S.projects[0].id : null;
   const p = fresh ? null : cur(), live = p && p.concept;
-  const tabs = live ? {videos: "Videos", ideas: "Ideas", channel: "Channel", settings: "Settings"} : {videos: "Setup", settings: "Settings"};
+  const tabs = live ? {videos: "Videos", ideas: "Ideas", drawings: "Drawings", channel: "Channel", settings: "Settings"} : {videos: "Setup", settings: "Settings"};
   if (!tabs[tab]) tab = "videos";
   document.title = (live ? p.concept.name : "Cartoon Dashboard") + (live && p.videos.some(isOn) ? " (making a video)" : "");
   region("bar", [p && [p.id, p.name, p.files, p.running, p.sample_ok, p.concept], S.projects.map(x => x.name), S.options.videos_per_day], () => {
@@ -386,8 +399,8 @@ function draw() {
   region("tabs", [tabs, tab], () => Object.entries(tabs).map(([k, t]) => el("button", {"aria-current": k === tab ? "page" : null, on: () => go(k)}, t)));
   region("alerts", [S.tasks, S.blender], alerts);
   const busy = p && p.videos.some(v => v.working || v.drawn);
-  region("page", tab === "settings" ? [tab, S.options, S.claude, S.log] : [tab, p, S.blender, S.paused, S.waiting, busy && tab === "videos" && Math.floor(Date.now() / 15000)],
-    () => tab === "settings" ? settings() : !live ? setup(p) : ({videos, ideas, channel})[tab](p));
+  region("page", tab === "settings" ? [tab, S.options, S.claude, S.log] : tab === "drawings" ? [tab, S.drawings, S.options.learn_new] : [tab, p, S.blender, S.paused, S.waiting, busy && tab === "videos" && Math.floor(Date.now() / 15000)],
+    () => tab === "settings" ? settings() : !live ? setup(p) : ({videos, ideas, drawings, channel})[tab](p));
   if ($("dlg").open) drawDialog();
 }
 async function load(now) {

@@ -4,6 +4,7 @@
     feedback()    what Connor says about a video, in his words, next to the script he said it about
     passed()      the first draft next to the one that passed, as a before-and-after example
     for_writer()  all of it in a few lines for the next script: usual mistakes, Connor's words, one example
+    for_planner() the errors in the last cartoons' pictures, for the next shot plan (artist.py learns to draw what was missing)
     examples()    several different scripts as the sound to aim for, the ones Connor approved first
     weekly()      a short summary in Connor's Obsidian vault. His own notes there are read back too
 
@@ -21,6 +22,7 @@ WEAK = 7                   # a score under this counts as a mistake
 SAID = 6                   # Connor's latest remarks shown to the writer
 EXAMPLES = 4               # example scripts shown to the writer, so it learns the sound and not one plot
 APPROVED = 3               # at most this many of them are Connor's approved ones
+PLANNED = 4                # picture errors of each of the last cartoons shown to the shot planner
 WEEK = 7 * 86400
 RETIRED = ("format_match", "visuals")          # scored until 2026-12-23, when the judge still saw pictures and the reference's beats
 NOTE = ("Cartoons", "Cartoon maker")
@@ -156,6 +158,20 @@ def for_writer(project_id):
     return "\n\n".join(out) + "\n" if out else ""
 
 
+def for_planner(project_id):
+    """The errors the last check found in the newest cartoons, so the shot planner doesn't plan the same kind of picture again; "" while there are none."""
+    out = []
+    for r in db.q("SELECT id FROM videos WHERE project_id=? AND meta LIKE '%\"look\"%' ORDER BY id DESC LIMIT 4", project_id):
+        meta = db.video(r["id"])["meta"]
+        shots, seen = meta.get("shots") or [], (meta.get("look") or {}).get("problems") or []
+        for p in sorted([*seen, *((meta.get("first_look") or {}).get("problems") or [])], key=lambda p: p.get("level") != "major")[:PLANNED]:
+            k = p.get("shot")
+            shows = shots[k - 1].get("shows") if p in seen and isinstance(k, int) and 0 < k <= len(shots) else ""
+            out.append(f"- {_short(p['what'], 170)}" + (f" (planned: {_short(shows, 80)})" if shows else ""))
+    return ("PICTURES THAT CAME OUT WRONG in the last cartoons. Learn the kind of mistake (too far away, somebody hidden or cut off, the action or thing not in the picture) "
+            "and plan around it:\n" + "\n".join(dict.fromkeys(out)) + "\n") if out else ""
+
+
 # ------------------------------------------------------------------------------------------ Obsidian
 def _note():
     from studio import obsidian
@@ -190,6 +206,9 @@ def summary(since):
         out += ["", "### What you told me", ""] + ([f"- {r['note']}" for r in mine] or ["Nothing yet. Use the box under a video on the cartoon page."])
         b = (approved(p["id"]) or [None])[0]
         out += ["", "### The script I aim for", "", f"{b['title']}" + (f" ({b['views']:,} views)" if b["views"] else "") if b else "The sample story you liked, until you approve a video.", ""]
+    new = db.q("SELECT kind, name, score FROM drawings WHERE state='ready' ORDER BY id DESC LIMIT 12")
+    if new:
+        out += ["## What I learned to draw", ""] + [f"- {r['name']} ({r['kind']}, {r['score']:g}/10)" for r in new] + [""]
     return "\n".join(out)
 
 

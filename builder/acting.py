@@ -32,6 +32,13 @@ NOT = re.compile(r"(don't|doesn't|can't|cannot|won't|never|not|didn't|couldn't|w
 NAMES = {"gus": r"you|you're|yourself|your (hand|face|foot|arm|knee)s?", "wife": r"wife", "neighbor": r"neighbou?r", "cop": r"cops?|police( officer)?|officer",
          "worker": r"worker|plumber|electrician|repairman|firefighter|fireman", "mailman": r"mailman", "boss": r"boss", "brother": r"brother-in-law|brother", "astronaut": r"astronauts?"}
 NAMES = {k: re.compile(rf"\b({v})\b", re.I) for k, v in NAMES.items()}
+
+
+def _names():
+    """How everybody is called in a story, the people Jarvis learned to draw himself too."""
+    return {**NAMES, **{k: re.compile(rf"\b{re.escape(k)}\b", re.I) for k in stage.learned("person")}}
+
+
 PROPS = {"phone": r"phone", "pizza": r"pizzas?", "cake": r"cake", "cat": r"cat", "dog": r"dog", "duck": r"ducks?", "printer": r"printer", "ladder": r"ladder",
          "fire": r"fire|flames", "clock": r"alarm clock|alarm|clock", "bed": r"bed", "truck": r"truck", "police car": r"police cars?", "bucket": r"bucket", "money": r"cash|money",
          "hammer": r"hammer", "toast": r"toast", "megaphone": r"megaphone", "slipper": r"slipper", "cookie": r"cookies?", "boxes": r"boxes", "glass": r"glass", "bottle": r"bottle"}
@@ -51,13 +58,13 @@ def _shots(script):
 
 def told(say, before=""):
     """[(who, the actions that fit)]: what the words say somebody does right now. who = None when it isn't clear."""
-    out = []
+    out, names = [], _names()
     for rx, does in VERBS:
         m = rx.search(say)
         if not m or NOT.search(say[:m.start()]):
             continue
         lead = (before + " " + say[:m.start()])[-90:]
-        near = [(h.end(), k) for k, rx2 in NAMES.items() for h in rx2.finditer(lead)]
+        near = [(h.end(), k) for k, rx2 in names.items() for h in rx2.finditer(lead)]
         # "your boss": the boss does it, not you
         out.append((max(near)[1] if near else None, does))
     return out
@@ -90,7 +97,7 @@ def mended(script):
                 fixed.append(f"{c['who']}: {faces[0]}")
         m = SMILES.search(x["say"])
         if m and not NOT.search(x["say"][:m.start()]) and x["cast"]:
-            near = [(h.end(), k) for k, rx in NAMES.items() for h in rx.finditer((before + " " + x["say"][:m.start()])[-90:])]
+            near = [(h.end(), k) for k, rx in _names().items() for h in rx.finditer((before + " " + x["say"][:m.start()])[-90:])]
             c = cast.get(max(near)[1]) if near else cast.get(x["camera"]["on"])
             if c is None or re.search(r"\b(he|she)\b", x["say"][:m.start()], re.I):      # "and slowly, he smiles": whoever the camera is on
                 c = cast.get(x["camera"]["on"]) or c
@@ -121,7 +128,7 @@ def score(shot, place, before="", last=None, lasting=()):
         points -= 4.5
         out.append(f"{who or 'somebody'} should {does[0]}" + (f", but {'isn' + chr(39) + 't in the picture' if who and who not in cast else 'does ' + '/'.join(sorted(doing)) if doing else 'nobody is there'}"))
         break
-    named = [k for k, rx in NAMES.items() if k != "gus" and rx.search(shot["say"])]
+    named = [k for k, rx in _names().items() if k != "gus" and rx.search(shot["say"])]
     gone = [k for k in named if k not in cast and place not in ("town",) and not any(t["kind"] == "crowd" for t in shot["things"])]
     if gone and not (cast and any(c.get("next") or c["does"] not in PASSIVE for c in shot["cast"])):
         points -= 2
