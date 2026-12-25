@@ -22,6 +22,7 @@ same shot at two moments. The words of each shot, its place, and what was planne
 
 Find the shots that would come out broken, while they can still be changed. Broken = a viewer would notice something wrong or wouldn't understand the joke:
 - it shows something else than its words: the wrong action, the wrong person, or the thing the words are about is missing
+- something covers a mouth or eyes, however small it is (food being eaten may touch the mouth, not hide the face)
 - a face or the action is hidden, cut off or far too small, or the camera is inside or behind something
 - somebody is stuck in furniture, in a wall or in somebody else, floats, or holds something the wrong way
 - the picture is empty, dark, or gives away something the words only bring later

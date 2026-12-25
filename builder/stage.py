@@ -410,6 +410,9 @@ def order(shot, place, night, seconds, out, seed=0):
     beds = {t["spot"] for t in shot["things"] if t["kind"] == "bed"}
     shot = dict(shot, cast=[dict(c, does="sleep", next=None, awake=True, holds=None) if c["spot"] in beds and c["does"] in ("duck down", "kneel", "sit", "cry", "fall") else c
                             for c in shot["cast"]])                 # hiding, crying or dropping "in bed" is under the blanket, eyes open
+    loud = lambda d: "announce" if d == "scream" else d                # who screams with a megaphone screams into it      # noqa: E731
+    shot = dict(shot, cast=[dict(c, does=loud(c["does"]), next=dict(c["next"], does=loud(c["next"]["does"])) if c.get("next") else None) if c["holds"] == "megaphone" else c
+                            for c in shot["cast"]])
     for i, c in enumerate(shot["cast"]):
         x, y, z = spots[c["spot"]]
         while c["who"] not in piles and any(abs(x - o["at"][0]) < .55 and abs(y - o["at"][1]) < .5 and abs(z - o.get("z", 0)) < 1 for o in cast):
@@ -522,6 +525,11 @@ def order(shot, place, night, seconds, out, seed=0):
             p["face"] = next((c for c in cast if c["who"] == shot["camera"]["on"]), cast[0])["who"]
             p["at"], p["rot"] = ([0, -.3, .02], [-1.2, 0, 0]) if t["kind"] == "cake" else ([0, -.27, .03], [math.pi / 2 if t["kind"] in ("pizza", "cookie") else 0, 0, 0])
             p["size"] = min(p["size"], {"pizza": .65, "cake": 1.2, "paper": .85}.get(t["kind"], .3 / max(p["box"]) if "box" in p else 1.0))      # the eyes stay free
+        if t["spot"] == "air" and (t["kind"] in OBJECTS or "box" in p) and shot["camera"]["shot"] != "thing":      # it floats beside a head, not across the mouth
+            near = next((c for c in cast if abs(c["at"][0] - p["at"][0]) < .4 and abs(c["at"][1] - p["at"][1]) < 1 and "z" not in c), None)
+            if near:
+                p["at"] = [round(near["at"][0] - .27, 3), round(near["at"][1] - .2, 3), 1.7]
+                p["size"] = max(p["size"], .9) if t["kind"] in SMALL else min(p["size"], .8)
         if t["enters"]:
             p[t["enters"]] = True if t["enters"] in ("drops", "pops", "escapes") else (-7.0 if spot[0] < 0 else 7.0)
         props.append(p)
@@ -532,6 +540,10 @@ def order(shot, place, night, seconds, out, seed=0):
             p["at"] = [lies["at"][0] - .3, lies["at"][1] - .36, .43]
             p["size"], moved[t["spot"]] = min(p["size"], .9), p["at"]
     _play(cast, props, shot, seconds, spots)
+    for p in cast:                                                  # a megaphone at the mouth is seen from the side, or it's all there is to see of the face
+        if "megaphone" in p.get("holds", {}) and "announce" in (p["does"], (p.get("next") or [None])[0]) and abs(p["turn"]) < 48 and not p.get("on"):
+            other = next((o for o in cast if o is not p), None)
+            p["turn"] = 52 if (other["at"][0] >= p["at"][0] if other else p["turn"] >= 0) else -52
     for p in cast:                                                  # walking goes past the bed, not through it
         if lies and p["does"] in GOES and abs(p["at"][0] - lies["at"][0]) < 2.6:
             p["at"][1] = min(p["at"][1], round(lies["at"][1] - 1.25, 3))
@@ -688,6 +700,9 @@ def order(shot, place, night, seconds, out, seed=0):
     if shot.get("feel") and angle and view not in ("thing", "screen") and not reads:      # a bolder side, and not always the same one
         angle = SIDES[cam["from"]] if cam.get("from") else (-20, 12, -8, 24)[seed % 4]
         angle = max(-18, min(18, angle)) if view == "wide" else angle
+    for p in cast:                                                  # alone with a megaphone: turned away from the side the camera is on
+        if len(cast) == 1 and "megaphone" in p.get("holds", {}) and "announce" in (p["does"], (p.get("next") or [None])[0]) and not p.get("on"):
+            p["turn"] = -52 if angle > 0 or not angle and p["turn"] < 0 else 52
     move, goer = cam["move"], next((c for c in cast if c["does"] in GOES and focus == c["who"]), None)
     if goer and view in ("medium", "close", "low", "face", "high"):
         move = "track"                                              # beside them all the way
