@@ -640,6 +640,7 @@ def _order(shot, place, night, seconds, out, seed=0):
     if view == "low" and any(t["kind"] in ("flood", "papers") for t in shot["things"]):
         view = "medium"                                             # a camera at floor height would be under water
     if view == "thing" and any(t["kind"] == "screen" for t in shot["things"][:1]):
+        focus = list(spots[shot["things"][0]["spot"]]) if isinstance(focus, str) else focus      # aimed at a person: the screen is what it's about
         view, focus = "screen", [focus[0], focus[1] + .185, 1.05]
     back = max([1.0] + [1.15 * t["size"] for t in shot["things"] if on and t["spot"] == on]) if view == "thing" else 1.7 if view == "sky" and cam["shot"] == "far" else 1.0
     if view == "thing" and any(t["kind"] == "dog" and t["spot"] == on for t in shot["things"]):
@@ -687,9 +688,10 @@ def _order(shot, place, night, seconds, out, seed=0):
         focus = [round((focus[0] + cast[0]["at"][0]) / 2, 3), *focus[1:]]
     if view == "down":
         back = max(back, broad)
+    busy = {q for a in shot.get("action") or [] for q in (a.get("who"), a.get("to"))} if place not in ("town", "space", "rooftop") else set()      # whoever takes part in an action stays: it brings its own camera
     if reads and view == "medium":
         hand = reads["at"][0]                                       # somebody right behind the page would only be half a person
-        cast = [c for c in cast if c is reads or not hand - 1.3 < c["at"][0] < hand]
+        cast = [c for c in cast if c is reads or c["who"] in busy or not hand - 1.3 < c["at"][0] < hand]
         back, side = max(back, 1.15), -.2                           # the page is in the hand on the left of the picture
     beside = next((p for p in props if p["kind"] == "printer" and p["size"] > .5), None)
     if view == "medium" and beside and isinstance(focus, str):      # the printer is in the story: it stays in the picture
@@ -698,7 +700,7 @@ def _order(shot, place, night, seconds, out, seed=0):
             full = reads or any(c.get("holds") and abs(c["turn"]) < 30 for c in cast if c["who"] == focus)
             back, side = (max(back, 1.55), round(dx * .5 - .45, 3)) if full else (max(back, 1.4), round(dx * .5, 3))
     if view == "face" and isinstance(focus, str):                   # only that face: no elbow or megaphone of somebody next to them
-        cast = [c for c in cast if c["who"] == focus]
+        cast = [c for c in cast if c["who"] == focus or c["who"] in busy]
         for c in cast:
             c["holds"] = {k: v for k, v in c.get("holds", {}).items() if k != "megaphone"}
     if view == "thing":                                             # a printer needs more room than a cup
@@ -707,7 +709,7 @@ def _order(shot, place, night, seconds, out, seed=0):
             page = any(p["kind"] == "paper" and abs(p["at"][0] - spots[t["spot"]][0]) < .3 for p, t in zip(props, shot["things"]))
             focus, back = [found["at"][0], found["at"][1], round(found["at"][2] + (1.2 if page else .85) * found["size"], 3)], 1.9 if page else 1.4
             cam = dict(cam, move="push" if cam["move"] == "crash" else cam["move"])
-            cast = []                                               # half a person at the edge only distracts
+            cast = [c for c in cast if c["who"] in busy]            # half a person at the edge only distracts
             found["toss"] = 4 * found.get("toss", 1)                # its pages fly well past the words on it
     if view != "far" and place == "street":
         curb = next((p for p in props if p["kind"] in BIG), None)
