@@ -53,7 +53,7 @@ def wants(shot):
     aimed = [t["kind"] for t in shot["things"] if t["spot"] in (cam.get("on"), cam.get("to")) and t["kind"] in stage.HOLDS]      # the camera goes there for it
     if UNSEEN.search(shot["say"]) and shot["cast"]:
         return aimed
-    return aimed + [k for k in named(shot["say"], [t["kind"] for t in shot["things"] if t["kind"] in stage.OBJECTS or t["kind"] in mine] + [w["kind"] for w in shot.get("world") or [] if w.get("state") == "whole" and not w.get("hidden")]) if k not in aimed]
+    return aimed + [k for k in named(shot["say"], [t["kind"] for t in shot["things"] if t["kind"] in stage.OBJECTS or t["kind"] in mine] + [w["kind"] for w in shot.get("world") or [] if w.get("state") == "whole" and not w.get("hidden") and w.get("spot") != "head"]) if k not in aimed]
 
 
 def judge(shot, order, seen, acts):

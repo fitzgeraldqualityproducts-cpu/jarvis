@@ -37,7 +37,8 @@ def test_every_action_can_be_planned_everywhere_and_shown_in_any_time():
     want = {"pick up": {"what": "bottle"}, "attach": {"what": "notice", "to": "door"}, "tear off": {"what": "notice"}, "put": {"what": "parcel", "to": "floor"}, "throw": {"what": "vase", "to": "wall"}, "smash": {"to": "tv", "with": "hammer"},
             "hit": {"to": "wife", "with": "pan"}, "kick": {"to": "printer", "ends": "tips over"}, "push": {"to": "wife", "ends": "falls"}, "drag": {"to": "wife"}, "give": {"what": "money", "to": "wife"}, "open": {"to": "door"},
             "close": {"to": "door"}, "slam": {"to": "door"}, "sit": {"to": "chair"}, "lie": {"to": "bathtub"}, "get stuck": {"to": "window"}, "pour": {"what": "bucket", "to": "wife"}, "press": {"to": "clock"}, "explode": {"to": "toilet"},
-            "hide": {"what": "pan"}, "drop": {"what": "pan"}, "snap": {"what": "hammer"}, "kiss": {"to": "wife"}, "lean out": {"to": "window"}, "run over": {"what": "car", "to": "gus"}, "land on": {"what": "couch", "to": "gus"}}
+            "hide": {"what": "pan"}, "drop": {"what": "pan"}, "snap": {"what": "hammer"}, "kiss": {"to": "wife"}, "lean out": {"to": "window"}, "run over": {"what": "car", "to": "gus"}, "land on": {"what": "couch", "to": "gus"},
+            "break through": {"to": "door"}, "pile on": {"to": "wife"}}
     assert set(want) == set(action.VERBS) == set(action.ACTS)
     for place in ("living_room", "bathroom", "street", "kitchen"):
         for do, more in want.items():
@@ -317,3 +318,80 @@ def test_somebody_who_runs_with_the_hammer_still_runs():
     a = _scene("street", ("you grab the hammer", {"cast": [GUS], "things": [{"kind": "hammer", "spot": "front"}], "action": [{"who": "gus", "do": "pick up", "what": "hammer"}]}), ("and run", {"cast": [dict(GUS, does="run", holds="hammer")]}))
     o = _orders(a)[1]
     assert o["cast"][0]["does"] == "run" and any(e["do"] == "held" for q in o["objects"] if q["kind"] == "hammer" for e in q["events"])
+
+
+def _guess(place, say, *cast, **more):
+    """The shot as it's drawn when the plan only had the people and forgot what they do."""
+    s = _scene(place, (say, {"cast": list(cast), **more}))
+    x = s["shots"][0]
+    g = action.guessed(x, place)
+    assert g, say
+    x["action"] = action.tidy([g], x["cast"], x["things"], place, stage.places()[place]["spots"], stage._people())
+    assert x["action"], (say, g)
+    return s
+
+
+def test_what_goes_on_a_head_stays_on_it_in_every_later_shot():
+    s = _scene("kitchen", ("Your wife puts a bucket on your head", {"cast": [GUS, {"who": "wife", "spot": "right", "holds": "bucket"}], "action": [{"who": "wife", "do": "put", "what": "bucket", "to": "gus"}]}),
+               ("you walk around like that", {"cast": [dict(GUS, does="walk")]}))
+    away = _scene("street", ("and your boss stares", {"cast": [GUS, {"who": "boss", "spot": "right"}]}), ("your boss sighs", {"cast": [{"who": "boss", "spot": "right"}]}))
+    a, b, c, d = _orders(s, away)
+    worn = [e for o in a["objects"] for e in o["events"] if e["do"] == "worn"]
+    assert worn and worn[0]["by"] == "gus" and worn[0]["at"] == "head" and worn[0]["t"] > .3
+    for later in (b, c):                                            # also somewhere else
+        assert [(e["t"], e["by"]) for o in later["objects"] if o["kind"] == "bucket" for e in o["events"]] == [(0, "gus")]
+    assert not [o for o in d.get("objects") or [] if o["kind"] == "bucket"], "he isn't there, so his bucket isn't either"
+
+
+def test_a_cone_is_worn_as_soon_as_the_words_say_so_until_it_comes_off():
+    s = _scene("street", ("Now you're wearing a cone like a dog", {"cast": [GUS]}), ("and the mailman laughs", {"cast": [GUS, {"who": "mailman", "spot": "right"}]}),
+               ("you rip it off", {"cast": [GUS], "action": [{"who": "gus", "do": "tear off", "what": "cone"}]}), ("and run", {"cast": [dict(GUS, does="run")]}))
+    a, b, _, d = _orders(s)
+    assert all(any(o["kind"] == "cone" and o["events"][0]["do"] == "worn" for o in x["objects"]) for x in (a, b))
+    assert not any(e["do"] == "worn" for o in d.get("objects") or [] for e in o["events"])
+
+
+def test_they_really_come_through_the_door_and_it_stays_broken():
+    s = _guess("living_room", "and they come crashing through your front door", {"who": "brother", "spot": "left", "does": "run"}, {"who": "neighbor", "spot": "right", "does": "run"})
+    assert s["shots"][0]["action"][0]["do"] == "break through"
+    s["shots"].append(dict(stage.tidy({"cast": [GUS]}, "living_room"), say="You look at the door"))
+    a, b = _orders(s, seconds=2.6)
+    down = next(e for o in a["objects"] if o["kind"] == "door" for e in o["events"] if e["do"] == "down")
+    for c in a["cast"]:
+        rows = c["beats"]["root"]
+        assert rows[0][2] > action.WALL_Y and rows[-1][2] < 0, "from behind the door into the room"
+        assert min(r[0] for r in rows if r[2] < action.WALL_Y) > down["t"]
+    assert not a["wall"].get("down") and b["wall"]["down"]
+
+
+def test_on_top_of_you_is_a_heap_with_gus_at_the_bottom():
+    s = _guess("living_room", "Three grown adults land on top of you", GUS, {"who": "brother", "spot": "middle"}, {"who": "neighbor", "spot": "right"})
+    o = _orders(s, seconds=2.4)[0]
+    lift = {c["who"]: c["lift"] for c in o["cast"]}
+    assert lift["gus"] == 0 < min(lift["brother"], lift["neighbor"]) and lift["brother"] != lift["neighbor"]
+
+
+def test_a_push_or_hit_moves_the_whole_body_and_is_checked():
+    for do, tool in (("push", None), ("hit", "hammer")):
+        o = _orders(_scene("street", ("the neighbor gets you", {"cast": [GUS, {"who": "neighbor", "spot": "right"}], "action": [{"who": "neighbor", "do": do, "to": "gus", "with": tool, "ends": "stumbles"}]})))[0]
+        gus = next(c for c in o["cast"] if c["who"] == "gus")
+        assert min(r[1] for r in gus["reel"]) < -.3 and gus["shift"][-1][1] < -.4, "away from the one on the right"
+        assert any("jolt" in c for c in o["contacts"])
+    hit = {"who": "neighbor", "with": "R", "what": "gus", "on": "gus", "gap": 0, "in": 1, "free": 1, "size": .2}
+    assert not action.judge([dict(hit, jolt=.05)])
+    assert "hardly moves" in action.judge([dict(hit, jolt=.002)])[0][0]
+
+
+def test_only_real_contact_words_ask_for_these_actions():
+    for say, do in (("she jams a cone around your neck", "put"), ("your brother tackles you", "pile on"), ("The cops burst through the door", "break through")):
+        assert do in action.asked(say), say
+    for say in ("He looks through the door", "you put the bucket down", "You sit on top of the world", "she puts her hand on your head", "he walks to the door"):
+        assert not {"put", "pile on", "break through"} & set(action.asked(say)), say
+
+
+def test_the_wife_wears_a_wedding_dress_all_through_the_wedding():
+    s = _scene("street", ("Your wife is the bride at the altar", {"cast": [GUS, {"who": "wife", "spot": "right"}]}), ("and she walks away", {"cast": [{"who": "wife", "spot": "middle", "does": "walk"}]}))
+    home = _scene("kitchen", ("At home she makes toast", {"cast": [{"who": "wife", "spot": "middle"}]}))
+    a, b, c = _orders(s, home)
+    of = lambda o: next(p for p in o["cast"] if p["who"] == "wife").get("outfit")      # noqa: E731
+    assert of(a) == of(b) == "wedding dress" and of(c) is None

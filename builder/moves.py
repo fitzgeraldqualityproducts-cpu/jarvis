@@ -260,7 +260,7 @@ def play(S, a, t, end, place):
                 action._react(S, to, now, t, -k)
                 gave = True
             else:
-                shifts += [[round(t, 3), sign * (.07 if now == "shake" else .03), 0]]
+                shifts += [[round(t, 3), sign * .07 if now == "shake" else -k * (.1 if sign > 0 else .03), 0]]      # away from the one who does it, and back a little
                 sign = -sign
         elif to in S.objects:
             if now == "takes":
@@ -285,6 +285,8 @@ def play(S, a, t, end, place):
         S.hand(to, "R", *[(q[0], {"w": [round(S.at(to)[0] + q[1]["at"][0] * .88, 3), round(S.at(to)[1] + q[1]["at"][1], 3), round(q[1]["at"][2], 3)]} if q[1] else None) for q in keys["R"]])
     if shifts and not gave and "beats" not in S.cast[to]:
         S.cast[to]["shift"] = [[round(max(0, shifts[0][0] - .15), 3), 0, 0], *shifts, [round(min(S.n, shifts[-1][0] + .25), 3), 0, 0]]
+        S.cast[to]["reel"] = [[r[0], -k * (.16 if abs(r[1]) > .06 else .04) if r[1] else 0] for r in S.cast[to]["shift"]]
+        S.see.append((middle[0] - k * .5, middle[1], 1.6 * S.h(to)))
         S.cast[to].setdefault("then", ["disbelief", round(shifts[0][0], 2)])
     S.look(who, (0, list(middle)))
     S.see += [middle, (*stand, 1.66 * S.h(who)), (stand[0] + k * .2, stand[1], 1.0), (middle[0] - k * min(half, .5), middle[1], middle[2])]
