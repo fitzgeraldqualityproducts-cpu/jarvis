@@ -186,3 +186,18 @@ def test_a_verb_is_not_a_thing_and_a_lone_speck_is_drawn_bigger():
     o = stage.order(x, "living_room", False, 2.0, "x")
     assert basics.judge(x, o, {"": {"prop phone": {"in": 1, "free": 1, "size": .03}}}, [])[0][2] == {"near": ["phone"]}
     assert stage.order(dict(x, fix={"near": ["phone"]}), "living_room", False, 2.0, "x")["props"][0]["size"] > 2 * o["props"][0]["size"] - .1
+
+
+def test_a_close_look_at_a_thing_the_plan_did_not_name_never_stops_a_cartoon():
+    """Video 22 stopped at shot 41: camera "thing" without "on", a phone that says WEDDING? beside gus."""
+    for place in stage.PLACES:
+        for kind in stage.THINGS:
+            for cast in ([GUS], []):
+                x = stage.tidy({"cast": cast, "things": [{"kind": kind, "spot": "table", "text": "WEDDING?"}], "camera": {"shot": "thing"}}, place)
+                if x:
+                    for on in (None, ""):
+                        o = stage.order(dict(x, say="You said maybe to your own wedding!", camera=dict(x["camera"], on=on)), place, False, 1.8, "x")
+                        json.dumps(o)
+    x = _shot("You said maybe!", cast=[GUS], things=[{"kind": "phone", "spot": "table", "text": "WEDDING?"}], camera={"shot": "thing"})
+    on = stage.order(dict(x, camera=dict(x["camera"], on=None)), "living_room", False, 1.8, "x")["camera"]["on"]
+    assert isinstance(on, list) and on[:2] == list(stage.PLACES["living_room"]["spots"]["table"])[:2]
