@@ -237,3 +237,26 @@ def test_a_couch_that_landed_on_somebody_lies_upside_down_and_leaves_with_them()
     a, b = _orders(_scene("street", ("the couch lands on you", {"cast": [GUS], "action": [{"do": "land on", "what": "couch", "to": "gus"}]}), ("she laughs", {"cast": [{"who": "wife", "spot": "middle"}]})))
     couch = next(o for o in a["objects"] if o["kind"] == "couch")
     assert couch["events"][0]["path"][-1][-1] > 3 and not b.get("objects")
+
+
+def test_the_halves_are_gone_when_the_words_are_about_the_new_hammer():
+    a, b, c = _orders(_scene("living_room", ("You just snapped the hammer", {"cast": [GUS], "things": [{"kind": "hammer", "spot": "front"}], "action": [{"who": "gus", "do": "snap", "what": "hammer"}]}),
+                             ("The new one", {"cast": [dict(GUS, holds="hammer")]}), ("you cry", {"cast": [GUS]})))
+    assert [e["do"] for o in a["objects"] for e in o["events"]][-1] == "snap"
+    assert not any(o.get("broken") for x in (b, c) for o in x.get("objects") or [])
+
+
+def test_the_face_of_the_hammer_lands_on_what_it_breaks():
+    for to, face in (("phone", [0, 0, -1]), ("tv", [0, 1, 0])):
+        o = _orders(_scene("living_room", ("so you smash it", {"cast": [dict(GUS, holds="hammer")], "things": [{"kind": to, "spot": "table"}], "action": [{"who": "gus", "do": "smash", "to": to, "with": "hammer"}]})))[0]
+        ham = next(x for x in o["objects"] if x["kind"] == "hammer")
+        hit = next(e for e in ham["events"] if e["do"] == "aim")
+        assert hit["face"] == face and hit["at"] == next(q["t"] for q in o["contacts"] if q["what"] == to), to
+
+
+def test_somebody_is_still_under_the_couch_in_the_next_scene():
+    a = _scene("street", ("the couch lands on you", {"cast": [GUS], "action": [{"do": "land on", "what": "couch", "to": "gus"}]}))
+    b = _scene("street", ("You're cheering under the couch", {"cast": [dict(GUS, does="cheer")]}))
+    c = _scene("kitchen", ("later", {"cast": [GUS]}))
+    x, y, z = _orders(a, b, c)
+    assert y["cast"][0]["beats"]["seat"]["kind"] == "stuck" and any(o["kind"] == "couch" for o in y["objects"]) and "beats" not in z["cast"][0]

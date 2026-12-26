@@ -1206,7 +1206,10 @@ def pan(at, parent=None, rot=(0, 0, 0), color="#2c2c33"):
 
 def hammer(at, parent=None, rot=(0, 0, 0), color="#d8382c"):
     e = empty(at, parent, rot)
-    tube(.015, .3, (0, 0, 0), mat("#b98044", .7), e), tube(.045, .19, (0, 0, .15), mat(color, .35), e, (0, math.pi / 2, 0))
+    steel = mat(color, .3)                                          # as big as a cartoon hammer is: a real one can't be seen on a phone
+    tube(.021, .42, (0, 0, .01), mat("#b98044", .7), e), tube(.062, .27, (0, 0, .2), steel, e, (0, math.pi / 2, 0))
+    for x in (-.12, .12):
+        tube(.074, .05, (x, 0, .2), steel, e, (0, math.pi / 2, 0))
     return e
 
 
@@ -1873,7 +1876,7 @@ THINGS = {"bottle": bottle, "glass": glass, "slipper": slipper, "bucket": bucket
 # how each is held: where it sits in the hand, and how it's turned
 HOLDS = {"parcel": ((0, -.12, -.1), (math.pi * .5, 0, 0)), "bottle": ((0, -.05, -.1), (math.pi * .5, 0, 0)), "glass": ((0, -.05, -.1), (math.pi * .5, 0, 0)),
          "slipper": ((0, -.02, -.17), (math.pi * .5, 0, math.pi)), "phone": ((0, -.055, -.05), (math.pi * .5, 0, 0)),
-         "bucket": ((0, 0, -.33), (0, 0, 0)), "pan": ((0, .0, -.3), (math.pi * .5, 0, 0)), "hammer": ((0, -.13, -.04), (math.pi * .5, 0, 0)),
+         "bucket": ((0, 0, -.33), (0, 0, 0)), "pan": ((0, .0, -.3), (math.pi * .5, 0, 0)), "hammer": ((0, -.07, -.04), (math.pi * .5, 0, 0)),
          "money": ((0, -.08, -.05), (.4, 0, 0)), "pizza": ((0, -.2, -.05), (math.pi * .5, 0, 0)), "cookie": ((0, -.12, -.07), (math.pi * .5, 0, 0)), "cake": ((0, -.2, -.07), (math.pi * .5, 0, 0)),
          "sign": ((0, .0, -.05), (math.pi * .5, 0, 0)), "paper": ((0, .2, -.13), (math.pi * .5, 0, 0)), "duck": ((0, -.1, -.05), (math.pi * .5, 0, 0)), "cat": ((0, -.18, -.1), (math.pi * .5, 0, 0)), "dog": ((0, -.22, -.1), (math.pi * .5, 0, 0)), "megaphone": ((0, -.27, .06), (0, 0, 0)),
          "clock": ((0, -.12, -.1), (math.pi * .5, 0, 0)), "knife": ((0, -.02, -.05), (math.pi * .75, 0, 0)),
@@ -2880,6 +2883,14 @@ def act_out(x, people, paths, n, leaf):
                 at, rot = OWN_HOLDS.get(kind) or HOLDS.get(kind, ((0, -.08, -.08), (math.pi * .5, 0, 0)))
                 m = q.hand[side].matrix_world.normalized() @ Matrix.LocRotScale(Vector(at), Euler(rot), Vector((size,) * 3))
             for e in events:
+                if e["do"] == "aim" and e["t"] < t < e["back"]:     # the head of the hammer comes down on the thing, its face first
+                    w = _smooth((t - e["t"]) / max(.01, e["at"] - e["t"])) if t < e["at"] else 1 if t < e["until"] else 1 - _smooth((t - e["until"]) / max(.01, e["back"] - e["until"]))
+                    up, face = Vector(e["up"]).normalized(), Vector(e["face"]).normalized()
+                    turn = Matrix((face, up.cross(face), up)).transposed().to_quaternion()
+                    hold = m.translation - q.hand[side].matrix_world.translation
+                    was = m.to_quaternion()
+                    now_turn = was.slerp(turn, w)
+                    m = Matrix.LocRotScale(q.hand[side].matrix_world.translation + now_turn @ (was.inverted() @ hold), now_turn, m.to_scale())
                 if e["do"] == "pour" and e["t"] <= t:
                     u = _smooth((t - e["t"]) / .3)
                     tip = Euler((0, e["way"] * 2.1 * u, 0)).to_matrix().to_4x4()
@@ -2887,7 +2898,7 @@ def act_out(x, people, paths, n, leaf):
                     m = Matrix.Translation(top) @ tip @ Matrix.Translation(-top) @ m
                     if u > .5 and t < e["t"] + e["secs"] and i % 2 == 0:
                         pouring.append((t, tuple(m @ Vector((0, 0, .2))), tuple(e["to"]), e.get("color") or "#4aa3df"))
-        if "was" in now and do in ("held", "rest", "worn") and t - now["t"] < .14:         # settles into the hand, or onto the door
+        if "was" in now and now["t"] > 0 and do in ("held", "rest", "worn") and t - now["t"] < .14:         # settles into the hand, or onto the door
             u = _smooth((t - now["t"]) / .14)
             a, z = now["was"], m
             m = Matrix.LocRotScale(a.translation.lerp(z.translation, u), a.to_quaternion().slerp(z.to_quaternion(), u), Vector((size,) * 3).lerp(z.to_scale(), u))
