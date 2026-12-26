@@ -307,11 +307,11 @@ def test_a_move_is_tried_on_what_it_is_for():
 
 
 def test_a_move_that_cannot_be_shown_is_given_up_at_once(monkeypatch, box):
-    ids = artist.want([{"kind": "touch", "name": "hoist on shoulders", "look": "lifts a person onto the shoulders"}, {"kind": "touch", "name": "wipe", "look": "wipes a window"}])
-    asked = _claude(monkeypatch, [{"kind": "touch", "name": "hoist on shoulders", "cannot": "nobody can be lifted"}, WIPE], [[8]])
+    ids = artist.want([{"kind": "touch", "name": "swallow whole", "look": "swallows a person"}, {"kind": "touch", "name": "wipe", "look": "wipes a window"}])
+    asked = _claude(monkeypatch, [{"kind": "touch", "name": "swallow whole", "cannot": "nobody fits in a mouth"}, WIPE], [[8]])
     assert artist.learn(ids) == ["wipe"] and len(asked) == 2 and "window" in asked[1]
-    row = db.one("SELECT * FROM drawings WHERE name='hoist on shoulders'")
-    assert row["state"] == "failed" and not artist.pending() and "nobody can be lifted" in row["notes"]
+    row = db.one("SELECT * FROM drawings WHERE name='swallow whole'")
+    assert row["state"] == "failed" and not artist.pending() and "nobody fits in a mouth" in row["notes"]
 
 
 def test_everything_a_recipe_may_hold_is_known_to_the_drawing_step():

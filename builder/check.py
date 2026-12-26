@@ -5,7 +5,7 @@ import math
 
 import numpy as np
 
-from builder import action, artist, ask, db, stage, video_dir
+from builder import action, artist, ask, db, diagnose, stage, video_dir
 
 PASS = 6
 PROMPT = """These sheets show two or three stills from each shot of a finished 3D cartoon TikTok, in order: 3a is early in shot 3, 3b is later in it. The big
@@ -20,14 +20,54 @@ fits? Is it well framed: is the face or the action free and big enough? Do a and
 still)? Does it fit the shots around it (same place, same things, same mess)? Are the same few pictures used over and over? A shot that shows the wrong action is major.
 A shot with "must_show" has three stills: before, during and after an action. Look at them without the words first, then ask:
 {questions}
-"actions": the shots where an answer is no, with the numbers of those questions. A caption or a pose caught halfway is no reason.
-"missing": what the kit lacks. It can draw {names}
+{before}"actions": the shots where an answer is no, with the numbers of those questions. A caption or a pose caught halfway is no reason.
+"fault": asset (the kit has no drawing of a thing or place it needs) | relationship (the drawings are there but not joined: beside instead of on, a second person instead of what somebody wears, two of one thing) | camera (right, but hidden, cut off, too small, under the caption) | acting (wrong gesture, face or moment).
+A shot with "must_be_clear" is one the story stands on: when somebody who can't hear the words wouldn't get that from it, it's major.
+"missing": what the kit lacks, only for a fault of the kind asset. It can draw {names}
 When a shot failed because it needed a thing, place, person or action that isn't among these, name it, at most 3: it will be learned. Framing, planning or a
 badly placed prop isn't that: then the list stays empty. Something from this list of its own newer drawings that came out wrong itself also belongs there, by its name, with "wrong": {own}.
 
-JSON: {{"score": 1-10, "problems": [{{"shot": number, "level": "major|minor", "what": ""}}], "relevance": [{{"shot": number, "fits": 1-10}} for the shots under 7 only],
-"actions": [{{"shot": number, "no": [question numbers], "what": "what is seen instead, under 25 words"}}], "variety": 1-10 (angles, distances, actions), "missing": [{{"shot": number, "kind": "thing|place|person|action|touch", "name": "1-3 plain words", "look": "what it is and looks like, one or two
+JSON: {{"score": 1-10, "problems": [{{"shot": number, "level": "major|minor", "what": "", "fault": "asset|relationship|camera|acting"}}], "relevance": [{{"shot": number, "fits": 1-10}} for the shots under 7 only],
+"actions": [{{"shot": number, "no": [question numbers], "what": "what is seen instead, under 25 words"}}], {repairs}"variety": 1-10 (angles, distances, actions), "missing": [{{"shot": number, "kind": "thing|place|person|action|touch", "name": "1-3 plain words", "look": "what it is and looks like, one or two
 sentences; for an action or touch what the body and hands do", "wrong": "only for a drawing that exists"}}]}}"""
+
+
+BEFORE = """THE LAST SHEETS show the shots that were drawn again: "old" is how one looked before, "new" how it looks now, one above the other. It was wrong because:
+{why}
+"repairs": for each of them, compare the two as if you didn't know which is newer. "better": true only when the new one clearly shows its words better, and what was wrong is gone. "new_problems": what is wrong in the new one and wasn't
+in the old one: a second copy of a person, extra furniture, something missing or no longer attached, wrong size, somebody in another place than in the shots around it, a hidden face. When you can't tell which is better, "better" is false.
+"""
+REPAIRS = """"repairs": [{"shot": number, "better": true|false, "new_problems": ["under 15 words"]}], """
+
+
+def compared(path, shots, old, folder):
+    """Sheets with the old pictures of the shots in old = {number: [files]} above the new ones."""
+    import cv2
+    cap, rows = cv2.VideoCapture(str(path)), []
+    for n, files in old.items():
+        s, pair = shots[n - 1], []
+        for name in ("old", "new"):
+            line = []
+            for f, u in zip(files, (.12, .5, .92)):
+                if name == "new":
+                    cap.set(cv2.CAP_PROP_POS_MSEC, 1000 * (s["from"] + s["seconds"] * u))
+                    ok, t = cap.read()
+                else:
+                    t = cv2.imdecode(np.fromfile(str(f), np.uint8), cv2.IMREAD_COLOR)
+                    ok = t is not None
+                t = cv2.resize(t, (216, 384), interpolation=cv2.INTER_AREA) if ok else np.zeros((384, 216, 3), np.uint8)
+                cv2.rectangle(t, (0, 0), (110, 30), (0, 0, 0), -1)
+                cv2.putText(t, f"{n} {name}", (5, 23), cv2.FONT_HERSHEY_SIMPLEX, .7, (255, 255, 255), 2)
+                line.append(t)
+            pair.append(np.hstack(line))
+        rows.append(np.vstack(pair))
+    cap.release()
+    out = []
+    for k in range(0, len(rows), 4):
+        part = rows[k:k + 4]
+        out.append(folder / f"compare_{k // 4 + 1}.jpg")
+        cv2.imwrite(str(out[-1]), np.hstack(part))
+    return out
 
 
 def technical(path, seconds, words):
@@ -100,11 +140,13 @@ def sheets(path, shots, folder, per=12, at=(.22, .82), acted=(.12, .5, .92)):
     return files
 
 
-def look(video_id):
+def look(video_id, old=None, why=None):
+    """What the last look says. old = {shot number: [pictures from before its repair]}, why = {number: what was wrong}: those are compared too."""
     v = db.video(video_id)
     folder, shots = video_dir(video_id), v["meta"]["shots"]
-    pics = sheets(folder / "video.mp4", shots, folder)
-    ans = ask.data(PROMPT.format(shots=json.dumps([{"shot": i, "words": s["say"], "meant_to_show": s["shows"], **({"must_show": s["plan"]} if s.get("plan") else {}), **({"feeling": s["feel"]} if s.get("feel") else {})} for i, s in enumerate(shots, 1)]),
+    pics = sheets(folder / "video.mp4", shots, folder) + (compared(folder / "video.mp4", shots, old, folder) if old else [])
+    ans = ask.data(PROMPT.format(shots=json.dumps([{"shot": i, "words": s["say"], "meant_to_show": s["shows"], **({"must_show": s["plan"]} if s.get("plan") else {}), **({"must_be_clear": s["joke"]} if s.get("joke") else {}), **({"feeling": s["feel"]} if s.get("feel") else {})} for i, s in enumerate(shots, 1)]),
+                                before=BEFORE.format(why="\n".join(f"{n}: {t}" for n, t in sorted((why or {}).items()))) if old else "", repairs=REPAIRS if old else "",
                                 questions="\n".join(f"{n}. {q}" for n, q in enumerate(action.QUESTIONS, 1)), names=stage.names(), own=", ".join(n for k in artist.KINDS for n in artist.ready(k)) or "none yet"),
                    "video check", images=pics)
     try:
@@ -112,7 +154,7 @@ def look(video_id):
     except (KeyError, TypeError, ValueError):
         from studio.jobs import Transient
         raise Transient("the video check came back without a score")
-    probs = [{"shot": p.get("shot"), "level": "major" if p.get("level") == "major" else "minor", "what": str(p.get("what") or "")[:240]}
+    probs = [{"shot": p.get("shot"), "level": "major" if p.get("level") == "major" else "minor", "what": str(p.get("what") or "")[:240], **({"fault": p["fault"]} if p.get("fault") in diagnose.KINDS else {})}
              for p in ans.get("problems") or [] if isinstance(p, dict)]
     fits = {}
     for r in ans.get("relevance") or [] if isinstance(ans.get("relevance"), list) else []:
@@ -132,5 +174,7 @@ def look(video_id):
         failed[n] = no
         if set(no) & set(action.MUST) and not any(p["shot"] == n and p["level"] == "major" for p in probs):      # it doesn't show the action: drawn again
             probs.append({"shot": n, "level": "major", "what": ("the action isn't shown: " + (str(r.get("what") or "") or action.QUESTIONS[no[0] - 1]))[:240]})
-    return {"score": score, "problems": probs, "actions": {"shown": sum(any("action" in p for p in s.get("plan") or []) for s in shots), "failed": {str(n): q for n, q in failed.items()}}, "fits": round(sum(fits.get(i, 8.0) for i in range(1, len(shots) + 1)) / max(1, len(shots)), 1), "variety": ans.get("variety"),
+    fixes = [{"shot": r["shot"], "better": r.get("better") is True, "new": [str(t)[:120] for t in r.get("new_problems") or [] if t] if isinstance(r.get("new_problems"), list) else []}
+             for r in (ans.get("repairs") or [] if old and isinstance(ans.get("repairs"), list) else []) if isinstance(r, dict) and r.get("shot") in old]
+    return {"score": score, **({"repairs": fixes} if old else {}), "problems": probs, "actions": {"shown": sum(any("action" in p for p in s.get("plan") or []) for s in shots), "failed": {str(n): q for n, q in failed.items()}}, "fits": round(sum(fits.get(i, 8.0) for i in range(1, len(shots) + 1)) / max(1, len(shots)), 1), "variety": ans.get("variety"),
             "missing": [m for m in ans.get("missing") or [] if isinstance(m, dict)][:artist.MOST] if isinstance(ans.get("missing"), list) else [], "ok": score >= PASS and sum(p["level"] == "major" for p in probs) <= 1}

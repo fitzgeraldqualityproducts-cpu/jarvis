@@ -12,7 +12,7 @@ import difflib
 import json
 import re
 
-from builder import acting, action, artist, ask, blueprint, concept, db, drawable, examples, feel, learn, noises, original, stage
+from builder import acting, action, artist, ask, blueprint, concept, db, diagnose, drawable, examples, feel, learn, noises, original, stage
 from studio.jobs import Permanent, Transient
 
 IDEAS = 10
@@ -32,6 +32,7 @@ IDEA_JUDGED = ("relatable", "rule", "ending", "drawable")
 IDEA_PASS = 6                # an idea rated lower isn't made
 SWEARS = 4                   # "fucking" at least this often, or a rewrite is told so (Connor, 2026-12-24: "make the cartoons say 'fucking' more")
 OPENINGS = 5                 # other first sentences the writer offers; the checker picks the best one
+ROW = 17                     # this many shots in a row in one place look like one picture (cartoons 23 to 25: 20 with the same wall)
 SHOT_WORDS = 6               # words in a shot, about: cut any finer and the cuts fall in the middle of a phrase
 PASS_EACH, PASS_AVERAGE = 6, 7
 EXAMPLE_RUN = 9              # this many words in a row from an example story is copying; fewer can be chance ("and that's fine, that's...")
@@ -200,7 +201,7 @@ THE STAGE. Use only this:
 {gag}{learned}
 Cut the story into shots, in order; every word belongs to exactly one shot. Cut where a storyteller would breathe: at a comma, a full stop,
 or before "and", "so", "because", "until", never inside a phrase. About {shot_words} words each; a blurt may be a shot of its own. Group shots into scenes by
-place. Go where the story goes, about every ten seconds and five or more places if it moves that often, but never jump away in the middle of something that happens in one place.
+place. Go where the story goes, about every ten seconds and five or more places if it moves that often, but never jump away in the middle of something that happens in one place. More than a dozen shots in a row before the same wall look like one picture.
 Every shot shows what its own words mean at that moment, and never the same picture twice in a row. If the words name something that
 can't be drawn, show gus reacting to it.
 ACT IT OUT. For each shot ask: what happens, who does it, with what, and what does it do to their face? Then pick the action that IS that verb ("you kick the
@@ -633,6 +634,11 @@ def shot_problems(project, script):
     out, last, longest = [], None, max(2.8 * p["shot_s"], 4.5)
     if stage.calm(script["scenes"][0]["shots"][0]):
         out.append("the first shot shows people just being there; open on the trouble itself, near gus, with the thing that goes wrong in the picture")
+    run, places = 0, [s["place"] for s in script["scenes"] for _ in s["shots"]]
+    for a, b in zip([None, *places], places):
+        run = run + 1 if a == b else 1
+        if run == ROW:
+            out.append(f"{ROW} or more shots in a row in \"{b}\": when the story goes through a door, up, down, outside or to somebody else, go there; a phone call shows the other one at their place, and what people see or remember is shown where it is. Never a place that has nothing to do with the words")
     for i, s in enumerate(script["scenes"], 1):
         for x in s["shots"]:
             secs = len(x["say"].split()) / p["pace"]
@@ -691,7 +697,7 @@ def shots(p, title, story, plot, beat=lambda s: None, video_id=None, moments=())
                                            gag=f"\nTHE RUNNING GAG, in nearly every scene if the story still has it: {gag}\n" if gag else "", learned=drawable.told(moments) + learn.for_planner(p["id"]),
                                            new=",\n" + artist.NEW_JSON + " (only what your shots use and the lists lack; empty when nothing is)" if new else ""), "shot plan", model=MODEL)
         cannot = artist.from_script(ans, video_id, beat, LEFT) if new else []
-        got, put = drawable.into_shots(fitted(story, dict(tidy(ans), title=title)), moments)
+        got, put = drawable.into_shots(fitted(story, dict(tidy(diagnose.renamed(ans, ans["new"]) if isinstance(ans, dict) and isinstance(ans.get("new"), list) else ans), title=title)), moments)
         got, _ = drawable.roomy(acting.mended(got))
         notes = [f"\"{n}\" couldn't be drawn; show that moment with what's on the lists" for n in cannot] + shot_problems(p, got)
         if best is None or len(notes) < len(bad):
@@ -760,7 +766,7 @@ def reshoot(script, wrong, images=()):
         if t:
             t = stage.opening(t) if n == 1 else t
             old = s["shots"][i]
-            s["shots"][i] = dict(t, say=old["say"], feel=old.get("feel"), pause=old.get("pause"), stress=old.get("stress"), sounds=old.get("sounds") or [])      # the voice is recorded already
+            s["shots"][i] = dict(t, say=old["say"], feel=old.get("feel"), pause=old.get("pause"), stress=old.get("stress"), sounds=old.get("sounds") or [], **{q: old[q] for q in ("big", "joke") if old.get(q)})      # the voice is recorded already
             new += 1
     return acting.mended(script) if new else None
 

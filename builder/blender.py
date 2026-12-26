@@ -55,9 +55,10 @@ def engine():
 
 
 def rehearse(shots, w, h, fps, timeout=900):
-    """What the camera would see in these shots, without drawing them: [({who: {"in", "free", "moves", "size"}}, what was touched: rows for action.judge())]."""
-    clips = run({"shots": shots, "W": w, "H": h, "fps": fps, "engine": engine(), "measure": True}, WORKER, timeout)
-    return [(c.get("seen") or {}, c.get("acts") or []) for c in clips]
+    """What the camera would see in these shots, without drawing them: [({who: {"in", "free", "moves", "size"}}, what was touched: rows for action.judge())],
+    or (None, why) for one that can't be built."""
+    clips = each(shots, lambda part: run({"shots": part, "W": w, "H": h, "fps": fps, "engine": engine(), "measure": True}, WORKER, timeout, strict=False))
+    return [(c.get("seen") or {}, c.get("acts") or []) if c["ok"] else (None, c.get("error") or "no reason given") for c in clips]
 
 
 def stills(shots, w, h, fps, when, samples=24):
@@ -75,6 +76,26 @@ def peek(shots, w, h, fps, samples, timeout=900):
     """Single pictures (still0.jpg, still1.jpg ...) of each shot at the shares of it in shot["only"]. [{"ok", "error"}]: one that can't be drawn doesn't stop the rest."""
     job = {"shots": shots, "W": w, "H": h, "fps": fps, "engine": engine(), "samples": samples, "bounces": 2}
     return run(job, WORKER, timeout, strict=False)
+
+
+def each(shots, go):
+    """The clips of these shots. When Blender itself stops in the middle, they go one by one, so one shot never takes the others with it."""
+    try:
+        return go(shots)
+    except BlenderError as e:
+        if len(shots) < 2 or not installed():
+            return [{"ok": False, "error": str(e)} for _ in shots] if installed() else go(shots)
+    out = []
+    for k in range(0, len(shots), max(1, len(shots) // 4)):         # in quarters first: usually only one of them has the bad shot
+        out += each(shots[k:k + max(1, len(shots) // 4)], go)
+        if len(out) >= 3 and all(not c["ok"] for c in out):         # that's Blender, not a shot
+            raise BlenderError(out[0]["error"])
+    return out
+
+
+def tried(shots, w, h, fps, samples, timeout=1500):
+    """draw() that goes on when a shot can't be drawn: [{"ok", "error"}]."""
+    return each(shots, lambda part: run({"shots": part, "W": w, "H": h, "fps": fps, "engine": engine(), "samples": samples, "bounces": 2}, WORKER, timeout, strict=False))
 
 
 def run(job, worker, timeout=1500, strict=True):

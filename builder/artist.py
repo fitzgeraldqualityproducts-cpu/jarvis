@@ -76,7 +76,8 @@ Moving parts: "groups": {{"blades": {{"at": [the point it turns around], "move":
 metres (bob), "every": seconds}}}}}} and "in": "blades" on its parts (their "at" stays measured from the whole drawing's middle).
 
 thing: {{"long": how long its longest side is in REAL life, in metres (a tv remote .18, a tv 1.2, a door 2.1), and build it at most half as big again, "parts", "groups", "held": true when it's carried in one hand (then "grip": [x, y, z] where the hand holds it), "stand": [x, y, z] ONLY when people stand on it (a stage, a
-treadmill): where their feet are, "facing": "left|right" when one walks on it that way, "stays": true when it stays in the room until somebody takes it away}}. It stands on z = 0, its middle at x = y = 0, its front to -y.
+treadmill): where their feet are, "facing": "left|right" when one walks on it that way, "use": what people can do with it, so it can be joined to them later:
+{{"sit": [x, y, z] the middle of the seat, on its top, when one sits on it, "wear": {{"on": "head|body"}} when it's put on, "around": true when somebody fits inside it (a barrel, a hole)}}, leave out what it can't, "stays": true when it stays in the room until somebody takes it away}}. It stands on z = 0, its middle at x = y = 0, its front to -y.
 place: {{"inside": true|false, "floor": "#hex", "wall": "#hex" (inside), "boards": "wood|tiles|", "window": true|false, "parts", "groups", "spots": {{"name": [x, y, z]}} (2-5 useful
 extra ones: z 0 to stand there, or the height of a table top)}}. Inside is a room: side walls at x -2.6 and 3.2, back wall at y 2, ceiling at 3; floor, walls and light are there already. Outside is open ground under a sky. People act
 around x -1 to 1, y -1 to .4, so keep that free, and nothing taller than a kerb nearer to the camera than y -1. What makes the place clear goes along the back (y .8 to 1.9; outside y 1 to 14) and to the
@@ -192,9 +193,14 @@ def _taken(kind, name):
 def want(items, video_id=None):
     """Puts wishes on the list ([{"kind", "name", "look", "wrong"?}]). Returns the ids that are open now. A name that was learned already is only opened
     again when something was wrong with it."""
+    from builder import diagnose
     out = []
     for x in items if isinstance(items, list) else []:
         if not isinstance(x, dict) or x.get("kind") not in KINDS:
+            continue
+        other = diagnose.have(x)
+        if other:                                                   # both drawings exist and only have to be joined: nothing to learn
+            db.log(f"No new drawing for \"{bare(x.get('name'))}\", that's a {other[0]} problem: {other[1]}.")
             continue
         name, look, wrong = bare(x.get("name")), " ".join(str(x.get("look") or "").split())[:400], " ".join(str(x.get("wrong") or "").split())[:300]
         if not name or _taken(x["kind"], name):
@@ -212,7 +218,8 @@ def want(items, video_id=None):
 
 
 def pending():
-    return [r["id"] for r in db.q("SELECT id, kind, name FROM drawings WHERE state='wanted' OR (state='ready' AND redo IS NOT NULL) ORDER BY id") if r["name"] not in _built_in(r["kind"])]
+    from builder import diagnose
+    return [r["id"] for r in db.q("SELECT id, kind, name FROM drawings WHERE state='wanted' OR (state='ready' AND redo IS NOT NULL) ORDER BY id") if r["name"] not in _built_in(r["kind"]) and not diagnose.have(dict(r, name=r["name"]))]
 
 
 def spare(keep=0):
@@ -438,6 +445,16 @@ def clean(x):
         out["stand"] = [round(_n(at[0], -box[0] / 2, box[0] / 2), 3), round(_n(at[1], -box[1] / 2, box[1] / 2), 3), round(_n(at[2], 0, min(1.3, box[2])), 3)]
         if x.get("facing") in ("left", "right"):
             out["facing"] = 58 if x["facing"] == "right" else -58
+    use, told = {}, x.get("use") if isinstance(x.get("use"), dict) else {}
+    if isinstance(told.get("sit"), (list, tuple)) and len(told["sit"]) == 3 and not held:
+        at = [a * small + b for a, b in zip(_xyz(told["sit"], 4), move)]
+        use["sit"] = [round(_n(at[0], -box[0] / 2, box[0] / 2), 3), round(_n(at[1], -box[1] / 2, box[1] / 2), 3), round(_n(at[2], .1, box[2]), 3)]
+    if isinstance(told.get("wear"), dict) and told["wear"].get("on") in ("head", "body"):
+        use["wear"] = {"on": told["wear"]["on"]}
+    if told.get("around"):
+        use["around"] = True
+    if use:
+        out["use"] = use
     return out, notes
 
 
@@ -608,10 +625,15 @@ def _judged(rows, recipes, path):
     return out
 
 
-def learn(ids, beat=lambda s: None, keep=0):
+def learn(ids, beat=lambda s: None, keep=0, video_id=None):
     """Learns these wishes, at most MOST of them together. Returns the names that can be drawn now. keep = Claude calls the video still needs. Only a stop
-    gets through as an error: a new drawing is a bonus, and a video goes on without it."""
+    gets through as an error: a new drawing is a bonus, and a video goes on without it. One video learns for "learn_calls" calls at most, all its steps together."""
     ids = list(ids)[:MOST]
+    spent = int((db.video(video_id)["meta"].get("learn_calls") if video_id else 0) or 0)
+    most, begun = options.all()["learn_calls"] if video_id else 99, ask.used()
+    if ids and spent + CALLS > most:
+        db.log(f"This cartoon has used its {most} calls for learning, so it goes on with what there is.")
+        return []
     rows = [r for r in (db.one("SELECT * FROM drawings WHERE id=?", i) for i in ids) if r]
     if not rows or not spare(keep):
         return []
@@ -633,7 +655,7 @@ def learn(ids, beat=lambda s: None, keep=0):
                 if r not in can:
                     tried[r["id"]] = (None, got[r["id"]][1])
             weak = [r for r in rows if best.get(r["id"], (0,))[0] < PASS and not _never(tried[r["id"]][1])]
-            if turn or not weak or not spare(keep):
+            if turn or not weak or not spare(keep) or spent + ask.used() - begun + CALLS > most:
                 break
             sheet = path if can else None
             beat("Drawing it better: " + ", ".join(r["name"] for r in weak))
@@ -645,6 +667,9 @@ def learn(ids, beat=lambda s: None, keep=0):
         db.log(f"Learning to draw stopped for now: {type(e).__name__}: {e}")
         if not best and (jobs.classify(e) in ("quota", "wait", "resource") or getattr(e, "until", None)):
             return []                                               # not the drawing's fault: this doesn't count as a try
+    finally:
+        if video_id and ask.used() > begun:
+            db.merge_meta(video_id, learn_calls=spent + ask.used() - begun)
     for i in ids:
         r = db.one("SELECT * FROM drawings WHERE id=?", i)
         if r:
@@ -679,13 +704,14 @@ def _keep(r, best, note=""):
 
 def from_script(ans, video_id, beat, keep):
     """The shot planner asked for something new: learns it before the plan is read, so its shots can use it. Returns what still can't be drawn."""
+    from builder import diagnose
     items = ans.get("new") if isinstance(ans, dict) else None
     if not items or not on():
         return []
     ids = want(items, video_id)
-    got = learn(ids, beat, keep) if ids else []
+    got = learn(ids, beat, keep, video_id) if ids else []
     can = {*got, *(n for k in KINDS for n in ready(k))}
-    return [n for n, kind in ((bare(x.get("name")), x.get("kind")) for x in items if isinstance(x, dict)) if n and n not in can and not _taken(kind, n)]
+    return [n for n, kind in ((bare(x.get("name")), x.get("kind")) for x in items if isinstance(x, dict) and not diagnose.have(x)) if n and n not in can and not _taken(kind, n)]
 
 
 def catch_up():

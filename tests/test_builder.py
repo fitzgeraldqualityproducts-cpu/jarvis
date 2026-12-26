@@ -589,7 +589,7 @@ def test_a_crash_while_drawing_goes_on_from_the_last_finished_shot(monkeypatch, 
     def dies(job):
         n.append(1)
         if len(n) == 2:
-            raise blender.BlenderError("the power went out")
+            raise RuntimeError("the power went out")
         return real(job)
     monkeypatch.setattr(blender, "RUNNER", dies)
     from builder import make
@@ -1310,7 +1310,9 @@ def test_broken_shots_are_planned_and_drawn_again_once(monkeypatch, studio_box):
     monkeypatch.setattr(write, "reshoot", lambda script, wrong: asked.append(dict(wrong)) or script)
     _run_until_idle()
     v = db.video(vid)
-    assert asked == [{2: "nobody swings"}] and v["state"] == "held" and v["meta"]["repaired"] == [2] and write.spoken(v["script"]) == words
+    assert [list(a) for a in asked] == [[2]] and asked[0][2].startswith("nobody swings") and v["state"] == "held" and v["meta"]["repaired"] == [2] and write.spoken(v["script"]) == words
+    r = v["meta"]["report"]
+    assert v["meta"]["repairs"]["rejected"] == [2] == r["rejected"] and r["repaired"] == 1 and r["failed"] == 1, "the new picture is no better, so the old one is back"
 
 
 def _directed_video(monkeypatch):
@@ -1435,7 +1437,7 @@ def test_what_was_missing_is_learned_before_the_new_plan(tmp_path, monkeypatch, 
     tub = {"shot": 2, "kind": "thing", "name": "hot tub", "look": "a white tub"}
     _, plans = _picky(monkeypatch, [[{"shot": 2, "what": "no hot tub"}]], [tub, {"shot": 9, "kind": "thing", "name": "garage", "look": "a garage"}])
 
-    def learn(ids, beat=None, keep=0):
+    def learn(ids, beat=None, keep=0, video_id=None):
         asked.append(([db.one("SELECT name FROM drawings WHERE id=?", i)["name"] for i in ids], keep))
         return ["hot tub"]
     monkeypatch.setattr(artist, "learn", learn)

@@ -8,13 +8,14 @@ apply...  what puts it right is part of the shot's "fix", next to the camera's (
           near    [things] are drawn twice as big: the camera is on them and they were a speck
           gather  True: people who stand far apart come together
           lower   [who] hold what's in their hand at their side: it covered their face
+          lift    how far the picture moves up (+) or down, as a share of its height: it happened under the caption
           step    {who: [x, y]} metres nearer to what their hand has to touch
 No Claude calls. What can't be put right is told in plain words, for the picture check that comes next."""
 import re
 
 from builder import action, stage
 
-FIXES = ("away", "bring", "gather", "lower", "near", "step")
+FIXES = ("away", "bring", "gather", "lower", "near", "step", "lift")
 TINY = .08                      # a thing the words and the camera are about fills at least this share of the picture's height
 FEW = .35                       # seen less than this share of the time doesn't count as seen
 AT_FACE = ("eat", "call", "announce", "raise")                      # gestures that belong at the face
@@ -70,6 +71,10 @@ def judge(shot, order, seen, acts):
             step[r["who"]] = [round(max(-.6, min(.6, v)), 3) for v in r["off"][:2]]
     if step:
         out = [(t, b, {"step": step} if "reach" in t else f) for t, b, f in out]
+    strip = next((r["row"] for r in acts or [] if any("caption covers" in t for t, *_ in action.judge([r]))), None)
+    if strip:                                                       # up or down, whichever way is out of the caption sooner
+        a, z = action.STRIP
+        out = [(t, b, {"lift": round(strip - a + .02 if strip < (a + z) / 2 else strip - z - .02, 3)} if "caption covers" in t else f) for t, b, f in out]
     about, view = _who(shot), shot["camera"]["shot"]
     focus = (order.get("camera") or {}).get("on")
     focus = focus if isinstance(focus, str) else None

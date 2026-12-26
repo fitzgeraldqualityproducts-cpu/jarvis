@@ -1,0 +1,326 @@
+"""Who is on, in, under or around what (relations.py), what kind of mistake a picture has (diagnose.py), the big jokes tried out before the voice (jokes.py) and which repairs stay
+(quality.py). What cartoons 23, 24 and 25 got wrong is in here line by line."""
+import json
+import math
+import random
+
+import pytest
+
+from builder import action, artist, ask, blender, db, diagnose, drawable, jokes, make, options, quality, relations, stage
+
+
+@pytest.fixture(autouse=True)
+def fresh(tmp_path, monkeypatch):
+    monkeypatch.setenv("JARVIS_STUDIO_DATA", str(tmp_path))
+    db.reset_connections()
+    yield
+    db.reset_connections()
+
+
+def person(who, **kw):
+    return {"who": who, "spot": "middle", **kw}
+
+
+def shots(place, *rows):
+    """The shots of a scene as they are carried on: rows = (words, plan)."""
+    return stage.carry([{"place": place, "night": False, "shots": [dict(stage.tidy(x, place), say=say) for say, x in rows]}])[0]["shots"]
+
+
+def draw(x, place, seconds=2.4, seed=1):
+    return stage.order(x, place, False, seconds, "x", seed=seed)
+
+
+def rel(order):
+    return {(c["who"], c["what"], c["rel"]) for c in order.get("contacts") or [] if c.get("rel")}
+
+
+GET_ON = {"cast": [person("mailman"), person("gus")], "action": [{"who": "mailman", "do": "get on", "to": "gus", "ends": "shoulders"}]}
+
+
+# ---- on each other
+@pytest.mark.parametrize("how", ["shoulders", "back", "over", "arms", "standing"])
+@pytest.mark.parametrize("cam", ["medium", "wide", "low", "face"])
+def test_one_is_really_on_the_other_whatever_the_camera(how, cam):
+    x = shots("street", ("He climbs onto your shoulders right now", {**GET_ON, "camera": {"shot": cam, "on": "gus"}, "action": [dict(GET_ON["action"][0], ends=how)]}))[0]
+    o = draw(x, "street")
+    assert {c["who"] for c in o["cast"]} == {"gus", "mailman"}
+    assert any(who == "mailman" and what == "gus" for who, what, _ in rel(o)), rel(o)
+
+
+@pytest.mark.parametrize("sizes", [(None, None), ("tiny", None), (None, "tiny")])
+def test_a_tower_works_in_every_size(sizes):
+    x = shots("street", ("He climbs onto your shoulders right now", {**GET_ON, "cast": [person("mailman", size=sizes[0]), person("gus", size=sizes[1])]}))[0]
+    assert any(who == "mailman" for who, _, _ in rel(draw(x, "street")))
+
+
+def test_the_third_one_climbs_on_the_second_and_everybody_stays_up():
+    """Cartoon 23, 24-26 and 43-44: the whole street on the old lady's shoulders."""
+    a, b, c = shots("street", ("She shoves you onto her tiny shoulders", {"cast": [person("neighbor"), person("gus")], "action": [{"who": "neighbor", "do": "carry", "to": "gus", "ends": "shoulders"}]}),
+                    ("and you yell across the street", {"cast": [person("gus", does="scream")]}),
+                    ("so the mailman climbs onto your shoulders", {**GET_ON, "cast": [person("mailman"), person("gus"), person("neighbor")]}))
+    assert {q["who"] for q in b["cast"]} == {"gus", "neighbor"}                                  # she carries him, so she's in the picture
+    on = {(who, what) for who, what, _ in rel(draw(c, "street", 3))}
+    assert ("mailman", "gus") in on or [r[:2] for r in map(relations.pair, c["action"]) if r and r[:2] == ("gus", "neighbor")]
+    assert {r[:2] for r in map(relations.pair, c["action"]) if r} == {("mailman", "gus"), ("gus", "neighbor")}
+
+
+def test_on_her_shoulders_means_hers_even_when_only_gus_is_climbed():
+    x = shots("street", ("with the whole goddamn street on her shoulders", {**GET_ON, "cast": [person("neighbor"), person("gus"), person("mailman")]}))[0]
+    assert {r[:2] for r in map(relations.pair, x["action"]) if r} == {("gus", "neighbor"), ("mailman", "gus")}
+    draw(x, "street", 3)
+
+
+def test_whoever_gets_down_is_down():
+    _, b = shots("street", ("He climbs onto your shoulders right now", GET_ON), ("then he climbs down and walks off", {"cast": [person("mailman", does="walk"), person("gus")]}))
+    assert not [a for a in b.get("action") or [] if a.get("kept")]
+
+
+# ---- worn and wrapped
+WRAP = {"cast": [person("gus")], "action": [{"who": "gus", "do": "wrap", "what": "toilet paper", "to": "gus"}]}
+
+
+def test_gus_wears_the_paper_until_it_is_torn_off_and_there_is_never_a_second_mummy():
+    """Cartoon 24, 27-46."""
+    a, b, c, d = shots("bathroom", ("You're wrapped like a toilet paper mummy", WRAP), ("and the mailman shakes you", {"cast": [person("mailman"), person("gus")]}),
+                       ("The pan takes off your toilet paper", {"cast": [person("neighbor", holds="pan"), person("gus")], "action": [{"who": "neighbor", "do": "tear off", "what": "toilet paper", "to": "gus", "with": "pan"}]}),
+                       ("and now you're cold", {"cast": [person("gus")]}))
+    assert next(q for q in b["cast"] if q["who"] == "gus")["dressed"] == "toilet paper"
+    m = relations.dressed({"say": "and the mailman shakes the mummy", "cast": [person("mailman", holds=None)], "things": [{"kind": "toilet paper mummy", "spot": "right"}]}, {"gus": "toilet paper"})
+    assert not m["things"] and [(q["who"], q["dressed"]) for q in m["cast"]] == [("mailman", None), ("gus", "toilet paper")]
+    assert next(q for q in draw(b, "bathroom")["cast"] if q["who"] == "gus")["wraps"]
+    assert not next(q for q in d["cast"] if q["who"] == "gus").get("dressed")
+
+
+def test_a_wrapped_person_is_never_a_thing_somebody_drops():
+    m = relations.dressed({"say": "he drops it", "cast": [person("boss", holds=None)], "things": [], "action": [{"who": "boss", "do": "drop", "what": "toilet paper mummy"}]}, {"mailman": "toilet paper"})
+    assert m["action"] == []
+
+
+def test_paper_is_never_worn_by_somebody_who_was_not_wrapped():
+    x = shots("bathroom", ("You're wrapped like a toilet paper mummy", {**WRAP, "cast": [person("gus"), person("wife")]}))[0]
+    assert not next(q for q in x["cast"] if q["who"] == "wife").get("dressed")
+
+
+# ---- chairs that rise, falling floors, holes, ankles
+RISE = {"cast": [person("boss")], "action": [{"who": "boss", "do": "rise", "to": "chair", "ends": "a little"}]}
+
+
+def test_the_boss_goes_up_with_his_one_chair_and_stays_there():
+    """Cartoon 25, 11-31: never beside it, never two of them."""
+    a, b, c = shots("office", ("his chair screws him higher every lap", RISE), ("and he screams from up there", {"cast": [person("boss", does="scream")], "things": [{"kind": "chair", "spot": "right"}]}),
+                    ("until he's jammed against the ceiling", {**RISE, "action": [dict(RISE["action"][0], ends="ceiling")]}))
+    for x in (a, b, c):
+        assert [q["do"] for q in x["action"]] == ["rise"]
+        o = draw(x, "office")
+        assert [p["kind"] for p in (*o["props"], *o["objects"])].count("chair") == 1
+        assert any(who == "boss" for who, _, _ in rel(o))
+    assert a["action"][0]["level"] < c["action"][0]["level"]
+
+
+def test_an_empty_chair_is_never_up_there_without_him():
+    _, b = shots("office", ("his chair screws him higher every lap", RISE), ("so you run down the hall", {"cast": [person("gus", does="run")]}))
+    assert "chair" not in [w["kind"] for w in b.get("world") or []]
+
+
+def test_the_floor_falls_with_everybody_on_it():
+    x = shots("office", ("and the whole goddamn floor drops downstairs", {"cast": [person("gus"), person("boss")], "things": [{"kind": "floor disc", "spot": "middle"}], "action": [{"do": "fall through", "to": "floor"}]}))[0]
+    o = draw(x, "office")
+    assert "floor disc" not in [t["kind"] for t in x["things"]] and {c["who"] for c in o["cast"]} == {"gus", "boss"}
+    assert o.get("pit") or any("pit" in k for k in json.dumps(o).split('"'))
+
+
+def test_a_tiny_man_lives_in_the_wall_and_gus_moves_in_beside_him():
+    """Cartoon 24, 43-49."""
+    a, b = shots("bathroom", ("But in the hole sits a tiny old man", {"cast": [person("worker", size="tiny")], "action": [{"who": "worker", "do": "peek out", "to": "hole"}]}),
+                 ("and you crawl in and say, scoot over, Harold", {"cast": [person("gus"), person("worker", size="tiny")], "action": [{"who": "gus", "do": "peek out", "to": "hole", "ends": "in"}]}))
+    o = draw(b, "bathroom", 3)
+    seats = {c["who"]: c["beats"]["seat"]["at"] for c in o["cast"]}
+    assert abs(seats["gus"][0] - seats["worker"][0]) > .5
+    assert sum(p["kind"] == "hole" for p in o["objects"]) == 1
+
+
+def test_he_hangs_on_the_ankle_shot_after_shot():
+    x = {"cast": [person("worker"), person("gus")], "action": [{"who": "worker", "do": "hold on to", "to": "gus", "ends": "ankle"}]}
+    _, b = shots("office", ("he grabs your ankle and screams", x), ("dragging him across the carpet", {"cast": [person("gus", does="walk")]}))
+    assert {c["who"] for c in b["cast"]} == {"gus", "worker"} and any(who == "worker" for who, _, _ in rel(draw(b, "office")))
+
+
+# ---- things that land, kicks and phones
+@pytest.mark.parametrize("kind", ["couch", "chair", "fridge"])
+def test_a_kick_reaches_the_head_of_somebody_under_the_couch(kind):
+    """Cartoon 23, 33: the brother stood behind the couch and kicked nothing."""
+    _, b = shots("living_room", ("the couch flattens you", {"cast": [person("gus")], "action": [{"do": "land on", "what": kind, "to": "gus"}]}),
+                 ("your brother just kicked me in the mouth!", {"cast": [person("brother"), person("gus")], "action": [{"who": "brother", "do": "kick", "to": "gus"}]}))
+    assert [a["do"] for a in b["action"]] == ["land on", "kick"]
+    o = draw(b, "living_room", 3)
+    foot = next(c for c in o["contacts"] if c["with"] == "foot")
+    gus = next(c for c in o["cast"] if c["who"] == "gus")
+    if gus["beats"].get("seat"):
+        assert foot["at"][1] < gus["beats"]["root"][0][2] - .3
+
+
+def test_a_phone_with_a_message_is_beside_the_head_and_not_as_big_as_a_board():
+    """Cartoon 23, 2, 7 and 26."""
+    x = shots("living_room", ("her show just froze on your phone", {"cast": [person("wife", does="point")], "things": [{"kind": "phone", "spot": "right", "text": "FROZEN", "size": 2}]}))[0]
+    p = next(p for p in draw(x, "living_room")["props"] if p["kind"] == "phone")
+    assert p["size"] <= stage.PHONE and .8 < p["at"][2] < 1.6
+
+
+def test_her_is_the_old_lady_when_the_wife_is_not_there():
+    assert action._whom("on her shoulders", ["neighbor", "gus", "mailman"]) == "neighbor"
+    assert action._whom("on her shoulders", ["neighbor", "gus", "wife"]) == "wife"
+
+
+@pytest.mark.parametrize("view", [-30, -22, 22, 30])
+def test_a_camera_far_back_never_looks_through_a_side_wall(view):
+    """Cartoon 25, 39 in the redraw: a wall stood in front of the falling chair."""
+    x = shots("office", ("they are far apart in here", {"cast": [person("gus", spot="left"), person("boss", spot="right")], "action": [{"who": "gus", "do": "throw", "what": "phone", "to": "boss"}]}))[0]
+    cam = draw(dict(x, view=view, fix={"back": 3}), "office")["camera"]
+    if cam["shot"] == "act" and cam["back"] > 4.5:
+        assert -2.5 < cam["on"][0] + cam["back"] * math.sin(math.radians(cam["angle"])) < 3.1
+
+
+def test_somebody_on_the_ankle_leaves_the_big_moment_alone():
+    held = {"cast": [person("worker"), person("gus")], "action": [{"who": "worker", "do": "hold on to", "to": "gus", "ends": "ankle"}]}
+    _, b = shots("office", ("he grabs your ankle and screams", held), ("and the chair lands on your head", {"cast": [person("gus"), person("boss")], "action": [{"do": "land on", "what": "chair", "to": "gus"}]}))
+    assert {c["who"] for c in b["cast"]} == {"gus", "boss"}
+
+
+# ---- no plan stops a cartoon
+def test_random_relationships_never_crash():
+    rnd = random.Random(7)
+    who, things = ["gus", "wife", "boss", "neighbor", "worker", "mailman", "brother"], ["chair", "couch", "ladder", "toilet paper", "hole", "table", "phone", "pan", "door", "floor", None]
+    for _ in range(300):
+        place, rows = rnd.choice(["office", "bathroom", "living_room", "street", "rooftop"]), []
+        for _ in range(3):
+            cast = rnd.sample(who, rnd.randint(1, 3))
+            acts = [{"who": rnd.choice([*cast, None]), "do": rnd.choice([*relations.VERBS, "land on", "kick", "tear off", "sit"]), "to": rnd.choice([*who, *things]), "what": rnd.choice(things), "ends": rnd.choice(["", "shoulders", "ceiling", "in", "ankle"])}]
+            t = stage.tidy({"cast": [person(w, does=rnd.choice(stage.DOES), size=rnd.choice([None, "tiny"])) for w in cast], "camera": {"shot": rnd.choice(stage.CAMERAS), "on": cast[0]}, "action": acts}, place)
+            if t:
+                rows.append(dict(t, say=rnd.choice(["on her shoulders", "he falls down", "and then this happens", "the ceiling"])))
+        for x in stage.carry([{"place": place, "night": False, "shots": rows}])[0]["shots"] if rows else []:
+            draw(x, place, rnd.uniform(.6, 3.5))
+
+
+def test_a_shot_that_cannot_be_planned_becomes_a_simpler_one_and_says_so(tmp_path, monkeypatch):
+    x = dict(shots("street", ("He climbs onto your shoulders right now", GET_ON))[0], place="street", night=False, seconds=2.0, from_=0.0, panic=1, sfx="none")
+    real = stage.order
+    monkeypatch.setattr(stage, "order", lambda s, *a, **k: (_ for _ in ()).throw(KeyError("mailman")) if s.get("action") else real(s, *a, **k))
+    order, y = make._plan(x, 0, tmp_path)
+    assert order and y["skipped"]
+
+
+# ---- what kind of mistake
+def test_only_a_missing_drawing_is_learned():
+    """Connor: "don't let Jarvis spend 10 more calls learning random details when the actual problem is that it cannot compose two existing assets together"."""
+    assert diagnose.sort("nothing there", {"kind": "thing", "name": "accordion", "look": "a red one"}) == "asset"
+    for name in ("gus wrapped in toilet paper", "flying couch", "floor disc", "couch on ladder"):
+        assert diagnose.sort("it's missing", {"kind": "thing", "name": name, "look": ""}) != "asset", name
+        assert not artist.want([{"kind": "thing", "name": name, "look": name}]), name
+    assert diagnose.sort("the mailman stands beside Gus instead of on his shoulders") == "relationship"
+    assert diagnose.sort("the caption covers the kick") == "camera"
+
+
+def test_one_cartoon_learns_only_so_much(monkeypatch):
+    vid = db.insert("videos", project_id=db.insert("projects", name="t", created=0), state="making", created=0) if hasattr(db, "insert") else None
+    if vid is None:
+        pytest.skip("no insert")
+    db.merge_meta(vid, learn_calls=options.all()["learn_calls"])
+    ids = artist.want([{"kind": "thing", "name": "accordion", "look": "a red accordion"}], vid)
+    monkeypatch.setattr(ask, "data", lambda *a, **k: pytest.fail("no more calls for learning"))
+    assert artist.learn(ids, video_id=vid) == []
+
+
+# ---- the big jokes, before the voice
+@pytest.fixture
+def studio(monkeypatch):
+    vid = db.insert("videos", project_id=db.insert("projects", name="t", created=0), state="writing", created=0)
+    monkeypatch.setattr(blender, "installed", lambda: True)
+    monkeypatch.setattr(ask, "room", lambda n=1: (True, ""))
+    monkeypatch.setattr(jokes, "tested", lambda moments, folder, beat, only=None: ({i: ["x.jpg"] for i in range(1, len(moments) + 1) if only is None or i in only}, {}))
+    return vid
+
+
+STORY = "So the mailman climbs onto your shoulders. Then your boss rises to the ceiling on his chair."
+MOMENTS = [{"words": "the mailman climbs onto your shoulders", "who": "mailman", "do": "get on", "to": "gus", "place": "street", "big": True, "joke": "a tower"},
+           {"words": "your boss rises to the ceiling", "who": "boss", "do": "sit", "to": "chair", "place": "office", "big": True, "joke": "stuck at the ceiling"}]
+
+
+def test_a_big_joke_that_is_not_seen_is_put_together_again_and_nothing_is_learned_for_it(monkeypatch, studio):
+    looks = [{1: {"clear": 9, "missing": {}, "better": {}, "instead": {}}, 2: {"clear": 3, "seen": "the boss sits beside a chair", "fault": "relationship", "missing": {}, "better": {"place": "office", "who": "boss", "do": "rise", "to": "chair", "ends": "ceiling"}, "instead": {}}},
+             {2: {"clear": 8, "missing": {}, "better": {}, "instead": {}}}]
+    monkeypatch.setattr(jokes, "look", lambda *a: looks.pop(0))
+    monkeypatch.setattr(artist, "learn", lambda *a, **k: pytest.fail("a relationship isn't learned"))
+    story, moments, notes = jokes.prove(studio, STORY, MOMENTS, [])
+    assert story == STORY and [n["state"] for n in notes] == ["shown", "simpler"]
+    assert moments[1]["do"] == "rise" and moments[1]["words"] == MOMENTS[1]["words"]
+
+
+def test_what_still_is_not_seen_is_written_down_and_never_passed_over(monkeypatch, studio):
+    bad = {"clear": 2, "seen": "somebody stands around", "fault": "relationship", "missing": {}, "better": {}, "instead": {}}
+    monkeypatch.setattr(jokes, "look", lambda *a: {1: dict(bad), 2: dict(bad)})
+    story, moments, notes = jokes.prove(studio, STORY, MOMENTS, [])
+    assert story == STORY and len(moments) == 2 and [n["state"] for n in notes] == ["open", "open"]
+    assert "still not clear" in jokes.told(notes)
+
+
+def test_without_blender_the_story_goes_on(monkeypatch, studio):
+    monkeypatch.setattr(jokes, "tested", lambda *a, **k: (_ for _ in ()).throw(blender.BlenderError("it died")))
+    story, moments, notes = jokes.prove(studio, STORY, MOMENTS, [])
+    assert (story, moments) == (STORY, MOMENTS) and all(n["state"] == "untested" for n in notes)
+
+
+# ---- a repair has to be better
+def _shot(say, name):
+    return {"say": say, "cast": [person("gus")], "things": [], "camera": {}, "name": name}
+
+
+def _drawn(folder, i, text):
+    d = folder / "shots" / f"{i:03d}"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "drawn.json").write_text("{}")
+    (d / "f0001.jpg").write_text(text)
+
+
+def test_a_worse_repair_goes_back_and_a_better_one_stays(tmp_path):
+    for i in range(2):
+        _drawn(tmp_path, i, "old")
+    assert quality.keep(tmp_path, [1, 2]) == [1, 2]
+    for i in range(2):
+        _drawn(tmp_path, i, "new")
+    script = {"scenes": [{"place": "office", "shots": [_shot("one", "new"), _shot("two", "new")]}]}
+    major = lambda n: {"shot": n, "level": "major", "what": "wrong"}      # noqa: E731
+    meta = {"before": {"1": _shot("one", "old"), "2": _shot("two", "old")}, "first_look": {"score": 6, "ok": False, "problems": [major(1), major(2)]}}
+    seen = {"score": 7, "ok": True, "problems": [major(2)], "repairs": [{"shot": 1, "better": True, "new": ""}, {"shot": 2, "better": True, "new": "there are two chairs now"}]}
+    script, seen, good, bad = quality.settle(tmp_path, script, meta, seen)
+    assert (good, bad) == ([1], [2])
+    assert [s["name"] for s in script["scenes"][0]["shots"]] == ["new", "old"]
+    assert [(tmp_path / "shots" / f"{i:03d}" / "f0001.jpg").read_text() for i in range(2)] == ["new", "old"]
+
+
+def test_a_plan_that_brings_a_second_chair_is_refused_before_it_is_drawn():
+    """Cartoon 25: a second giant chair came with the repair of shots 29 and 31."""
+    old = dict(_shot("he's stuck", ""), things=[{"kind": "screw chair"}])
+    new = dict(old, things=[{"kind": "screw chair"}, {"kind": "chair"}])
+    assert quality.worse(old, new) and not quality.worse(old, dict(old))
+    assert quality.worse(old, dict(old, trouble="gus isn't on the chair"))
+    assert not quality.worse(dict(old, trouble="gus isn't on the chair"), old)
+
+
+def test_the_report_counts_what_is_seen_and_what_was_left_out(studio):
+    row = {"place": "office", "say": "words", "shows": "gus"}
+    db.merge_meta(studio, shots=[row, dict(row, skipped="left out: rise"), dict(row, joke="the tower", big=True)], look={"score": 6, "problems": [{"shot": 3, "level": "major", "what": "the mailman stands beside Gus"}]},
+                  first_look={"score": 5, "problems": []}, repairs={"tried": [1, 3], "accepted": [1], "rejected": [3], "why": {}}, repaired=[1, 3])
+    r = quality.report(studio)
+    assert (r["shots"], r["passed"], r["failed"], r["repaired"], r["accepted"], r["rejected"]) == (3, 2, 1, 2, [1], [3])
+    assert r["skipped"][0]["shot"] == 2 and [p for p in r["problems"] if p["shot"] == 3][0]["kind"] == "relationship"
+    text = quality.told(r)
+    assert "2 of 3 shots" in text and "put back" in text and "6/10 (was 5)" in text
+
+
+# ---- learned drawings
+def test_an_older_learned_drawing_says_itself_how_it_is_used(monkeypatch):
+    crown = {"parts": [{"shape": "tube", "at": [0, 0, .1], "size": [.3, .3, .2]}], "about": "a gold crown"}
+    monkeypatch.setattr(stage, "learned", lambda k: {"gold crown": crown} if k == "thing" else {})
+    assert relations.worn_on("gold crown") == "head" and relations.worn_on("couch") is None
+    assert relations.seat("couch") and relations.seat("chair") and not relations.seat("phone")

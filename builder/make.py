@@ -339,6 +339,7 @@ def timeline(script, said, fps):
                 x = dict(x, action=action.timed(x["action"], [(said["words"][k + i][0], w) for i, w in enumerate(ws) if k + i < len(said["words"])], t, bare))
             out.append(dict(x, cast=cast, noises=[(noise, round(max(0.0, a), 3), who) for noise, a, who in at], place=s["place"], night=s["night"], from_=t, panic=s.get("panic") or 1, sfx=s["sfx"] if j == 0 else "none"))
             k += len(ws)
+    sides(out)
     frames = [round(x["from_"] * fps) for x in out] + [round(said["seconds"] * fps)]
     for i in range(1, len(frames)):                            # never shorter than a third of a second
         frames[i] = max(frames[i], frames[i - 1] + max(4, fps // 3))
@@ -347,9 +348,70 @@ def timeline(script, said, fps):
     return out
 
 
+SIDES = (0, 22, -20, 32, -30)                              # from where a long scene is seen, a few shots each
+
+
+def sides(shots):
+    """A scene that goes on and on in one place is seen from another side every few shots, so there isn't the same wall behind all of it. The place and what's in it stay."""
+    run = 0
+    for a, x in zip([{"place": None}, *shots], shots):
+        run = run + 1 if a["place"] == x["place"] else 0
+        side = SIDES[run // 4 % len(SIDES)]
+        if side:
+            x["view"] = side
+
+
 def missing(x):
     """What the words say somebody does and no action of the shot shows, for the picture check."""
     return [f"nobody is seen doing it: {p}" for p in action.problems(x, x["place"]) if p.startswith("the words say")]
+
+
+def plainer(x):
+    """[(a simpler picture of the same shot, what was left out)]: what's drawn when this one can't be, the best first. The words, the place and the length stay."""
+    acts, out = x.get("action") or [], []
+    new, still = [a for a in acts if not a.get("kept")], [a for a in acts if a.get("kept")]
+    said = lambda rows: " and ".join(f"{a.get('who') or 'the ' + str(a.get('what') or a.get('to'))} {a['do']}" + (f" {a['to']}" if a.get("to") and a.get("who") else "") for a in rows)      # noqa: E731
+    base = {k: v for k, v in x.items() if k not in ("fix", "trouble")}
+    if len(new) > 1:
+        out.append((dict(base, action=still + new[:1]), said(new[1:])))
+    if new:
+        out.append((dict(base, action=still), said(new)))
+    if acts or x.get("world"):
+        out.append((dict({k: v for k, v in base.items() if k not in ("action", "world")}), said(acts) or "what happened to the things"))
+    cam = dict(x["camera"], shot="medium", move="push", to=None)
+    if x["cast"]:
+        who = next((c for c in x["cast"] if c["who"] == "gus"), x["cast"][0])
+        out.append((dict({k: v for k, v in base.items() if k not in ("action", "world")}, cast=[dict(who, does="stand", next=None, holds=None, looks=None, spot="middle", mood=who["mood"] if who["mood"] != "neutral" else "shocked")], things=[], camera=dict(cam, on=who["who"])), "everything but " + who["who"]))
+    return out
+
+
+def _plan(x, i, folder):
+    """(the drawing order of a shot, the shot it's of). One that can't even be planned is replaced by a simpler one, and says so in "skipped"."""
+    why = None
+    for y, left in [(x, None), *plainer(x)]:
+        y = dict(y, skipped=left) if left else y
+        try:
+            order = stage.order(y, y["place"], y["night"], y["seconds"], folder, seed=i)
+        except Exception as e:
+            why = why or f"{type(e).__name__}: {e}"
+            continue
+        if left:
+            db.log(f"Shot {i + 1} couldn't be planned as it was ({why}), so it's drawn without: {left}.")
+        return order, y
+    raise blender.BlenderError(f"shot {i + 1} can't be planned: {why}")
+
+
+def _simpler(x, i, folder, why):
+    """The next simpler version of a shot that couldn't be drawn, or None."""
+    for y, left in plainer(x):
+        y = dict(y, skipped="; ".join(t for t in (x.get("skipped"), left) if t))
+        try:
+            stage.order(y, y["place"], y["night"], y["seconds"], folder, seed=i)
+        except Exception:
+            continue
+        db.log(f"Shot {i + 1} couldn't be drawn as planned ({str(why)[:160]}), so it's drawn without: {left}.")
+        return y
+    return None
 
 
 def rehearse(shots, folder, beat=lambda s: None):
@@ -357,12 +419,13 @@ def rehearse(shots, folder, beat=lambda s: None):
     nearer to what they touch, a thing leaves a face, the camera moves until everybody is seen. Returns (shots, what was changed)."""
     from studio import engines
     o = options.all()
+    shots = [_plan(x, i, folder / "rehearsal")[1] for i, x in enumerate(shots)]
     if not o["rehearse"] or blender.RUNNER:
         return shots, []
     fps, w, h = o["draw_fps"], 270, 480
     plan = lambda x, i: stage.order(x, x["place"], x["night"], x["seconds"], folder / "rehearsal", seed=i)      # noqa: E731
     keys = [_digest([x["say"], {k: v for k, v in plan(x, i).items() if k != "out"}, fps]) for i, x in enumerate(shots)]
-    path, version = folder / "rehearsal.json", "shots 3 " + _worker_version()
+    path, version = folder / "rehearsal.json", "shots 4 " + _worker_version()
     known = _done(path, version) or {}                         # {a shot's key: [its fix, still hidden, what's still wrong]}: after new pictures only those are rehearsed again
     around = [{"back": 1.25}, {"turn": 24}, {"turn": -24}, {"turn": 40, "back": 1.1}]        # for a shot with an action: look at it from somewhere else
     tries = [{"back": 1.25}, {"shot": "medium", "back": 1.15}, {"shot": "wide"}, {"turn": 28}, {"turn": -28}]
@@ -382,8 +445,18 @@ def rehearse(shots, folder, beat=lambda s: None):
         except blender.BlenderError as e:                       # a rehearsal is a bonus: the shots can be drawn without it
             print(f"(cartoon: no rehearsal: {e})", flush=True)
             return shots, []
-        left = []
+        left, new = [], []
+        if all(s is None for s, _ in seen) and len(seen) > 2:       # that's Blender, not the shots
+            print(f"(cartoon: no rehearsal: {seen[0][1]})", flush=True)
+            return shots, []
         for i, x, order, (s, acts) in zip(todo, here, orders, seen):
+            if s is None:                                           # this one can't be built: a simpler picture of it, and the others go on
+                y = _simpler(shots[i], i, folder / "rehearsal", acts)
+                if y:
+                    shots[i], keys[i], now[i], best[i] = y, None, None, (-9, None, [])
+                    keys[i] = _digest([y["say"], {k: v for k, v in plan(y, i).items() if k != "out"}, fps])
+                    new.append(i)
+                continue
             wrong = [r for r in basics.judge(x, order, s, acts) if r[1] > 1 - SEEN]
             good = -sum(r[1] for r in wrong)
             if good > best[i][0] + .1:
@@ -402,13 +475,13 @@ def rehearse(shots, folder, beat=lambda s: None):
             else:
                 continue
             left.append(i)
-        todo = left
+        todo = left + new
     if asked:
         said = lambda i: "; ".join(dict.fromkeys(r[0] for r in best[i][2]))      # noqa: E731
         known = _done(path, version, {**known, **{keys[i]: [best[i][1], any("face is hidden" in r[0] or "out of the picture" in r[0] for r in best[i][2]) and not does(shots[i]), said(i)] for i in asked}})
     mine = {i: known[k] for i, k in enumerate(keys) if k in known}
     got = {"fix": {str(i): r[0] for i, r in mine.items() if r[0]}, "hidden": [i + 1 for i, r in mine.items() if r[1]], "actions": {str(i + 1): r[2] for i, r in mine.items() if r[2]}}
-    return [dict(x, **({"fix": got["fix"][str(i)]} if str(i) in got["fix"] else {}), **({"trouble": t} if (t := "; ".join([*([mine[i][2]] if i in mine and mine[i][2] else []), *missing(x)])) else {})) for i, x in enumerate(shots)], got
+    return [dict(x, **({"fix": got["fix"][str(i)]} if str(i) in got["fix"] else {}), **({"trouble": t} if (t := "; ".join([*([f"it can't be drawn as planned, left out: {x['skipped']}"] if x.get("skipped") else []), *([mine[i][2]] if i in mine and mine[i][2] else []), *missing(x)])) else {})) for i, x in enumerate(shots)], got
 
 
 def draw(shots, folder, beat=lambda s: None):
@@ -417,11 +490,12 @@ def draw(shots, folder, beat=lambda s: None):
     o = options.all()
     fps, h = o["draw_fps"], o["draw_height"]
     w = h * 9 // 16 // 2 * 2
-    orders, todo = [], []
-    for i, x in enumerate(shots):
+    orders, todo, tries = [], [], {}
+    sign = lambda order: _digest([{k: v for k, v in order.items() if k != "out"}, w, h, fps, _worker_version()])      # noqa: E731
+    for i in range(len(shots)):
         out = folder / "shots" / f"{i:03d}"
-        order = stage.order(x, x["place"], x["night"], x["seconds"], out, seed=i)
-        key = _digest([{k: v for k, v in order.items() if k != "out"}, w, h, fps, _worker_version()])
+        order, x = _plan(shots[i], i, out)
+        shots[i], key = x, sign(order)
         mark, want = out / "drawn.json", round(x["seconds"] * fps)
         have = sorted(out.glob("f*.jpg"))
         begun = _done(out / "begun.json", key)
@@ -442,11 +516,22 @@ def draw(shots, folder, beat=lambda s: None):
             secs += batch[-1][1]["seconds"]
         beat(f"Drawing shot {batch[0][0] + 1} of {total}")
         with engines.heavy("the cartoon (Blender)"):
-            blender.draw([b[1] for b in batch], w, h, fps, o["draw_samples"])
-        for i, order, key in batch:
-            if len(list(orders[i].glob("f*.jpg"))) < round(order["seconds"] * fps):
-                raise blender.BlenderError(f"shot {i + 1} came out short")
-            _done(orders[i] / "drawn.json", key, True)
+            clips = blender.tried([b[1] for b in batch], w, h, fps, o["draw_samples"])
+        for (i, order, key), clip in zip(batch, clips):
+            if clip["ok"] and len(list(orders[i].glob("f*.jpg"))) >= round(order["seconds"] * fps):
+                _done(orders[i] / "drawn.json", key, True)
+                continue
+            why, tries[i] = clip.get("error") or "it came out short", tries.get(i, 0) + 1
+            if tries[i] > 1:                                        # not just bad luck: a simpler picture, and the cartoon goes on
+                y = _simpler(shots[i], i, orders[i], why)
+                if not y or tries[i] > 6:
+                    raise blender.BlenderError(f"shot {i + 1} can't be drawn: {why}")
+                shots[i], order = y, stage.order(y, y["place"], y["night"], y["seconds"], orders[i], seed=i)
+                key = sign(order)
+            shutil.rmtree(orders[i], ignore_errors=True)
+            orders[i].mkdir(parents=True, exist_ok=True)
+            _done(orders[i] / "begun.json", key, True)
+            todo.insert(0, (i, order, key))
     return orders
 
 
@@ -562,5 +647,5 @@ def make(video_id, beat=lambda s: None):
         from builder import acting
         db.merge_meta(video_id, acting=acting.relevance(script), delivery=said.get("delivery"), rehearsal=seen or None)
     db.merge_meta(video_id, sound=note, timing=said["how"], shots=[{"from": x["from_"], "seconds": x["seconds"], "say": x["say"],
-                                                                    "place": x["place"], "feel": x.get("feel"), "shows": x["shows"] or _shows(x), "plan": action.plan(x)} for x in shots])
+                                                                    "place": x["place"], "feel": x.get("feel"), "shows": x["shows"] or _shows(x), "plan": action.plan(x), **{k: x[k] for k in ("big", "joke", "skipped") if x.get(k)}} for x in shots])
     return out
