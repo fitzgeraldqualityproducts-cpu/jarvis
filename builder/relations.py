@@ -364,7 +364,7 @@ def kept(pose, x, here, place, acts):
         if any(a["do"] == "land on" and a.get("what") == p.get("to") for a in acts):
             pose.pop(key)                                           # his chair falls down with him
             continue
-        by = r[1] if r else p["to"] if p["do"] == "hold on to" else None      # whoever carries or drags them along brings them into the picture
+        by = r[1] if r else p["to"] if p["do"] == "hold on to" and len(cast) < 2 and not acts else None      # whoever carries or drags them along brings them into the picture, a third one would only fill it
         if not c and not (by in here and x["camera"]["shot"] not in ("face", "thing", "close")):
             continue                                                # neither of the two is in this shot
         for who in (mine, other):

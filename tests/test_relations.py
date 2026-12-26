@@ -1,6 +1,7 @@
 """Who is on, in, under or around what (relations.py), what kind of mistake a picture has (diagnose.py), the big jokes tried out before the voice (jokes.py) and which repairs stay
 (quality.py). What cartoons 23, 24 and 25 got wrong is in here line by line."""
 import json
+import math
 import random
 
 import pytest
@@ -168,6 +169,21 @@ def test_a_phone_with_a_message_is_beside_the_head_and_not_as_big_as_a_board():
 def test_her_is_the_old_lady_when_the_wife_is_not_there():
     assert action._whom("on her shoulders", ["neighbor", "gus", "mailman"]) == "neighbor"
     assert action._whom("on her shoulders", ["neighbor", "gus", "wife"]) == "wife"
+
+
+@pytest.mark.parametrize("view", [-30, -22, 22, 30])
+def test_a_camera_far_back_never_looks_through_a_side_wall(view):
+    """Cartoon 25, 39 in the redraw: a wall stood in front of the falling chair."""
+    x = shots("office", ("they are far apart in here", {"cast": [person("gus", spot="left"), person("boss", spot="right")], "action": [{"who": "gus", "do": "throw", "what": "phone", "to": "boss"}]}))[0]
+    cam = draw(dict(x, view=view, fix={"back": 3}), "office")["camera"]
+    if cam["shot"] == "act" and cam["back"] > 4.5:
+        assert -2.5 < cam["on"][0] + cam["back"] * math.sin(math.radians(cam["angle"])) < 3.1
+
+
+def test_somebody_on_the_ankle_leaves_the_big_moment_alone():
+    held = {"cast": [person("worker"), person("gus")], "action": [{"who": "worker", "do": "hold on to", "to": "gus", "ends": "ankle"}]}
+    _, b = shots("office", ("he grabs your ankle and screams", held), ("and the chair lands on your head", {"cast": [person("gus"), person("boss")], "action": [{"do": "land on", "what": "chair", "to": "gus"}]}))
+    assert {c["who"] for c in b["cast"]} == {"gus", "boss"}
 
 
 # ---- no plan stops a cartoon

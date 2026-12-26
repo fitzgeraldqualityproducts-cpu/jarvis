@@ -2109,6 +2109,7 @@ ACTS = {"pick up": pick_up, "attach": attach, "tear off": tear_off, "put": put, 
 
 
 # ------------------------------------------------------------------------------------------ the camera
+SIDE_WALLS = (-1.7, 2.3)                                           # between these the camera sees no side wall from the outside
 STRIP = (.56, .68)                                                 # the caption's strip, from the top of the picture (compose.CAPTION_Y)
 WIDE, HIGH = .2976, .529                                           # half of what the "act" lens sees at one metre, across and up
 
@@ -2201,6 +2202,9 @@ def _camera(S, order, shot, acts, place):
     on = [round((x0 + x1) / 2, 3), round(y0 + .1 if not S.wall else (y0 + WALL_Y) / 2, 3), round((z0 + z1) / 2 - .05, 3)]
     if S.wall or on[1] > .4:                                        # the wall is further back than the people in front of it
         dist += .15
+    if relations.inside(place) and dist * math.cos(math.radians(angle)) - on[1] > 3.2:      # so far back that it stands in front of the room: never behind one of its side walls
+        left, right = (math.degrees(math.asin(max(-1, min(1, (x - on[0]) / dist)))) for x in SIDE_WALLS)
+        angle = round(max(left, min(right, angle)), 1)
     dist, on[2] = _clear_of_words(S, acts, on, dist, angle, move, z1)
     if fix.get("lift"):                                             # measured in the rehearsal: it's still under the caption
         on[2] = round(on[2] - max(-.14, min(.14, fix["lift"])) * dist * 2 * HIGH, 3)
