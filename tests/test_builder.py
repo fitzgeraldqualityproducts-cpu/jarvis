@@ -401,10 +401,10 @@ def test_an_older_blueprint_follows_the_new_voice():
     assert p["pace"] == blueprint.PACE and p["words"] == round(80 * blueprint.PACE * .96) and old["production"]["words"] == 253
 
 
-def test_the_claude_limit_can_be_raised_to_140_and_no_further():
+def test_the_claude_limit_can_be_raised_to_160_and_no_further():
     from builder import options
-    assert options.save({"claude_per_day": 140})["claude_per_day"] == 140
-    assert options.save({"claude_per_day": 500})["claude_per_day"] == 140 and options.DEFAULTS["claude_per_day"] == 15
+    assert options.save({"claude_per_day": 160})["claude_per_day"] == 160
+    assert options.save({"claude_per_day": 500})["claude_per_day"] == 160 and options.DEFAULTS["claude_per_day"] == 15
 
 
 def test_papers_screens_and_held_pages_are_drawn_as_written():
