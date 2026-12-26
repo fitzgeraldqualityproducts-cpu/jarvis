@@ -20,7 +20,7 @@ DEFAULTS = {
     "learn_new": 1,                 # learn to draw things, places, people and moves that aren't on the lists yet (2 to 4 Claude calls each time)
     "caption_words": 3,             # words on screen at once; 3 = phrases that turn yellow (Connor picked them, 2026-12-22)
 }
-LIMITS = {"videos_per_day": (0, 3), "claude_per_day": (0, 175), "studio_reserve": (0, 40), "min_seconds": (10, 180), "max_seconds": (15, 180),
+LIMITS = {"videos_per_day": (0, 3), "claude_per_day": (0, 185), "studio_reserve": (0, 40), "min_seconds": (10, 180), "max_seconds": (15, 180),
           "draw_fps": (8, 30), "draw_height": (320, 1920), "draw_samples": (1, 128), "music": (0, 1), "rehearse": (0, 1), "preview": (0, 1), "preview_again": (0, 1), "repair": (0, 1), "story_check": (0, 1), "learn_new": (0, 1), "caption_words": (1, 4)}
 
 
