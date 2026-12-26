@@ -88,13 +88,23 @@ def fits(do, to_person):
 
 def too_big(do, size):
     """A thing that would hide them when they lift it."""
-    return any(s.get("now") == "takes" for s in get(do)["steps"]) and (size[2] > .6 or size[0] > .75)
+    return any(s.get("now") == "takes" for s in get(do)["steps"]) and _hides(size)
+
+
+def _hides(size):
+    return size[2] > .6 or size[0] > .75
 
 
 def offered():
     """every(), without what a second look found bad or Connor took off the list."""
     from builder import artist
     return {**artist.ready("touch"), **OWN}
+
+
+def touchable():
+    """The things a move can be tried on."""
+    from builder import action, stage
+    return [k for k in (*action.WALLED, *stage.OBJECTS, *stage.learned("thing")) if k not in action.SAID_AS]
 
 
 def menu():
@@ -155,8 +165,16 @@ def clean(x, about):
     again = x.get("again")
     ok = isinstance(again, (list, tuple)) and len(again) == 2 and all(isinstance(v, int) for v in again) and 0 <= again[0] <= again[1] < len(steps) and not any(s.get("now") in HOLDS for s in steps[again[0]:again[1] + 1])
     said = " ".join(str(x.get("said") or "").split())[:30]
+    from builder import action
+    on, tool, things = action._name(x.get("try"))[:24], action._name(x.get("with"))[:24], touchable()
+    usual = "parcel" if any(s.get("now") == "takes" for s in steps) else "printer"
+    if to != "person" and (on not in things or usual == "parcel" and _hides(action.size(on))):
+        notes += [f"it can't be tried on \"{on}\" ({'too big to lift' if on in things else 'there is none'}), so it was a {usual}"] if on else []
+        on = usual
+    if tool and tool not in things:
+        notes.append(f"there's no \"{tool}\" to hold, so the hand was empty")
     return {"about": about, "said": said or str(x.get("name") or "touches"), "after": " ".join(str(x.get("after") or "").split())[:80], "to": to, "words": int(_n(x.get("words"), 3, 9, 5)),
-            "with": " ".join(str(x.get("with") or "").lower().split())[:24], "steps": steps, **({"again": list(again)} if ok else {})}, notes
+            "with": tool, **({"try": on} if to != "person" else {}), "steps": steps, **({"again": list(again)} if ok else {})}, notes
 
 
 # ------------------------------------------------------------------------------------------ the choreography
