@@ -7,7 +7,7 @@ The lists grow by themselves: what Jarvis learned to draw (artist.py) counts as 
 import math
 import re
 
-from builder import action, basics, moves
+from builder import action, basics, moves, relations
 from builder.feel import FEELS
 
 ROOM = {"middle": (0, -.1, 0), "left": (-.75, 0, 0), "right": (.75, -.1, 0), "front": (.1, -.75, 0), "back": (.1, .7, 0),
@@ -59,6 +59,7 @@ THINGS = OBJECTS + ("papers", "stain", "fire", "smoke", "mosquito", "tag", "floo
 STAYS = ("stain", "fire", "smoke", "hole", "flood", "boxes", "pizza boxes", "ladder", "truck", "police car", "crowd", "jet", "papers", "printer", "paint", "ducks", "beam", "bed")   # damage doesn't undo itself
 ENTERS = ("drops", "drives", "pops", "escapes")
 WHOLE = ("flood", "papers", "ducks", "beam", "printer")          # one of each in a place, whatever spot it's given
+PHONE = .45                                                        # a phone with a message on it, next to people: a third of a metre
 SMALL = ("phone", "glass", "bottle", "money", "toast", "cookie", "knife", "slipper", "hammer")
 BIG = ("truck", "car", "police car")                  # on the road, between the camera and the people: only in far shots; else at the curb behind them
 CURB = .95
@@ -144,6 +145,7 @@ def tidy(x, place):
                          "mood": _pick(c.get("mood"), MOODS, "neutral"), "becomes": _pick(c.get("becomes"), MOODS, None),
                          "holds": _pick(c.get("holds"), holds, None), "facing": _pick(c.get("facing"), TURNS, "camera"),
                          "next": _next(c.get("then"), acts), "looks": c.get("looks") if c.get("looks") in (*people, *spots, "camera") else None, "talks": bool(c.get("talks")),
+                         "size": _pick(c.get("size"), relations.TINY, ""), "wears": relations.material(c.get("wears")) or (c["wears"] if c.get("wears") in (*HOLDS, *own) and relations.worn_on(c["wears"]) else None),
                          "text": str(c.get("text") or "")[:12], "mess": min(1.0, max(0.0, _num(c.get("mess"), 0))), "cream": bool(c.get("cream"))})
     if place == "town":
         cast = []
@@ -452,6 +454,11 @@ def _order(shot, place, night, seconds, out, seed=0):
                 x += .7                                        # two people never stand inside each other
         p = {"who": c["who"], "at": [x, y], "turn": TURNS[c["facing"]] + (6 if c["facing"] == "camera" else 0), "mood": c["mood"],
              "does": c["does"], "mess": c["mess"]}
+        if relations.TINY.get(c.get("size"), 1) != 1:
+            p["scale"] = relations.TINY[c["size"]]
+        if c.get("dressed"):                                        # wound in toilet paper since an earlier shot
+            color, shade = relations.MATERIALS[c["dressed"]]
+            p["wraps"] = [{"kind": c["dressed"], "color": color, "shade": shade}]
         if z < 0:
             p["z"] = round(z, 3)
         if c["spot"] in ON_LADDER + ON_EDGE:
@@ -526,6 +533,8 @@ def _order(shot, place, night, seconds, out, seed=0):
             p["r"] = .18 * t["size"]
         elif t["kind"] in ("tag", "sign", "truck", "paper", "screen", "printer", "paint", "beam", "dog", "clock", "phone", "parcel"):
             p["text"] = t["text"] or {"tag": "NEW", "sign": "SORRY"}.get(t["kind"], "")
+            if t["kind"] == "phone" and p["text"] and cast and shot["camera"]["shot"] not in ("thing", "screen"):
+                p["size"] = min(PHONE, p["size"])                  # beside somebody it's a phone, not a board; its words are read in a close look at it
         elif t["kind"] in own["thing"]:
             p["text"] = t["text"]
             _own(p, own["thing"][t["kind"]], cast, place in PLACES and place not in ("street", "rooftop", "town", "space") or bool((own["place"].get(place) or {}).get("inside")))
@@ -557,11 +566,12 @@ def _order(shot, place, night, seconds, out, seed=0):
             p["face"] = next((c for c in cast if c["who"] == shot["camera"]["on"]), cast[0])["who"]
             p["at"], p["rot"] = ([0, -.3, .02], [-1.2, 0, 0]) if t["kind"] == "cake" else ([0, -.27, .03], [math.pi / 2 if t["kind"] in ("pizza", "cookie") else 0, 0, 0])
             p["size"] = min(p["size"], {"pizza": .65, "cake": 1.2, "paper": .85}.get(t["kind"], .3 / max(p["box"]) if "box" in p else 1.0))      # the eyes stay free
-        if t["spot"] == "air" and (t["kind"] in OBJECTS or "box" in p) and shot["camera"]["shot"] != "thing":      # it floats beside a head, not across the mouth
-            near = next((c for c in cast if abs(c["at"][0] - p["at"][0]) < .4 and abs(c["at"][1] - p["at"][1]) < 1 and "z" not in c), None)
+        message = t["kind"] == "phone" and p.get("text") and cast and p["at"][2] < .6 and shot["camera"]["shot"] not in ("thing", "screen")      # on the floor nobody could read it
+        if (t["spot"] == "air" or message) and (t["kind"] in OBJECTS or "box" in p) and shot["camera"]["shot"] != "thing":      # it floats beside a head, not across the mouth
+            near = min((c for c in cast if "z" not in c), key=lambda c: abs(c["at"][0] - p["at"][0]), default=None) if message else next((c for c in cast if abs(c["at"][0] - p["at"][0]) < .4 and abs(c["at"][1] - p["at"][1]) < 1 and "z" not in c), None)
             if near:
-                p["at"] = [round(near["at"][0] - .27, 3), round(near["at"][1] - .2, 3), 1.7]
-                p["size"] = max(p["size"], .9) if t["kind"] in SMALL else min(p["size"], .8)
+                p["at"] = [round(near["at"][0] - (.5 if message else .27), 3), round(near["at"][1] - (.3 if message else .2), 3), 1.0 if message else 1.7]
+                p["size"] = PHONE if message else max(p["size"], .9) if t["kind"] in SMALL else min(p["size"], .8)
         if t["kind"] in fix.get("near", ()):
             p["size"] = round(p["size"] * 2.2, 3)
         if t["enters"]:
@@ -688,7 +698,7 @@ def _order(shot, place, night, seconds, out, seed=0):
         focus = [round((focus[0] + cast[0]["at"][0]) / 2, 3), *focus[1:]]
     if view == "down":
         back = max(back, broad)
-    busy = {q for a in shot.get("action") or [] for q in (a.get("who"), a.get("to"))} if place not in ("town", "space", "rooftop") else set()      # whoever takes part in an action stays: it brings its own camera
+    busy = {q for a in shot.get("action") or [] for q in (a.get("who"), a.get("to"))} if place not in ("town", "space") else set()      # whoever takes part in an action stays: it brings its own camera
     if reads and view == "medium":
         hand = reads["at"][0]                                       # somebody right behind the page would only be half a person
         cast = [c for c in cast if c is reads or c["who"] in busy or not hand - 1.3 < c["at"][0] < hand]
@@ -745,6 +755,8 @@ def _order(shot, place, night, seconds, out, seed=0):
     for p in cast:                                                  # alone with a megaphone: turned away from the side the camera is on
         if len(cast) == 1 and "megaphone" in p.get("holds", {}) and "announce" in (p["does"], (p.get("next") or [None])[0]) and not p.get("on"):
             p["turn"] = -52 if angle > 0 or not angle and p["turn"] < 0 else 52
+    if shot.get("view") and view in ("medium", "close", "low", "two", "wide") and not reads and on != "wall":
+        angle = max(-18, min(18, shot["view"])) if view == "wide" else shot["view"]
     if fix.get("turn") and view in ("medium", "close", "low", "two", "wide", "face"):      # past whatever stood in between
         angle = fix["turn"]
     move, goer = cam["move"], next((c for c in cast if c["does"] in GOES and focus == c["who"]), None)

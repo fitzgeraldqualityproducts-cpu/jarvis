@@ -58,7 +58,7 @@ def test_the_check_is_paid_for_once_and_never_stops_a_story(monkeypatch):
     monkeypatch.setattr(db, "merge_meta", lambda v, **k: meta.update(json.loads(json.dumps(k))))
     monkeypatch.setattr(db, "log", lambda *a, **k: None)
     monkeypatch.setattr(artist, "want", lambda w, v=None: w)
-    monkeypatch.setattr(artist, "learn", lambda w, beat, keep=0: calls.append([x["name"] for x in w]) or [])
+    monkeypatch.setattr(artist, "learn", lambda w, beat, keep=0, video_id=None: calls.append([x["name"] for x in w]) or [])
     rows = [_row("your wife juggles the chainsaw", who="wife", do="juggle", missing={"kind": "touch", "name": "juggle", "look": "x"}, instead={"words": "your wife hits you with the pan", "who": "wife", "do": "hit", "to": "gus", "with": "pan"})]
     monkeypatch.setattr(ask, "data", lambda *a, **k: calls.append("ask") or {"moments": rows})
     draft = {"title": "T", "story": STORY, "scenes": []}

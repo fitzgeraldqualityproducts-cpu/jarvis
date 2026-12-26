@@ -300,7 +300,7 @@ def play(S, a, t, end, place):
     if r.get("both") and person:                                    # the other one's hand comes to meet it
         S.beats(to)
         S.go(to, [[0, *S.at(to), k * 62]])
-        S.hand(to, "R", *[(q[0], {"w": [round(S.at(to)[0] + q[1]["at"][0] * .88, 3), round(S.at(to)[1] + q[1]["at"][1], 3), round(q[1]["at"][2], 3)]} if q[1] else None) for q in keys["R"]])
+        S.hand(to, "R", *[(q[0], {"w": [round(S.at(to)[0] + q[1]["at"][0] * .88, 3), round(S.at(to)[1] + q[1]["at"][1], 3), round(q[1]["at"][2], 3)]} if q[1] and "at" in q[1] else None) for q in keys["R"]])
     if shifts and not gave and "beats" not in S.cast[to]:
         S.cast[to]["shift"] = [[round(max(0, shifts[0][0] - .15), 3), 0, 0], *shifts, [round(min(S.n, shifts[-1][0] + .25), 3), 0, 0]]
         S.cast[to]["reel"] = [[r[0], -k * (.16 if abs(r[1]) > .06 else .04) if r[1] else 0] for r in S.cast[to]["shift"]]

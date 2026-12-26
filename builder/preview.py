@@ -7,7 +7,7 @@ import json
 
 import numpy as np
 
-from builder import action, artist, ask, blender, db, feel, make, options, stage, write
+from builder import action, artist, ask, blender, db, diagnose, feel, make, options, stage, write
 from studio.jobs import Interrupted
 
 SIZE = (288, 512)            # the stills are for one look on a sheet
@@ -36,12 +36,14 @@ Find the shots that would come out broken, while they can still be changed. Brok
 Go through them one by one. These are single moments out of moving pictures: a pose caught halfway, a still scene, soft shadows, grain, or a caption that isn't there yet
 are fine, and so is the simple cartoon style. Taste isn't a reason. A picture that only stands in for something is fine when it gets the joke across.
 
-"missing": what the kit lacks. It can draw {names}
+"fault": what kind of mistake it is, decided before anything else, because each is mended in another way: asset (the kit has no drawing of a thing or place it needs) | relationship (the drawings are there but not joined: beside instead of on, a second person instead of what somebody wears, two of one thing) | camera (right, but hidden, cut off, too small, under the caption) | acting (wrong gesture, face or moment).
+A shot with "must_be_clear" is one the story stands on: look at it first, without its words.
+"missing": what the kit lacks, only for a fault of the kind asset. It can draw {names}
 When a shot is broken because it needs a thing, place, person or action that isn't among these, name it, at most 3: it will be learned right away. Something that is only a
 fixed part of one place (the bathtub in the bathroom) counts as missing when a shot needs it somewhere else, or needs somebody in it. Framing, planning or a badly placed
 prop isn't that: then the list stays empty. One of its own newer drawings that came out wrong itself also belongs there, by its name, with "wrong": {own}.
 
-JSON: {{"broken": [{{"shot": number, "what": "what is wrong with the picture, under 30 words"}}, the worst first], "missing": [{{"shot": number, "kind": "thing|place|person|action|touch",
+JSON: {{"broken": [{{"shot": number, "what": "what is wrong with the picture, under 30 words", "fault": "asset|relationship|camera|acting"}}, the worst first], "missing": [{{"shot": number, "kind": "thing|place|person|action|touch",
 "name": "1-3 plain words", "look": "what it is and looks like, one or two sentences; for an action or touch what the body and hands do", "wrong": "only for a drawing that exists"}}]}}"""
 
 
@@ -104,18 +106,20 @@ def sheets(pictures, folder, name="preview"):
 
 
 def look(shots, pictures, folder, name="preview"):
-    """({shot number: what's wrong}, the worst first, [what the kit has no drawing for]): one Claude call."""
-    rows = [{"shot": i, "words": x["say"], "place": x["place"], "planned": x["shows"] or make._shows(x), **({"must_show": action.plan(x)} if x.get("action") else {}), **({"feeling": x["feel"]} if x.get("feel") else {})}
+    """({shot number: what's wrong}, the worst first, [what the kit has no drawing for], {shot number: what kind of mistake Claude calls it}): one Claude call."""
+    rows = [{"shot": i, "words": x["say"], "place": x["place"], "planned": x["shows"] or make._shows(x), **({"must_show": action.plan(x)} if x.get("action") else {}), **({"must_be_clear": x["joke"]} if x.get("joke") else {}), **({"feeling": x["feel"]} if x.get("feel") else {})}
             for i, x in enumerate(shots, 1) if i in pictures]
     ans = ask.data(PROMPT.format(shots="\n".join(json.dumps(r) for r in rows), names=stage.names(), own=", ".join(n for k in artist.KINDS for n in artist.ready(k)) or "none yet"),
                    "picture check", images=sheets(pictures, folder, name))
-    ans, wrong = ans if isinstance(ans, dict) else {}, {}
+    ans, wrong, faults = ans if isinstance(ans, dict) else {}, {}, {}
+    missing = [m for m in ans.get("missing") or [] if isinstance(m, dict)][:artist.MOST] if isinstance(ans.get("missing"), list) else []
     for p in ans.get("broken") or [] if isinstance(ans.get("broken"), list) else []:
         n = p.get("shot") if isinstance(p, dict) else None
         if isinstance(n, int) and n in pictures and str(p.get("what") or "").strip():
             wrong.setdefault(n, " ".join(str(p["what"]).split())[:240])
-    missing = ans.get("missing") if isinstance(ans.get("missing"), list) else []
-    return wrong, [m for m in missing if isinstance(m, dict)][:artist.MOST]
+            if p.get("fault") in diagnose.KINDS:
+                faults.setdefault(n, p["fault"])
+    return wrong, missing, faults
 
 
 def _seen(shots, numbers, folder, beat, name):
@@ -129,18 +133,31 @@ def _seen(shots, numbers, folder, beat, name):
     beat("Looking at the test pictures" if numbers is None else "Looking at the new pictures")
     found = make._done(path, key)
     if found is None:
-        wrong, missing = look(shots, pictures, folder, name) if pictures else ({}, [])
-        found = make._done(path, key, {"wrong": [[n, what] for n, what in wrong.items()], "missing": missing})
+        wrong, missing, faults = look(shots, pictures, folder, name) if pictures else ({}, [], {})
+        found = make._done(path, key, {"wrong": [[n, what] for n, what in wrong.items()], "missing": missing, "faults": [[n, f] for n, f in faults.items()]})
     wrong = {**{n: "it can't be drawn at all" for n in failed if mine(n)}, **dict(found["wrong"])}
     for n, x in enumerate(shots, 1):                           # measured in the rehearsal: a hand that never gets there, an action nobody can see
         if x.get("trouble") and mine(n):
             wrong[n] = "; ".join(t for t in (wrong.get(n), x["trouble"]) if t)[:300]
-    return dict(list(wrong.items())[:MOST]), found["missing"], pictures
+    wrong = dict(sorted(wrong.items(), key=lambda r: not shots[r[0] - 1].get("big")))      # the moments the story stands on first
+    return dict(list(wrong.items())[:MOST]), found["missing"], pictures, dict(found.get("faults") or [])
 
 
-def _learned(missing, wrong, video_id, beat):
+def advised(wrong, missing, faults):
+    """What the planner is told per shot: what's wrong, what kind of mistake that is, and so what may change. And the wishes that are left: only a missing drawing is learned."""
+    out, wishes = {}, []
+    for n, text in wrong.items():
+        kind, line = diagnose.advice(text, next((m for m in missing if m.get("shot") == n), None), faults.get(n))
+        out[n] = f"{text} {line}".strip()
+    for m in missing:
+        if not faults.get(m.get("shot")) or faults[m["shot"]] == "asset" or m.get("wrong"):
+            wishes.append(m)
+    return out, wishes
+
+
+def _learned(wrong, missing, video_id, beat):
     """Learns to draw what the shots lacked, when today's calls allow it. Returns (what to tell the planner per shot, the new names)."""
-    wrong, new = dict(wrong), artist.learn(artist.want(missing, video_id), beat, keep=KEEP) if missing else []
+    wrong, new = dict(wrong), artist.learn(artist.want(missing, video_id), beat, keep=KEEP, video_id=video_id) if missing else []
     for m in missing:
         n = m.get("shot")
         if artist.bare(m.get("name")) in new and isinstance(n, int) and n in wrong:
@@ -164,9 +181,9 @@ def check(video_id, script, shots, folder, beat=lambda s: None, again=None):
             return None
         wrong, names = {}, []
         try:
-            wrong, missing, pictures = _seen(shots, None, folder, beat, "preview")
+            wrong, missing, pictures, faults = _seen(shots, None, folder, beat, "preview")
             if wrong:
-                told, names = _learned(missing, wrong, video_id, beat)
+                told, names = _learned(*advised(wrong, missing, faults), video_id, beat)
                 beat(f"Planning better pictures for {len(wrong)} shot(s)")
                 new = write.reshoot(script, told, images=sheets({n: pictures[n] for n in sorted(wrong) if n in pictures}, folder, "broken"))
         except Interrupted:
@@ -187,10 +204,10 @@ def check(video_id, script, shots, folder, beat=lambda s: None, again=None):
     if again and options.all()["preview_again"] and ask.room(CALLS)[0]:
         try:
             now = new or script
-            still, _, pictures = _seen(again(now), done["recheck"], folder, beat, "preview-again")
+            still, _, pictures, faults = _seen(again(now), done["recheck"], folder, beat, "preview-again")
             if still:
                 beat(f"One more try for {len(still)} shot(s)")
-                told = {n: f"{t} (The picture before this one was wrong too: {done['wrong'].get(n) or done['wrong'].get(str(n))} So take a different way to show it.)" for n, t in still.items()}
+                told = {n: f"{t} (The picture before this one was wrong too: {done['wrong'].get(n) or done['wrong'].get(str(n))} So take a different way to show it.) {diagnose.advice(t, None, faults.get(n))[1]}".strip() for n, t in still.items()}
                 better = write.reshoot(now, told, images=sheets({n: pictures[n] for n in sorted(still) if n in pictures}, folder, "still-broken"))
         except Interrupted:
             raise

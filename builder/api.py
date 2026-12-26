@@ -4,7 +4,7 @@ import os
 import subprocess
 import sys
 
-from builder import artist, ask, blender, concept, cover, data_dir, db, learn, options, video_dir, worker, write
+from builder import artist, ask, blender, concept, cover, data_dir, db, learn, options, quality, video_dir, worker, write
 
 STEPS = {"writing": "Writing", "making": "Making", "checking": "Checking", "ready": "Ready to post", "held": "Needs your eyes",
          "posted": "Posted", "failed": "Didn't work", "rejected": "Turned down"}
@@ -44,9 +44,16 @@ def _video(vid):
             "script": s and {"title": s["title"], "text": write.spoken(s), "caption": worker.caption(s),
                              "scenes": [{"place": x["place"], "say": x["say"], "shows": [t["shows"] for t in x["shots"]]} for x in s["scenes"]]},
             "cover": meta.get("cover"), "covers": cover.options(vid) if v["path"] else 0, "cover_at": _changed(media("cover", vid)),
-            "judge": meta.get("judge"), "look": meta.get("look"), "sound": meta.get("sound"), "timing": meta.get("timing"),
+            "judge": meta.get("judge"), "look": meta.get("look"), "report": _report(meta.get("report")), "sound": meta.get("sound"), "timing": meta.get("timing"),
             "said": [r["note"] for r in db.q("SELECT note FROM examples WHERE video_id=? AND kind='connor' ORDER BY id", vid)],
             "drafts": db.one("SELECT COUNT(*) n FROM drafts WHERE video_id=?", vid)["n"]}
+
+
+def _report(r):
+    """The last check of the pictures: a few sentences, and the shots that aren't right."""
+    if not r:
+        return None
+    return {"told": quality.told(r), "shots": [{k: p[k] for k in ("shot", "words", "wrong", "kind", "ok")} for p in r["problems"] if p["wrong"]]}
 
 
 def _changed(f):
@@ -232,7 +239,7 @@ def _rescript(req):
     v = _v(req, "ready", "held", "failed", "rejected", *worker.ACTIVE)
     if v["owner"]:
         raise ValueError("I'm in the middle of this one. Press stop first.")
-    db.merge_meta(v["id"], rewrites=0, fix=[], best=None, judge=None, tries=None, look=None, preview=None, repaired=None, **write.replan(v))
+    db.merge_meta(v["id"], rewrites=0, fix=[], best=None, judge=None, tries=None, look=None, preview=None, repaired=None, first_look=None, before=None, repairs=None, report=None, why=None, learn_calls=None, drawable=None, **write.replan(v))
     db.update("videos", v["id"], state="writing", script=None, path=None, attempts=0, not_before=0, error=None, checks=[])
     return "Writing a new script for the same idea."
 

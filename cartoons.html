@@ -280,6 +280,8 @@ function drawDialog() {
       done && v.covers > 1 ? el("div", {cls: "sec"}, el("h3", {}, "Cover"), el("div", {cls: "covers"}, Array.from({length: v.covers}, (_, i) => el("button", {cls: "cov", "aria-pressed": String(v.cover === i + 1), "aria-label": `Use cover ${i + 1}`,
         on: () => act("cover", {video: v.id, pick: i + 1})}, el("img", {src: `/cartoons/cover/${v.id}/${i + 1}`, alt: "", loading: "lazy"}))))) : null,
       v.look || v.judge ? el("div", {cls: "sec"}, el("h3", {}, "Scores"), el("dl", {cls: "num"}, v.judge ? [el("dt", {}, "Script"), el("dd", {}, v.judge.average + "/10")] : null, v.look ? [el("dt", {}, "Finished video"), el("dd", {}, v.look.score + "/10")] : null)) : null,
+      v.report ? el("div", {cls: "sec"}, el("h3", {}, "Picture check"), el("p", {cls: "any"}, v.report.told), v.report.shots.length ? el("details", {"data-k": "report"}, el("summary", {}, `What it noticed, shot by shot (${v.report.shots.length})`),
+        v.report.shots.map(s => el("div", {cls: "sc"}, el("p", {cls: "any"}, `Shot ${s.shot}: ${s.words}`), el("p", {cls: "sm any " + (s.ok ? "mute" : "warn")}, cap(s.wrong))))) : null) : null,
       v.script ? [el("div", {cls: "sec"}, el("h3", {}, "Caption"), el("p", {cls: "any"}, v.script.caption)),
         el("div", {cls: "sec"}, el("h3", {}, "Script"), v.script.scenes.map(s => el("div", {cls: "sc"}, el("p", {}, s.say))))] : null))]);
 }

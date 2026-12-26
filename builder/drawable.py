@@ -11,7 +11,7 @@ It's a bonus: without calls left, or when something goes wrong, the story goes o
 import json
 import re
 
-from builder import action, artist, ask, db, options, stage
+from builder import action, artist, ask, db, jokes, options, stage
 
 MOST = 24                       # moments looked at in one story
 SWAPS = 4                       # lines changed at most: the story passed as it is
@@ -30,13 +30,16 @@ Go through it from the first word to the last and list every moment in which som
 where people only stand, walk or react. For each one:
 - "words": the part of the story in which it happens, copied exactly, from one comma or full stop to the next, 3 to 14 words
 - the action that shows it: "who", "do", "what", "to", "with", "ends", exactly as under ACTIONS THAT TOUCH SOMETHING. Or, when it needs no contact, "does": one from ACTIONS (falling, running, crying) with "who" and "holds"
+- "place": one of PLACES, where it happens. "also": others who are in the picture. "moods": {{"person": "mood"}}
+- "big": true for the 3 to 8 moments the story stands on: the running main joke each time it grows, every turn that makes it worse, the image on which it ends. These are made as test pictures now, so choose the
+  relationship exactly (WHO IS ON, IN OR UNDER WHAT): who is on whose shoulders, who is wound in what, who sits on what rises, who sticks out of where, what lies on whom. "joke": what the picture alone has to tell, under 20 words
 - "missing": only when the lists don't have what it needs. What to learn: {{"kind": "thing|place|person|action|touch", "name": "1-3 plain lowercase words", "look": "what it is and looks like in one or two sentences; for an action or touch what the body and hands do"}}.
   touch = an action in which hands touch a person or thing. It has to be buildable from simple solid shapes or simple arm and leg movements. Then use that name in "do", "what", "to" or "with" as if it existed.
 - "instead": the same part in other words, for when it can't be drawn or goes by too fast. The same event and the same joke in the teller's voice, just as wild, never a calmer version, still fitting between the words before and after it, with an
-  action from the lists that EXISTS: {{"words", and the action again}}. Give one whenever something is missing, and whenever the part has too few words to see it: a hand on a thing or person needs at least 5 words, being hit or pushed 5,
+  action from the lists that EXISTS: {{"words", and the action again}}. Give one whenever something is missing, for every "big" moment, and whenever the part has too few words to see it: a hand on a thing or person needs at least 5 words, being hit or pushed 5,
   taping something on 7, a car or couch that lands on somebody 6. Longer by at most 6 words, never explaining the joke. Otherwise leave it out.
 
-JSON: {{"moments": [{{"words", "who", "do", "what", "to", "with", "ends", "does", "holds", "missing": {{}}, "instead": {{"words", "who", "do", "what", "to", "with", "ends"}}}}]}} (leave out what's empty)"""
+JSON: {{"moments": [{{"words", "who", "do", "what", "to", "with", "ends", "does", "holds", "place", "also": [], "moods": {{}}, "big": true, "joke": "", "missing": {{}}, "instead": {{"words", "who", "do", "what", "to", "with", "ends"}}}}]}} (leave out what's empty)"""
 
 
 def _bare(text):
@@ -59,7 +62,7 @@ def can(row):
     if row.get("do"):
         a = {k: row.get(k) for k in ("who", "do", "what", "to", "with", "ends", "text") if row.get(k)}
         cast = [action._person(a["who"], "left")] if a.get("who") in people else []
-        got = action.tidy([a], cast, [], "living_room", {}, people)
+        got = action.tidy([a], cast, [], "rooftop" if action.relations.SAME.get(str(row["do"]).lower(), row["do"]) == "haul up" else "living_room", {}, people)
         lost = [k for k in ("what", "with") if row.get(k) and k in action.need(got[0]["do"]) and not got[0].get(k)] if got else []
         return got[0] if got and not lost else None
     if row.get("does") in stage._does() and row.get("who") in people:
@@ -105,17 +108,22 @@ def check(draft, video_id, problems=lambda story: [], beat=lambda s: None):
     try:
         rows = ask_claude(draft["story"])
         wishes = [r["missing"] for r in rows if isinstance(r.get("missing"), dict) and r["missing"].get("name") and not can(r)]
-        learned = artist.learn(artist.want(wishes, video_id), beat, keep=KEEP) if wishes else []
+        learned = artist.learn(artist.want(wishes, video_id), beat, keep=KEEP, video_id=video_id) if wishes else []
         story, moments, changed, lost = _settle(draft["story"], rows, problems)
+        story, moments, tried = jokes.prove(video_id, story, moments, [r for r in rows if r["words"] in lost], problems, beat, max(0, SWAPS - len(changed)), KEEP)
+        changed += [[n["old"], n["words"]] for n in tried if n["state"] == "reworded"]
+        lost = [w for w in lost if w not in [n.get("old") or n["words"] for n in tried if n["state"] in ("simpler", "reworded")]]
     except Interrupted:
         raise
     except Exception as e:                                          # the story passed: it goes on as it is
         db.log(f"The story wasn't checked against the drawings: {type(e).__name__}: {e}", v["project_id"])
         return draft, []
     new = dict(draft, story=story, scenes=[{"say": story, "shots": []}])
-    db.merge_meta(video_id, drawable={"story": story, "moments": moments, "learned": learned, "changed": changed, "lost": lost}, **({"story": new} if changed else {}))
+    db.merge_meta(video_id, drawable={"story": story, "moments": moments, "learned": learned, "changed": changed, "lost": lost, "jokes": tried}, **({"story": new} if changed else {}))
     db.log(f"Checked \"{draft['title']}\" against what I can draw: {len(moments)} moments can be shown" + (f", learned {', '.join(learned)}" if learned else "") +
            (", changed " + "; ".join(f"\"{a}\" to \"{b}\"" for a, b in changed) if changed else "") + (", no picture yet for " + "; ".join(f"\"{x}\"" for x in lost) if lost else "") + ".", v["project_id"])
+    if tried:
+        db.log("Test pictures of the big moments: " + jokes.told(tried)[:600] + ".", v["project_id"])
     return new, moments
 
 
@@ -125,31 +133,43 @@ def _settle(story, rows, problems):
     for r in rows:
         now, other = can(r), r.get("instead") if isinstance(r.get("instead"), dict) else None
         if (not now or _short(r)) and other and len(changed) < SWAPS:
-            at, better = find(story, r["words"]), can(other)
-            if at and better:
-                words = story.split()
-                old = " ".join(words[at[0]:at[1]])
-                new = _spoken_right(old, other.get("words"))
-                n = len(new.split())
-                try_it = " ".join([*words[:at[0]], new, *words[at[1]:]])
-                if 3 <= n <= len(old.split()) + LONGER and (not now or n > len(old.split())) and not problems(try_it):
-                    story = try_it
-                    changed.append([old, new])
-                    moments.append({"words": new, **better})
-                    continue
+            better = can(other)
+            got = reworded(story, r["words"], other.get("words"), problems, longer=bool(now)) if better else None
+            if got:
+                story = got[0]
+                changed.append([got[1], got[2]])
+                moments.append({**_about(r), "words": got[2], **better})
+                continue
         if now:
-            moments.append({"words": r["words"], **now})
+            moments.append({**_about(r), "words": r["words"], **now})
         else:
             lost.append(r["words"])
     return story, moments, changed, lost
+
+
+def _about(row):
+    """What goes along with a moment: where it is, who else is there, and what it has to tell."""
+    return {k: row[k] for k in ("place", "also", "moods", "sizes", "big", "joke", "instead") if row.get(k)}
+
+
+def reworded(story, old, new, problems=lambda s: [], longer=False):
+    """(the story with these words in other words, the old ones, the new ones), or None when it wouldn't be the same story any more. longer = only when it gives more time."""
+    at = find(story, old)
+    if not at or not new:
+        return None
+    words = story.split()
+    old = " ".join(words[at[0]:at[1]])
+    new = _spoken_right(old, new)
+    n, try_it = len(new.split()), " ".join([*words[:at[0]], new, *words[at[1]:]])
+    return (try_it, old, new) if 3 <= n <= len(old.split()) + LONGER and (not longer or n > len(old.split())) and not problems(try_it) else None
 
 
 def told(moments):
     """The moments for the shot planner, or ""."""
     if not moments:
         return ""
-    keys = ("words", "who", "do", "does", "what", "to", "with", "ends")
-    return ("\nWHAT HAPPENS, checked already: all of this can be drawn. Each of these moments is ONE shot that holds all of its words, with exactly this action (\"do\" goes in the shot's \"action\", \"does\" in \"cast\"):\n" +
+    keys = ("words", "place", "who", "do", "does", "what", "to", "with", "ends", "also", "moods", "big")
+    return ("\nWHAT HAPPENS, checked already: all of this can be drawn. Each of these moments is ONE shot that holds all of its words, with exactly this action (\"do\" goes in the shot's \"action\", \"does\" in \"cast\"). The \"big\" ones were tried out as pictures and work like this: same place, same action, nothing in front:\n" +
             "\n".join(json.dumps({k: m[k] for k in keys if m.get(k)}) for m in moments) + "\n")
 
 
@@ -163,15 +183,17 @@ def into_shots(script, moments):
             k += n
     story, people = " ".join(x["say"] for *_, x in at), (*stage.CAST, *stage.learned("person"))
     for m in moments:
-        span = find(story, m["words"]) if m.get("do") else None
+        span = find(story, m["words"]) if m.get("do") or m.get("big") else None
         if not span:
             continue
         over = sorted(at, key=lambda r: min(r[1], span[1]) - max(r[0], span[0]), reverse=True)
         mine = [r for r in over if min(r[1], span[1]) > max(r[0], span[0])]
-        if any(a["do"] == m["do"] or a.get("to") == m.get("to") and a["who"] == m.get("who") for *_, x in mine for a in x.get("action") or []):
+        if m.get("big"):
+            mine[0][3].update(big=True, joke=m.get("joke") or "")
+        if not m.get("do") or any(a["do"] == m["do"] or not m.get("big") and a.get("to") == m.get("to") and a["who"] == m.get("who") for *_, x in mine for a in x.get("action") or []):
             continue                                                # it's there, or something just like it
         s, x = mine[0][2], mine[0][3]
-        if x.get("action"):
+        if x.get("action") and not m.get("big"):
             continue
         row = {k: m.get(k) for k in ("who", "do", "what", "to", "with", "ends", "text")}
         row["word"] = m["words"].split()[-1]
@@ -220,3 +242,5 @@ def _keep(gone, x):
     x["things"] = (x["things"] + [t for t in gone["things"] if t["kind"] in stage.STAYS and t["kind"] not in have])[:5]
     x["gone"] = list(dict.fromkeys((gone.get("gone") or []) + (x.get("gone") or [])))
     x["lamp_falls"] = x.get("lamp_falls") or gone.get("lamp_falls", False)
+    if gone.get("big") and not x.get("big"):
+        x["big"], x["joke"] = True, gone.get("joke") or ""
