@@ -388,7 +388,7 @@ def carry(scenes):
                 old = world.get(kind)
                 if kind in FURNITURE.get(place, {}) and kind not in touched and not old:
                     continue                                       # the room has one
-                if old and t["color"] and old["color"] and t["color"].lower() != old["color"].lower() and kind not in WALLED:
+                if old and t["color"] and old["color"] and _another(t["color"], old["color"]) and kind not in WALLED:
                     world.pop(kind)                                # another one: the new hammer isn't the broken one
                     old = None
                 elif old and t["color"]:
@@ -461,6 +461,14 @@ def carry(scenes):
             shots.append(dict(x, cast=cast, things=things, action=acts, world=show))
         out.append(dict(s, shots=shots))
     return out
+
+
+def _another(a, b):
+    """Two colours too far apart to be the same thing: a brown hammer and a white one, not two whites."""
+    try:
+        return sum(abs(int(a.lstrip("#")[i:i + 2], 16) - int(b.lstrip("#")[i:i + 2], 16)) for i in (0, 2, 4)) > 120
+    except ValueError:
+        return a.lower() != b.lower()
 
 
 def _entry(world, kind, place, **k):
@@ -545,7 +553,7 @@ class _Scene:
         self.cast = {c["who"]: c for c in order["cast"]}
         self.objects, self.contacts, self.blasts, self.see = {}, [], [], []
         self.wall, self.shake, self.has, self.hearts = None, False, {}, None
-        self.stars = []
+        self.stars, self.keys = [], []                              # keys: ((x, y, z), when) that must not be under the caption
         self.tall = {"gus": .98, "wife": .97, "neighbor": .86, "cop": 1.03, "mailman": .97, "boss": 1.05, "brother": 1.1}
 
     def h(self, who):
@@ -770,7 +778,9 @@ def _react(S, who, how, t, way, fly=False):
     k = {"stumble": .32, "fall": .4 if way < 0 else .55, "fly": .85}[does]        # they lie across the picture, the head on the left
     c["shift"] = [[round(at, 3), 0, 0], [round(at + .4, 3), way * k, 0]]
     x, y = c["at"]
-    S.see += [(x + way * k + way * ((.6 if way > 0 else .85) if does != "stumble" else .2), y, .3)]
+    if does != "stumble":
+        S.keys += [((x + way * (k + .5), y, h), min(S.n, at + .8)) for h in (.1, .3)]
+    S.see += [(x + way * k + way * ((1.05 if way > 0 and does == "fly" else .6 if way > 0 else .85) if does != "stumble" else .2), y, .3)]
 
 
 def direct(order, shot, seconds, spots, place):
@@ -1193,7 +1203,7 @@ def smash(S, a, t, end, place):
     else:
         mark, half = _surface(S, to, None, place)
     if to in ("phone", "remote", "glass") and to in S.objects:      # big enough to see it break
-        S.objects[to]["size"] = max(S.objects[to]["size"], 2.0 if to != "glass" else 1.4)
+        S.objects[to]["size"] = 1.8 if to != "glass" else 1.4
         mark, half = _surface(S, to, None, place)
     if tool:
         _, t = _ready(S, who, tool, t, end, place, mark[0])
@@ -1249,6 +1259,8 @@ def smash(S, a, t, end, place):
             if breaks and size(to)[2] > .5 and to not in WALLED or "tip" in a["ends"]:
                 S.event(to, at, "tip", way=way)
         S.touch(at, who, "R", to, at=aim, tool=long)
+    if to not in S.cast:
+        S.keys.append(((mark[0], mark[1], max(.03, mark[2] - (size(to)[2] * S.objects[to]["size"] * .4 if to in S.objects else 0))), at + .1))
     S.look(who, (t, list(mark)), (at + .35, list(mark)), (min(S.n, at + .7), "camera"))
     S.shake = S.shake or breaks
     wide = min(.62, half)
@@ -1560,6 +1572,7 @@ def drop(S, a, t, end, place):
     S.contacts.append({"t": round(max(.02, go - .04), 3), "who": who, "with": hand if hand != "both" else "R", "what": kind, "at": None, "own": True})
     S.look(who, (0, "camera"), (go + .05, "camera"), (down, list(spot)), (min(S.n, down + .4), list(spot)))
     S.see += [spot, (x - .4, y, 1.0), (x + .4, y, 1.0)]
+    S.keys += [(spot, down), ((spot[0], spot[1] - .15, 0), S.n), ((x + side, y - .42, 1.05), go)]
     S.has.pop(who, None)
 
 
@@ -1584,6 +1597,7 @@ def snap(S, a, t, end, place):
     S.look(who, (0, [x, y - .5, 1.1]), (at + .1, [x, y - .5, 1.1]), (min(S.n, at + .4), "camera"))
     S.cast[who]["then"] = [S.cast[who].get("mood") if S.cast[who].get("mood") in ("scream", "angry", "disbelief") else "shocked", round(at, 2)]
     S.see += [(x - .5, y, 1.1), (x + .5, y, 1.1), (x, y, .75)]
+    S.keys += [((x, y - .42, 1.05), at), ((x, y - .42, 1.05), S.n)]
     S.has[who] = kind
 
 
@@ -1668,6 +1682,7 @@ def run_over(S, a, t, end, place):
     S.look(to, (0, [x + 2, y, .8]), (at, [foot, near, .1]), (min(S.n, at + .3), "camera"))
     S.contacts.append({"t": round(at + .12, 3), "who": to, "with": "foot L", "what": car, "at": [foot, near, .1], "tool": .22})
     S.shake = True
+    S.keys.append(((foot + .1, near, .4), at))                      # the whole wheel
     S.see += [(x - .4, near, 1.7), (foot + 1.1, near, .9), (x, near - .1, 0)]
 
 
@@ -1840,7 +1855,46 @@ ACTS = {"pick up": pick_up, "attach": attach, "tear off": tear_off, "put": put, 
 
 
 # ------------------------------------------------------------------------------------------ the camera
+STRIP = (.56, .68)                                                 # the caption's strip, from the top of the picture (compose.CAPTION_Y)
 WIDE, HIGH = .2976, .529                                           # half of what the "act" lens sees at one metre, across and up
+
+
+def _seen_at(p, on, dist, angle, near=0.0):
+    """How far down the picture a point is (0 = top, 1 = bottom), by the "act" camera of blender_worker.camera. near = how much of its push in is done."""
+    a = math.radians(angle)
+    cam = [on[0] + math.sin(a) * dist, on[1] - math.cos(a) * dist, on[2] + .28]
+    cam = [c + (o - c) * near for c, o in zip(cam, on)]
+    f = [o - c for o, c in zip(on, cam)]
+    n = math.sqrt(sum(v * v for v in f))
+    f = [v / n for v in f]
+    flat = math.hypot(f[0], f[1])
+    up = [-f[0] * f[2] / flat, -f[1] * f[2] / flat, flat]
+    d = [q - c for q, c in zip(p, cam)]
+    deep = max(.05, sum(u * v for u, v in zip(d, f)))
+    return .5 - sum(u * v for u, v in zip(d, up)) / deep / (2 * HIGH)
+
+
+def _clear_of_words(S, acts, on, dist, angle, move, z1):
+    """How far back and how high the camera looks, so that where it happens isn't under the caption."""
+    keys = [(*p, t) for p, t in S.keys]
+    for q in S.contacts:
+        if q.get("end"):
+            continue
+        x, y = S.at(q["who"]) if q["who"] in S.cast else on[:2]
+        tall = S.h(q["who"]) if q["who"] in S.cast else 1
+        keys.append((*(q["at"] if q.get("at") else (x, y - .3, .32) if q["with"] == "seat" else (x, y - .42, 1.14 * tall)), q["t"]))
+    if not keys or not acts or all(a.get("kept") for a in acts):
+        return dist, on[2]
+
+    def off(d, z):                                                  # how far the worst one is inside the strip, or out of the picture
+        c = [on[0], on[1], z]
+        bad = max(0, .04 - _seen_at((on[0], on[1], z1), c, d, angle)) * 2
+        for x, y, h, t in keys:
+            v = _seen_at((x, y, h), c, d, angle, .13 * min(1, t / S.n) if move == "push" else 0)
+            bad += max(0, min(v - STRIP[0], STRIP[1] - v)) + 2 * max(0, v - .95)
+        return bad
+    best = min(((off(dist * more, on[2] + k * .03), abs(k) * .03 + (more - 1) * 2, dist * more, on[2] + k * .03) for more in (1, 1.08, 1.16, 1.25) for k in range(-20, 21)), key=lambda r: (round(r[0], 3), r[1]))
+    return best[2], round(best[3], 3)
 
 
 def _camera(S, order, shot, acts, place):
@@ -1888,6 +1942,7 @@ def _camera(S, order, shot, acts, place):
     on = [round((x0 + x1) / 2, 3), round(y0 + .1 if not S.wall else (y0 + WALL_Y) / 2, 3), round((z0 + z1) / 2 - .05, 3)]
     if S.wall or on[1] > .4:                                        # the wall is further back than the people in front of it
         dist += .15
+    dist, on[2] = _clear_of_words(S, acts, on, dist, angle, move, z1)
     order["camera"] = {"shot": "act", "move": move, "on": on, "angle": angle, "back": round(min(6.2, dist * (1.07 if move == "push" else 1)), 3), "side": 0, "past": None, "to": None, "level": 0, "hand": 0, "over": cam.get("over", 0), "up": 0}
     x = on[0]                                                       # what stands between the camera and the action goes
     order["props"] = [p for p in order["props"] if p.get("face") or p.get("wear") or p["kind"] in ("flood", "papers", "ducks", "smoke", "fire", "stain", "jet", "hole", "mosquito") or not (p["at"][1] < y0 - .1 and abs(p["at"][0] - x) < (x1 - x0) / 2 + .3)]

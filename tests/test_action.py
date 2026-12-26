@@ -260,3 +260,28 @@ def test_somebody_is_still_under_the_couch_in_the_next_scene():
     c = _scene("kitchen", ("later", {"cast": [GUS]}))
     x, y, z = _orders(a, b, c)
     assert y["cast"][0]["beats"]["seat"]["kind"] == "stuck" and any(o["kind"] == "couch" for o in y["objects"]) and "beats" not in z["cast"][0]
+
+
+def test_what_happens_is_not_under_the_caption():
+    gus, brother = dict(GUS), {"who": "brother", "spot": "middle", "holds": "hammer"}
+    for x in ({"cast": [gus], "things": [{"kind": "hammer", "spot": "front"}], "action": [{"who": "gus", "do": "snap", "what": "hammer"}]},
+              {"cast": [gus], "action": [{"do": "run over", "what": "car", "to": "gus"}]},
+              {"cast": [brother], "action": [{"who": "brother", "do": "drop", "what": "hammer"}]}):
+        do = x["action"][0]["do"]
+        o = _orders(_scene("street", (f"it happens: {do}", x)))[0]
+        cam = o["camera"]
+        for q in o["contacts"]:
+            if q.get("at") and not q.get("end"):
+                v = action._seen_at(q["at"], cam["on"], cam["back"], cam["angle"])
+                assert not .585 < v < .655 and v < 1, (do, v)
+        if do == "drop":
+            spot = next(e["land"] for h in o["objects"] for e in h["events"] if e["do"] == "fly")
+            assert action._seen_at(spot, cam["on"], cam["back"], cam["angle"]) < .97
+
+
+def test_two_whites_are_one_hammer_and_a_brown_one_is_another():
+    s = _scene("living_room", ("the new hammer", {"cast": [GUS], "things": [{"kind": "hammer", "spot": "front", "color": "#F4F8FF"}], "action": [{"who": "gus", "do": "pick up", "what": "hammer"}]}), ("it's new", {"cast": [GUS], "things": [{"kind": "hammer", "spot": "front", "color": "#E6EEF5"}]}),
+               ("you grab it", {"cast": [dict(GUS, holds="hammer")]}))
+    last = action.carry([s])[0]["shots"][-1]
+    assert [w["color"] for w in last["world"] if w["kind"] == "hammer"] == ["#F4F8FF"]
+    assert action._another("#8A5A33", "#F4F8FF") and not action._another("#E6EEF5", "#F4F8FF")
