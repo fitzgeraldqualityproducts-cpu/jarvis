@@ -335,7 +335,7 @@ function blueprint(p) {
     el("button", {on: () => { target = p.id; $("file").click(); }}, "Add another TikTok to learn from")));
 }
 function settings() {
-  const f = {videos_per_day: ["Videos a day, at most", 0, 3], claude_per_day: ["Claude calls a day, at most", 0, 175], min_seconds: ["Shortest video, in seconds", 10, 180], max_seconds: ["Longest video, in seconds", 15, 180]}, box = {};
+  const f = {videos_per_day: ["Videos a day, at most", 0, 3], claude_per_day: ["Claude calls a day, at most", 0, 180], min_seconds: ["Shortest video, in seconds", 10, 180], max_seconds: ["Longest video, in seconds", 15, 180]}, box = {};
   return [el("section", {}, el("h2", {style: "margin-bottom:16px"}, "Settings"), el("div", {cls: "set"},
       Object.entries(f).map(([k, [t, min, max]]) => el("label", {}, t, box[k] = el("input", {type: "number", min, max, value: S.options[k]}))),
       el("button", {cls: "p", on: () => act("options", {options: Object.fromEntries(Object.entries(box).filter(([, e]) => e.value !== "").map(([k, e]) => [k, +e.value]))})}, "Save"))),
