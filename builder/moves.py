@@ -61,14 +61,14 @@ OWN = {
 }
 
 
-def all():
+def every():
     """{name: recipe}: the ones above and the ones Jarvis learned."""
     from builder import stage
     return {**stage.learned("touch"), **OWN}
 
 
 def get(do):
-    return OWN.get(do) or (all().get(do) if do else None)
+    return OWN.get(do) or (every().get(do) if do else None)
 
 
 def verb(do):
@@ -92,7 +92,7 @@ def too_big(do, size):
 
 
 def offered():
-    """all(), without what a second look found bad or Connor took off the list."""
+    """every(), without what a second look found bad or Connor took off the list."""
     from builder import artist
     return {**artist.ready("touch"), **OWN}
 
@@ -126,6 +126,7 @@ def _place(v):
 
 def clean(x, about):
     """(recipe, notes) or (None, why), like artist.clean()."""
+    x = x if isinstance(x, dict) else {}
     to = x.get("to") if x.get("to") in ("person", "thing", "any") else "any"
     steps, notes = [], []
     for s in (x.get("steps") or [])[:MOST_STEPS] if isinstance(x.get("steps"), list) else []:

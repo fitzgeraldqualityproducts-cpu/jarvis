@@ -2951,6 +2951,22 @@ def snore(x, y, z, n):
         key(o, "location", max(0, t), (x, y, z)), key(o, "location", max(.01, t + 1.8), (x + .3, y, z + .7))
 
 
+def _is(o, name):
+    """Gives a thing its name, so the rehearsal can tell what stands in front of what."""
+    if o is not None:
+        o["jv"] = name
+    return o
+
+
+def _name(o):
+    """What an object the camera hit belongs to: "prop couch", "thing phone", "held gus hammer", "who wife", or "" for the room."""
+    while o is not None:
+        if "jv" in o:
+            return o["jv"]
+        o = o.parent
+    return ""
+
+
 def touching(shot, people, objects, n):
     """Did it really happen? For every moment something has to be touched: how far the hand or foot is from it, and whether the camera sees that spot
     [{"t", "who", "what", "gap": metres, "in": 0/1, "free": 0/1, "size": how big the action is in the picture}]."""
@@ -2965,18 +2981,21 @@ def touching(shot, people, objects, n):
         limbs = [p.head.matrix_world.translation.copy()] if c["with"] == "seat" else [p.shin["L" if c["with"][-1] == "L" else "R"].matrix_world @ Vector((0, -.12, -.26))] if c["with"].startswith("foot") else [p.hand[k].matrix_world @ Vector((0, 0, -.03)) for k in ("LR" if c["with"] == "both" else c["with"])]
         if c.get("on") in people:                                   # somebody who moves
             to = people[c["on"]].root.matrix_world @ Vector((0, 0, 1.0))
-            gap = min(math.hypot(q.x - to.x, q.y - to.y) for q in limbs) - .24 - c.get("tool", 0)
+            q = min(limbs, key=lambda q: math.hypot(q.x - to.x, q.y - to.y))
+            gap = math.hypot(q.x - to.x, q.y - to.y) - .24 - c.get("tool", 0)
+            off = [to.x - q.x, to.y - q.y, 0]
         elif c.get("own"):                                          # nothing to reach for: it only has to be seen
-            gap = 0.0
+            gap, off = 0.0, None
         else:
             to = Vector(c["at"])
-            gap = min((q - to).length for q in limbs) - c.get("tool", 0)
+            q = min(limbs, key=lambda q: (q - to).length)
+            gap, off = (q - to).length - c.get("tool", 0), list(to - q)
         spot = sum(limbs, Vector()) / len(limbs)
         q, eye = view(s, cam, spot), cam.matrix_world.translation
         near, graph = [spot + Vector(o) for o in ((0, 0, 0), (.2, 0, 0), (-.2, 0, 0), (0, 0, .2))], bpy.context.evaluated_depsgraph_get()
         hit = all(s.ray_cast(graph, eye, (v - eye).normalized(), distance=max(.01, (v - eye).length - .3))[0] for v in near)       # a hand half behind a body still shows
         a, b = view(s, cam, spot + Vector((0, 0, .3))), view(s, cam, spot - Vector((0, 0, .3)))
-        out.append(dict(c, gap=round(max(0.0, gap), 3), free=0 if hit else 1, size=round(abs(a.y - b.y), 3), **{"in": int(q.z > 0 and .02 < q.x < .98 and .05 < q.y < .97)}))
+        out.append(dict(c, gap=round(max(0.0, gap), 3), off=off and [round(v * max(0.0, gap) / max(1e-6, math.hypot(*off)), 3) for v in off], free=0 if hit else 1, size=round(abs(a.y - b.y), 3), **{"in": int(q.z > 0 and .02 < q.x < .98 and .05 < q.y < .97)}))
     return out
 
 
@@ -3085,6 +3104,7 @@ def build(shot, job):
         if c["who"] in who:
             c = dict(c, look=dict(who[c["who"]]["look"], hood=False, brow_out=0, head=(1, 1, 1), brows=None), wears=who[c["who"]])
         p = people[c["who"]] = Person(c)
+        _is(p.root, "who " + c["who"])
         p.mood(c.get("mood", "neutral"))
         talks, turns = c.get("talks") or c.get("does") in ("eat", "laugh"), c["then"][1] if c.get("then") and c.get("does") != "sleep" else n
         if talks:
@@ -3109,7 +3129,7 @@ def build(shot, job):
         for item, side in (c.get("holds") or {}).items():
             made = None
             if item == "megaphone" and "announce" not in (c.get("does"), (c.get("next") or [""])[0]):      # hanging from the hand: the face stays free
-                THINGS[item]((0, -.03, -.1), p.hand["L" if side == "both" else side], (math.pi * .5, 0, 0))
+                _is(THINGS[item]((0, -.03, -.1), p.hand["L" if side == "both" else side], (math.pi * .5, 0, 0)), f"held {c['who']} {item}")
                 continue
             at, rot = OWN_HOLDS.get(item) or HOLDS[item]
             if item in ("pizza", "cookie") and c.get("does") == "raise":                           # its top to the camera
@@ -3124,11 +3144,11 @@ def build(shot, job):
             if c.get("does") in ("type", "eat") and item in ("phone", "paper"):
                 rot = (math.pi * .75, 0, 0)
             if item == "megaphone":                            # at the mouth, wherever the head turns
-                THINGS[item](at, p.head)
+                _is(THINGS[item](at, p.head), f"held {c['who']} {item}")
             elif side == "both":                                 # carried in front of the belly
-                _maker(item)((0, -.5, .2), p.spine, **kw)
+                _is(_maker(item)((0, -.5, .2), p.spine, **kw), f"held {c['who']} {item}")
             else:
-                made = _maker(item)(at, p.hand[side], rot, **kw)
+                made = _is(_maker(item)(at, p.hand[side], rot, **kw), f"held {c['who']} {item}")
                 if item == "cake" and "eat" in (c.get("does"), (c.get("next") or [""])[0]):      # a whole one at the mouth hides the face
                     made.scale = (.5,) * 3
                 if item == "clock":                                # as big as a face it would hide one
@@ -3166,7 +3186,7 @@ def build(shot, job):
                         key(people[c["who"]].eye[side], "scale", down + .3, 1, 2)
                     key(people[c["who"]].eye[side], "scale", down + .45 if down else 0, .06, 2)
                 snore(a[0], a[1] - .25, a[2] + 1.25, n)
-    objects = [act_out(x, people, paths, n, leaf) for x in shot.get("objects") or []]
+    objects = [_is(act_out(x, people, paths, n, leaf), "thing " + x["kind"]) for x in shot.get("objects") or []]
     for x in shot.get("blasts") or []:
         blast(x["at"], x["t"], n)
     for x in shot.get("stars") or []:
@@ -3188,6 +3208,7 @@ def build(shot, job):
             if x.get("face") in people:                             # in somebody's mouth: it goes where the head goes
                 kw["parent"] = people[x["face"]].head
             e = _maker(k)(x["at"], rot=tuple(x.get("rot", (0, 0, 0))), **({a: v for a, v in kw.items() if k != "glass" or a == "parent"}))
+            _is(e, "prop " + k)
             e.scale = (x.get("size", 1) if k not in ("screen", "pizza boxes") else 1,) * 3
             if x.get("drives"):
                 key(e, "location", 0, (x["at"][0] + x["drives"], x["at"][1], x["at"][2])), key(e, "location", min(n, .8), tuple(x["at"]))
@@ -3287,12 +3308,15 @@ def leave(loose, n, throws):
 
 def measure(shot, people):
     """What the camera really sees, without drawing anything: for everybody, how often the face is in the picture and free, and how
-    much moves. Asked before a shot is drawn (make.rehearse)."""
+    much moves, how often what they hold is in front of the face ("held") and what hides it most ("over"). Under "" how often each thing is seen, by its name.
+    Asked before a shot is drawn (make.rehearse)."""
     from bpy_extras.object_utils import world_to_camera_view as view
     s, cam = bpy.context.scene, bpy.context.scene.camera
     marks = [1 + round((s.frame_end - 1) * u) for u in (.08, .2, .32, .44, .56, .68, .8, .94)]
-    seen = {who: {"in": 0, "free": 0, "moves": 0.0, "size": 0.0} for who in people}
-    last = {}
+    seen = {who: {"in": 0, "free": 0, "moves": 0.0, "size": 0.0, "held": 0} for who in people}
+    last, over = {}, {who: [] for who in people}
+    named = [o for o in s.objects if "jv" in o and not o["jv"].startswith("who ")]
+    things = {o["jv"]: {"in": 0, "free": 0, "size": 0.0} for o in named}
     for k in marks:
         s.frame_set(k)
         dep, eye = bpy.context.evaluated_depsgraph_get(), cam.matrix_world.translation
@@ -3305,6 +3329,10 @@ def measure(shot, people):
             got["size"] = max(got["size"], abs(top.y - q.y) * 2)
             if inside:
                 hit, _, _, _, o, _ = s.ray_cast(dep, eye, (face - eye).normalized(), distance=max(.01, (face - eye).length - .16))
+                name = _name(o) if hit else ""
+                got["held"] += name.startswith("held " + who + " ") / len(marks)
+                if hit and name != "who " + who:
+                    over[who].append(name)
                 while hit and o is not None and o != p.root:
                     o = o.parent
                 got["free"] += (not hit or o == p.root) / len(marks)
@@ -3312,7 +3340,29 @@ def measure(shot, people):
             if who in last:
                 got["moves"] += sum(math.hypot((a.x - b.x) * .5625, a.y - b.y) for a, b in zip(spots, last[who])) / 6
             last[who] = spots
-    return {who: {a: round(v, 3) for a, v in got.items()} for who, got in seen.items()}
+        sight = {}
+        for e in named:
+            lo, hi = _bounds(e)
+            if (hi - lo).length < .02:                              # not there yet, or broken
+                continue
+            mid, half = (lo + hi) / 2, (hi - lo) * .3
+            at = [q for q in (mid, mid + Vector((half.x, 0, half.z)), mid + Vector((-half.x, 0, half.z)), mid + Vector((-half.x, 0, -half.z)), mid + Vector((half.x, 0, -half.z)))]
+            at = [q for q in at for v in [view(s, cam, q)] if v.z > 0 and .02 < v.x < .98 and .03 < v.y < .98]
+            if at:
+                a, b = view(s, cam, Vector((mid.x, mid.y, lo.z))), view(s, cam, Vector((mid.x, mid.y, hi.z)))
+                c, d = view(s, cam, Vector((lo.x, mid.y, mid.z))), view(s, cam, Vector((hi.x, mid.y, mid.z)))
+                things[e["jv"]]["size"] = max(things[e["jv"]]["size"], abs(a.y - b.y), abs(c.x - d.x) * .5625)
+            free = 0
+            for q in at:
+                hit, _, _, _, o, _ = s.ray_cast(dep, eye, (q - eye).normalized(), distance=(q - eye).length + .5)
+                free += not hit or _name(o) == e["jv"]
+            was = sight.get(e["jv"], (0, 0))
+            sight[e["jv"]] = max(was[0], int(bool(at))), max(was[1], int(free >= 3))
+        for name, (inside, free) in sight.items():
+            things[name]["in"] += inside / len(marks)
+            things[name]["free"] += free / len(marks)
+    out = {who: {**{a: round(v, 3) for a, v in got.items()}, "over": max(set(over[who]), key=over[who].count) if over[who] else ""} for who, got in seen.items()}
+    return {**out, "": {k: {a: round(v, 3) for a, v in r.items()} for k, r in things.items()}}
 
 
 def render(shot, job):

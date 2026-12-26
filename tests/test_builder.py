@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from builder import compose, db, examples, noises, original, stage, write
+from builder import compose, db, examples, noises, options, original, stage, write
 from studio import claude, jobs
 
 WORKER = Path(__file__).resolve().parent.parent / "builder" / "blender_worker.py"
@@ -18,6 +18,7 @@ WORKER = Path(__file__).resolve().parent.parent / "builder" / "blender_worker.py
 def fresh(tmp_path, monkeypatch):
     monkeypatch.setenv("JARVIS_STUDIO_DATA", str(tmp_path))
     db.reset_connections()
+    monkeypatch.setitem(options.DEFAULTS, "story_check", 0)        # its one extra call has tests of its own (test_drawable.py)
     yield
     db.reset_connections()
 

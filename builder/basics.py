@@ -1,0 +1,157 @@
+"""The basics of a picture, checked and put right by code before Claude looks at anything (Connor's pick, 2026-12-25): the hand touches the thing, no face is
+covered, and whoever and whatever the words are about can be seen.
+
+judge()   what the rehearsal measured (blender_worker.measure, touching) against the shot: [(what's wrong, how bad 0-1, what puts it right)]
+apply...  what puts it right is part of the shot's "fix", next to the camera's (make.rehearse), and stage.py and action.py draw by it:
+          away    [things] leave the shot: they stand in front of a face and nobody talks about them
+          bring   [things] are in the hand of whoever the camera is on, or right beside them: the words are about them
+          near    [things] are drawn twice as big: the camera is on them and they were a speck
+          gather  True: people who stand far apart come together
+          lower   [who] hold what's in their hand at their side: it covered their face
+          step    {who: [x, y]} metres nearer to what their hand has to touch
+No Claude calls. What can't be put right is told in plain words, for the picture check that comes next."""
+import re
+
+from builder import action, stage
+
+FIXES = ("away", "bring", "gather", "lower", "near", "step")
+TINY = .05                      # a thing the words and the camera are about fills at least this share of the picture's height
+FEW = .35                       # seen less than this share of the time doesn't count as seen
+AT_FACE = ("eat", "call", "announce", "raise")                      # gestures that belong at the face
+UNSEEN = re.compile(r"\b(?:out of|hid(?:e|es|den|ing)?|under|behind|inside|gone|missing|vanish\w*|disappear\w*|no|nobody|without|never|not|\w+n't)\b", re.I)
+ALONE = ("close", "face", "thing", "screen")                        # a camera that is meant to show one person or thing
+
+
+def named(say, kinds):
+    """Which of these things the words name ("he hammers the street" names no hammer)."""
+    say = re.sub(r"\bhammers? (?=(?:the|your|his|her|every|a|an|my)\b)", "", say, flags=re.I)
+    return [k for k in kinds if re.search(rf"\b{re.escape(k)}(?:e?s)?\b", say, re.I) or k == "notice" and re.search(r"\b(?:sign|note|notice)\b", say, re.I)]
+
+
+def _who(shot):
+    """The people of the shot the words are about."""
+    from builder import acting
+    cast = [c["who"] for c in shot["cast"]]
+    rx = acting._names()
+    return [w for w in cast if w in rx and rx[w].search(shot["say"])]
+
+
+def _planned(order):
+    return list(dict.fromkeys([p["kind"] for p in order.get("props") or [] if "at" in p] + [o["kind"] for o in order.get("objects") or []] + [k for c in order.get("cast") or [] for k in c.get("holds") or {}]))
+
+
+def _best(things, kind):
+    rows = [r for tag, r in things.items() if tag.split(" ", 1)[-1] == kind or tag.startswith("held ") and tag.split(" ", 2)[-1] == kind]
+    return max((min(r["in"], r["free"]) for r in rows), default=None)
+
+
+def wants(shot):
+    """The things in the shot that its words name, when it's meant to show them."""
+    if UNSEEN.search(shot["say"]) and shot["cast"] or any(a["do"] in ("hide", "snap") for a in shot.get("action") or []):
+        return []
+    mine = stage.learned("thing")
+    return named(shot["say"], [t["kind"] for t in shot["things"] if t["kind"] in stage.OBJECTS or t["kind"] in mine] + [w["kind"] for w in shot.get("world") or [] if w.get("state") == "whole" and not w.get("hidden")])
+
+
+def judge(shot, order, seen, acts):
+    """[(what's wrong, how bad, {fix})] for one rehearsed shot."""
+    seen = dict(seen)
+    things, out = seen.pop("", {}), []
+    cast = {c["who"]: c for c in order.get("cast") or []}
+    does = action.moments(shot) is not None
+    for text, bad in action.judge(acts):
+        out.append((text, bad, {}))
+    step = {}
+    for r in acts or []:                                            # the missing bit of the way, for whoever's hand doesn't get there
+        if not r.get("own") and r["gap"] > action.GAP and r.get("off") and r["who"] in cast and not (cast[r["who"]].get("beats") or {}).get("seat"):
+            step[r["who"]] = [round(max(-.6, min(.6, v)), 3) for v in r["off"][:2]]
+    if step:
+        out = [(t, b, {"step": step} if "reach" in t else f) for t, b, f in out]
+    about, view = _who(shot), shot["camera"]["shot"]
+    focus = (order.get("camera") or {}).get("on")
+    focus = focus if isinstance(focus, str) else None
+    busy = {n for a in shot.get("action") or [] for n in (a.get("who"), a.get("to")) if n in seen}
+    on_face = {a["who"] for a in shot.get("action") or [] if a["do"] in ("kiss", "drink", "eat")}
+    for who, r in seen.items():
+        c = cast.get(who) or {}
+        mine = who == focus or not focus and not does
+        if r["in"] < FEW and (who in about or len(seen) < 3 or mine) and (mine or view not in ALONE) and not does:
+            out.append((f"{who} is out of the picture", .5 if not mine else 1 - r["in"], {"gather": True} if len(seen) > 1 else {}))
+            continue
+        gestures = {c.get("does"), (c.get("next") or [None])[0]}
+        held = r.get("held", 0)
+        if held > .5 and who not in on_face and gestures.isdisjoint(AT_FACE) and r["in"] >= FEW:
+            out.append((f"what {who} holds covers their face", .6, {"lower": [who]} if "beats" not in c else {}))
+        if r["free"] < r["in"] * .5 and r["in"] >= FEW and (mine or who in busy or who in about):
+            by = str(r.get("over") or "")
+            kind = by.split(" ", 1)[-1] if by.split(" ", 1)[0] in ("prop", "thing") else None
+            touched = {n for a in shot.get("action") or [] for n in (a.get("what"), a.get("to"), a.get("with"))}
+            if by.startswith("prop") and any(p["kind"] == kind and p.get("face") for p in order.get("props") or []) or kind in touched:
+                continue                                            # it's meant to be there: in the mouth, or on top of them
+            fix = {"away": [kind]} if kind and not named(shot["say"], [kind]) and kind != "bed" else {}
+            out.append((f"{who}'s face is hidden" + (f" behind the {kind}" if kind else ""), .5 if not mine else 1 - r["free"], fix))
+    for kind in wants(shot) + ([t["kind"] for t in shot["things"][:1]] if view == "thing" and not does else []):
+        got = _best(things, kind)
+        if got is None and kind in _planned(order):
+            continue                                                # painted on, or part of the room: not measured
+        if got is None or got < .2:
+            out.append((f"the words are about the {kind} and it can't be seen", .45, {"bring": [kind]} if got is not None and shot["cast"] and kind not in stage.BIG else {}))
+        elif view != "thing" and shot["cast"] and not does and kind in stage.HOLDS and 0 < things.get("prop " + kind, {}).get("size", 1) < TINY:
+            out.append((f"the words are about the {kind} and it's too small to see", .45, {"bring": [kind]}))
+        elif (view == "thing" or not shot["cast"]) and 0 < things.get("prop " + kind, {}).get("size", 1) < TINY:
+            out.append((f"the {kind} is too small to see", .45, {"near": [kind]}))
+    return out
+
+
+def merged(fix, more):
+    """A fix with more of it."""
+    out = dict(fix or {})
+    for k, v in more.items():
+        if isinstance(v, list):
+            out[k] = list(dict.fromkeys([*(out.get(k) or []), *v]))
+        elif isinstance(v, dict):
+            out[k] = {**(out.get(k) or {}), **v}
+        else:
+            out[k] = v
+    return out
+
+
+def cleared(shot):
+    """The shot without what its fix takes away, and with hands down where they covered a face."""
+    fix = shot.get("fix") or {}
+    if fix.get("away"):
+        shot = dict(shot, things=[t for t in shot["things"] if t["kind"] not in fix["away"]], **({"world": [w for w in shot["world"] if w["kind"] not in fix["away"]]} if shot.get("world") else {}))
+    c = next((c for c in shot["cast"] if c["who"] == shot["camera"]["on"]), next(iter(shot["cast"]), None))
+    kind = next((t["kind"] for t in shot["things"] if t["kind"] in fix.get("bring", ()) and t["kind"] in stage.HOLDS and not t.get("text")), None)
+    if kind and not c["holds"] and not shot.get("action") and c["does"] not in action.HANDS_ON_FACE and kind not in [w["kind"] for w in shot.get("world") or []]:
+        shot = dict(shot, things=[t for t in shot["things"] if t["kind"] != kind], cast=[dict(q, holds=kind) if q is c else q for q in shot["cast"]])
+    if fix.get("lower"):
+        shot = dict(shot, cast=[dict(c, does="hold", next=None) if c["who"] in fix["lower"] else c for c in shot["cast"]])
+    return shot
+
+
+def beside(props, cast, shot):
+    """Puts the things the words are about beside whoever the camera is on."""
+    bring = (shot.get("fix") or {}).get("bring") or []
+    if not bring or not cast:
+        return
+    near = next((c for c in cast if c["who"] == shot["camera"]["on"]), cast[0])
+    for i, p in enumerate(p for p in props if p["kind"] in bring and not p.get("face") and not p.get("wear")):
+        side = -1 if any(c is not near and 0 < c["at"][0] - near["at"][0] < 1.2 for c in cast) else 1
+        small = p["kind"] in stage.SMALL
+        p["at"] = [round(near["at"][0] + side * ((.42 if small else .85) + .3 * i), 3), round(near["at"][1] - (.2 if small else 0), 3), 1.05 if small else 0]
+        if small:
+            p["size"] = max(1.0, p.get("size", 1))
+
+
+def stepped(cast, fix):
+    """Moves whoever couldn't reach nearer, from the moment they're there."""
+    for who, (dx, dy) in ((fix or {}).get("step") or {}).items():
+        c = cast.get(who)
+        if not c:
+            continue
+        rows = (c.get("beats") or {}).get("root") or []
+        if len(rows) < 2:
+            c["at"] = [round(c["at"][0] + dx, 3), round(c["at"][1] + dy, 3)]
+        for r in rows[1:] if len(rows) > 1 else rows:
+            r[1], r[2] = round(r[1] + dx, 3), round(r[2] + dy, 3)

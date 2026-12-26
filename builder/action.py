@@ -10,7 +10,7 @@ The drawing step (choreograph() and act_out() in blender_worker.py) only follows
 import math
 import re
 
-from builder import moves
+from builder import basics, moves
 
 # action: (what it needs, how it's said, the older gestures that mean the same)
 VERBS = {
@@ -235,6 +235,9 @@ def _subject(shot, before):
 SNAP = re.compile(r"\b(?:snap|break|broke|rip|tear|tore)\w*", re.I)
 
 
+ON_IT = re.compile(r"\b(?:on|onto|in|into) (?:the|your|his|her|my|gus's) (couch|sofa|bathtub|tub|toilet)\b", re.I)
+
+
 def stage_curb():
     from builder import stage
     return stage.CURB
@@ -358,6 +361,12 @@ def carry(scenes):
         place, pose, shots = s["place"], {}, []
         for x in s["shots"]:
             acts = [dict(a) for a in x.get("action") or []]
+            on = ON_IT.search(x.get("say") or "")
+            on = on and SAID_AS.get(on.group(1).lower(), on.group(1).lower())
+            if on in FURNITURE.get(place, {}):                     # "waking up on your couch": on it, not on the floor in front of it
+                c = next((c for c in x["cast"] if c["does"] in ("sleep", "sit") and pose.get(c["who"], {}).get("to") != on and not any(c["who"] in (a.get("who"), a.get("to")) for a in acts)), None)
+                if c:
+                    acts.append({"who": c["who"], "do": "lie" if on == "bathtub" and c["does"] == "sleep" else "sit", "what": None, "to": on, "with": None, "ends": "", "text": "", "word": ""})
             if not acts and not world and not pose and not any(t["kind"] in WALLED or t["kind"] in ("notice", "tv") for t in x["things"]):
                 shots.append(x)
                 continue
@@ -882,6 +891,7 @@ def direct(order, shot, seconds, spots, place):
         order["hearts"] = S.hearts
     if S.blasts:
         order["blasts"] = S.blasts
+    basics.stepped(S.cast, shot.get("fix"))
     order["contacts"] = [dict(q, t=min(q["t"], round(seconds - .02, 3))) for q in S.contacts]
     _camera(S, order, shot, acts, place)
     return order
