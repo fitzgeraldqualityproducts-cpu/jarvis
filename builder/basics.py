@@ -15,7 +15,7 @@ import re
 from builder import action, stage
 
 FIXES = ("away", "bring", "gather", "lower", "near", "step")
-TINY = .05                      # a thing the words and the camera are about fills at least this share of the picture's height
+TINY = .08                      # a thing the words and the camera are about fills at least this share of the picture's height
 FEW = .35                       # seen less than this share of the time doesn't count as seen
 AT_FACE = ("eat", "call", "announce", "raise")                      # gestures that belong at the face
 UNSEEN = re.compile(r"\b(?:out of|hid(?:e|es|den|ing)?|under|behind|inside|gone|missing|vanish\w*|disappear\w*|no|nobody|without|never|not|\w+n't)\b", re.I)
@@ -47,10 +47,13 @@ def _best(things, kind):
 
 def wants(shot):
     """The things in the shot that its words name, when it's meant to show them."""
-    if UNSEEN.search(shot["say"]) and shot["cast"] or any(a["do"] in ("hide", "snap") for a in shot.get("action") or []):
+    if any(a["do"] in ("hide", "snap") for a in shot.get("action") or []):
         return []
-    mine = stage.learned("thing")
-    return named(shot["say"], [t["kind"] for t in shot["things"] if t["kind"] in stage.OBJECTS or t["kind"] in mine] + [w["kind"] for w in shot.get("world") or [] if w.get("state") == "whole" and not w.get("hidden")])
+    mine, cam = stage.learned("thing"), shot["camera"]
+    aimed = [t["kind"] for t in shot["things"] if t["spot"] in (cam.get("on"), cam.get("to")) and t["kind"] in stage.HOLDS]      # the camera goes there for it
+    if UNSEEN.search(shot["say"]) and shot["cast"]:
+        return aimed
+    return aimed + [k for k in named(shot["say"], [t["kind"] for t in shot["things"] if t["kind"] in stage.OBJECTS or t["kind"] in mine] + [w["kind"] for w in shot.get("world") or [] if w.get("state") == "whole" and not w.get("hidden")]) if k not in aimed]
 
 
 def judge(shot, order, seen, acts):
@@ -123,8 +126,9 @@ def cleared(shot):
         shot = dict(shot, things=[t for t in shot["things"] if t["kind"] not in fix["away"]], **({"world": [w for w in shot["world"] if w["kind"] not in fix["away"]]} if shot.get("world") else {}))
     c = next((c for c in shot["cast"] if c["who"] == shot["camera"]["on"]), next(iter(shot["cast"]), None))
     kind = next((t["kind"] for t in shot["things"] if t["kind"] in fix.get("bring", ()) and t["kind"] in stage.HOLDS and not t.get("text")), None)
-    if kind and not c["holds"] and not shot.get("action") and c["does"] not in action.HANDS_ON_FACE and kind not in [w["kind"] for w in shot.get("world") or []]:
-        shot = dict(shot, things=[t for t in shot["things"] if t["kind"] != kind], cast=[dict(q, holds=kind) if q is c else q for q in shot["cast"]])
+    if kind and not c["holds"] and not shot.get("action") and c["does"] not in stage.LYING and kind not in [w["kind"] for w in shot.get("world") or []]:
+        shot = dict(shot, things=[t for t in shot["things"] if t["kind"] != kind], cast=[dict(q, holds=kind, **({"does": "hold", "next": None} if q["does"] in action.HANDS_ON_FACE else {})) if q is c else q for q in shot["cast"]],
+                    camera=dict(shot["camera"], to=None, move="push") if shot["camera"]["move"] == "pan" else shot["camera"])
     if fix.get("lower"):
         shot = dict(shot, cast=[dict(c, does="hold", next=None) if c["who"] in fix["lower"] else c for c in shot["cast"]])
     return shot
