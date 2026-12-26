@@ -800,8 +800,10 @@ def _react(S, who, how, t, way, fly=False):
     at = round(max(.05, min(t, S.n - .4)), 2)
     c["does"], c["next"] = c["does"] if c["does"] not in ("walk", "run") else "stand", [does if does != "fly" else "fall", at]
     c["then"] = ["shocked" if does != "stumble" else "disbelief", at]
-    k = {"stumble": .32, "fall": .4 if way < 0 else .55, "fly": .85}[does]        # they lie across the picture, the head on the left
+    k = {"stumble": .32, "fall": .4 if way < 0 else .55, "fly": 1.5 if way > 0 else 1.0}[does]        # they lie across the picture, the head on the left
     c["shift"] = [[round(at, 3), 0, 0], [round(at + .4, 3), way * k, 0]]
+    if does == "fly":                                               # through the air, in an arc
+        c["shift"] = [[round(at + .55 * u, 3), round(way * k * u, 3), 0, round(1.9 * u * (1 - u), 3)] for u in (0, .2, .4, .6, .8, 1)]
     x, y = c["at"]
     if does != "stumble":
         c["turn"] = max(-24, min(24, c["turn"]))                    # seen from the side when they lie, not the soles of their shoes
@@ -1231,6 +1233,8 @@ def smash(S, a, t, end, place):
     if to in ("phone", "remote", "glass") and to in S.objects:      # big enough to see it break
         S.objects[to].update(size=1.8 if to != "glass" else 1.4, text="")      # with a name on it a phone is as tall as a person's legs
         mark, half = _surface(S, to, None, place)
+        if to == "phone" and S.objects[to]["at"][2] > .2:           # it stands on the table, not halfway in it
+            S.objects[to]["at"][2] = round(S.objects[to]["at"][2] + .135, 3)
     if tool:
         _, t = _ready(S, who, tool, t, end, place, mark[0])
     k = _side(S, who, mark[0])
@@ -1687,7 +1691,7 @@ def run_over(S, a, t, end, place):
     wheel = (.72 if car != "truck" else 1.25) * o["size"]
     y = -1.3
     x, foot = -.55, .05                                             # beside the bumper, one leg stretched out to where the wheel comes
-    near = y - deep / 2 - .04
+    near = y - deep / 2 + .13                                       # the wheel stands on the foot, not beside it
     b = S.beats(to)
     b["root"] = [[0, x, near, 0]]
     at = t + max(.45, min(end - t - .6, (a["at"] - t) if a.get("at") is not None else (end - t) * .45))

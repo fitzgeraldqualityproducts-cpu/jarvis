@@ -298,3 +298,16 @@ def test_the_broken_hammer_and_the_new_one_each_keep_their_colour():
 def test_a_phone_with_a_name_on_it_keeps_its_size_when_it_is_smashed():
     o = _orders(_scene("living_room", ("so you smash it", {"cast": [dict(GUS, holds="hammer")], "things": [{"kind": "phone", "spot": "table", "text": "WIFE"}], "action": [{"who": "gus", "do": "smash", "to": "phone", "with": "hammer"}]})))[0]
     assert next(q for q in o["objects"] if q["kind"] == "phone")["text"] == ""
+
+
+def test_a_shove_off_the_porch_goes_through_the_air_and_ends_beyond_it():
+    o = _orders(_scene("street", ("she shoves you off your own porch", {"cast": [{"who": "neighbor", "spot": "left"}, dict(GUS, spot="right")], "action": [{"who": "neighbor", "do": "push", "to": "gus", "ends": "flies"}]})))[0]
+    way = next(c for c in o["cast"] if c["who"] == "gus")["shift"]
+    assert way[-1][1] >= 1.4 and way[-1][3] == 0 and max(r[3] for r in way) > .3
+
+
+def test_the_wheel_stands_on_the_foot():
+    o = _orders(_scene("street", ("he drives over your foot", {"cast": [GUS], "action": [{"do": "run over", "what": "car", "to": "gus"}]})))[0]
+    foot, car = next(q["at"] for q in o["contacts"] if q["with"] == "foot L"), next(q for q in o["objects"] if q["kind"] == "car")
+    front = car["events"][0]["path"][1][2] - .58
+    assert front < foot[1] < front + .2
