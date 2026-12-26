@@ -186,7 +186,7 @@ def brief(bp):
 
 def story_brief(bp):
     """The little of the format that the story writer and its judge need. The reference's beats (a big prop, officials, a whole-town takeover,
-    a pun) stay out: the judge kept asking for them on top of a plan of at most five steps, and then called the story too long (2026-12-23)."""
+    a pun) stay out: the judge kept asking for them on top of a plan of a few steps, and then called the story too long (2026-12-23)."""
     p = numbers(bp)
     return ("THE FORMAT: a fast comedy story told to \"you\" in the present tense, starting in the middle of the trouble, with no greeting. The first sentence "
             f"says who, what went wrong and what's at stake; its opening thought (up to the first comma) is at most {p['hook_words'] + 2} words. "

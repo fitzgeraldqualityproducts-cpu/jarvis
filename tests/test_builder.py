@@ -115,7 +115,7 @@ def _project():
 
 def _line(joke, funny=8, logic=8):
     return {"joke": joke, "opening": "a mosquito", "planted": "it wears a badge", "steps": ["because of that, a slipper"], "ending": f"the end of {joke}",
-            "last_line": "bye", "scores": {"funny": funny, "surprise": 7, "logic": logic, "drawable": 8}}
+            "last_line": "bye", "scores": {"funny": funny, "surprise": 7, "chaos": 7, "logic": logic, "drawable": 8}}
 
 
 PLAN = {"storylines": [_line("the mosquito is a cop", 6), _line("the slipper is the landlord's", 9), _line("the house is a hotel", 7)], "pick": 1}      # a wrong "pick" must not matter
@@ -1588,6 +1588,25 @@ def test_a_story_whose_trouble_stands_still_goes_back_and_a_climbing_one_passes(
     asked = _answers(monkeypatch, [GOOD, flat, GOOD, dict(FINE, steps=TROUBLE)])
     write.write(vid)
     assert len(asked) == 4 and "stands still" in asked[2] and all(write.FORMULA in a for a in asked)
+
+
+def test_a_tidy_story_is_polished_once_into_chaos_and_never_dropped_for_it(monkeypatch):
+    wild, tidy = ([dict(x, at_once=n) for x, n in zip(TROUBLE, ns)] for ns in ((1, 2, 3, 4, 5, 1), (1, 1, 2, 1, 1, 6)))
+    assert write.tame(wild) is None and write.tame(TROUBLE) is None and write.tame(None) is None and write.tame([]) is None
+    assert "never more than 2 things" in write.tame(tidy), "the payoff doesn't count"
+    _, vid = _project()
+    asked = _answers(monkeypatch, [GOOD, dict(FINE, steps=tidy), GOOD, dict(FINE, steps=tidy)])
+    write.write(vid)
+    assert len(asked) == 4 and "too tidy" in asked[2] and all(write.CHAOS in a for a in asked)
+
+
+def test_the_wildest_storyline_wins_when_they_are_equally_funny(monkeypatch):
+    p, vid = _project()
+    calm, wild = _line("a calm one"), dict(_line("a wild one"), pileup="the bus, the choir and the fire meet on gus")
+    wild["scores"] = dict(wild["scores"], chaos=9)
+    _answers(monkeypatch, [GOOD], plan={"storylines": [calm, wild]})
+    plot = write.plan(write.db.project(p), write.db.one("SELECT * FROM ideas"), vid)
+    assert plot["lines"][0]["joke"] == "a wild one" and "The pile-up: the bus, the choir" in write.planned(plot)
 
 
 def test_glued_shouted_and_breathless_stories_are_noticed():
