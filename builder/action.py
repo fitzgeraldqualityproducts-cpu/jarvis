@@ -1913,7 +1913,9 @@ def _clear_of_words(S, acts, on, dist, angle, move, z1):
         x, y = S.at(q["who"]) if q["who"] in S.cast else on[:2]
         tall = S.h(q["who"]) if q["who"] in S.cast else 1
         keys.append((*(q["at"] if q.get("at") else (x, y - .3, .32) if q["with"] == "seat" else (x, y - .42, 1.14 * tall)), q["t"]))
-    if not keys or not acts or all(a.get("kept") for a in acts):
+    if acts and all(a.get("kept") for a in acts):                   # still under the couch: the face is what there is to see
+        keys = [(S.at(a["to"])[0], S.at(a["to"])[1] - .45, h, 0) for a in acts if a["do"] == "land on" and a["to"] in S.cast for h in (.12, .5)]
+    if not keys or not acts:
         return dist, on[2]
 
     def off(d, z):                                                  # how far the worst one is inside the strip, or out of the picture
