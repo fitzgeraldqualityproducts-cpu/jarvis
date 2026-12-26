@@ -175,10 +175,13 @@ def tidy(rows, cast, things, place, spots, people):
             to = "wall"
         a = {"who": who if do not in ALONE else None, "do": do, "what": what if "what" in need else None, "to": to if "to" in need else None, "with": tool if can(tool) and tool not in WALLED else None,
              "ends": str(r.get("ends") or "").lower()[:40], "text": str(r.get("text") or "")[:14], "word": str(r.get("word") or "")[:30]}
+        busy = {n for b in (*out, a) for n in (b["who"], b["to"]) if n in people}      # the actions before it keep their people too
+        if len(busy) > 3:
+            continue
         for name in (a["who"], a["to"]):                                # everybody it takes is in the picture
             if name in people and name not in [c["who"] for c in cast]:
                 if len(cast) > 2:
-                    cast.pop(next(i for i in range(len(cast) - 1, -1, -1) if cast[i]["who"] not in (who, a["to"])))
+                    cast.pop(next(i for i in range(len(cast) - 1, -1, -1) if cast[i]["who"] not in busy))
                 cast.append(_person(name, "right" if name == a["to"] else "left"))
         out.append(a)
     return out
@@ -789,6 +792,10 @@ def _surface(S, name, z, place):
         if name == "tv":
             return (x, y - .05, base + .82), w / 2
         return (x, y - d / 2, base + (min(1.3, h * .62) if z is None else z)), w / 2
+    if name not in FURNITURE.get(place, {}):                        # a spot of the room, or something this room doesn't have
+        from builder import stage
+        x, y, base = stage.places()[place]["spots"].get(name) or (.5, .3, 0)
+        return (x, y, (1.4 if base < .1 else base) if z is None else z), .3
     x, y, base = FURNITURE[place][name]
     w, d, h, m = size(name)
     return (x, y - d / 2, base + min(1.3, h * .62)), w / 2
@@ -1285,6 +1292,7 @@ def put(S, a, t, end, place):
         at = stage.places()[place]["spots"].get(to)
         x, y = S.at(who)
         spot = (at[0], min(.4, at[1]), at[2] if .1 < at[2] < 1.2 else 0) if at and to not in ("wall", "air", "in front of face") else (x + (.85 if x <= 0 else -.85), y, 0)
+        front = spot[1]
     if S.wall:
         spot = (max(-1.1, min(1.1, spot[0])), min(.4, spot[1]), spot[2])
     hand, t = _ready(S, who, kind, t, end, place, spot[0])
