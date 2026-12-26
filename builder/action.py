@@ -32,6 +32,7 @@ SIZES = {"notice": (.54, .02, .36, 0), "sign": (.56, .04, .84, .42), "paper": (.
          "door": (.94, .08, 2.06, 1.0), "window": (.98, .1, .82, 1.36), "wall": (2.0, .1, 2.2, 1.35), "screen": (.6, .1, .5, .2), "fridge": (.78, .72, 1.9, .95), "table": (.92, .92, .39, .2), "counter": (1.8, .66, .92, .46),
          "car": (2.3, 1.06, 1.05, .5), "police car": (2.3, 1.06, 1.12, .5), "truck": (3.6, 1.3, 1.85, .9)}
 VEHICLES = ("car", "police car", "truck")
+WORN = "#8a5a33"                 # an old hammer or pan: brown
 SNAPS = {"hammer": "z", "knife": "z", "pan": "y", "remote": "y", "notice": "x", "paper": "x", "cookie": "x", "sign": "z"}      # what breaks in two in the hands, and along which side it is long
 WALLED = ("door", "window", "wall")                                # drawn as a wall right behind the people
 WALL_Y = .95                                                       # as in blender_worker.front_wall
@@ -356,7 +357,7 @@ def problems(shot, place):
 def carry(scenes):
     """The scenes from stage.carry() with every thing that was moved, attached or broken still so in later shots. Each shot gets "world": the things that have a
     place and a state of their own in it, and its actions get "from": how things were when they began."""
-    world, out, pose = {}, [], {}
+    world, out, pose, scenes = {}, [], {}, _two_of_them(scenes)
     for s in scenes:
         pose = {who: p for who, p in pose.items() if p["do"] == "land on" and out and out[-1]["place"] == s["place"]}      # a new scene, still under the couch
         place, shots = s["place"], []
@@ -368,7 +369,7 @@ def carry(scenes):
                 c = next((c for c in x["cast"] if c["does"] in ("sleep", "sit") and pose.get(c["who"], {}).get("to") != on and not any(c["who"] in (a.get("who"), a.get("to")) for a in acts)), None)
                 if c:
                     acts.append({"who": c["who"], "do": "lie" if on == "bathtub" and c["does"] == "sleep" else "sit", "what": None, "to": on, "with": None, "ends": "", "text": "", "word": ""})
-            if not acts and not world and not pose and not any(t["kind"] in WALLED or t["kind"] in ("notice", "tv") for t in x["things"]):
+            if not acts and not world and not pose and not any(c["holds"] in (x.get("tint") or {}) for c in x["cast"]) and not any(t["kind"] in WALLED or t["kind"] in ("notice", "tv") for t in x["things"]):
                 shots.append(x)
                 continue
             for k in x.get("gone") or []:
@@ -458,9 +459,33 @@ def carry(scenes):
                 show.append(before[w["on"]])                       # the door it hangs on
             for w in world.values():
                 w.pop("new", None)
+            for kind, (color, state) in (x.get("tint") or {}).items():
+                if kind in world:
+                    world[kind]["color"] = color
+                who = next((c["who"] for c in cast if c["holds"] == kind), None)
+                show = [dict(w, color=color) if w["kind"] == kind else w for w in show]
+                if who and kind not in [w["kind"] for w in show]:   # only for this picture
+                    show.append(_entry({}, kind, place, held=who, color=color, state=state))
             shots.append(dict(x, cast=cast, things=things, action=acts, world=show))
         out.append(dict(s, shots=shots))
     return out
+
+
+def _two_of_them(scenes):
+    """What is snapped and then there again whole is a new one: each keeps one colour of its own through the story, so nobody takes the new one for the old one."""
+    shots = [x for s in scenes for x in s["shots"]]
+    for kind in ("hammer", "pan", "knife"):
+        cut = next((i for i, x in enumerate(shots) if any(a["do"] == "snap" and a.get("what") == kind for a in x.get("action") or [])), None)
+        if cut is None:
+            continue
+        came = next((i for i, x in enumerate(shots) if i > cut and re.search(r"\b(?:new|another|replacement|other) (?:one|" + kind + r")\b", x["say"], re.I)), cut + 1)
+        mine = [[t["color"] for x in part for t in x["things"] if t["kind"] == kind and t.get("color")] for part in (shots[:came], shots[came:])]
+        new = next(iter(mine[1]), "")
+        old = next((c for c in mine[0] if not new or _another(c, new)), WORN)
+        wear = {id(x): old if i < came else new for i, x in enumerate(shots)}
+        scenes = [dict(s, shots=[dict(x, things=[dict(t, color=wear[id(x)]) if t["kind"] == kind and wear[id(x)] else t for t in x["things"]], **({"tint": {**x.get("tint", {}), kind: (wear[id(x)], "broken" if cut < next(i for i, q in enumerate(shots) if q is x) < came else "whole")}} if wear[id(x)] else {})) for x in s["shots"]]) for s in scenes]
+        shots = [x for s in scenes for x in s["shots"]]
+    return scenes
 
 
 def _another(a, b):
@@ -779,7 +804,8 @@ def _react(S, who, how, t, way, fly=False):
     c["shift"] = [[round(at, 3), 0, 0], [round(at + .4, 3), way * k, 0]]
     x, y = c["at"]
     if does != "stumble":
-        S.keys += [((x + way * (k + .5), y, h), min(S.n, at + .8)) for h in (.1, .3)]
+        c["turn"] = max(-24, min(24, c["turn"]))                    # seen from the side when they lie, not the soles of their shoes
+        S.keys += [((x + way * (k + .5), y, h), min(S.n, at + .8)) for h in (.1, .45)]
     S.see += [(x + way * k + way * ((1.05 if way > 0 and does == "fly" else .6 if way > 0 else .85) if does != "stumble" else .2), y, .3)]
 
 
@@ -1203,7 +1229,7 @@ def smash(S, a, t, end, place):
     else:
         mark, half = _surface(S, to, None, place)
     if to in ("phone", "remote", "glass") and to in S.objects:      # big enough to see it break
-        S.objects[to]["size"] = 1.8 if to != "glass" else 1.4
+        S.objects[to].update(size=1.8 if to != "glass" else 1.4, text="")      # with a name on it a phone is as tall as a person's legs
         mark, half = _surface(S, to, None, place)
     if tool:
         _, t = _ready(S, who, tool, t, end, place, mark[0])

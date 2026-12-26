@@ -285,3 +285,16 @@ def test_two_whites_are_one_hammer_and_a_brown_one_is_another():
     last = action.carry([s])[0]["shots"][-1]
     assert [w["color"] for w in last["world"] if w["kind"] == "hammer"] == ["#F4F8FF"]
     assert action._another("#8A5A33", "#F4F8FF") and not action._another("#E6EEF5", "#F4F8FF")
+
+
+def test_the_broken_hammer_and_the_new_one_each_keep_their_colour():
+    held = {"cast": [dict(GUS, holds="hammer")]}
+    a, b, c, d = _orders(_scene("living_room", ("You just snapped the hammer", dict(held, action=[{"who": "gus", "do": "snap", "what": "hammer"}])), ("he loved for years", held), ("The new one is shiny", held),
+                                ("he sees it", {"cast": [GUS], "things": [{"kind": "hammer", "spot": "front", "color": "#f2f7ff"}]})))
+    ham = [next(o for o in x["objects"] if o["kind"] == "hammer") for x in (a, b, c)]
+    assert [h["color"] for h in ham] == [action.WORN, action.WORN, "#f2f7ff"] and ham[1].get("broken") and not ham[2].get("broken")
+
+
+def test_a_phone_with_a_name_on_it_keeps_its_size_when_it_is_smashed():
+    o = _orders(_scene("living_room", ("so you smash it", {"cast": [dict(GUS, holds="hammer")], "things": [{"kind": "phone", "spot": "table", "text": "WIFE"}], "action": [{"who": "gus", "do": "smash", "to": "phone", "with": "hammer"}]})))[0]
+    assert next(q for q in o["objects"] if q["kind"] == "phone")["text"] == ""
