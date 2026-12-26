@@ -31,6 +31,7 @@ ADVICE = {
     "natural": "it sounds written, or like stock lines, not like a real person with opinions talking",
     "logic": "a step doesn't follow from the one before, or something happens without a reason",
     "progression": "the steps don't get bigger, or the same kind of trouble comes twice",
+    "chaos": "one tidy problem after another; earlier trouble has to keep going while the next one starts, until it all crashes together",
     "funny": "it says that things get worse instead of showing one specific, ridiculous thing",
     "clarity": "a listener can't tell who did what, or what a thing is, in one listen",
     "hook": "the opening doesn't put the listener in the mistake at once",
