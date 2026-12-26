@@ -41,8 +41,8 @@ When a shot is broken because it needs a thing, place, person or action that isn
 fixed part of one place (the bathtub in the bathroom) counts as missing when a shot needs it somewhere else, or needs somebody in it. Framing, planning or a badly placed
 prop isn't that: then the list stays empty. One of its own newer drawings that came out wrong itself also belongs there, by its name, with "wrong": {own}.
 
-JSON: {{"broken": [{{"shot": number, "what": "what is wrong with the picture, under 30 words"}}, the worst first], "missing": [{{"shot": number, "kind": "thing|place|person|action",
-"name": "1-3 plain words", "look": "what it is and looks like, one or two sentences; for an action what the body does", "wrong": "only for a drawing that exists"}}]}}"""
+JSON: {{"broken": [{{"shot": number, "what": "what is wrong with the picture, under 30 words"}}, the worst first], "missing": [{{"shot": number, "kind": "thing|place|person|action|touch",
+"name": "1-3 plain words", "look": "what it is and looks like, one or two sentences; for an action or touch what the body and hands do", "wrong": "only for a drawing that exists"}}]}}"""
 
 
 def moments(shot):

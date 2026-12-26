@@ -214,3 +214,49 @@ def test_dragged_by_the_ankles_is_lying_down_and_a_pan_on_the_head_leaves_stars(
     assert gus["does"] == "fall" and gus["down"] and gus["shift"][-1][1] > .3
     b = _orders(_scene("street", ("he throws it at your head", {"cast": [dict(him, holds="pan"), GUS], "action": [{"who": "brother", "do": "throw", "what": "pan", "to": "gus"}]})))[0]
     assert [x["who"] for x in b["stars"]] == ["gus"]
+
+
+def test_a_car_from_before_does_not_push_people_out_of_the_picture():
+    """The hammer cartoon, 2026-12-25: after the car had been over his foot, six later shots showed an empty street with a car."""
+    two = {"cast": [{"who": "brother", "spot": "middle"}, {"who": "wife", "spot": "left"}]}
+    s = _scene("street", ("he drives it over your foot", {"cast": [GUS], "action": [{"do": "run over", "what": "car", "to": "gus"}]}), ("He points at you", two), ("get out of my car", two), ("at the door", {"cast": [GUS], "things": [{"kind": "car", "spot": "road"}]}))
+    alone = _orders(_scene("street", ("He points at you", two)))[0]
+    a, b, c, d = _orders(s)
+    at = lambda o: [x["at"] for x in o["cast"]]
+    assert at(b) == at(c) == at(alone) and not b.get("objects"), "it drove on"
+    car = next(o for o in c["objects"] if o["kind"] == "car")
+    assert car["at"][1] == stage.CURB and all(p[1] < stage.CURB - .7 for p in at(c)), "parked behind them when the words are about it"
+
+
+def test_a_planned_car_is_seen_behind_the_people():
+    x = _orders(_scene("street", ("he sold you your car last month,", {"cast": [GUS, {"who": "mailman", "spot": "right"}], "things": [{"kind": "car", "spot": "road"}], "camera": {"shot": "two", "on": "gus"}})))[0]
+    assert [p["at"][1] for p in x["props"] if p["kind"] == "car"] == [stage.CURB]
+
+
+def test_a_couch_that_landed_on_somebody_lies_upside_down_and_leaves_with_them():
+    a, b = _orders(_scene("street", ("the couch lands on you", {"cast": [GUS], "action": [{"do": "land on", "what": "couch", "to": "gus"}]}), ("she laughs", {"cast": [{"who": "wife", "spot": "middle"}]})))
+    couch = next(o for o in a["objects"] if o["kind"] == "couch")
+    assert couch["events"][0]["path"][-1][-1] > 3 and not b.get("objects")
+
+
+def test_the_halves_are_gone_when_the_words_are_about_the_new_hammer():
+    a, b, c = _orders(_scene("living_room", ("You just snapped the hammer", {"cast": [GUS], "things": [{"kind": "hammer", "spot": "front"}], "action": [{"who": "gus", "do": "snap", "what": "hammer"}]}),
+                             ("The new one", {"cast": [dict(GUS, holds="hammer")]}), ("you cry", {"cast": [GUS]})))
+    assert [e["do"] for o in a["objects"] for e in o["events"]][-1] == "snap"
+    assert not any(o.get("broken") for x in (b, c) for o in x.get("objects") or [])
+
+
+def test_the_face_of_the_hammer_lands_on_what_it_breaks():
+    for to, face in (("phone", [0, 0, -1]), ("tv", [0, 1, 0])):
+        o = _orders(_scene("living_room", ("so you smash it", {"cast": [dict(GUS, holds="hammer")], "things": [{"kind": to, "spot": "table"}], "action": [{"who": "gus", "do": "smash", "to": to, "with": "hammer"}]})))[0]
+        ham = next(x for x in o["objects"] if x["kind"] == "hammer")
+        hit = next(e for e in ham["events"] if e["do"] == "aim")
+        assert hit["face"] == face and hit["at"] == next(q["t"] for q in o["contacts"] if q["what"] == to), to
+
+
+def test_somebody_is_still_under_the_couch_in_the_next_scene():
+    a = _scene("street", ("the couch lands on you", {"cast": [GUS], "action": [{"do": "land on", "what": "couch", "to": "gus"}]}))
+    b = _scene("street", ("You're cheering under the couch", {"cast": [dict(GUS, does="cheer")]}))
+    c = _scene("kitchen", ("later", {"cast": [GUS]}))
+    x, y, z = _orders(a, b, c)
+    assert y["cast"][0]["beats"]["seat"]["kind"] == "stuck" and any(o["kind"] == "couch" for o in y["objects"]) and "beats" not in z["cast"][0]

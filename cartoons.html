@@ -292,7 +292,7 @@ function ideas(p) {
     p.ideas.length ? p.ideas.map(i => el("div", {cls: "line"}, el("div", {}, el("h3", {}, i.title), el("p", {cls: "mute"}, i.hook)),
       el("div", {cls: "row"}, B("Make this one", "make", {project: p.id, idea: i.id}, "", busy || !S.blender)))) : el("p", {cls: "empty"}, "Jarvis is thinking some up. This takes a few minutes."))];
 }
-const KIND = {thing: "Thing", place: "Place", person: "Person", action: "Move"};
+const KIND = {thing: "Thing", place: "Place", person: "Person", action: "Move", touch: "Hands-on move"};
 function drawings() {
   const by = s => S.drawings.filter(d => s.includes(d.state)), use = by(["ready"]), off = by(["off"]), next = by(["wanted"]), hard = by(["failed"]), on = !!S.options.learn_new;
   const card = d => el("article", {cls: "tile"}, d.picture ? el("img", {cls: "try", src: `/cartoons/drawing/${d.id}?v=${d.changed}`, alt: "Test pictures of " + d.name, loading: "lazy"}) : null,

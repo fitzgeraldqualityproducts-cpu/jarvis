@@ -26,8 +26,8 @@ When a shot failed because it needed a thing, place, person or action that isn't
 badly placed prop isn't that: then the list stays empty. Something from this list of its own newer drawings that came out wrong itself also belongs there, by its name, with "wrong": {own}.
 
 JSON: {{"score": 1-10, "problems": [{{"shot": number, "level": "major|minor", "what": ""}}], "relevance": [{{"shot": number, "fits": 1-10}} for the shots under 7 only],
-"actions": [{{"shot": number, "no": [question numbers], "what": "what is seen instead, under 25 words"}}], "variety": 1-10 (angles, distances, actions), "missing": [{{"shot": number, "kind": "thing|place|person|action", "name": "1-3 plain words", "look": "what it is and looks like, one or two
-sentences; for an action what the body does", "wrong": "only for a drawing that exists"}}]}}"""
+"actions": [{{"shot": number, "no": [question numbers], "what": "what is seen instead, under 25 words"}}], "variety": 1-10 (angles, distances, actions), "missing": [{{"shot": number, "kind": "thing|place|person|action|touch", "name": "1-3 plain words", "look": "what it is and looks like, one or two
+sentences; for an action or touch what the body and hands do", "wrong": "only for a drawing that exists"}}]}}"""
 
 
 def technical(path, seconds, words):

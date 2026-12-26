@@ -21,6 +21,8 @@ Modules:
     write           story ideas, the story plan (three storylines, the funniest wins), scripts and the script quality gate
     artist          learns to draw what isn't on the lists yet, from the story's wishes and the last check's list of errors
     examples        the standard example stories the writer learns the sound from
+    drawable        the finished story against what can be drawn, before the voice: learns what is missing, or changes the line
+    moves           actions where hands touch something, as recipes: knock on, scrub, shake, poke... and the learned ones
     learn           keeps every draft and Connor's remarks, and gives the writer the lessons (weekly note in Obsidian)
     blender_worker  draws the shots (runs inside the blender environment)
     cover           the cover picture: the best drawings with the title on them

@@ -7,7 +7,7 @@ The lists grow by themselves: what Jarvis learned to draw (artist.py) counts as 
 import math
 import re
 
-from builder import action
+from builder import action, basics, moves
 from builder.feel import FEELS
 
 ROOM = {"middle": (0, -.1, 0), "left": (-.75, 0, 0), "right": (.75, -.1, 0), "front": (.1, -.75, 0), "back": (.1, .7, 0),
@@ -60,7 +60,8 @@ STAYS = ("stain", "fire", "smoke", "hole", "flood", "boxes", "pizza boxes", "lad
 ENTERS = ("drops", "drives", "pops", "escapes")
 WHOLE = ("flood", "papers", "ducks", "beam", "printer")          # one of each in a place, whatever spot it's given
 SMALL = ("phone", "glass", "bottle", "money", "toast", "cookie", "knife", "slipper", "hammer")
-BIG = ("truck", "car", "police car")                  # on the road, between the camera and the people: only in far shots
+BIG = ("truck", "car", "police car")                  # on the road, between the camera and the people: only in far shots; else at the curb behind them
+CURB = .95
 CAMERAS = ("wide", "medium", "close", "low", "high", "far", "thing", "face", "shoulder", "top")
 DISTANCE = {"wide": 4.0, "medium": 2.45, "close": 1.75, "low": 2.2, "high": 3.0, "two": 3.4, "far": 9.0, "face": 1.2, "shoulder": 2.4, "top": 1.75}      # as in blender_worker.camera
 MOVES = ("push", "crash", "pull", "slide", "shake", "still", "track", "pan", "tilt", "arc")
@@ -98,13 +99,13 @@ def names():
     from builder import artist
     more = {k: list(artist.ready(k)) for k in artist.KINDS}
     return (f"places: {', '.join([*PLACES, *more['place']])}. people: {', '.join([*CAST, *more['person']])}. actions: {', '.join([*DOES, *more['action']])}. "
-            f"things: {', '.join([*THINGS, *more['thing']])}.")
+            f"things: {', '.join([*THINGS, *more['thing']])}. actions that touch something (kind touch): {', '.join([*action.VERBS, *moves.offered()])}.")
 
 
 def menu(new=False):
     """The lists as the writer reads them, with what was learned since. new: it may also ask for something that isn't there yet (artist.INVITE)."""
     from builder import artist
-    return _menu() + action.MENU + artist.menu() + (artist.INVITE if new and artist.on() else "")
+    return _menu() + action.menu() + artist.menu() + (artist.INVITE if new and artist.on() else "")
 
 
 def _menu():
@@ -401,6 +402,7 @@ def _play(cast, props, shot, seconds, spots):
 
 def order(shot, place, night, seconds, out, seed=0):
     """The drawing order for blender_worker.py, with the choreography of its actions (action.py)."""
+    shot = basics.cleared(shot)
     spots = places()[place]["spots"]
     if any(k in shot for k in ("action", "world")) and not shot["cast"] and not shot["things"]:      # only the thing itself: a toilet that explodes
         first = next((w["kind"] for w in shot.get("world") or []), None) or next((a["to"] for a in shot.get("action") or [] if a["to"]), None)
@@ -543,6 +545,8 @@ def _order(shot, place, night, seconds, out, seed=0):
             if near:
                 p["at"] = [round(near["at"][0] - .27, 3), round(near["at"][1] - .2, 3), 1.7]
                 p["size"] = max(p["size"], .9) if t["kind"] in SMALL else min(p["size"], .8)
+        if t["kind"] in fix.get("near", ()):
+            p["size"] = round(p["size"] * 2.2, 3)
         if t["enters"]:
             p[t["enters"]] = True if t["enters"] in ("drops", "pops", "escapes") else (-7.0 if spot[0] < 0 else 7.0)
         props.append(p)
@@ -552,6 +556,7 @@ def _order(shot, place, night, seconds, out, seed=0):
         if lies and p is not lies and t["kind"] in OBJECTS and p["at"][2] < .4 and not p.get("face") and abs(p["at"][0] - lies["at"][0]) < 1.15 and abs(p["at"][1] - lies["at"][1]) < .6:
             p["at"] = [lies["at"][0] - .3, lies["at"][1] - .36, .43]
             p["size"], moved[t["spot"]] = min(p["size"], .9), p["at"]
+    basics.beside(props, cast, shot)
     _play(cast, props, shot, seconds, spots)
     for p in cast:                                                  # a megaphone at the mouth is seen from the side, or it's all there is to see of the face
         if "megaphone" in p.get("holds", {}) and "announce" in (p["does"], (p.get("next") or [None])[0]) and abs(p["turn"]) < 48 and not p.get("on"):
@@ -641,7 +646,7 @@ def _order(shot, place, night, seconds, out, seed=0):
         back = {"far": 1.15, "high": .85}.get(cam["shot"], .7)      # near enough to read the roofs
     if view in ("medium", "low", "wide") and len(cast) > 1 and place != "town" and not (cam.get("tight") and view != "wide"):
         xs = [c["at"][0] for c in cast]
-        if max(xs) - min(xs) > 1.5 and view != "wide":              # they talk to each other, not across a hall
+        if max(xs) - min(xs) > 1.5 and (view != "wide" or fix.get("gather")):              # they talk to each other, not across a hall
             mid, squeeze = sum(xs) / len(xs), 1.5 / (max(xs) - min(xs))
             for c in cast:
                 c["at"][0] = round(mid + (c["at"][0] - mid) * squeeze, 3)
@@ -688,7 +693,12 @@ def _order(shot, place, night, seconds, out, seed=0):
             cast = []                                               # half a person at the edge only distracts
             found["toss"] = 4 * found.get("toss", 1)                # its pages fly well past the words on it
     if view != "far" and place == "street":
+        curb = next((p for p in props if p["kind"] in BIG), None)
         props = [p for p in props if p["kind"] not in BIG]
+        if curb and view not in ("thing", "screen") and cast and all(c["at"][1] < CURB - .8 for c in cast):      # parked behind the people: the words are about it
+            mid = sum(c["at"][0] for c in cast) / len(cast)
+            curb["at"][:2] = [round(mid + (.75 if len(cast) < 2 else .1), 3), CURB]
+            props.append(curb)
     big = [p for p in props if p["kind"] in BIG]
     if big and view == "far":                                       # one vehicle at a time, with the people beside it, not behind it
         keep = max(big, key=lambda p: (p["kind"] == "truck", p.get("start", 0)))
@@ -716,6 +726,8 @@ def _order(shot, place, night, seconds, out, seed=0):
     for p in cast:                                                  # alone with a megaphone: turned away from the side the camera is on
         if len(cast) == 1 and "megaphone" in p.get("holds", {}) and "announce" in (p["does"], (p.get("next") or [None])[0]) and not p.get("on"):
             p["turn"] = -52 if angle > 0 or not angle and p["turn"] < 0 else 52
+    if fix.get("turn") and view in ("medium", "close", "low", "two", "wide", "face"):      # past whatever stood in between
+        angle = fix["turn"]
     move, goer = cam["move"], next((c for c in cast if c["does"] in GOES and focus == c["who"]), None)
     if goer and view in ("medium", "close", "low", "face", "high"):
         move = "track"                                              # beside them all the way

@@ -7,7 +7,7 @@ import time
 
 import numpy as np
 
-from builder import action, blender, compose, db, delivery, feel, noises, options, stage, video_dir
+from builder import action, basics, blender, compose, db, delivery, feel, noises, options, stage, video_dir
 
 VOICE = {"am_liam": .75, "am_fenrir": .25}  # Kokoro voices and how much of each
 SPEED, PITCH = 1.05, 1.0                 # pitch 1.06 = 6% higher, at the same speed
@@ -24,6 +24,8 @@ UNSURE = .3                              # how badly the listener may understand
 TAKES = 3                                # times every line is recorded; delivery.choose() keeps the ones that sound like one person telling one story
 SLOW = 600                               # a take of the whole story that took longer than this many seconds: no more takes
 END = 0.7                                # the last picture holds this long after the last word
+TURNS = 6                                 # rehearsals of one shot at most
+LATER, EARLIER, LEAST = .6, .35, .9         # seconds an action may stay after its words, start before them, and what a neighbour keeps
 SEEN = .6                                # the person a shot is about has their face in the picture this share of the time
 BATCH_S = 6.0                            # seconds of cartoon drawn per turn on the graphics card, so the studio never waits long
 
@@ -297,12 +299,32 @@ def estimate(say, a, b):
     return [[round(a + n[i] * (b - a), 3), round(a + n[i + 1] * (b - a), 3), w] for i, w in enumerate(ws)]
 
 
+def room(shots, said):
+    """When each shot starts. A cut lands as its first word starts, but an action that has less time than it takes to be seen gets some from its neighbours: it stays
+    a little into the next sentence, or starts a little before its own."""
+    at, k = [], 0
+    for x in shots:
+        at.append(0.0 if not at else said["words"][min(k, len(said["words"]) - 1)][0] - .04)
+        k += len(x["say"].split())
+    at.append(said["seconds"])
+    needs = [action.seconds_for(x) for x in shots]
+    for i, need in enumerate(needs):
+        for side, most in ((1, LATER), (-1, EARLIER)):
+            lacks, j = need - (at[i + 1] - at[i]), i + side
+            if lacks > .05 and 0 <= j < len(shots) and not needs[j] and not shots[j].get("pause"):
+                more = min(lacks, most, at[j + 1] - at[j] - LEAST)
+                if more > 0:
+                    at[i + (side > 0)] += side * more
+    return at
+
+
 def timeline(script, said, fps):
     """The script's shots with damage carried on and exact lengths: each cut lands as its first word starts, on a whole frame."""
-    out, k = [], 0
-    for s in stage.carry(script["scenes"]):
+    scenes = stage.carry(script["scenes"])
+    out, k, begins = [], 0, room([x for s in scenes for x in s["shots"]], said)
+    for s in scenes:
         for j, x in enumerate(s["shots"]):
-            t = 0.0 if not out else said["words"][min(k, len(said["words"]) - 1)][0] - .04
+            t = begins[len(out)]
             ws, cast = x["say"].split(), []
             for c in x["cast"]:
                 if c.get("next"):                              # the second action starts on its word
@@ -326,58 +348,59 @@ def timeline(script, said, fps):
 
 
 def rehearse(shots, folder, beat=lambda s: None):
-    """The shots, after a look through the camera before anything is drawn (no pictures, no Claude calls). When the person a shot is about is out of
-    the picture or hidden, the camera steps back or goes wide until they're seen. Returns (shots, what was changed)."""
+    """The shots, after a look through the camera before anything is drawn (no pictures, no Claude calls). What's wrong with the basics (basics.py) is put right here: somebody steps
+    nearer to what they touch, a thing leaves a face, the camera moves until everybody is seen. Returns (shots, what was changed)."""
     from studio import engines
     o = options.all()
     if not o["rehearse"] or blender.RUNNER:
         return shots, []
     fps, w, h = o["draw_fps"], 270, 480
     plan = lambda x, i: stage.order(x, x["place"], x["night"], x["seconds"], folder / "rehearsal", seed=i)      # noqa: E731
-    keys = [_digest([{k: v for k, v in plan(x, i).items() if k != "out"}, fps]) for i, x in enumerate(shots)]
-    path, version = folder / "rehearsal.json", "shots 2 " + _worker_version()
-    known = _done(path, version) or {}                         # {a shot's key: [its fix, still hidden, what's wrong with its action]}: after new pictures only those are rehearsed again
+    keys = [_digest([x["say"], {k: v for k, v in plan(x, i).items() if k != "out"}, fps]) for i, x in enumerate(shots)]
+    path, version = folder / "rehearsal.json", "shots 3 " + _worker_version()
+    known = _done(path, version) or {}                         # {a shot's key: [its fix, still hidden, what's still wrong]}: after new pictures only those are rehearsed again
     around = [{"back": 1.25}, {"turn": 24}, {"turn": -24}, {"turn": 40, "back": 1.1}]        # for a shot with an action: look at it from somewhere else
-    trouble, does = {}, lambda x: action.moments(x) is not None      # noqa: E731
-    tries = [{"back": 1.25}, {"shot": "medium", "back": 1.15}, {"shot": "wide"}]
-    hidden = set()
-    fixes, best, todo = {}, {}, [i for i, x in enumerate(shots) if (x["cast"] and x["camera"]["shot"] != "thing" or does(x)) and keys[i] not in known]
-    asked = list(todo)
-    fixed = lambda i, turn: (around if does(shots[i]) else tries)[turn - 1]      # noqa: E731
-    for turn in range(len(around) + 1):
+    tries = [{"back": 1.25}, {"shot": "medium", "back": 1.15}, {"shot": "wide"}, {"turn": 28}, {"turn": -28}]
+    does = lambda x: action.moments(x) is not None      # noqa: E731
+    asked = [i for i, x in enumerate(shots) if (x["cast"] or x["things"]) and keys[i] not in known]
+    best = {i: (-9, None, []) for i in asked}                  # {shot: (how good, its fix, what's wrong)}
+    sure, cams, now, todo = {i: {} for i in asked}, {i: 0 for i in asked}, {i: None for i in asked}, list(asked)
+    for turn in range(TURNS):
         if not todo:
             break
         beat("Rehearsing the shots" if not turn else "Moving the camera so everybody is seen")
-        here = [dict(shots[i], fix=fixed(i, turn)) if turn else shots[i] for i in todo]
+        here = [dict(shots[i], fix=now[i]) if now[i] else shots[i] for i in todo]
+        orders = [plan(x, i) for x, i in zip(here, todo)]
         try:
             with engines.heavy("the cartoon's rehearsal (Blender)"):
-                seen = blender.rehearse([plan(x, i) for x, i in zip(here, todo)], w, h, fps)
+                seen = blender.rehearse(orders, w, h, fps)
         except blender.BlenderError as e:                       # a rehearsal is a bonus: the shots can be drawn without it
             print(f"(cartoon: no rehearsal: {e})", flush=True)
             return shots, []
         left = []
-        for i, x, (s, acts) in zip(todo, here, seen):
-            if does(x):                                         # what matters is that the action is seen, not every face
-                bad = action.judge(acts)
-                good = 1 - max((b for _, b in bad), default=0)
-                if i not in best or good > best[i] + .1:
-                    best[i], trouble[i] = good, "; ".join(dict.fromkeys(t for t, _ in bad))
-                    fixes[i] = fixed(i, turn) if turn else None
-                if good < SEEN and turn < len(around) and not any("reach" in t for t, _ in bad):      # a hand that's too far off isn't the camera's fault
-                    left.append(i)
+        for i, x, order, (s, acts) in zip(todo, here, orders, seen):
+            wrong = [r for r in basics.judge(x, order, s, acts) if r[1] > 1 - SEEN]
+            good = -sum(r[1] for r in wrong)
+            if good > best[i][0] + .1:
+                best[i] = good, now[i], wrong
+            if not wrong:
                 continue
-            who = plan(x, i)["camera"]["on"]
-            rows = [s[who]] if isinstance(who, str) and who in s else list(s.values())
-            good = min((min(r["in"], r["free"]) for r in rows), default=1)
-            if i not in best or good > best[i] + .1:
-                best[i] = good
-                fixes[i] = fixed(i, turn) if turn else None
-            if good < SEEN and turn < len(tries):
-                left.append(i)
-        hidden |= {i for i in todo if i not in left and best.get(i, 1) < SEEN and not does(shots[i])}
+            more = {}
+            for _, _, fix in wrong:                             # what's surely wrong first, then other places for the camera
+                more = basics.merged(more, fix)
+            first, ways = basics.merged(sure[i], more), around if does(x) else tries
+            if first != sure[i]:
+                sure[i], now[i] = first, {**first, **({"back": 1.15} if "bring" in more else {})}
+            elif cams[i] < len(ways) and not any("reach" in r[0] for r in wrong):      # a hand that's too far off isn't the camera's fault
+                sure[i] = {k: v for k, v in (best[i][1] or {}).items() if k in basics.FIXES}      # only what helped
+                now[i], cams[i] = {**sure[i], **ways[cams[i]]}, cams[i] + 1
+            else:
+                continue
+            left.append(i)
         todo = left
     if asked:
-        known = _done(path, version, {**known, **{keys[i]: [fixes.get(i), i in hidden, trouble.get(i, "")] for i in asked}})
+        said = lambda i: "; ".join(dict.fromkeys(r[0] for r in best[i][2]))      # noqa: E731
+        known = _done(path, version, {**known, **{keys[i]: [best[i][1], any("face is hidden" in r[0] or "out of the picture" in r[0] for r in best[i][2]) and not does(shots[i]), said(i)] for i in asked}})
     mine = {i: known[k] for i, k in enumerate(keys) if k in known}
     got = {"fix": {str(i): r[0] for i, r in mine.items() if r[0]}, "hidden": [i + 1 for i, r in mine.items() if r[1]], "actions": {str(i + 1): r[2] for i, r in mine.items() if r[2]}}
     return [dict(x, **({"fix": got["fix"][str(i)]} if str(i) in got["fix"] else {}), **({"trouble": mine[i][2]} if i in mine and mine[i][2] else {})) for i, x in enumerate(shots)], got

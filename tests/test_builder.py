@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from builder import compose, db, examples, noises, original, stage, write
+from builder import compose, db, examples, noises, options, original, stage, write
 from studio import claude, jobs
 
 WORKER = Path(__file__).resolve().parent.parent / "builder" / "blender_worker.py"
@@ -18,6 +18,7 @@ WORKER = Path(__file__).resolve().parent.parent / "builder" / "blender_worker.py
 def fresh(tmp_path, monkeypatch):
     monkeypatch.setenv("JARVIS_STUDIO_DATA", str(tmp_path))
     db.reset_connections()
+    monkeypatch.setitem(options.DEFAULTS, "story_check", 0)        # its one extra call has tests of its own (test_drawable.py)
     yield
     db.reset_connections()
 
@@ -64,7 +65,7 @@ def test_a_truck_never_parks_between_the_camera_and_the_people():
     cast = [{"who": "gus", "spot": "middle", "does": "stand"}]
     near = _order("street", cast=cast, things=things, camera={"shot": "medium", "on": "gus"})
     far = _order("street", cast=cast, things=things, camera={"shot": "far"})
-    assert not near["props"] and [p["kind"] for p in far["props"]] == ["truck"]
+    assert all(p["at"][1] > near["cast"][0]["at"][1] + .7 for p in near["props"]) and [p["kind"] for p in far["props"]] == ["truck"]      # parked behind him
     assert far["props"][0]["at"][0] - far["cast"][0]["at"][0] > 2
 
 
