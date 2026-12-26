@@ -1600,6 +1600,17 @@ def test_a_tidy_story_is_polished_once_into_chaos_and_never_dropped_for_it(monke
     assert len(asked) == 4 and "too tidy" in asked[2] and all(write.CHAOS in a for a in asked)
 
 
+def test_a_passed_story_is_polished_and_an_earlier_failed_one_never_comes_back(monkeypatch):
+    # 2026-12-25: a draft with 7.6 failed because its trouble stood still, the rewrite passed with 7.2, and the polish then worked on the failed one again.
+    _, vid = _project()
+    flat = dict(FINE, scores=dict.fromkeys(write.SCORES, 9), steps=[dict(x, trouble=4) for x in TROUBLE])
+    tidy = dict(FINE, scores=dict.fromkeys(write.SCORES, 7.5), steps=[dict(x, at_once=1) for x in TROUBLE])
+    second = dict(GOOD, title="The second one")
+    asked = _answers(monkeypatch, [GOOD, flat, second, tidy, second, dict(FINE, steps=TROUBLE)])
+    write.write(vid)
+    assert len(asked) == 6 and "The second one" in asked[4] and "too tidy" in asked[4] and "stands still" not in asked[4]
+
+
 def test_the_wildest_storyline_wins_when_they_are_equally_funny(monkeypatch):
     p, vid = _project()
     calm, wild = _line("a calm one"), dict(_line("a wild one"), pileup="the bus, the choir and the fire meet on gus")

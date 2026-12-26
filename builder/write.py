@@ -83,7 +83,9 @@ CHAOS = """IT HAS TO BE CHAOS (the channel's owner asked for it), not a row of n
   question, nobody just stands and watches.
 - THE PILE-UP, around three quarters in: everything that went wrong so far crashes into everything else in one place, at least three things at once, with gus in the middle
   of it, told in one or two breathless sentences. Then the turn at the end.
-- FAST: the first disaster has already happened by the third sentence, and after that something new breaks, lands, burns, escapes or grabs him in nearly every sentence.
+- FAST START: the first disaster has already happened by the third sentence.
+- IT STACKS, it isn't a chase from place to place. Chaos comes from the same few troubles still going on together, not from more events. A new window, box, roof and truck that each
+  get half a sentence and are gone again is a summary, not chaos. Every big moment gets room: what happens, how it hits gus, and what the teller blurts about it. No room? Cut a step, never rush one.
 Chaos is not confusion. It's all still the one silly rule, with the same few people coming back worse, and a listener always knows why each thing happened.
 Tame: "The smoke wakes your neighbor, so you say it's a party, and he goes home to get a cake."
 Chaos: "The smoke wakes your neighbor, you yell that it's a party, and now he's dancing in the smoke with his whole bowling team while your curtains are on fire." """
@@ -103,7 +105,7 @@ like a list of captions, rewrite it.
 - Change the length all the time: a long rolling one, a middle one, a short one for the punch. None over 40 words, a voice runs out of breath. Never two very short
   sentences in a row, unless they're a blurt.
 - Present tense, told to "you". Never say the name gus, never "you're drunk", and no repeated catchword ("wait", "so" every time).
-- One chain of cause and effect: every step happens BECAUSE of the last fix. Five or six steps, each told in a sentence or two; a step that needs explaining is the wrong step.
+- One chain of cause and effect: every step happens BECAUSE of the last fix. Four or five steps, each with two or three sentences to happen in; a step that needs explaining is the wrong step.
 - ONE LISTEN: nobody can rewind. The first two sentences say where you are, what you want, and the one thing that stops you, and that one
   thing stays the only obstacle to the end. No second rule halfway, no new reason why you can't just walk away.
 - Every sentence starts from what the last one ended on. If a friend would ask "wait, why?" or "who's that?" between two sentences, the
@@ -138,7 +140,8 @@ Its angle is only a first thought. Keep the opening mistake and drop the rest if
 
 Sketch THREE storylines for this idea. Don't write the script yet. For each one, find the ENDING first: one last moment that turns the
 story around, that nobody sees coming, and that makes sense because of something planted early on. Then find the steps that lead there,
-five or six, each one happening BECAUSE of the last fix, each one a jump bigger, with the trouble of the steps before it still going on. Nobody turns up out of nowhere.
+four or five, each one happening BECAUSE of the last fix, each one a jump bigger, with the trouble of the steps before it still going on. The whole
+thing is told in under ninety seconds, so one step is one event, not three. Nobody turns up out of nowhere.
 Then the PILE-UP, the wildest moment, right before the ending: everything that went wrong meets in one place. A storyline without one isn't finished. A pun
 can be the last line, but a pun alone isn't an ending: something has to turn around.
 At least two of the three run on ONE SILLY RULE: something ridiculous that the first line sets up and that stays true to the end (a
@@ -250,7 +253,8 @@ FOR COMPARISON, so don't ask for their events:
 which; empty otherwise. A gag or two in common, the police, a neighbor or a town in trouble isn't borrowing: put that in "fixes".
 
 Judge the story it is and make that one work: never ask for another plot, for more steps, or for new people or props to make it bigger. When it's
-too tame, ask for what's there already to go further: the same people doing something wilder, earlier trouble that keeps going, a bigger landing. The
+too tame, ask for what's there already to go further: the same people doing something wilder, earlier trouble that keeps going, a bigger landing. When it rushes from event to event, say which
+step to cut, so the others get room. The
 pictures are planned later, so say nothing about shots, signs or cameras. Long rolling sentences are wanted here, next to short ones; don't ask for a story in short sentences.
 {before}{said}
 First find what's wrong and what works, then score 1-10 (8 = ready to film): logic (does each step cause the next?), flow (read aloud, does one sentence lead
@@ -331,7 +335,7 @@ def plan(p, idea, video_id, dropped=()):
         if not isinstance(x, dict) or not isinstance(x.get("steps"), list):
             continue
         line = {k: _whole(x.get(k), 400) for k in ("joke", "rule", "gag", "opening", "planted", "pileup", "ending", "last_line")}
-        line["steps"] = [_whole(t, 300) for t in x["steps"] if str(t or "").strip()][:6]
+        line["steps"] = [_whole(t, 300) for t in x["steps"] if str(t or "").strip()][:5]
         if not (line["joke"] and line["ending"] and line["steps"]):
             continue
         raw = x.get("scores") if isinstance(x.get("scores"), dict) else {}
@@ -597,7 +601,7 @@ def tame(steps):
     if most >= AT_ONCE:
         return None
     return (f"it's too tidy: never more than {most:.0f} thing{'' if most == 1 else 's'} going wrong at the same moment. Let the earlier trouble keep going while the next one starts, bring the same "
-            "people back worse, and let it all crash together in one breathless sentence right before the ending")
+            "people back worse, and let it all crash together in one breathless sentence right before the ending. Add no new events for it")
 
 
 def story_problems(project, title, text, video_id=None, most=LONGEST):
@@ -841,7 +845,7 @@ def _story(video_id, p, idea, plot, draft, notes, verdict, tries, turn, beat):
             db.update("videos", video_id, title=draft["title"] or idea["title"])
         kept = db.video(video_id)["meta"].get("polished")
         notes = story_problems(p, draft["title"], draft["story"], video_id, POLISHED if kept else LONGEST)
-        verdict, seen, wrote, why = None, None, draft, notes
+        verdict, seen, wrote, why, polishing = None, None, draft, notes, False
         if notes and kept:                                    # the polished one fails a basic check
             draft, notes, verdict = kept["script"], [], kept["judge"]
         if not notes and not verdict:
@@ -855,6 +859,7 @@ def _story(video_id, p, idea, plot, draft, notes, verdict, tries, turn, beat):
                 # A story can score well and still lose people: the pizza story passed with 7.4, and Connor said it could flow better. It has
                 # passed, so this costs one rewrite and never the story. As a pass mark the gaps were too strict: 3 or more in all of the
                 # five stories tried, the approved ones too (2026-12-23).
+                polishing = True
                 db.merge_meta(video_id, polished={"script": draft, "judge": verdict})
                 notes = why = (["it's good and has passed; only polish it, and keep its events, their order and its ending"] +
                                (["a listener gets lost here, so close these by cutting or by setting up earlier: " + "; ".join(verdict["gaps"][:5])] if len(verdict["gaps"]) > GAPS else []) +
@@ -864,7 +869,9 @@ def _story(video_id, p, idea, plot, draft, notes, verdict, tries, turn, beat):
             best = db.video(video_id)["meta"].get("best")
             if best and "story" not in best["script"]:                            # kept by the older way of writing
                 best = None
-            if notes and best and best["average"] > verdict["average"]:      # the rewrite made it worse: go on from the better one
+            if polishing:                                          # it passed: an earlier draft that failed with a higher average doesn't come back
+                pass
+            elif notes and best and best["average"] > verdict["average"]:      # the rewrite made it worse: go on from the better one
                 draft, notes, verdict = best["script"], best["fixes"], best["judge"]
             elif notes:
                 db.merge_meta(video_id, best={"average": verdict["average"], "script": draft, "fixes": notes, "judge": verdict})
