@@ -127,8 +127,9 @@ def cleared(shot):
     c = next((c for c in shot["cast"] if c["who"] == shot["camera"]["on"]), next(iter(shot["cast"]), None))
     kind = next((t["kind"] for t in shot["things"] if t["kind"] in fix.get("bring", ()) and t["kind"] in stage.HOLDS and not t.get("text")), None)
     if kind and not c["holds"] and not shot.get("action") and c["does"] not in stage.LYING and kind not in [w["kind"] for w in shot.get("world") or []]:
-        shot = dict(shot, things=[t for t in shot["things"] if t["kind"] != kind], cast=[dict(q, holds=kind, **({"does": "hold", "next": None} if q["does"] in action.HANDS_ON_FACE else {})) if q is c else q for q in shot["cast"]],
-                    camera=dict(shot["camera"], to=None, move="push") if shot["camera"]["move"] == "pan" else shot["camera"])
+        shot = dict(shot, things=[t for t in shot["things"] if t["kind"] != kind], cast=[dict(q, holds=kind, **({"does": "hold", "next": None} if q["does"] in action.HANDS_ON_FACE else {})) if q is c else q for q in shot["cast"]])
+    if fix.get("bring") and shot["camera"]["move"] == "pan":         # it isn't over there any more
+        shot = dict(shot, camera=dict(shot["camera"], to=None, move="push"))
     if fix.get("lower"):
         shot = dict(shot, cast=[dict(c, does="hold", next=None) if c["who"] in fix["lower"] else c for c in shot["cast"]])
     return shot
@@ -143,9 +144,9 @@ def beside(props, cast, shot):
     for i, p in enumerate(p for p in props if p["kind"] in bring and not p.get("face") and not p.get("wear")):
         side = -1 if any(c is not near and 0 < c["at"][0] - near["at"][0] < 1.2 for c in cast) else 1
         small = p["kind"] in stage.SMALL
-        p["at"] = [round(near["at"][0] + side * ((.42 if small else .85) + .3 * i), 3), round(near["at"][1] - (.2 if small else 0), 3), 1.05 if small else 0]
+        p["at"] = [round(near["at"][0] + side * ((.42 if small else .85) + .3 * i), 3), round(near["at"][1] - (.2 if small else 0), 3), 1.2 if small else 0]
         if small:
-            p["size"] = max(1.0, p.get("size", 1))
+            p["size"] = max(1.7, p.get("size", 1))
 
 
 def stepped(cast, fix):

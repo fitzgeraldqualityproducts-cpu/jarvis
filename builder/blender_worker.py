@@ -3368,7 +3368,7 @@ def measure(shot, people):
                 hit, _, _, _, o, _ = s.ray_cast(dep, eye, (q - eye).normalized(), distance=(q - eye).length + .5)
                 free += not hit or _name(o) == e["jv"]
             was = sight.get(e["jv"], (0, 0))
-            sight[e["jv"]] = max(was[0], int(bool(at))), max(was[1], int(free >= 3))
+            sight[e["jv"]] = max(was[0], int(bool(at))), max(was[1], int(free >= 2))
         for name, (inside, free) in sight.items():
             things[name]["in"] += inside / len(marks)
             things[name]["free"] += free / len(marks)
