@@ -416,6 +416,9 @@ def _order(shot, place, night, seconds, out, seed=0):
     fix = shot.get("fix") or {}
     if fix.get("shot"):
         shot = dict(shot, camera=dict(shot["camera"], shot=fix["shot"], move="push"))
+    if shot["camera"]["shot"] == "thing" and not shot["camera"].get("on") and shot["things"]:      # a close look at a thing, but the plan forgot which one
+        said = basics.named(shot.get("say") or "", [t["kind"] for t in shot["things"]])
+        shot = dict(shot, camera=dict(shot["camera"], on=next((t["spot"] for t in shot["things"] if t["kind"] in said), shot["things"][0]["spot"])))
     spots, own = places()[place]["spots"], {k: learned(k) for k in ("thing", "place", "person", "action")}
     cast, props = [], []
     piles = {}                                                      # two who fall in the same place: one on top of the other, the star at the bottom
