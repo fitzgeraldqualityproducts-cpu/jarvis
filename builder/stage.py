@@ -38,7 +38,7 @@ PLACES = {
     "space": {"about": "space, high above the Earth, everybody floats (for astronauts who can see the mess from up there)",
               "spots": {"middle": (0, -.1, 0), "left": (-.42, 0, 0), "right": (.42, -.1, 0), "front": (.1, -.75, 0)}},
 }
-CAST = {"gus": "the star: young man, messy blond hair, teal hoodie, jeans, red sneakers", "wife": "his wife",
+CAST = {"gus": "the star: young man, messy blond hair, teal hoodie, jeans, red sneakers", "wife": "his wife (in a white wedding dress and veil in every scene whose words say bride, veil, altar, wedding or wedding dress)",
         "neighbor": "old neighbour in a pink robe and curlers", "cop": "police officer", "worker": "worker in a helmet",
         "mailman": "mailman in light blue with a cap", "boss": "his boss in a dark suit", "brother": "his brother-in-law: red shirt, big beard", "astronaut": "astronaut in a white space suit"}
 DOES = ("stand", "wave", "panic", "scream", "pour", "hips", "hold", "stumble", "swat", "raise", "point", "walk", "run", "facepalm", "shrug",
@@ -51,10 +51,10 @@ LYING = ("sleep", "fly", "carried", "crawl")
 AIMED = ("kick", "shove", "reach", "point", "hug", "pull", "knock", "throw", "pick up", "swat")      # done to somebody or something: they face it
 HITS = {"kick": .34, "shove": .36, "swat": .46, "knock": .13}                 # when it lands, seconds after the action starts
 MOODS = ("neutral", "happy", "smug", "worried", "shocked", "angry", "dead inside", "scream", "confused", "sad", "scared", "excited", "disbelief", "frustrated")
-HOLDS = ("bottle", "glass", "slipper", "phone", "bucket", "pan", "hammer", "money", "pizza", "cake", "sign", "duck", "cat", "paper", "megaphone", "dog", "cookie", "clock", "knife", "parcel", "notice", "remote", "vase")
+HOLDS = ("bottle", "glass", "slipper", "phone", "bucket", "pan", "hammer", "money", "pizza", "cake", "sign", "duck", "cat", "paper", "megaphone", "dog", "cookie", "clock", "knife", "parcel", "notice", "remote", "vase", "cone")
 OBJECTS = ("bottle", "glass", "slipper", "bucket", "phone", "pan", "hammer", "pizza", "money", "cake", "sign", "boxes", "pizza boxes", "ladder", "cat",
            "duck", "hole", "car", "police car", "truck", "toast", "paper", "screen", "printer", "megaphone", "dog", "beam", "cookie", "chair", "clock", "bed", "knife", "parcel",
-           "notice", "remote", "vase", "stool", "tv", "toilet", "bathtub", "couch", "fridge")
+           "notice", "remote", "vase", "cone", "stool", "tv", "toilet", "bathtub", "couch", "fridge")
 THINGS = OBJECTS + ("papers", "stain", "fire", "smoke", "mosquito", "tag", "flood", "crowd", "jet", "paint", "ducks")
 STAYS = ("stain", "fire", "smoke", "hole", "flood", "boxes", "pizza boxes", "ladder", "truck", "police car", "crowd", "jet", "papers", "printer", "paint", "ducks", "beam", "bed")   # damage doesn't undo itself
 ENTERS = ("drops", "drives", "pops", "escapes")
@@ -113,7 +113,7 @@ def _menu():
     return (f"PLACES:\n{places}\nPEOPLE: " + "; ".join(f"{k} ({v})" for k, v in CAST.items()) +
             f"\nACTIONS: {', '.join(DOES)}\nMOODS: {', '.join(MOODS)}\nCAN HOLD: {', '.join(HOLDS)}"
             f"\nTHINGS: {', '.join(THINGS)}. Each takes size 0.5-3 and color #hex. flood = liquid of any colour over the whole floor, size = "
-            f"how deep; papers = loose sheets piling up over the whole floor, size = how deep (3 = up to the neck); boxes = moving boxes, pizza boxes = stacks of them (size = how many); hole = smashed wall (spot wall); jet = liquid bursting from it (same spot); sign, tag, truck, paper and screen show \"text\" (12 letters). screen = the email on an office computer (left desk or right desk, camera thing on that desk). sleep = lies asleep with Zzz, on the bed when there's one in the same spot; clock = a ringing alarm clock; bed = a whole bed (set it up in any room to make a bedroom); a phone among the THINGS with \"text\" is a big phone showing that message (camera thing); carried = hangs limp in the arms of the other person in the shot; fly = launched through the air. parcel = one box to deliver, carried in both arms with the action carry, \"text\" = the name on it. Someone who holds a sign or paper gets \"text\" too; a paper leaves the face free, a sign covers it. A pizza, cookie or cake in the spot \"in front of face\" is in the mouth of whoever the camera is on. printer = an office printer gone mad, throwing pages (its \"text\" = a big red button that says that). paint = \"text\" painted on every roof (town) or across the Earth (space). ducks = a crowd of hopping rubber ducks over the whole floor, size = how many. dog = a small fluffy white dog, wagging (\"text\" hoodie or tie dresses him, cookie puts one in his mouth). chair = the boss's big swivel chair; a dog, cat or duck in the same spot sits in it. beam = a low wooden beam across the room at forehead height, \"text\" on its sign. megaphone is held with the action announce. Town signs go on roof left, roof right, roof near and far.  enters: drops (falls in), "
+            f"how deep; papers = loose sheets piling up over the whole floor, size = how deep (3 = up to the neck); boxes = moving boxes, pizza boxes = stacks of them (size = how many); hole = smashed wall (spot wall); jet = liquid bursting from it (same spot); sign, tag, truck, paper and screen show \"text\" (12 letters). screen = the email on an office computer (left desk or right desk, camera thing on that desk). sleep = lies asleep with Zzz, on the bed when there's one in the same spot; clock = a ringing alarm clock; bed = a whole bed (set it up in any room to make a bedroom); a phone among the THINGS with \"text\" is a big phone showing that message (camera thing); carried = hangs limp in the arms of the other person in the shot; fly = launched through the air. parcel = one box to deliver, carried in both arms with the action carry, \"text\" = the name on it. Someone who holds a sign or paper gets \"text\" too; a paper leaves the face free, a sign covers it. A pizza, cookie or cake in the spot \"in front of face\" is in the mouth of whoever the camera is on. cone = the white plastic cone a vet puts round a neck: with \"put\" to a person, or with the words \"wearing a cone\", they have it on. printer = an office printer gone mad, throwing pages (its \"text\" = a big red button that says that). paint = \"text\" painted on every roof (town) or across the Earth (space). ducks = a crowd of hopping rubber ducks over the whole floor, size = how many. dog = a small fluffy white dog, wagging (\"text\" hoodie or tie dresses him, cookie puts one in his mouth). chair = the boss's big swivel chair; a dog, cat or duck in the same spot sits in it. beam = a low wooden beam across the room at forehead height, \"text\" on its sign. megaphone is held with the action announce. Town signs go on roof left, roof right, roof near and far.  enters: drops (falls in), "
             f"drives (rolls in), pops (jumps up, like toast), escapes (flies out through the window). Stay until \"gone\" lists them: {', '.join(STAYS)}."
             f"\nLAMP: \"lamp_falls\": true in a living_room shot knocks the lamp over; it stays down."
             f"\nCAMERA: {', '.join(CAMERAS)} (thing = a close look at one thing; far = the whole street, or the town from much higher up); moves: {', '.join(MOVES)}"
@@ -199,12 +199,16 @@ def _thing(t, spots):
             "color": color if re.fullmatch(r"#[0-9a-fA-F]{6}", color) else "", "enters": _pick(t.get("enters"), ENTERS, "")}
 
 
+BRIDE = re.compile(r"\b(?:brides?|veil|altar|vows|wedding(?! ring| invit| cake| photo| pic))\b", re.I)
+
+
 def carry(scenes):
     """The same scenes with damage carried on: a fire, flood or fallen lamp is still there in the next shot of that place, unless
     the shot says it's gone. Shots seen again show it as it was left (no second falling lamp, no flood rising from nothing)."""
     out, left = [], {}
     for s in scenes:
         fallen = set()                                              # who lies on the floor since an earlier shot
+        bride = any(BRIDE.search(x.get("say") or "") for x in s["shots"])
         shots, dirty = [], {}                                       # who is covered in what, to the end of the scene
         for x in s["shots"]:
             was = left.setdefault(s["place"], {"things": {}, "lamp": False})
@@ -224,7 +228,7 @@ def carry(scenes):
             for c in x["cast"]:
                 was_on = dirty.get(c["who"], (0, False))
                 dirty[c["who"]] = (max(was_on[0], c["mess"]), was_on[1] or bool(c.get("cream")))
-                cast.append(dict(c, mess=dirty[c["who"]][0], cream=dirty[c["who"]][1], down=c["who"] in fallen and c["does"] == "fall"))
+                cast.append(dict(c, mess=dirty[c["who"]][0], cream=dirty[c["who"]][1], **({"outfit": "wedding dress"} if bride and c["who"] == "wife" else {}), down=c["who"] in fallen and c["does"] == "fall"))
                 fallen = fallen | {c["who"]} if ((c.get("next") or {}).get("does") or c["does"]) in FLAT else fallen - {c["who"]}
             shots.append(dict(x, cast=cast, things=things[:7], lamp="falls" if x["lamp_falls"] and not was["lamp"] else "down" if was["lamp"] else ""))
             was["lamp"] = was["lamp"] or x["lamp_falls"]
@@ -449,6 +453,8 @@ def _order(shot, place, night, seconds, out, seed=0):
             p["turn"], p["on"] = 50, "foot"                        # holds it, until they do something else
         if c.get("cream"):
             p["cream"] = True
+        if c.get("outfit"):
+            p["outfit"] = c["outfit"]
         if c["who"] in piles:
             k, many = piles[c["who"]]
             p["at"], p["turn"] = [round(x + .42 * k - .2 * (many - 1), 3), y], 0

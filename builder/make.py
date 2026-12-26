@@ -347,6 +347,11 @@ def timeline(script, said, fps):
     return out
 
 
+def missing(x):
+    """What the words say somebody does and no action of the shot shows, for the picture check."""
+    return [f"nobody is seen doing it: {p}" for p in action.problems(x, x["place"]) if p.startswith("the words say")]
+
+
 def rehearse(shots, folder, beat=lambda s: None):
     """The shots, after a look through the camera before anything is drawn (no pictures, no Claude calls). What's wrong with the basics (basics.py) is put right here: somebody steps
     nearer to what they touch, a thing leaves a face, the camera moves until everybody is seen. Returns (shots, what was changed)."""
@@ -403,7 +408,7 @@ def rehearse(shots, folder, beat=lambda s: None):
         known = _done(path, version, {**known, **{keys[i]: [best[i][1], any("face is hidden" in r[0] or "out of the picture" in r[0] for r in best[i][2]) and not does(shots[i]), said(i)] for i in asked}})
     mine = {i: known[k] for i, k in enumerate(keys) if k in known}
     got = {"fix": {str(i): r[0] for i, r in mine.items() if r[0]}, "hidden": [i + 1 for i, r in mine.items() if r[1]], "actions": {str(i + 1): r[2] for i, r in mine.items() if r[2]}}
-    return [dict(x, **({"fix": got["fix"][str(i)]} if str(i) in got["fix"] else {}), **({"trouble": mine[i][2]} if i in mine and mine[i][2] else {})) for i, x in enumerate(shots)], got
+    return [dict(x, **({"fix": got["fix"][str(i)]} if str(i) in got["fix"] else {}), **({"trouble": t} if (t := "; ".join([*([mine[i][2]] if i in mine and mine[i][2] else []), *missing(x)])) else {})) for i, x in enumerate(shots)], got
 
 
 def draw(shots, folder, beat=lambda s: None):
