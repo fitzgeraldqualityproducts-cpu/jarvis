@@ -412,7 +412,15 @@ def order(shot, place, night, seconds, out, seed=0):
         first = next((w["kind"] for w in shot.get("world") or []), None) or next((a["to"] for a in shot.get("action") or [] if a["to"]), None)
         shot = dict(shot, camera=dict(shot["camera"], shot="wide", on=None), things=[_thing({"kind": first or "stool", "spot": "middle"}, spots)])
     made = _order(shot, place, night, seconds, out, seed)
-    return action.direct(made, shot, seconds, spots, place) if shot.get("action") or shot.get("world") else made
+    if not (shot.get("action") or shot.get("world")):
+        return made
+    made = action.direct(made, shot, seconds, spots, place)
+    own, kinds = learned("thing"), {o["kind"] for o in made.get("objects") or []}
+    mine = {k: own[k] for k in own if k in kinds}
+    if mine:                                                        # a learned thing that takes part in an action needs its recipe too
+        got = made.get("learned") or {}
+        made["learned"] = dict(got, thing={**(got.get("thing") or {}), **mine})
+    return made
 
 
 def _order(shot, place, night, seconds, out, seed=0):
