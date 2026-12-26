@@ -311,3 +311,9 @@ def test_the_wheel_stands_on_the_foot():
     foot, car = next(q["at"] for q in o["contacts"] if q["with"] == "foot L"), next(q for q in o["objects"] if q["kind"] == "car")
     front = car["events"][0]["path"][1][2] - .58
     assert front < foot[1] < front + .2
+
+
+def test_somebody_who_runs_with_the_hammer_still_runs():
+    a = _scene("street", ("you grab the hammer", {"cast": [GUS], "things": [{"kind": "hammer", "spot": "front"}], "action": [{"who": "gus", "do": "pick up", "what": "hammer"}]}), ("and run", {"cast": [dict(GUS, does="run", holds="hammer")]}))
+    o = _orders(a)[1]
+    assert o["cast"][0]["does"] == "run" and any(e["do"] == "held" for q in o["objects"] if q["kind"] == "hammer" for e in q["events"])

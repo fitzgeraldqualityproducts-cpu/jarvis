@@ -901,7 +901,10 @@ def direct(order, shot, seconds, spots, place):
                 S.objects[kind].pop("fresh", None)
     begin = dict(S.has)
     for who, kind in begin.items():
-        if kind in S.objects and who in S.cast:
+        if kind in S.objects and who in S.cast and who not in doing and {S.cast[who]["does"], (S.cast[who].get("next") or [None])[0]} & {"walk", "run", "sneak"} and size(kind)[2] < .6:
+            S.event(kind, 0, "held", by=who, hand="R", **_grip(S, who, kind, "R")[1])      # it swings along while they run
+            S.objects[kind]["events"].sort(key=lambda e: e["t"])
+        elif kind in S.objects and who in S.cast:
             _has(S, who, kind)
     share = [1.0 if not a.get("kept") else 0 for a in acts]
     total, t0 = sum(share) or 1, 0.0
