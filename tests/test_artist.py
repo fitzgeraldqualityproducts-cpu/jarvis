@@ -280,6 +280,40 @@ def test_a_built_in_drawing_replaces_a_learned_one_of_the_same_name(monkeypatch)
     assert list(artist.known("thing")) == ["treadmill"] == list(artist.ready("thing")) and not artist.pending()
 
 
+WIPE = {"kind": "touch", "name": "wipe", "about": "wipes it clean", "said": "wipes", "to": "thing", "try": "window", "words": 5,
+        "steps": [{"secs": .4, "right": {"on": [-.6, .8, 0]}}, {"secs": .3, "right": {"on": [-.1, .6, 0]}}], "again": [0, 1]}
+
+
+def test_a_move_is_tried_on_what_it_is_for():
+    from builder import moves
+    r, notes = artist.clean(WIPE)
+    assert r["try"] == "window" and not notes
+    for on in moves.touchable():                                    # whatever it's tried on, the pictures show the move
+        q = artist.clean(dict(WIPE, **{"try": on}))[0]
+        with artist._trying({("touch", "wipe"): q}):
+            (place, x, _), = artist._tests("touch", "wipe", q)
+            shot = stage.tidy(dict(x, shows=""), place)
+            assert [(a["do"], a["to"]) for a in shot["action"]] == [("wipe", on)], on
+            json.dumps(stage.order(dict(shot, lamp="", say=""), place, False, 2.0, "x"))
+    lift = dict(WIPE, steps=[WIPE["steps"][0], dict(WIPE["steps"][1], now="takes")], again=None)
+    r, notes = artist.clean(dict(lift, **{"try": "car"}))
+    assert r["try"] == "parcel" and "too big" in notes[0]
+    with artist._trying({("touch", "wipe"): r}):
+        (place, x, _), = artist._tests("touch", "wipe", r)
+        assert stage.tidy(dict(x, shows=""), place)["action"], "it can be lifted, so there's something to see"
+    r, notes = artist.clean(dict(WIPE, **{"try": "spaceship", "with": "match"}))
+    assert r["try"] == "printer" and "spaceship" in notes[0] and "match" in notes[1]
+    assert "try" not in artist.clean(dict(WIPE, to="person"))[0]
+
+
+def test_a_move_that_cannot_be_shown_is_given_up_at_once(monkeypatch, box):
+    ids = artist.want([{"kind": "touch", "name": "hoist on shoulders", "look": "lifts a person onto the shoulders"}, {"kind": "touch", "name": "wipe", "look": "wipes a window"}])
+    asked = _claude(monkeypatch, [{"kind": "touch", "name": "hoist on shoulders", "cannot": "nobody can be lifted"}, WIPE], [[8]])
+    assert artist.learn(ids) == ["wipe"] and len(asked) == 2 and "window" in asked[1]
+    row = db.one("SELECT * FROM drawings WHERE name='hoist on shoulders'")
+    assert row["state"] == "failed" and not artist.pending() and "nobody can be lifted" in row["notes"]
+
+
 def test_everything_a_recipe_may_hold_is_known_to_the_drawing_step():
     src = (Path(blender.__file__).parent / "blender_worker.py").read_text(encoding="utf-8")
     own = src[src.index("# ---", src.index("SETS = ")):src.index("def camera(")]

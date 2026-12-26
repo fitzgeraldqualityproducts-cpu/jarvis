@@ -32,6 +32,7 @@ LIMITS = {"thing": (4.0, 45), "place": (30.0, 80), "person": (1.0, 16)}      # h
 BIGGER, SMALLEST = 1.5, .16      # a thing is drawn at most this much bigger than in real life, but never shorter than this (metres)
 PIECES = 220                    # shapes in one drawing, repeats counted
 W, H = 288, 512
+NEVER = "This can't be shown: "     # how the note of a wish starts that isn't tried again
 TRYING = {}                     # (kind, name) -> recipe, while test pictures of it are drawn
 
 # What funny everyday stories need most and the kit doesn't have, the most useful first. On a day without wishes from a story, practice() takes the next ones (Connor, 2026-12-25).
@@ -89,7 +90,10 @@ last one flows into the first. Feet find the floor by themselves. The body stays
 touch: an action in which hands really touch a person or a thing. {{"said": "scrubs" (he scrubs the car), "after": how it ends, under 10 words, "to": "person|thing|any", "with": the thing it needs in the hand, or empty, "words": 3-9, how many spoken words it takes to
 see it (4 a second), "steps": [{{"secs": how long it takes to get there, "right": where that hand goes, "left", "lean": degrees forward -25 to 50, "step": metres closer (+) or back (-), "now": {touches}}}], "again": [first, last]: these steps (counted from 0) repeat while there's time}}. 2 to 8 steps; leave out what stays as it was.
 A hand goes to {{"on": [along, high, off]}} = on the one it's done to: along -1 the side next to whoever does it, 0 the front, 1 the far side; high 0 the feet, 1 the top; off = metres in front of it, 0 = touching, at least one step has 0 | {{"me": [side, forward, up]}} = in front of their
-own body, in metres, up from the floor (shoulders 1.35; side .25 = the hand's own side) | "free". They stand beside it already, seen from the side; along -1 to 0 is where hands can be seen. Arms are .55 long, so both hands stay near each other. Example, knocking: {knock}
+own body, in metres, up from the floor (shoulders 1.35; side .25 = the hand's own side) | "free". They stand beside it already, seen from the side; along -1 to 0 is where hands can be seen. Arms are .55 long, so both hands stay near each other; they bend their knees by themselves for something low. "try": the one thing that shows this move best in the test pictures, when it's done to a
+thing: {touchable}. "with" is one of the things that can be held: {holds}, or something learned. Example, knocking: {knock}
+Hands are all a touch has: nobody is lifted, carried, climbed on, stepped on or bitten, nobody goes through a window or up a ladder, nothing burns or opens. And an action is one body, alone, with at most the thing in its hand. When
+that can't show a wish so that a stranger names it, don't build something else: give only {{"kind", "name", "cannot": "why, under 15 words"}} for it.
 {lessons}{before}
 JSON: {{"drawings": [{{"kind", "name": exactly as given, "about": "for the writer's list, under 14 words: what it is", ...the recipe's own fields}}]}}
 
@@ -480,6 +484,7 @@ def _trying(recipes):
 
 def _tests(kind, name, r):
     """[(place, shot, when in the shot)]: how a new drawing is tried out."""
+    from builder import action, stage
     gus = {"who": "gus", "spot": "left", "does": "stand", "mood": "happy"}
     cam = lambda shot, on=None: {"shot": shot, "on": on, "move": "still"}      # noqa: E731
     if kind == "place":
@@ -492,8 +497,11 @@ def _tests(kind, name, r):
         need = r.get("with")
         return [("living_room", {"cast": [dict(gus, spot="middle", does=name, holds=need or None)], "camera": cam("wide", "gus")}, (.1, .3, .5, .7))]
     if kind == "touch":                                         # on a person and on a thing, wherever it can be done
+        on = r.get("try") or "printer"
+        at = "street" if on in stage.BIG else "kitchen"
+        there = {} if on in action.WALLED else {"things": [{"kind": on, "spot": "right"}]}
         do = lambda to, **k: {"cast": [gus], "action": [{"who": "gus", "do": name, "to": to, "with": r.get("with")}], "camera": cam("medium"), **k}      # noqa: E731
-        return ([("living_room", do("brother"), (.25, .6, .9))] if r["to"] != "thing" else []) + ([("kitchen", do("printer", things=[{"kind": "printer", "spot": "right"}]), (.25, .6, .9))] if r["to"] != "person" else [])
+        return ([("living_room", do("brother"), (.25, .6, .9))] if r["to"] != "thing" else []) + ([(at, do(on, **there), (.25, .6, .9))] if r["to"] != "person" else [])
     if r["held"]:
         return [("living_room", {"things": [{"kind": name, "spot": "table"}], "camera": cam("thing", "table")}, (.5,)), ("living_room", {"cast": [dict(gus, spot="middle", does="hold", holds=name)], "camera": cam("medium", "gus")}, (.5,)),
                 ("living_room", {"cast": [dict(gus, spot="middle", does="raise", holds=name)], "camera": cam("medium", "gus")}, (.5,))]
@@ -556,12 +564,15 @@ def _recipes(rows, tried=None, sheet=None):
                   "\n".join(f"- {r['name']}: {'; '.join(tried[r['id']][1])}\n  {json.dumps(tried[r['id']][0])}" for r in rows) + "\n")
     from builder import stage
     ans = ask.data(RECIPE_PROMPT.format(wanted=wanted, finishes="|".join(FINISHES), things=", ".join(stage.OBJECTS), styles=", ".join(STYLES), lessons=_lessons([r["kind"] for r in rows]), before=before,
-                                          touches=" | ".join(f'"{n}"' for n in moves.NOW), knock=json.dumps({k: moves.OWN["knock on"][k] for k in ("said", "after", "to", "words", "steps", "again")})),
+                                          touches=" | ".join(f'"{n}"' for n in moves.NOW), touchable=", ".join(moves.touchable()), holds=", ".join(stage.HOLDS),
+                                          knock=json.dumps({**{k: moves.OWN["knock on"][k] for k in ("said", "after", "to", "words", "steps", "again")}, "try": "door"})),
                    "new drawing", images=[sheet] if sheet else (), timeout=900, model=_model())
     got = {}
     for x in ans.get("drawings") or [] if isinstance(ans, dict) and isinstance(ans.get("drawings"), list) else []:
         r = next((r for r in rows if isinstance(x, dict) and bare(x.get("name")) == r["name"]), None)
-        if r:
+        if r and r["kind"] in ("action", "touch") and not x.get("steps") and not x.get("poses") and str(x.get("cannot") or "").strip():
+            got[r["id"]] = (None, [NEVER + " ".join(str(x["cannot"]).split())[:160]])
+        elif r:
             got[r["id"]] = clean(dict(x, kind=r["kind"]))
     return {r["id"]: got.get(r["id"], (None, ["it didn't come back"])) for r in rows}
 
@@ -571,10 +582,18 @@ def _model():
     return write.MODEL
 
 
+def _tried_on(row, recipe):
+    """For whoever looks at the pictures: a touch is only an example of what it can be done to."""
+    if row["kind"] != "touch":
+        return ""
+    on = [w for w, yes in (("a person", recipe["to"] != "thing"), (f"a {recipe.get('try') or 'printer'}", recipe["to"] != "person")) if yes]
+    return f" (tried here on {' and then on '.join(on)}, only as an example: score the move, not what it's done to)"
+
+
 def _judged(rows, recipes, path):
     """{id: (score, what's wrong)} after a look at the test pictures."""
     names, strips = picture({(r["kind"], r["name"]): recipes[r["id"]] for r in rows}, path)
-    ans = ask.data(LOOK_PROMPT.format(rows=", ".join(f"row {i}" for i in range(1, len(names) + 1)), wanted="\n".join(f"row {i}: {r['kind']} \"{r['name']}\", {r['look']}" for i, r in enumerate(rows, 1))),
+    ans = ask.data(LOOK_PROMPT.format(rows=", ".join(f"row {i}" for i in range(1, len(names) + 1)), wanted="\n".join(f"row {i}: {r['kind']} \"{r['name']}\", {r['look']}{_tried_on(r, recipes[r['id']])}" for i, r in enumerate(rows, 1))),
                    "look at a new drawing", images=[path], model=_model())
     out = {r["id"]: (0.0, ["the check didn't say anything about it"], strips[i]) for i, r in enumerate(rows)}
     for x in ans.get("drawings") or [] if isinstance(ans, dict) and isinstance(ans.get("drawings"), list) else []:
@@ -598,9 +617,9 @@ def learn(ids, beat=lambda s: None, keep=0):
         return []
     beat("Learning to draw " + ", ".join(r["name"] for r in rows))
     from studio import jobs
-    done, best = [], {}
+    done, best, tried = [], {}, {}
     try:
-        got, sheet, tried = _recipes(rows), None, {}
+        got, sheet = _recipes(rows), None
         for turn in range(2):
             path = data_dir("drawings") / f"try-{turn + 1}.jpg"
             can = [r for r in rows if got.get(r["id"], (None,))[0]]
@@ -613,7 +632,7 @@ def learn(ids, beat=lambda s: None, keep=0):
             for r in rows:
                 if r not in can:
                     tried[r["id"]] = (None, got[r["id"]][1])
-            weak = [r for r in rows if best.get(r["id"], (0,))[0] < PASS]
+            weak = [r for r in rows if best.get(r["id"], (0,))[0] < PASS and not _never(tried[r["id"]][1])]
             if turn or not weak or not spare(keep):
                 break
             sheet = path if can else None
@@ -629,13 +648,21 @@ def learn(ids, beat=lambda s: None, keep=0):
     for i in ids:
         r = db.one("SELECT * FROM drawings WHERE id=?", i)
         if r:
-            done += [r["name"]] if _keep(r, best.get(i)) else []
+            done += [r["name"]] if _keep(r, best.get(i), next(iter(tried.get(i, (None, []))[1]), "")) else []
     return done
 
 
-def _keep(r, best):
-    """Saves how it went. True when it can be used from now on."""
+def _never(notes):
+    return bool(notes) and notes[0].startswith(NEVER)
+
+
+def _keep(r, best, note=""):
+    """Saves how it went. True when it can be used from now on. note = the first remark on its last recipe."""
     import cv2
+    if not best and r["state"] == "wanted" and _never([note]):
+        db.update("drawings", r["id"], state="failed", tries=TRIES, notes=[note])
+        db.log(f"I won't try to draw {r['name']}: {note[len(NEVER):]}")
+        return False
     tries, good = r["tries"] + 1, bool(best) and best[0] >= PASS
     if good and (r["state"] != "ready" or best[0] >= (r["score"] or 0) - 1):
         cv2.imwrite(str(data_dir("drawings") / f"{r['id']}.jpg"), best[3], [cv2.IMWRITE_JPEG_QUALITY, 88])
