@@ -2588,18 +2588,19 @@ def choreograph(p, c, n, paths):
 
 
 def nudge(p, shift, n):
-    """Somebody who was pushed or hit goes with it: [[t, dx, dy]...] added to where they are."""
+    """Somebody who was pushed or hit goes with it: [[t, dx, dy]...] or [[t, dx, dy, dz]...] added to where they are."""
     s, rows = bpy.context.scene, []
     for i in range(max(2, round(n * fps()) + 1)):
         s.frame_set(1 + i)
-        dx, dy = _between(shift, i / fps())
-        rows.append((p.root.location[0] + dx, p.root.location[1] + dy))
-    for i, (x, y) in enumerate(rows):
-        p.root.location[0], p.root.location[1] = x, y
-        p.root.keyframe_insert("location", index=0, frame=1 + i), p.root.keyframe_insert("location", index=1, frame=1 + i)
+        rows.append([v + d for v, d in zip(p.root.location, _between(shift, i / fps()))])
+    for i, at in enumerate(rows):
+        for k, v in enumerate(at):
+            p.root.location[k] = v
+            p.root.keyframe_insert("location", index=k, frame=1 + i)
 
 
-FRAGILE = ("glass", "bottle", "vase", "cake")                       # only pieces are left; everything else stays there, smashed
+
+FRAGILE = ("glass", "bottle", "vase", "cake", "phone", "remote")                       # only pieces are left; everything else stays there, smashed
 
 
 def _bounds(e):
@@ -2651,7 +2652,7 @@ def _pieces(e, kind, t, n, way, seed):
     if kind == "vase":
         ms = ms * 2
     for i in range(22 if size > .5 else 15):
-        k = min(.13, max(.028, size * r.uniform(.07, .17)))
+        k = min(.13, max(.028, size * r.uniform(.07, .17) * (1.7 if kind in ("phone", "remote") else 1)))
         me = bpy.data.meshes.new("bit")
         me.from_pydata([(-k, 0, -k * .6), (k * .9, 0, -k * .5), (k * r.uniform(-.4, .4), 0, k), (0, k * .35, 0)], [], [(0, 1, 2), (0, 3, 1), (1, 3, 2), (2, 3, 0)])
         o = bpy.data.objects.new("bit", me)
@@ -2659,7 +2660,11 @@ def _pieces(e, kind, t, n, way, seed):
         _place(o, (0, 0, 0), mat("#0b0a10", .4) if kind == "tv" and i % 3 == 0 else mat("#bfe0ff", .15, coat=1) if kind == "tv" else ms[i % len(ms)], None, (0, 0, 0))
         a, far = r.uniform(0, 6.283), r.uniform(.25, .62 + .4 * size)
         at = Vector((mid.x + r.uniform(-.3, .3) * (hi.x - lo.x), lo.y - .02, mid.z + r.uniform(-.25, .25) * (hi.z - lo.z)))
-        end = Vector((mid.x + math.cos(a) * far + way * .2, min(lo.y - .06, mid.y - abs(math.sin(a)) * far * .9), .02))
+        if kind in ("phone", "remote") and lo.z > .2:               # the bits stay on the table
+            far *= .45
+            end = Vector((mid.x + math.cos(a) * far, mid.y + math.sin(a) * far * .6 - .06, lo.z + .02))
+        else:
+            end = Vector((mid.x + math.cos(a) * far + way * .2, min(lo.y - .06, mid.y - abs(math.sin(a)) * far * .9), .02))
         spin = Vector((r.uniform(5, 12), r.uniform(-9, 9), r.uniform(-9, 9)))
         flat = Vector((1.57, 0, r.uniform(0, 6)))
         if t < 0:
