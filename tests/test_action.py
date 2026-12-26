@@ -395,3 +395,23 @@ def test_the_wife_wears_a_wedding_dress_all_through_the_wedding():
     a, b, c = _orders(s, home)
     of = lambda o: next(p for p in o["cast"] if p["who"] == "wife").get("outfit")      # noqa: E731
     assert of(a) == of(b) == "wedding dress" and of(c) is None
+
+
+def test_a_learned_thing_brings_its_recipe_into_an_action(monkeypatch):
+    own = {"thing": {k: {"box": [.3, .2, .2], "parts": [], "held": True} for k in ("router", "boat")}}
+    monkeypatch.setattr(stage, "learned", lambda k: own.get(k, {}))
+    shots = [("he grabs the router", {"cast": [GUS], "action": [{"who": "gus", "do": "pick up", "what": "router"}]}),
+             ("and he still has the router", {"cast": [GUS]})]
+    for o in _orders(_scene("kitchen", *shots)):
+        assert "router" in {x["kind"] for x in o["objects"]}
+        assert set(o["learned"]["thing"]) == {"router"}, "the drawing step can't draw it without its recipe"
+
+
+def test_what_an_action_adds_keeps_the_other_recipes(monkeypatch):
+    own = {"thing": {"router": {"a": 1}, "boat": {"b": 1}}}
+    monkeypatch.setattr(stage, "learned", lambda k: own.get(k, {}))
+    monkeypatch.setattr(stage.basics, "cleared", lambda s: s)
+    monkeypatch.setattr(stage, "_order", lambda *a, **k: {"learned": {"place": {"kitchen": {"c": 1}}}})
+    monkeypatch.setattr(stage.action, "direct", lambda made, *a: dict(made, objects=[{"kind": "router"}, {"kind": "couch"}]))
+    o = stage.order({"cast": [GUS], "things": [], "action": [{"who": "gus"}]}, "kitchen", False, 2, "x")
+    assert o["learned"] == {"place": {"kitchen": {"c": 1}}, "thing": {"router": {"a": 1}}}
