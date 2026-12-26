@@ -169,6 +169,8 @@ def tidy(rows, cast, things, place, spots, people):
             continue
         if do in ("smash", "explode") and (to in people or to in FLOOR or to in spots and not can(to)):
             continue
+        if do in ("hit", "kick", "push", "drag", "press") and (to in FLOOR or to in spots) and to not in people and not can(to) and to not in FURNITURE.get(place, {}):
+            continue                                                # there's nothing to touch there: the gesture says it
         if do == "attach" and to in (*FLOOR, *spots) and not can(to):
             to = "wall"
         a = {"who": who if do not in ALONE else None, "do": do, "what": what if "what" in need else None, "to": to if "to" in need else None, "with": tool if can(tool) and tool not in WALLED else None,
@@ -906,7 +908,7 @@ def direct(order, shot, seconds, spots, place):
         for k in (a.get("what"), a.get("to"), a.get("with")):
             if not k or k in S.objects or k in S.cast or k in FLOOR or not can(k):
                 continue
-            if k in FURNITURE.get(place, {}) and not (a["do"] in BREAKS or a["do"] in ALONE and k == a.get("what") or "break" in a["ends"]):
+            if k in FURNITURE.get(place, {}) and not (a["do"] in BREAKS or k == a.get("what") or "break" in a["ends"]):
                 continue
             w = _entry({}, k, place, text=a.get("text") or "")
             _add(S, w, spots, place)
@@ -1167,7 +1169,7 @@ def tear_off(S, a, t, end, place):
     s, grab = ("L" if k < 0 else "R") if not worn else "R", t + plan["reach"][1]
     _, how, rest = _grip(S, who, kind, s)
     edge = (x + k * .2, y, z - .04)
-    S.hand(who, s, (t + plan["reach"][0], None), (grab, _w(*edge)), (grab + .06, _w(*edge)), (t + plan["rip"][1] + .06, _b((.3 if s == "L" else -.3), -.36, 1.15)), (end, _b(*rest[s])))
+    S.hand(who, s, (t + plan["reach"][0], None), (grab, _w(*edge)), (grab + .06, _w(*edge)), (t + plan["rip"][1] + .06, _b((.3 if s == "L" else -.3), -.36, 1.15)), (end, _b(*(rest.get(s) or HOLD_AT[s]))))
     S.event(kind, grab + .05, "held", by=who, hand=s, **how)
     S.touch(grab + .03, who, s, kind, at=edge) if not worn else S.touch(grab + .03, who, s, kind, on=worn)
     S.look(who, (t, [x, y, z]), (end, "camera"))
@@ -1298,7 +1300,7 @@ def put(S, a, t, end, place):
     rows = {"L": (spot[0] + math.cos(r) * half, spot[1] + math.sin(r) * half, rest_z + mid), "R": (spot[0] - math.cos(r) * half, spot[1] - math.sin(r) * half, rest_z + mid)} if hand == "both" else {hand: (spot[0], spot[1], rest_z + max(mid, .06))}
     rest = _grip(S, who, kind, "R")[2]
     for s, p in rows.items():
-        S.hand(who, s, (t + plan["lower"][0], _b(*rest[s])), (down, _w(*p)), (down + .08, _w(*p)), (t + plan["off"][1], None))
+        S.hand(who, s, (t + plan["lower"][0], _b(*(rest.get(s) or HOLD_AT[s]))), (down, _w(*p)), (down + .08, _w(*p)), (t + plan["off"][1], None))
     S.event(kind, down + .02, "rest", at=[round(v, 3) for v in (spot[0], spot[1], rest_z)], rot=[-1.45, 0, 0] if kind == "notice" else [0, 0, 0])
     S.touch(down, who, hand, kind, at=rows[hand if hand != "both" else "R"])
     if t + plan["off"][1] - down > .2:                              # and out of the way, so it's seen where it is now
