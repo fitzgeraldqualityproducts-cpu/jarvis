@@ -38,11 +38,13 @@ def can(name):
     name = artist.bare(name)
     if not name or diagnose._known(name) or any(name in artist._built_in(k) for k in KINDS):
         return True
+    last = lambda n: n.split()[-1]      # noqa: E731
+    if any(last(n) == last(name) for n in artist.ready("thing")):   # he learned one since
+        return True
     bad = [r for r in _rows() if r["kind"] in KINDS]
     if any(r["name"] == name for r in bad):                         # a drill truck, though there is a truck
         return False
-    last = lambda n: n.split()[-1]      # noqa: E731
-    if diagnose._known(last(name)) or any(last(n) == last(name) for n in artist.ready("thing")):
+    if diagnose._known(last(name)):
         return True
     return False if any(last(r["name"]) == last(name) for r in bad if r["kind"] == "thing") else None      # people aren't: a giant arm man says nothing about a delivery man
 
