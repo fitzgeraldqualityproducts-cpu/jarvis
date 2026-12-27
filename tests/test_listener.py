@@ -29,6 +29,8 @@ def test_a_story_that_makes_sense_passes_and_every_kind_of_nonsense_goes_back(mo
     lost = [{"words": "the water cooler explodes", "why": "nothing said why"}, {"words": "it's a barbecue", "why": "who asked?"}]
     assert "can't follow it" in listener.wrong(_hear(monkeypatch, _heard(lost=lost)))[0]
     assert listener.wrong(_hear(monkeypatch, _heard(lost=lost[:1]))) == [], "one small stumble is no reason"
+    eight = _hear(monkeypatch, _heard(sense=8))
+    assert "can't retell it" in listener.wrong(eight)[0] and listener.wrong(eight, last=True) == [], "8 is only enough on the last try"
     assert "can't retell it" in listener.wrong(_hear(monkeypatch, _heard(sense=5)))[0]
 
 
