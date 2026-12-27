@@ -35,7 +35,7 @@ where people only stand, walk or react. For each one:
   relationship exactly (WHO IS ON, IN OR UNDER WHAT): who is on whose shoulders, who is wound in what, who sits on what rises, who sticks out of where, what lies on whom. "joke": what the picture alone has to tell, under 20 words
 - "missing": only when the lists don't have what it needs. What to learn: {{"kind": "thing|place|person|action|touch", "name": "1-3 plain lowercase words", "look": "what it is and looks like in one or two sentences; for an action or touch what the body and hands do"}}.
   touch = an action in which hands touch a person or thing. It has to be buildable from simple solid shapes or simple arm and leg movements. Then use that name in "do", "what", "to" or "with" as if it existed.
-- "instead": the same part in other words, for when it can't be drawn or goes by too fast. The same event and the same joke in the teller's voice, just as wild, never a calmer version, still fitting between the words before and after it, with an
+- "instead": the same part in other words, for when it can't be drawn or goes by too fast. The same event and the same joke in the teller's voice, just as clear to somebody who only hears it, and never a calmer version, still fitting between the words before and after it, with an
   action from the lists that EXISTS: {{"words", and the action again}}. Give one whenever something is missing, for every "big" moment, and whenever the part has too few words to see it: a hand on a thing or person needs at least 5 words, being hit or pushed 5,
   taping something on 7, a car or couch that lands on somebody 6. Longer by at most 6 words, never explaining the joke. Otherwise leave it out.
 
