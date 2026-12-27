@@ -1174,6 +1174,17 @@ def _ready(S, who, kind, t0, t1, place, near):
 def pick_up(S, a, t, end, place):
     who, kind = a["who"], a["what"]
     if S.has.get(who) == kind:
+        if S.shot.get("big") and size(kind)[2] < .6 and "beats" not in S.cast[who]:      # they have it already and the joke is that they do: up it goes, beside the face
+            hand, up = _grip(S, who, kind, "R")[0], t + min(.5, (end - t) * .3)
+            s = "R" if hand == "both" else hand
+            k = -1 if s == "R" else 1
+            S.hand(who, s, (t, None), (up, _b(k * .5, -.32, 1.5)), (S.n, _b(k * .5, -.32, 1.52)))
+            x, y = S.at(who)
+            S.cast[who]["turn"] = 0
+            for w, c in S.cast.items():                             # nobody's finger in it
+                if w != who and "beats" not in c and abs(c["at"][0] - x) < 1.3:
+                    c["at"] = [round(x + (1.3 if c["at"][0] > x else -1.3), 3), c["at"][1]]
+            S.see += [(x + k * .55, y - .3, 1.75), (x, y, .7)]
         return
     o = S.objects[kind]
     if o.get("fresh"):
@@ -1714,9 +1725,25 @@ def give(S, a, t, end, place):
     S.has[to] = kind
 
 
+def _comes_to_the_door(S, a, t, end):
+    """Somebody who is at home opens to who is outside: the door swings in and there they are."""
+    who, x = a["who"], S.wall["x"]
+    at = t + max(.25, min(end - t - .7, (end - t) * .4))
+    S.go(who, [[0, x + .12, WALL_Y + .75, 0], [round(at + .1, 3), x + .12, WALL_Y + .6, 0], [round(min(S.n - .02, at + .6), 3), x + .1, WALL_Y - .12, 0]])
+    S.event("door", at, "open", was=0, deg=82, secs=.3)
+    S.look(who, (0, "camera"))
+    S.contacts.append({"t": round(min(S.n - .05, at + .6), 3), "who": who, "with": "seat", "what": "door", "at": None, "own": True})
+    for i, c in enumerate(c for w, c in S.cast.items() if w != who and "beats" not in c):      # whoever is outside stands beside it, not in front of it
+        c["at"], c["turn"] = [round(x + (-1.05 if i % 2 == 0 else 1.05), 3), -.35], 55 if i % 2 == 0 else -55
+        S.see += [(c["at"][0] - .32, c["at"][1], 1.6), (c["at"][0] + .32, c["at"][1], 1.6)]
+    S.see += [(x - .4, WALL_Y, 2.0), (x + .5, WALL_Y, .5)]
+
+
 def door(S, a, t, end, place):
     who, to, do = a["who"], a["to"], a["do"]
     x, k = S.wall["x"], 1                                           # from the side of the handle, so the door can be seen
+    if do == "open" and to == "door" and place == "street" and who != "gus" and len(S.cast) > 1 and "beats" not in S.cast[who] and not S.wall["open"]:
+        return _comes_to_the_door(S, a, t, end)
     if "beats" not in S.cast[who]:
         S.cast[who]["at"][0] = round(max(S.cast[who]["at"][0], x + .9), 3)
     was = S.wall["open"]
@@ -2264,7 +2291,7 @@ def _camera(S, order, shot, acts, place):
     others = [(*S.at(w), 1.5) for w in S.cast if (w not in [a.get("who") for a in acts] and w not in [a.get("to") for a in acts])]
     xs = [p[0] for p in pts]
     for p in others:                                                # somebody who watches is in it when they're near
-        if min(xs) - .6 < p[0] < max(xs) + .6:
+        if shot.get("big") and len(S.cast) < 4 or min(xs) - .6 < p[0] < max(xs) + .6:      # and always in a big joke: it's between them
             xs.append(p[0])
     x0, x1, y0 = min(xs), max(xs), min(p[1] for p in pts)
     z0, z1 = min(p[2] for p in pts) if place == "rooftop" else max(0, min(p[2] for p in pts)), max(p[2] for p in pts)

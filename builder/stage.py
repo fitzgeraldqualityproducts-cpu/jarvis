@@ -239,18 +239,56 @@ def really_gone(x, before="", jump=False):
     return [k for k in x["gone"] if said or k not in LASTS]
 
 
+LATER = re.compile(r"\b(?:morning|tomorrow|next (?:day|week|month|year)|(?:days?|weeks?|months?|years?) later|sunrise|dawn|noon|daylight|all day|earlier|yesterday|ago)\b", re.I)
+WASHED = re.compile(r"\b(?:washed|showers|showered|scrubbed|wip(?:es|ed) (?:it|yourself|himself|your face|his face)(?: \w+)? off|clean again|squeaky clean)\b", re.I)
+HOMES = re.compile(r"living|kitchen|bath|bed|street|rooftop|garage|garden|yard|porch|hall")      # places where one evening goes on
+HUGS_IT = re.compile(r"\b(?:hug|clutch|cradl|squeez)\w*(?: \w+){0,3} (?:box|parcel|package|bag|bucket|cake|fridge|pillow|phone|vase)\b", re.I)
+ON_THEM = re.compile(r"\bwear(?:s|ing)?\b|\bon (?:your|his|her|the)(?: \w+)? (?:head|face)\b", re.I)
+
+
+def _evening(scenes):
+    """The same scenes, where a home stays dark once night has come, until the words say it's another day. In cartoon 28 the sun shone through the window between two shots of one evening.
+    The first scene doesn't count (it can be a look ahead), and work isn't home."""
+    out, dark = [], False
+    for i, s in enumerate(scenes):
+        said = " ".join(x.get("say") or "" for x in s["shots"])
+        if LATER.search(said):
+            dark = bool(s.get("night"))
+        elif s.get("night"):
+            dark = dark or i > 0
+        elif dark and HOMES.search(s["place"]):
+            s = dict(s, night=True)
+        out.append(s)
+    return out
+
+
+def _as_said(x):
+    """A shot whose picture mixes up what the words are about: "hugging his big box" isn't a hug for somebody else, and a cake somebody is wearing stays on their head."""
+    say, holder = x.get("say") or "", next((c["who"] for c in x["cast"] if c["holds"]), None)
+    if holder and HUGS_IT.search(say):
+        x = dict(x, cast=[dict(c, does="stand") if c["does"] == "hug" and c["who"] != holder else c for c in x["cast"]])
+    if ON_THEM.search(say):
+        people = {c["who"] for c in x["cast"]}
+        x = dict(x, action=[dict(a, do="put", ends="") if a["do"] == "throw" and a.get("what") == "cake" and a.get("to") in people - {a.get("who")} else a for a in x.get("action") or []]) if x.get("action") else x
+    return x
+
+
 def carry(scenes):
     """The same scenes with damage carried on: a fire, flood or fallen lamp is still there in the next shot of that place, unless
     the shot says it's gone. Shots seen again show it as it was left (no second falling lamp, no flood rising from nothing)."""
     out, left, before, nights = [], {}, "", {}
-    for s in scenes:
+    dirty = {}                                                      # who is covered in what, until they're washed or it's another day
+    for s in _evening(scenes):
         jump = nights.get(s["place"], s.get("night")) != s.get("night")
         nights[s["place"]] = s.get("night")
         fallen = set()                                              # who lies on the floor since an earlier shot
         bride = any(BRIDE.search(x.get("say") or "") for x in s["shots"])
         asleep = set()                                              # who lies there with closed eyes, or pretends to
-        shots, dirty = [], {}                                       # who is covered in what, to the end of the scene
+        shots = []
         for x in s["shots"]:
+            x = _as_said(x)
+            if WASHED.search(x.get("say") or "") or LATER.search(x.get("say") or ""):
+                dirty = {}
             was = left.setdefault(s["place"], {"things": {}, "lamp": False})
             x = dict(x, gone=really_gone(x, before, jump))
             before = x.get("say") or ""
@@ -273,6 +311,9 @@ def carry(scenes):
                 dirty[c["who"]] = (max(was_on[0], c["mess"]), was_on[1] or bool(c.get("cream")))
                 cast.append(dict(c, mess=dirty[c["who"]][0], cream=dirty[c["who"]][1], **({"outfit": "wedding dress"} if bride and c["who"] == "wife" else {}), down=c["who"] in fallen and c["does"] == "fall"))
                 fallen = fallen | {c["who"]} if ((c.get("next") or {}).get("does") or c["does"]) in FLAT else fallen - {c["who"]}
+            for a in x.get("action") or []:                         # who gets a cake in the face has it there from then on
+                if a["do"] in ("throw", "put", "smash", "hit", "land on") and "cake" in (a.get("what"), a.get("with")) and any(c["who"] == a.get("to") for c in cast):
+                    dirty[a["to"]] = (1.0, True)
             shots.append(dict(x, cast=cast, things=things[:7], lamp="falls" if x["lamp_falls"] and not was["lamp"] else "down" if was["lamp"] else ""))
             was["lamp"] = was["lamp"] or x["lamp_falls"]
         out.append(dict(s, shots=shots))
@@ -314,7 +355,8 @@ def opening(shot):
         cam = dict(cam, shot="medium" if moving or shot["things"] or who["holds"] else "close", on=who["who"])
     if cam["move"] in ("pull", "slide", "pan", "tilt", "still"):
         cam = dict(cam, move="push")
-    cam = dict(cam, tight=True)                                     # on that one person, also when others are there
+    both = shot.get("big") and len(shot["cast"]) > 1 and not shot["things"]      # a joke between two people needs both of them in it
+    cam = dict(cam, shot="medium") if both else dict(cam, tight=True)            # else on that one person, also when others are there
     cast = [dict(c, becomes="shocked") if c is who and c["mood"] in CALM and c["becomes"] in (None, *CALM) else c for c in shot["cast"]]
     return dict(shot, camera=cam, cast=cast)
 

@@ -766,8 +766,8 @@ def reshoot(script, wrong, images=()):
         s, i = at[n]
         t = stage.tidy(x, s["place"])
         if t:
-            t = stage.opening(t) if n == 1 else t
             old = s["shots"][i]
+            t = stage.opening(dict(t, big=old.get("big"))) if n == 1 else t
             t = _acted(x, t, old, s["place"])
             s["shots"][i] = dict(t, say=old["say"], feel=old.get("feel"), pause=old.get("pause"), stress=old.get("stress"), sounds=old.get("sounds") or [], **{q: old[q] for q in ("big", "joke") if old.get(q)})      # the voice is recorded already
             new += 1
