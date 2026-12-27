@@ -23,7 +23,8 @@ def _hear(monkeypatch, ans, story=STORY):
 
 def test_a_story_that_makes_sense_passes_and_every_kind_of_nonsense_goes_back(monkeypatch):
     assert listener.wrong(_hear(monkeypatch, _heard())) == []
-    assert "Take these other problems out" in listener.wrong(_hear(monkeypatch, _heard(others=["a baby is coming"])))[0]
+    assert "Take these other problems out" in listener.wrong(_hear(monkeypatch, _heard(others=["a baby is coming", "the dog is due"])))[0]
+    assert listener.wrong(_hear(monkeypatch, _heard(others=["the pizzas need paying for"]))) == []
     assert "same moment" in listener.wrong(_hear(monkeypatch, _heard(steps=[_step("The smoke wakes"), _step("the whole building's hungry", at_once=3)])))[0]
     lost = [{"words": "the water cooler explodes", "why": "nothing said why"}, {"words": "it's a barbecue", "why": "who asked?"}]
     assert "can't follow it" in listener.wrong(_hear(monkeypatch, _heard(lost=lost)))[0]
@@ -42,7 +43,7 @@ def test_only_real_quotes_count_and_a_useless_answer_costs_no_story(monkeypatch)
 
 def test_a_story_the_editor_likes_is_rewritten_when_a_stranger_gets_lost(monkeypatch):
     _, vid = _project()
-    asked = _answers(monkeypatch, [GOOD, FINE, GOOD, FINE], heard=[_heard(others=["the slipper is haunted"]), _heard(steps=[])])
+    asked = _answers(monkeypatch, [GOOD, FINE, GOOD, FINE], heard=[_heard(others=["the slipper is haunted", "the lamp is alive"]), _heard(steps=[])])
     write.write(vid)
     assert len(asked) == 4 and "the slipper is haunted" in asked[2] and all(write.ONE in a for a in asked)
     assert db.video(vid)["meta"]["judge"]["heard"]["sense"] == 9

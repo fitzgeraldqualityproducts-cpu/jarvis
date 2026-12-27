@@ -11,8 +11,12 @@ import re
 
 from builder import ask, db
 
+# Set by a try with five finished stories on 2026-12-26: the two that confused Connor had 3 and 4 other problems, a step with 3 disasters and 2 and 3 places to get lost;
+# the three they liked had at most 2, 2 and 1. "sense" alone barely tells them apart (8 against 9).
 SENSE = 7                       # 1-10, how well a listener could retell it
 LOST = 1                        # this many places where a listener has to guess are still fine; they go into the polish
+MORE = 1                        # one small thing beside the main problem still passes: the pizza story Connor liked best has the bill for the pizzas
+PILE = 3                        # this many new disasters in one step are a pile-up; two are often one crash with a result
 PURPOSE = "first listen"
 
 PROMPT = """You hear this story once, read aloud, in a 3D cartoon on TikTok. You know nothing else about it, and you can't rewind. "You" is the man it happens to.
@@ -23,11 +27,12 @@ PROMPT = """You hear this story once, read aloud, in a 3D cartoon on TikTok. You
 Retell it from what was SAID, never from what was probably meant. A cartoon may be ridiculous: a silly rule the story states ("nobody leaves while there's still a question") is fine, and so is
 everything that follows from it. What isn't fine is a thing that happens without a reason you were given, or a reason that you have to work out yourself.
 
-- "problem": the ONE thing that goes wrong, in under 12 words. "others": other problems that run beside it and aren't just that same one getting bigger, each in under 8 words. A result of the problem
-  (he's wet because the pipe he broke still leaks) isn't another problem; a different trouble with its own cause or its own rule is. Empty when there's only one.
+- "problem": the ONE thing that goes wrong, in under 12 words. "others": other problems that run beside it and aren't just that same one getting bigger, each in under 8 words. NOT another problem: what
+  is at stake or what he's late for (he'll be fired, it's her birthday), and what the problem or his fix directly causes (he's wet because the pipe he broke still leaks; the men he insulted chase him).
+  Another problem: a different trouble with its own cause or its own rule, that would still be there if the first one were solved. Empty when there's only one.
 - "steps": every event that changes things for "you", in order, up to 10. For each: "words": 3 to 8 words copied from the story where it happens. "because": the 3 to 10 words copied from EARLIER in the story, or
   from the same sentence, that made it happen, or empty when nothing said so. "follows": true when a stranger gets at once why this happens now, false when they'd think "wait, why?". "wrong_at_once": how many NEW things go
-  wrong in this one step (0 = none, a try or a relief; 1 = one; more = several at the same moment). "trouble": how badly off "you" are right after it, 1 to 10
+  wrong in this one step (0 = none, a try or a relief; 1 = one, also when one crash has several results; more = that many different troubles at the same moment). "trouble": how badly off "you" are right after it, 1 to 10
 - "lost": the places where you'd have to guess who, what or why, or where a new person, thing or rule turns up without a word about it. "words" copied from the story, and "why" in under 20 words. Only real ones: what you'd
   really stumble over. Empty when you followed it all.
 - "retold": the whole story as you'd tell it to a friend, in 3 sentences.
@@ -79,11 +84,11 @@ def wrong(heard):
     if not heard:
         return []
     out, gone = [], jumps(heard)
-    if heard["others"]:
+    if len(heard["others"]) > MORE:
         out.append(f"only one thing may go wrong, and here it's \"{heard['problem']}\". Take these other problems out completely, with everything that hangs on them, and let the first one get bigger instead: " +
                    "; ".join(heard["others"][:3]))
     pile = [x["words"] for x in heard["steps"] if x["wrong_at_once"] > 1]
-    if pile:
+    if len(pile) > 1 or any(x["wrong_at_once"] >= PILE for x in heard["steps"]):
         out.append("several things go wrong at the same moment; keep the one that is the main problem getting worse and cut the rest: " + "; ".join(f'"{w}"' for w in pile[:3]))
     if len(gone) + len([x for x in heard["lost"] if x["words"] not in [g["words"] for g in gone]]) > LOST or heard["sense"] < SENSE:
         rows = [f"\"{x['words']}\" (nothing said why it happens)" for x in gone] + [f"\"{x['words']}\" ({x['why']})" for x in heard["lost"]]
