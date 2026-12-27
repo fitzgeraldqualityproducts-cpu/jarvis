@@ -54,6 +54,8 @@ def wants(shot):
     aimed = [t["kind"] for t in shot["things"] if t["spot"] in (cam.get("on"), cam.get("to")) and t["kind"] in stage.HOLDS]      # the camera goes there for it
     if UNSEEN.search(shot["say"]) and shot["cast"]:
         return aimed
+    kinds = {t["kind"] for t in shot["things"]} | {w["kind"] for w in shot.get("world") or [] if not w.get("hidden") and w.get("spot") != "head"}
+    aimed += [k for k in (shot.get("must") or {}).get("things", []) if k in kinds and k in (*stage.OBJECTS, *mine) and k not in aimed]      # what the instruction asks to see
     return aimed + [k for k in named(shot["say"], [t["kind"] for t in shot["things"] if t["kind"] in stage.OBJECTS or t["kind"] in mine] + [w["kind"] for w in shot.get("world") or [] if w.get("state") == "whole" and not w.get("hidden") and w.get("spot") != "head"]) if k not in aimed]
 
 
@@ -80,17 +82,21 @@ def judge(shot, order, seen, acts):
     focus = focus if isinstance(focus, str) else None
     busy = {n for a in shot.get("action") or [] for n in (a.get("who"), a.get("to")) if n in seen}
     on_face = {a["who"] for a in shot.get("action") or [] if a["do"] in ("kiss", "drink", "eat")}
+    must = (shot.get("must") or {}).get("people", [])
     for who, r in seen.items():
         c = cast.get(who) or {}
         mine = who == focus or not focus and not does
         if r["in"] < FEW and (who in about or len(seen) < 3 or mine) and (mine or view not in ALONE) and not does:
             out.append((f"{who} is out of the picture", .5 if not mine else 1 - r["in"], {"gather": True} if len(seen) > 1 else {}))
             continue
+        if r["in"] < FEW and who in must and view not in ALONE:       # an action used to be allowed to leave the others out
+            out.append((f"{who} has to be seen here and is out of the picture", .5, {"gather": True}))
+            continue
         gestures = {c.get("does"), (c.get("next") or [None])[0]}
         held = r.get("held", 0)
         if held > .5 and who not in on_face and gestures.isdisjoint(AT_FACE) and r["in"] >= FEW:
             out.append((f"what {who} holds covers their face", .6, {"lower": [who]} if "beats" not in c else {}))
-        if r["free"] < r["in"] * .5 and r["in"] >= FEW and (mine or who in busy or who in about):
+        if r["free"] < r["in"] * .5 and r["in"] >= FEW and (mine or who in busy or who in about or who in must):
             by = str(r.get("over") or "")
             kind = by.split(" ", 1)[-1] if by.split(" ", 1)[0] in ("prop", "thing") else None
             touched = {n for a in shot.get("action") or [] for n in (a.get("what"), a.get("to"), a.get("with"))}

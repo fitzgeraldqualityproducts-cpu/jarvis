@@ -5,7 +5,7 @@ import math
 
 import numpy as np
 
-from builder import action, artist, ask, db, diagnose, stage, video_dir
+from builder import action, artist, ask, audit, db, diagnose, stage, video_dir
 
 PASS = 6
 PROMPT = """These sheets show two or three stills from each shot of a finished 3D cartoon TikTok, in order: 3a is early in shot 3, 3b is later in it. The big
@@ -18,16 +18,19 @@ can't be read. Taste is not major. The simple cartoon style is wanted.
 Go through the shots one by one: does the picture show what the words say? Is the right person there, doing that, with the thing they need, and with a face that
 fits? Is it well framed: is the face or the action free and big enough? Do a and b differ, or does somebody stand frozen who shouldn't (a deadpan or stunned moment may be
 still)? Does it fit the shots around it (same place, same things, same mess)? Are the same few pictures used over and over? A shot that shows the wrong action is major.
+"instruction" = what a viewer has to see in the shot, decided before any camera; "must_be_visible" = who and what for. The right people and things standing around isn't enough: it has to happen.
 A shot with "must_show" has three stills: before, during and after an action. Look at them without the words first, then ask:
 {questions}
 {before}"actions": the shots where an answer is no, with the numbers of those questions. A caption or a pose caught halfway is no reason.
-"fault": asset (the kit has no drawing of a thing or place it needs) | relationship (the drawings are there but not joined: beside instead of on, a second person instead of what somebody wears, two of one thing) | camera (right, but hidden, cut off, too small, under the caption) | acting (wrong gesture, face or moment).
+"fault": asset (the kit has no drawing of a thing or place it needs) | relationship (the drawings are there but not joined: beside instead of on, a second person instead of what somebody wears, two of one thing) | camera (right, but hidden, cut off, too small, under the caption) | acting (wrong gesture or face) | plan (it was planned as something else than the instruction: wrong person, thing or place) | timing (right, but too early or too late for its words).
 A shot with "must_be_clear" is one the story stands on: when somebody who can't hear the words wouldn't get that from it, it's major.
 "missing": what the kit lacks, only for a fault of the kind asset. It can draw {names}
 When a shot failed because it needed a thing, place, person or action that isn't among these, name it, at most 3: it will be learned. Framing, planning or a
 badly placed prop isn't that: then the list stays empty. Something from this list of its own newer drawings that came out wrong itself also belongs there, by its name, with "wrong": {own}.
 
-JSON: {{"score": 1-10, "problems": [{{"shot": number, "level": "major|minor", "what": "", "fault": "asset|relationship|camera|acting"}}], "relevance": [{{"shot": number, "fits": 1-10}} for the shots under 7 only],
+{marks}
+
+JSON: {{{audit}"score": 1-10, "problems": [{{"shot": number, "level": "major|minor", "what": "", "fault": "asset|relationship|camera|acting|plan|timing"}}], "relevance": [{{"shot": number, "fits": 1-10}} for the shots under 7 only],
 "actions": [{{"shot": number, "no": [question numbers], "what": "what is seen instead, under 25 words"}}], {repairs}"variety": 1-10 (angles, distances, actions), "missing": [{{"shot": number, "kind": "thing|place|person|action|touch", "name": "1-3 plain words", "look": "what it is and looks like, one or two
 sentences; for an action or touch what the body and hands do", "wrong": "only for a drawing that exists"}}]}}"""
 
@@ -146,9 +149,9 @@ def look(video_id, old=None, why=None):
     v = db.video(video_id)
     folder, shots = video_dir(video_id), v["meta"]["shots"]
     pics = sheets(folder / "video.mp4", shots, folder) + (compared(folder / "video.mp4", shots, old, folder) if old else [])
-    ans = ask.data(PROMPT.format(shots=json.dumps([{"shot": i, "words": s["say"], "meant_to_show": s["shows"], **({"must_show": s["plan"]} if s.get("plan") else {}), **({"must_be_clear": s["joke"]} if s.get("joke") else {}), **({"feeling": s["feel"]} if s.get("feel") else {})} for i, s in enumerate(shots, 1)]),
+    ans = ask.data(PROMPT.format(shots=json.dumps([{"shot": i, "words": s["say"], **(s["asks"] if s.get("asks") else {"meant_to_show": s["shows"]}), **({"must_show": s["plan"]} if s.get("plan") else {}), **({"must_be_clear": s["joke"]} if s.get("joke") else {}), **({"feeling": s["feel"]} if s.get("feel") else {})} for i, s in enumerate(shots, 1)]),
                                 before=BEFORE.format(why="\n".join(f"{n}: {t}" for n, t in sorted((why or {}).items()))) if old else "", repairs=REPAIRS if old else "",
-                                questions="\n".join(f"{n}. {q}" for n, q in enumerate(action.QUESTIONS, 1)), names=stage.names(), own=", ".join(n for k in artist.KINDS for n in artist.ready(k)) or "none yet"),
+                                questions="\n".join(f"{n}. {q}" for n, q in enumerate(action.QUESTIONS, 1)), marks=audit.prompt(), audit=audit.JSON, names=stage.names(), own=", ".join(n for k in artist.KINDS for n in artist.ready(k)) or "none yet"),
                    "video check", images=pics)
     try:
         score = float(ans["score"])
@@ -166,6 +169,11 @@ def look(video_id, old=None, why=None):
     for n, x in fits.items():                                   # a picture that has nothing to do with its words is broken, whatever it was called
         if x <= 3 and not any(p["shot"] == n and p["level"] == "major" for p in probs):
             probs.append({"shot": n, "level": "major", "what": next((p["what"] for p in probs if p["shot"] == n), "the picture doesn't show what the words say")})
+    marks = audit.tidy(ans, len(shots))
+    for n, row in marks.items():                                # the exact mismatch, also when nobody called it a problem
+        low = audit.failed(row, bool(shots[n - 1].get("big")))
+        if low and not any(p["shot"] == n and p["level"] == "major" for p in probs):
+            probs.append({"shot": n, "level": "major", "what": audit.told(row, low)[:240], "fault": audit.FAULT[low[0]]})
     failed = {}
     for r in ans.get("actions") or [] if isinstance(ans.get("actions"), list) else []:
         n, no = (r.get("shot"), r.get("no")) if isinstance(r, dict) else (None, None)
@@ -178,5 +186,5 @@ def look(video_id, old=None, why=None):
     fixes = [{"shot": r["shot"], "better": r.get("better") is True, "new": [str(t)[:120] for t in r.get("new_problems") or [] if t] if isinstance(r.get("new_problems"), list) else [],
               "serious": r.get("serious") is not False}
              for r in (ans.get("repairs") or [] if old and isinstance(ans.get("repairs"), list) else []) if isinstance(r, dict) and r.get("shot") in old]
-    return {"score": score, **({"repairs": fixes} if old else {}), "problems": probs, "actions": {"shown": sum(any("action" in p for p in s.get("plan") or []) for s in shots), "failed": {str(n): q for n, q in failed.items()}}, "fits": round(sum(fits.get(i, 8.0) for i in range(1, len(shots) + 1)) / max(1, len(shots)), 1), "variety": ans.get("variety"),
+    return {"score": score, **({"audit": {str(n): r for n, r in marks.items()}, "marks": audit.average(marks)} if marks else {}), **({"repairs": fixes} if old else {}), "problems": probs, "actions": {"shown": sum(any("action" in p for p in s.get("plan") or []) for s in shots), "failed": {str(n): q for n, q in failed.items()}}, "fits": round(sum(fits.get(i, 8.0) for i in range(1, len(shots) + 1)) / max(1, len(shots)), 1), "variety": ans.get("variety"),
             "missing": [m for m in ans.get("missing") or [] if isinstance(m, dict)][:artist.MOST] if isinstance(ans.get("missing"), list) else [], "ok": score >= PASS and sum(p["level"] == "major" for p in probs) <= 1}

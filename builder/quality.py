@@ -8,7 +8,7 @@ No Claude calls."""
 import re
 import shutil
 
-from builder import db, diagnose, relations
+from builder import audit, db, diagnose, relations
 
 QUESTIONS = ("everybody and everything it needs is there", "they do the right thing", "one is really on, in, under or around the other", "hands and bodies touch where they should", "sizes fit each other",
              "what belongs together stays together", "nobody is inside something or somebody else", "it isn't hidden by a caption, a thing or the edge", "it goes on from the shot before", "it can be understood without the words")
@@ -51,11 +51,21 @@ def worse(old, new):
     named = set(basics._who(old)) & lost
     if named:
         out.append(f"{' and '.join(sorted(named))} is in the words and not in the picture any more")
+    must = old.get("must") or {}
+    gone = [w for w in must.get("people", []) if w in lost and w not in named]
+    if gone:
+        out.append(f"{' and '.join(gone)} has to be seen and isn't there any more")
     if old.get("action") and _joined(old) and not _joined(new):
         out.append("the relationship the words are about is gone: " + " and ".join(relations.still(a) or a["do"] for a in old["action"] if (a["do"], a.get("who"), a.get("to")) in _joined(old)))
     if new.get("skipped"):
         out.append("it can't be drawn as planned")
     return out
+
+
+def same(old, new):
+    """Is the new plan really the old one? Drawing it again would cost time and change nothing."""
+    look = lambda x: [x.get(k) or [] for k in ("camera", "cast", "action", "things")]      # noqa: E731
+    return look(old) == look(new)
 
 
 def nth(script, n):
@@ -92,12 +102,16 @@ def before(folder, numbers):
 def settle(folder, script, meta, seen):
     """(script, seen, accepted, rejected) after the last look. A repair stays only when it's clearly better; else its old picture comes back, frames and all."""
     old, rows = meta.get("before") or {}, {r["shot"]: r for r in seen.get("repairs") or []}
-    good, bad = [], []
+    good, bad, why = [], [], {}
+    was, now = ((meta.get("first_look") or {}).get("audit") or {}), seen.get("audit") or {}
     first = (meta.get("first_look") or {}).get("problems") or []
     count = lambda ps, n: sum(1 if p["level"] == "major" else .3 for p in ps if p["shot"] == n)      # noqa: E731
     for k, shot in old.items():
         n, r = int(k), rows.get(int(k))
         fixed = r["better"] and not (r["new"] and r.get("serious", True)) if r else count(seen["problems"], n) < count(first, n)      # nobody compared them: fewer errors than before
+        worse_in = audit.drop(was.get(str(n)), now.get(str(n)))
+        if fixed and worse_in:                                      # better at one thing and much worse at another is no repair
+            fixed = False
         if fixed:
             good.append(n)
             continue
@@ -110,13 +124,15 @@ def settle(folder, script, meta, seen):
         s, i = nth(script, n)
         s["shots"][i] = shot
         bad.append(n)
+        why[str(n)] = ("; ".join(r["new"])[:200] if r and r["new"] else "it got worse: " + ", ".join(worse_in) if worse_in else "it wasn't better than the old one") if r or worse_in else "it had as many faults as before"
     if bad:
         if not good:
             seen = dict(meta.get("first_look") or seen, repairs=seen.get("repairs") or [])
         else:
             probs = [p for p in seen["problems"] if p["shot"] not in bad] + [p for p in first if p["shot"] in bad]
-            seen = dict(seen, problems=probs, ok=seen["score"] >= 6 and sum(p["level"] == "major" for p in probs) <= 1)
-    return script, seen, sorted(good), sorted(bad)
+            marks = {**{n: r for n, r in now.items() if int(n) not in bad}, **{str(n): was[str(n)] for n in bad if str(n) in was}}
+            seen = dict(seen, **({"audit": marks, "marks": audit.average(marks)} if marks else {}), problems=probs, ok=seen["score"] >= 6 and sum(p["level"] == "major" for p in probs) <= 1)
+    return script, dict(seen, put_back=why), sorted(good), sorted(bad)
 
 
 def report(video_id):
@@ -143,7 +159,7 @@ def report(video_id):
            "repaired": len(fixed.get("tried") or []) or (0 if meta.get("repaired") in (None, [0]) else len(meta["repaired"])), "accepted": fixed.get("accepted") or [], "rejected": fixed.get("rejected") or [], "why": fixed.get("why") or {},
            "replanned": len(preview.get("wrong") or {}) if preview.get("changed") else 0, "skipped": [{"shot": n, "what": s["skipped"]} for n, s in enumerate(shots, 1) if s.get("skipped")],
            "substituted": [{"words": j["words"], "how": j.get("shows") or "", "state": j["state"]} for j in jokes if j["state"] in ("simpler", "reworded")], "open_jokes": [{"words": j["words"], "wrong": j.get("wrong") or "", "kind": j.get("fault") or ""} for j in jokes if j["state"] in ("open", "untested")],
-           "problems": rows, "places": places(shots), "learn_calls": int(meta.get("learn_calls") or 0)}
+           "marks": look.get("marks") or {}, "marks_before": first.get("marks") or {}, "beats": len((meta.get("beats") or {}).get("beats") or []), "problems": rows, "places": places(shots), "learn_calls": int(meta.get("learn_calls") or 0)}
     db.merge_meta(video_id, report=out)
     return out
 
@@ -165,6 +181,10 @@ def told(r):
         out.append(f"{n(r['replanned'], 'shot', 'shots')} got a new picture before drawing")
     if r["repaired"]:
         out.append(f"{n(r['repaired'], 'shot was', 'shots were')} repaired afterwards, {len(r['accepted'])} kept and {len(r['rejected'])} put back because the old picture was as good or better")
+    if r.get("marks"):
+        out.append("marks out of 10: " + ", ".join(f"{k} {v:g}" for k, v in r["marks"].items()))
+    if r["why"] and r["rejected"]:
+        out.append("why the old picture stayed: " + "; ".join(f"shot {n}: {t[:80]}" for n, t in list(r["why"].items())[:4]))
     if r["skipped"]:
         out.append("simpler pictures because the planned one couldn't be drawn: " + ", ".join(f"shot {s['shot']} ({s['what']})" for s in r["skipped"]))
     if r["substituted"]:

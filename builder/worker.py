@@ -5,6 +5,7 @@
 
 HussUniversity goes first: nothing heavy starts here while the studio has a Short in the making. A job cut off by a crash or
 restart is picked up again from its last finished step; one that keeps failing stops after a few tries and says why."""
+import shutil
 import threading
 import time
 import uuid
@@ -155,6 +156,7 @@ def _video(vid, beat):
         ok = not bad and seen["ok"]
         db.update("videos", vid, state="ready" if ok else "held", checks=notes, note=None, error=None)
         handover(vid)
+        shutil.rmtree(folder / "drawn", ignore_errors=True)    # pictures of earlier tries: nothing goes back to them now
         try:
             db.log(f"Report on \"{v['title']}\": " + quality.told(quality.report(vid)), v["project_id"])
         except Exception as e:                                 # the video is finished either way
@@ -168,7 +170,7 @@ def _settled(vid, v, folder, seen, beat):
     """After the look at old and new pictures: a repair that isn't clearly better goes, and the shot is how it was. True when the video is put together once more for that."""
     beat("Comparing the new pictures with the old ones")
     script, look, good, bad = quality.settle(folder, v["script"], v["meta"], seen)
-    db.merge_meta(vid, look=look, before=None, repairs=dict(v["meta"].get("repairs") or {}, accepted=good, rejected=sorted({*bad, *((v["meta"].get("repairs") or {}).get("rejected") or [])})))
+    db.merge_meta(vid, look=look, before=None, repairs=dict(v["meta"].get("repairs") or {}, why={**((v["meta"].get("repairs") or {}).get("why") or {}), **(look.pop("put_back", None) or {})}, accepted=good, rejected=sorted({*bad, *((v["meta"].get("repairs") or {}).get("rejected") or [])})))
     artist.want(seen.get("missing"), vid)
     db.log(f"Compared {len(good) + len(bad)} repaired shot(s) of \"{v['title']}\" with how they were: " + (f"kept {', '.join(map(str, good))}" if good else "none was better") + (f", put back {', '.join(map(str, bad))}" if bad else "") + ".", v["project_id"])
     if not bad:
@@ -189,7 +191,7 @@ def _better(vid, v, script, wrong, beat):
         for turn in range(2):
             new, bad = lay(script), {}
             for n in wrong:
-                t = quality.worse(old[n - 1], new[n - 1])
+                t = quality.worse(old[n - 1], new[n - 1]) or (["it's the same picture again, so nothing about the cause changed"] if quality.same(old[n - 1], new[n - 1]) else [])
                 if t:
                     bad[n] = "; ".join(t)
             if not bad:

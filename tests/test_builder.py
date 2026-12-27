@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from builder import compose, db, examples, noises, options, original, stage, write
+from builder import compose, db, examples, noises, options, original, quality, stage, write
 from studio import claude, jobs
 
 WORKER = Path(__file__).resolve().parent.parent / "builder" / "blender_worker.py"
@@ -19,6 +19,7 @@ def fresh(tmp_path, monkeypatch):
     monkeypatch.setenv("JARVIS_STUDIO_DATA", str(tmp_path))
     db.reset_connections()
     monkeypatch.setitem(options.DEFAULTS, "story_check", 0)        # its one extra call has tests of its own (test_drawable.py)
+    monkeypatch.setitem(options.DEFAULTS, "beats", 0)              # so has this one (test_beats.py)
     yield
     db.reset_connections()
 
@@ -1324,7 +1325,14 @@ def test_broken_shots_are_planned_and_drawn_again_once(monkeypatch, studio_box):
             x["feel"] = "funny"
     db.update("videos", vid, script=write.tidy(story))
     words, asked = write.spoken(write.tidy(story)), []
-    monkeypatch.setattr(write, "reshoot", lambda script, wrong: asked.append(dict(wrong)) or script)
+
+    def another(script, wrong):
+        asked.append(dict(wrong))
+        script = json.loads(json.dumps(script))
+        s, i = quality.nth(script, 2)
+        s["shots"][i]["camera"]["shot"] = "low"
+        return script
+    monkeypatch.setattr(write, "reshoot", another)
     _run_until_idle()
     v = db.video(vid)
     assert [list(a) for a in asked] == [[2]] and asked[0][2].startswith("nobody swings") and v["state"] == "held" and v["meta"]["repaired"] == [2] and write.spoken(v["script"]) == words

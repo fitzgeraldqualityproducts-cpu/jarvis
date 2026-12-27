@@ -484,6 +484,30 @@ def rehearse(shots, folder, beat=lambda s: None):
     return [dict(x, **({"fix": got["fix"][str(i)]} if str(i) in got["fix"] else {}), **({"trouble": t} if (t := "; ".join([*([f"it can't be drawn as planned, left out: {x['skipped']}"] if x.get("skipped") else []), *([mine[i][2]] if i in mine and mine[i][2] else []), *missing(x)])) else {})) for i, x in enumerate(shots)], got
 
 
+def _aside(folder, out):
+    """Puts a finished shot's frames away under their key before another picture takes the place."""
+    try:
+        done = json.loads((out / "drawn.json").read_text(encoding="utf-8"))["for"]
+    except (OSError, ValueError, KeyError):
+        done = None
+    if done:
+        to = folder / "drawn" / str(done)
+        shutil.rmtree(to, ignore_errors=True)
+        to.parent.mkdir(exist_ok=True)
+        shutil.move(str(out), str(to))
+    shutil.rmtree(out, ignore_errors=True)
+
+
+def _fetched(folder, out, key, want):
+    """Brings back frames that were put away, when they are exactly what is asked for."""
+    was = folder / "drawn" / key
+    if not (_done(was / "drawn.json", key) and len(list(was.glob("f*.jpg"))) >= want):
+        return False
+    _aside(folder, out)
+    shutil.move(str(was), str(out))
+    return True
+
+
 def draw(shots, folder, beat=lambda s: None):
     """Every shot's frames, a few seconds of cartoon at a time. Returns the folders in order."""
     from studio import engines
@@ -499,9 +523,12 @@ def draw(shots, folder, beat=lambda s: None):
         mark, want = out / "drawn.json", round(x["seconds"] * fps)
         have = sorted(out.glob("f*.jpg"))
         begun = _done(out / "begun.json", key)
+        if not (_done(mark, key) and len(have) >= want) and _fetched(folder, out, key, want):
+            orders.append(out)                                 # this very picture was drawn before: a repair that was put back doesn't cost its neighbours a new drawing
+            continue
         if not (_done(mark, key) and len(have) >= want):
             if not begun:
-                shutil.rmtree(out, ignore_errors=True)
+                _aside(folder, out)
             elif have:
                 have[-1].unlink()                              # the frame being written when it stopped may be half a picture
             out.mkdir(parents=True, exist_ok=True)
@@ -646,6 +673,7 @@ def make(video_id, beat=lambda s: None):
     if feel.directed(script):
         from builder import acting
         db.merge_meta(video_id, acting=acting.relevance(script), delivery=said.get("delivery"), rehearsal=seen or None)
+    from builder import beats
     db.merge_meta(video_id, sound=note, timing=said["how"], shots=[{"from": x["from_"], "seconds": x["seconds"], "say": x["say"],
-                                                                    "place": x["place"], "feel": x.get("feel"), "shows": x["shows"] or _shows(x), "plan": action.plan(x), **{k: x[k] for k in ("big", "joke", "skipped") if x.get(k)}} for x in shots])
+                                                                    "place": x["place"], "feel": x.get("feel"), "shows": x["shows"] or _shows(x), "plan": action.plan(x), **{k: x[k] for k in ("big", "joke", "skipped", "beat") if x.get(k)}, **({"asks": beats.asks(x)} if x.get("beat") else {})} for x in shots])
     return out
