@@ -14,7 +14,7 @@ from builder import artist, ask, blender, check, compose, concept, cover, db, di
 TRIES = 4
 WAITS = (60, 600, 3600)
 STALE = 300                 # a job whose worker hasn't been heard from for this long belongs to nobody
-MOST_REPAIRS = 8            # more broken shots than this isn't a repair any more
+MOST_REPAIRS = 8            # drawn again after the last check; with more broken shots than this, the ones that matter most
 ACTIVE = ("writing", "making", "checking")
 _me = uuid.uuid4().hex[:8]
 _stop, _busy, _thread = threading.Event(), threading.Event(), None
@@ -210,6 +210,11 @@ def _better(vid, v, script, wrong, beat):
     return script, refused
 
 
+def _big(script, n):
+    s, i = quality.nth(script, n)
+    return bool(s["shots"][i].get("big"))
+
+
 def _repair(vid, v, seen, beat):
     """Shots the last check found broken get new pictures and are drawn again, once per video. The words and the voice stay. True when it's
     going round again; when nothing better comes back, the video goes on as it is, with its notes. The old pictures are kept until the new ones have proven better (quality.py)."""
@@ -218,9 +223,15 @@ def _repair(vid, v, seen, beat):
     for p in seen.get("problems") or []:
         if p["level"] == "major" and isinstance(p.get("shot"), int):
             wrong[p["shot"]] = (wrong.get(p["shot"], "") + " " + p["what"]).strip()
+    left = []
+    count = sum(len(s["shots"]) for s in v["script"].get("scenes") or [])
+    if len(wrong) > MOST_REPAIRS and len(wrong) * 2 <= count:      # cartoon 26 had 9 broken shots of 47 and got no repair at all: the big moments go first, then the start of the story
+        first = sorted(wrong, key=lambda n: (not (n <= count and _big(v["script"], n)), n))
+        left, wrong = sorted(first[MOST_REPAIRS:]), {n: wrong[n] for n in sorted(first[:MOST_REPAIRS])}
+        db.log(f"{len(first)} shots are broken, so the {MOST_REPAIRS} that matter most are repaired; left as they are: " + ", ".join(f"shot {n}" for n in left), v["project_id"])
     if not wrong or len(wrong) > MOST_REPAIRS or not options.all()["repair"] or not feel.directed(v["script"]):
         return False
-    missing = seen.get("missing") or []
+    missing = [m for m in seen.get("missing") or [] if m.get("shot") not in left]
     new = artist.learn(artist.want(missing, vid), beat, keep=2, video_id=vid) if missing else []
     why = dict(wrong)
     for n in wrong:                                            # what kind of mistake: a camera or a relationship isn't mended with a new drawing

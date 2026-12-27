@@ -186,6 +186,58 @@ def test_somebody_on_the_ankle_leaves_the_big_moment_alone():
     assert {c["who"] for c in b["cast"]} == {"gus", "boss"}
 
 
+@pytest.mark.parametrize("broken,repaired", [(9, [1, 2, 3, 4, 5, 6, 7, 20]), (10, [1, 2, 3, 4, 5, 6, 7, 20]), (12, [])])
+def test_too_many_broken_shots_still_get_the_most_important_ones_repaired(monkeypatch, studio, broken, repaired):
+    """Cartoon 26: nine broken shots of 47, one more than the limit, and nothing at all was repaired."""
+    from builder import feel, worker, write
+    monkeypatch.setattr(feel, "directed", lambda s: True)
+    script = {"scenes": [{"place": "office", "night": False, "shots": [{"say": f"line {i}", "cast": [], "things": [], **({"big": True} if i == 20 else {})} for i in range(1, 21)]}]}
+    asked = {}
+    monkeypatch.setattr(write, "reshoot", lambda s, wrong: asked.update(wrong))
+    seen = {"problems": [{"shot": n, "level": "major", "what": "the boss is missing"} for n in [*range(1, broken), 20]]}
+    assert not worker._repair(studio, dict(db.video(studio), script=script), seen, lambda note: None)
+    assert sorted(asked) == repaired
+
+
+def _again(monkeypatch, old, new):
+    from builder import write
+    monkeypatch.setattr(ask, "data", lambda *a, **k: {"shots": [dict(new, shot=1)]})
+    monkeypatch.setattr(stage, "opening", lambda t: t)
+    got = write.reshoot({"title": "t", "scenes": [{"place": "office", "night": False, "say": old["say"], "shots": [dict(stage.tidy(old, "office"), **{k: old[k] for k in ("say", "big") if k in old})]}]}, {1: "too small"})
+    return got["scenes"][0]["shots"][0]
+
+
+def test_a_new_picture_never_loses_the_action_that_was_tried_out(monkeypatch):
+    """Cartoon 26: the puppy dropping out of the hoodie was clear in the test, then the shot was planned again as a puppy that lies there."""
+    old = {"say": "and out drops a tiny puppy", "big": True, "cast": [person("gus")], "action": [{"who": "gus", "do": "drop", "what": "dog"}]}
+    new = {"camera": {"shot": "wide"}, "cast": [person("gus"), person("boss", spot="left")], "things": [{"kind": "duck", "spot": "front", "enters": "drops"}]}
+    got = _again(monkeypatch, old, new)
+    assert [a["do"] for a in got["action"]] == ["drop"] and got["camera"]["shot"] == "wide" and not got["things"] and {c["who"] for c in got["cast"]} == {"gus", "boss"}
+    small = {**old, "say": "you keep patting him", "big": False, "action": [{"who": "gus", "do": "pat", "to": "boss"}]}
+    assert _again(monkeypatch, small, new)["action"][0]["do"] == "pat"                           # the words say it
+    assert not _again(monkeypatch, {**small, "say": "and nobody says a word"}, new).get("action")      # there the planner may choose
+    assert _again(monkeypatch, old, {**new, "action": [{"who": "gus", "do": "hide", "what": "duck"}]})["action"][0]["do"] == "hide"
+
+
+def test_the_water_cooler_explodes_where_it_stands():
+    x = {"cast": [person("gus"), person("boss", spot="left")], "action": [{"do": "explode", "to": "water cooler"}]}
+    o = draw(shots("office", ("and the water cooler explodes", x))[0], "office")
+    assert next(k for k in o["objects"] if k["kind"] == "water cooler")["events"] and o["blasts"][0]["wet"] and "water cooler" in o["without"]
+
+
+def test_the_dog_in_their_arms_sits_beside_them_when_something_buries_them():
+    x = {"cast": [person("gus", holds="dog")], "action": [{"who": "couch", "do": "land on", "to": "gus"}]}
+    o = draw(shots("vet clinic" if "vet clinic" in stage.places() else "office", ("and it buries you", x))[0], "office", 2.6)
+    dog, gus = next(k for k in o["objects"] if k["kind"] == "dog"), next(c for c in o["cast"] if c["who"] == "gus")
+    assert dog["events"][-1]["do"] == "rest" and abs(dog["events"][-1]["at"][0] - gus["at"][0]) > .7
+
+
+def test_whoever_only_watches_stands_behind_the_one_who_is_pulled_by_the_feet():
+    x = {"cast": [person("gus"), person("boss", spot="right"), person("brother", spot="left")], "action": [{"who": "boss", "do": "drag", "to": "gus", "ends": "by the ankles"}]}
+    at = {c["who"]: c["at"] for c in draw(shots("office", ("your boss is yanking your legs", x))[0], "office", 2.4)["cast"]}
+    assert at["brother"][1] > at["gus"][1] + .7
+
+
 # ---- something up the hoodie (cartoon 26: "so he goes up your hoodie", and the belly stayed flat)
 HIDE = {"cast": [person("gus", holds="dog")], "action": [{"who": "gus", "do": "hide", "what": "dog"}]}
 
@@ -206,6 +258,11 @@ def test_the_belly_is_stroked_by_gus_and_poked_by_the_boss():
                     ("your boss pokes your belly", {"cast": [person("boss"), person("gus")], "action": [{"who": "boss", "do": "poke", "to": "dog"}]}))
     assert b["action"][0]["stroke"] and _bump(b)
     assert (c["action"][0]["do"], c["action"][0]["to"]) == ("poke", "gus") and _bump(c)
+
+
+def test_what_cant_be_done_to_a_person_isnt_done_to_whoever_hides_the_dog():
+    _, b = shots("office", ("so he goes up your hoodie", HIDE), ("it explodes", {"cast": [person("gus")], "action": [{"do": "explode", "to": "dog"}]}))
+    assert not b.get("action") and draw(b, "office")
 
 
 def test_a_flat_thing_makes_no_belly():

@@ -31,15 +31,15 @@ SIZES = {"notice": (.54, .02, .36, 0), "sign": (.56, .04, .84, .42), "paper": (.
          "slipper": (.14, .32, .1, .03), "cookie": (.16, .16, .03, .01), "knife": (.03, .04, .3, .07), "duck": (.25, .3, .28, .14), "cat": (.3, .45, .45, .22), "dog": (.35, .5, .5, .25), "clock": (.28, .12, .36, .17),
          "cone": (.5, .5, .2, .1), "parcel": (.42, .34, .32, .16), "boxes": (.6, .5, .9, .45), "pizza boxes": (.45, .45, .6, .3), "printer": (.8, .6, 1.0, .5), "tv": (1.15, .42, 1.16, .58), "toilet": (.5, .75, .85, .42), "bathtub": (1.9, .94, .6, .3),
          "chair": (.7, .7, 1.1, .5), "stool": (.42, .42, .55, .28), "couch": (2.0, .85, .9, .45), "bed": (2.05, 1.0, .9, .4), "toast": (.14, .05, .14, .07), "megaphone": (.25, .4, .25, 0), "ladder": (.5, .3, 2.0, 1.0),
-         "door": (.94, .08, 2.06, 1.0), "window": (.98, .1, .82, 1.36), "wall": (2.0, .1, 2.2, 1.35), "screen": (.6, .1, .5, .2), "fridge": (.78, .72, 1.9, .95), "table": (.92, .92, .39, .2), "counter": (1.8, .66, .92, .46),
+         "door": (.94, .08, 2.06, 1.0), "window": (.98, .1, .82, 1.36), "wall": (2.0, .1, 2.2, 1.35), "screen": (.6, .1, .5, .2), "fridge": (.78, .72, 1.9, .95), "water cooler": (.36, .36, 1.45, .7), "table": (.92, .92, .39, .2), "counter": (1.8, .66, .92, .46),
          "car": (2.3, 1.06, 1.05, .5), "police car": (2.3, 1.06, 1.12, .5), "truck": (3.6, 1.3, 1.85, .9)}
 VEHICLES = ("car", "police car", "truck")
 WORN = "#8a5a33"                 # an old hammer or pan: brown
 SNAPS = {"hammer": "z", "knife": "z", "pan": "y", "remote": "y", "notice": "x", "paper": "x", "cookie": "x", "sign": "z"}      # what breaks in two in the hands, and along which side it is long
 WALLED = ("door", "window", "wall")                                # drawn as a wall right behind the people
 WALL_Y = .95                                                       # as in blender_worker.front_wall
-FURNITURE = {"bathroom": {"toilet": (1.75, 1.35, 0), "bathtub": (-1.0, 1.25, 0)}, "living_room": {"couch": (-.15, 1.1, 0), "table": (1.02, .05, 0)}, "kitchen": {"fridge": (2.35, 1.5, 0), "counter": (.65, 1.53, 0)}}
-MOVABLE = ("toilet", "bathtub", "couch", "fridge")                                    # drawn as things of their own when something happens to them
+FURNITURE = {"bathroom": {"toilet": (1.75, 1.35, 0), "bathtub": (-1.0, 1.25, 0)}, "living_room": {"couch": (-.15, 1.1, 0), "table": (1.02, .05, 0)}, "kitchen": {"fridge": (2.35, 1.5, 0), "counter": (.65, 1.53, 0)}, "office": {"water cooler": (-2.25, 1.6, 0)}}
+MOVABLE = ("toilet", "bathtub", "couch", "fridge", "water cooler")                                    # drawn as things of their own when something happens to them
 SEAT = {"toilet": (0, -.16, .47), "couch": (.45, -.18, .56), "chair": (0, -.05, .5), "bathtub": (-.42, 0, .2), "bed": (.0, -.3, .44), "table": (0, 0, .39), "boxes": (0, 0, .9), "stool": (0, 0, .55)}
 FLOOR = ("floor", "ground")
 SAID_AS = {"sign": "notice", "note": "notice", "poster": "notice", "tub": "bathtub", "bath": "bathtub", "television": "tv", "sofa": "couch", "front door": "door", "bathroom door": "door", "controller": "remote", "flying couch": "couch", "falling couch": "couch", "van": "truck"}
@@ -130,6 +130,8 @@ def tidy(rows, cast, things, place, spots, people):
         r = relations.said(r)
         if not isinstance(r, dict) or not isinstance(r.get("do"), str) or not moves.verb(r["do"]) or len(out) == MOST:
             continue
+        if r["do"] in ALONE and not r.get("what") and r.get("who") not in people and can(_name(r.get("who"))):
+            r = dict(r, what=r["who"], who=None)                    # "the shelf lands on Gus": the shelf is what lands, nobody does it
         do, who = r["do"], r.get("who") if r.get("who") in people else None
         what, to, tool = _name(r.get("what")), _name(r.get("to")), _name(r.get("with"))
         if tool and (tool in (*VEHICLES, *WALLED, *FLOOR, *people) or any(tool in f for f in FURNITURE.values()) or can(tool) and size(tool)[2] > 1.1):
@@ -215,7 +217,7 @@ STICK = re.compile(rf"\b(?:tap(?:e|es|ed|ing)|stick(?:s|ing)?|stuck|pin(?:s|ned)
 ON = re.compile(r"\b(?:on|onto|to|across|over)(?: \w+){0,2}? (door|wall|window|fridge|toilet|tv|car|chest|hoodie|back|shirt|forehead|printer|it)\b", re.I)
 OBVIOUS = [(re.compile(p, re.I), do) for p, do in (
     (r"\bslam(?:s|med|ming)?\b(?: \w+){0,3} door\b", "slam"), (r"\b(?:open|opens|opened|yanks? open|kicks? open)\b(?: \w+){0,2} door\b", "open"), (r"\b(?:clos|shut)(?:e|es|ed|s|ing)?\b(?: \w+){0,2} door\b", "close"),
-    (r"\b(?:toilet|tv|printer|oven|fridge|car) (?:explodes?|blows? up|exploded)\b", "explode"),
+    (r"\b(?:toilet|tv|printer|oven|fridge|car|water cooler)(?: \w+ing)? (?:explodes?|blows? up|exploded|bursts?)\b", "explode"),
     (r"\b(?:smash(?:es|ed)?|put (?:a|your|the) \w+ through|break(?:s|ing)?|broke|shatter(?:s|ed)?|destroy(?:s|ed)?)\b(?: \w+){0,3}? (?:tv|television|screen|window|vase|printer|phone|clock|glass|bottle|toilet|door)\b", "smash"),
     (r"\b(?:sleep(?:s|ing)?|lying|lies?|lay)\b(?: \w+){0,2} (?:in|into) (?:the|your|a|his|her) (?:bath)?tub\b", "lie"), (r"\b(?:sit|sits|sat|sitting)\b(?: \w+){0,2} (?:in|on|into) (?:the|your|a|his|her) (?:bath)?(?:toilet|tub|couch)\b", "sit"),
     (r"\b(?:com(?:e|es|ing)|came|burst(?:s|ing)?|crash(?:es|ed|ing)?|break(?:s|ing)?|broke|smash(?:es|ed|ing)?|charg(?:e|es|ed|ing)|run(?:s|ning)?|ran|storm(?:s|ed|ing)?|bust(?:s|ed|ing)?|plow(?:s|ed)?)(?: \w+){0,2} through (?:the|your|his|her|my|a)(?: \w+){0,2} door\b", "break through"),
@@ -340,7 +342,7 @@ def guessed(shot, place, before=""):
             to = next((k for k in ("tv", "vase", "printer", "clock", "bottle", "glass", "toilet") if re.search(rf"\b{k}\b", say, re.I)), "car" if re.search(r"\bhammers?\b.* (?:street|cars?)\b", say, re.I) else "tv" if re.search(r"\b(screen|television)\b", say, re.I) else None)
             return {"who": who, "do": do, "to": to, "with": next((k for k in ("hammer", "pan") if k in named or re.search(rf"\b{k}\b", say, re.I)), None)} if to else None
         if do == "explode":
-            to = next((k for k in ("toilet", "tv", "printer") if re.search(rf"\b{k}\b", say, re.I)), None)
+            to = next((k for k in ("toilet", "tv", "printer", "water cooler") if re.search(rf"\b{k}\b", say, re.I)), None)
             return {"do": do, "to": to} if to else None
         if do in ("lie", "sit"):
             to = next((k for k, rx in (("toilet", r"\btoilet\b"), ("bathtub", r"tub\b"), ("couch", r"\bcouch\b")) if re.search(rx, say, re.I)), None)
@@ -619,6 +621,9 @@ def _after(a, world, pose, place, here):
     elif do == "land on":
         _entry(world, what, place, held=None, on=None, spot="floor")
         if size(what)[2] * size(what)[0] > BURIES:
+            for w in world.values():                                # thrown out of their hands
+                if w.get("held") == to:
+                    w.update(held=None, spot="right")
             world[what]["over"] = to
             pose[to] = {k: a.get(k) for k in ("who", "do", "to", "ends", "what", "with", "text", "word")}
     elif do == "attach":
@@ -835,7 +840,8 @@ def _grip(S, who, kind, side):
         return side, {"mode": "up", "yaw": 0, "off_by": [-k * .0, -.05, .1]}, {side: (k * .2, -.4, .98)}
     if wide > BOTH or kind in ("parcel", "tv", "boxes", "printer", "toilet", "chair", "cat", "dog"):
         w = min(.3, wide / 2)
-        return "both", {"mode": "up", "off_by": [0, -.02 - deep * .2, -mid]}, {"R": (-w, -.4, .95), "L": (w, -.4, .95)}
+        z = .72 if kind == "dog" else .95                            # it sits up: any higher and its head is in front of theirs
+        return "both", {"mode": "up", "off_by": [0, -.02 - deep * .2, -mid]}, {"R": (-w, -.4, z), "L": (w, -.4, z)}
     return "R", {"mode": "tool" if kind in stage.HOLDS or kind in stage.learned("thing") else "up", "off_by": [0, 0, -mid]}, {"R": (-.36, -.34, .9) if kind == "hammer" else HOLD_AT["R"]}
 
 
@@ -894,6 +900,11 @@ def _has(S, who, kind, t=0.0):
         S.hand(who, s, (0, _b(*at)))
     S.has[who] = kind
     return side
+
+
+def _everybody():
+    from builder import stage
+    return stage._people()
 
 
 def _react(S, who, how, t, way, fly=False):
@@ -1007,7 +1018,7 @@ def direct(order, shot, seconds, spots, place):
         for k in list(c.get("holds") or {}):
             kind = SAID_AS.get(k, k)
             mine = next((a for a in acts if kind in (a.get("what"), a.get("with")) and a.get("who") == c["who"]), None)
-            if kind not in names:
+            if kind not in names and not (can(kind) and any(a["do"] == "land on" and a.get("to") == c["who"] for a in acts)):
                 continue
             c["holds"].pop(k)
             if not mine or mine["do"] not in ("pick up", "tear off"):
@@ -1023,6 +1034,8 @@ def direct(order, shot, seconds, spots, place):
             S.objects[kind]["events"].sort(key=lambda e: e["t"])
         elif kind in S.objects and who in S.cast:
             _has(S, who, kind)
+    folk = _everybody()
+    acts = [a for a in acts if not any(a.get(k) in folk and a[k] not in S.cast for k in ("who", "to")) and not (a["do"] == "explode" and a["to"] not in S.objects)]      # who isn't in the picture can't do anything in it
     share = [1.0 if not a.get("kept") else 0 for a in acts]
     total, t0 = sum(share) or 1, 0.0
     for a, k in zip(acts, share):
@@ -1605,6 +1618,9 @@ def by_the_feet(S, a, t, end):
         S.hand(who, s, (t + plan["grab"][0], None), (at, _w(feet - .04, y + q, .36)), (at + .08, _w(feet - .04, y + q, .36)), (stop, _w(feet - .04 + far, y + q, .36)), (S.n, _w(feet - .04 + far, y + q, .36)))
     S.beats(who)["lean"] = [[at, 0], [at + .25, -.12], [stop, -.12]]
     S.contacts.append({"t": round(at, 3), "who": who, "with": "both", "what": to, "at": [round(feet - .04, 3), y, .36], "tool": .1})
+    for o, q in S.cast.items():                                     # nobody stands in front of it, or on them
+        if o not in (who, to) and "beats" not in q and q["at"][1] < y + .75:
+            q["at"] = [round(max(-1.3, min(.3, q["at"][0])), 3), round(y + .85, 3)]
     S.look(who, (t, [feet, y, .4]))
     S.see += [(x - .1, y, .1), (stand[0] + far, y, 1.75 * S.h(who)), (feet, y, 0)]
 
@@ -1801,7 +1817,7 @@ def hide(S, a, t, end, place):
             u, i = u + .16, i + 1
         S.hand(who, s, *rows)
     flat = 1.35 if size(kind)[2] < .1 else 0                        # a pan goes in on its edge, its front to us
-    S.event(kind, a1, "drive", path=[[round(a1, 3), x, y - .44, .62, 0], [round(a2, 3), x, y - .2, .9, 0], [S.n + .2, x, y - .1, .92, 0]], lean=flat, sizes=[[0, 1], [round(a2 - .08, 3), 1], [round(a2 + .1, 3), .0001]])
+    S.event(kind, a1, "drive", path=[[round(a1, 3), x, y - .44, .62, 0], [round(a2, 3), x, y - .2, .9 if not r else .72, 0], [S.n + .2, x, y - .1, .92 if not r else .8, 0]], lean=flat, sizes=[[0, 1], [round(a2 - (.08 if not r else .14), 3), 1], [round(a2 + .1, 3), .0001]])
     if r:
         S.cast[who]["bump"] = {"r": r, "t": round(a2 - .06, 3), "alive": bool(relations.ALIVE.search(kind))}
     S.contacts.append({"t": round(a1 + .05, 3), "who": who, "with": "R", "what": kind, "at": None, "own": True})
@@ -1999,6 +2015,14 @@ def land_on(S, a, t, end, place):
     for k, q in S.objects.items():                                  # what stood in front of the face now lies beside it
         if k != kind and k not in WALLED and q["at"][1] < y + .2 and abs(q["at"][0] - x) < .75 and q["at"][2] < 1 and not q["events"]:
             q["at"] = [round(x + (.95 if q["at"][0] >= x else -.95), 3), round(y - .1, 3), q["at"][2]]
+    had = S.has.pop(to, None)
+    if had in S.objects and had != kind:                            # what they held is thrown clear and sits beside them, not in front of the face
+        spot = [round(x + .95, 3), round(y - .1, 3), round(max(0, size(had)[3] - size(had)[2] / 2) if had != "dog" else 0, 3)]
+        if a.get("kept"):
+            S.objects[had].update(at=spot, events=[])
+        else:
+            S.event(had, at, "rest", at=spot, rot=[0, 0, 0])
+        S.see.append((spot[0] + .3, spot[1], .3))
     if a.get("kept"):
         S.event(kind, 0, "drive", path=[[0, *rest, over], [S.n + .1, *rest, over]], lean=tilt)
     else:
@@ -2048,11 +2072,11 @@ def pour(S, a, t, end, place):
         x, y, top = p[0], p[1], p
     hand, t = _ready(S, who, kind, t, end, place, x)
     k = _side(S, who, x)
-    over = max(1.05, min(1.76, top[2] + .36))
+    over = max(1.05, min(1.62, top[2] + .36))
     plan = fit([("go", .4, .1, True), ("lift", .45, .3, False), ("tip", .25, .2, False), ("pour", .9, .45, False), ("after", .2, .1, True)], end - t)
-    stand = (x + k * .68, y + .04)
-    _path(S, who, stand, _yaw(stand, (x, y), 78), t, t + plan["lift"][0] + .05, .6)
-    up = (x + k * .22, y - .16, over)
+    stand = (x + k * .7, y - .12)
+    _path(S, who, stand, _yaw(stand, (x, y), 50 if to in S.cast else 78), t, t + plan["lift"][0] + .05, .6)
+    up = (x + k * .3, y - .34, over)
     for s in ("R", "L") if hand == "both" else (hand,):
         S.hand(who, s, (t + plan["lift"][0], _b(*HOLD_AT[s])), (t + plan["lift"][1], _w(*up)), (S.n, _w(*up)))
     for e in S.objects[kind]["events"]:                             # upright over their head, not lying in the hand
@@ -2108,7 +2132,12 @@ def explode(S, a, t, end, place):
     w, d, h, m = size(to)
     x, y, z = o["at"]
     S.event(to, at, "break", way=1), S.event(to, at, "tip", way=1)
-    S.blasts.append({"t": round(at, 3), "at": [round(x, 3), round(y - .1, 3), round(z + h * .5, 3)]})
+    S.blasts.append({"t": round(at, 3), "at": [round(x, 3), round(y - .1, 3), round(z + h * .5, 3)], **({"wet": True} if to in ("water cooler", "toilet", "bathtub") else {})})
+    far = [c["at"][0] - x for c in S.cast.values() if "beats" not in c]
+    near = min(far, key=abs) if far else 0
+    if abs(near) > 1.35:                                            # in a corner: they come closer together, or the camera has to go too far away to see it
+        for c in S.cast.values():
+            c["at"] = [round(c["at"][0] - near + math.copysign(1.35, near), 3), c["at"][1]] if "beats" not in c else c["at"]
     for who, c in S.cast.items():
         cx, cy = c["at"]
         seat = (c.get("beats") or {}).get("seat")
@@ -2126,7 +2155,7 @@ def explode(S, a, t, end, place):
             c["at"] = [round(x + way * .85, 3), round(min(cy, y - .4), 3)]
         c["does"] = c.get("was") or c["does"]
         c["does"] = c["does"] if c["does"] in ("stand", "point", "shrug", "hips") else "stand"
-        _react(S, who, "flies" if "fl" in a["ends"] else "falls", at, way)
+        _react(S, who, "flies" if "fl" in a["ends"] else "falls" if math.hypot(cx - x, cy - y) < 1.3 else "stumbles", at, way)      # who stands further away only jumps back
     S.shake = True
     S.see += [(x - .5, y, 1.7), (x + .5, y, .1)]
 

@@ -216,7 +216,8 @@ def _target(S, to, place, k, far):
         back = 0 if flat or abs(along) < .5 else action.size(to)[1] / 2
         top = min(1.65, z(up))
         return {"w": [round(side + (k * off if not flat and along < -.5 else 0), 3), round(y - (off if flat or along >= -.5 else 0) - .01 + back, 3), round(top + (off if up > .9 and not flat else 0), 3)]}
-    stand = (x + k * .62, y - .3) if flat else (x + k * (half + .42), y + .02)
+    low = not flat and base + high < .9                             # bent over something low they would hide it: a step back, and beside it instead of over it
+    stand = (x + k * .62, y - .3) if flat else (x + k * (half + (.42 if not low else .6)), y + (.02 if not low else .16))
     return on, stand, (x, y, min(1.4, z(.6))), half
 
 

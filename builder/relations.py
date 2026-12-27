@@ -349,6 +349,9 @@ def tucked(acts, cast, world):
         if k and by[k] == a.get("who"):
             a = dict(a, do="hide", what=k, to=None, stroke=True)
         elif k:
+            from builder import moves
+            if a["do"] not in ("hit", "kick", "push", "drag", "throw", "pour", "land on", "kiss", "support") and not (moves.get(a["do"]) and moves.fits(a["do"], True)):
+                continue                                            # nobody explodes or closes a person
             a = dict(a, to=by[k])
         out.append(a)
     for c in cast:
