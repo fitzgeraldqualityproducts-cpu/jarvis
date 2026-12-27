@@ -46,6 +46,14 @@ def test_a_drawing_that_worked_later_counts(monkeypatch):
     assert showable.can("drill") is True and showable.can("lid") is False
 
 
+def test_what_he_failed_at_until_cartoon_30():
+    for kind, name in (("thing", "burnt pan"), ("thing", "hood phone"), ("thing", "coffin lid"), ("thing", "giant drill"), ("thing", "drill truck"), ("person", "giant arm man"), ("place", "wrecked lobby")):
+        tried(name, kind=kind, state="wanted", tries=1)
+    assert [showable.can(n) for n in ("drill", "drill truck", "lid", "burnt pan", "wrecked lobby")] == [False] * 5
+    assert [showable.can(n) for n in ("pan", "frying pan", "phone", "fire truck")] == [True] * 4      # one odd version of a thing says nothing about the thing
+    assert showable.can("delivery man") is None
+
+
 def test_the_lists_say_what_no_story_may_need():
     assert "TRIED" not in stage.menu(new=True)
     tried("drill")
@@ -101,11 +109,12 @@ def test_what_could_not_be_tried_never_drops_a_story(channel, monkeypatch):
     assert showable.ready(vid, {}) == {} and showable.ready(vid, None) is None
 
 
-def test_cartoon_27_is_made_and_28_to_30_are_not(channel):
+def test_cartoon_27_is_made_and_26_and_28_to_30_are_not(channel):
+    """How their big moments really ended: 27 got 7 of 10 for its pictures, the others 6, 5, 4 and 4."""
     vid = worker.new_video(channel[0])
-    jokes_of(vid, *["shown"] * 3, "reworded", *["open"] * 4)
+    jokes_of(vid, *["shown"] * 4, *["open"] * 4)
     showable.seen(vid, {"story": "S"})
-    for shown, of in ((0, 8), (1, 7), (1, 9)):
+    for shown, of in ((1, 7), (0, 8), (1, 7), (2, 9)):
         jokes_of(vid, *["shown"] * shown, *["open"] * (of - shown))
         with pytest.raises(showable.NotShown, match=f"{of - shown} of its {of} big moments"):
             showable.seen(vid, {"story": "S"})
