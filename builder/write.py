@@ -12,7 +12,7 @@ import difflib
 import json
 import re
 
-from builder import acting, action, artist, ask, beats, blueprint, concept, db, diagnose, drawable, examples, feel, jokes, learn, listener, noises, original, stage
+from builder import acting, action, artist, ask, beats, blueprint, concept, db, diagnose, drawable, examples, feel, jokes, learn, listener, noises, original, showable, stage
 from studio.jobs import Permanent, Transient
 
 IDEAS = 10
@@ -159,13 +159,16 @@ THIS CAN BE DRAWN. The big moments need to be on it, or on what the last lines o
 TAKEN. Don't use these plots, their main jokes or their kind of ending again:
 {taken}
 
+"needs": the 1 to 4 things, places or people a storyline can't do without: the object it's all about, what the biggest step and the ending happen with. Not gus, and nothing that only decorates. Be honest, because the
+storyline is dropped when one of them can't be drawn. At least one of the three needs nothing that isn't on the lists already.
+
 Then score each one 1-10 as a strict comedy editor, with different scores for funny: funny (would someone laugh out loud and send it to a friend?), surprise (the
 ending), logic (is there ONE problem that a stranger could retell, and does each fix make that same one worse? 5 = a step needs explaining or brings its own trouble), drawable.
 The best rated one gets made. Check its logic hardest: is there one obstacle that a listener gets in the first two sentences, does nothing need a second rule, is something really at stake after the first line, or could "you" just wait and be fine?
 
 JSON: {{"storylines": [{{"joke": "the whole joke in one sentence", "problem": "the one thing that goes wrong, in under 12 words", "rule": "the one silly rule, or empty", "gag": "the thing
 that is always there", "opening": "the mistake", "planted": "the early detail the ending
-needs", "steps": ["gus does ..., so now the same problem ..."], "ending": "what happens last and why it's funny", "last_line": "the last words, or close to
+needs", "needs": [{{"kind": "thing|place|person", "name": "1-3 plain lowercase words, from the lists when it's there", "look": "what it is and looks like, one sentence"}}], "steps": ["gus does ..., so now the same problem ..."], "ending": "what happens last and why it's funny", "last_line": "the last words, or close to
 them", "scores": {{"funny": 1-10, "surprise": 1-10, "logic": 1-10, "drawable": 1-10}}}}]}}"""
 
 STORY_PROMPT = """Write one story for this 3D cartoon TikTok channel, as it will be spoken: {channel}
@@ -334,6 +337,7 @@ def plan(p, idea, video_id, dropped=()):
             continue
         line = {k: _whole(x.get(k), 400) for k in ("joke", "problem", "rule", "gag", "opening", "planted", "ending", "last_line")}
         line["steps"] = [_whole(t, 300) for t in x["steps"] if str(t or "").strip()][:5]
+        line["needs"] = showable.needs(x.get("needs"))
         if not (line["joke"] and line["ending"] and line["steps"]):
             continue
         raw = x.get("scores") if isinstance(x.get("scores"), dict) else {}
@@ -348,7 +352,8 @@ def plan(p, idea, video_id, dropped=()):
     # One that holds together first, then the best rated. Claude's own "pick" number isn't asked for any more: on 2026-12-23 it
     # pointed at the weakest storyline while its reason praised the best one.
     rated = lambda x: 2 * x["scores"]["funny"] + x["scores"]["surprise"] + 2 * x["scores"]["logic"] if x["scores"] else 0      # noqa: E731
-    return {"lines": sorted(lines, key=lambda x: (not holds(x), -rated(x)))[:3]}
+    lines = [dict(x, weak=True) if not holds(x) else x for x in lines]
+    return {"lines": sorted(lines, key=lambda x: (bool(x.get("weak")), -rated(x)))[:3]}
 
 
 def replan(video):
@@ -418,20 +423,20 @@ def rate(project_id):
     for x in (ans.get("ideas") if isinstance(ans, dict) and isinstance(ans.get("ideas"), list) else []):
         try:
             n = sum(min(10.0, max(0.0, float(x["scores"][k]))) for k in IDEA_JUDGED) / len(IDEA_JUDGED)
-            got[int(x["id"])] = (round(n, 1), str(x.get("repeats") or "").strip().lower().strip(".") not in ("", "no", "none", "empty"), _whole(x.get("why"), 120))
+            got[int(x["id"])] = (round(n, 1), str(x.get("repeats") or "").strip().lower().strip(".") not in ("", "no", "none", "empty"), _whole(x.get("why"), 120), showable.on() and float(x["scores"]["drawable"]) < IDEA_PASS)
         except (AttributeError, KeyError, TypeError, ValueError):
             continue
     mine = {r["id"]: r["title"] for r in rows if r["id"] in got}
     if not mine:
         raise Transient("the ideas came back without ratings")
-    best = max(mine, key=lambda i: (not got[i][1], got[i][0], -i))
-    gone = [i for i in mine if i != best and (got[i][1] or got[i][0] < IDEA_PASS)]
+    best = max(mine, key=lambda i: (not got[i][1], not got[i][3], got[i][0], -i))
+    gone = [i for i in mine if i != best and (got[i][1] or got[i][3] or got[i][0] < IDEA_PASS)]      # a good idea that can't be shown isn't one: the average hid that (cartoon 30, 2026-12-27)
     with db.transaction():
         for i in mine:
             # a video may have taken an idea while Claude was rating; that one stays used
             db.run("UPDATE ideas SET rating=?, status=? WHERE id=? AND status='new'", got[i][0], "dropped" if i in gone else "new", i)
     db.log(f"Rated {len(mine)} ideas. Best: \"{mine[best]}\" ({got[best][0]})." + (" Dropped: " + "; ".join(
-        f"\"{mine[i]}\" ({'a repeat' if got[i][1] else got[i][0]})" for i in gone) if gone else ""), project_id)
+        f"\"{mine[i]}\" ({'a repeat' if got[i][1] else "can't be shown" if got[i][3] else got[i][0]})" for i in gone) if gone else ""), project_id)
     return len(mine) - len(gone)
 
 
@@ -834,8 +839,10 @@ def write(video_id, beat=lambda s: None):
             db.merge_meta(video_id, plan=plot)
             if plot:
                 db.log(f"Story plan for \"{idea['title']}\", the best of {len(plot['lines'])}: {plot['lines'][0]['joke']}", p["id"])
+        plot = showable.ready(video_id, plot, beat, LEFT)
         draft = _story(video_id, p, idea, plot, draft, notes, verdict, tries, int(meta.get("rewrites") or 0) if draft else 0, beat)
     draft, moments = seen_jokes(video_id, p, draft, beat)
+    showable.seen(video_id, draft)
     draft, moments = listener.heard_again(video_id, draft, moments, MODEL)
     script = shots(p, draft["title"], draft["story"], db.video(video_id)["meta"].get("plan"), beat, video_id, moments, beats.plan(video_id, draft["story"], moments, beat, MODEL))
     db.update("videos", video_id, script=script, title=script["title"])

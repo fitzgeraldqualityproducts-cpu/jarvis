@@ -10,7 +10,7 @@ import threading
 import time
 import uuid
 
-from builder import artist, ask, blender, check, compose, concept, cover, db, diagnose, learn, make, options, quality, stage, video_dir, write
+from builder import artist, ask, blender, check, compose, concept, cover, db, diagnose, learn, make, options, quality, showable, stage, video_dir, write
 
 TRIES = 4
 WAITS = (60, 600, 3600)
@@ -132,7 +132,10 @@ TASKS = {"analyze": _analyze, "concepts": _concepts, "install": _install}
 def _video(vid, beat):
     v = db.video(vid)
     if v["state"] == "writing":
-        write.write(vid, beat)
+        try:
+            write.write(vid, beat)
+        except showable.NotShown as e:
+            return _dropped(vid, str(e))
         db.update("videos", vid, state="making", attempts=0, error=None)
     elif v["state"] == "making":
         make.make(vid, beat)
@@ -164,6 +167,25 @@ def _video(vid, beat):
         title = v["title"] or "The new video"
         db.log(f"\"{title}\" is ready to post on TikTok." if ok else f"\"{title}\" is finished, but have a look at it first: " + "; ".join(notes)[:200],
                v["project_id"], "tell")
+
+
+def _dropped(vid, why):
+    """This story can't be shown, so nothing is recorded or drawn: the next idea gets its turn (showable.py). After MOST_DROPPED in a row it stops and says so."""
+    v = db.video(vid)
+    if v["state"] != "writing":                                # Connor pressed stop meanwhile: nothing else starts
+        return None
+    gone = [*(v["meta"].get("instead_of") or []), vid]
+    with db.transaction():
+        db.merge_meta(vid, not_shown=why)
+        db.update("videos", vid, state="rejected", note=f"Not made: {why}"[:300], error=None)
+    db.log(f"\"{v['title']}\" isn't made: {why}.", v["project_id"])
+    if len(gone) >= showable.MOST_DROPPED or not write.next_idea(v["project_id"]):
+        n = f"{len(gone)} stories in a row" if len(gone) > 1 else "The last story"
+        db.log(f"{n} couldn't be shown in pictures, so I made no cartoon." + ("" if len(gone) >= showable.MOST_DROPPED else " There are no unused ideas left."), v["project_id"], "tell")
+        return None
+    new = new_video(v["project_id"], v["sample"])
+    db.merge_meta(new, instead_of=gone)
+    return new
 
 
 def _settled(vid, v, folder, seen, beat):
