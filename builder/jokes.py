@@ -9,7 +9,8 @@ people standing in a row. So the moments a story stands on ("big", 3 to 8 of the
 What fails is sorted first (diagnose.py). Only a missing drawing is learned. A relationship or a camera gets another composition of what there is. When that doesn't work either, only
 that one line gets its other wording, the same event and the same joke. Whatever still can't be shown is written down ("open"), never passed over in silence.
 
-At most 2 looks a video, plus what is learned. Without Blender or calls the story goes on as it was."""
+At most 3 looks at one story, plus what is learned. When most of the big moments still can't be seen after all that, write.seen_jokes() has those parts of the story rewritten once.
+Without Blender or calls the story goes on as it was."""
 import json
 
 from builder import action, artist, ask, blender, db, diagnose, relations, stage, video_dir
@@ -38,6 +39,50 @@ LOST = """
 NO PICTURE YET, because an action, person or thing isn't on the lists. Give "clear": 0, "fault", and "better" or "missing", and "instead" for each of these too:
 {rows}
 """
+
+REWRITE = """This story for a 3D cartoon TikTok is finished, but its big jokes were tried out as pictures and most of them can't be seen. Rewrite it so that they can, before the voice is recorded.
+
+{house}
+
+THE STORY, told to "you", who is gus:
+{title}
+{story}
+
+THESE BIG MOMENTS DON'T WORK as a picture, whatever was tried:
+{bad}
+
+THESE DO, so leave their words exactly as they are:
+{good}
+
+WHAT CAN BE DRAWN, and nothing else:
+{menu}
+
+Replace each moment that doesn't work with another event that the lists above can show at once with the sound off: one clear action between one or two people, or a person and a thing. It has to do the same job in the
+story: it happens because of what comes before it, it makes the same one problem worse, and it's just as wild and as funny. Change what hangs on it too, so nobody hears about something that no longer happens. Everything
+else stays word for word, the first sentence and the voice above all, and the title still has to fit. About as long as now, never more than {most} words.
+
+{again}JSON: {{"story": "the whole story"}}"""
+
+
+def unclear(notes):
+    """The big moments nobody gets from the picture, when those are most of them, else []: one lost joke is no reason to touch a story that passed."""
+    bad = [n for n in notes or [] if n["state"] == "open"]
+    return bad if len(bad) * 2 > len(notes or []) and len(notes) > 1 else []
+
+
+def share(notes):
+    """How much of what a story stands on can be seen, 0 to 1; 0 when nothing was tried out."""
+    return sum(n["state"] in ("shown", "simpler", "reworded") for n in notes) / len(notes) if notes else 0.0
+
+
+def rewritten(title, story, notes, house, most, model=None, last="", wrong=()):
+    """The story with other events for the big moments that can't be seen, or "" (1 call). last, wrong = the try before this one and what the checks said about it."""
+    bad = [n for n in notes if n["state"] == "open"]
+    ans = ask.data(REWRITE.format(house=house, title=title, story=story, menu=stage.menu(), most=most,
+                                  again="YOUR LAST TRY, which the editor sent back:\n" + last + "\nStart from it and fix all of this, in the parts that were there before too:\n- " + "\n- ".join(wrong) + "\n\n" if last else "",
+                                  bad="\n".join(f"- \"{n['words']}\"" + (f" (meant: {n['joke']})" if n.get("joke") else "") + (f" (seen: {n['wrong'][:200]})" if n.get("wrong") else "") for n in bad),
+                                  good="\n".join(f"- \"{n['words']}\"" for n in notes if n not in bad) or "(none)"), "story for the pictures", model=model)
+    return " ".join(str((ans if isinstance(ans, dict) else {}).get("story") or "").split())
 
 
 def important(moments):
@@ -211,6 +256,7 @@ def prove(video_id, story, moments, lost, problems=lambda s: [], beat=lambda s: 
                     notes[i].update(state="simpler" if good else "open", clear=now, wrong="" if good else str(again[i].get("seen") or ""), shows=" ".join(str(m[k]) for k in ("who", "do", "does", "what", "to", "ends") if m.get(k)))
                 if not good and again.get(i, {}).get("instead"):
                     seen.setdefault(i, {})["instead"] = again[i]["instead"]
+        lines = {}
         for i in weak:                                              # last of all the words of that one line
             if notes[i]["state"] != "open" or swaps < 1:
                 continue
@@ -224,7 +270,15 @@ def prove(video_id, story, moments, lost, problems=lambda s: [], beat=lambda s: 
             if bad:
                 continue
             story, rows[i - 1], swaps = got[0], m, swaps - 1
+            lines.update({i: f for f in pics.values()})
             notes[i].update(state="reworded", old=got[1], words=got[2], shows=" ".join(str(m[k]) for k in ("who", "do", "does", "what", "to", "ends") if m.get(k)))
+        if lines and ask.room(1 + keep)[0]:                          # measured isn't seen: the new lines are looked at like all the others
+            beat("Looking at the reworded moments")
+            for i, r in look(rows, lines, {}, [], folder, "jokes-3").items():
+                if i in lines:
+                    notes[i]["clear"] = r["clear"]
+                    if r["clear"] < CLEAR:
+                        notes[i].update(state="open", wrong=str(r.get("seen") or ""), fault=diagnose.sort(str(r.get("seen") or ""), None, r.get("fault")))
     except Interrupted:
         raise
     except Exception as e:                                          # the story passed: it goes on, and the check of all shots still comes
@@ -232,7 +286,7 @@ def prove(video_id, story, moments, lost, problems=lambda s: [], beat=lambda s: 
         return story, moments, [dict(n, state="untested") for n in notes.values()]
     better = {id(m): r for m, r in zip(big, rows)}
     out = [dict(better.get(id(m), m), **({"proven": True} if notes.get(next((i for i, b in enumerate(big, 1) if b is m), 0), {}).get("state") in ("shown", "simpler", "reworded") else {})) for m in moments]
-    out += [dict(r, proven=True) for i, r in enumerate(rows[len(big):], len(big) + 1) if notes[i]["state"] in ("simpler", "reworded")]
+    out += [dict(r, **({"proven": True} if notes[i]["state"] != "open" else {})) for i, r in enumerate(rows[len(big):], len(big) + 1) if notes[i]["state"] == "simpler" or notes[i].get("old")]
     at = lambda m: (drawable.find(story, m["words"]) or (10 ** 6,))[0]      # noqa: E731
     return story, sorted(out, key=at), [notes[i] for i in sorted(notes)]
 
@@ -241,4 +295,4 @@ def told(notes):
     """The outcome in one line for the log."""
     n = lambda s: [x for x in notes if x["state"] == s]      # noqa: E731
     return (f"{len(n('shown'))} of {len(notes)} big moments worked at once" + (f", {len(n('simpler'))} after putting them together in another way" if n("simpler") else "") +
-            ("".join(f"; changed \"{x['old']}\" to \"{x['words']}\"" for x in n("reworded"))) + ("; still not clear: " + "; ".join(f"\"{x['words']}\" ({x.get('fault') or 'unknown'} problem: {x['wrong'][:80]})" for x in n("open")) if n("open") else ""))
+            ("".join(f"; changed \"{x['old']}\" to \"{x['words']}\"" for x in notes if x.get("old"))) + ("; still not clear: " + "; ".join(f"\"{x['words']}\" ({x.get('fault') or 'unknown'} problem: {x['wrong'][:80]})" for x in n("open")) if n("open") else ""))

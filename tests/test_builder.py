@@ -441,11 +441,23 @@ def test_panicked_blurts_are_not_choppy_and_the_panic_climbs():
 
 def test_a_fallen_lamp_and_a_fire_stay():
     fire = {"kind": "fire", "spot": "table", "size": 1}
-    raw = [_shot("a", lamp_falls=True, things=[fire]), _shot("b", "close"), _shot("c", "wide", gone=["fire"])]
-    shots = stage.carry([{"place": "living_room", "shots": [stage.tidy(x, "living_room") for x in raw]}])[0]["shots"]
+    raw = [_shot("a", lamp_falls=True, things=[fire]), _shot("b", "close"), _shot("you put the fire out", "wide", gone=["fire"])]
+    shots = stage.carry([{"place": "living_room", "shots": [dict(stage.tidy(x, "living_room"), say=x["say"]) for x in raw]}])[0]["shots"]
     assert [x["lamp"] for x in shots] == ["falls", "down", "down"]
     assert [[t["kind"] for t in x["things"]] for x in shots] == [["fire"], ["fire"], []]
     assert stage.order(shots[1], "living_room", True, 1, "o")["lamp_falls"] < 0
+
+
+def test_a_flood_does_not_dry_up_while_nobody_says_so():
+    """Cartoon 26: the plan took the flood away in the very shot in which the wife kicks the door in."""
+    flood = {"kind": "flood", "spot": "middle", "size": .7}
+    def seen(say, night=False):
+        raw = [_shot("and the water cooler explodes", things=[flood]), _shot("Why is it hot?"), _shot(say, gone=["flood", "jet"]), _shot("whose is it?")]
+        rows = [dict(stage.tidy(x, "office"), say=x["say"]) for x in raw]
+        out = stage.carry([{"place": "office", "night": False, "shots": rows[:2]}, {"place": "office", "night": night, "shots": rows[2:]}])
+        return [[t["kind"] for t in x["things"]] for s in out for x in s["shots"]]
+    assert seen("Your wife kicks the door in and out drops a dog") == [["flood"]] * 4
+    assert seen("so you mop it all up") == seen("The next morning she's back") == seen("She's back", night=True) == [["flood"]] * 2 + [[]] * 2
 
 
 # ------------------------------------------------------------------------------------------ the whole way, with stand-ins

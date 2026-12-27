@@ -204,16 +204,31 @@ def _thing(t, spots):
 BRIDE = re.compile(r"\b(?:brides?|veil|altar|vows|wedding(?! ring| invit| cake| photo| pic))\b", re.I)
 
 
+LASTS = ("flood", "fire", "stain", "hole", "paint", "beam")          # nobody forgets these between two shots
+CLEARED = re.compile(r"\b(?:mop\w*|clean\w*|wip(?:e|es|ed|ing)|sweep\w*|swept|scrub\w*|dry|dries|dried|drain\w*|pump\w*|evaporat\w*|extinguish\w*|(?:put\w*|go\w*|went|soak\w*|suck\w*)(?: \w+){0,3} (?:out|up)|fix\w*|repair\w*|"
+                     r"patch\w*|plaster\w*|gone|vanish\w*|disappear\w*|no more|later|tomorrow|tonight|next (?:day|morning|week|month|year))\b", re.I)
+
+
+def really_gone(x, before="", jump=False):
+    """What of "gone" may go. Damage goes only when the words of this shot or the one before tell of it or time has passed: in cartoon 26 the plan dried a flooded office from one second to the next."""
+    said = jump or CLEARED.search(before + " " + (x.get("say") or ""))
+    return [k for k in x["gone"] if said or k not in LASTS]
+
+
 def carry(scenes):
     """The same scenes with damage carried on: a fire, flood or fallen lamp is still there in the next shot of that place, unless
     the shot says it's gone. Shots seen again show it as it was left (no second falling lamp, no flood rising from nothing)."""
-    out, left = [], {}
+    out, left, before, nights = [], {}, "", {}
     for s in scenes:
+        jump = nights.get(s["place"], s.get("night")) != s.get("night")
+        nights[s["place"]] = s.get("night")
         fallen = set()                                              # who lies on the floor since an earlier shot
         bride = any(BRIDE.search(x.get("say") or "") for x in s["shots"])
         shots, dirty = [], {}                                       # who is covered in what, to the end of the scene
         for x in s["shots"]:
             was = left.setdefault(s["place"], {"things": {}, "lamp": False})
+            x = dict(x, gone=really_gone(x, before, jump))
+            before = x.get("say") or ""
             for k in x["gone"]:
                 was["things"] = {key: t for key, t in was["things"].items() if key[0] != k}
             things, seen = [], set()

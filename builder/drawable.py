@@ -113,7 +113,7 @@ def check(draft, video_id, problems=lambda story: [], beat=lambda s: None):
         learned = artist.learn(artist.want(wishes, video_id), beat, keep=KEEP, video_id=video_id) if wishes else []
         story, moments, changed, lost = _settle(draft["story"], rows, problems)
         story, moments, tried = jokes.prove(video_id, story, moments, [r for r in rows if r["words"] in lost], problems, beat, SWAPS, KEEP)      # small lines never use up what the big ones need
-        changed += [[n["old"], n["words"]] for n in tried if n["state"] == "reworded"]
+        changed += [[n["old"], n["words"]] for n in tried if n.get("old")]
         lost = [w for w in lost if w not in [n.get("old") or n["words"] for n in tried if n["state"] in ("simpler", "reworded")]]
     except Interrupted:
         raise
