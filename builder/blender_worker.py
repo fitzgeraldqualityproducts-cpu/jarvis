@@ -237,6 +237,8 @@ class Person:
             white, lace = mat("#fffdf8", .6), mat("#f1ebdf", .7)
             lathe([(.2 * b, .2), (.27 * b, .1), (.33 * b, -.12), (.43 * b, -.38), (.47 * b, -.53), (.45 * b, -.535), (.3 * b, -.1), (.18 * b, .18)], (0, 0, 0), white, self.hips)
             ring((0, 0, -.52), .465 * b, .022, lace, self.hips, (0, 0, 0)), ring((0, 0, .13), .25 * b, .02, lace, self.hips, (0, 0, 0))
+        if spec.get("bump"):
+            self._bump(spec["bump"], b, top)
         self.neck = empty((0, 0, .56), self.spine)
         self._head(c, skin)
         self.arm, self.fore, self.hand, self.leg, self.shin = {}, {}, {}, {}, {}
@@ -268,6 +270,22 @@ class Person:
             wrap(self, x, b)
         self.rest()
         self.joints = [self.root, self.hips, self.spine, self.neck, self.head] + [d[s] for d in (self.arm, self.fore, self.hand, self.leg, self.shin) for s in "LR"]
+
+    def _bump(self, x, b, cloth):
+        """A big round belly under the clothes: something is up the hoodie. {"r", "t": when it goes in, "until", "alive": it moves}"""
+        r, r0 = x["r"], random.Random(3)
+        o = ball((r * 1.02, r, r * 1.04), (0, -.21 * b, .16), cloth, self.spine)
+        full, t0, end = tuple(o.scale), x.get("t"), x.get("until")
+        at = [(0, 1.0)] if not t0 else [(0, .0001), (max(.01, t0 - .02), .0001), (t0 + .1, 1.12), (t0 + .22, 1.0)]
+        if x.get("alive"):                                          # it kicks
+            u = (t0 or 0) + .5
+            while u < (end or 12) - .3:
+                at += [(u, 1.0), (u + .07, 1.0 + r0.uniform(.05, .1)), (u + .16, .97), (u + .24, 1.0)]
+                u += r0.uniform(.5, .9)
+        if end is not None:
+            at = [q for q in at if q[0] < end - .02] + [(end - .01, 1.0), (end + .1, .0001)]
+        for t, k in at:
+            key(o, "scale", t, tuple(k * v for v in full))
 
     def _head(self, c, skin):
         h = self.head = empty((0, 0, .0), self.neck)
@@ -1774,6 +1792,15 @@ def toilet(at, parent=None, rot=(0, 0, 0), color="#ffffff"):
     return e
 
 
+def water_cooler(at, parent=None, rot=(0, 0, 0), color="#eef1f4"):
+    e = empty(at, parent, rot)
+    box((.34, .34, 1.05), (0, 0, .53), mat(color, .5), e), tube(.16, .36, (0, 0, 1.25), mat("#7fc6ec", .1, coat=1), e)
+    box((.2, .02, .16), (0, -.175, .8), mat("#3b3f4c", .4), e, bevel=.01)
+    for x, c in ((-.05, "#e2574c"), (.05, "#4a90d9")):
+        box((.04, .05, .03), (x, -.2, .86), mat(c, .4), e, bevel=.008)
+    return e
+
+
 def bathtub(at, parent=None, rot=(0, 0, 0), color="#ffffff"):
     """An open tub with water in it: whoever lies in it is seen from the chest up."""
     e, white = empty(at, parent, rot), mat(color, .15, coat=1)
@@ -1897,7 +1924,7 @@ THINGS = {"bottle": bottle, "glass": glass, "slipper": slipper, "bucket": bucket
           "money": money, "cake": cake, "sign": sign, "boxes": boxes, "parcel": parcel, "pizza boxes": pizza_boxes, "ladder": ladder, "cat": cat, "duck": duck, "hole": hole, "car": car,
           "police car": police_car, "truck": truck, "toast": toast, "paper": paper, "screen": screen, "printer": printer,
           "megaphone": megaphone, "dog": dog, "beam": beam, "cookie": cookie, "chair": chair, "clock": clock, "bed": bed, "knife": knife,
-          "notice": notice, "remote": remote, "vase": vase, "cone": cone, "stool": stool, "tv": tv, "toilet": toilet, "bathtub": bathtub, "couch": loose_couch, "fridge": fridge}
+          "notice": notice, "remote": remote, "vase": vase, "cone": cone, "stool": stool, "tv": tv, "toilet": toilet, "bathtub": bathtub, "couch": loose_couch, "fridge": fridge, "water cooler": water_cooler}
 # how each is held: where it sits in the hand, and how it's turned
 HOLDS = {"parcel": ((0, -.12, -.1), (math.pi * .5, 0, 0)), "bottle": ((0, -.05, -.1), (math.pi * .5, 0, 0)), "glass": ((0, -.05, -.1), (math.pi * .5, 0, 0)),
          "slipper": ((0, -.02, -.17), (math.pi * .5, 0, math.pi)), "phone": ((0, -.055, -.05), (math.pi * .5, 0, 0)),
@@ -2010,7 +2037,8 @@ def office(shot):
         box((.44, .42, .08), (x, y - .62, .46), mat("#e28a3a", .8), bevel=.035), box((.44, .07, .46), (x, y - .84, .8), mat("#e28a3a", .8), bevel=.035)
         tube(.03, .4, (x, y - .62, .24), mat("#2a2a30", .4)), tube(.22, .04, (x, y - .62, .04), mat("#2a2a30", .4), r2=.05)
     plant((2.6, 1.5))
-    box((.06, .06, 1.1), (-2.2, 1.7, .55), mat("#d8dde4", .4), bevel=0), tube(.16, .36, (-2.25, 1.6, 1.25), mat("#7fc6ec", .1, coat=1)), box((.34, .34, 1.05), (-2.25, 1.6, .53), mat("#eef1f4", .5))
+    if "water cooler" not in (shot.get("without") or []):
+        water_cooler((-2.25, 1.6, 0))
     for x in (-1.2, 1.2):
         box((1.2, .3, .04), (x, -.2, 3.0), mat("#ffffff", 1, glow=2.2), bevel=0)
 
@@ -2963,6 +2991,21 @@ def _pieces(e, kind, t, n, way, seed):
             key(o, "location", t + u * last, q), key(o, "rotation_euler", t + u * last, flat + spin * (1 - u))
 
 
+def burst(at, t, n, seed=3):
+    """Something full of water explodes: it flies out to all sides and comes down."""
+    r, wet = random.Random(seed), mat("#5ab4ee", .08, coat=1)
+    for i in range(70):
+        a, u, v, z = r.uniform(0, 6.28), r.uniform(.5, 2.3), r.uniform(1.2, 4.6), r.uniform(-.3, .3)
+        k = r.uniform(.04, .13)
+        o, start = ball(k, at, wet, seg=12), Vector(at) + Vector((0, 0, z))
+        key(o, "scale", 0, (.0001,) * 3), key(o, "scale", max(.001, t - .01), (.0001,) * 3), key(o, "scale", t + .05, (1.0,) * 3)
+        fall = (v + math.sqrt(v * v + 19.6 * max(.05, start.z - .05))) / 9.8
+        for j in range(7):
+            d = fall * j / 6
+            key(o, "location", t + d, start + Vector((math.cos(a) * u * d * 1.3, -abs(math.sin(a)) * u * d, v * d - 4.9 * d * d)))
+        key(o, "scale", t + fall, (1.0,) * 3), key(o, "scale", t + fall + .12, (1.7, 1.7, .15))
+
+
 def blast(at, t, n, seed=3):
     """An explosion: a flash, a ball of fire that opens, smoke and sparks."""
     r = random.Random(seed)
@@ -3594,6 +3637,8 @@ def build(shot, job):
     for x in shot.get("blasts") or []:
         if x.get("dust"):
             dust(x["at"], x["dust"], x["t"])
+        elif x.get("wet"):
+            burst(x["at"], x["t"], n)
         else:
             blast(x["at"], x["t"], n)
     for x in shot.get("stars") or []:

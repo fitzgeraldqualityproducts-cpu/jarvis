@@ -14,7 +14,7 @@ import re
 from builder import action, artist, ask, db, jokes, options, stage
 
 MOST = 24                       # moments looked at in one story
-SWAPS = 4                       # lines changed at most: the story passed as it is
+SWAPS = 4                       # lines changed at most, and as many of the big moments: the story passed as it is
 LONGER = 6                      # words a changed line may have more than before
 KEEP = 4                        # calls the video still needs afterwards: shot plan, picture check, new pictures, last check
 
@@ -64,9 +64,11 @@ def can(row):
         cast = [action._person(a["who"], "left")] if a.get("who") in people else []
         got = action.tidy([a], cast, [], "rooftop" if action.relations.SAME.get(str(row["do"]).lower(), row["do"]) == "haul up" else "living_room", {}, people)
         lost = [k for k in ("what", "with") if row.get(k) and k in action.need(got[0]["do"]) and not got[0].get(k)] if got else []
-        return got[0] if got and not lost else None
-    if row.get("does") in stage._does() and row.get("who") in people:
-        return {"who": row["who"], "does": row["does"]}
+        if got or row["do"] not in stage._does():
+            return got[0] if got and not lost else None
+    does = row.get("does") or row.get("do")                         # "do: cry" is a gesture under the wrong name
+    if does in stage._does() and row.get("who") in people:
+        return {"who": row["who"], "does": does}
     return None
 
 
@@ -110,7 +112,7 @@ def check(draft, video_id, problems=lambda story: [], beat=lambda s: None):
         wishes = [r["missing"] for r in rows if isinstance(r.get("missing"), dict) and r["missing"].get("name") and not can(r)]
         learned = artist.learn(artist.want(wishes, video_id), beat, keep=KEEP, video_id=video_id) if wishes else []
         story, moments, changed, lost = _settle(draft["story"], rows, problems)
-        story, moments, tried = jokes.prove(video_id, story, moments, [r for r in rows if r["words"] in lost], problems, beat, max(0, SWAPS - len(changed)), KEEP)
+        story, moments, tried = jokes.prove(video_id, story, moments, [r for r in rows if r["words"] in lost], problems, beat, SWAPS, KEEP)      # small lines never use up what the big ones need
         changed += [[n["old"], n["words"]] for n in tried if n["state"] == "reworded"]
         lost = [w for w in lost if w not in [n.get("old") or n["words"] for n in tried if n["state"] in ("simpler", "reworded")]]
     except Interrupted:
@@ -160,6 +162,8 @@ def reworded(story, old, new, problems=lambda s: [], longer=False):
     words = story.split()
     old = " ".join(words[at[0]:at[1]])
     new = _spoken_right(old, new)
+    if new.lower() == old.lower():
+        return None                                                 # the same words: nothing changed, and it doesn't count
     n, try_it = len(new.split()), " ".join([*words[:at[0]], new, *words[at[1]:]])
     return (try_it, old, new) if 3 <= n <= len(old.split()) + LONGER and (not longer or n > len(old.split())) and not problems(try_it) else None
 

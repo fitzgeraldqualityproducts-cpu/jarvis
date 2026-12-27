@@ -201,8 +201,10 @@ def _target(S, to, place, k, far):
         def on(along, high, off):
             a = math.radians(90 * along)                            # 0 = the middle of the front, -90 = the side next to whoever does it
             r = .235 if high < .82 else .2
+            if S.cast[to].get("bump"):                              # the belly is in the way, and it's what they mean
+                a, high, r = 0, .58, .22 + S.cast[to]["bump"]["r"]
             return {"p": to, "at": [round(-k * math.sin(a) * (r + off), 3), round(-math.cos(a) * (r + off), 3), round(min(1.0, high) * h, 3)]}
-        return on, (x + k * far, y - .02), (x, y, .8 * h), .2
+        return on, (x + k * (far + (.2 if S.cast[to].get("bump") else 0)), y - .02), (x, y, .8 * h), .2
     (x, y, _), half = action._surface(S, to, .5, place)
     base = 0 if to in action.WALLED else S.objects[to]["at"][2] if to in S.objects else action.FURNITURE.get(place, {}).get(to, (0, 0, 0))[2]
     high = action.size(to)[2] * (S.objects[to]["size"] if to in S.objects else 1)
@@ -214,7 +216,8 @@ def _target(S, to, place, k, far):
         back = 0 if flat or abs(along) < .5 else action.size(to)[1] / 2
         top = min(1.65, z(up))
         return {"w": [round(side + (k * off if not flat and along < -.5 else 0), 3), round(y - (off if flat or along >= -.5 else 0) - .01 + back, 3), round(top + (off if up > .9 and not flat else 0), 3)]}
-    stand = (x + k * .62, y - .3) if flat else (x + k * (half + .42), y + .02)
+    low = not flat and base + high < .9                             # bent over something low they would hide it: a step back, and beside it instead of over it
+    stand = (x + k * .62, y - .3) if flat else (x + k * (half + (.42 if not low else .6)), y + (.02 if not low else .16))
     return on, stand, (x, y, min(1.4, z(.6))), half
 
 
@@ -235,7 +238,7 @@ def play(S, a, t, end, place):
     turn = action._yaw(stand, middle, 94 if not person else 78)
     action._path(S, who, stand, turn, t, t + max(go, .06), .6)
     if person and "beats" not in S.cast[to]:
-        S.cast[to]["turn"] = k * 34
+        S.cast[to]["turn"] = k * (34 if not S.cast[to].get("bump") else 62)
     t += go
     swap = not person and not tool and k < 0 and to in action.WALLED      # the hand next to the wall: the other one would be hidden behind their back
     lean, here, touched, shifts, sign, gave = [[round(t, 3), 0]], list(stand), set(), [], 1, False
@@ -266,7 +269,7 @@ def play(S, a, t, end, place):
                 if v["on"][2] <= .02 and side not in touched:
                     touched.add(side)
                     if person:
-                        S.touch(t, who, side, to, on=to, tool=long + .1)
+                        S.touch(t, who, side, to, on=to, tool=long + .1 + (S.cast[to]["bump"]["r"] - .1 if S.cast[to].get("bump") else 0))
                     else:
                         S.touch(t, who, side, to, at=on(*v["on"])["w"], tool=long + .02)
             keys[side].append((t, dict(q, swing=1) if secs < .2 else q))

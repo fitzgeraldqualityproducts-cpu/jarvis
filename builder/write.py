@@ -743,6 +743,22 @@ def _later(script, scene, shot):
     return {"stays_for_later": kinds} if kinds else {}
 
 
+def _acted(x, t, old, place):
+    """The new picture (t, planned as x) of a shot, with the action its words need when the new plan lost it. In cartoon 26 the puppy that drops out of the hoodie was tried out and clear;
+    planned again it was a puppy lying there. Always for the big moments; else when the words name what's done."""
+    acts = old.get("action") or []
+    if not acts or t.get("action"):
+        return t
+    words = re.findall(r"[a-z]+", old["say"].lower())
+    if not old.get("big") and not any(w.startswith(a["do"].split()[0][:4]) for a in acts for w in words):
+        return t
+    falls = {a["do"] for a in acts} & {"drop", "land on", "hide", "throw"}
+    names = {a.get(k) for a in acts for k in ("what", "to", "with")}
+    things = [k for k in x.get("things") or [] if isinstance(k, dict) and k.get("kind") not in names and not (falls and k.get("enters") == "drops")]      # not a second one of what the action brings
+    got = stage.tidy(dict(x, action=acts, things=things), place)
+    return got if got and got.get("action") else t
+
+
 def reshoot(script, wrong, images=()):
     """The script with new pictures for the shots in `wrong` ({number from 1: what's wrong}), in one call. Words, order and places stay.
     images: sheets of how those shots look now."""
@@ -766,6 +782,7 @@ def reshoot(script, wrong, images=()):
         if t:
             t = stage.opening(t) if n == 1 else t
             old = s["shots"][i]
+            t = _acted(x, t, old, s["place"])
             s["shots"][i] = dict(t, say=old["say"], feel=old.get("feel"), pause=old.get("pause"), stress=old.get("stress"), sounds=old.get("sounds") or [], **{q: old[q] for q in ("big", "joke") if old.get(q)})      # the voice is recorded already
             new += 1
     return acting.mended(script) if new else None

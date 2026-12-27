@@ -186,6 +186,89 @@ def test_somebody_on_the_ankle_leaves_the_big_moment_alone():
     assert {c["who"] for c in b["cast"]} == {"gus", "boss"}
 
 
+@pytest.mark.parametrize("broken,repaired", [(9, [1, 2, 3, 4, 5, 6, 7, 20]), (10, [1, 2, 3, 4, 5, 6, 7, 20]), (12, [])])
+def test_too_many_broken_shots_still_get_the_most_important_ones_repaired(monkeypatch, studio, broken, repaired):
+    """Cartoon 26: nine broken shots of 47, one more than the limit, and nothing at all was repaired."""
+    from builder import feel, worker, write
+    monkeypatch.setattr(feel, "directed", lambda s: True)
+    script = {"scenes": [{"place": "office", "night": False, "shots": [{"say": f"line {i}", "cast": [], "things": [], **({"big": True} if i == 20 else {})} for i in range(1, 21)]}]}
+    asked = {}
+    monkeypatch.setattr(write, "reshoot", lambda s, wrong: asked.update(wrong))
+    seen = {"problems": [{"shot": n, "level": "major", "what": "the boss is missing"} for n in [*range(1, broken), 20]]}
+    assert not worker._repair(studio, dict(db.video(studio), script=script), seen, lambda note: None)
+    assert sorted(asked) == repaired
+
+
+def _again(monkeypatch, old, new):
+    from builder import write
+    monkeypatch.setattr(ask, "data", lambda *a, **k: {"shots": [dict(new, shot=1)]})
+    monkeypatch.setattr(stage, "opening", lambda t: t)
+    got = write.reshoot({"title": "t", "scenes": [{"place": "office", "night": False, "say": old["say"], "shots": [dict(stage.tidy(old, "office"), **{k: old[k] for k in ("say", "big") if k in old})]}]}, {1: "too small"})
+    return got["scenes"][0]["shots"][0]
+
+
+def test_a_new_picture_never_loses_the_action_that_was_tried_out(monkeypatch):
+    """Cartoon 26: the puppy dropping out of the hoodie was clear in the test, then the shot was planned again as a puppy that lies there."""
+    old = {"say": "and out drops a tiny puppy", "big": True, "cast": [person("gus")], "action": [{"who": "gus", "do": "drop", "what": "dog"}]}
+    new = {"camera": {"shot": "wide"}, "cast": [person("gus"), person("boss", spot="left")], "things": [{"kind": "duck", "spot": "front", "enters": "drops"}]}
+    got = _again(monkeypatch, old, new)
+    assert [a["do"] for a in got["action"]] == ["drop"] and got["camera"]["shot"] == "wide" and not got["things"] and {c["who"] for c in got["cast"]} == {"gus", "boss"}
+    small = {**old, "say": "you keep patting him", "big": False, "action": [{"who": "gus", "do": "pat", "to": "boss"}]}
+    assert _again(monkeypatch, small, new)["action"][0]["do"] == "pat"                           # the words say it
+    assert not _again(monkeypatch, {**small, "say": "and nobody says a word"}, new).get("action")      # there the planner may choose
+    assert _again(monkeypatch, old, {**new, "action": [{"who": "gus", "do": "hide", "what": "duck"}]})["action"][0]["do"] == "hide"
+
+
+def test_the_water_cooler_explodes_where_it_stands():
+    x = {"cast": [person("gus"), person("boss", spot="left")], "action": [{"do": "explode", "to": "water cooler"}]}
+    o = draw(shots("office", ("and the water cooler explodes", x))[0], "office")
+    assert next(k for k in o["objects"] if k["kind"] == "water cooler")["events"] and o["blasts"][0]["wet"] and "water cooler" in o["without"]
+
+
+def test_the_dog_in_their_arms_sits_beside_them_when_something_buries_them():
+    x = {"cast": [person("gus", holds="dog")], "action": [{"who": "couch", "do": "land on", "to": "gus"}]}
+    o = draw(shots("vet clinic" if "vet clinic" in stage.places() else "office", ("and it buries you", x))[0], "office", 2.6)
+    dog, gus = next(k for k in o["objects"] if k["kind"] == "dog"), next(c for c in o["cast"] if c["who"] == "gus")
+    assert dog["events"][-1]["do"] == "rest" and abs(dog["events"][-1]["at"][0] - gus["at"][0]) > .7
+
+
+def test_whoever_only_watches_stands_behind_the_one_who_is_pulled_by_the_feet():
+    x = {"cast": [person("gus"), person("boss", spot="right"), person("brother", spot="left")], "action": [{"who": "boss", "do": "drag", "to": "gus", "ends": "by the ankles"}]}
+    at = {c["who"]: c["at"] for c in draw(shots("office", ("your boss is yanking your legs", x))[0], "office", 2.4)["cast"]}
+    assert at["brother"][1] > at["gus"][1] + .7
+
+
+# ---- something up the hoodie (cartoon 26: "so he goes up your hoodie", and the belly stayed flat)
+HIDE = {"cast": [person("gus", holds="dog")], "action": [{"who": "gus", "do": "hide", "what": "dog"}]}
+
+
+def _bump(x, seconds=2.4):
+    return next(c for c in draw(x, "office", seconds)["cast"] if c["who"] == "gus").get("bump")
+
+
+def test_a_dog_up_the_hoodie_is_a_big_belly_until_it_drops_out():
+    a, b, c, d = shots("office", ("so he goes up your hoodie", HIDE), ("you're late for work", {"cast": [person("gus", does="walk", holds="dog")]}),
+                       ("and out drops a tiny puppy", {"cast": [person("gus")], "action": [{"who": "gus", "do": "drop", "what": "dog"}]}), ("and that's that", {"cast": [person("gus")]}))
+    assert _bump(a)["t"] > 0 and _bump(b)["r"] > .2 and _bump(c)["until"] > 0 and not _bump(d)
+    assert not next(q for q in b["cast"] if q["who"] == "gus")["holds"]                          # it's in there, not in the hand
+
+
+def test_the_belly_is_stroked_by_gus_and_poked_by_the_boss():
+    _, b, c = shots("office", ("so he goes up your hoodie", HIDE), ("you keep patting him", {"cast": [person("gus")], "action": [{"who": "gus", "do": "pat", "to": "dog"}]}),
+                    ("your boss pokes your belly", {"cast": [person("boss"), person("gus")], "action": [{"who": "boss", "do": "poke", "to": "dog"}]}))
+    assert b["action"][0]["stroke"] and _bump(b)
+    assert (c["action"][0]["do"], c["action"][0]["to"]) == ("poke", "gus") and _bump(c)
+
+
+def test_what_cant_be_done_to_a_person_isnt_done_to_whoever_hides_the_dog():
+    _, b = shots("office", ("so he goes up your hoodie", HIDE), ("it explodes", {"cast": [person("gus")], "action": [{"do": "explode", "to": "dog"}]}))
+    assert not b.get("action") and draw(b, "office")
+
+
+def test_a_flat_thing_makes_no_belly():
+    assert relations.bulge("pan") == 0 == relations.bulge("money") and relations.bulge("cat") >= .2
+
+
 # ---- no plan stops a cartoon
 def test_random_relationships_never_crash():
     rnd = random.Random(7)
@@ -262,6 +345,32 @@ def test_what_still_is_not_seen_is_written_down_and_never_passed_over(monkeypatc
     story, moments, notes = jokes.prove(studio, STORY, MOMENTS, [])
     assert story == STORY and len(moments) == 2 and [n["state"] for n in notes] == ["open", "open"]
     assert "still not clear" in jokes.told(notes)
+
+
+def test_the_small_lines_never_use_up_the_other_wordings_of_the_big_jokes(monkeypatch, studio):
+    """Cartoon 26: four small lines had changed, so none of the six unclear jokes could."""
+    monkeypatch.setattr(options, "all", lambda real=options.all: {**real(), "story_check": 1, "joke_check": 1})
+    monkeypatch.setattr(drawable, "ask_claude", lambda story: [])
+    got = {}
+    monkeypatch.setattr(drawable, "_settle", lambda story, rows, problems: (story, [], [["a", "b"]] * drawable.SWAPS, []))
+    monkeypatch.setattr(jokes, "prove", lambda v, story, m, lost, problems, beat, swaps, keep: got.update(swaps=swaps) or (story, m, []))
+    drawable.check({"title": "t", "story": STORY}, studio)
+    assert got["swaps"] == drawable.SWAPS
+    assert drawable.reworded(STORY, "the mailman climbs onto your shoulders", "The mailman climbs onto your shoulders") is None
+
+
+def test_the_other_way_to_draw_it_is_tried_with_the_words_as_they_are(monkeypatch, studio):
+    looks = [{1: {"clear": 9, "missing": {}, "better": {}, "instead": {}}, 2: {"clear": 3, "seen": "he sits beside it", "fault": "relationship", "missing": {}, "better": dict(MOMENTS[1]), "instead": {"words": MOMENTS[1]["words"], "place": "office", "who": "boss", "do": "rise", "to": "chair"}}},
+             {2: {"clear": 9, "missing": {}, "better": {}, "instead": {}}}]
+    monkeypatch.setattr(jokes, "look", lambda *a: looks.pop(0))
+    _, moments, notes = jokes.prove(studio, STORY, MOMENTS, [])
+    assert notes[1]["state"] == "simpler" and moments[1]["do"] == "rise"
+
+
+def test_a_gesture_under_the_wrong_name_is_still_drawn():
+    assert drawable.can({"who": "worker", "do": "cry", "to": "gus"}) == {"who": "worker", "does": "cry"}
+    assert drawable.can({"who": "brother", "do": "hold", "to": "gus"})["do"] == "shake hands with"
+    assert drawable.can({"who": "boss", "do": "pull", "to": "gus"})["do"] == "drag"
 
 
 def test_without_blender_the_story_goes_on(monkeypatch, studio):
