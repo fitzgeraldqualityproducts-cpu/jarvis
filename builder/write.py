@@ -798,7 +798,7 @@ def best_opening(draft, verdict):
     return _draft(draft["title"], story)
 
 
-def first_listen(draft, verdict):
+def first_listen(draft, verdict, last=False):
     """The editor's verdict on a story that passed, plus what somebody understood who only heard the words. They hear it with the first sentence that would be used."""
     heard = listener.hear(draft["title"], best_opening(draft, verdict)["story"], MODEL)
     if heard and verdict["opening"]:
@@ -806,7 +806,7 @@ def first_listen(draft, verdict):
         if listener.at(heard, first):                            # the new first sentence is what confuses: keep the story's own
             verdict = dict(verdict, opening=0)
             heard = dict(heard, lost=[x for x in heard["lost"] if not listener.said(first, x["words"])])
-    return dict(verdict, heard=heard, fixes=listener.wrong(heard), gaps=listener.small(heard) or verdict["gaps"])
+    return dict(verdict, heard=heard, fixes=listener.wrong(heard, last), gaps=listener.small(heard) or verdict["gaps"])
 
 
 def write(video_id, beat=lambda s: None):
@@ -871,7 +871,7 @@ def _story(video_id, p, idea, plot, draft, notes, verdict, tries, turn, beat):
             verdict = seen = judge(bp, draft, example, said, plot, asked, stuck)
             if not verdict["fixes"]:
                 beat("Listening to the story like a stranger")
-                verdict = seen = first_listen(draft, verdict)
+                verdict = seen = first_listen(draft, verdict, last=stuck)
             notes = why = verdict["fixes"]
             kept = db.video(video_id)["meta"].get("polished")
             if kept and (notes or verdict["average"] < kept["judge"]["average"]):      # polishing made it worse: the story that passed stands

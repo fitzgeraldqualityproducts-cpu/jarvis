@@ -11,9 +11,10 @@ import re
 
 from builder import ask, db
 
-# Set by a try with five finished stories on 2026-12-26: the two that confused Connor had 3 and 4 other problems, a step with 3 disasters and 2 and 3 places to get lost;
-# the three they liked had at most 2, 2 and 1. "sense" alone barely tells them apart (8 against 9).
-SENSE = 7                       # 1-10, how well a listener could retell it
+# Set by eleven listens to seven stories on 2026-12-26. "sense" was the same at every listen: 8 for the two stories that confused Connor, 9 for the three they liked. What the listener
+# lists (others, lost, steps) changed from one listen to the next, so by itself it once let a confusing story through.
+SENSE = 9                       # 1-10, how well a listener could retell it
+LAST = 8                        # on a story's last try: one small stumble is better than no cartoon, as long as it has one problem
 LOST = 1                        # this many places where a listener has to guess are still fine; they go into the polish
 MORE = 1                        # one small thing beside the main problem still passes: the pizza story Connor liked best has the bill for the pizzas
 PILE = 3                        # this many new disasters in one step are a pile-up; two are often one crash with a result
@@ -79,8 +80,8 @@ def jumps(heard):
     return [x for x in heard["steps"][1:] if not x["follows"]]
 
 
-def wrong(heard):
-    """Why the story goes back, as notes for the writer ([] = it makes sense)."""
+def wrong(heard, last=False):
+    """Why the story goes back, as notes for the writer ([] = it makes sense). last = there's no other try after this one."""
     if not heard:
         return []
     out, gone = [], jumps(heard)
@@ -90,7 +91,7 @@ def wrong(heard):
     pile = [x["words"] for x in heard["steps"] if x["wrong_at_once"] > 1]
     if len(pile) > 1 or any(x["wrong_at_once"] >= PILE for x in heard["steps"]):
         out.append("several things go wrong at the same moment; keep the one that is the main problem getting worse and cut the rest: " + "; ".join(f'"{w}"' for w in pile[:3]))
-    if len(gone) + len([x for x in heard["lost"] if x["words"] not in [g["words"] for g in gone]]) > LOST or heard["sense"] < SENSE:
+    if len(gone) + len([x for x in heard["lost"] if x["words"] not in [g["words"] for g in gone]]) > LOST or heard["sense"] < (LAST if last else SENSE):
         rows = [f"\"{x['words']}\" (nothing said why it happens)" for x in gone] + [f"\"{x['words']}\" ({x['why']})" for x in heard["lost"]]
         out.append("somebody who hears it once can't follow it here, so give the reason in plain words before it happens, or cut it: " + "; ".join(rows[:5]) if rows else
                    "somebody who hears it once can't retell it; tell fewer things, each with its reason. They understood: " + heard["retold"][:300])
