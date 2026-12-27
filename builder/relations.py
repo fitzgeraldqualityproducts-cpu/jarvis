@@ -46,6 +46,7 @@ WHO IS ON, IN OR UNDER WHAT: people and things that belong together are an "acti
 - stand on (who, to: table, chair, boxes, bed, couch, counter, car or a learned thing) | peek out (who, to: hole; give that person "size": "tiny" in cast when they live in the wall; ends "in" = they crawl in, only the legs are left)
 - hold on to (who lies on the floor, to: person; ends "ankle"): they're dragged along wherever that person walks
 - haul up (who pushes, what: couch or another big thing, to: ladder; only in the rooftop place): up the ladder from below; whoever else is in the cast sits on it
+- hide (who, what: dog, cat, parcel or a learned thing of that size): up their own hoodie, and they have a big round belly from then on, until "drop" (what: the same). To stroke it: pat (to: that same thing). Who else pats or pokes it: pat or poke (to: the person)
 - fall through (to: floor; "who" empty): a round piece of the floor breaks away and everybody in the shot goes down with it, chairs and all
 "size" in cast = tiny, small, big or giant. "wears" in cast = something from this list or a learned thing that can be worn: they have it on already."""
 
@@ -161,6 +162,9 @@ def said(r):
     if do == "wear":
         do = "wrap" if material(r.get("what") or r.get("to")) else "put"
         r = dict(r, what=r.get("what") or r.get("to"), to=r.get("who"))
+    from builder import moves, stage
+    if str(r.get("to") or "").lower() in stage._people() and not moves.verb(do):
+        do = {"hold": "shake hands with", "hold hands": "shake hands with", "hold hand": "shake hands with", "grab hand": "shake hands with", "pull": "drag", "yank": "drag", "tug": "drag"}.get(do, do)
     if do == "sit" and re.search(r"shoulder|back", str(r.get("ends") or "") + str(r.get("to") or "")) and str(r.get("to") or "") not in action.SEAT:
         do = "get on"
     return dict(r, do=do) if do != r["do"] else r
@@ -321,6 +325,36 @@ def dressed(x, wears, touched=()):
         things = [t for t in things if not diagnose.FLOOR.search(t["kind"])]
     acts = [a for a in acts if not (a["do"] == "tear off" and material(a.get("what")) and not a.get("off"))]      # nobody has it on
     return dict(x, cast=cast, things=things, **({"action": acts} if acts or "action" in x else {}))
+
+
+def bulge(kind):
+    """How big a belly somebody has with this up their hoodie: its radius, 0 when it lies flat."""
+    if not kind or not action.can(kind):
+        return 0
+    a, b, _ = sorted(action.size(kind)[:3])
+    return 0 if a < .14 else round(max(.2, min(.32, b * .56)), 3)
+
+
+ALIVE = re.compile(r"\b(?:dog|cat|duck|pupp(?:y|ies)|kitten|baby|rabbit|hamster|chicken|pig|bird)s?\b", re.I)
+
+
+def tucked(acts, cast, world):
+    """What is up somebody's hoodie can't be reached by itself: who has it there strokes the belly, anybody else means the person. Nobody holds it in the hand meanwhile."""
+    by = {k: w["hidden"] for k, w in world.items() if w.get("hidden")}
+    if not by:
+        return acts
+    out = []
+    for a in acts:
+        k = a.get("to") if a.get("to") in by else a.get("what") if a["do"] == "hide" and a.get("what") in by else None
+        if k and by[k] == a.get("who"):
+            a = dict(a, do="hide", what=k, to=None, stroke=True)
+        elif k:
+            a = dict(a, to=by[k])
+        out.append(a)
+    for c in cast:
+        if by.get(c["holds"]) and not any(c["holds"] in (a.get("what"), a.get("to")) for a in out):
+            c["holds"] = None
+    return out
 
 
 def one_of_each(x, before=None):

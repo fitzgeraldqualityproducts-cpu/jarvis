@@ -237,6 +237,8 @@ class Person:
             white, lace = mat("#fffdf8", .6), mat("#f1ebdf", .7)
             lathe([(.2 * b, .2), (.27 * b, .1), (.33 * b, -.12), (.43 * b, -.38), (.47 * b, -.53), (.45 * b, -.535), (.3 * b, -.1), (.18 * b, .18)], (0, 0, 0), white, self.hips)
             ring((0, 0, -.52), .465 * b, .022, lace, self.hips, (0, 0, 0)), ring((0, 0, .13), .25 * b, .02, lace, self.hips, (0, 0, 0))
+        if spec.get("bump"):
+            self._bump(spec["bump"], b, top)
         self.neck = empty((0, 0, .56), self.spine)
         self._head(c, skin)
         self.arm, self.fore, self.hand, self.leg, self.shin = {}, {}, {}, {}, {}
@@ -268,6 +270,22 @@ class Person:
             wrap(self, x, b)
         self.rest()
         self.joints = [self.root, self.hips, self.spine, self.neck, self.head] + [d[s] for d in (self.arm, self.fore, self.hand, self.leg, self.shin) for s in "LR"]
+
+    def _bump(self, x, b, cloth):
+        """A big round belly under the clothes: something is up the hoodie. {"r", "t": when it goes in, "until", "alive": it moves}"""
+        r, r0 = x["r"], random.Random(3)
+        o = ball((r * 1.02, r, r * 1.04), (0, -.21 * b, .16), cloth, self.spine)
+        full, t0, end = tuple(o.scale), x.get("t"), x.get("until")
+        at = [(0, 1.0)] if not t0 else [(0, .0001), (max(.01, t0 - .02), .0001), (t0 + .1, 1.12), (t0 + .22, 1.0)]
+        if x.get("alive"):                                          # it kicks
+            u = (t0 or 0) + .5
+            while u < (end or 12) - .3:
+                at += [(u, 1.0), (u + .07, 1.0 + r0.uniform(.05, .1)), (u + .16, .97), (u + .24, 1.0)]
+                u += r0.uniform(.5, .9)
+        if end is not None:
+            at = [q for q in at if q[0] < end - .02] + [(end - .01, 1.0), (end + .1, .0001)]
+        for t, k in at:
+            key(o, "scale", t, tuple(k * v for v in full))
 
     def _head(self, c, skin):
         h = self.head = empty((0, 0, .0), self.neck)

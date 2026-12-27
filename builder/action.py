@@ -442,6 +442,7 @@ def carry(scenes):
             for a in acts:                                         # "stuck in the window" and "waving from the window" aren't the same
                 if a["do"] == "get stuck" and "stuck" not in x["say"].lower() and "lean out" in asked(x["say"]):
                     a["do"] = "lean out"
+            acts = relations.tucked(acts, cast, world)
             touched = {n for a in acts for n in (a.get("what"), a.get("to"), a.get("with")) if n}
             for k, w in list(world.items()):                       # the halves of what broke in the hands are thrown away; from then on it's another one
                 if w["state"] == "broken" and w.get("held") and not re.search(r"\b(?:broken?|broke|hal(?:f|ves)|pieces?|snap\w*|fix\w*|glue\w*)\b", x["say"], re.I):
@@ -526,6 +527,8 @@ def carry(scenes):
                     world[a["to"]]["up"] = a["who"]                 # it's still up there with them
                 elif a["do"] == "land on" and a.get("what") in world:
                     world[a["what"]].pop("up", None)
+            for c in cast:                                         # still up their hoodie since an earlier shot
+                c["belly"] = next((k for k, w in before.items() if w.get("hidden") == c["who"]), None)
             said, show, asks = x["say"].lower(), [], {t["kind"] for t in x["things"]}
             for k, w in before.items():
                 if k not in touched and w.get("up") and w["up"] not in here:
@@ -1763,6 +1766,25 @@ BELLY = (0, -.12, .86)
 def hide(S, a, t, end, place):
     """Up their own hoodie: lifted to the belly, pushed in from below, and patted."""
     who, kind = a["who"], a["what"]
+    r, y0 = relations.bulge(kind), 0
+    if r:                                                           # the hands lie on it, and it's seen from the side
+        y0 = r + .02
+        S.go(who, [[0, *S.at(who), 36]])
+    if a.get("stroke"):                                             # it's in there already
+        S.objects[kind]["events"] = []
+        S.event(kind, 0, "drive", path=[[0, *S.at(who), .8, 0], [S.n + .2, *S.at(who), .8, 0]], sizes=[[0, .0001], [S.n + .2, .0001]])
+        for s, k in (("R", -1), ("L", 1)):
+            rows, u, i = [], 0, 0
+            while u < S.n + .3:                                     # round and round, one hand on top and one below
+                b = u * 4.2 + (k > 0) * math.pi
+                rows.append((round(u, 3), _b(k * (.13 + .05 * math.cos(b)), -.2 - y0 * .82, .92 + .11 * math.sin(b))))
+                u += .18
+            S.hand(who, s, *rows)
+        x, y = S.at(who)
+        S.contacts.append({"t": round(S.n * .5, 3), "who": who, "with": "R", "what": kind, "at": None, "own": True})
+        S.look(who, (0, "camera"))
+        S.see += [(x - .55, y, .5), (x + .55, y, 1.2)]
+        return
     if S.has.get(who) != kind:
         _, t = _ready(S, who, kind, t, end, place, S.at(who)[0]) if end - t > 2.2 and not S.objects[kind].get("fresh") else (_has(S, who, kind), t)
     if "root" not in S.beats(who):
@@ -1772,14 +1794,16 @@ def hide(S, a, t, end, place):
     a0, a1, a2 = t + plan["low"][0], t + plan["low"][1], t + plan["in"][1]
     own = _grip(S, who, kind, "R")[2]
     for s, k in (("R", -1), ("L", 1)):
-        rows = [(a0, _b(*own[s]) if s in own else None), (a1, _b(k * .1, -.46, .66)), (a2, _b(k * .1, -.33, .9))]
+        rows = [(a0, _b(*own[s]) if s in own else None), (a1, _b(k * .1, -.46, .66)), (a2, _b(k * (.1 if not r else .17), -.33 - y0 * .55, .9))]
         u, i = a2 + .16, 0
         while u < S.n:                                              # pats it, looking innocent
-            rows.append((u, _b(k * .1, -.33 - .07 * ((i + (k > 0)) % 2), .9)))
+            rows.append((u, _b(k * (.1 if not r else .17), -.33 - y0 * .55 - .07 * ((i + (k > 0)) % 2), .9 if not r else .94)))
             u, i = u + .16, i + 1
         S.hand(who, s, *rows)
     flat = 1.35 if size(kind)[2] < .1 else 0                        # a pan goes in on its edge, its front to us
     S.event(kind, a1, "drive", path=[[round(a1, 3), x, y - .44, .62, 0], [round(a2, 3), x, y - .2, .9, 0], [S.n + .2, x, y - .1, .92, 0]], lean=flat, sizes=[[0, 1], [round(a2 - .08, 3), 1], [round(a2 + .1, 3), .0001]])
+    if r:
+        S.cast[who]["bump"] = {"r": r, "t": round(a2 - .06, 3), "alive": bool(relations.ALIVE.search(kind))}
     S.contacts.append({"t": round(a1 + .05, 3), "who": who, "with": "R", "what": kind, "at": None, "own": True})
     S.look(who, (0, [x, y - .5, .7]), (a2, [x, y - .5, .7]), (min(S.n, a2 + .25), "camera"))
     S.see += [(x - .45, y, .55), (x + .45, y, 1.2)]
@@ -1793,6 +1817,8 @@ def drop(S, a, t, end, place):
         if "root" not in S.beats(who):
             S.go(who, [[0, x, y, 0]])
         go = t + max(.15, min(end - t - .9, (a["at"] - t) if a.get("at") is not None else (end - t) * .3))
+        if S.cast[who].get("bump"):
+            S.cast[who]["bump"]["until"] = round(go + .12, 3)
         low = .03 if size(kind)[3] else size(kind)[1] / 2 + .01
         S.event(kind, 0, "drive", path=[[0, x, y - .1, .8, 0], [round(go, 3), x, y - .16, .8, 0], [round(go + .3, 3), x, y - .36, .62, 0], [round(go + .55, 3), x + .05, y - .55, low, 0], [S.n + .2, x + .05, y - .55, low, 0]],
                 sizes=[[0, .0001], [round(go, 3), .0001], [round(go + .12, 3), 1]])
@@ -1970,6 +1996,9 @@ def land_on(S, a, t, end, place):
         over, tilt, rest = 3.14, .08, [x, y + .1 + deep * .3, high + .1]
     elif deep < .45 and high > deep * 1.6 and kind != "tv":        # a shelf, a board, a door: flat on top of them, not upright behind
         tilt, rest, S.above = -1.2, [x, y - .16, .5], .75
+    for k, q in S.objects.items():                                  # what stood in front of the face now lies beside it
+        if k != kind and k not in WALLED and q["at"][1] < y + .2 and abs(q["at"][0] - x) < .75 and q["at"][2] < 1 and not q["events"]:
+            q["at"] = [round(x + (.95 if q["at"][0] >= x else -.95), 3), round(y - .1, 3), q["at"][2]]
     if a.get("kept"):
         S.event(kind, 0, "drive", path=[[0, *rest, over], [S.n + .1, *rest, over]], lean=tilt)
     else:

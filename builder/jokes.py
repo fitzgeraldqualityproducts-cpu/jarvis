@@ -149,6 +149,11 @@ def _with(m, new):
     return row if composed(row) else None
 
 
+def _same(a, b):
+    """Is it the same composition?"""
+    return all((a.get(k) or "") == (b.get(k) or "") for k in ("place", "who", "do", "does", "what", "to", "with", "ends"))
+
+
 def prove(video_id, story, moments, lost, problems=lambda s: [], beat=lambda s: None, swaps=4, keep=4):
     """(the story, the moments, how each big one went). Every big moment is seen as a picture first; what can't be seen is put together in another way or its line changes."""
     from builder import drawable, options
@@ -183,6 +188,8 @@ def prove(video_id, story, moments, lost, problems=lambda s: [], beat=lambda s: 
         other = {}
         for i in weak:
             new = _with(rows[i - 1], seen.get(i, {}).get("better"))
+            if not new or _same(new, rows[i - 1]):                  # the same picture again shows the same mistake: how its other wording would be drawn, with the words as they are
+                new = _with(rows[i - 1], seen.get(i, {}).get("instead")) or new
             if not new and i in wishes and artist.bare(wishes[i].get("name")) in learned:
                 new = _with(rows[i - 1], rows[i - 1])               # the same one, with the drawing it lacked
             if new:

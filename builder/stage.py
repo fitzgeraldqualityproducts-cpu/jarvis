@@ -459,6 +459,10 @@ def _order(shot, place, night, seconds, out, seed=0):
         if c.get("dressed"):                                        # wound in toilet paper since an earlier shot
             color, shade = relations.MATERIALS[c["dressed"]]
             p["wraps"] = [{"kind": c["dressed"], "color": color, "shade": shade}]
+        r = relations.bulge(c.get("belly"))
+        if r:                                                       # a dog up the hoodie: a big belly, seen from the side
+            p["bump"] = {"r": r, "alive": bool(relations.ALIVE.search(c["belly"]))}
+            p["turn"] = p["turn"] if abs(p["turn"]) >= 30 else -36 if p["at"][0] > .3 else 36
         if z < 0:
             p["z"] = round(z, 3)
         if c["spot"] in ON_LADDER + ON_EDGE:
