@@ -404,7 +404,16 @@ def test_a_rewrite_that_shows_no_more_goes_back(monkeypatch, studio):
 
 
 def test_a_rewrite_that_fails_the_story_check_or_breaks_goes_back(monkeypatch, studio):
-    assert _seen_jokes(monkeypatch, studio, BAD, GOOD, fixes=["it makes no sense"]) == (STORY, ["check", "write", "judge"])
+    assert _seen_jokes(monkeypatch, studio, BAD, GOOD, fixes=["it makes no sense"]) == (STORY, ["check", "write", "judge", "write", "judge"])
+
+
+def test_the_second_try_gets_the_notes_on_the_first(monkeypatch, studio):
+    asked = []
+    monkeypatch.setattr(ask, "data", lambda prompt, *a, **k: asked.append(prompt) or {"story": "A second story."})
+    assert jokes.rewritten("t", STORY, BAD, "house", 200, None, "A first story.", ["cut the mailman"]) == "A second story."
+    assert "A first story." in asked[0] and "- cut the mailman" in asked[0]
+    jokes.rewritten("t", STORY, BAD, "house", 200)
+    assert "LAST TRY" not in asked[1]
 
 
 def test_a_rewrite_without_an_answer_never_stops_the_cartoon(monkeypatch, studio):

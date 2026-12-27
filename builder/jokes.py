@@ -61,7 +61,7 @@ Replace each moment that doesn't work with another event that the lists above ca
 story: it happens because of what comes before it, it makes the same one problem worse, and it's just as wild and as funny. Change what hangs on it too, so nobody hears about something that no longer happens. Everything
 else stays word for word, the first sentence and the voice above all, and the title still has to fit. About as long as now, never more than {most} words.
 
-JSON: {{"story": "the whole story"}}"""
+{again}JSON: {{"story": "the whole story"}}"""
 
 
 def unclear(notes):
@@ -75,10 +75,11 @@ def share(notes):
     return sum(n["state"] in ("shown", "simpler", "reworded") for n in notes) / len(notes) if notes else 0.0
 
 
-def rewritten(title, story, notes, house, most, model=None):
-    """The story with other events for the big moments that can't be seen, or "" (1 call)."""
+def rewritten(title, story, notes, house, most, model=None, last="", wrong=()):
+    """The story with other events for the big moments that can't be seen, or "" (1 call). last, wrong = the try before this one and what the checks said about it."""
     bad = [n for n in notes if n["state"] == "open"]
     ans = ask.data(REWRITE.format(house=house, title=title, story=story, menu=stage.menu(), most=most,
+                                  again="YOUR LAST TRY, which the editor sent back:\n" + last + "\nStart from it and fix all of this, in the parts that were there before too:\n- " + "\n- ".join(wrong) + "\n\n" if last else "",
                                   bad="\n".join(f"- \"{n['words']}\"" + (f" (meant: {n['joke']})" if n.get("joke") else "") + (f" (seen: {n['wrong'][:200]})" if n.get("wrong") else "") for n in bad),
                                   good="\n".join(f"- \"{n['words']}\"" for n in notes if n not in bad) or "(none)"), "story for the pictures", model=model)
     return " ".join(str((ans if isinstance(ans, dict) else {}).get("story") or "").split())

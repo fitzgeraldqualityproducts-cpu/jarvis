@@ -26,6 +26,7 @@ LONGEST, POLISHED = 1.15, 1.22      # a story's words, at most this many times t
 NOTE = 500                   # a note is never cut in the middle of a sentence: half a note is no help
 SCORES = ("flow", "natural", "logic", "progression", "funny", "clarity", "hook", "ending")
 JOKE_CALLS = 7                 # a rewrite for jokes that can't be seen: write, check, listen, and the new story against the drawings
+JOKE_TRIES = 2                 # the first one on a real story came back with four notes, most of them about parts it hadn't touched (2026-12-26)
 LEFT = 2                     # Claude calls kept for the video when it learns to draw something: a second shot plan and the last check. A repair may wait for tomorrow's
 MODEL = "claude-opus-5-6"    # plans, writes and judges the stories; an older Claude Code falls back to its usual one
 IDEA_JUDGED = ("relatable", "rule", "ending", "drawable")
@@ -838,8 +839,8 @@ def write(video_id, beat=lambda s: None):
 
 
 def seen_jokes(video_id, p, draft, beat=lambda s: None):
-    """(the story checked against the drawings, its moments). When most of its big jokes still can't be seen after every other way to draw or say them, those parts are rewritten once. The new story has to
-    pass the same checks as any other and show more of its jokes, or the old one goes on: a video is never lost over this. About 7 calls, only when they're there."""
+    """(the story checked against the drawings, its moments). When most of its big jokes still can't be seen after every other way to draw or say them, those parts are rewritten, with one more try when the editor sends it back. The new story has to
+    pass the same checks as any other and show more of its jokes, or the old one goes on: a video is never lost over this. About 7 calls, 3 more for the second try, only when they're there."""
     from studio.jobs import Interrupted
     problems = lambda story: story_problems(p, draft["title"], story, video_id, POLISHED)      # noqa: E731
     meta = db.video(video_id)["meta"]
@@ -859,9 +860,14 @@ def seen_jokes(video_id, p, draft, beat=lambda s: None):
     try:
         if not new:
             beat("Rewriting the jokes that can't be seen")
-            text = jokes.rewritten(draft["title"], draft["story"], old["drawable"]["jokes"], HOUSE, int(LONGEST * blueprint.numbers(p["blueprint"])["words"]), MODEL)
-            wrong = problems(text) if text else ["it came back empty"]
-            if not wrong:
+            text, wrong = "", []
+            for go in range(JOKE_TRIES):
+                if go and not ask.room(JOKE_CALLS + drawable.KEEP)[0]:
+                    break
+                text = jokes.rewritten(draft["title"], draft["story"], old["drawable"]["jokes"], HOUSE, int(LONGEST * blueprint.numbers(p["blueprint"])["words"]), MODEL, text, wrong)
+                wrong = problems(text) if text else ["it came back empty"]
+                if wrong:
+                    continue
                 new = _draft(draft["title"], text)
                 beat("Checking the rewritten story")
                 verdict = judge(p["blueprint"], new, learn.examples(p["id"], video_id), learn.said(p["id"]), meta.get("plan"))
@@ -869,6 +875,8 @@ def seen_jokes(video_id, p, draft, beat=lambda s: None):
                     verdict = first_listen(new, verdict)
                 wrong = verdict["fixes"]
                 learn.keep(video_id, new, wrong, verdict)
+                if not wrong:
+                    break
             if wrong:
                 new, why = None, "the new one didn't pass its checks: " + "; ".join(wrong)[:200]
             else:
