@@ -2017,12 +2017,12 @@ def land_on(S, a, t, end, place):
             q["at"] = [round(x + (.95 if q["at"][0] >= x else -.95), 3), round(y - .1, 3), q["at"][2]]
     had = S.has.pop(to, None)
     if had in S.objects and had != kind:                            # what they held is thrown clear and sits beside them, not in front of the face
-        spot = [round(x + .95, 3), round(y - .1, 3), round(max(0, size(had)[3] - size(had)[2] / 2) if had != "dog" else 0, 3)]
+        spot = [round(x + .74, 3), round(y - .1, 3), round(max(0, size(had)[3] - size(had)[2] / 2) if had != "dog" else 0, 3)]
         if a.get("kept"):
             S.objects[had].update(at=spot, events=[])
         else:
             S.event(had, at, "rest", at=spot, rot=[0, 0, 0])
-        S.see.append((spot[0] + .3, spot[1], .3))
+        S.see.append((spot[0] + .12, spot[1], .3))
     if a.get("kept"):
         S.event(kind, 0, "drive", path=[[0, *rest, over], [S.n + .1, *rest, over]], lean=tilt)
     else:
