@@ -47,6 +47,10 @@ DOES = ("stand", "wave", "panic", "scream", "pour", "hips", "hold", "stumble", "
         "trip", "knock", "stand up", "cut", "eat", "sneak", "climb", "hang", "crawl")
 FLAT = ("fall", "sleep", "trip")                                  # ends up on the floor
 GOES = ("walk", "run", "sneak")
+UP = re.compile(r"\b(?:wak\w*|woke|up|stand\w*|stood|jump\w*|leap\w*|run\w*|ran|walk\w*|crawl\w*|go|goes|get|gets)\b", re.I)      # somebody who slept is on their feet again
+DOWN = re.compile(r"\b(?:floor|carpet|rug|ground)\b", re.I)
+COUCH = (-.08, .93, .55)          # who sleeps on it: where, and how high it is
+LEAVES = re.compile(r"\b(?:leaves|(?:he|she|they|just|has|wife) left|walks? (?:out|off|away)|storms? (?:out|off)|runs? (?:out|off|away)|is gone)\b", re.I)
 LYING = ("sleep", "fly", "carried", "crawl")
 AIMED = ("kick", "shove", "reach", "point", "hug", "pull", "knock", "throw", "pick up", "swat")      # done to somebody or something: they face it
 HITS = {"kick": .34, "shove": .36, "swat": .46, "knock": .13}                 # when it lands, seconds after the action starts
@@ -204,6 +208,26 @@ def _thing(t, spots):
 BRIDE = re.compile(r"\b(?:brides?|veil|altar|vows|wedding(?! ring| invit| cake| photo| pic))\b", re.I)
 
 
+def _still_asleep(x, place, asleep):
+    """The people of a shot, with who sleeps (or fakes it) still lying there. asleep = who did in the shots before, kept up to date. In cartoon 27 Gus fakes being asleep on his couch for a whole
+    story: he lay on the rug in front of it, and stood there with open eyes whenever somebody else did something."""
+    out, say = [], x.get("say") or ""
+    busy, hit = {a.get("who") for a in x.get("action") or []}, {a.get("to") for a in x.get("action") or []}
+    for c in x["cast"]:
+        who, then = c["who"], (c.get("next") or {}).get("does")
+        if who in asleep and c["does"] == "stand" and not then and who not in busy | hit and not (who == "gus" and UP.search(say)):
+            c = dict(c, does="sleep", awake=c["mood"] in ("scream", "shocked", "scared"), holds=None)
+        if c["does"] == "sleep" and then != "stand up" and then not in GOES:
+            asleep.add(who)
+        elif not (c["does"] == "stand" and not then and who in hit) and then != "sleep":
+            asleep.discard(who)
+        if c["does"] == "sleep" and place == "living_room" and c["spot"] in ("middle", "left", "right", "back", "on couch") and who not in busy | hit and not DOWN.search(say) and then not in GOES + FLAT + ("stand up",) \
+                and not any(t["kind"] in ("bed", "couch") for t in x["things"]) and not any(o.get("couch") for o in out):
+            c = dict(c, couch=True)
+        out.append(c)
+    return out
+
+
 LASTS = ("flood", "fire", "stain", "hole", "paint", "beam")          # nobody forgets these between two shots
 CLEARED = re.compile(r"\b(?:mop\w*|clean\w*|wip(?:e|es|ed|ing)|sweep\w*|swept|scrub\w*|dry|dries|dried|drain\w*|pump\w*|evaporat\w*|extinguish\w*|(?:put\w*|go\w*|went|soak\w*|suck\w*)(?: \w+){0,3} (?:out|up)|fix\w*|repair\w*|"
                      r"patch\w*|plaster\w*|gone|vanish\w*|disappear\w*|no more|later|tomorrow|tonight|next (?:day|morning|week|month|year))\b", re.I)
@@ -224,6 +248,7 @@ def carry(scenes):
         nights[s["place"]] = s.get("night")
         fallen = set()                                              # who lies on the floor since an earlier shot
         bride = any(BRIDE.search(x.get("say") or "") for x in s["shots"])
+        asleep = set()                                              # who lies there with closed eyes, or pretends to
         shots, dirty = [], {}                                       # who is covered in what, to the end of the scene
         for x in s["shots"]:
             was = left.setdefault(s["place"], {"things": {}, "lamp": False})
@@ -231,6 +256,7 @@ def carry(scenes):
             before = x.get("say") or ""
             for k in x["gone"]:
                 was["things"] = {key: t for key, t in was["things"].items() if key[0] != k}
+            x = dict(x, cast=_still_asleep(x, s["place"], asleep))
             things, seen = [], set()
             for t in x["things"]:
                 key = (t["kind"], None if t["kind"] in WHOLE else t["spot"])
@@ -523,6 +549,17 @@ def _order(shot, place, night, seconds, out, seed=0):
                 if c["does"] == "hold" and any(t["kind"] == "papers" and t["size"] > 1.9 for t in shot["things"]):
                     p["does"] = "raise"                            # held up, out of the heap
         cast.append(p)
+    nap = next((p for p, c in zip(cast, shot["cast"]) if c.get("couch") and "couch" not in {w["kind"] for w in shot.get("world") or []}), None)
+    if nap:                                                         # on the couch and not on the rug in front of it, eyes open as soon as something startles them
+        nap.update(at=[COUCH[0], COUCH[1]], turn=0, bed=COUCH[2])
+        nap.pop("lift", None), nap.pop("late", None), nap.pop("down", None)
+        if nap.pop("next", None):
+            nap["awake"] = True
+        free = [[.85, -.5], [.3, -.55]]
+        for p in cast:                                              # and nobody stands in front of their face, which is at the left end, or in the coffee table
+            if p is not nap and p["at"][0] > -1.5 and free:
+                p["at"] = free.pop(0)
+                p["turn"] = -40 if p["turn"] > 0 else p["turn"]
     for p in cast:                                                  # nobody stands hidden right behind somebody on their feet
         for o in cast:
             if p.get("z", 0) == o.get("z", 0) and .5 <= p["at"][1] - o["at"][1] and abs(p["at"][0] - o["at"][0]) < .5 and o["does"] not in ("sit", "sleep", "fall", "carried") and "in_arms" not in p:
@@ -611,6 +648,13 @@ def _order(shot, place, night, seconds, out, seed=0):
     for p in cast:                                                  # walking goes past the bed, not through it
         if lies and p["does"] in GOES and abs(p["at"][0] - lies["at"][0]) < 2.6:
             p["at"][1] = min(p["at"][1], round(lies["at"][1] - 1.25, 3))
+    gone = next((p for p in cast if p["does"] in GOES or (p.get("next") or [None])[0] in GOES), None) if LEAVES.search(shot.get("say") or "") and len(cast) > 1 and not shot.get("action") and not shot["camera"].get("tight") else None
+    if gone:                                                        # out of the picture, while the camera stays with whoever stays
+        k = -1 if gone["at"][0] < 0 and not nap else 1
+        gone["at"][0], gone["turn"], gone["exit"] = round(k * .7, 3), k * 88, True
+        shot = dict(shot, camera=dict(shot["camera"], shot="wide", move="still", on=next(p["who"] for p in cast if p is not gone)))
+    if nap and len(cast) > 1 and shot["camera"]["move"] == "push" and shot["camera"]["shot"] != "thing":
+        shot = dict(shot, camera=dict(shot["camera"], shot="wide", move="still"))      # going closer cuts off whoever stands beside the couch
     cam, on = shot["camera"], shot["camera"]["on"]
     if on in moved and cam["shot"] == "thing":
         spots = dict(spots, **{on: moved[on]})

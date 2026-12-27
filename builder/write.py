@@ -732,10 +732,11 @@ def _acted(x, t, old, place):
     """The new picture (t, planned as x) of a shot, with the action its words need when the new plan lost it. In cartoon 26 the puppy that drops out of the hoodie was tried out and clear;
     planned again it was a puppy lying there. Always for the big moments; else when the words name what's done."""
     acts = old.get("action") or []
-    if not acts or t.get("action"):
+    turned = any(a.get("who") and a["who"] == b.get("to") and a.get("to") == b.get("who") for a in acts for b in t.get("action") or [])      # now the other one does it: cartoon 27, Gus held on to the man who drags him
+    if not acts or t.get("action") and not turned:
         return t
     words = re.findall(r"[a-z]+", old["say"].lower())
-    if not old.get("big") and not any(w.startswith(a["do"].split()[0][:4]) for a in acts for w in words):
+    if not turned and not old.get("big") and not any(w.startswith(a["do"].split()[0][:4]) or w == str(a.get("word") or "").lower() for a in acts for w in words):
         return t
     falls = {a["do"] for a in acts} & {"drop", "land on", "hide", "throw"}
     names = {a.get(k) for a in acts for k in ("what", "to", "with")}

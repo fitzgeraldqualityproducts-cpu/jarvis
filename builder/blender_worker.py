@@ -517,7 +517,7 @@ def act(p, does, n, room=1.0, stops=False):
         x0, y0, z0 = p.root.location
         tall, up = .8 * p.root.scale[2], .27 + p.spec.get("lift", 0) if does == "sleep" else .98
         if does == "sleep" and p.spec.get("bed"):
-            up += BED
+            up += BED if p.spec["bed"] is True else p.spec["bed"]      # a couch is higher
             p.spec["bed"] = up
         p.root.rotation_euler[1], p.root.location = -1.5, (x0 + tall, y0, z0 + up)
         p.home, p.low = (x0, y0), (.55 if not p.spec.get("bed") else .2) if does == "sleep" else 0
@@ -561,6 +561,8 @@ def act(p, does, n, room=1.0, stops=False):
         F["R"].rotation_euler = (0, 0, 0)
     elif does in ("walk", "run", "sneak"):
         speed, beat, least = {"walk": (1.2, .29, .24), "run": (3.2, .17, .62), "sneak": (.6, .42, .3)}[does]
+        if p.spec.get("exit"):                                      # out of the picture before the shot ends
+            speed, room = max(speed, min(3.0, 2.6 / max(n, .3))), 4.0
         go = min(room, speed * n)                                   # never through a wall
         # steps as long as the way they really cover, so the feet don't slide
         reach = max(least, math.asin(min(.9, go / max(n, .1) * beat / 1.16)))
@@ -580,7 +582,7 @@ def act(p, does, n, room=1.0, stops=False):
         H.rotation_euler[0] = {"walk": 0, "run": -.2, "sneak": -.28}[does]
         d, x0, y0 = p.root.rotation_euler[2], *p.root.location[:2]
         p.home = (x0, y0)
-        for t, u in ((0, -1 if stops else -.5), (n, 0 if stops else .5)):
+        for t, u in ((0, 0 if p.spec.get("exit") else -1 if stops else -.5), (n, 1 if p.spec.get("exit") else 0 if stops else .5)):
             key(p.root, "location", t, x0 + math.sin(d) * go * u, 0), key(p.root, "location", t, y0 - math.cos(d) * go * u, 1)
     elif does == "kick":        # winds up, kicks, and the whole body goes with it
         for t0 in ([0, 1.05] if n > 2.0 else [0]):

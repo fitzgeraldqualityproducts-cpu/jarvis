@@ -58,7 +58,7 @@ MENU = """
 ACTIONS THAT TOUCH SOMETHING go in the shot's "action", not in "does": [{"who", "do", "what", "to", "with", "ends", "text", "word"}], in the order they happen, at most two in a shot.
 It's then shown from beginning to end: they get there, the hand closes on it, it goes along, and it stays where and how it was left in every later shot.
 - do = pick up (what) | attach (what, to: door, wall, a person, or a thing: tapes or hangs it there) | tear off (what: something attached) | put (what, to: a spot, "floor", on a thing, or a person: a bucket, pan, cone, cake, box ... goes on their head and stays on in every later shot until somebody does "tear off" with it) | throw (what, to: a person,
-  thing, wall or window) | smash (to: the thing; with: hammer, pan or empty for the fist; it breaks and stays broken) | hit (to: person or thing; with) | kick (to) | push (to: person or thing) | break through (to: door; they crash through the shut door, it falls flat and whoever else runs in the shot comes in behind) |
+  thing, wall or window) | smash (to: the thing; with: hammer, pan or empty for the fist; it breaks and stays broken) | hit (to: person or thing; with) | kick (to) | push (to: person or thing) | break through (to: door; with: a thing they bring in, like a fridge; they crash through the shut door, it falls flat and whoever else runs in the shot comes in behind) |
   pile on (to: person; everybody else in the shot lands on top of them, in a heap on the floor) | drag (to: person or thing; ends "by the ankles": they lie on the floor and are pulled by the feet) |
   give (what, to: person) | open, close, slam (to: door or window) | sit (to: toilet, bathtub, couch, chair, bed, stool) | lie (to: bathtub or bed) | get stuck (to: window; ends "legs" shows only the kicking legs from inside,
   else head and arms from outside) | pour (what: bucket, bottle or glass, to: person or thing) | press (to: a thing or button; with: remote) | explode (to: the thing; nobody does it, leave "who" empty) |
@@ -133,7 +133,12 @@ def tidy(rows, cast, things, place, spots, people):
         if r["do"] in ALONE and not r.get("what") and r.get("who") not in people and can(_name(r.get("who"))):
             r = dict(r, what=r["who"], who=None)                    # "the shelf lands on Gus": the shelf is what lands, nobody does it
         do, who = r["do"], r.get("who") if r.get("who") in people else None
+        first = next((b for b in out if b["do"] == "break through" and b["who"] == who), None)
+        if first and do in ("drag", "push", "carry", "pull") and through(_name(r.get("to")) or _name(r.get("what"))):      # it comes in with them, through the same door
+            first["with"] = _name(r.get("to")) or _name(r.get("what"))
+            continue
         what, to, tool = _name(r.get("what")), _name(r.get("to")), _name(r.get("with"))
+        bring = tool or what if do == "break through" and through(tool or what) else None
         if tool and (tool in (*VEHICLES, *WALLED, *FLOOR, *people) or any(tool in f for f in FURNITURE.values()) or can(tool) and size(tool)[2] > 1.1):
             tool = None                                              # nobody holds a car or a toilet in the hand
         if do in ("sit", "lie", "get stuck", "open", "close", "slam", "smash", "hit", "kick", "push", "drag", "press", "explode", "kiss", "lean out", "break through", "pile on") and not to and what:
@@ -189,7 +194,7 @@ def tidy(rows, cast, things, place, spots, people):
             continue                                                # there's nothing to touch there: the gesture says it
         if do == "attach" and to in (*FLOOR, *spots) and not can(to):
             to = "wall"
-        a = {"who": who if do not in ALONE else None, "do": do, "what": what if "what" in need else None, "to": to if "to" in need else None, "with": tool if can(tool) and tool not in WALLED else None,
+        a = {"who": who if do not in ALONE else None, "do": do, "what": what if "what" in need else None, "to": to if "to" in need else None, "with": bring or (tool if can(tool) and tool not in WALLED else None),
              "ends": str(r.get("ends") or "").lower()[:40], "text": str(r.get("text") or "")[:14], "word": str(r.get("word") or "")[:30]}
         busy = {n for b in (*out, a) for n in (b["who"], b["to"]) if n in people}      # the actions before it keep their people too
         if len(busy) > 3:
@@ -205,6 +210,11 @@ def tidy(rows, cast, things, place, spots, people):
                 cast.append(_person(name, "right" if name == a["to"] else "left"))
         out.append(a)
     return out
+
+
+def through(kind):
+    """Does it fit through a door behind somebody who drags it in?"""
+    return bool(kind) and can(kind) and kind not in WALLED and kind not in VEHICLES and size(kind)[0] <= 1.05
 
 
 def _person(who, spot):
@@ -660,7 +670,9 @@ def _after(a, world, pose, place, here):
             _entry(world, to, place)
     elif do not in VERBS and any(q.get("now") == "takes" for q in moves.get(do)["steps"]) and to not in here:
         _entry(world, to, place, held=who, on=None)
-    if a.get("with") and who:
+    if a.get("with") and who and do == "break through":
+        _entry(world, a["with"], place, held=None, on=None, spot="right")
+    elif a.get("with") and who:
         _entry(world, a["with"], place, held=who, on=None)
 
 
@@ -1329,6 +1341,14 @@ def break_through(S, a, t, end, place):
             c["turn"] = 35 if i % 2 == 0 else -35
             c["next"], c["then"] = ["gasp", round(at, 2)], ["shocked", round(at, 2)]
             S.see.append((c["at"][0] + (-.3 if i % 2 == 0 else .3), -.5, 1.5))
+    kind = a.get("with")
+    if kind in S.objects:                                           # the fridge comes in through the same door, dragged along behind their back
+        big, to = size(kind), (x + .5, -.28)
+        near, far = WALL_Y - .2, WALL_Y + 1.2 + big[1] / 2
+        S.go(who, [[min(S.n - .02, at + 1.05), x - .62 - max(0, big[0] - .7) / 2, -.55, 30]])
+        S.objects[kind]["events"] = []
+        S.event(kind, 0, "drive", path=[[0, x, far, 0, 0], [round(at + .2, 3), x, far, 0, 0], [round(min(S.n - .06, at + .75), 3), x, near - .1, 0, .05], [round(min(S.n - .02, at + 1.15), 3), *to, 0, 0], [round(S.n + .2, 3), *to, 0, 0]])
+        S.see += [(to[0] + big[0] / 2, to[1], big[2]), (to[0], to[1], .05)]
     S.event("door", max(.02, at - .2), "hit", way=1)
     S.event("door", at, "down", way=1)
     S.shake = True
@@ -1581,11 +1601,17 @@ def push(S, a, t, end, place):
     stand = (x + k * (half + .62), y)
     turn = _yaw(stand, (x, y), 88)
     _path(S, who, stand, turn, t, t + plan["load"][0] + .04, .7)
-    S.go(who, [[load, *stand, turn], [at, stand[0] + way * .16, y, turn], [min(S.n, at + .35), stand[0] + way * (.22 if to in S.cast else far), y, turn]])
+    slow = to not in S.cast and to not in WALLED and size(to)[2] > 1.2          # a fridge doesn't fly off: they lean into it to the end of the shot
+    stop = max(at + .35, min(end, at + 1.6)) if slow else min(S.n, at + .35)
+    far = min(.85, .5 * (stop - at)) + .16 if slow else far
+    S.go(who, [[load, *stand, turn], [at, stand[0] + way * .16, y, turn], [stop, stand[0] + way * (.22 if to in S.cast else far), y, turn]])
     for s, q in (("R", -.13), ("L", .13)):                          # both hands flat against them
         p = (x + k * half * .8, y + (q if way > 0 else -q), z)
+        if slow:
+            S.hand(who, s, (t + plan["load"][0], None), (load, _b(q * 1.3, -.2, 1.12)), (at, dict(_w(*p), swing=1)), (stop, _w(p[0] + way * (far - .16), p[1], p[2])))
+            continue
         S.hand(who, s, (t + plan["load"][0], None), (load, _b(q * 1.3, -.2, 1.12)), (at, dict(_w(*p), swing=1)), (at + .18, _w(p[0] + way * .2, p[1], p[2])), (min(S.n, at + .7), None))
-    S.beats(who)["lean"] = [[t + plan["load"][0], 0], [load, -.12], [at + .05, .3], [min(S.n, at + .6), .05]]
+    S.beats(who)["lean"] = [[t + plan["load"][0], 0], [load, -.12], [at + .05, .3], [stop, .34] if slow else [min(S.n, at + .6), .05]]
     if to in S.cast:
         S.cast[to]["turn"] = k * 62 if "beats" not in S.cast[to] else S.cast[to]["turn"]
         _react(S, to, a["ends"] or "stumbles", at, way)
