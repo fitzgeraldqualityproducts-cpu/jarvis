@@ -4,6 +4,7 @@ The writer picks a place, people, things and a camera from these lists and says 
 not on the lists is refused here, so a script can never ask for something the drawing step would have to fake.
 
 The lists grow by themselves: what Jarvis learned to draw (artist.py) counts as one of them, under its own name."""
+import copy
 import math
 import re
 
@@ -239,24 +240,95 @@ def really_gone(x, before="", jump=False):
     return [k for k in x["gone"] if said or k not in LASTS]
 
 
+LATER = re.compile(r"\b(?:morning|tomorrow|next (?:day|week|month|year)|(?:days?|weeks?|months?|years?) later|sunrise|dawn|noon|daylight|all day|earlier|yesterday|ago)\b", re.I)
+WASHED = re.compile(r"\b(?:washed|showers|showered|scrubbed|wip(?:es|ed) (?:it|yourself|himself|your face|his face)(?: \w+)? off|clean again|squeaky clean)\b", re.I)
+HOMES = re.compile(r"living|kitchen|bath|bed|street|rooftop|garage|garden|yard|porch|hall")      # places where one evening goes on
+HUGS_IT = re.compile(r"\b(?:hug|clutch|cradl|squeez)\w*(?: \w+){0,3} (?:box|parcel|package|bag|bucket|cake|fridge|pillow|phone|vase)\b", re.I)
+ON_THEM = re.compile(r"\bwear(?:s|ing)?\b|\bon (?:your|his|her|the)(?: \w+)? (?:head|face)\b", re.I)
+
+
+def _evening(scenes):
+    """The same scenes, where a home stays dark once night has come, until the words say it's another day. In cartoon 28 the sun shone through the window between two shots of one evening.
+    The first scene doesn't count (it can be a look ahead), and work isn't home."""
+    out, dark = [], False
+    for i, s in enumerate(scenes):
+        said = " ".join(x.get("say") or "" for x in s["shots"])
+        if aside(s):
+            out.append(s)
+            continue
+        if LATER.search(said):
+            dark = bool(s.get("night"))
+        elif s.get("night"):
+            dark = dark or i > 0
+        elif dark and HOMES.search(s["place"]):
+            s = dict(s, night=True)
+        out.append(s)
+    return out
+
+
+ON_CALL = ("cry", "run", "walk", "sneak", "nod", "shake head", "panic", "scream", "gasp", "sit", "stand", "look around", "stumble", "stomp", "turn", "kneel", "jump")      # goes on with a phone at the ear
+HANDS_OFF = ("drop", "throw", "pick up", "sleep", "fall", "fly", "carried", "trip", "crawl", "climb", "hang")
+
+
+def _calling(x, held):
+    """The people of a shot, with the phone at the ear of whoever is in a call (beats.py says who). In cartoon 28 it was gone from the ear as soon as somebody cried, walked or only listened.
+    held = what everybody had in their arms before: it's under the other arm now, not vanished."""
+    busy = {a.get("who") for a in x.get("action") or [] if not a.get("kept")}
+    out = []
+    for c in x["cast"]:
+        does, then = c["does"], (c.get("next") or {}).get("does")
+        on = c["who"] in (x.get("on_phone") or ()) or does == "call" and then in ON_CALL
+        if on and c["who"] not in busy and not {does, then} & set(HANDS_OFF):
+            box = c["holds"] if c["holds"] == "parcel" else held.get(c["who"])
+            c = dict(c, phone=True, holds="phone", does="call" if does in ("type", "stand", "hold", "carry") else does, **({"under_arm": "parcel"} if box == "parcel" else {}))
+        elif c["holds"] or not on:
+            held[c["who"]] = c["holds"]
+        out.append(c)
+    return out
+
+
+def _as_said(x):
+    """A shot whose picture mixes up what the words are about: "hugging his big box" isn't a hug for somebody else, and a cake somebody is wearing stays on their head."""
+    say, holder = x.get("say") or "", next((c["who"] for c in x["cast"] if c["holds"]), None)
+    if holder and HUGS_IT.search(say):
+        x = dict(x, cast=[dict(c, does="stand") if c["does"] == "hug" and c["who"] != holder else c for c in x["cast"]])
+    if ON_THEM.search(say):
+        people = {c["who"] for c in x["cast"]}
+        x = dict(x, action=[dict(a, do="put", ends="") if a["do"] == "throw" and a.get("what") == "cake" and a.get("to") in people - {a.get("who")} else a for a in x.get("action") or []]) if x.get("action") else x
+    return x
+
+
+def aside(scene):
+    """True for a scene that isn't really happening now: every shot of it is a memory, or what somebody fears or claims."""
+    return bool(scene["shots"]) and all(x.get("when", "now") != "now" for x in scene["shots"])
+
+
 def carry(scenes):
     """The same scenes with damage carried on: a fire, flood or fallen lamp is still there in the next shot of that place, unless
     the shot says it's gone. Shots seen again show it as it was left (no second falling lamp, no flood rising from nothing)."""
     out, left, before, nights = [], {}, "", {}
-    for s in scenes:
+    held = {}                                                       # what everybody has in their arms, for when one hand takes a phone
+    dirty = {}                                                      # who is covered in what, until they're washed or it's another day
+    for s in _evening(scenes):
+        real, had = (left, dirty, held), aside(s)
+        if had:                                                     # a memory or a fear: it changes nothing in what comes after
+            left, dirty, held = copy.deepcopy(real)
         jump = nights.get(s["place"], s.get("night")) != s.get("night")
         nights[s["place"]] = s.get("night")
         fallen = set()                                              # who lies on the floor since an earlier shot
         bride = any(BRIDE.search(x.get("say") or "") for x in s["shots"])
         asleep = set()                                              # who lies there with closed eyes, or pretends to
-        shots, dirty = [], {}                                       # who is covered in what, to the end of the scene
+        shots = []
         for x in s["shots"]:
+            x = _as_said(x)
+            if WASHED.search(x.get("say") or "") or LATER.search(x.get("say") or ""):
+                dirty = {}
             was = left.setdefault(s["place"], {"things": {}, "lamp": False})
             x = dict(x, gone=really_gone(x, before, jump))
             before = x.get("say") or ""
             for k in x["gone"]:
                 was["things"] = {key: t for key, t in was["things"].items() if key[0] != k}
-            x = dict(x, cast=_still_asleep(x, s["place"], asleep))
+            x = dict(x, cast=_still_asleep(dict(x, cast=_calling(x, held)), s["place"], asleep))
             things, seen = [], set()
             for t in x["things"]:
                 key = (t["kind"], None if t["kind"] in WHOLE else t["spot"])
@@ -273,9 +345,14 @@ def carry(scenes):
                 dirty[c["who"]] = (max(was_on[0], c["mess"]), was_on[1] or bool(c.get("cream")))
                 cast.append(dict(c, mess=dirty[c["who"]][0], cream=dirty[c["who"]][1], **({"outfit": "wedding dress"} if bride and c["who"] == "wife" else {}), down=c["who"] in fallen and c["does"] == "fall"))
                 fallen = fallen | {c["who"]} if ((c.get("next") or {}).get("does") or c["does"]) in FLAT else fallen - {c["who"]}
+            for a in x.get("action") or []:                         # who gets a cake in the face has it there from then on
+                if a["do"] in ("throw", "put", "smash", "hit", "land on") and "cake" in (a.get("what"), a.get("with")) and any(c["who"] == a.get("to") for c in cast):
+                    dirty[a["to"]] = (1.0, True)
             shots.append(dict(x, cast=cast, things=things[:7], lamp="falls" if x["lamp_falls"] and not was["lamp"] else "down" if was["lamp"] else ""))
             was["lamp"] = was["lamp"] or x["lamp_falls"]
         out.append(dict(s, shots=shots))
+        if had:
+            left, dirty, held = real
     return action.carry(out)
 
 
@@ -314,7 +391,9 @@ def opening(shot):
         cam = dict(cam, shot="medium" if moving or shot["things"] or who["holds"] else "close", on=who["who"])
     if cam["move"] in ("pull", "slide", "pan", "tilt", "still"):
         cam = dict(cam, move="push")
-    cam = dict(cam, tight=True)                                     # on that one person, also when others are there
+    must = {c["who"] for c in shot["cast"]} & set((shot.get("must") or {}).get("people", []))
+    both = len(must) > 1 or shot.get("big") and len(shot["cast"]) > 1 and not shot["things"]      # a joke between two people needs both of them in it
+    cam = dict(cam, shot="medium") if both else dict(cam, tight=True)            # else on that one person, also when others are there
     cast = [dict(c, becomes="shocked") if c is who and c["mood"] in CALM and c["becomes"] in (None, *CALM) else c for c in shot["cast"]]
     return dict(shot, camera=cam, cast=cast)
 
@@ -542,6 +621,10 @@ def _order(shot, place, night, seconds, out, seed=0):
             p["at"][1] -= .85                                      # beside the bed, not in the middle of it
         if c["holds"]:
             p["holds"] = {c["holds"]: "both" if c["does"] == "carry" or c["holds"] == "parcel" else "R"}
+        if c.get("phone"):
+            p["phone"] = True
+            if c.get("under_arm"):
+                p["holds"][c["under_arm"]] = "L"
         if c.get("text"):
             p["text"] = c["text"]
             if c["holds"] == "paper":                              # from the side it's only an edge
@@ -696,6 +779,8 @@ def _order(shot, place, night, seconds, out, seed=0):
         view = "medium"                                             # up close the action itself would be out of the picture
     if view in ("close", "face") and any({"megaphone", "sign", "cake"} & set(p.get("holds", {})) or "paper" in p.get("holds", {}) and p.get("text") for p in cast if p["who"] == focus):
         view = "medium"                                             # up close it hides the face, or its words are cut off
+    if view == "face" and any(p["who"] == focus and p.get("phone") for p in cast):
+        view = "close"                                              # the phone at the ear is what tells it's a call
     reads = next((p for p in cast if "paper" in p.get("holds", {}) and p.get("text")), None)
     if reads and view in ("medium", "close", "low", "face", "top"):                # words are to be read: near whoever holds them, all of the page in it
         view, focus, cam = "medium", reads["who"], dict(cam, tight=True, move="push" if cam["move"] == "crash" else cam["move"])

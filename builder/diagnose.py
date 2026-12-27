@@ -4,7 +4,9 @@ it cannot compose two existing assets together").
     asset          there's no drawing of the thing, place or person at all: only this is a reason to learn one (artist.py)
     relationship   the drawings are there but don't belong together: beside instead of on, a second person instead of what somebody wears, two of what is one (relations.py)
     camera         it's there and right, but hidden, cut off, too small or under the caption
-    acting         the wrong gesture, face or moment
+    acting         the wrong gesture or face
+    plan           it was planned as something else than what has to be seen: the instruction (beats.py) says what
+    timing         the right picture at the wrong moment: before its cause, or still there when the words have moved on
 
 sort()    the kind of mistake, from what was measured, what Claude wrote and what it says is missing
 have()    a wish for a new drawing that isn't one: what is there already, or which relationship shows it. artist.want() asks this first
@@ -14,7 +16,7 @@ import re
 
 from builder import action, moves, relations
 
-KINDS = ("asset", "relationship", "camera", "acting")
+KINDS = ("asset", "relationship", "camera", "acting", "plan", "timing")
 APART = re.compile(r"isn't (?:on|in|under|above|round|attached|wrapped|touching|sitting|standing on|inside|holding|connected)|aren't (?:on|in|round|attached|touching|connected)|\bapart\b|doesn't (?:reach|wear|fall|touch|land|hold|sit)|don't (?:touch|belong)|"
                    r"(?:goes|go|sticks?|clips?|cuts?) (?:right )?(?:through|into)|there are two|\b(?:two|second|another|extra|duplicate[ds]?|double) (?:\w+ ){0,3}(?:gus|chairs?|couch(?:es)?|people|person|mumm(?:y|ies)|figures?|character|copy|copies)|\bduplicate|"
                    r"\bnot (?:actually |really )?(?:on|in|under|inside|attached|wrapped|touching|sitting|riding|connected|holding|lifted)\b|\b(?:beside|next to|in front of|behind) (?:\w+ ){1,4}(?:instead|rather)|\binstead of (?:on|in|under|inside|sitting|riding|being|wearing|holding|lying)\b|"
@@ -86,11 +88,13 @@ def sort(what, missing=None, said=None):
         if not got:
             return "asset"
         return got[0]
+    if said in ("plan", "timing"):                                 # the wrong picture was planned: joining or framing it better doesn't help
+        return said
     if APART.search(text):
         return "relationship"
     if FRAMED.search(text):
         return "camera"
-    if said in ("relationship", "camera", "acting"):
+    if said in ("relationship", "camera", "acting", "plan", "timing"):
         return said
     if said == "asset" or LACKS.search(text):
         return "asset" if said == "asset" else "acting"             # nobody named what is missing: nothing to learn from that
@@ -100,6 +104,8 @@ def sort(what, missing=None, said=None):
 TELL = {"relationship": "Everybody and everything in it can be drawn already, they only aren't joined: use one of the actions under WHO IS ON, IN OR UNDER WHAT, or one that really touches, and never a second copy of a person or thing.",
         "camera": "The picture is right, only the camera isn't: keep the people, the things and the action exactly as they are and change nothing but the camera and what stands in front.",
         "acting": "Everything is there: change only the gesture, the action or the face to what the words say.",
+        "plan": "The plan itself was wrong, not the drawing: start again from the instruction, with those people, that thing and that place, and keep nothing of the old picture that isn't in it.",
+        "timing": "It shows the wrong moment: only what happens while these words are said, nothing the words bring later and nothing that is over already.",
         "asset": ""}
 
 

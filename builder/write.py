@@ -12,7 +12,7 @@ import difflib
 import json
 import re
 
-from builder import acting, action, artist, ask, blueprint, concept, db, diagnose, drawable, examples, feel, jokes, learn, listener, noises, original, stage
+from builder import acting, action, artist, ask, beats, blueprint, concept, db, diagnose, drawable, examples, feel, jokes, learn, listener, noises, original, stage
 from studio.jobs import Permanent, Transient
 
 IDEAS = 10
@@ -670,21 +670,23 @@ def fitted(story, script):
     return script
 
 
-def shots(p, title, story, plot, beat=lambda s: None, video_id=None, moments=()):
+def shots(p, title, story, plot, beat=lambda s: None, video_id=None, moments=(), sheet=None):
     """The finished script: the passed story cut into shots. One call, and one more when code finds something wrong with it. What the plan asks for and
-    nobody drew before is learned first (artist.py). moments = the actions that were checked before (drawable.py): they're in the plan, whatever comes back."""
+    nobody drew before is learned first (artist.py). moments = the actions that were checked before (drawable.py): they're in the plan, whatever comes back.
+    sheet = the beats (beats.py): what every shot has to show."""
     gag = (((plot or {}).get("lines") or [{}])[0]).get("gag")
     fix, best, bad = "", None, None
     for turn in range(2):
         beat("Planning the pictures")
         new = not turn and artist.spare(LEFT)                  # the second plan makes do with what there is by then
         ans = ask.data(SHOTS_PROMPT.format(story=story, menu=stage.menu(new=new), shot_words=SHOT_WORDS, fix=fix, action=action.JSON, noises=noises.menu(), feels="; ".join(f"{k} ({v[0]})" for k, v in feel.FEELS.items()),
-                                           gag=f"\nTHE RUNNING GAG, in nearly every scene if the story still has it: {gag}\n" if gag else "", learned=drawable.told(moments) + learn.for_planner(p["id"]),
+                                           gag=f"\nTHE RUNNING GAG, in nearly every scene if the story still has it: {gag}\n" if gag else "", learned=beats.told(sheet) + drawable.told(moments) + learn.for_planner(p["id"]),
                                            new=",\n" + artist.NEW_JSON + " (only what your shots use and the lists lack; empty when nothing is)" if new else ""), "shot plan", model=MODEL)
         cannot = artist.from_script(ans, video_id, beat, LEFT) if new else []
         got, put = drawable.into_shots(fitted(story, dict(tidy(diagnose.renamed(ans, ans["new"]) if isinstance(ans, dict) and isinstance(ans.get("new"), list) else ans), title=title)), moments)
         got, _ = drawable.roomy(acting.mended(got))
-        notes = [f"\"{n}\" couldn't be drawn; show that moment with what's on the lists" for n in cannot] + shot_problems(p, got)
+        got = beats.mended(beats.into(got, sheet), sheet)
+        notes = [f"\"{n}\" couldn't be drawn; show that moment with what's on the lists" for n in cannot] + beats.problems(got, sheet) + shot_problems(p, got)
         if best is None or len(notes) < len(bad):
             best, bad = got, notes
         if not bad:
@@ -712,6 +714,8 @@ For each one, find a simpler and clearer picture that shows what its words say: 
 does something to a thing or a person, use "action", so it's really seen from beginning to end; a gesture beside the thing isn't enough. When something
 can't be drawn, show the person it happens to, reacting. Keep the place, and what the shots around it show. "stays_for_later" = things that the next shots
 still show because this one brought them: keep them, moved or smaller if they are in the way.
+"instruction" = what the picture has to show, decided before any camera; "must_be_visible" = who and what has to be in it. Those stay as they are: find a picture that does it. "wrong" says which part failed and why: change that part, the cause, and
+keep what was right. The same picture again is no answer.
 
 JSON: {{"shots": [{{"shot": number, "camera": {{"shot", "move", "on"}}, "feel", "cast": [{{"who", "spot", "does", "mood", "then": {{"does", "mood", "word"}}, "holds", "looks", "facing", "text"}}],
 {action}, "things": [{{"kind", "spot", "size", "color", "text", "enters"}}], "gone": []}}]}}"""
@@ -754,7 +758,7 @@ def reshoot(script, wrong, images=()):
             k += 1
             if k in wrong:
                 at[k] = (s, i)
-                rows.append(json.dumps({"shot": k, "place": s["place"], "words": x["say"], "wrong": wrong[k], "was": {a: x.get(a) for a in ("camera", "cast", "action", "things")},
+                rows.append(json.dumps({"shot": k, "place": s["place"], "words": x["say"], "wrong": wrong[k], **beats.asks(x), "was": {a: x.get(a) for a in ("camera", "cast", "action", "things")},
                                         **_later(script, s, x)}))
     ans = ask.data(RESHOOT_PROMPT.format(action=action.JSON, story=spoken(script), menu=stage.menu(), wrong="\n".join(rows), seen="\nThe sheets show them as they look now, with their numbers.\n" if images else ""),
                    "new pictures", images=images, model=MODEL)
@@ -766,10 +770,10 @@ def reshoot(script, wrong, images=()):
         s, i = at[n]
         t = stage.tidy(x, s["place"])
         if t:
-            t = stage.opening(t) if n == 1 else t
             old = s["shots"][i]
+            t = stage.opening(dict(t, big=old.get("big"), must=old.get("must"))) if n == 1 else t
             t = _acted(x, t, old, s["place"])
-            s["shots"][i] = dict(t, say=old["say"], feel=old.get("feel"), pause=old.get("pause"), stress=old.get("stress"), sounds=old.get("sounds") or [], **{q: old[q] for q in ("big", "joke") if old.get(q)})      # the voice is recorded already
+            s["shots"][i] = dict(beats.kept(t, old, s["place"]), say=old["say"], feel=old.get("feel"), pause=old.get("pause"), stress=old.get("stress"), sounds=old.get("sounds") or [])      # the voice is recorded already
             new += 1
     return acting.mended(script) if new else None
 
@@ -833,7 +837,7 @@ def write(video_id, beat=lambda s: None):
         draft = _story(video_id, p, idea, plot, draft, notes, verdict, tries, int(meta.get("rewrites") or 0) if draft else 0, beat)
     draft, moments = seen_jokes(video_id, p, draft, beat)
     draft, moments = listener.heard_again(video_id, draft, moments, MODEL)
-    script = shots(p, draft["title"], draft["story"], db.video(video_id)["meta"].get("plan"), beat, video_id, moments)
+    script = shots(p, draft["title"], draft["story"], db.video(video_id)["meta"].get("plan"), beat, video_id, moments, beats.plan(video_id, draft["story"], moments, beat, MODEL))
     db.update("videos", video_id, script=script, title=script["title"])
     learn.passed(video_id, script)
     return script

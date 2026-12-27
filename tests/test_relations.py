@@ -556,3 +556,48 @@ def test_a_new_picture_never_turns_round_who_does_it_to_whom():
     x = {"cast": [person("brother"), person("gus")], "action": [{"who": "gus", "do": "drag", "to": "brother"}]}
     kept = write._acted(x, stage.tidy(x, "living_room"), dict(old, say="and he has you out."), "living_room")
     assert [(a["who"], a["to"]) for a in kept["action"]] == [("brother", "gus")]
+
+
+@pytest.mark.parametrize("serious, kept", [(False, True), (True, False)])
+def test_a_small_flaw_does_not_send_a_better_picture_back(tmp_path, serious, kept):
+    """Cartoon 28: the cake was really on Gus's head in the new picture, and it was thrown away because the boss was cut off a little."""
+    _drawn(tmp_path, 0, "old")
+    quality.keep(tmp_path, [1])
+    _drawn(tmp_path, 0, "new")
+    script = {"scenes": [{"place": "office", "shots": [_shot("one", "new")]}]}
+    meta = {"before": {"1": _shot("one", "old")}, "first_look": {"score": 5, "ok": False, "problems": [{"shot": 1, "level": "major", "what": "no cake"}]}}
+    seen = {"score": 6, "ok": True, "problems": [], "repairs": [{"shot": 1, "better": True, "new": ["the boss is cut off"], "serious": serious}]}
+    assert quality.settle(tmp_path, script, meta, seen)[2:] == (([1], []) if kept else ([], [1]))
+
+
+# ---- what cartoon 28 got wrong
+
+def scene(place, night, *rows):
+    return {"place": place, "night": night, "shots": [dict(stage.tidy(x, place), say=say) for say, x in rows]}
+
+
+def test_an_evening_stays_dark_and_the_cake_stays_on_through_every_place():
+    gus = {"cast": [person("gus")]}
+    cake = {"cast": [person("gus", spot="left"), person("boss", spot="right", holds="cake")], "action": [{"who": "boss", "do": "throw", "what": "cake", "to": "gus"}]}
+    out = stage.carry([scene("street", True, ("Some creep is behind him.", gus)), scene("office", False, ("You just swore you live the other way.", gus)),
+                       scene("street", True, ("and it's a cake, you're wearing the goddamn thing!", cake)), scene("living_room", False, ("The lights come on.", gus)),
+                       scene("street", False, ("Next morning he's back.", gus))])
+    assert [s["night"] for s in out] == [True, False, True, True, False]
+    assert out[2]["shots"][0]["action"][0]["do"] == "put"          # it stays on the head
+    assert out[3]["shots"][0]["cast"][0]["cream"] and not out[4]["shots"][0]["cast"][0]["cream"]
+
+
+def test_hugging_a_box_is_not_hugging_somebody():
+    x = shots("street", ("He speeds up, hugging his big box,", {"cast": [person("boss", spot="right", does="run", holds="parcel"), person("gus", spot="left", does="hug")]}))[0]
+    assert [c["does"] for c in x["cast"]] == ["run", "stand"]
+
+
+def test_a_big_joke_between_two_people_opens_with_both_in_the_picture():
+    x = dict(stage.tidy({"cast": [person("gus", spot="left", does="sneak"), person("boss", spot="right", does="walk")], "camera": {"shot": "wide", "on": "gus"}}, "street"), say="Some creep is behind him.")
+    assert stage.opening(x)["camera"]["tight"] and not stage.opening(dict(x, big=True))["camera"].get("tight")
+
+
+def test_who_is_at_home_opens_the_door_from_inside():
+    x = shots("street", ("until your wife swings the front door open,", {"cast": [person("wife", spot="front door"), person("gus")], "action": [{"who": "wife", "do": "open", "to": "door"}]}))[0]
+    root = next(c for c in draw(x, "street")["cast"] if c["who"] == "wife")["beats"]["root"]
+    assert root[0][2] > action.WALL_Y > root[-1][2]

@@ -1,0 +1,331 @@
+"""The story as a row of things to SEE, before anybody thinks about cameras (Connor, 2026-12-27: narration is "a sequence of events to demonstrate, not topics to illustrate").
+
+Cartoons 27 and 28 had good drawings that missed the words, because nobody ever wrote down what a viewer has to see: the planner went straight from the story to shots, and the checks only
+had the planner's own shots to compare the pictures with. Now one Claude call cuts the story into beats and says for each what happens, who and what has to be visible, how it starts, changes and
+ends, and which beats carry the joke. That instruction goes to the shot planner, stays on every shot ("shows", "must", "beat") and is what the test pictures and the finished video are held against.
+
+plan()      the beats of a story, one call, paid for once per video
+told()      the beats for the shot planner
+into()      which beat each shot belongs to, and what it therefore has to show
+mended()    what code can put right alone: a forgotten person, a thing that is there too early, a lone close-up of a joke between two people
+problems()  what the plan still misses, as notes for the planner
+A bonus like the other checks: without calls left, or when it goes wrong, the video is planned as before."""
+import difflib
+import json
+import re
+
+from builder import action, ask, db, options, relations, stage
+
+KINDS = ("action", "reaction", "consequence", "problem", "transition", "talk")
+WHEN = ("now", "earlier", "imagined")
+KEEP = 4                        # calls the video still needs afterwards: shot plan, picture check, new pictures, last check
+MOST = 60                       # beats in one story
+BIG = 8                         # beats that get the most care
+KEYS = ("beat", "kind", "shows", "must", "on_phone", "when", "big", "joke")      # what a beat puts on a shot, and what a new picture for that shot keeps
+ARC = ("problem", "first_joke", "escalation", "biggest_joke", "consequence", "payoff")
+IDLE = ("stand", "hips", "hold", "point", "shrug", "look around", "wave", "nod", "shake head", "think")      # says nothing about what happens
+ALONE = ("face", "close", "thing")
+WIDER = {"face": "medium", "close": "medium", "thing": "medium"}
+
+PROMPT = """A finished story for a 3D cartoon TikTok is about to get its pictures. Before anybody plans a camera, write down what a viewer has to SEE, so the story can be followed with the sound off.
+
+THE STORY, told to "you", who is gus:
+{story}
+
+WHAT CAN BE DRAWN: {names}
+{moments}
+Cut the story into visual beats, in order. A beat is one thing that happens, one reaction, one consequence, one new problem, or one move to another place. Every word of the story belongs to exactly one beat. A new sentence isn't
+a new beat when the same thing goes on, and two important actions are never in one beat: "you grab the phone, call your wife, and she hangs up" is three. Most beats are 4 to 14 words.
+Treat the words as events to act out, never as topics to illustrate. Showing a phone isn't showing a call: a call is the hand taking the phone, the phone at the ear, and talking into it. "She catches him faking the snore" is him lying
+there pretending with one eye open, and her standing over him, looking right at him, her face changing. "He gets stuck in the window" is him halfway through the frame, held by it, legs kicking.
+For each beat:
+- "words": its part of the story, copied exactly
+- "kind": action | reaction | consequence | problem (a new one) | transition (to another place) | talk (only somebody telling or thinking something)
+- "who": the one it is about. "others": everybody else who is there and matters, with what they do: {{"wife": "stands over him, arms crossed"}}
+- "does": the one physical action, as a verb with its object ("presses the phone to his ear"). For talk: what the speaker visibly does while the words are said, never just standing
+- "object": the thing it's done with or to, or empty. "place": where it is, one of the places. "feels": {{"person": "one mood"}}
+- "touch": what has to touch or be on, in or under what, exactly ("the phone at his ear", "her hand on his collar"), or empty
+- "start", "change", "end": three short plain sentences: what is seen first, what moves or changes, what is seen last. "end" shows the result
+- "must": the names, from the lists above, of the people and things that have to be visible to get it. Only who is really in that place: never the person at the other end of a phone call, unless both are shown. A thing in a pocket, a bag or behind a door isn't visible yet
+- "brings": things that are there for the first time because of this beat (delivered, pulled out, falling in, breaking), so they're not shown earlier
+- "because": in a few words, what earlier beat causes this one, or empty
+- "on_phone": the people in the picture who are in a phone call during this beat, from the moment they pick up until they hang up, also while only the other one talks
+- "when": now | earlier (a memory, or what was said before) | imagined (what somebody fears, claims or suggests; it doesn't really happen)
+- "frame": wide (two or more people, or a whole body doing something) | medium (one person and a thing) | close (only a face, for a feeling) | follow (somebody moving along)
+Keep track of the story while you go: where everybody is, what they hold and wear, what is broken, dirty, open or lost. A thing that was moved stays moved, somebody covered in cake stays covered, somebody stuck stays stuck until
+the words free them, and nobody is in a new place without having gone there. When the words jump to another place, the beat that gets them there is a transition. No reaction before what they react to, no result before its cause.
+Then the comedy, by beat number (the first beat is 1): the problem it starts with, the first joke, each step that makes it worse, the biggest joke, the worst consequence, the payoff at the end. Those get the most care. For each of them "joke": what the
+picture alone has to tell, under 20 words, showing the visual reason why it's funny.
+
+JSON: {{"beats": [{{"words", "kind", "who", "others": {{}}, "does", "object", "place", "feels": {{}}, "touch", "start", "change", "end", "must": [], "brings": [], "because", "on_phone": [], "when", "frame", "joke"}}],
+"comedy": {{"problem": number, "first_joke": number, "escalation": [numbers], "biggest_joke": number, "consequence": number, "payoff": number}}}} (leave out what's empty)"""
+
+
+def _line(v, most=200):
+    return " ".join(str(v or "").split())[:most]
+
+
+def _kinds():
+    return {*stage.THINGS, *stage.HOLDS, *action.SIZES, *relations.MATERIALS, *stage.learned("thing")}
+
+
+def _thing(name):
+    """The drawing this name means, or None: "the front door" is the door, "sign" is the notice."""
+    n = re.sub(r"^(?:the|a|an|his|her|your|their) ", "", str(name or "").lower().strip())
+    n = action.SAID_AS.get(n, n)
+    return n if n in _kinds() and n not in ("wall", "floor", "ground") else None
+
+
+def _names(v, know):
+    return list(dict.fromkeys(k for k in (know(x) for x in (v if isinstance(v, list) else [v] if v else [])) if k))
+
+
+def spans(story, rows):
+    """[(from, to)] in words for each beat, so that they cover the whole story in order, however exactly the words were copied."""
+    bare = lambda ws: [re.sub(r"\W", "", w).lower() for w in ws]      # noqa: E731
+    words, said = bare(story.split()), [bare(str(r.get("words") or "").split()) for r in rows]
+    ops = difflib.SequenceMatcher(None, [w for s in said for w in s], words, autojunk=False).get_opcodes()
+
+    def place(i):
+        for _, a, b, c, d in ops:
+            if a <= i <= b and b > a:
+                return min(d, c + i - a)
+        return len(words) if i else 0
+    cuts, at = [0], 0
+    for s in said[:-1]:
+        at += len(s)
+        cuts.append(max(cuts[-1], place(at)))
+    cuts.append(len(words))
+    return list(zip(cuts, cuts[1:]))
+
+
+def tidy(ans, story):
+    """{"story", "beats", "comedy"} with only names that exist and words that cover the story, or None."""
+    people, places, words = stage._people(), stage.places(), story.split()
+    rows = [r for r in (ans.get("beats") or [] if isinstance(ans, dict) else []) if isinstance(r, dict) and str(r.get("words") or "").strip()][:MOST]
+    if not rows:
+        return None
+    person = lambda w: str(w or "").lower() if str(w or "").lower() in people else None      # noqa: E731
+    out, number = [], {}
+    for old, (r, (a, b)) in enumerate(zip(rows, spans(story, rows)), 1):
+        if b <= a:
+            continue
+        others = r.get("others") if isinstance(r.get("others"), dict) else {str(w): "" for w in r.get("others") or []} if isinstance(r.get("others"), list) else {}
+        must = r.get("must") if isinstance(r.get("must"), list) else []
+        moods = r.get("feels") if isinstance(r.get("feels"), dict) else {}
+        out.append({"words": " ".join(words[a:b]), "at": [a, b], "kind": r["kind"] if r.get("kind") in KINDS else "action", "who": person(r.get("who")), "others": {person(k): _line(v, 100) for k, v in others.items() if person(k)},
+                    "does": _line(r.get("does"), 120), "object": _line(r.get("object"), 40), "place": r["place"] if r.get("place") in places else None, "feels": {person(k): v for k, v in moods.items() if person(k) and v in stage.MOODS},
+                    "touch": _line(r.get("touch"), 120), "start": _line(r.get("start")), "change": _line(r.get("change")), "end": _line(r.get("end")), "people": _names(must, person), "things": _names(must, _thing),
+                    "brings": _names(r.get("brings"), _thing), "because": _line(r.get("because"), 100), "on_phone": _names(r.get("on_phone"), person), "when": r["when"] if r.get("when") in WHEN else "now",
+                    "frame": r["frame"] if r.get("frame") in ("wide", "medium", "close", "follow") else "medium", "joke": _line(r.get("joke"))})
+        number[old] = len(out)
+    if not out:
+        return None
+    raw, comedy = ans.get("comedy") if isinstance(ans.get("comedy"), dict) else {}, {}
+    for k in ARC:
+        got = [number[n] for n in (raw.get(k) if isinstance(raw.get(k), list) else [raw.get(k)]) if isinstance(n, int) and n in number]
+        if got:
+            comedy[k] = got if k == "escalation" else got[0]
+    for n in important(comedy):
+        out[n - 1]["big"] = True
+    return {"story": story, "beats": out, "comedy": comedy}
+
+
+def important(comedy):
+    """The beats that carry the comedy, by number: the biggest joke and the payoff first, the steps in between as far as there's room."""
+    first = [comedy.get(k) for k in ("biggest_joke", "payoff", "consequence", "first_joke", "problem")]
+    return sorted(list(dict.fromkeys(n for n in [*first, *reversed(comedy.get("escalation") or [])] if n))[:BIG])
+
+
+def plan(video_id, story, moments=(), beat=lambda s: None, model=None):
+    """The beats of a story, or None. moments = the actions that were checked before the voice (drawable.py): they are how those parts look."""
+    from studio.jobs import Interrupted
+    v = db.video(video_id) if video_id else None
+    done = (v or {"meta": {}})["meta"].get("beats")
+    if done and done.get("story") == story:
+        return done
+    if not options.all()["beats"] or not ask.room(1 + KEEP)[0]:
+        return None
+    beat("Working out what has to be seen")
+    keys = ("words", "place", "who", "do", "does", "what", "to", "with", "ends")
+    known = "\nTried out already, so these parts are shown exactly like this:\n" + "\n".join(json.dumps({k: m[k] for k in keys if m.get(k)}) for m in moments if m.get("do")) + "\n" if any(m.get("do") for m in moments) else ""
+    try:
+        got = tidy(ask.data(PROMPT.format(story=story, names=stage.names(), moments=known), "what has to be seen", model=model), story)
+    except Interrupted:
+        raise
+    except Exception as e:                                          # the pictures can be planned without it
+        if v:
+            db.log(f"The story wasn't cut into beats: {type(e).__name__}: {e}", v["project_id"])
+        return None
+    if got and v:
+        db.merge_meta(video_id, beats=got)
+        db.log(f"Cut \"{v['title']}\" into {len(got['beats'])} moments that have to be seen, {sum(bool(b.get('big')) for b in got['beats'])} of them carry the joke.", v["project_id"])
+    return got
+
+
+def told(sheet):
+    """The beats for the shot planner, or ""."""
+    if not sheet:
+        return ""
+    keys = ("words", "kind", "place", "who", "others", "does", "touch", "start", "change", "end", "feels", "people", "things", "brings", "on_phone", "frame", "joke")
+    rows = [json.dumps({"beat": n, **{k: b[k] for k in keys if b.get(k)}, **({"when": b["when"]} if b["when"] != "now" else {}), **({"most_important": True} if b.get("big") else {})}) for n, b in enumerate(sheet["beats"], 1)]
+    return ("\nWHAT HAS TO BE SEEN, beat by beat. This is the instruction, your shots carry it out: a viewer without sound must see \"does\" really happen, from \"start\" to \"end\", with everybody in \"people\" and everything in \"things\" visible. "
+            "A shot belongs to one beat; never put parts of two beats in one shot unless one of them is only two or three words. A beat with more than about nine words, or in which something changes that one picture can't show, gets two shots: "
+            "it begins in the first and ends in the second, from another distance, without repeating the start. Don't cut a beat in pieces for no reason. \"brings\": never in a shot before that beat. \"on_phone\": they hold the phone at the ear in every shot of that beat. "
+            "\"when\": earlier and imagined are shown as what they are about, and change nothing in the shots after them. \"frame\" is how it's best seen: a joke or contact between two people always has both of them in the picture, whole, never one face. "
+            "The \"most_important\" beats carry the comedy: give them the clearest action, the room to see it, and nothing in front; never a gesture beside it, never a thing that is only there, never people who just stand.\n" + "\n".join(rows) + "\n")
+
+
+def _sees(b, k, of):
+    """What the k-th of a beat's `of` shots has to show, in one line."""
+    parts = [b["start"], b["change"], b["end"]] if of == 1 else [b["start"], b["change"]] if k == 0 else [b["end"]] if k == of - 1 else [b["change"]]
+    text = " Then: ".join(p.rstrip(".") + "." for p in parts if p) or " ".join(t for t in (b["who"], b["does"]) if t)
+    return (text + (f" Touching: {b['touch']}." if b["touch"] else ""))[:420]
+
+
+def into(script, sheet):
+    """The script with, on every shot, the beat it belongs to and what it therefore has to show. Called again whenever the shots change."""
+    if not sheet:
+        return script
+    beats, k, mine = sheet["beats"], 0, {}
+    for x in (x for s in script["scenes"] for x in s["shots"]):
+        n = len(x["say"].split())
+        over = max(range(len(beats)), key=lambda i: min(beats[i]["at"][1], k + n) - max(beats[i]["at"][0], k))
+        mine.setdefault(over, []).append(x)
+        k += n
+    for i, shots in mine.items():
+        b = beats[i]
+        for j, x in enumerate(shots):
+            x.update(beat=i + 1, kind=b["kind"], shows=_sees(b, j, len(shots)), must={"people": b["people"], "things": b["things"]}, on_phone=b["on_phone"], when=b["when"])
+        if b.get("big") and not any(x.get("big") for x in shots):
+            x = next((x for x in shots if any(not a.get("kept") for a in x.get("action") or [])), max(shots, key=lambda x: len(x["say"].split())))
+            x.update(big=True, joke=x.get("joke") or b["joke"] or b["end"] or b["does"])
+    return script
+
+
+def _rows(script):
+    return [(s, x) for s in script["scenes"] for x in s["shots"]]
+
+
+def _there(x, place):
+    """Every thing a shot shows."""
+    return ({action.SAID_AS.get(t["kind"], t["kind"]) for t in x["things"]} | {action.SAID_AS.get(c["holds"], c["holds"]) for c in x["cast"] if c["holds"]} | {c.get("wears") for c in x["cast"]} |
+            {a.get(k) for a in x.get("action") or [] for k in ("what", "to", "with")} | set(action.FURNITURE.get(place, {})) - {None})
+
+
+def _of(script, sheet):
+    """{beat number: [(scene, shot)]}."""
+    out = {}
+    for s, x in _rows(script):
+        if x.get("beat") and x["beat"] <= len(sheet["beats"]):
+            out.setdefault(x["beat"], []).append((s, x))
+    return out
+
+
+def _early(script, sheet):
+    """[(shot, thing)]: what lies in a picture before the beat that brings it."""
+    first = {}
+    for n, b in enumerate(sheet["beats"], 1):
+        for k in b["brings"]:
+            first.setdefault(k, n)
+    seen = {k for n, b in enumerate(sheet["beats"], 1) for k in b["things"] if n < first.get(k, 0)}      # needed before: it's another one, or it goes and comes back
+    out = []
+    for _, x in _rows(script):
+        for t in x["things"]:
+            k = action.SAID_AS.get(t["kind"], t["kind"])
+            if k in first and k not in seen and x.get("beat") and x["beat"] < first[k] and x.get("when", "now") == "now":
+                out.append((x, t["kind"]))
+    return out
+
+
+def mended(script, sheet):
+    """The script with what has one obvious answer put right. Marks what it changed in shot["mended"]."""
+    if not sheet:
+        return script
+    for n, rows in _of(script, sheet).items():
+        b, people = sheet["beats"][n - 1], stage._people()
+        here = {c["who"] for _, x in rows for c in x["cast"]}
+        for who in (w for w in b["people"] if w not in here):       # nobody of the beat's shots has them: they join the one where it happens
+            s, x = next(((s, x) for s, x in rows if x.get("big")), max(rows, key=lambda r: len(r[1]["say"].split())))
+            if _joins(x, who, s["place"], b["feels"].get(who, "neutral"), b["who"] if b["who"] != who and b["who"] in people else None):
+                _mark(x, f"{who} is there")
+        for s, x in rows:
+            both = [w for w in b["people"] if w in {c["who"] for c in x["cast"]}]
+            touching = any(a.get("to") in people for a in x.get("action") or [])
+            if len(both) > 1 and x["camera"]["shot"] in ALONE and (x.get("big") or touching or b["frame"] == "wide" and len(rows) == 1):      # one face doesn't tell what happens between two
+                x["camera"] = dict(x["camera"], shot=WIDER[x["camera"]["shot"]])
+                x["camera"].pop("tight", None)
+                _mark(x, "camera: both in the picture")
+    for x, kind in _early(script, sheet):
+        if x["cast"] or len(x["things"]) > 1:
+            x["things"] = [t for t in x["things"] if t["kind"] != kind]
+            _mark(x, f"the {kind} comes later")
+    return script
+
+
+def _joins(x, who, place, mood="neutral", looks=None):
+    """Puts somebody who was forgotten into a shot, in a spot nobody has. False when there's no room."""
+    if len(x["cast"]) > 2 or place == "town":
+        return False
+    spots, taken = stage.places()[place]["spots"], {c["spot"] for c in x["cast"]}
+    x["cast"].append(dict(action._person(who, next((p for p in ("right", "left", "middle") if p in spots and p not in taken), next(iter(spots)))), mood=mood, looks=looks))
+    return True
+
+
+def _mark(x, what):
+    x["mended"] = [*(x.get("mended") or []), what]
+
+
+def problems(script, sheet):
+    """What the shots still miss of the instruction, the comedy first, as notes for the planner's second try."""
+    if not sheet:
+        return []
+    out, by = [], _of(script, sheet)
+    for n, b in enumerate(sheet["beats"], 1):
+        rows, label = by.get(n), f"beat {n} (\"{b['words'][:60]}\")"
+        if not rows:                                               # its few words went along with a neighbour's shot
+            if b.get("big") or b["kind"] in ("consequence", "problem") and len(b["words"].split()) > 4:
+                out.append((2, f"{label} has no shot of its own, but it has to be seen: {b['does'] or b['end']}"))
+            continue
+        here, there = {c["who"] for _, x in rows for c in x["cast"]}, {k for s, x in rows for k in _there(x, s["place"])}
+        lost = [w for w in b["people"] if w not in here] + [f"the {k}" for k in b["things"] if k not in there and not (k == "phone" and b["on_phone"])]
+        if lost:
+            out.append((3 if b.get("big") else 1, f"{label} needs {' and '.join(lost)} in the picture"))
+        if b["place"] and b["when"] == "now" and all(s["place"] != b["place"] for s, _ in rows):
+            out.append((1, f"{label} happens in \"{b['place']}\", not in \"{rows[0][0]['place']}\""))
+        acting = any(x.get("action") or x["things"] and any(t.get("enters") for t in x["things"]) or any(c["does"] not in IDLE or (c.get("next") or {}).get("does") not in (None, *IDLE) for c in x["cast"]) for _, x in rows)
+        if not acting and b["kind"] in ("action", "consequence", "problem") and (b.get("big") or b["touch"]) and not b["on_phone"]:
+            out.append((3 if b.get("big") else 1, f"{label} only has people standing or gesturing; show it happen: {b['does']}" + (f" ({b['touch']})" if b["touch"] else "")))
+    out += [(2, f"the {kind} is in the shot \"{x['say'][:40]}\" before the story brings it") for x, kind in _early(script, sheet)]
+    out += [(1, t) for t in repeated(script)]
+    return [t for _, t in sorted(out, key=lambda r: -r[0])][:12]
+
+
+def repeated(script):
+    """The same gesture by the same person again and again, where the words don't ask for it."""
+    count, total = {}, 0
+    for _, x in _rows(script):
+        total += 1
+        for c in x["cast"]:
+            for d in {c["does"], (c.get("next") or {}).get("does")} - {None, "stand", "sit", "sleep", "walk", "run", "call", "sneak"}:
+                if not x.get("action") and not re.search(rf"\b{re.escape(d.split()[0][:5])}", x["say"], re.I):
+                    count[c["who"], d] = count.get((c["who"], d), 0) + 1
+    return [f"{who} does \"{d}\" in {n} shots though the words don't say so; act out what each of those lines means instead" for (who, d), n in count.items() if n > max(4, total * .14)]
+
+
+def kept(new, old, place):
+    """The new picture of a shot with what its beat asks for, which never changes, and with whoever has to be there and was there before."""
+    new = dict(new, cast=[dict(c) for c in new["cast"]], **{k: old[k] for k in KEYS if old.get(k)})
+    was = {c["who"]: c for c in old["cast"]}
+    for who in (old.get("must") or {}).get("people", []):
+        if who in was and who not in {c["who"] for c in new["cast"]} and _joins(new, who, place, was[who]["mood"], was[who].get("looks")):
+            _mark(new, f"{who} is there")
+    return new
+
+
+def asks(x):
+    """What a shot is held against, for whoever looks at its picture or plans it again. {} when the video has no beats."""
+    if not x.get("beat"):
+        return {}
+    must = [*(x.get("must") or {}).get("people", []), *(x.get("must") or {}).get("things", [])]
+    return {"instruction": x["shows"], **({"must_be_visible": must} if must else {}), **({"beat_kind": x["kind"]} if x.get("kind") else {}), **({"on_the_phone": x["on_phone"]} if x.get("on_phone") else {}), **({"when": x["when"]} if x.get("when", "now") != "now" else {})}

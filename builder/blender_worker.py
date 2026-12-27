@@ -929,6 +929,11 @@ def perform(p, c, n, seed=0, space=False, room=1.0):
         TAKE = {"joints": names, "keys": {}, "from": since}
         try:
             act(p, what, length, room, bool(nxt))
+            if c.get("phone"):                                      # in the middle of a call: whatever else they do, that hand stays at the ear
+                own = {p.arm["R"].name, p.fore["R"].name}
+                for k in [k for k in TAKE["keys"] if k[0] in own]:
+                    del TAKE["keys"][k]
+                p.arm["R"].rotation_euler, p.fore["R"].rotation_euler = (-.25, 1.0, 0), (0, 2.5, 0)
             if c.get("on"):
                 aloft(p, c["on"], what, length, what in ("climb", "walk", "run", "sneak"), seed)
             elif space:
@@ -962,7 +967,7 @@ def perform(p, c, n, seed=0, space=False, room=1.0):
         p.low = {"sit": .46, "kneel": .25}[down]
     last = nxt[0] if nxt else does
     # a hand that holds something up keeps it up while the legs walk
-    if does in GOES and c.get("holds"):
+    if does in GOES and c.get("holds") and not c.get("phone"):
         r = p.arm["R"].name, p.fore["R"].name
         for k, v in {(r[0], 0): -.5, (r[0], 1): .3, (r[1], 0): -1.35}.items():
             takes[0][(k[0], "rotation_euler", k[1])] = lambda t, v=v: v + .05 * math.sin(t * 11)
@@ -3572,10 +3577,10 @@ def build(shot, job):
                 rot = (3.27 if c["does"] == "hold" else 3.67, 0, 0)
             if c.get("does") == "raise" and item not in ("pizza", "cookie", "slipper", "pan", "bucket"):      # the hand is upside down up there
                 at, rot = (0, 0, min(at[1], -.1) - .06), (math.pi, 0, 0)
-            elif c.get("does") == "call":                      # flat to the camera, so it reads as a phone
+            elif c.get("does") == "call" or c.get("phone") and item == "phone":                      # flat to the camera, so it reads as a phone
                 rot = (0, 0, 0)
             kw = {"words": c["text"]} if c.get("text") and (item in ("sign", "paper", "parcel") or item in OWN_THINGS) else {}
-            if c.get("does") in ("type", "eat") and item in ("phone", "paper"):
+            if c.get("does") in ("type", "eat") and item in ("phone", "paper") and not c.get("phone"):
                 rot = (math.pi * .75, 0, 0)
             if item == "megaphone":                            # at the mouth, wherever the head turns
                 _is(THINGS[item](at, p.head), f"held {c['who']} {item}")

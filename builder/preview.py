@@ -7,7 +7,7 @@ import json
 
 import numpy as np
 
-from builder import action, artist, ask, blender, db, diagnose, feel, make, options, stage, write
+from builder import action, artist, ask, audit, beats, blender, db, diagnose, feel, make, options, quality, stage, write
 from studio.jobs import Interrupted
 
 SIZE = (288, 512)            # the stills are for one look on a sheet
@@ -24,6 +24,7 @@ same shot at two or three moments. The words of each shot, its place, and what w
 {shots}
 
 Find the shots that would come out broken, while they can still be changed. Broken = a viewer would notice something wrong or wouldn't understand the joke:
+- "instruction" says what a viewer has to see, decided before any camera, and "must_be_visible" who and what for. The right people and things standing around isn't enough: it has to happen
 - "must_show" lists what has to happen, step by step ("before", "action", "after"). In the pictures a to c the right person has to get to the right thing, really touch it, and leave it
   the way "after" says. Someone beside the thing, or a gesture in the air, doesn't count, and neither does something that can only be understood from the words
 - a thing somebody uses, or that was attached, moved or broken in an earlier shot, is somewhere else, whole again, or in a hand without having been picked up
@@ -36,14 +37,16 @@ Find the shots that would come out broken, while they can still be changed. Brok
 Go through them one by one. These are single moments out of moving pictures: a pose caught halfway, a still scene, soft shadows, grain, or a caption that isn't there yet
 are fine, and so is the simple cartoon style. Taste isn't a reason. A picture that only stands in for something is fine when it gets the joke across.
 
-"fault": what kind of mistake it is, decided before anything else, because each is mended in another way: asset (the kit has no drawing of a thing or place it needs) | relationship (the drawings are there but not joined: beside instead of on, a second person instead of what somebody wears, two of one thing) | camera (right, but hidden, cut off, too small, under the caption) | acting (wrong gesture, face or moment).
+"fault": what kind of mistake it is, decided before anything else, because each is mended in another way: asset (the kit has no drawing of a thing or place it needs) | relationship (the drawings are there but not joined: beside instead of on, a second person instead of what somebody wears, two of one thing) | camera (right, but hidden, cut off, too small, under the caption) | acting (wrong gesture or face) | plan (it was planned as something else than the instruction: wrong person, thing or place) | timing (right, but too early or too late for its words).
 A shot with "must_be_clear" is one the story stands on: look at it first, without its words.
 "missing": what the kit lacks, only for a fault of the kind asset. It can draw {names}
 When a shot is broken because it needs a thing, place, person or action that isn't among these, name it, at most 3: it will be learned right away. Something that is only a
 fixed part of one place (the bathtub in the bathroom) counts as missing when a shot needs it somewhere else, or needs somebody in it. Framing, planning or a badly placed
 prop isn't that: then the list stays empty. One of its own newer drawings that came out wrong itself also belongs there, by its name, with "wrong": {own}.
 
-JSON: {{"broken": [{{"shot": number, "what": "what is wrong with the picture, under 30 words", "fault": "asset|relationship|camera|acting"}}, the worst first], "missing": [{{"shot": number, "kind": "thing|place|person|action|touch",
+{marks}
+
+JSON: {{{audit}"broken": [{{"shot": number, "what": "what is wrong with the picture, under 30 words", "fault": "asset|relationship|camera|acting|plan|timing"}}, the worst first], "missing": [{{"shot": number, "kind": "thing|place|person|action|touch",
 "name": "1-3 plain words", "look": "what it is and looks like, one or two sentences; for an action or touch what the body and hands do", "wrong": "only for a drawing that exists"}}]}}"""
 
 
@@ -107,9 +110,9 @@ def sheets(pictures, folder, name="preview"):
 
 def look(shots, pictures, folder, name="preview"):
     """({shot number: what's wrong}, the worst first, [what the kit has no drawing for], {shot number: what kind of mistake Claude calls it}): one Claude call."""
-    rows = [{"shot": i, "words": x["say"], "place": x["place"], "planned": x["shows"] or make._shows(x), **({"must_show": action.plan(x)} if x.get("action") else {}), **({"must_be_clear": x["joke"]} if x.get("joke") else {}), **({"feeling": x["feel"]} if x.get("feel") else {})}
+    rows = [{"shot": i, "words": x["say"], "place": x["place"], "planned": make._shows(x) if x.get("beat") else x["shows"] or make._shows(x), **beats.asks(x), **({"must_show": action.plan(x)} if x.get("action") else {}), **({"must_be_clear": x["joke"]} if x.get("joke") else {}), **({"feeling": x["feel"]} if x.get("feel") else {})}
             for i, x in enumerate(shots, 1) if i in pictures]
-    ans = ask.data(PROMPT.format(shots="\n".join(json.dumps(r) for r in rows), names=stage.names(), own=", ".join(n for k in artist.KINDS for n in artist.ready(k)) or "none yet"),
+    ans = ask.data(PROMPT.format(shots="\n".join(json.dumps(r) for r in rows), marks=audit.prompt(), audit=audit.JSON, names=stage.names(), own=", ".join(n for k in artist.KINDS for n in artist.ready(k)) or "none yet"),
                    "picture check", images=sheets(pictures, folder, name))
     ans, wrong, faults = ans if isinstance(ans, dict) else {}, {}, {}
     missing = [m for m in ans.get("missing") or [] if isinstance(m, dict)][:artist.MOST] if isinstance(ans.get("missing"), list) else []
@@ -119,6 +122,11 @@ def look(shots, pictures, folder, name="preview"):
             wrong.setdefault(n, " ".join(str(p["what"]).split())[:240])
             if p.get("fault") in diagnose.KINDS:
                 faults.setdefault(n, p["fault"])
+    for n, row in sorted(audit.tidy(ans, len(shots)).items()):      # a low mark is a broken shot too, also when it wasn't on the list
+        low = audit.failed(row, bool(shots[n - 1].get("big")), early=True) if n in pictures else []
+        if low and n not in wrong:
+            wrong[n] = audit.told(row, low)[:240]
+            faults[n] = audit.FAULT[low[0]]
     return wrong, missing, faults
 
 
@@ -163,6 +171,24 @@ def _learned(wrong, missing, video_id, beat):
         if artist.bare(m.get("name")) in new and isinstance(n, int) and n in wrong:
             wrong[n] += f" It can be drawn now: use the {m['kind']} \"{artist.bare(m['name'])}\"."
     return wrong, new
+
+
+def _measured(before, after, numbers, again, v):
+    """The script after the last try, with the picture from before wherever the new one measures worse: nobody looks at these again until the video is finished."""
+    try:
+        old, new = again(before), again(after)
+    except Interrupted:
+        raise
+    except Exception as e:
+        db.log(f"The last new pictures weren't measured: {type(e).__name__}: {e}", v["project_id"])
+        return after
+    back = [n for n in numbers if quality.worse(old[n - 1], new[n - 1])]
+    for n in back:
+        (a, i), (b, j) = quality.nth(after, n), quality.nth(before, n)
+        a["shots"][i] = b["shots"][j]
+    if back:
+        db.log(f"The last try was no better for {', '.join(f'shot {n}' for n in back)}, so the picture before it stays.", v["project_id"])
+    return after
 
 
 def check(video_id, script, shots, folder, beat=lambda s: None, again=None):
@@ -214,6 +240,7 @@ def check(video_id, script, shots, folder, beat=lambda s: None, again=None):
         except Exception as e:                                 # the first new pictures are good enough to go on with
             db.log(f"The second look at the new pictures didn't work out: {type(e).__name__}: {e}", v["project_id"])
         if better:
+            better = _measured(now, better, still, again, v)
             db.update("videos", video_id, script=better)
         if still is not None:
             db.log(f"A second look at \"{v['title']}\": " + (f"{len(still)} of the {len(done['recheck'])} new pictures were still wrong" +
