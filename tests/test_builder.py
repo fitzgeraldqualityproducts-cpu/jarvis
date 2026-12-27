@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from builder import compose, db, examples, noises, options, original, quality, stage, write
+from builder import compose, db, examples, noises, options, original, quality, stage, video_dir, write
 from studio import claude, jobs
 
 WORKER = Path(__file__).resolve().parent.parent / "builder" / "blender_worker.py"
@@ -1316,7 +1316,7 @@ def test_the_rehearsal_steps_back_until_somebody_is_seen(tmp_path, monkeypatch):
     assert make.rehearse(shots[:1], tmp_path / "new") == (shots[:1], [])               # drawn without it
 
 
-def test_broken_shots_are_planned_and_drawn_again_once(monkeypatch, studio_box):
+def test_broken_shots_are_planned_and_drawn_again(monkeypatch, studio_box):
     from builder import worker
     vid = _made(monkeypatch, {"score": 5, "problems": [{"shot": 2, "level": "major", "what": "nobody swings"}]})
     story = json.loads(json.dumps(STORY))
@@ -1326,7 +1326,7 @@ def test_broken_shots_are_planned_and_drawn_again_once(monkeypatch, studio_box):
     db.update("videos", vid, script=write.tidy(story))
     words, asked = write.spoken(write.tidy(story)), []
 
-    def another(script, wrong):
+    def another(script, wrong, images=()):
         asked.append(dict(wrong))
         script = json.loads(json.dumps(script))
         s, i = quality.nth(script, 2)
@@ -1337,7 +1337,10 @@ def test_broken_shots_are_planned_and_drawn_again_once(monkeypatch, studio_box):
     v = db.video(vid)
     assert [list(a) for a in asked] == [[2]] and asked[0][2].startswith("nobody swings") and v["state"] == "held" and v["meta"]["repaired"] == [2] and write.spoken(v["script"]) == words
     r = v["meta"]["report"]
-    assert v["meta"]["repairs"]["rejected"] == [2] == r["rejected"] and r["repaired"] == 1 and r["failed"] == 1, "the new picture is no better, so the old one is back"
+    assert v["meta"]["repairs"]["rejected"] == [2] == r["rejected"] and r["repaired"] == 1 and r["failed"] == 1, "nobody could say that the new picture is better, so the old one is back"
+    row = v["meta"]["repairs"]["rows"][0]
+    assert (row["decision"], row["in_video"], row["cause"]) == ("rejected", False, "acting") and row["reason"] and (video_dir(vid) / row["before"]).exists() and (video_dir(vid) / row["after"]).exists()
+    assert r["export"]["ok"] and r["looked"] == 3 and "Repairs tried: 1, in the finished video: 0" in (video_dir(vid) / "picture-report.txt").read_text(encoding="utf-8")
 
 
 def _directed_video(monkeypatch):

@@ -1720,13 +1720,17 @@ def clock(at, parent=None, rot=(0, 0, 0), color="#e2574c", words=""):
     return e
 
 
-def bed(at, parent=None, rot=(0, 0, 0), color="#5a7fd0"):
-    """A bed seen from its long side, pillow on the left. Its mattress is BED high."""
+def bed(at, parent=None, rot=(0, 0, 0), color="#5a7fd0", flat=False, two=False):
+    """A bed seen from its long side, pillow on the left. Its mattress is BED high. flat: nobody lies in it, so the blanket lies flat; the hump of somebody under it hid whoever sat or stood there."""
     e = empty(at, parent, rot)
     wood, sheet = mat("#9a6a3c", .6), mat("#fbf6ea", .9)
     box((2.05, 1.0, .18), (0, 0, .2), wood, e, bevel=.03), box((1.95, .94, .2), (0, 0, BED - .1), sheet, e, bevel=.07, seg=5)
     box((.09, 1.06, .95), (-1.03, 0, .48), wood, e, bevel=.03), box((.09, 1.06, .55), (1.03, 0, .28), wood, e, bevel=.03)
-    ball((.24, .36, .1), (-.74, 0, BED + .05), mat("#ffffff", .95), e), box((1.12, 1.03, .58), (.45, 0, BED + .21), mat(color, .9), e, bevel=.24, seg=6)
+    ball((.24, .36, .1), (-.74, 0, BED + .05), mat("#ffffff", .95), e)
+    if flat:
+        box((1.3, 1.03, .14), (.36, 0, BED), mat(color, .9), e, bevel=.06, seg=4)
+    else:
+        box((1.12, 1.03, .92 if two else .58), (.45, .02 if two else 0, BED + (.38 if two else .21)), mat(color, .9), e, bevel=.24, seg=6)
     return e
 
 
@@ -1931,7 +1935,7 @@ THINGS = {"bottle": bottle, "glass": glass, "slipper": slipper, "bucket": bucket
           "money": money, "cake": cake, "sign": sign, "boxes": boxes, "parcel": parcel, "pizza boxes": pizza_boxes, "ladder": ladder, "cat": cat, "duck": duck, "hole": hole, "car": car,
           "police car": police_car, "truck": truck, "toast": toast, "paper": paper, "screen": screen, "printer": printer,
           "megaphone": megaphone, "dog": dog, "beam": beam, "cookie": cookie, "chair": chair, "clock": clock, "bed": bed, "knife": knife,
-          "notice": notice, "remote": remote, "vase": vase, "cone": cone, "stool": stool, "tv": tv, "toilet": toilet, "bathtub": bathtub, "couch": loose_couch, "fridge": fridge, "water cooler": water_cooler}
+          "notice": notice, "remote": remote, "vase": vase, "cone": cone, "stool": stool, "tv": tv, "toilet": toilet, "bathtub": bathtub, "couch": loose_couch, "table": lambda *a, **k: coffee_table(*a, **k), "fridge": fridge, "water cooler": water_cooler}
 # how each is held: where it sits in the hand, and how it's turned
 HOLDS = {"parcel": ((0, -.12, -.1), (math.pi * .5, 0, 0)), "bottle": ((0, -.05, -.1), (math.pi * .5, 0, 0)), "glass": ((0, -.05, -.1), (math.pi * .5, 0, 0)),
          "slipper": ((0, -.02, -.17), (math.pi * .5, 0, math.pi)), "phone": ((0, -.055, -.05), (math.pi * .5, 0, 0)),
@@ -1946,13 +1950,13 @@ HOLDS = {"parcel": ((0, -.12, -.1), (math.pi * .5, 0, 0)), "bottle": ((0, -.05, 
 def shell(shot, wall, floor, boards=None, window=True):
     """Floor, ceiling, three walls and (maybe) a big window in the back wall. The front is open, for the camera."""
     w, trim = mat(wall, .9), mat("#f4efe4", .7)
-    _is(box((7, 7, .1), (0, 0, -.05), mat(floor, .5), bevel=0), "floor"), _named(box((7, 7, .1), (0, 0, 3.05), mat("#f7efe0", .9), bevel=0), "ceiling")
+    _is(box((7, 11, .1), (0, -2, -.05), mat(floor, .5), bevel=0), "floor"), _named(box((7, 7, .1), (0, 0, 3.05), mat("#f7efe0", .9), bevel=0), "ceiling")
     if boards == "wood":
         for i in range(18):
-            _is(box((.012, 7, .004), (-3.5 + i * .4, 0, .001), mat("#9d6a3b", .7), bevel=0), "floor")
+            _is(box((.012, 11, .004), (-3.5 + i * .4, -2, .001), mat("#9d6a3b", .7), bevel=0), "floor")
     elif boards == "tiles":
-        for i in range(12):
-            _is(box((.014, 7, .004), (-3.3 + i * .6, 0, .001), mat("#c9c2b4", .7), bevel=0), "floor"), _is(box((7, .014, .004), (0, -3.3 + i * .6, .001), mat("#c9c2b4", .7), bevel=0), "floor")
+        for i in range(13):                                          # further towards the camera than the walls, for when it stands far back
+            _is(box((.014, 11, .004), (-3.3 + i * .6, -2, .001), mat("#c9c2b4", .7), bevel=0), "floor"), _is(box((7, .014, .004), (0, -5.7 + i * .6, .001), mat("#c9c2b4", .7), bevel=0), "floor")
     if window:
         box((2.4, .1, 3), (-2.35, 2, 1.5), w, bevel=0), box((1.6, .1, 3), (3.0, 2, 1.5), w, bevel=0)
         box((3.35, .1, .95), (.525, 2, .475), w, bevel=0), box((3.35, .1, .62), (.525, 2, 2.69), w, bevel=0)
@@ -1972,6 +1976,14 @@ def shell(shot, wall, floor, boards=None, window=True):
         light("AREA", (.5, 1.8, 2.3), 26 if night else 90, "#7fa2ff" if night else "#ffffff", 1.6, (0, -.5, .8))
 
 
+def coffee_table(at, parent=None, rot=(0, 0, 0), color="#8f5a33"):
+    e = empty(at, parent, rot)
+    tube(.46, .05, (0, 0, .36), mat(color, .35), e)
+    for a in range(3):
+        tube(.022, .34, (.3 * math.cos(a * 2.1), .3 * math.sin(a * 2.1), .17), mat("#6e4224", .5), e, r2=.03)
+    return e
+
+
 def living_room(shot):
     shell(shot, "#6fb7ac", "#c98f56", "wood")
     for x in (-1.45, 2.45):                                          # curtains
@@ -1981,10 +1993,8 @@ def living_room(shot):
     if "couch" not in (shot.get("without") or []):
         couch((-.15, 1.1, 0))
     lathe([(.001, 0), (1.45, 0), (1.5, .012), (1.45, .024), (.001, .024)], (0, -.35, 0), mat("#f3dcc4", .95), smooth=0, seg=64)
-    e = empty((.0, -.12, 0))
-    tube(.46, .05, (1.02, .05, .36), mat("#8f5a33", .35), e)
-    for a in range(3):
-        tube(.022, .34, (1.02 + .3 * math.cos(a * 2.1), .05 + .3 * math.sin(a * 2.1), .17), mat("#6e4224", .5), e, r2=.03)
+    if "table" not in (shot.get("without") or []):
+        coffee_table((1.02, -.07, 0))
     lamp((-1.55, 1.0, 0), falls=shot.get("lamp_falls")), plant((1.45, 1.45))
     box((.03, .55, .7), (-2.53, .4, 1.75), mat("#2c2a2a", .5)), box((.035, .45, .6), (-2.52, .4, 1.75), mat("#fbf3e2", .8), bevel=0)
     ball((.012, .15, .15), (-2.5, .4, 1.83), mat("#ef7f5a", .7)), box((.04, .32, .05), (-2.5, .4, 1.58), mat("#2f6f73", .8), bevel=0)
@@ -2919,7 +2929,7 @@ def nudge(p, shift, n, reel=None):
 
 
 
-FRAGILE = ("glass", "bottle", "vase", "cake", "phone", "remote")                       # only pieces are left; everything else stays there, smashed
+FRAGILE = ("glass", "bottle", "vase", "cake", "phone", "remote", "table")                       # only pieces are left; everything else stays there, smashed
 
 
 def _bounds(e):
@@ -3172,7 +3182,7 @@ def act_out(x, people, paths, n, leaf):
                     for dt, v in ((0, 0), (.04, .05), (.1, -.02), (.18, 0)):
                         key(leaf, "rotation_euler", e["t"] + dt, a + v, 2)
         return None
-    kw = {**({"color": x["color"]} if x.get("color") else {}), **({"words": x["text"]} if x.get("text") and (kind in ("notice", "sign", "paper", "parcel", "phone", "clock", "truck", "printer") or kind in OWN_THINGS) else {})}
+    kw = {**({"color": x["color"]} if x.get("color") else {}), **({"words": x["text"]} if x.get("text") and (kind in ("notice", "sign", "paper", "parcel", "phone", "clock", "truck", "printer") or kind in OWN_THINGS) else {}), **({k: True for k in ("flat", "two") if x.get(k)} if kind == "bed" else {})}
     made = _maker(kind)((0, 0, 0), None, (0, 0, 0), **({} if kind == "glass" else kw))
     made.scale = (size,) * 3
     tape = _tape(made) if kind == "notice" else []
@@ -3273,8 +3283,14 @@ def act_out(x, people, paths, n, leaf):
             if e["do"] == "hit" and 0 <= t - e["t"] < .4:
                 u = t - e["t"]
                 m = Matrix.Translation(Vector((e.get("way", 1) * .05 * math.exp(-u * 8), 0, 0))) @ m @ Euler((0, e.get("way", 1) * .22 * math.exp(-u * 9) * math.sin(u * 34), 0)).to_matrix().to_4x4()
+        gone = next((e["t"] for e in events if e["do"] == "appear"), 0) > t      # a hole that isn't there before the blow
+        m = m @ Matrix.Diagonal((.0001, .0001, .0001, 1)) if gone else m
         taped.append(bool(now.get("tape")) or do == "worn" and now.get("at") != "head")
         rows.append(m)
+    for e in events:
+        if e["do"] == "appear":                                     # bits of the wall burst off
+            made.matrix_basis = rest
+            _pieces(made, kind, e["t"], n, e.get("way", 1), seed)
     if any(e["do"] == "snap" for e in events) or kind in SNAPS and x.get("broken"):
         snapped(made, kind, core, rows, split, size, rest if x.get("broken") and not split else None, n)
         return made
@@ -3660,6 +3676,8 @@ def build(shot, job):
         if k in THINGS or k in OWN_THINGS:
             if (k in ("sign", "truck", "paper", "screen", "printer", "beam", "dog", "clock", "phone", "parcel") or k in OWN_THINGS) and x.get("text"):
                 kw["words"] = x["text"]
+            if k == "bed":
+                kw["flat"] = bool(x.get("flat"))
             if k == "printer":
                 kw["toss"] = x.get("toss", 1)
             if k == "pizza boxes":

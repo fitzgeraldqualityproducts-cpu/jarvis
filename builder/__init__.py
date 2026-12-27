@@ -29,6 +29,10 @@ Modules:
     cover           the cover picture: the best drawings with the title on them
     preview         quick stills of every shot, checked by Claude before the drawing; broken ones get new pictures
     noises          real sound effects: which one, when and how loud
+    check           the finished video: every shot in the version that is really in it, then all of them in a row; repaired shots next to how they were
+    quality         which picture stays and why, the list of repairs, and the report
+    continuity      does the story stay where it is
+    export          is the exported video really made of the approved pictures
     compose         frames + voice + sounds + captions -> the finished video
 
 Data lives in studio_data/builder/, which updates and self-edits already never touch."""

@@ -39,13 +39,14 @@ WORN = "#8a5a33"                 # an old hammer or pan: brown
 SNAPS = {"hammer": "z", "knife": "z", "pan": "y", "remote": "y", "notice": "x", "paper": "x", "cookie": "x", "sign": "z"}      # what breaks in two in the hands, and along which side it is long
 WALLED = ("door", "window", "wall")                                # drawn as a wall right behind the people
 WALL_Y = .95                                                       # as in blender_worker.front_wall
-FURNITURE = {"bathroom": {"toilet": (1.75, 1.35, 0), "bathtub": (-1.0, 1.25, 0)}, "living_room": {"couch": (-.15, 1.1, 0), "table": (1.02, .05, 0)}, "kitchen": {"fridge": (2.35, 1.5, 0), "counter": (.65, 1.53, 0)}, "office": {"water cooler": (-2.25, 1.6, 0)}}
-MOVABLE = ("toilet", "bathtub", "couch", "fridge", "water cooler")                                    # drawn as things of their own when something happens to them
+FURNITURE = {"bathroom": {"toilet": (1.75, 1.35, 0), "bathtub": (-1.0, 1.25, 0)}, "living_room": {"couch": (-.15, 1.1, 0), "table": (1.02, -.07, 0)}, "kitchen": {"fridge": (2.35, 1.5, 0), "counter": (.65, 1.53, 0)}, "office": {"water cooler": (-2.25, 1.6, 0)}}
+MOVABLE = ("toilet", "bathtub", "couch", "table", "fridge", "water cooler")                                    # drawn as things of their own when something happens to them
 SEAT = {"toilet": (0, -.16, .47), "couch": (.45, -.18, .56), "chair": (0, -.05, .5), "bathtub": (-.42, 0, .2), "bed": (.0, -.3, .44), "table": (0, 0, .39), "boxes": (0, 0, .9), "stool": (0, 0, .55)}
 FLOOR = ("floor", "ground")
 SAID_AS = {"sign": "notice", "note": "notice", "poster": "notice", "tub": "bathtub", "bath": "bathtub", "television": "tv", "sofa": "couch", "front door": "door", "bathroom door": "door", "controller": "remote", "flying couch": "couch", "falling couch": "couch", "van": "truck"}
 ON_HEAD = ("bucket", "pan", "cone", "cake", "pizza", "slipper", "duck", "cat", "vase", "boxes", "parcel", "toast", "cookie", "money", "paper", "clock")      # what can be put on somebody's head, and stays there
 BREAKS = ("smash", "explode")
+HOLE = 2.4                       # a hole somebody makes in a wall: big enough to look through
 BURIES = .4                                                        # a thing with a front bigger than this (square metres) buries whoever it lands on
 HANDS_ON_FACE = ("facepalm", "gasp", "call", "eat", "think", "type", "hug", "sleep", "fall", "fly", "carried", "cry", "climb", "hang", "crawl", "kneel", "announce")
 WORDS = {"attach": 7, "throw": 5, "give": 5, "put": 6, "sit": 2, "explode": 3, "slam": 3, "get stuck": 3, "kiss": 5, "run over": 5, "land on": 3, "snap": 4, "lean out": 3, "drop": 3, "hide": 5, "break through": 4, "pile on": 3, **relations.WORDS}             # an action takes time: at least this many words in its shot (otherwise 5)
@@ -226,11 +227,12 @@ def _person(who, spot):
 A_THING = r"(?:the|a|an|your|his|her|their|that|this|its|my)"
 STICK = re.compile(rf"\b(?:tap(?:e|es|ed|ing)|stick(?:s|ing)?|stuck|pin(?:s|ned)?|nail(?:s|ed)?|glue[sd]?|hang(?:s|ing)?|hung|slap(?:s|ped)?|put(?:s|ting)?)\b(?: [\w'-]+){{0,5}}? (?:sign|note|notice|poster)\b", re.I)
 ON = re.compile(r"\b(?:on|onto|to|across|over)(?: \w+){0,2}? (door|wall|window|fridge|toilet|tv|car|chest|hoodie|back|shirt|forehead|printer|it)\b", re.I)
+WALL_GONE = re.compile(r"\bholes? (?:\w+ ){0,3}?(?:in|into|through) (?:the|your|his|her|my|a)(?: \w+)? wall\b|\b(?:smash|punch|bash|break|broke|burst|drill|crash|blow|blew|kick)\w* (?:[\w-]+ ){0,2}?through (?:the|your|his|her|my|a)(?: \w+)? wall\b", re.I)
 OBVIOUS = [(re.compile(p, re.I), do) for p, do in (
     (r"\bslam(?:s|med|ming)?\b(?: \w+){0,3} door\b", "slam"), (r"\b(?:open|opens|opened|yanks? open|kicks? open)\b(?: \w+){0,2} door\b", "open"), (r"\b(?:clos|shut)(?:e|es|ed|s|ing)?\b(?: \w+){0,2} door\b", "close"),
-    (r"\b(?:toilet|tv|printer|oven|fridge|car|water cooler)(?: \w+ing)? (?:explodes?|blows? up|exploded|bursts?)\b", "explode"),
+    (r"\b(?:toilet|tv|printer|oven|fridge|car|water cooler|table|couch|vase|phone|clock)(?: \w+ing)? (?:explodes?|blows? up|exploded|bursts?)\b", "explode"),
     (r"\b(?:smash(?:es|ed)?|put (?:a|your|the) \w+ through|break(?:s|ing)?|broke|shatter(?:s|ed)?|destroy(?:s|ed)?)\b(?: \w+){0,3}? (?:tv|television|screen|window|vase|printer|phone|clock|glass|bottle|toilet|door)\b", "smash"),
-    (r"\b(?:sleep(?:s|ing)?|lying|lies?|lay)\b(?: \w+){0,2} (?:in|into) (?:the|your|a|his|her) (?:bath)?tub\b", "lie"), (r"\b(?:sit|sits|sat|sitting)\b(?: \w+){0,2} (?:in|on|into) (?:the|your|a|his|her) (?:bath)?(?:toilet|tub|couch)\b", "sit"),
+    (r"\b(?:sleep(?:s|ing)?|lying|lies?|lay)\b(?: \w+){0,2} (?:in|into) (?:the|your|a|his|her) (?:bath)?tub\b|\b(?:you're|you|he's|she's|he|she|they|gus) (?:\w+ )?(?:sleep(?:s|ing)?|lying|lies?|lay)\b(?: \w+){0,2} (?:in|into) (?:the|your|a|his|her) bed\b", "lie"), (r"\b(?:sit|sits|sat|sitting)\b(?: \w+){0,2} (?:in|on|into) (?:the|your|a|his|her) (?:bath)?(?:toilet|tub|couch)\b", "sit"),
     (r"\b(?:com(?:e|es|ing)|came|burst(?:s|ing)?|crash(?:es|ed|ing)?|break(?:s|ing)?|broke|smash(?:es|ed|ing)?|charg(?:e|es|ed|ing)|run(?:s|ning)?|ran|storm(?:s|ed|ing)?|bust(?:s|ed|ing)?|plow(?:s|ed)?)(?: \w+){0,2} through (?:the|your|his|her|my|a)(?: \w+){0,2} door\b", "break through"),
     (r"\b(?:on top of|(?:jump|pil|leap|div|throw|fling)\w*(?: \w+)? (?:on|onto)|(?:tackl|dogpil)\w*) (?:you|him|her|gus|your (?:wife|boss|brother|neighbor))\b", "pile on"),
     (r"\b(?:put|stick|slam|shov|jam|drop|pull|push|plop|strap|plac)\w*(?: \w+){0,3}? (?:bucket|pan|cone|cake|pizza|slipper|duck|cat|vase|box|toast|cookie|clock)(?: \w+){0,3}? (?:on|onto|over|around) (?:your|his|her|gus's) (?:\w+ )?(?:head|face|neck)\b", "put"),
@@ -243,6 +245,7 @@ OBVIOUS = [(re.compile(p, re.I), do) for p, do in (
     (r"\b(?:stuff|hid|shov|stick|stuck|put|cram|jam)\w*(?: \w+){0,3} (?:up|under|down|in|into|inside) (?:your|his|her|the)(?: own)? (?:hoodie|shirt|jacket|sweater|dress|pants|clothes|robe)\b", "hide"),
     (r"\b(?:slides?|slid|falls?|fell|slips?|slipped|drops?|pops?) out of (?:your|his|her|the) (?:hoodie|shirt|jacket|sweater|dress|pants|clothes|robe|hands?|fingers)\b", "drop"),
     (r"\bhammers? (?:the|your|his|her|every)(?: \w+){0,2} (?:street|cars?|tv|toilet|printer)\b", "smash"),
+    (WALL_GONE.pattern, "smash"),
     (r"\b(?:drag(?:s|ged)?|yank(?:s|ed)?|pull(?:s|ed)?)(?: \w+){0,4} by (?:the|your|his|her) (?:ankles?|feet|foot|legs?)\b", "drag"),
     (r"\b(?:drops?|dropped)(?: \w+){0,2} (?:hammer|pan|phone|bottle|glass|vase|cake|pizza|remote|megaphone|parcel|bucket|knife|money|clock|slipper|duck)\b", "drop"),
     (r"\b(?:shov(?:e|es|ed)|push(?:es|ed)?|throws?|threw|kicks?|kicked) (?:you|him|her|gus|your (?:wife|boss|brother|neighbor))\b(?: \w+){0,3} (?:off|out|down|over|away|into)\b", "push"))]
@@ -350,13 +353,13 @@ def guessed(shot, place, before=""):
             who = next((c for c in cast if c != hit), None) if who == hit else who
             return {"who": who, "do": do, "to": hit} if hit and who and who != hit else None
         if do == "smash":
-            to = next((k for k in ("tv", "vase", "printer", "clock", "bottle", "glass", "toilet") if re.search(rf"\b{k}\b", say, re.I)), "car" if re.search(r"\bhammers?\b.* (?:street|cars?)\b", say, re.I) else "tv" if re.search(r"\b(screen|television)\b", say, re.I) else None)
+            to = "wall" if WALL_GONE.search(say) else next((k for k in ("tv", "vase", "printer", "clock", "bottle", "glass", "toilet") if re.search(rf"\b{k}\b", say, re.I)), "car" if re.search(r"\bhammers?\b.* (?:street|cars?)\b", say, re.I) else "tv" if re.search(r"\b(screen|television)\b", say, re.I) else None)
             return {"who": who, "do": do, "to": to, "with": next((k for k in ("hammer", "pan") if k in named or re.search(rf"\b{k}\b", say, re.I)), None)} if to else None
         if do == "explode":
-            to = next((k for k in ("toilet", "tv", "printer", "water cooler") if re.search(rf"\b{k}\b", say, re.I)), None)
+            to = next((k for k in ("toilet", "tv", "printer", "water cooler", "fridge", "table", "couch", "vase", "phone", "clock") if re.search(rf"\b{k}\b", say, re.I)), None)
             return {"do": do, "to": to} if to else None
         if do in ("lie", "sit"):
-            to = next((k for k, rx in (("toilet", r"\btoilet\b"), ("bathtub", r"tub\b"), ("couch", r"\bcouch\b")) if re.search(rx, say, re.I)), None)
+            to = next((k for k, rx in (("toilet", r"\btoilet\b"), ("bathtub", r"tub\b"), ("couch", r"\bcouch\b"), ("bed", r"\bbed\b")) if re.search(rx, say, re.I)), None)
             return {"who": who, "do": do, "to": to} if to else None
         if do == "snap":
             to = next((SAID_AS.get(k, k) if k != "note" else "notice" for k in ("hammer", "pan", "knife", "remote", "note", "paper") if re.search(rf"\b{k}\b", say, re.I)), "paper")
@@ -687,6 +690,9 @@ def _after(a, world, pose, place, here):
             _entry(world, to, place, state="broken")
     elif do in ("smash", "explode"):
         _entry(world, to, place, state="broken")
+        if to == "wall":
+            world.pop("wall", None)      # from then on it's the hole in the room, not a wall to look at
+            _entry(world, "hole", place, spot="wall", on=None, size=1.7)
     elif do in ("hit", "kick") and to and can(to):
         if "break" in a["ends"]:
             _entry(world, to, place, state="broken")
@@ -823,6 +829,8 @@ def _put_there(S, w, spots, place, cast_x):
     if w.get("on") and w["on"] in S.objects:
         o = S.objects[w["on"]]
         ow, od, oh, _ = (v * o.get("size", 1) for v in size(w["on"]))
+        if w["on"] == "bed" and kind != "notice":                    # on the blanket, not on the headboard
+            return (o["at"][0] + .1, o["at"][1] - .08, o["at"][2] + .5), (0, 0, 0)
         return ((o["at"][0], o["at"][1] - od / 2 - .015, o["at"][2] + oh * .62), (0, 0, 0)) if kind == "notice" else ((o["at"][0], o["at"][1], o["at"][2] + oh), (0, 0, 0))
     if w.get("on") in S.cast:
         x, y = S.at(w["on"])
@@ -844,10 +852,18 @@ def _put_there(S, w, spots, place, cast_x):
     return (x, y, z), ((-1.45, 0, .2) if kind == "notice" else (0, 0, 0))
 
 
+def _in_wall(S, spots):
+    """Where a hole somebody made is seen later: in the bare piece of the room's back wall, or of the wall that is shown."""
+    if S.wall:
+        return S.wall["x"], WALL_Y - .056, 1.35
+    x, y, z = spots.get("wall") or (-1.75, 1.93, 1.85)
+    return x, y, min(z, 1.45)
+
+
 def _add(S, w, spots, place):
     if w["kind"] in S.objects:
         return S.objects[w["kind"]]
-    at, rot = _put_there(S, w, spots, place, None)
+    at, rot = _put_there(S, w, spots, place, None) if w["kind"] != "hole" or w.get("spot") != "wall" else (_in_wall(S, spots), (0, 0, 0))
     o = S.objects[w["kind"]] = {"kind": w["kind"], "at": [round(v, 3) for v in at], "rot": list(rot), "size": w.get("size") or 1.0, "color": w.get("color") or "", "text": w.get("text") or "", "events": []}
     if w["kind"] in WALLED or w["kind"] in ("tv", "toilet", "bathtub", "notice"):
         o["size"] = 1.0
@@ -1106,6 +1122,12 @@ def direct(order, shot, seconds, spots, place):
         w["events"].sort(key=lambda e: e["t"])
         w.pop("fresh", None)
     _apart(S, doing)
+    if "bed" in S.objects:
+        lying = _abed(S)
+        S.objects["bed"].update({"flat": True} if not lying else {"two": True} if len(lying) > 1 else {})
+        for w in world:                                             # what was put on it lies on the blanket over their belly
+            if lying and w.get("on") == "bed" and w["kind"] in S.objects and not S.objects[w["kind"]]["events"]:
+                S.objects[w["kind"]]["at"] = [round(S.objects["bed"]["at"][0] + .3, 3), S.objects[w["kind"]]["at"][1], round(S.objects["bed"]["at"][2] + IN_BED, 3)]
     order["objects"] = list(S.objects.values())
     if S.wall:
         order["wall"] = S.wall
@@ -1457,6 +1479,8 @@ def put(S, a, t, end, place):
         base = S.objects[to]["at"] if to in S.objects else FURNITURE[place][to]
         front = base[1] - size(to)[1] / 2
         spot = (base[0], min(base[1] - .05, front + .16), base[2] + (SEAT[to][2] if to in ("couch", "bed", "toilet") else size(to)[2]))
+        if to == "bed":                                             # in the middle, or on the belly of whoever lies there, and it's put there from behind: from in front their back is all there is to see
+            spot = (base[0] + (.3 if _abed(S) else .1), base[1] - .08, base[2] + (IN_BED if _abed(S) else .5))
     else:
         from builder import stage
         at = stage.places()[place]["spots"].get(to)
@@ -1469,6 +1493,9 @@ def put(S, a, t, end, place):
     k = _side(S, who, spot[0])
     plan = fit([("go", .8, .3, True), ("lower", .5, .3, False), ("off", .4, .2, False)], end - t, _word(S, a, t, end))
     stand = (spot[0] + k * (.45 + (wide / 2 if hand == "both" else 0)), min(.6, spot[1]) - .05) if spot[2] < .1 or size(to)[0] < .8 else (spot[0] + k * .34, front - .24)
+    if to == "bed":
+        stand = (spot[0] + .1, base[1] + .78)
+        S.go(who, [[0, stand[0] + .25, stand[1], 0]]) if not (S.cast[who].get("beats") or {}).get("root") else None
     turn = _yaw(stand, spot, 80)
     down = t + plan["lower"][1]
     _path(S, who, stand, turn, t + plan.get("go", (0, 0))[0], t + plan["lower"][0] + .06, 1.0)
@@ -1606,6 +1633,11 @@ def smash(S, a, t, end, place):
             if breaks and size(to)[2] > .5 and to not in WALLED or "tip" in a["ends"]:
                 S.event(to, at, "tip", way=way)
         S.touch(at, who, "R", to, at=aim, tool=long)
+    if to == "wall" and breaks:                                      # what is left of it is what the words are about
+        o = _add(S, _entry({}, "hole", place, spot="wall", size=HOLE), {}, place)
+        o["at"], o["rot"] = [round(mark[0] - k * .42, 3), round(WALL_Y - .056, 3), 1.35], [0, 0, 0]
+        S.event("hole", at, "appear", way=way)
+        S.see += [(mark[0] - k * 1.1, WALL_Y, 1.95), (mark[0] - k * .42, WALL_Y, .9)]
     if to not in S.cast:
         S.keys.append(((mark[0], mark[1], max(.03, mark[2] - (size(to)[2] * S.objects[to]["size"] * .4 if to in S.objects else 0))), at + .1))
     S.look(who, (t, list(mark)), (at + .35, list(mark)), (min(S.n, at + .7), "camera"))
@@ -1833,8 +1865,40 @@ def door(S, a, t, end, place):
     S.see += [(x - wide / 2, WALL_Y, 1.9), (x + wide / 2, WALL_Y, .5), (*stand, 1.6)]
 
 
+IN_BED = .92                                                       # how high the blanket is over somebody who lies under it
+
+
+def _abed(S):
+    """Who lies in the bed of this shot."""
+    return [w for w, c in S.cast.items() if c.get("bed")]
+
+
+def lie_in_bed(S, a, t, end, place):
+    """Flat under the blanket, the head on the pillow and the face to us. In cartoon 29 "lays you down in the bed" was Gus sitting on its edge, nine shots long. A second one lies behind the first, a bit higher, so both faces are seen."""
+    who, c, base = a["who"], S.cast[a["who"]], S.objects["bed"]["at"]
+    n = len([w for w in _abed(S) if w != who])
+    say = (S.shot.get("say") or "").lower()
+    for k in ("beats", "next", "shift", "reel", "z", "lift", "late", "down", "on", "holds", "stays"):
+        c.pop(k, None)
+    c.update(does="sleep", at=[round(base[0] - .06 * n, 3), round(base[1] + .3 * n, 3)], turn=0, bed=round(.42 + .36 * n, 2) if n else True)
+    if not re.search(r"\b(?:asleep|sleep\w*|snor\w*|naps?|napping|dream\w*)\b", say) or re.search(r"\bbed\b.* for naps\b", say):
+        c["awake"] = True
+    relations._rel(S, S.n * .6, who, "bed", "on", .5)
+    x, y, z = base
+    S.keys.append(((x - .8, y - .1, z + .68), S.n * .5))            # the face, never under the caption
+    S.see += [(x - 1.1, y, z + .1), (x + 1.1, y, z + .1), (x - .8, y, z + 1.0), (x - .8, y - .2, z + .6)]
+    for w, o in S.cast.items():                                     # whoever is there too stands behind the bed, where they hide nobody
+        if w != who and not o.get("bed") and "beats" not in o and w not in S.rides and w not in S.floor:
+            k = len([q for q in S.cast.values() if q.get("by_bed")])
+            o["at"], o["by_bed"] = [round(x + (.45, -.35, .95)[min(k, 2)], 3), round(y + .82, 3)], True
+            o["turn"] = -24 if o["at"][0] > x else 24
+            S.see.append((o["at"][0], o["at"][1], 1.7 * S.h(w)))
+
+
 def sit(S, a, t, end, place):
     who, to, do = a["who"], a["to"], a["do"]
+    if do == "lie" and to == "bed" and to in S.objects:
+        return lie_in_bed(S, a, t, end, place)
     b = S.beats(who)
     if to in FLOOR:
         x, y = S.at(who)
@@ -1844,6 +1908,8 @@ def sit(S, a, t, end, place):
         dx, dy, z = relations.seat(to)
         if to in S.objects and base[2] + z > .95 and to not in relations.TOPS:      # a seat high up on a pole: the pole goes through the floor, the seat is where one sits down
             base[2] = round(.5 - z, 3)
+        if to == "bed" and _abed(S):                                 # at the foot end, not on whoever lies there
+            dx = .8
         at, kind = (base[0] + dx, base[1] + dy, base[2] + z), "tub" if to == "bathtub" else "sit"
     turn = 0 if kind != "tub" else 80
     front = (at[0], at[1] - (.35 if kind != "tub" else .75))

@@ -6,7 +6,7 @@ import random
 
 import pytest
 
-from builder import action, artist, ask, blender, db, diagnose, drawable, jokes, make, options, quality, relations, stage, write
+from builder import action, artist, ask, audit, blender, db, diagnose, drawable, jokes, make, options, quality, relations, stage, write
 
 
 @pytest.fixture(autouse=True)
@@ -186,14 +186,14 @@ def test_somebody_on_the_ankle_leaves_the_big_moment_alone():
     assert {c["who"] for c in b["cast"]} == {"gus", "boss"}
 
 
-@pytest.mark.parametrize("broken,repaired", [(9, [1, 2, 3, 4, 5, 6, 7, 20]), (10, [1, 2, 3, 4, 5, 6, 7, 20]), (12, [])])
+@pytest.mark.parametrize("broken,repaired", [(9, [1, 2, 3, 4, 5, 6, 7, 20]), (10, [1, 2, 3, 4, 5, 6, 7, 20]), (12, [1, 2, 3, 4, 5, 6, 7, 20])])
 def test_too_many_broken_shots_still_get_the_most_important_ones_repaired(monkeypatch, studio, broken, repaired):
-    """Cartoon 26: nine broken shots of 47, one more than the limit, and nothing at all was repaired."""
+    """Cartoon 26: nine broken shots of 47, one more than the limit, and nothing at all was repaired. Cartoon 30: 25 of 39, and nothing either."""
     from builder import feel, worker, write
     monkeypatch.setattr(feel, "directed", lambda s: True)
     script = {"scenes": [{"place": "office", "night": False, "shots": [{"say": f"line {i}", "cast": [], "things": [], **({"big": True} if i == 20 else {})} for i in range(1, 21)]}]}
     asked = {}
-    monkeypatch.setattr(write, "reshoot", lambda s, wrong: asked.update(wrong))
+    monkeypatch.setattr(write, "reshoot", lambda s, wrong, images=(): asked.update(wrong))
     seen = {"problems": [{"shot": n, "level": "major", "what": "the boss is missing"} for n in [*range(1, broken), 20]]}
     assert not worker._repair(studio, dict(db.video(studio), script=script), seen, lambda note: None)
     assert sorted(asked) == repaired
@@ -474,6 +474,11 @@ def _drawn(folder, i, text):
     (d / "f0001.jpg").write_text(text)
 
 
+def _pair(was, now, old="failure", new=None, better="new"):
+    side = lambda mark, weight: {"audit": {"marks": dict.fromkeys(audit.MARKS, mark), "why": ""}, "problems": [{"weight": weight, "level": audit.level(weight), "what": "wrong"}] if weight else []}      # noqa: E731
+    return {"better": better, "why": "", "old": side(was, old), "new": side(now, new)}
+
+
 def test_a_worse_repair_goes_back_and_a_better_one_stays(tmp_path):
     for i in range(2):
         _drawn(tmp_path, i, "old")
@@ -481,11 +486,9 @@ def test_a_worse_repair_goes_back_and_a_better_one_stays(tmp_path):
     for i in range(2):
         _drawn(tmp_path, i, "new")
     script = {"scenes": [{"place": "office", "shots": [_shot("one", "new"), _shot("two", "new")]}]}
-    major = lambda n: {"shot": n, "level": "major", "what": "wrong"}      # noqa: E731
-    meta = {"before": {"1": _shot("one", "old"), "2": _shot("two", "old")}, "first_look": {"score": 6, "ok": False, "problems": [major(1), major(2)]}}
-    seen = {"score": 7, "ok": True, "problems": [major(2)], "repairs": [{"shot": 1, "better": True, "new": ""}, {"shot": 2, "better": True, "new": "there are two chairs now"}]}
-    script, seen, good, bad = quality.settle(tmp_path, script, meta, seen)
-    assert (good, bad) == ([1], [2])
+    seen = {1: _pair(6, 9), 2: _pair(6, 9, new="critical")}
+    script, out = quality.settle(tmp_path, script, {"1": _shot("one", "old"), "2": _shot("two", "old")}, seen)
+    assert out[1][0] and not out[2][0] and "worse mistake" in out[2][1] and out[1][2:] == (6, 9)
     assert [s["name"] for s in script["scenes"][0]["shots"]] == ["new", "old"]
     assert [(tmp_path / "shots" / f"{i:03d}" / "f0001.jpg").read_text() for i in range(2)] == ["new", "old"]
 
@@ -558,16 +561,14 @@ def test_a_new_picture_never_turns_round_who_does_it_to_whom():
     assert [(a["who"], a["to"]) for a in kept["action"]] == [("brother", "gus")]
 
 
-@pytest.mark.parametrize("serious, kept", [(False, True), (True, False)])
-def test_a_small_flaw_does_not_send_a_better_picture_back(tmp_path, serious, kept):
+@pytest.mark.parametrize("flaw, kept", [("minor", True), ("style", True), ("critical", False)])
+def test_a_small_flaw_does_not_send_a_better_picture_back(tmp_path, flaw, kept):
     """Cartoon 28: the cake was really on Gus's head in the new picture, and it was thrown away because the boss was cut off a little."""
     _drawn(tmp_path, 0, "old")
     quality.keep(tmp_path, [1])
     _drawn(tmp_path, 0, "new")
     script = {"scenes": [{"place": "office", "shots": [_shot("one", "new")]}]}
-    meta = {"before": {"1": _shot("one", "old")}, "first_look": {"score": 5, "ok": False, "problems": [{"shot": 1, "level": "major", "what": "no cake"}]}}
-    seen = {"score": 6, "ok": True, "problems": [], "repairs": [{"shot": 1, "better": True, "new": ["the boss is cut off"], "serious": serious}]}
-    assert quality.settle(tmp_path, script, meta, seen)[2:] == (([1], []) if kept else ([], [1]))
+    assert quality.settle(tmp_path, script, {"1": _shot("one", "old")}, {1: _pair(5, 7, new=flaw)})[1][1][0] is kept
 
 
 # ---- what cartoon 28 got wrong
@@ -601,3 +602,43 @@ def test_who_is_at_home_opens_the_door_from_inside():
     x = shots("street", ("until your wife swings the front door open,", {"cast": [person("wife", spot="front door"), person("gus")], "action": [{"who": "wife", "do": "open", "to": "door"}]}))[0]
     root = next(c for c in draw(x, "street")["cast"] if c["who"] == "wife")["beats"]["root"]
     assert root[0][2] > action.WALL_Y > root[-1][2]
+
+
+# ---- what cartoons 29 and 30 got wrong
+
+BED = [{"kind": "bed", "spot": "middle"}]
+
+
+def test_who_is_laid_down_in_a_bed_lies_in_it_with_the_others_behind():
+    """Cartoon 29: "lays you down in the bed" was Gus sitting on its edge, with a heap of blanket in front of the others."""
+    x = shots("office", ("lays you down in the bed,", {"cast": [person("gus"), person("boss", spot="right")], "action": [{"who": "gus", "do": "lie", "to": "bed"}], "things": BED}),
+              ("and everybody says goodbye.", {"cast": [person("gus"), person("boss", spot="right", does="cry")]}))
+    for s in x:
+        o = draw(s, "office")
+        gus, boss = (next(c for c in o["cast"] if c["who"] == w) for w in ("gus", "boss"))
+        bed = next(p for p in [*o["props"], *(o.get("objects") or [])] if p["kind"] == "bed")
+        assert gus["does"] == "sleep" and gus.get("awake") and not bed.get("flat") and boss["at"][1] > bed["at"][1]
+
+
+def test_nobody_calls_with_an_empty_hand():
+    x = shots("street", ("You whisper into it.", {"cast": [person("gus", does="call"), person("boss", spot="right")]}))[0]
+    assert x["cast"][0]["holds"] == "phone" and x["cast"][0]["phone"]
+
+
+def test_a_wall_somebody_smashes_through_has_a_hole_and_keeps_it():
+    """Cartoon 30, shot 13: he hit the wall, and it was as whole as before."""
+    say = "and smashes a huge hole right through your fucking wall,"
+    assert "smash" in action.asked(say) and "smash" not in action.asked("He crashes into the wall.") and "smash" not in action.asked("He hits the wall.")
+    x = shots("living_room", (say, {"cast": [person("brother"), person("gus", spot="left")], "action": [{"who": "brother", "do": "smash", "to": "wall"}]}), ("You laugh.", {"cast": [person("gus", does="laugh")]}))
+    a, b = (draw(s, "living_room", 2.5) for s in x)
+    made = next(p for p in a["objects"] if p["kind"] == "hole")
+    assert [e["do"] for e in made["events"]] == ["appear"] and a["wall"]["kind"] == "wall"
+    assert any(p["kind"] == "hole" and not p["events"] for p in b["objects"]) and not b.get("wall"), "still there, and the room is the room again"
+
+
+def test_a_coffee_table_that_exploded_stays_in_pieces():
+    """Cartoon 30, shots 8 to 12."""
+    assert "explode" in action.asked("and drills until your coffee table fucking explodes.")
+    x = shots("living_room", ("until your coffee table explodes.", {"cast": [person("brother"), person("gus", spot="left")], "action": [{"do": "explode", "to": "table"}]}), ("Everybody calls it drilling.", {"cast": [person("brother")]}))
+    a, b = (draw(s, "living_room") for s in x)
+    assert "table" in a["without"] and "table" in b["without"] and next(p for p in b["objects"] if p["kind"] == "table")["broken"]

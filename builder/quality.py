@@ -1,14 +1,19 @@
 """What a picture has to pass, whether a repair is really better, and the report on a finished cartoon.
 
 checks()   ten questions about one shot, answered from what the rehearsal measured and what the last look saw
-worse()    what a new picture for a shot does wrong that the old one didn't, before anything is drawn again
-settle()   after the last look at old and new next to each other: which repairs stay; the others go back to how they were
+worse()    what a new picture for a shot does wrong that the old one didn't, before anything is drawn again; refused() = the few of those that are reason enough not to draw it
+decide()   which of two pictures stays, and exactly why
+settle()   the better ones stay, the others go back to how they were
+rows, note(), closed()   the list of every repair: what was wrong, what was tried, both scores, the decision, the reason, and whether the picture is really in the finished video
 report()   the whole cartoon: what was meant against what is seen, for the page and the log
 No Claude calls."""
 import re
 import shutil
 
-from builder import audit, db, diagnose, relations
+from builder import audit, db, diagnose, relations, video_dir
+
+LOOKED = (.12, .5, .92)                    # the three moments of a picture that are compared
+SEVERE = {"critical": 3, "failure": 2, "minor": 1, "style": 0, "alternative": 0}
 
 QUESTIONS = ("everybody and everything it needs is there", "they do the right thing", "one is really on, in, under or around the other", "hands and bodies touch where they should", "sizes fit each other",
              "what belongs together stays together", "nobody is inside something or somebody else", "it isn't hidden by a caption, a thing or the edge", "it goes on from the shot before", "it can be understood without the words")
@@ -62,6 +67,13 @@ def worse(old, new):
     return out
 
 
+def refused(old, new):
+    """The reasons that leave nothing to compare: it can't be drawn, somebody the words name is gone, or it's the same picture again. Everything else is decided by looking at both:
+    in cartoon 29 good new pictures were thrown away because of what was only measured."""
+    out = [t for t in worse(old, new) if t == "it can't be drawn as planned" or t.endswith(("not in the picture any more", "isn't there any more"))]
+    return out or (["it's the same picture again, so nothing about the cause changed"] if same(old, new) else [])
+
+
 def same(old, new):
     """Is the new plan really the old one? Drawing it again would cost time and change nothing."""
     look = lambda x: [x.get(k) or [] for k in ("camera", "cast", "action", "things")]      # noqa: E731
@@ -95,44 +107,100 @@ def before(folder, numbers):
     for n in numbers:
         f = sorted((folder / "before" / f"{n - 1:03d}").glob("f*.jpg"))
         if f:
-            out[n] = [f[min(len(f) - 1, int(len(f) * u))] for u in (.12, .5, .92)]
+            out[n] = [f[min(len(f) - 1, int(len(f) * u))] for u in LOOKED]
     return out
 
 
-def settle(folder, script, meta, seen):
-    """(script, seen, accepted, rejected) after the last look. A repair stays only when it's clearly better; else its old picture comes back, frames and all."""
-    old, rows = meta.get("before") or {}, {r["shot"]: r for r in seen.get("repairs") or []}
-    good, bad, why = [], [], {}
-    was, now = ((meta.get("first_look") or {}).get("audit") or {}), seen.get("audit") or {}
-    first = (meta.get("first_look") or {}).get("problems") or []
-    count = lambda ps, n: sum(1 if p["level"] == "major" else .3 for p in ps if p["shot"] == n)      # noqa: E731
+def _bad(row):
+    """How bad the worst thing about a picture is, 0 to 3."""
+    return max([SEVERE.get(p.get("weight"), 2 if p.get("level") == "major" else 1) for p in row["problems"]] or [0])
+
+
+def decide(r, big=False):
+    """(does the new picture stay, why, the old score, the new score) from a comparison (check.compare). None = nobody could tell, so the old one stays."""
+    if not r:
+        return False, "the two pictures couldn't be compared, so the first one stays", None, None
+    was, now = audit.score(r["old"]["audit"], big), audit.score(r["new"]["audit"], big)
+    text = lambda x: "; ".join(p["what"] for p in x["problems"] if p["what"])[:160]      # noqa: E731
+    if r["better"] != "new":
+        return False, ("the first picture tells it better" if r["better"] == "old" else "it's no clearer than the first one") + (f": {r['why']}" if r["why"] else ""), was, now
+    if _bad(r["new"]) > _bad(r["old"]):
+        return False, "it brings a worse mistake: " + (text(r["new"]) or "the action is lost"), was, now
+    lost = audit.drop(r["old"]["audit"], r["new"]["audit"])
+    if lost and _bad(r["new"]) >= _bad(r["old"]):               # better at one thing and much worse at another is no repair
+        return False, "it got much worse: " + " and ".join(audit.SAID[k] for k in lost), was, now
+    if now < was - .5:
+        return False, f"its marks are lower ({now:g} instead of {was:g})", was, now
+    return True, r["why"] or "it shows its words better", was, now
+
+
+def settle(folder, script, old, seen, turn=1):
+    """(script, {shot number: (stays, why, old score, new score)}) after a comparison. old = {number: the shot as it was}. A new picture that isn't better goes: the old one comes back, frames and all."""
+    out = {}
     for k, shot in old.items():
-        n, r = int(k), rows.get(int(k))
-        fixed = r["better"] and not (r["new"] and r.get("serious", True)) if r else count(seen["problems"], n) < count(first, n)      # nobody compared them: fewer errors than before
-        worse_in = audit.drop(was.get(str(n)), now.get(str(n)))
-        if fixed and worse_in:                                      # better at one thing and much worse at another is no repair
-            fixed = False
-        if fixed:
-            good.append(n)
-            continue
+        n = int(k)
+        s, i = nth(script, n)
+        out[n] = decide(seen.get(n), bool(shot.get("big")))
         src, dst = folder / "before" / f"{n - 1:03d}", folder / "shots" / f"{n - 1:03d}"
+        if out[n][0]:
+            continue
         if not (src / "drawn.json").exists():
-            good.append(n)                                          # there's nothing to go back to
+            out[n] = (True, "the first picture is gone, so there's nothing to go back to", *out[n][2:])
             continue
         shutil.rmtree(dst, ignore_errors=True)
         shutil.copytree(src, dst)
-        s, i = nth(script, n)
         s["shots"][i] = shot
-        bad.append(n)
-        why[str(n)] = ("; ".join(r["new"])[:200] if r and r["new"] else "it got worse: " + ", ".join(worse_in) if worse_in else "it wasn't better than the old one") if r or worse_in else "it had as many faults as before"
-    if bad:
-        if not good:
-            seen = dict(meta.get("first_look") or seen, repairs=seen.get("repairs") or [])
-        else:
-            probs = [p for p in seen["problems"] if p["shot"] not in bad] + [p for p in first if p["shot"] in bad]
-            marks = {**{n: r for n, r in now.items() if int(n) not in bad}, **{str(n): was[str(n)] for n in bad if str(n) in was}}
-            seen = dict(seen, **({"audit": marks, "marks": audit.average(marks)} if marks else {}), problems=probs, ok=seen["score"] >= 6 and sum(p["level"] == "major" for p in probs) <= 1)
-    return script, dict(seen, put_back=why), sorted(good), sorted(bad)
+    return script, out
+
+
+# ------------------------------------------------------------------------------------------ the list of repairs
+def strip(folder, n, turn, which):
+    """One small picture of a shot's three moments, kept for whoever wants to see what was repaired. Its path inside the video's folder, or None."""
+    import cv2
+    import numpy as np
+    src = folder / ("before" if which == "before" else "shots") / f"{n - 1:03d}"
+    f = sorted(src.glob("f*.jpg"))
+    pics = [cv2.imdecode(np.fromfile(str(f[min(len(f) - 1, int(len(f) * u))]), np.uint8), cv2.IMREAD_COLOR) for u in LOOKED] if f else []
+    if not pics or any(p is None for p in pics):
+        return None
+    out = folder / "repairs" / f"shot-{n:03d}-try-{turn}-{which}.jpg"
+    out.parent.mkdir(exist_ok=True)
+    out.write_bytes(cv2.imencode(".jpg", np.hstack([cv2.resize(p, (360, 640), interpolation=cv2.INTER_AREA) for p in pics]), [cv2.IMWRITE_JPEG_QUALITY, 88])[1].tobytes())
+    return f"repairs/{out.name}"
+
+
+def note(shot, n, turn, failure, cause, told, new=None, why=None):
+    """A line on the list, from the moment a repair is planned. why = it was refused before it was drawn."""
+    from builder import stage
+    return {"shot": n, "try": turn, "words": shot["say"], "was": shot.get("shows") or "", "failure": failure[:300], "cause": cause, "instruction": told[:600], "plan": stage.text(new)[:300] if new else "",
+            "decision": "refused" if why else "drawn", "reason": why or "", "old_score": None, "new_score": None, "before": None, "after": None, "in_video": False}
+
+
+def decided(rows, turn, out):
+    """The list with what was decided about the pictures of this round."""
+    return [dict(r, decision="accepted" if out[r["shot"]][0] else "rejected", reason=out[r["shot"]][1], old_score=out[r["shot"]][2], new_score=out[r["shot"]][3]) if r["try"] == turn and r["decision"] == "drawn" and r["shot"] in out else r for r in rows]
+
+
+def closed(rows, folder, stamps, film):
+    """The list held against the finished video: a repair counts only when its picture is really in it. stamps = the shots' pictures now, film = export.verify()."""
+    out = []
+    last = {}
+    for r in rows:
+        if r["decision"] == "accepted":
+            last[r["shot"]] = r["try"]
+    for r in rows:
+        there = bool((film.get("shots") or {}).get(str(r["shot"])))
+        if r["decision"] == "accepted":
+            if last[r["shot"]] != r["try"]:
+                r = dict(r, decision="replaced", reason="a later try is better still", in_video=False)
+            elif there:
+                r = dict(r, in_video=True, stamp=stamps.get(r["shot"]))
+            else:
+                r = dict(r, decision="lost", reason="it was better, but it isn't in the finished video", in_video=False)
+        elif r["decision"] == "drawn":                          # it was never compared: that's never a success
+            r = dict(r, decision="unchecked", reason="it was drawn, but nobody compared it with the first one")
+        out.append(r)
+    return out
 
 
 def report(video_id):
@@ -153,15 +221,46 @@ def report(video_id):
         rows.append({"shot": n, "words": s["say"], "meant": s.get("joke") or s.get("shows") or "", "ok": ok, "important": big, "wrong": text[:300], "kind": diagnose.sort(text) if text else "", "no": [q for q, yes in zip(QUESTIONS, checks(trouble, mine)) if not yes] if big else [],
                      **({"skipped": s["skipped"]} if s.get("skipped") else {})})
     jokes = (meta.get("drawable") or {}).get("jokes") or []
+    listed, film = (meta.get("repairs") or {}).get("rows") or [], meta.get("export") or {}
+    big = [(n, s) for n, s in enumerate(shots, 1) if s.get("joke")]
+    unclear = {n for n, _ in big if any(p["shot"] == n and p["level"] == "major" for p in probs) or ((look.get("audit") or {}).get(str(n)) or {"marks": {"comedy": 10}})["marks"]["comedy"] < audit.GOOD}
     fixed = meta.get("repairs") or {}
     preview = meta.get("preview") or {}
     out = {"shots": len(shots), "passed": passed, "failed": len(shots) - passed, "score": look.get("score"), "score_before": first.get("score"),
            "repaired": len(fixed.get("tried") or []) or (0 if meta.get("repaired") in (None, [0]) else len(meta["repaired"])), "accepted": fixed.get("accepted") or [], "rejected": fixed.get("rejected") or [], "why": fixed.get("why") or {},
            "replanned": len(preview.get("wrong") or {}) if preview.get("changed") else 0, "skipped": [{"shot": n, "what": s["skipped"]} for n, s in enumerate(shots, 1) if s.get("skipped")],
            "substituted": [{"words": j["words"], "how": j.get("shows") or "", "state": j["state"]} for j in jokes if j["state"] in ("simpler", "reworded")], "open_jokes": [{"words": j["words"], "wrong": j.get("wrong") or "", "kind": j.get("fault") or ""} for j in jokes if j["state"] in ("open", "untested")],
-           "marks": look.get("marks") or {}, "marks_before": first.get("marks") or {}, "beats": len((meta.get("beats") or {}).get("beats") or []), "problems": rows, "places": places(shots), "learn_calls": int(meta.get("learn_calls") or 0)}
+           "marks": look.get("marks") or {}, "marks_before": first.get("marks") or {}, "beats": len((meta.get("beats") or {}).get("beats") or []), "problems": rows, "places": places(shots), "learn_calls": int(meta.get("learn_calls") or 0),
+           "looked": look.get("looked"), "critical": sum(p.get("weight") == "critical" for p in probs), "minor": sum(p["level"] != "major" for p in probs), "jokes": len(big), "jokes_shown": len(big) - len(unclear),
+           "unclear": [{"shot": n, "joke": s["joke"], "words": s["say"]} for n, s in big if n in unclear], "arc": look.get("arc") or {}, "breaks": [{"shot": p["shot"], "what": p["what"], "level": p["level"]} for p in probs if p.get("fault") in ("continuity", "place")],
+           "repairs": listed, "export": film}
     db.merge_meta(video_id, report=out)
+    try:
+        written(out, video_dir(video_id), db.video(video_id)["title"])
+    except OSError as e:
+        db.log(f"The report couldn't be written down: {e}")
     return out
+
+
+def written(r, folder, title):
+    """The report as a page of plain words beside the video: picture-report.txt."""
+    kept = [x for x in r["repairs"] if x["decision"] == "accepted" and x["in_video"]]
+    film, out = r["export"], [f"PICTURE REPORT: {title}", ""]
+    out += [f"Shots: {r['shots']}", f"Looked at in the finished video: {r['looked'] if r['looked'] is not None else 'not counted'}", f"Passed: {r['passed']}", f"Failed: {r['failed']} (the story or a joke is lost in {r['critical']})", f"Small flaws: {r['minor']}",
+            f"Pictures as a whole: {r['score']}/10" + (f", {r['score_before']}/10 before the repairs" if r["score_before"] is not None else ""), "",
+            f"Repairs tried: {len(r['repairs'])}, in the finished video: {len(kept)}, not used: {len(r['repairs']) - len(kept)}"]
+    for x in r["repairs"]:
+        marks = f" (marks {x['old_score']:g} before, {x['new_score']:g} after)" if x["old_score"] is not None and x["new_score"] is not None else ""
+        out += [f"  Shot {x['shot']}, try {x['try']}: \"{x['words']}\"", f"    Wrong: {x['failure']} [{x['cause']}]", f"    {x['decision'].capitalize()}{marks}: {x['reason']}"] + ([f"    Pictures: {x['before']} and {x['after']}"] if x["before"] and x["after"] else [])
+    out += ["", f"Important jokes: {r['jokes']}, clearly shown: {r['jokes_shown']}"] + [f"  Not clear: shot {j['shot']}, \"{j['words']}\": {j['joke']}" for j in r["unclear"]]
+    if r["arc"]:
+        out.append("  " + ", ".join(f"{name}: {'seen' if r['arc'][k] else 'not seen'}" for k, name in (("premise", "the problem at the start"), ("escalation", "it gets worse"), ("payoff", "the ending's payoff")) if k in r["arc"]))
+    out += ["", f"Things that don't go on from the shots before: {len(r['breaks'])}"] + [f"  Shot {b['shot']}: {b['what']}" for b in r["breaks"]]
+    if film:
+        out += ["", "The exported video: " + ("every picture in it is the approved one, in order and on time" if film["ok"] else "something is wrong with it")] + [f"  {p}" for p in film["problems"]]
+        out += [f"  {film['width']}x{film['height']}, {film['fps']:g} pictures a second, {film['seconds']:g} s" + (f", {film['captions']:.0%} of the words on screen" if film.get("captions") is not None else "")]
+    out += ["", "Still wrong:"] + ([f"  Shot {p['shot']}: {p['wrong']}" for p in r["problems"] if not p["ok"]] or ["  nothing important"])
+    (folder / "picture-report.txt").write_text("\n".join(out) + "\n", encoding="utf-8")
 
 
 def places(shots):
@@ -181,6 +280,12 @@ def told(r):
         out.append(f"{n(r['replanned'], 'shot', 'shots')} got a new picture before drawing")
     if r["repaired"]:
         out.append(f"{n(r['repaired'], 'shot was', 'shots were')} repaired afterwards, {len(r['accepted'])} kept and {len(r['rejected'])} put back because the old picture was as good or better")
+    if r.get("jokes"):
+        out.append(f"{r['jokes_shown']} of {r['jokes']} important jokes are clearly shown" + (", not " + ", ".join(f"shot {j['shot']}" for j in r["unclear"]) if r["unclear"] else ""))
+    if r.get("breaks"):
+        out.append("it doesn't go on from the shot before in " + ", ".join(f"shot {b['shot']}" for b in r["breaks"][:6]))
+    if r.get("export"):
+        out.append("the exported video was held against the approved pictures: " + ("all of them are in it, in order and on time" if r["export"]["ok"] else "; ".join(r["export"]["problems"][:3])))
     if r.get("marks"):
         out.append("marks out of 10: " + ", ".join(f"{k} {v:g}" for k, v in r["marks"].items()))
     if r["why"] and r["rejected"]:

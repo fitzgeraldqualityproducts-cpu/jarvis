@@ -228,7 +228,7 @@ def test_the_first_shot_keeps_both_when_both_have_to_be_seen():
     assert stage.opening(x)["camera"].get("tight") and not stage.opening(dict(x, must={"people": ["gus", "boss"], "things": []}))["camera"].get("tight")
 
 
-# ---- the eight marks
+# ---- the ten marks
 def marks(**low):
     return {"marks": {**dict.fromkeys(audit.MARKS, 9), **low}, "why": "he only stands there"}
 
@@ -241,7 +241,7 @@ def test_the_right_things_without_the_action_fail():
 
 
 def test_marks_that_are_not_complete_are_left_out():
-    rows = [{"shot": 1, "marks": [9] * 8}, {"shot": 2, "marks": [9] * 7}, {"shot": 9, "marks": [9] * 8}, {"shot": 3, "marks": dict.fromkeys(audit.MARKS, 12)}, None, {"shot": "x"}]
+    rows = [{"shot": 1, "marks": [9] * 10}, {"shot": 2, "marks": [9] * 9}, {"shot": 9, "marks": [9] * 10}, {"shot": 3, "marks": dict.fromkeys(audit.MARKS, 12)}, None, {"shot": "x"}]
     got = audit.tidy({"audit": rows}, 3)
     assert set(got) == {1, 3} and got[3]["marks"]["action"] == 10 and audit.average(got)["object"] == 9.5 and audit.tidy([], 3) == {} == audit.average({})
 
@@ -250,7 +250,7 @@ def test_a_low_mark_breaks_a_test_picture_and_says_what_kind_it_is(monkeypatch, 
     shots = [dict(x, seconds=2) for x in carried(beats.into(planned(), sheet))]
     seen = []
     monkeypatch.setattr(preview, "sheets", lambda *a, **k: [])
-    monkeypatch.setattr(ask, "data", lambda p, *a, **k: seen.append(p) or {"broken": [], "audit": [{"shot": 3, "marks": [2, 5, 8, 8, 8, 8, 8, 8], "why": "nobody throws"}]})
+    monkeypatch.setattr(ask, "data", lambda p, *a, **k: seen.append(p) or {"broken": [], "audit": [{"shot": 3, "marks": [2, 5, 8, 8, 8, 8, 8, 8, 8, 8], "why": "nobody throws"}]})
     wrong, _, faults = preview.look(shots, {n: [] for n in range(1, 6)}, tmp_path)
     assert list(wrong) == [3] and "nobody throws" in wrong[3] and faults[3] == "plan" and '"instruction"' in seen[0] and "narration, action, character" in seen[0]
     assert diagnose.sort(wrong[3], None, faults[3]) == "plan" and "instruction" in diagnose.advice(wrong[3], None, "plan")[1]
@@ -261,10 +261,9 @@ def test_a_repair_that_ruins_something_else_goes_back_with_the_reason(tmp_path, 
     s = planned()
     (tmp_path / "before" / "001").mkdir(parents=True)
     (tmp_path / "before" / "001" / "drawn.json").write_text("{}")
-    meta = {"before": {"2": s["scenes"][0]["shots"][0]}, "first_look": {"score": 5, "ok": False, "problems": [], "audit": {"2": marks(action=2)}}}
-    seen = {"score": 7, "ok": True, "problems": [], "repairs": [{"shot": 2, "better": True, "new": [], "serious": False}], "audit": {"2": marks(composition=new)}}
-    _, look, good, bad = quality.settle(tmp_path, s, meta, seen)
-    assert (good, bad) == (([2], []) if stays else ([], [2])) and ("composition" in str(look["put_back"])) is not stays
+    seen = {2: {"better": "new", "why": "he throws it", "old": {"audit": marks(action=6), "problems": []}, "new": {"audit": marks(framing=new), "problems": []}}}
+    _, out = quality.settle(tmp_path, s, {"2": s["scenes"][0]["shots"][0]}, seen)
+    assert out[2][0] is stays and ("hidden, cut off" in out[2][1]) is not stays
 
 
 def test_the_same_picture_again_is_no_repair():

@@ -21,7 +21,7 @@ WHEN = ("now", "earlier", "imagined")
 KEEP = 4                        # calls the video still needs afterwards: shot plan, picture check, new pictures, last check
 MOST = 60                       # beats in one story
 BIG = 8                         # beats that get the most care
-KEYS = ("beat", "kind", "shows", "must", "on_phone", "when", "big", "joke")      # what a beat puts on a shot, and what a new picture for that shot keeps
+KEYS = ("beat", "kind", "shows", "must", "on_phone", "when", "big", "joke", "proof")      # what a beat puts on a shot, and what a new picture for that shot keeps
 ARC = ("problem", "first_joke", "escalation", "biggest_joke", "consequence", "payoff")
 IDLE = ("stand", "hips", "hold", "point", "shrug", "look around", "wave", "nod", "shake head", "think")      # says nothing about what happens
 ALONE = ("face", "close", "thing")
@@ -55,9 +55,10 @@ For each beat:
 Keep track of the story while you go: where everybody is, what they hold and wear, what is broken, dirty, open or lost. A thing that was moved stays moved, somebody covered in cake stays covered, somebody stuck stays stuck until
 the words free them, and nobody is in a new place without having gone there. When the words jump to another place, the beat that gets them there is a transition. No reaction before what they react to, no result before its cause.
 Then the comedy, by beat number (the first beat is 1): the problem it starts with, the first joke, each step that makes it worse, the biggest joke, the worst consequence, the payoff at the end. Those get the most care. For each of them "joke": what the
-picture alone has to tell, under 20 words, showing the visual reason why it's funny.
+picture alone has to tell, under 20 words, showing the visual reason why it's funny. And "proof": two to four things that have to be seen in the finished picture, each one plain fact that is simply there or not, under 12 words:
+for drilling a hole the drill in his hand, its tip in the wall, and the hole; for riding on a car him on top of it, not beside it; for a whispered call the phone at his ear, not only in his hand.
 
-JSON: {{"beats": [{{"words", "kind", "who", "others": {{}}, "does", "object", "place", "feels": {{}}, "touch", "start", "change", "end", "must": [], "brings": [], "because", "on_phone": [], "when", "frame", "joke"}}],
+JSON: {{"beats": [{{"words", "kind", "who", "others": {{}}, "does", "object", "place", "feels": {{}}, "touch", "start", "change", "end", "must": [], "brings": [], "because", "on_phone": [], "when", "frame", "joke", "proof": []}}],
 "comedy": {{"problem": number, "first_joke": number, "escalation": [numbers], "biggest_joke": number, "consequence": number, "payoff": number}}}} (leave out what's empty)"""
 
 
@@ -117,7 +118,7 @@ def tidy(ans, story):
                     "does": _line(r.get("does"), 120), "object": _line(r.get("object"), 40), "place": r["place"] if r.get("place") in places else None, "feels": {person(k): v for k, v in moods.items() if person(k) and v in stage.MOODS},
                     "touch": _line(r.get("touch"), 120), "start": _line(r.get("start")), "change": _line(r.get("change")), "end": _line(r.get("end")), "people": _names(must, person), "things": _names(must, _thing),
                     "brings": _names(r.get("brings"), _thing), "because": _line(r.get("because"), 100), "on_phone": _names(r.get("on_phone"), person), "when": r["when"] if r.get("when") in WHEN else "now",
-                    "frame": r["frame"] if r.get("frame") in ("wide", "medium", "close", "follow") else "medium", "joke": _line(r.get("joke"))})
+                    "frame": r["frame"] if r.get("frame") in ("wide", "medium", "close", "follow") else "medium", "joke": _line(r.get("joke")), "proof": [_line(p, 90) for p in r.get("proof") or [] if _line(p)][:4] if isinstance(r.get("proof"), list) else []})
         number[old] = len(out)
     if not out:
         return None
@@ -200,6 +201,8 @@ def into(script, sheet):
         if b.get("big") and not any(x.get("big") for x in shots):
             x = next((x for x in shots if any(not a.get("kept") for a in x.get("action") or [])), max(shots, key=lambda x: len(x["say"].split())))
             x.update(big=True, joke=x.get("joke") or b["joke"] or b["end"] or b["does"])
+        if b.get("proof"):                                          # what has to be seen belongs to the shot where it happens
+            next((x for x in shots if x.get("big")), shots[-1])["proof"] = b["proof"]
     return script
 
 
@@ -323,9 +326,27 @@ def kept(new, old, place):
     return new
 
 
+TOUCHED = {"get on": "{who} is really on {to}, not beside it", "ride": "{who} is really on {to}, not beside it", "lie": "{who} lies flat in {to}, their body on it", "sit": "{who} sits on {to}", "attach": "{what} is on {to}", "put": "{what} lies on {to}",
+           "pick up": "{what} is in {who}'s hand", "wrap": "{to} is wrapped in {what}", "carry": "{who} has {to} in the arms or on the back, off the floor", "land on": "{to} is under {what}", "get stuck": "{who} is halfway through {to}", "smash": "{to} is broken",
+           "explode": "{to} is blown apart", "wear": "{what} is on {who}", "stand on": "{who} stands on {to}"}
+
+
+def checkpoints(x):
+    """The facts that have to be seen in a shot's picture: what its beat says, and what its own action comes down to. At most 5."""
+    out = list(x.get("proof") or [])
+    out += [f"the phone is at {w}'s ear" for w in x.get("on_phone") or [] if not any("ear" in p for p in out) and w in {c["who"] for c in x.get("cast") or []}]
+    for a in x.get("action") or []:
+        said = TOUCHED.get(a["do"])
+        names = {k: a[k] if a[k] in stage._people() else f"the {a[k]}" for k in ("who", "what", "to") if a.get(k)}
+        if said and all(names.get(k) for k in re.findall(r"{(\w+)}", said)):
+            out.append(said.format(**names))
+    return list(dict.fromkeys(out))[:5]
+
+
 def asks(x):
     """What a shot is held against, for whoever looks at its picture or plans it again. {} when the video has no beats."""
     if not x.get("beat"):
         return {}
     must = [*(x.get("must") or {}).get("people", []), *(x.get("must") or {}).get("things", [])]
-    return {"instruction": x["shows"], **({"must_be_visible": must} if must else {}), **({"beat_kind": x["kind"]} if x.get("kind") else {}), **({"on_the_phone": x["on_phone"]} if x.get("on_phone") else {}), **({"when": x["when"]} if x.get("when", "now") != "now" else {})}
+    points = checkpoints(x)
+    return {"instruction": x["shows"], **({"checkpoints": points} if points else {}), **({"must_be_visible": must} if must else {}), **({"beat_kind": x["kind"]} if x.get("kind") else {}), **({"on_the_phone": x["on_phone"]} if x.get("on_phone") else {}), **({"when": x["when"]} if x.get("when", "now") != "now" else {})}
