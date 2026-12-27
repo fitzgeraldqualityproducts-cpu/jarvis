@@ -6,7 +6,7 @@ import random
 
 import pytest
 
-from builder import action, artist, ask, blender, db, diagnose, drawable, jokes, make, options, quality, relations, stage
+from builder import action, artist, ask, blender, db, diagnose, drawable, jokes, make, options, quality, relations, stage, write
 
 
 @pytest.fixture(autouse=True)
@@ -345,6 +345,80 @@ def test_what_still_is_not_seen_is_written_down_and_never_passed_over(monkeypatc
     story, moments, notes = jokes.prove(studio, STORY, MOMENTS, [])
     assert story == STORY and len(moments) == 2 and [n["state"] for n in notes] == ["open", "open"]
     assert "still not clear" in jokes.told(notes)
+
+
+def test_a_reworded_joke_is_looked_at_again_before_it_counts_as_seen(monkeypatch, studio):
+    """Up to cartoon 26 a new line was only measured, and nobody ever saw its picture."""
+    line = {"words": "your boss gets stuck under the office ceiling on his chair", "place": "office", "who": "boss", "do": "rise", "to": "chair", "ends": "ceiling"}
+    for clear, state in ((9, "reworded"), (3, "open")):
+        looks = [{1: {"clear": 9, "missing": {}, "better": {}, "instead": {}}, 2: {"clear": 2, "seen": "he sits", "fault": "relationship", "missing": {}, "better": {}, "instead": line}}, {2: {"clear": 2, "seen": "he sits", "missing": {}, "better": {}, "instead": line}},
+                 {2: {"clear": clear, "seen": "a man near a lamp", "missing": {}, "better": {}, "instead": {}}}]
+        monkeypatch.setattr(jokes, "look", lambda *a: looks.pop(0))
+        story, moments, notes = jokes.prove(studio, STORY, MOMENTS, [])
+        assert not looks and "stuck under the office ceiling" in story and notes[1]["state"] == state and notes[1]["old"]
+        assert bool(moments[1].get("proven")) == (state == "reworded") and "changed" in jokes.told(notes)
+
+
+def _note(words, state):
+    return {"words": words, "joke": "a tower", "state": state, "wrong": ""}
+
+
+def _seen_jokes(monkeypatch, studio, first, second, fixes=(), text="A whole new story."):
+    """write.seen_jokes() with made-up answers: how the jokes of the old and of the new story did."""
+    db.update("projects", db.video(studio)["project_id"], blueprint={"production": {}})
+    asked, notes = [], {STORY: first, text: second}
+
+    def check(draft, vid, problems, beat):
+        asked.append("check")
+        db.merge_meta(vid, drawable={"story": draft["story"], "jokes": notes[draft["story"]]})
+        return draft, [{"words": draft["story"]}]
+    monkeypatch.setattr(drawable, "check", check)
+    monkeypatch.setattr(jokes, "rewritten", lambda *a: asked.append("write") or text)
+    monkeypatch.setattr(write, "story_problems", lambda *a: [])
+    monkeypatch.setattr(write.blueprint, "numbers", lambda bp: {"words": 200})
+    monkeypatch.setattr(write.learn, "examples", lambda *a: "")
+    monkeypatch.setattr(write, "judge", lambda *a: asked.append("judge") or {"fixes": list(fixes), "average": 8})
+    monkeypatch.setattr(write, "first_listen", lambda d, v: asked.append("listen") or v)
+    draft, moments = write.seen_jokes(studio, db.project(db.video(studio)["project_id"]), write._draft("t", STORY))
+    assert moments[0]["words"] == draft["story"] == db.video(studio)["meta"].get("drawable")["story"]      # what goes on belongs together
+    return draft["story"], asked
+
+
+BAD, GOOD = [_note("a", "open"), _note("b", "open"), _note("c", "shown")], [_note("a", "shown"), _note("b", "simpler"), _note("c", "open")]
+
+
+def test_a_story_whose_big_jokes_cannot_be_seen_is_rewritten_once(monkeypatch, studio):
+    """Cartoon 26: 1 of 7 big jokes was clear, and the voice was recorded anyway."""
+    assert _seen_jokes(monkeypatch, studio, BAD, GOOD) == ("A whole new story.", ["check", "write", "judge", "listen", "check"])
+    assert db.video(studio)["meta"]["story"]["story"] == "A whole new story." and db.video(studio)["meta"]["joke_rewrite"]["kept"] == "new"
+    assert write.seen_jokes(studio, db.project(db.video(studio)["project_id"]), db.video(studio)["meta"]["story"])[0]["story"] == "A whole new story."      # after a restart
+
+
+def test_one_lost_joke_never_touches_a_story_that_passed(monkeypatch, studio):
+    assert _seen_jokes(monkeypatch, studio, GOOD, BAD) == (STORY, ["check"])
+
+
+def test_a_rewrite_that_shows_no_more_goes_back(monkeypatch, studio):
+    assert _seen_jokes(monkeypatch, studio, BAD, BAD) == (STORY, ["check", "write", "judge", "listen", "check"])
+    assert db.video(studio)["meta"]["joke_rewrite"]["kept"] == "old"
+
+
+def test_a_rewrite_that_fails_the_story_check_or_breaks_goes_back(monkeypatch, studio):
+    assert _seen_jokes(monkeypatch, studio, BAD, GOOD, fixes=["it makes no sense"]) == (STORY, ["check", "write", "judge"])
+
+
+def test_a_rewrite_without_an_answer_never_stops_the_cartoon(monkeypatch, studio):
+    monkeypatch.setattr(ask, "data", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("no answer")))
+    db.update("projects", db.video(studio)["project_id"], blueprint={"production": {}})
+    monkeypatch.setattr(drawable, "check", lambda d, v, *a: (d, db.merge_meta(v, drawable={"story": d["story"], "jokes": BAD}) and None or []))
+    monkeypatch.setattr(write.blueprint, "numbers", lambda bp: {"words": 200})
+    assert write.seen_jokes(studio, db.project(db.video(studio)["project_id"]), write._draft("t", STORY))[0]["story"] == STORY
+    assert "no answer" in db.video(studio)["meta"]["joke_rewrite"]["why"]
+
+
+def test_without_calls_left_the_story_goes_on(monkeypatch, studio):
+    monkeypatch.setattr(ask, "room", lambda n=1: (n < 8, ""))
+    assert _seen_jokes(monkeypatch, studio, BAD, GOOD) == (STORY, ["check"])
 
 
 def test_the_small_lines_never_use_up_the_other_wordings_of_the_big_jokes(monkeypatch, studio):

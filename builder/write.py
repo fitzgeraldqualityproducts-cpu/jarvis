@@ -12,7 +12,7 @@ import difflib
 import json
 import re
 
-from builder import acting, action, artist, ask, blueprint, concept, db, diagnose, drawable, examples, feel, learn, listener, noises, original, stage
+from builder import acting, action, artist, ask, blueprint, concept, db, diagnose, drawable, examples, feel, jokes, learn, listener, noises, original, stage
 from studio.jobs import Permanent, Transient
 
 IDEAS = 10
@@ -25,6 +25,7 @@ GAPS = 2                     # a passed story with more places than this where a
 LONGEST, POLISHED = 1.15, 1.22      # a story's words, at most this many times the format's; a polished one may run a few words longer
 NOTE = 500                   # a note is never cut in the middle of a sentence: half a note is no help
 SCORES = ("flow", "natural", "logic", "progression", "funny", "clarity", "hook", "ending")
+JOKE_CALLS = 7                 # a rewrite for jokes that can't be seen: write, check, listen, and the new story against the drawings
 LEFT = 2                     # Claude calls kept for the video when it learns to draw something: a second shot plan and the last check. A repair may wait for tomorrow's
 MODEL = "claude-opus-5-6"    # plans, writes and judges the stories; an older Claude Code falls back to its usual one
 IDEA_JUDGED = ("relatable", "rule", "ending", "drawable")
@@ -828,12 +829,67 @@ def write(video_id, beat=lambda s: None):
             if plot:
                 db.log(f"Story plan for \"{idea['title']}\", the best of {len(plot['lines'])}: {plot['lines'][0]['joke']}", p["id"])
         draft = _story(video_id, p, idea, plot, draft, notes, verdict, tries, int(meta.get("rewrites") or 0) if draft else 0, beat)
-    draft, moments = drawable.check(draft, video_id, lambda story: story_problems(p, draft["title"], story, video_id, POLISHED), beat)
+    draft, moments = seen_jokes(video_id, p, draft, beat)
     draft, moments = listener.heard_again(video_id, draft, moments, MODEL)
     script = shots(p, draft["title"], draft["story"], db.video(video_id)["meta"].get("plan"), beat, video_id, moments)
     db.update("videos", video_id, script=script, title=script["title"])
     learn.passed(video_id, script)
     return script
+
+
+def seen_jokes(video_id, p, draft, beat=lambda s: None):
+    """(the story checked against the drawings, its moments). When most of its big jokes still can't be seen after every other way to draw or say them, those parts are rewritten once. The new story has to
+    pass the same checks as any other and show more of its jokes, or the old one goes on: a video is never lost over this. About 7 calls, only when they're there."""
+    from studio.jobs import Interrupted
+    problems = lambda story: story_problems(p, draft["title"], story, video_id, POLISHED)      # noqa: E731
+    meta = db.video(video_id)["meta"]
+    turn = meta.get("joke_rewrite")
+    if not turn:
+        draft, moments = drawable.check(draft, video_id, problems, beat)
+        meta = db.video(video_id)["meta"]
+        checked = meta.get("drawable") or {}
+        bad = jokes.unclear(checked.get("jokes")) if checked.get("story") == draft["story"] else []
+        if not bad or not ask.room(JOKE_CALLS + drawable.KEEP)[0]:
+            return draft, moments
+        turn = {"old": {"draft": draft, "moments": moments, "drawable": checked, "judge": meta.get("judge")}, "bad": [n["words"] for n in bad]}
+    elif "kept" in turn:                                       # settled before a restart
+        return drawable.check(draft, video_id, problems, beat)
+    old, new, why = turn["old"], turn.get("new"), ""
+    draft, moments = old["draft"], old["moments"]
+    try:
+        if not new:
+            beat("Rewriting the jokes that can't be seen")
+            text = jokes.rewritten(draft["title"], draft["story"], old["drawable"]["jokes"], HOUSE, int(LONGEST * blueprint.numbers(p["blueprint"])["words"]), MODEL)
+            wrong = problems(text) if text else ["it came back empty"]
+            if not wrong:
+                new = _draft(draft["title"], text)
+                beat("Checking the rewritten story")
+                verdict = judge(p["blueprint"], new, learn.examples(p["id"], video_id), learn.said(p["id"]), meta.get("plan"))
+                if not verdict["fixes"]:
+                    verdict = first_listen(new, verdict)
+                wrong = verdict["fixes"]
+                learn.keep(video_id, new, wrong, verdict)
+            if wrong:
+                new, why = None, "the new one didn't pass its checks: " + "; ".join(wrong)[:200]
+            else:
+                turn = dict(turn, new=new, judge=verdict)
+                db.merge_meta(video_id, joke_rewrite=turn)     # after a restart it's tried out, not paid for again
+        if new:
+            new, again = drawable.check(new, video_id, problems, beat)
+            now = db.video(video_id)["meta"].get("drawable") or {}
+            tried = now.get("jokes") or [] if now.get("story") == new["story"] else []
+            if jokes.share(tried) > jokes.share(old["drawable"]["jokes"]):
+                db.merge_meta(video_id, story=new, judge=turn["judge"], joke_rewrite=dict(turn, kept="new"))
+                db.log(f"Rewrote \"{new['title']}\", because most of its big jokes couldn't be seen. Now {sum(n['state'] != 'open' for n in tried)} of {len(tried)} can.", p["id"])
+                return new, again
+            why = "the new one doesn't show more of them"
+    except Interrupted:
+        raise
+    except Exception as e:                                     # the old story passed: it goes on
+        why = f"{type(e).__name__}: {e}"
+    db.merge_meta(video_id, story=draft, judge=old["judge"], drawable=old["drawable"], joke_rewrite=dict(turn, kept="old", why=why))
+    db.log(f"Most big jokes of \"{draft['title']}\" can't be seen in the pictures, but its story stays as it was: {why}", p["id"])
+    return draft, moments
 
 
 def _story(video_id, p, idea, plot, draft, notes, verdict, tries, turn, beat):
