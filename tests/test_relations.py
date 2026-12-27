@@ -516,3 +516,43 @@ def test_an_older_learned_drawing_says_itself_how_it_is_used(monkeypatch):
     monkeypatch.setattr(stage, "learned", lambda k: {"gold crown": crown} if k == "thing" else {})
     assert relations.worn_on("gold crown") == "head" and relations.worn_on("couch") is None
     assert relations.seat("couch") and relations.seat("chair") and not relations.seat("phone")
+
+
+# ---- what cartoon 27 got wrong
+
+def test_who_sleeps_in_the_living_room_lies_on_the_couch_until_something_wakes_them():
+    x = shots("living_room", ("Gus is asleep.", {"cast": [person("gus", does="sleep"), person("wife", spot="right")]}),
+              ("Her brother needs help moving.", {"cast": [person("gus", does="stand"), person("brother", spot="right")]}),
+              ("What?!", {"cast": [person("gus", does="stand", mood="shocked")]}), ("You get up.", {"cast": [person("gus", does="stand")]}))
+    assert [s["cast"][0]["does"] for s in x] == ["sleep", "sleep", "sleep", "stand"]
+    assert x[2]["cast"][0]["awake"] and not x[1]["cast"][0].get("awake")
+    for s in x[:2]:
+        o = draw(s, "living_room")
+        gus, other = o["cast"]
+        assert gus["bed"] == stage.COUCH[2] and gus["at"][:2] == list(stage.COUCH[:2])
+        assert abs(other["at"][1] - gus["at"][1]) > 1                # in front of the couch, not in it
+    assert not draw(x[3], "living_room")["cast"][0].get("bed")
+
+
+def test_who_leaves_walks_out_while_the_camera_stays_with_who_stays():
+    x = shots("living_room", ("and she walks away.", {"cast": [person("gus", spot="left"), person("wife", spot="right", does="walk")], "camera": {"shot": "medium", "move": "track", "on": "wife"}}))[0]
+    o = draw(x, "living_room")
+    wife = next(c for c in o["cast"] if c["who"] == "wife")
+    assert wife.get("exit") and not next(c for c in o["cast"] if c["who"] == "gus").get("exit")
+
+
+def test_a_fridge_comes_in_through_the_door_with_who_breaks_it_down():
+    x = shots("office", ("and her brother crashes through the door with his fridge.",
+                         {"cast": [person("gus", spot="left"), person("brother")], "things": [{"kind": "fridge", "spot": "right", "enters": "drives"}],
+                          "action": [{"who": "brother", "do": "break through", "to": "door"}, {"who": "brother", "do": "drag", "to": "fridge"}]}),
+              ("That's where it's going!", {"cast": [person("gus", spot="left"), person("brother")]}))
+    assert [a["do"] for a in x[0]["action"]] == ["break through"] and x[0]["action"][0]["with"] == "fridge"
+    assert [t["kind"] for t in draw(x[0], "office")["objects"]].count("fridge") == 1
+    assert "fridge" in [t["kind"] for t in draw(x[1], "office").get("objects") or []]
+
+
+def test_a_new_picture_never_turns_round_who_does_it_to_whom():
+    old = stage.tidy({"cast": [person("brother"), person("gus")], "action": [{"who": "brother", "do": "drag", "to": "gus", "ends": "by the ankles"}]}, "living_room")
+    x = {"cast": [person("brother"), person("gus")], "action": [{"who": "gus", "do": "drag", "to": "brother"}]}
+    kept = write._acted(x, stage.tidy(x, "living_room"), dict(old, say="and he has you out."), "living_room")
+    assert [(a["who"], a["to"]) for a in kept["action"]] == [("brother", "gus")]
