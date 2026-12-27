@@ -171,6 +171,31 @@ def lift(path, out=None):
         return None
 
 
+def lift_on():
+    """Config "lift_pictures" (on): drawn pictures get their main thing moved above the captions before the render."""
+    return bool(_cfg("lift_pictures", True))
+
+
+def lift_clear(raws, photos, used):
+    """Weekly failure review, 2026-12-27 (fix 2): every drawn picture whose busiest part sits low, where the captions
+    go, gets it moved up (lift) BEFORE the render. Until now this only ran in a redo round after the final review had
+    said "the caption covers it" (Shorts 116, 119, 127, 132, 133, 134). Real photos keep their own framing, and the
+    hook's picture is left alone (its question box is at the top). 0 Claude calls. Returns the scenes lifted (1-based)."""
+    if not lift_on():
+        return []
+    done = []
+    for k in sorted(raws):
+        if k == 0 or k in (photos or {}):
+            continue
+        got = lift(raws[k])
+        if got:
+            raws[k] = got
+            done.append(k + 1)
+    if done:
+        used["lifted"] = f"scene(s) {done}: the main thing moved above the captions"
+    return done
+
+
 def request(video_id, fr):
     """Asks the next render to redo the scenes the final review flagged. True when a redo round was set up (rounds
     left and something to redo); then the Short should be rendered and checked again."""

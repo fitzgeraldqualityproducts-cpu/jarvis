@@ -2322,11 +2322,49 @@ def counters(scenes, lines, script_lines, eng, core_look):
         out = no_echo_labels(out, lines, scenes)
     if out and eng["edit"] == "lively" and _art_mod().shots_on():
         out = no_double_numbers(out, edit.overlays(scenes, "hud"))
+    if out:
+        out = payoff_number(out, scenes, lines, edit.beats_of(script_lines, len(scenes)))
     if out and core_look:
         out = rules.hud_hold(out)                           # big numbers held 2-2.5 s, then they step aside
     if out:                                                 # the payoff's answer: the biggest thing on screen
         out = answer_card(out, edit.beats_of(script_lines, len(scenes)), lines)
     return out
+
+
+def payoff_number(hud_list, scenes, lines, beats):
+    """Weekly failure review, 2026-12-27 (fix 1): a payoff line that says a number ("about 3.5 years") gets that number
+    as its counter, so answer_card draws it big, even when the payoff scene was planned as a headline or a picture with
+    no number of its own. Shorts 114, 127, 131 and 132 showed the answer only in the caption. A payoff whose diagram
+    already shows the answer (edit.answer_overlay) is left alone."""
+    from studio import edit
+    out = list(hud_list or [])
+    k = next((i for i, b in enumerate(beats or []) if b == "payoff"), None)
+    if k is None or not 0 < k < len(out) or out[k] is not None or k >= len(lines or []) or k >= len(scenes or []):
+        return out
+    try:
+        if k in edit.overlays(scenes, "hud"):
+            return out
+    except Exception:
+        pass
+    fb = _fallback(lines[k])
+    if fb.get("type") != "number":
+        return out
+    h = huds([fb], [lines[k]])[0]
+    if h:
+        out[k] = h
+    return out
+
+
+def short_by(end):
+    """Seconds to hold the last frame longer so the Short reaches the shortest length QA allows (15 s, plus a little
+    margin), or 0. Only for a Short a hair short (up to MAX_PAD): a truly short script still fails as it should."""
+    from studio import rules
+    want = max(15.0, float(rules.seconds()[0])) + 0.25
+    gap = want - float(end)
+    return round(gap, 3) if 0 < gap <= MAX_PAD else 0.0
+
+
+MAX_PAD = 1.0
 
 
 def draw_cinematic(bg, hud, pal, title="", bold=False):
@@ -3489,6 +3527,8 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                                               only=redone - {k - 1 for k in fixed})
                 if record:
                     keptpics.save(folder, row["id"], meta, scenes, raws, photos, used)
+            if raws and look == "hud":            # weekly failure review fix 2: subjects kept clear of the captions
+                picfix.lift_clear(raws, photos, used)
             blank = sorted(set(art.blank_scenes(raws)) | {k + 1 for k in range(len(scenes)) if raws and k not in raws})
             if blank:                             # said loudly: the QA check "every scene has a picture" fails
                 used["blank_scenes"] = blank
@@ -3667,6 +3707,12 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                         card["top"] = top
                 except Exception as e:
                     print(f"[studio] end card: couldn't look for a face ({str(e)[:120]})")
+    pad = short_by(end)
+    if pad:                                       # weekly failure review fix 3: Short 125 failed at 14.9 s
+        if card:
+            card["seconds"] = round(card["seconds"] + pad, 3)
+        end = round(end + pad, 3)
+        used["length_pad"] = f"the last {'card' if card else 'frame'} held {pad:.2f} s longer to reach the 15 s minimum"
     starts = line_starts(lines, words) + [end]
     starts[0] = 0.0
     padded = folder / "voice_end.wav"                         # a short silent tail so the last scene can settle
