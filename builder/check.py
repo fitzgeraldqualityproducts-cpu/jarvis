@@ -35,9 +35,10 @@ sentences; for an action or touch what the body and hands do", "wrong": "only fo
 BEFORE = """THE LAST SHEETS show the shots that were drawn again: "old" is how one looked before, "new" how it looks now, one above the other. It was wrong because:
 {why}
 "repairs": for each of them, compare the two as if you didn't know which is newer. "better": true only when the new one clearly shows its words better, and what was wrong is gone. "new_problems": what is wrong in the new one and wasn't
-in the old one: a second copy of a person, extra furniture, something missing or no longer attached, wrong size, somebody in another place than in the shots around it, a hidden face. When you can't tell which is better, "better" is false.
+in the old one: a second copy of a person, extra furniture, something missing or no longer attached, wrong size, somebody in another place than in the shots around it, a hidden face. A fault the old one has too isn't new.
+"serious": true only when a new problem is as bad as what was wrong before, so a viewer is no better off; false for a small flaw in a picture that now shows its words. When you can't tell which is better, "better" is false.
 """
-REPAIRS = """"repairs": [{"shot": number, "better": true|false, "new_problems": ["under 15 words"]}], """
+REPAIRS = """"repairs": [{"shot": number, "better": true|false, "new_problems": ["under 15 words"], "serious": true|false}], """
 
 
 def compared(path, shots, old, folder):
@@ -174,7 +175,8 @@ def look(video_id, old=None, why=None):
         failed[n] = no
         if set(no) & set(action.MUST) and not any(p["shot"] == n and p["level"] == "major" for p in probs):      # it doesn't show the action: drawn again
             probs.append({"shot": n, "level": "major", "what": ("the action isn't shown: " + (str(r.get("what") or "") or action.QUESTIONS[no[0] - 1]))[:240]})
-    fixes = [{"shot": r["shot"], "better": r.get("better") is True, "new": [str(t)[:120] for t in r.get("new_problems") or [] if t] if isinstance(r.get("new_problems"), list) else []}
+    fixes = [{"shot": r["shot"], "better": r.get("better") is True, "new": [str(t)[:120] for t in r.get("new_problems") or [] if t] if isinstance(r.get("new_problems"), list) else [],
+              "serious": r.get("serious") is not False}
              for r in (ans.get("repairs") or [] if old and isinstance(ans.get("repairs"), list) else []) if isinstance(r, dict) and r.get("shot") in old]
     return {"score": score, **({"repairs": fixes} if old else {}), "problems": probs, "actions": {"shown": sum(any("action" in p for p in s.get("plan") or []) for s in shots), "failed": {str(n): q for n, q in failed.items()}}, "fits": round(sum(fits.get(i, 8.0) for i in range(1, len(shots) + 1)) / max(1, len(shots)), 1), "variety": ans.get("variety"),
             "missing": [m for m in ans.get("missing") or [] if isinstance(m, dict)][:artist.MOST] if isinstance(ans.get("missing"), list) else [], "ok": score >= PASS and sum(p["level"] == "major" for p in probs) <= 1}

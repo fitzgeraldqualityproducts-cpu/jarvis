@@ -97,7 +97,7 @@ def settle(folder, script, meta, seen):
     count = lambda ps, n: sum(1 if p["level"] == "major" else .3 for p in ps if p["shot"] == n)      # noqa: E731
     for k, shot in old.items():
         n, r = int(k), rows.get(int(k))
-        fixed = r["better"] and not r["new"] if r else count(seen["problems"], n) < count(first, n)      # nobody compared them: fewer errors than before
+        fixed = r["better"] and not (r["new"] and r.get("serious", True)) if r else count(seen["problems"], n) < count(first, n)      # nobody compared them: fewer errors than before
         if fixed:
             good.append(n)
             continue

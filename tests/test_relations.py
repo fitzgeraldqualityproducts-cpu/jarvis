@@ -556,3 +556,15 @@ def test_a_new_picture_never_turns_round_who_does_it_to_whom():
     x = {"cast": [person("brother"), person("gus")], "action": [{"who": "gus", "do": "drag", "to": "brother"}]}
     kept = write._acted(x, stage.tidy(x, "living_room"), dict(old, say="and he has you out."), "living_room")
     assert [(a["who"], a["to"]) for a in kept["action"]] == [("brother", "gus")]
+
+
+@pytest.mark.parametrize("serious, kept", [(False, True), (True, False)])
+def test_a_small_flaw_does_not_send_a_better_picture_back(tmp_path, serious, kept):
+    """Cartoon 28: the cake was really on Gus's head in the new picture, and it was thrown away because the boss was cut off a little."""
+    _drawn(tmp_path, 0, "old")
+    quality.keep(tmp_path, [1])
+    _drawn(tmp_path, 0, "new")
+    script = {"scenes": [{"place": "office", "shots": [_shot("one", "new")]}]}
+    meta = {"before": {"1": _shot("one", "old")}, "first_look": {"score": 5, "ok": False, "problems": [{"shot": 1, "level": "major", "what": "no cake"}]}}
+    seen = {"score": 6, "ok": True, "problems": [], "repairs": [{"shot": 1, "better": True, "new": ["the boss is cut off"], "serious": serious}]}
+    assert quality.settle(tmp_path, script, meta, seen)[2:] == (([1], []) if kept else ([], [1]))
