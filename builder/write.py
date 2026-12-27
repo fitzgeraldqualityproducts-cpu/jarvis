@@ -12,7 +12,7 @@ import difflib
 import json
 import re
 
-from builder import acting, action, artist, ask, blueprint, concept, db, diagnose, drawable, examples, feel, learn, noises, original, stage
+from builder import acting, action, artist, ask, blueprint, concept, db, diagnose, drawable, examples, feel, learn, listener, noises, original, stage
 from studio.jobs import Permanent, Transient
 
 IDEAS = 10
@@ -21,11 +21,10 @@ COACHED = 1                  # one more try, with coaching, for a script that is
 GLUE = .5                    # this share of sentences starting with "so" or "and" is polished (four stories that Connor liked had 40 to 60%)
 BREATH = 45                  # words in one sentence; more can't be said in a breath, and the voice loses its thread
 WORN = 3                     # words in a row that at least this many of the last stories used are worn out
-AT_ONCE = 3                  # troubles going on at the same moment in the wildest part; a passed story with fewer is polished once
 GAPS = 2                     # a passed story with more places than this where a listener gets lost is polished once
 LONGEST, POLISHED = 1.15, 1.22      # a story's words, at most this many times the format's; a polished one may run a few words longer
 NOTE = 500                   # a note is never cut in the middle of a sentence: half a note is no help
-SCORES = ("flow", "natural", "logic", "progression", "chaos", "funny", "clarity", "hook", "ending")
+SCORES = ("flow", "natural", "logic", "progression", "funny", "clarity", "hook", "ending")
 LEFT = 2                     # Claude calls kept for the video when it learns to draw something: a second shot plan and the last check. A repair may wait for tomorrow's
 MODEL = "claude-opus-5-6"    # plans, writes and judges the stories; an older Claude Code falls back to its usual one
 IDEA_JUDGED = ("relatable", "rule", "ending", "drawable")
@@ -75,21 +74,19 @@ JSON: {{"ideas": [{{"id": 0, "repeats": "", "why": "under 15 words", "scores": {
 FORMULA = """THE SHAPE OF EVERY STORY, never broken: something goes wrong, every fix makes it worse, the price keeps going up, and only the very last moment
 pays it off. Each step leaves "you" in a worse spot than the one before: more people, more damage, more to lose. One false victory is allowed ("you're rich!"),
 right before the biggest fall. Nothing is solved before the end, no step repeats the last one at the same size, and nobody stops to explain a topic."""
-CHAOS = """IT HAS TO BE CHAOS (the channel's owner asked for it), not a row of neat steps:
-- NOTHING GETS CLEANED UP. What went wrong keeps going wrong while the next thing starts: the fire is still burning, the man is still on your back, the
-  crowd is still singing. Trouble that politely leaves before the next one comes in is the tame version.
-- IT JUMPS, it doesn't creep. Every fix is an unhinged decision that gus is completely sure about, far too big for the problem, and it lands two sizes worse than
-  anybody expected. One neighbor, two neighbors, three neighbors is creeping.
-- NOBODY IS REASONABLE. Everybody who comes in believes the wrong thing, commits to it a hundred percent and does something about it with their hands. Nobody asks a sensible
-  question, nobody just stands and watches.
-- THE PILE-UP, around three quarters in: everything that went wrong so far crashes into everything else in one place, at least three things at once, with gus in the middle
-  of it, told in one or two breathless sentences. Then the turn at the end.
-- FAST START: the first disaster has already happened by the third sentence.
-- IT STACKS, it isn't a chase from place to place. Chaos comes from the same few troubles still going on together, not from more events. A new window, box, roof and truck that each
-  get half a sentence and are gone again is a summary, not chaos. Every big moment gets room: what happens, how it hits gus, and what the teller blurts about it. No room? Cut a step, never rush one.
-Chaos is not confusion. It's all still the one silly rule, with the same few people coming back worse, and a listener always knows why each thing happened.
-Tame: "The smoke wakes your neighbor, so you say it's a party, and he goes home to get a cake."
-Chaos: "The smoke wakes your neighbor, you yell that it's a party, and now he's dancing in the smoke with his whole bowling team while your curtains are on fire." """
+ONE = """ONE PROBLEM, ONE THING AT A TIME, WORSE EVERY TIME (the channel's owner's own rule, it beats everything below):
+- ONE PROBLEM. You can say it in one short sentence, and so can anybody who hears the story: "nobody can leave the meeting while there's still a question". The first two sentences say it. Every step is
+  THAT problem, bigger. Never a second one beside it, with a cause or a rule of its own. A dog that howls when you stop petting him is a story; the same dog plus a fake pregnancy, plus a secret due date, plus a
+  boss who bans dogs is four stories at once, and nobody can follow it.
+- ONE THING AT A TIME. One thing goes wrong, we see what it does to gus, he tries one fix, and that fix is the reason the next thing goes wrong. Never two disasters in one sentence, never one on top of
+  another, no pile-up where everything crashes together.
+- WORSE EVERY TIME. Each step costs more than the last: it reaches more people, takes something bigger, or gets closer to what gus is most afraid of. The worst one comes right before the ending.
+- IT MAKES SENSE. Apart from the one silly rule the world is normal. Everything that happens has a reason the listener has already heard, in plain words, and everybody who does something wants something
+  ordinary and understandable. Nothing explodes, breaks or turns up only because it's funnier. If a line only works with "because, you see", the reason belongs earlier, or the line goes.
+- WILD comes from how far the ONE problem goes and how wrong gus's fixes are, never from how many things happen. He's completely sure of each fix, and it's far too big for the problem.
+- ROOM. Four steps, each with two or three sentences: what goes wrong, what it does to him, what he does about it. No room? Cut a step, never squeeze one.
+Confusing: "The smoke alarm screams, the neighbor's in labor, the mailman's stuck in the window and the couch is on fire."
+Makes sense: "The smoke wakes the whole building, so you yell that it's a barbecue, which is a mistake, because now the whole building's hungry." """
 FLOW = """HOW IT MUST SOUND: one person telling a friend a ridiculous story, out loud, without stopping. Read it aloud: if it sounds
 like a list of captions, rewrite it.
 - THE TELLER IS A PERSON, and this is happening to them right now. They have opinions: they're proud of a terrible plan, offended by an object, impressed by
@@ -106,13 +103,13 @@ like a list of captions, rewrite it.
 - Change the length all the time: a long rolling one, a middle one, a short one for the punch. None over 40 words, a voice runs out of breath. Never two very short
   sentences in a row, unless they're a blurt.
 - Present tense, told to "you". Never say the name gus, never "you're drunk", and no repeated catchword ("wait", "so" every time).
-- One chain of cause and effect: every step happens BECAUSE of the last fix. Four or five steps, each with two or three sentences to happen in; a step that needs explaining is the wrong step.
+- One chain of cause and effect: every step happens BECAUSE of the last fix. At most four steps, each with two or three sentences to happen in; a step that needs explaining is the wrong step.
 - ONE LISTEN: nobody can rewind. The first two sentences say where you are, what you want, and the one thing that stops you, and that one
   thing stays the only obstacle to the end. No second rule halfway, no new reason why you can't just walk away.
 - Every sentence starts from what the last one ended on. If a friend would ask "wait, why?" or "who's that?" between two sentences, the
   answer has to be in the story, before they'd ask. A side joke that nothing later needs comes out, however funny it is.
-- At most four people or crowds besides you, and each comes in because of what just happened, doing the thing the next sentence needs. They stay, and get worse: a
-  person who came in early and turns up again in the pile-up is funnier than a new one.
+- At most three people or crowds besides you, and each comes in because of what just happened, doing the thing the next sentence needs. Say who somebody is the first time
+  they turn up, and who does what: "he" and "it" only when nobody can mix them up.
 - Swear on the funniest word, about ten times in the whole story. "Fucking" is this teller's word: five or six of the ten, spread from the first
   sentences to the end, each on another word ("a thousand fucking pizzas", "it's fucking Tuesday"). The rest is goddamn, shit, hell.
   The channel's owner asked for this, so do it even where the example stories swear less, and never ask for less of it.
@@ -125,11 +122,11 @@ Alive: "The store's closed, which, of course it is, it's three in the morning, a
 Clunky: "You grab a slipper. You swing. You miss. You do not miss the lamp."
 Flows: "So you grab a slipper, take the biggest swing of your life, and miss the mosquito completely, but you do absolutely
 destroy the lamp." """
-HOUSE = FORMULA + "\n" + CHAOS + "\n" + FLOW + """
+HOUSE = FORMULA + "\n" + ONE + "\n" + FLOW + """
 - The plan's silly rule is the joke, so the same rule coming back in every step is right, not repetition. What has to change is the
   place, the size and who gets caught in it.
 - The end turns the story around. It may be a twist or a callback; a pun alone isn't enough."""
-PLAN_JUDGED = ("funny", "surprise", "chaos", "logic", "drawable")
+PLAN_JUDGED = ("funny", "surprise", "logic", "drawable")
 PLAN_PROMPT = """Plan one 3D cartoon story for this TikTok channel: {channel}
 
 {brief}
@@ -141,9 +138,8 @@ Its angle is only a first thought. Keep the opening mistake and drop the rest if
 
 Sketch THREE storylines for this idea. Don't write the script yet. For each one, find the ENDING first: one last moment that turns the
 story around, that nobody sees coming, and that makes sense because of something planted early on. Then find the steps that lead there,
-four or five, each one happening BECAUSE of the last fix, each one a jump bigger, with the trouble of the steps before it still going on. The whole
-thing is told in under ninety seconds, so one step is one event, not three. Nobody turns up out of nowhere.
-Then the PILE-UP, the wildest moment, right before the ending: everything that went wrong meets in one place. A storyline without one isn't finished. A pun
+three or four: gus's fix, and how that fix makes the SAME problem bigger. One step is one event, not three. Nobody turns up out of nowhere, and the last step is the worst.
+Then tell yourself the story in four plain sentences, as a listener would retell it to a friend. If it needs "oh, and also", it has two problems: throw one out. A pun
 can be the last line, but a pun alone isn't an ending: something has to turn around.
 At least two of the three run on ONE SILLY RULE: something ridiculous that the first line sets up and that stays true to the end (a
 stranger who won't put you down, a hand that shakes every hand it sees). Every step is that same rule somewhere bigger, never a new kind of trouble,
@@ -162,14 +158,13 @@ TAKEN. Don't use these plots, their main jokes or their kind of ending again:
 {taken}
 
 Then score each one 1-10 as a strict comedy editor, with different scores for funny: funny (would someone laugh out loud and send it to a friend?), surprise (the
-ending), chaos (how wild does it get, how much goes wrong at the same moment? 5 = one neat problem after another), logic (does each step cause the next?), drawable.
+ending), logic (is there ONE problem that a stranger could retell, and does each fix make that same one worse? 5 = a step needs explaining or brings its own trouble), drawable.
 The best rated one gets made. Check its logic hardest: is there one obstacle that a listener gets in the first two sentences, does nothing need a second rule, is something really at stake after the first line, or could "you" just wait and be fine?
 
-JSON: {{"storylines": [{{"joke": "the whole joke in one sentence", "rule": "the one silly rule, or empty", "gag": "the thing
+JSON: {{"storylines": [{{"joke": "the whole joke in one sentence", "problem": "the one thing that goes wrong, in under 12 words", "rule": "the one silly rule, or empty", "gag": "the thing
 that is always there", "opening": "the mistake", "planted": "the early detail the ending
-needs", "steps": ["because of that, ... (and what is still going wrong meanwhile)"], "pileup": "everything that
-collides, and where gus is in it", "ending": "what happens last and why it's funny", "last_line": "the last words, or close to
-them", "scores": {{"funny": 1-10, "surprise": 1-10, "chaos": 1-10, "logic": 1-10, "drawable": 1-10}}}}]}}"""
+needs", "steps": ["gus does ..., so now the same problem ..."], "ending": "what happens last and why it's funny", "last_line": "the last words, or close to
+them", "scores": {{"funny": 1-10, "surprise": 1-10, "logic": 1-10, "drawable": 1-10}}}}]}}"""
 
 STORY_PROMPT = """Write one story for this 3D cartoon TikTok channel, as it will be spoken: {channel}
 
@@ -254,25 +249,25 @@ FOR COMPARISON, so don't ask for their events:
 which; empty otherwise. A gag or two in common, the police, a neighbor or a town in trouble isn't borrowing: put that in "fixes".
 
 Judge the story it is and make that one work: never ask for another plot, for more steps, or for new people or props to make it bigger. When it's
-too tame, ask for what's there already to go further: the same people doing something wilder, earlier trouble that keeps going, a bigger landing. When it rushes from event to event, say which
-step to cut, so the others get room. The
+too tame, ask for the one problem to go further, never for a second one. When it rushes from event to event or two things go wrong together, say which one
+to cut, so the other gets room. The
 pictures are planned later, so say nothing about shots, signs or cameras. Long rolling sentences are wanted here, next to short ones; don't ask for a story in short sentences.
 {before}{said}
 First find what's wrong and what works, then score 1-10 (8 = ready to film): logic (does each step cause the next?), flow (read aloud, does one sentence lead
 into the next, with changing lengths and beginnings?), natural (is this how a real, funny person talks, with opinions and reactions of their own? 5 = written text or a string of
-stock lines like "oh no, no, no"), progression (does every step leave "you" worse off than the last, by its own logic?), chaos
-(is it out of control, with several things going wrong at the same time, wild fixes and people who overreact? 5 = one tidy problem after another; confusing is not chaotic), funny, clarity (in one listen), hook,
+stock lines like "oh no, no, no"), progression (does every step leave "you" worse off than the last, by its own logic, with one and the
+same problem getting bigger? 5 = the trouble changes into another one, or several run side by side), funny, clarity (in one listen), hook,
 ending. "unsafe": anything hateful, sexual, cruel about real people, about minors, or that teaches something dangerous; empty when there is nothing.
 
 "steps": the story's turns in order, 4 to 9 of them, each with "trouble": how bad things are for "you" at that moment, 1 (a tiny slip) to 10 (couldn't be worse). Judge
-them honestly; it's how we see whether the trouble really climbs. "at_once": how many different things are going wrong at that same moment, the older ones that are still going on included. The last one is the payoff.
+them honestly; it's how we see whether the trouble really climbs. The last one is the payoff.
 When the scores are done, listen once more like someone scrolling past, who hasn't seen the plan, and list the "gaps": the places where that person would ask
 "wait, why?" or "who's that?", where a second rule or obstacle turns up, or where a side joke stops the story. Quote the few words and say what's missing.
 Only real ones: exaggeration and silly logic are the genre. The gaps are for polishing and don't lower the scores; without any, the list is empty.
 
 JSON: {{"fixes": ["what to change and how, one complete note each, under 45 words, the most important first, at most 4, none against another"], "keep":
 ["what already works and must stay, up to 3"], "biggest": "the one thing that holds it back most, and why", "example": "that part
-rewritten the way you mean it, in the story's own voice, 1-3 sentences", "unsafe": [], "borrowed": "", "scores": {{...}}, "steps": [{{"what": "under 8 words", "trouble": 1-10, "at_once": 1}}], "gaps": ["the words where it happens: what the listener misses"], "opening": 0}}"""
+rewritten the way you mean it, in the story's own voice, 1-3 sentences", "unsafe": [], "borrowed": "", "scores": {{...}}, "steps": [{{"what": "under 8 words", "trouble": 1-10}}], "gaps": ["the words where it happens: what the listener misses"], "opening": 0}}"""
 
 
 def _whole(note, most=NOTE):
@@ -328,14 +323,14 @@ def _taken(project_id, video_id, dropped=()):
 def plan(p, idea, video_id, dropped=()):
     """{"lines": storylines, best first, "why"}: three ways to tell the idea, sketched ending first, in one call. {} when nothing
     usable came back: the script is then written straight from the idea."""
-    ans = ask.data(PLAN_PROMPT.format(channel=concept.text(p), brief=blueprint.story_brief(p["blueprint"]), formula=FORMULA + "\n" + CHAOS, learned=_learned(p) + learn.for_writer(p["id"]),
+    ans = ask.data(PLAN_PROMPT.format(channel=concept.text(p), brief=blueprint.story_brief(p["blueprint"]), formula=FORMULA + "\n" + ONE, learned=_learned(p) + learn.for_writer(p["id"]),
                                       idea=_idea(idea), menu=stage.menu(new=True), taken=_taken(p["id"], video_id, dropped)), "story plan", model=MODEL)
     ans = ans if isinstance(ans, dict) else {}
     lines = []
     for x in ans["storylines"] if isinstance(ans.get("storylines"), list) else []:
         if not isinstance(x, dict) or not isinstance(x.get("steps"), list):
             continue
-        line = {k: _whole(x.get(k), 400) for k in ("joke", "rule", "gag", "opening", "planted", "pileup", "ending", "last_line")}
+        line = {k: _whole(x.get(k), 400) for k in ("joke", "problem", "rule", "gag", "opening", "planted", "ending", "last_line")}
         line["steps"] = [_whole(t, 300) for t in x["steps"] if str(t or "").strip()][:5]
         if not (line["joke"] and line["ending"] and line["steps"]):
             continue
@@ -350,7 +345,7 @@ def plan(p, idea, video_id, dropped=()):
     holds = lambda x: not x["scores"] or min(x["scores"]["logic"], x["scores"]["drawable"]) >= PASS_EACH      # noqa: E731
     # One that holds together first, then the best rated. Claude's own "pick" number isn't asked for any more: on 2026-12-23 it
     # pointed at the weakest storyline while its reason praised the best one.
-    rated = lambda x: 2 * x["scores"]["funny"] + 2 * x["scores"]["chaos"] + x["scores"]["surprise"] + x["scores"]["logic"] if x["scores"] else 0      # noqa: E731
+    rated = lambda x: 2 * x["scores"]["funny"] + x["scores"]["surprise"] + 2 * x["scores"]["logic"] if x["scores"] else 0      # noqa: E731
     return {"lines": sorted(lines, key=lambda x: (not holds(x), -rated(x)))[:3]}
 
 
@@ -365,9 +360,9 @@ def _idea(idea):
 
 
 def _storyline(x):
-    more = "".join(f"{label}: {x[k]}\n" for k, label in (("rule", "The one silly rule, true in every scene"), ("gag", "The running gag, seen in nearly every scene")) if x.get(k))
+    more = "".join(f"{label}: {x[k]}\n" for k, label in (("problem", "The one problem, the only thing that goes wrong"), ("rule", "The one silly rule, true in every scene"), ("gag", "The running gag, seen in nearly every scene")) if x.get(k))
     return (f"The joke: {x['joke']}\n{more}Opening: {x['opening']}\nPlant early: {x['planted']}\n" + "\n".join(f"{i}. {t}" for i, t in enumerate(x["steps"], 1)) +
-            (f"\nThe pile-up: {x['pileup']}" if x.get("pileup") else "") + f"\nEnding: {x['ending']}\nLast line, or better: {x['last_line']}")
+            f"\nEnding: {x['ending']}\nLast line, or better: {x['last_line']}")
 
 
 def planned(plot, stuck=False):
@@ -593,18 +588,6 @@ def climbs(steps):
     return None
 
 
-def tame(steps):
-    """Why the story isn't chaotic enough, or None: from the judge's own steps, how much goes wrong at the same moment. A reason to polish, never to drop a story."""
-    try:
-        most = max(float(x["at_once"]) for x in steps[:-1])
-    except (AttributeError, KeyError, TypeError, ValueError):
-        return None
-    if most >= AT_ONCE:
-        return None
-    return (f"it's too tidy: never more than {most:.0f} thing{'' if most == 1 else 's'} going wrong at the same moment. Let the earlier trouble keep going while the next one starts, bring the same "
-            "people back worse, and let it all crash together in one breathless sentence right before the ending. Add no new events for it")
-
-
 def story_problems(project, title, text, video_id=None, most=LONGEST):
     """What code can tell is wrong with the story ([] = nothing)."""
     p = blueprint.numbers(project["blueprint"])
@@ -815,6 +798,17 @@ def best_opening(draft, verdict):
     return _draft(draft["title"], story)
 
 
+def first_listen(draft, verdict, last=False):
+    """The editor's verdict on a story that passed, plus what somebody understood who only heard the words. They hear it with the first sentence that would be used."""
+    heard = listener.hear(draft["title"], best_opening(draft, verdict)["story"], MODEL)
+    if heard and verdict["opening"]:
+        first = _sentences(draft["openings"][verdict["opening"] - 1])[0]
+        if listener.at(heard, first):                            # the new first sentence is what confuses: keep the story's own
+            verdict = dict(verdict, opening=0)
+            heard = dict(heard, lost=[x for x in heard["lost"] if not listener.said(first, x["words"])])
+    return dict(verdict, heard=heard, fixes=listener.wrong(heard, last), gaps=listener.small(heard) or verdict["gaps"])
+
+
 def write(video_id, beat=lambda s: None):
     """The passed script for a video. Resumes: a plan, a draft or a passed story is never paid for twice."""
     v = db.video(video_id)
@@ -835,6 +829,7 @@ def write(video_id, beat=lambda s: None):
                 db.log(f"Story plan for \"{idea['title']}\", the best of {len(plot['lines'])}: {plot['lines'][0]['joke']}", p["id"])
         draft = _story(video_id, p, idea, plot, draft, notes, verdict, tries, int(meta.get("rewrites") or 0) if draft else 0, beat)
     draft, moments = drawable.check(draft, video_id, lambda story: story_problems(p, draft["title"], story, video_id, POLISHED), beat)
+    draft, moments = listener.heard_again(video_id, draft, moments, MODEL)
     script = shots(p, draft["title"], draft["story"], db.video(video_id)["meta"].get("plan"), beat, video_id, moments)
     db.update("videos", video_id, script=script, title=script["title"])
     learn.passed(video_id, script)
@@ -874,11 +869,14 @@ def _story(video_id, p, idea, plot, draft, notes, verdict, tries, turn, beat):
         if not notes and not verdict:
             beat("Checking the story")
             verdict = seen = judge(bp, draft, example, said, plot, asked, stuck)
+            if not verdict["fixes"]:
+                beat("Listening to the story like a stranger")
+                verdict = seen = first_listen(draft, verdict, last=stuck)
             notes = why = verdict["fixes"]
             kept = db.video(video_id)["meta"].get("polished")
             if kept and (notes or verdict["average"] < kept["judge"]["average"]):      # polishing made it worse: the story that passed stands
                 draft, notes, verdict = kept["script"], [], kept["judge"]
-            elif not notes and not kept and (len(verdict["gaps"]) > GAPS or habits(draft["story"], old) or tame(verdict["steps"])) and turn < REWRITES:
+            elif not notes and not kept and (len(verdict["gaps"]) > GAPS or habits(draft["story"], old)) and turn < REWRITES:
                 # A story can score well and still lose people: the pizza story passed with 7.4, and Connor said it could flow better. It has
                 # passed, so this costs one rewrite and never the story. As a pass mark the gaps were too strict: 3 or more in all of the
                 # five stories tried, the approved ones too (2026-12-23).
@@ -886,7 +884,7 @@ def _story(video_id, p, idea, plot, draft, notes, verdict, tries, turn, beat):
                 db.merge_meta(video_id, polished={"script": draft, "judge": verdict})
                 notes = why = (["it's good and has passed; only polish it, and keep its events, their order and its ending"] +
                                (["a listener gets lost here, so close these by cutting or by setting up earlier: " + "; ".join(verdict["gaps"][:5])] if len(verdict["gaps"]) > GAPS else []) +
-                               habits(draft["story"], old) + [t for t in (tame(verdict["steps"]),) if t] + [
+                               habits(draft["story"], old) + [
                                f"it has {len(draft['story'].split())} words and may not get longer than {int(LONGEST * blueprint.numbers(bp)['words'])}, so for every "
                                "word you add, cut one somewhere else"])
             best = db.video(video_id)["meta"].get("best")
