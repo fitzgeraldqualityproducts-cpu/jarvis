@@ -158,3 +158,36 @@ def test_a_finished_cartoons_test_pictures_arent_counted_twice():
     db.insert("videos", project_id=pid, key="f", script=json.dumps(script), meta=json.dumps({"look": look, "drawable": {"story": "s", "jokes": [joke("w", "open", "acting", "x", "gus knock on door")] * 4}}))
     assert reportcard.card()[("action", "knock")] == ("well", 4, 4)
     assert "4 of 4 couldn't be understood" in reportcard.lessons()          # but why they weren't clear is still told
+
+
+def test_the_exam_can_have_the_same_words_planned_again(monkeypatch):
+    from builder import beats, write
+    db.insert("projects", name="t", created=0)
+    name, script, seconds = exam.cases(["33"])[0]
+    old = [x for s in script["scenes"] for x in s["shots"]]
+    asked = {}
+
+    def planner(p, title, story, plot, beat, video_id, moments, sheet, learn_new=True):
+        asked.update(story=story, learn_new=learn_new, sheet=sheet)
+        first = dict(old[0], say=old[0]["say"] + " " + old[1]["say"])          # today's planner cuts elsewhere: the first two shots are one
+        scenes = [dict(script["scenes"][0], shots=[first])] + [dict(s, shots=[x for x in s["shots"] if x is not old[0] and x is not old[1]]) for s in script["scenes"]]
+        return {"title": title, "scenes": [s for s in scenes if s["shots"]]}
+    monkeypatch.setattr(write, "shots", planner)
+    monkeypatch.setattr(beats, "plan", lambda video_id, story, moments, beat, model: {"beats": []})
+    new = exam.replanned(script, lambda s: None)
+    assert asked["learn_new"] is False and asked["story"].split() == [w for x in old for w in x["say"].split()] and asked["sheet"] == {"beats": []}
+    shots = exam.shots(script, seconds, planned=new)
+    assert len(shots) == len(old) - 1 and abs(sum(x["seconds"] for x in shots) - sum(seconds)) < .2
+    assert abs(shots[0]["seconds"] - (seconds[0] + seconds[1])) < .25           # timed by the old voice: as long as the two it replaces
+    monkeypatch.setattr(write, "shots", lambda *a, **k: {"title": "t", "scenes": [dict(script["scenes"][0], shots=[dict(old[0], say="other words")])]})
+    with pytest.raises(RuntimeError):
+        exam.replanned(script, lambda s: None)
+
+
+def test_a_fresh_exam_compares_counts_only():
+    row = lambda n, wrong: dict(case="a", shot=n, say="s", asks=True, big=False, performed=[wrong] if wrong else [], clean=[])      # noqa: E731
+    before = {"rows": [row(1, "no pour"), row(2, "")], "looked": True, "fresh": True}
+    now = {"rows": [row(1, ""), row(2, ""), row(3, "x")], "looked": True, "fresh": True}
+    before["counts"], now["counts"] = exam.counts(before["rows"]), exam.counts(now["rows"])
+    text = exam.told(now, before)
+    assert "planned afresh" in text and "actions 1 -> 2" in text and "only the counts compare" in text and "Now right" not in text
