@@ -113,6 +113,7 @@ def test_a_glitch_fails_a_shot_whose_action_is_right():
     assert exam.judge(stands, "the wrong person", "plan")["clean"] == ["the wrong person"]      # nobody had to do anything: it's a flaw of the picture
     assert exam.judge(dict(does, trouble="gus's hand doesn't reach the door (40 cm away); gus's face is hidden"))["performed"] == ["gus's hand doesn't reach the door (40 cm away)"]
     assert exam.judge(does, failed="KeyError")["performed"]
+    assert exam.judge(dict(stands, trouble="nobody is seen doing it: the words say somebody does \"pour\""))["performed"]
     rows = [dict(case="a", shot=1, asks=True, big=True, performed=[], clean=["x"]), dict(case="a", shot=2, asks=True, big=False, performed=[], clean=[]),
             dict(case="a", shot=3, asks=False, big=False, performed=[], clean=[]), dict(case="a", shot=4, asks=True, big=True, left="no drawing")]
     assert exam.counts(rows) == {"shots": 3, "performed": [2, 2], "clean": [2, 3], "big": [0, 1], "both": [2, 3]}

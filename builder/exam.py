@@ -73,7 +73,8 @@ def judge(x, wrong="", fault="", failed=""):
         return {"performed": [f"it can't be drawn: {failed}"] if asks(x) else [], "clean": [f"it can't be drawn: {failed}"]}
     for t in str(x.get("trouble") or "").split("; "):               # what the rehearsal measured and couldn't put right
         if t:
-            (undone if asks(x) and (t.startswith(("nobody is seen doing it", "it can't be drawn as planned")) or "reach" in t or "when it happens" in t) else glitches).append(t)
+            said = t.startswith("nobody is seen doing it")           # the words tell a deed, whether or not anybody planned one
+            (undone if said or asks(x) and (t.startswith("it can't be drawn as planned") or "reach" in t or "when it happens" in t) else glitches).append(t)
     if wrong:
         (undone if asks(x) and fault in DEED else glitches).append(wrong)
     return {"performed": list(dict.fromkeys(undone)), "clean": list(dict.fromkeys(glitches))}
@@ -112,7 +113,8 @@ def run(folder, only=None, look=True, beat=print):
                 rows.append(dict(row, left=f"this computer has no drawing of {left[i]}"))
                 continue
             n = here.index(i) + 1
-            rows.append(dict(row, sheet=n, **judge(fixed[n - 1], wrong.get(n, ""), faults.get(n, ""), failed.get(n, ""))))
+            found = judge(fixed[n - 1], wrong.get(n, ""), faults.get(n, ""), failed.get(n, ""))
+            rows.append(dict(row, sheet=n, **found, asks=row["asks"] or bool(found["performed"])))
     out = {"rows": rows, "counts": counts(rows), "looked": bool(look), "sheets": [str(f) for f in sheets]}
     now, before = folder / "exam.json", folder / "exam-before.json"
     if now.exists():
