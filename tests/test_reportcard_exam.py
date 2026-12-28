@@ -127,3 +127,34 @@ def test_a_fix_that_breaks_a_shot_is_told():
     assert exam.compare(before, now) == ([("a", 1, "no pour")], [("a", 2, "hand in the air")])
     text = exam.told(now, before)
     assert "Now right: 1. Now wrong: 1" in text and "- a shot 2: hand in the air" in text
+
+
+def joke(words, state, fault="", wrong="", shows=""):
+    return {"words": words, "joke": "j", "state": state, "fault": fault, "wrong": wrong, "shows": shows}
+
+
+def test_a_dropped_story_teaches_the_next_one():
+    pid = db.insert("projects", name="t", created=0)
+    assert reportcard.lessons() == ""
+    lost = [joke("thirty adults pile on top of you", "open", "relationship", "A lump on a bed. Nobody piles on.", "gus sleep; crowd; bed"),
+            joke("so you crawl after her", "open", "relationship", "Two people peek over a bed.", "gus crawl; bed"),
+            joke("your wife tiptoes in through the window", "open", "camera", "A tiny figure far back.", "wife sneak"), joke("you rip off the blanket", "simpler", shows="gus pull; bed")]
+    for i in range(3):
+        db.insert("videos", project_id=pid, key=f"d{i}", state="rejected", meta=json.dumps({"not_shown": "5 of 8", "drawable": {"story": "s", "jokes": lost}}))
+    text = reportcard.lessons()
+    assert "9 of 12 couldn't be understood" in text and "3 of those stories were dropped for it" in text
+    assert text.index("6 times: two things that had to be joined") < text.index("3 times: it was there, but hidden")
+    assert '"thirty adults pile on top of you" -> A lump on a bed. Nobody piles on.' in text
+    got = reportcard.card()                                                 # and what they were planned with counts like a shot of a finished cartoon
+    assert got[("pose", "crawl")][1:] == (0, 3) and got[("thing", "bed")] == ("badly", 3, 9) and got[("action", "pull")] == ("well", 3, 3)
+    assert "WHY BIG MOMENTS FAILED" in stage.menu() and "WHY BIG MOMENTS FAILED" in stage.menu(new=True)
+    options.save({"report_card": 0})
+    assert "WHY BIG MOMENTS FAILED" not in stage.menu()
+
+
+def test_a_finished_cartoons_test_pictures_arent_counted_twice():
+    pid = db.insert("projects", name="t", created=0)
+    script, look = cartoon([shot(["knock"])] * 4, [marks()] * 4)
+    db.insert("videos", project_id=pid, key="f", script=json.dumps(script), meta=json.dumps({"look": look, "drawable": {"story": "s", "jokes": [joke("w", "open", "acting", "x", "gus knock on door")] * 4}}))
+    assert reportcard.card()[("action", "knock")] == ("well", 4, 4)
+    assert "4 of 4 couldn't be understood" in reportcard.lessons()          # but why they weren't clear is still told
