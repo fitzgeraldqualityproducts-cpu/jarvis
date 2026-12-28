@@ -314,8 +314,9 @@ def prove(video_id, story, moments, lost, problems=lambda s: [], beat=lambda s: 
             if not got:
                 continue
             m = dict(m, words=got[2])
-            pics, bad = tested([m], folder / f"line{i}", beat)
-            if hard(1, bad) or bad and not pics:
+            trial = [q for q in (*rows[:i - 1], m) if q.get("do") or q.get("does") or q.get("shot")]      # with what the moments before it leave behind: alone, Gus had lost his blanket and the crowd (story 37)
+            pics, bad = tested(trial, folder / f"line{i}", beat, {len(trial)})
+            if hard(len(trial), bad) or bad and not pics:
                 continue
             story, rows[i - 1], swaps = got[0], m, swaps - 1
             lines.update({i: f for f in pics.values()})
