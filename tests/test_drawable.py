@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from builder import action, artist, ask, basics, blender, db, drawable, make, moves, options, stage
+from builder import action, artist, ask, basics, blender, db, drawable, jokes, make, moves, options, stage
 
 GUS, WIFE = {"who": "gus", "spot": "left"}, {"who": "wife", "spot": "right"}
 STORY = "You knock on the door, and your wife juggles the chainsaw. You smash it, and she leaves forever because you never listen to her."
@@ -201,3 +201,45 @@ def test_a_close_look_at_a_thing_the_plan_did_not_name_never_stops_a_cartoon():
     x = _shot("You said maybe!", cast=[GUS], things=[{"kind": "phone", "spot": "table", "text": "WEDDING?"}], camera={"shot": "thing"})
     on = stage.order(dict(x, camera=dict(x["camera"], on=None)), "living_room", False, 1.8, "x")["camera"]["on"]
     assert isinstance(on, list) and on[:2] == list(stage.PLACES["living_room"]["spots"]["table"])[:2]
+
+
+def _plan(*cast, **kw):
+    return {"place": "living_room", "camera": {"shot": "wide", "on": "gus"}, "cast": [dict({"spot": "middle", "does": "stand"}, **c) for c in cast], "things": [], **kw}
+
+
+def test_a_reworded_line_keeps_the_people_and_the_furniture_of_its_picture():
+    """Story 39: "crouch down and meow" was Gus alone in an empty room, without the bed and the lump the joke is about."""
+    row = _row("you do the smart thing and meow", who="gus", does="sneak", place="living_room", big=True, joke="he meows beside the bed",
+               shot=_plan({"who": "gus", "spot": "left", "does": "sneak"}, {"who": "wife", "spot": "right"}, things=[{"kind": "bed", "spot": "back"}]),
+               instead={"words": "you do the smart thing, crouch down and meow", "who": "gus", "does": "duck down"})
+    there = jokes.onto(row, {"who": "gus", "does": "duck down"})
+    x = jokes.composed({**row, "shot": there})
+    assert {c["who"]: c["does"] for c in x["cast"]} == {"gus": "duck down", "wife": "stand"} and [t["kind"] for t in x["things"]] == ["bed"]
+    assert {c["who"] for c in jokes.composed(jokes._with(row, {"who": "gus", "does": "duck down"}))["cast"]} == {"gus", "wife"}
+
+
+def test_whoever_the_joke_names_is_in_its_picture():
+    kinds = lambda x: {t["kind"] for t in x["things"]}      # noqa: E731
+    who = lambda x: {c["who"] for c in x["cast"]}      # noqa: E731
+    m = {"words": "you put the bucket back on", "place": "living_room", "who": "gus", "does": "stand", "joke": "He hides from his own wife while the whole goddamn town stares."}
+    assert who(jokes.composed(m)) == {"gus", "wife"} and "crowd" in kinds(jokes.composed(m))
+    assert "crowd" in kinds(jokes.composed({**m, "joke": "", "words": "and all thirty meow at once", "shot": _plan({"who": "gus"})}))
+    m = {**m, "joke": "No wife, only pillows, past his wife's bed.", "words": "and you stand there"}
+    assert who(jokes.composed(m)) == {"gus"} and not kinds(jokes.composed(m)), "she's what isn't there"
+
+
+def test_nobody_still_lies_in_bed_from_three_jokes_ago():
+    bed = [{"kind": "bed", "spot": "middle"}]
+    made = jokes.shots([{"words": "they squash you on the bed", "place": "living_room", "shot": _plan({"who": "gus"}, things=bed, action=[{"who": "gus", "do": "lie", "to": "bed"}])},
+                        {"words": "your wife freezes and stares", "place": "living_room", "shot": _plan({"who": "wife", "spot": "right"}, {"who": "gus", "spot": "left", "does": "gasp"}, things=bed)}])
+    assert [a["do"] for a in made[1]["action"]] == ["lie"] and not made[2].get("action")
+
+
+def test_nobody_crawls_through_the_bed():
+    from pathlib import Path
+    from builder import stage
+    t = stage.tidy(_plan({"who": "gus", "does": "crawl"}, things=[{"kind": "bed", "spot": "back", "size": 1.5}]), "living_room")
+    x = stage.carry([{"place": "living_room", "night": False, "shots": [dict(t, say="you crawl after her")]}])[0]["shots"][0]
+    q = stage.order(x, "living_room", False, 2.0, Path("x"))
+    bed = next(p for k in ("props", "things") for p in q.get(k) or [] if p["kind"] == "bed")
+    assert q["cast"][0]["at"][1] < bed["at"][1] - .75
