@@ -1853,7 +1853,7 @@ def crowd(at, looks, rows=4, seed=2, n=2.0):
                     o = part.copy()                                 # the same mesh, not a new one
                     bpy.context.collection.objects.link(o)
                     o.parent = e
-            e.scale = (1, 1, r.uniform(.85, 1.1))
+            e.scale = (1.3, 1.3, 1.3 * r.uniform(.88, 1.1))           # as tall as the people in front of them: they looked like children
             ph = r.uniform(0, .3)
             for k in range(int(n / .15) + 2):
                 key(e, "location", ph + k * .15, at[2] + (.12 if k % 2 else 0), 2)
