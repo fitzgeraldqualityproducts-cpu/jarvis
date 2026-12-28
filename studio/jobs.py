@@ -398,8 +398,10 @@ def light_tick(busy=lambda: False):
 
 
 def _light_loop(busy):
+    from studio import statusfile
     while not _stop.is_set():
         try:
+            _chore(statusfile.maybe_write, "status file")      # here, so a long render or a pause doesn't hold it up
             light_tick(busy)
         except Exception as e:
             try:
@@ -421,7 +423,7 @@ def start(busy=lambda: False):
     from studio import (abtest, analytics, autopilot, backup, drive, eligibility, experiments, failreview, graph,
                         pipeline, playlists, policy, rollcall, topics)
     pipeline.register()
-    for f in (backup.maybe_run, policy.maybe_check, experiments.maybe_evaluate, topics.expire, topics.maybe_discover, analytics.maybe_run, eligibility.maybe_check, drive.maybe_run,
+    for f in (backup.maybe_run, policy.maybe_check, experiments.maybe_evaluate, experiments.maybe_start, topics.expire, topics.maybe_discover, analytics.maybe_run, eligibility.maybe_check, drive.maybe_run,
               rollcall.maybe_run, autopilot.maybe_make, playlists.maybe_sync, abtest.maybe_run, failreview.maybe_write,
               graph.maybe_run):
         if f not in IDLE:

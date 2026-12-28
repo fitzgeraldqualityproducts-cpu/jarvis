@@ -212,19 +212,19 @@ def request(video_id, fr):
         # 5 -> 5 -> 4), so another round would only spend a re-render and 2-4 calls; the best cut is kept instead
         return False
     if done >= rounds():
-        return _peak_round(video_id, fr, meta, n, done)
+        return _opening_round(video_id, fr, _peak_round(video_id, fr, meta, n, done))
     want = flagged(fr, n)
     major = flagged(dict(fr or {}, problems=[p for p in (fr or {}).get("problems") or [] if p.get("severity") == "major"]), n)
     score = (fr or {}).get("score")
     # a major picture problem always gets a round; minor ones only on a weak Short (score under MINOR_BELOW), so a
     # good Short with a small note doesn't spend the extra Claude calls
     if not want or not (major or (isinstance(score, (int, float)) and score < MINOR_BELOW)):
-        return False
+        return _opening_round(video_id, fr, False)
     redo = {str(k): issue for k, issue in sorted(want.items())}
     hist = list(meta.get("redo_history") or []) + [{"round": done + 1, "scenes": [k + 1 for k in sorted(want)],
                                                     "score": (fr or {}).get("score")}]
     db.set_video(video_id, meta=json.dumps(dict(meta, redo=redo, redo_round=done + 1, redo_history=hist)))
-    return True
+    return _opening_round(video_id, fr, True)
 
 
 # ---------- keep the best cut (Connor's pick 2, 2026-12-19) ----------
@@ -246,6 +246,8 @@ def _helped(meta, fr):
     """Did the last redo round raise the final review's score? (True when unknown.)"""
     hist = meta.get("redo_history") or []
     before, now = (_score(hist[-1]) if hist else None), _score(fr)
+    if before is not None and now == before and hist[-1].get("hook") is not None:       # a better opening counts too
+        return _hook(fr) - float(hist[-1]["hook"]) >= HOOK_GAIN
     return before is None or now is None or now > before
 
 
@@ -279,7 +281,7 @@ def remember_cut(video_id, fr):
         score, best = _score(fr), meta.get("best_cut") or {}
         if score is None or not v.get("path") or not Path(v["path"]).is_file():
             return False
-        if best and _score(best) is not None and _rank(fr) <= _best_rank(best):
+        if best and _score(best) is not None and not _beats(meta, fr, best):
             return False
         src = Path(v["path"])
         folder = src.parent / BEST_DIR
@@ -332,6 +334,20 @@ def _best_rank(best):
     return (_score(best), -_majors(best.get("final_review")))
 
 
+def _beats(meta, fr, best):
+    """Is this cut better than the kept one? By score and major problems (_rank); after a round for it, also a cut
+    without a broken picture over one that has one, and on a tie a clearly better opening picture."""
+    if meta.get("broken_round"):
+        from studio import script, strictness
+        was, now = (bool(script.broken_issues(x)) for x in (best.get("final_review"), fr))
+        if was != now and (_score(fr) or 0) >= strictness.LOOSE_REVIEW_MIN:
+            return was
+    a, b = _rank(fr), _best_rank(best)
+    if a == b and meta.get("opening_round"):
+        return _hook(fr) - _hook(best.get("final_review")) >= HOOK_GAIN
+    return a > b
+
+
 def restore_best(video_id):
     """When the latest cut scored lower than the best kept cut, puts the best one back (file, cover, render notes,
     review). True when it did: then QA should run again on it. Never raises."""
@@ -345,7 +361,7 @@ def restore_best(video_id):
         best, last = meta.get("best_cut") or {}, meta.get("final_review")
         now = _score(last)
         bp = Path(best.get("path") or "")
-        if not best or _score(best) is None or now is None or _rank(last) > _best_rank(best) or not bp.is_file() \
+        if not best or _score(best) is None or now is None or _beats(meta, last, best) or not bp.is_file() \
                 or not v.get("path"):
             return False
         # a tie, also in major problems (Short 115, 2026-12-20: 5 vs 5), keeps the earlier cut: the redo didn't help, and redrawn pictures
@@ -417,6 +433,141 @@ def _peak_round(video_id, fr, meta, n, done):
     db.set_video(video_id, meta=json.dumps(dict(meta, redo={str(k): PEAK_TAG + why}, redo_round=done + 1,
                                                 peak_round=True, redo_history=hist)))
     return True
+
+
+# ---------- a weak opening gets one more picture (Connor's pick, 2026-12-28) ----------
+# About 7 in 10 viewers swipe away in the first seconds, and Short 137 was in line with an opening the review gave 4/10
+# ("a calm, ordinary forest-road picture"). The review now also says which picture would stop a thumb there, and the
+# first scene is drawn again from that, once per Short, in the same round as any other picture. The pass mark is
+# unchanged, and a cut that comes out worse isn't kept.
+OPENING_TAG = "OPENING: "
+OPENING_WEAK = 5         # "visual_hook" at or under this when the review also says it wouldn't stop a scroller...
+OPENING_POOR = 4         # ...or at or under this whatever it says
+HOOK_GAIN = 2            # points a new opening must gain to win a tie: less is the review's own wobble
+
+
+def _hook(fr):
+    h = (fr or {}).get("visual_hook")
+    return float(h) if isinstance(h, (int, float)) else 0.0
+
+
+def weak_opening(fr):
+    h = (fr or {}).get("visual_hook")
+    if not isinstance(h, (int, float)) or _cfg("opening_repair", True) is False:
+        return False
+    return h <= OPENING_POOR or (h <= OPENING_WEAK and ((fr or {}).get("phone") or {}).get("stops_scroll") is False)
+
+
+def _opening_round(video_id, fr, asked):
+    """Adds the first scene to the round just asked for (asked), or asks for one of its own. Returns whether there is
+    a round."""
+    from studio import db
+    meta = json.loads(db.video(video_id)["meta"] or "{}")
+    if meta.get("opening_round") or not weak_opening(fr) or not meta.get("scenes"):
+        return asked
+    redo = dict(meta.get("redo") or {}) if asked else {}
+    redo["0"] = OPENING_TAG + str(fr.get("opening_picture") or "")[:150]
+    hist = list(meta.get("redo_history") or [])
+    if asked:
+        hist[-1] = dict(hist[-1], scenes=sorted(set(hist[-1].get("scenes") or []) | {1}), hook=_hook(fr))
+    else:
+        meta["redo_round"] = int(meta.get("redo_round") or 0) + 1
+        hist.append({"round": meta["redo_round"], "scenes": [1], "score": fr.get("score"), "hook": _hook(fr)})
+    db.set_video(video_id, meta=json.dumps(dict(meta, redo=redo, redo_history=hist, opening_round=True)))
+    return True
+
+
+def redo_plan(scene, line, issue):
+    """(scene to draw from, what was wrong) for a PEAK or OPENING redo, else None. The planner's own description of the
+    picture is left out: it would win over the new words."""
+    sc = {k: v for k, v in scene.items() if k != "picture"} if isinstance(scene, dict) else {}
+    if issue.startswith(PEAK_TAG):
+        return dict(sc, art=peak_words(sc, line)), issue[len(PEAK_TAG):]
+    if issue.startswith(OPENING_TAG):
+        words = issue[len(OPENING_TAG):].strip()
+        if words:                                 # another picture altogether: the old one's fixed looks don't apply
+            return dict({k: v for k, v in sc.items() if k not in ("look", "things", "setting", "real")}, art=words), ""
+        return dict(sc, art=peak_words(sc, line)), ""
+    return None
+
+
+# ---------- a finished Short held for a broken picture (Connor's pick, 2026-12-28) ----------
+
+def broken_request(video_id):
+    """Asks for the broken pictures of a finished Short to be made again, once. False when that was already done."""
+    from studio import db, script
+    meta = json.loads(db.video(video_id)["meta"] or "{}")
+    fr = meta.get("final_review") or {}
+    if meta.get("broken_round"):
+        return False
+    bad = [dict(p, kind="broken") for p in fr.get("problems") or [] if script.broken_issues({"problems": [p]})]
+    want = flagged(dict(fr, problems=bad), len(meta.get("scenes") or []))
+    if not want:
+        return False
+    done = int(meta.get("redo_round") or 0)
+    hist = list(meta.get("redo_history") or []) + [{"round": done + 1, "scenes": [k + 1 for k in sorted(want)],
+                                                    "score": fr.get("score"), "broken": True}]
+    db.set_video(video_id, meta=json.dumps(dict(meta, redo={str(k): v for k, v in sorted(want.items())},
+                                                redo_round=done + 1, redo_history=hist, broken_round=True)))
+    return True
+
+
+# ---------- small faults in the words on screen (Connor's pick, 2026-12-28) ----------
+# Shorts 120, 121 and 133 were finished, rendered videos thrown away for good over a few words on the screen. Once per
+# Short, the scenes with the fault are shown again with their picture and captions only (no counter, card or diagram);
+# writing that is still inside a redrawn picture gets another scene's picture there. Nothing is loosened: the same checks
+# run again, and a Short that still fails is stopped as before.
+PLAIN_TAG = "PLAIN: "
+BORROW_TAG = "BORROW: "
+SMALL_FAULTS = ("words on screen read back", "on-screen numbers match the script", "text layers don't overlap")
+FAULT_AT = re.compile(r"\bat (\d+(?:\.\d+)?) s\b")
+FAULT_SCENE = re.compile(r"\bscene (\d+)\b")
+SCREEN_KEYS = ("value", "right", "left", "label", "text", "from", "to", "unit", "items", "current", "count_from", "sub",
+               "span", "spot", "low", "high")
+
+
+def repair_request(video_id, failed):
+    """True when every failing check is a small fault in the words on screen that can be traced to its scenes: those are
+    set to be shown without extra text, and the Short is rendered and checked again (once)."""
+    from studio import db
+    if not failed or any(c.get("name") not in SMALL_FAULTS for c in failed) or _cfg("repair_small_faults", True) is False:
+        return False
+    meta = json.loads(db.video(video_id)["meta"] or "{}")
+    n, rep = len(meta.get("scenes") or []), meta.get("render") or {}
+    starts = rep.get("line_starts") or []
+    if meta.get("repair_round") or not n or not starts:
+        return False
+    card = ((rep.get("core_rules") or {}).get("end_card") or {}).get("start")
+    want = set()
+    for c in failed:
+        detail = str(c.get("detail") or "")
+        if c["name"] == SMALL_FAULTS[0]:
+            times = [float(t) for b in meta.get("screen_block") or [detail] for t in FAULT_AT.findall(str(b))]
+            if card is not None and any(t >= float(card) for t in times):
+                return False                      # on the end card: there is no scene to change
+            found = {scene_at(t, starts) for t in times}
+        else:
+            found = {int(k) - 1 for k in FAULT_SCENE.findall(detail)}
+        found = {min(k, n - 1) for k in found if k is not None and k >= 0}
+        if not found:
+            return False
+        want |= found
+    # its picture was already redrawn for the writing in it (text_request), and the writing is still there
+    printed = {scene_at(s.get("t", 0), starts) for s in meta.get("screen_stray") or []} if meta.get("text_redo_round") else set()
+    redo = {str(k): BORROW_TAG + "writing in the picture" if k in printed else PLAIN_TAG + "words on the screen"
+            for k in sorted(want)}
+    db.set_video(video_id, meta=json.dumps(dict(meta, redo=redo, repair_round=1, plain_scenes=sorted(want))))
+    return True
+
+
+def plain_scenes(meta, n):
+    """The scenes this render shows without extra text. Only inside a redo round: a new make starts afresh."""
+    return {int(k) for k in (meta or {}).get("plain_scenes") or [] if 0 <= int(k) < n} if pending(meta) else set()
+
+
+def without_text(scene):
+    sc = {k: v for k, v in scene.items() if k not in SCREEN_KEYS} if isinstance(scene, dict) else {}
+    return dict(sc, type="headline", text="", no_carry=True)
 
 
 def peak_words(scene, line):
@@ -593,12 +744,12 @@ def apply_redo(video_id, scenes, lines, raws, photos, used, look, meta):
     attempt = int((meta or {}).get("redo_round") or 1)
     ahead = []
     for k, issue in sorted(want.items()):         # the same calls as below, painted in one go
-        if k not in raws or space.redrawable(photos.get(k)) or covered_only(issue):
+        if k not in raws or covered_only(issue) or issue.startswith((PLAIN_TAG, BORROW_TAG)) or \
+                space.redrawable(photos.get(k)) and not issue.startswith(OPENING_TAG):
             continue
-        if issue.startswith(PEAK_TAG):
-            sc = dict(scenes[k]) if isinstance(scenes[k], dict) else {}
-            ahead.append((k, {"scene": dict(sc, art=peak_words(sc, lines[k] if k < len(lines) else "")),
-                              "issue": issue[len(PEAK_TAG):], "attempt": attempt}))
+        new = redo_plan(scenes[k], lines[k] if k < len(lines) else "", issue)
+        if new:
+            ahead.append((k, {"scene": new[0], "issue": new[1], "attempt": attempt}))
         else:
             ahead.append((k, {"issue": issue, "attempt": attempt + 10 if issue.startswith(TEXT_TAG) else attempt}))
     prepaint(video_id, scenes, lines, look, ahead)
@@ -607,7 +758,9 @@ def apply_redo(video_id, scenes, lines, raws, photos, used, look, meta):
             continue
         old = raws[k]
         info = photos.get(k) or {}
-        if space.redrawable(info):
+        if issue.startswith(PLAIN_TAG):           # same picture; only its extra text goes (plain_scenes)
+            continue
+        if space.redrawable(info) and not issue.startswith((OPENING_TAG, BORROW_TAG)):
             got = space.variant(video_id, scenes, k, attempt)
             if got:
                 raws[k] = got
@@ -619,17 +772,21 @@ def apply_redo(video_id, scenes, lines, raws, photos, used, look, meta):
                 raws[k] = got
                 done.append(k + 1)
             continue
-        peak = issue.startswith(PEAK_TAG)
-        if peak:                                  # fix 2: drawn from what is said, not the words that failed
-            sc = dict(scenes[k]) if isinstance(scenes[k], dict) else {}
-            line = lines[k] if k < len(lines) else ""
-            sc2 = dict(sc, art=peak_words(sc, line))
-            got, how = redo(video_id, scenes[:k] + [sc2] + scenes[k + 1:], lines, k, raws, look,
-                            issue=issue[len(PEAK_TAG):], attempt=attempt)
+        new = redo_plan(scenes[k], lines[k] if k < len(lines) else "", issue)
+        if issue.startswith(BORROW_TAG):          # its redrawn picture had writing in it again
+            from studio import engines
+            others = {j: p for j, p in raws.items() if j != k and Path(str(p)) != Path(str(old))}
+            got, how = _art().no_blank(scenes, others, k, engines.outputs_dir("videos", str(video_id), "art"))
+            got = None if how == "plain" else got
+        elif new:                                 # fix 2: drawn from what is said, not the words that failed
+            got, how = redo(video_id, scenes[:k] + [new[0]] + scenes[k + 1:], lines, k, raws, look,
+                            issue=new[1], attempt=attempt)
+            if issue.startswith(OPENING_TAG) and how != "redone":
+                continue                          # nothing better came out: its own picture beats a borrowed one
         else:                                     # a lettering redo gets fresh seeds of its own
             got, how = redo(video_id, scenes, lines, k, raws, look, issue=issue,
                             attempt=attempt + 10 if issue.startswith(TEXT_TAG) else attempt)
-        if how != "redone" and own_photo(video_id, scenes, k, raws, photos):
+        if how != "redone" and not issue.startswith(BORROW_TAG) and own_photo(video_id, scenes, k, raws, photos):
             done.append(k + 1)
             continue
         if got and Path(str(got)) != Path(str(old)) and issue.startswith(COVERED_TAG):

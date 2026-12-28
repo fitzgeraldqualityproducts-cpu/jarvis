@@ -254,7 +254,7 @@ def look(video_id, m="block", labelled=False, name="final_review.png"):
             phone_shape += ', "peak_visual": 0, "peak_why": "..."'
     story = ('"realistic": true, "story": {"answers_question": true, "slideshow": false, "diagrams_visible": true,\n'
              '"payoff_clear": true, "ending_natural": true}, "sections": {"hook": "likely holds: ...", "...": "..."}')
-    improve = '"improve": {"script": "...", "pictures": "..."}' + phone_shape
+    improve = '"improve": {"script": "...", "pictures": "..."}, "opening_picture": "..."' + phone_shape
     if labelled:
         kinds = "\n".join(f'- "{k}": {what}' for k, what in KINDS.items())
         shape = (f'Work in this order. FIRST list the problems, most serious first, each with the one "kind" that fits best:\n{kinds}\n'
@@ -300,6 +300,9 @@ would stay through it and why, from what you see; these are guesses, not measure
 {NEXT_LABELLED if labelled else ""}NEXT TIME: "improve": {{"script": one concrete change to the WRITING that would lift a future Short like this
 one, "pictures": one concrete change to the PICTURES}}, each one short sentence a writer or picture planner can act on
 ("open on the object itself, not a wide landscape"), never "make it better"; "" when there is nothing to change.
+"opening_picture": when "visual_hook" is 5 or lower, the first picture that WOULD stop a thumb for this Short's opening
+line, in 8-20 words: one real thing a camera could photograph, showing the surprise itself (its size, danger or
+strangeness), with no text in it. "" when "visual_hook" is 6 or higher.
 {phone_ask}Say only what you can actually see. "major" means a viewer would notice and it hurts trust or understanding;
 small style preferences are "minor". If everything is fine, give no problems.
 
@@ -327,6 +330,8 @@ small style preferences are "minor". If everything is fine, give no problems.
               if isinstance(ans, dict) and isinstance(ans.get("story"), dict) else {}),
            "visual_hook": _num(ans, "visual_hook"), "retention_guess": _sections(ans), "problems": probs[:12],
            **({"improve": _improve(ans)} if _improve(ans) else {}),
+           **({"opening_picture": " ".join(str(ans["opening_picture"]).split())[:150]}
+              if isinstance(ans, dict) and str(ans.get("opening_picture") or "").strip() else {}),
            "frame_lines": [k for _t, k in when],          # frame n shows line frame_lines[n-1] (None: first frame)
            "major": sum(p["severity"] == "major" for p in probs), "mode": m, "frames": len(when)}
     res["ok"] = not (m == "block" and res["major"])

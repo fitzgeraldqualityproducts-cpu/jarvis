@@ -1,6 +1,7 @@
 """Experiments: one variable at a time, a fixed number of Shorts per arm, and a result only when the
 difference is clear. A finished experiment becomes a SUGGESTION for Connor; nothing changes by itself.
-Experiments start only when Connor starts one (`python -m studio experiment start hook_style`).
+Connor picked "always run one small test" (2026-12-28), so the next one in AUTO starts by itself when none is running
+(config "auto_tests": false = only the ones Connor starts: `python -m studio experiment start hook_style`).
 
   CATALOG     the experiments the studio knows how to run (each changes one thing in the script prompt)
   start(name) / stop()           one experiment at a time
@@ -21,10 +22,12 @@ from studio import db
 CATALOG = {
     "hook_style": {
         "variable": "the hook's shape",
-        "arms": {"question": "Make line 1 a question the Short then answers (still with its number in the first "
-                             "words).",
-                 "number": "Make line 1 a plain statement that leads with the surprising number itself (not a "
-                           "question)."},
+        "arms": {"question": "Make line 1, and every one of the 5 hooks, one question the Short then answers. The question "
+                             "word comes first (how, what, could, would...); no statement before it.",
+                 "number": "Make line 1, and every one of the 5 hooks, OPEN on a surprising number from the facts: the "
+                           "number is in the first three words, as a short statement, and a very short question "
+                           "follows it (\"36,000 feet up, in a T-shirt. How cold is it?\"). Never the number "
+                           "that is the Short's answer."},
         "per_arm": 6,
     },
     "length": {
@@ -267,6 +270,38 @@ def maybe_evaluate(now=None):
     return evaluate(now)
 
 
+# Connor, 2026-12-28: "always run one small test". Every hook posted so far was a question, so nothing could be learned
+# about the others. Only tests that change the writing, one at a time; not the ones Connor stopped (very short, music),
+# nor the dark first frame, which the opening check turns down.
+AUTO = ("hook_style", "length")
+AGAIN_AFTER = 60 * 86400
+
+
+def next_auto(now=None):
+    """The test to start next: one that never ran, else the one that finished longest ago; None when there is none."""
+    now = now or time.time()
+    last = {}
+    for r in db.q("SELECT name, status, ended FROM experiments ORDER BY id"):
+        last[r["name"]] = r
+    for name in AUTO:
+        if name not in last:
+            return name
+    done = [(float(last[n]["ended"] or 0), n) for n in AUTO if last[n]["status"] == "done"]     # a stopped one stays stopped
+    return min(done)[1] if done and now - min(done)[0] >= AGAIN_AFTER else None
+
+
+def maybe_start(now=None):
+    """Background chore: starts the next test when none is running. Returns its name, or None."""
+    from studio import config, jobs
+    g = config.general()
+    if not config.enabled() or not g["autopilot"] or g.get("auto_tests", True) is False or jobs.paused() or running():
+        return None
+    name = next_auto(now)
+    if name:
+        start(name, now)
+    return name
+
+
 def status_text():
     r = running()
     if not r:
@@ -281,11 +316,11 @@ def status_text():
         f"{a} {list(assign.values()).count(a)} Shorts" for a in r["arms"])
 
 
-LABELS = {"hook_style": "Hook: question vs number", "length": "Length: 50-54 vs 56-60 words",
+LABELS = {"hook_style": "Hook: question vs number", "length": "Length: 52-54 vs 55-57 words",
           "very_short": "Very short (about 20 s) vs normal", "music": "Music vs no music",
           "first_frame": "Bright vs dark first frame"}
 ARM_LABELS = {"very_short": "about 20 s", "standard": "normal", "music": "with music", "no_music": "no music",
-              "question": "question", "number": "number", "short": "50-54 words", "long": "56-60 words",
+              "question": "question", "number": "number", "short": "52-54 words", "long": "55-57 words",
               "bright": "bright", "dark": "dark"}
 SHOW_DONE_FOR = 30 * 86400          # a finished test stays on the dashboard this long
 
