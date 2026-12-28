@@ -24,6 +24,8 @@ SAYS = {k: re.compile(v, re.I) for k, v in {
 ENDS = {"shiver": re.compile(r"\bwarm(?:s|ed|ing)? (?:\w+ )?(?:up|again)\b|\bfinally warm\b|\bthaw\w*|\bhot (?:bath|shower|chocolate|cocoa)\b|\bby the fire\b", re.I), "sweat": re.compile(r"\bcool(?:s|ed)? (?:down|off)\b", re.I),
         "wet": re.compile(r"\b(?:dries|dried|dry again|towel\w*)\b", re.I)}
 GETS_UP = re.compile(r"\b(?:stand\w*|stood|gets? up|got up|jump\w*|leap\w*|r[ua]n\w*|walk\w*|ris(?:e|es)|rose|go|goes|went|storm\w*|leav\w*|left|chas\w*)\b", re.I)
+KNEELS = re.compile(r"\b(?:on|to|onto) (?P<whose>your|his|her|their|both) (?:hands and )?knees\b", re.I)
+RUNS_DOWN = re.compile(r"\b(?:cake|frosting|icing|cream|sauce|syrup|sweat|tears?|water|rain|milk|snot|nose|makeup|mascara|paint|glue|soup|gravy|ketchup|mustard|it)(?: (?:is|are|was|just|still|slowly))* (?:runs?|running|ran|drips?|dripping) (?:down|off|into|from)\b", re.I)
 UPPER = ("wave", "panic", "scream", "pour", "hold", "raise", "point", "facepalm", "shrug", "call", "announce", "cry", "laugh", "think", "nod", "shake head", "type", "cut", "eat", "swat", "throw", "drop", "look around", "reach", "stand", "hips", "knock",
          "shiver", "wipe sweat", "fan")                             # gestures that leave the legs alone, as in blender_worker.UPPER
 STILL = ("stand", "hold", "hips", "look around", "carry", "kneel", "hug", "sit")      # says nothing about the legs: somebody on their knees stays there
@@ -65,6 +67,19 @@ def _soaked(x):
     return {a.get("to") if a["do"] == "pour" else a.get("who") for a in x.get("action") or [] if a["do"] == "pour" and a.get("what") in ("glass", "bucket", "bottle") or a["do"] in ("lie", "sit") and a.get("to") == "bathtub"} | {a.get("to") for a in x.get("action") or [] if a["do"] == "lay" and a.get("what") == "bathtub"}
 
 
+def _kneeler(x, say, here):
+    """Who the words, or what the story says happens here, put on their knees."""
+    for text in (say, x.get("deed") or ""):
+        m = KNEELS.search(text)
+        if m and "gus" in here and (m["whose"].lower() == "your" or len(here) == 1):
+            return "gus"
+        if m and x.get("doer") in here:
+            return x["doer"]
+        if m and len(here) == 1:
+            return here[0]
+    return None
+
+
 def carry(scenes):
     """See the top. A memory or something imagined changes nothing in what comes after."""
     from builder import stage
@@ -97,6 +112,10 @@ def carry(scenes):
                         body.pop(k, None), mine.pop(k, None)
                 then = (c.get("next") or {}).get("does")
                 c = dict(c, body=body) if body else {k: v for k, v in c.items() if k != "body"}
+                if c["does"] == "run" and RUNS_DOWN.search(say) and not re.search(r"\b(?:you|he|she|they|gus) (?:\w+ )?(?:runs?|ran)\b", say, re.I):
+                    c = dict(c, does="stand")                       # the cake runs down his face, not he down the street (cartoon 45, shot 36)
+                if who == _kneeler(x, say, here) and c["does"] in (*STILL, *UPPER):      # "you confess on your knees" (cartoon 45, shot 37): the plan only had him scream
+                    knees.add(who)
                 if who in knees and (GETS_UP.search(say) and who == "gus" or who in busy or c["does"] not in (*STILL, *UPPER) or then in ("stand up", *stage.GOES, *stage.FLAT)):
                     knees.discard(who)
                 if who in knees and c["does"] != "kneel":

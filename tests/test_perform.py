@@ -322,3 +322,34 @@ def test_a_slap_in_ones_own_face_lands_on_it():
 def test_whoever_picks_up_something_written_shows_it_to_us():
     x = _order(_shot("you pick up the card", cast=[GUS], action=[{"who": "gus", "do": "pick up", "what": "paper", "text": "KEVIN"}]))
     assert abs(x["cast"][0]["beats"]["root"][-1][3]) <= 12
+
+
+def test_a_car_comes_through_the_wall_and_so_does_a_person():
+    """Cartoon 45, shot 31: "your brother drives his car through the wall" was refused, and the two of them only stood there."""
+    him = {"who": "brother", "spot": "right"}
+    for act in ({"who": "brother", "do": "break through", "to": "wall", "with": "car"}, {"who": "brother", "do": "drive", "what": "car", "to": "wall"}, {"who": "brother", "do": "crash", "what": "car", "to": "house"}):
+        x = _shot("he drives it through the wall", cast=[GUS, him], action=[act])
+        a, = x["action"]
+        assert (a["do"], a["what"], a["to"]) == ("drive through", "car", "wall") and not x.get("refused"), act
+    o = _order(x)
+    car = next(q for q in o["objects"] if q["kind"] == "car")["events"][0]["path"]
+    assert car[0][2] > action.WALL_Y + 1 and car[-1][2] < action.WALL_Y + .3, "from behind the wall into the room"
+    assert next(q for q in o["objects"] if q["kind"] == "hole")["events"][0]["do"] == "appear"
+    x = _shot("you run straight through the wall", cast=[GUS], action=[{"who": "gus", "do": "break through", "to": "wall"}])
+    root = _order(x)["cast"][0]["beats"]["root"]
+    assert root[0][2] > action.WALL_Y > root[-1][2]
+    x = _shot("the car hits him", "street", cast=[GUS], action=[{"who": "car", "do": "crash into", "to": "gus"}])
+    assert x["action"][0]["do"] == "run over"
+
+
+def test_jumping_off_the_roof_ends_on_the_lawn():
+    x = _shot("you jump off the roof", "rooftop", cast=[GUS], action=[{"who": "gus", "do": "jump off", "to": "roof"}])
+    c = _order(x, "rooftop")["cast"][0]
+    assert not x.get("refused") and c["shift"][0][3] == 0 and c["shift"][-1][3] < -3
+    assert _shot("you jump off the couch", cast=[GUS], action=[{"who": "gus", "do": "jump off", "to": "couch"}]).get("refused")
+
+
+def test_the_words_put_him_on_his_knees_and_a_cake_that_runs_doesnt_make_him_run():
+    shots = _carried("kitchen", _shot("so you confess, on your knees", "kitchen", cast=[dict(GUS, does="scream")]), _shot("I forgot!", "kitchen", cast=[dict(GUS, does="raise")]), _shot("the cake is running down your face", "kitchen", cast=[dict(GUS, does="run")]))
+    does = [s["cast"][0]["does"] for s in shots]
+    assert does[:2] == ["kneel", "kneel"] and does[2] != "run"

@@ -23,10 +23,10 @@ VERBS = {
     "press": ("to", "presses", ("point", "reach", "knock")), "explode": ("to", "explodes", ()),
     "drop": ("what", "drops", ("drop",)), "snap": ("what", "snaps in two", ("pull",)), "hide": ("what", "stuffs under their clothes:", ("hold", "hug")), "kiss": ("to", "kisses", ("hug", "eat")), "lean out": ("to", "leans out of", ("wave", "scream", "point")),
     "break through": ("to", "crashes through", ("run", "kick", "shove")), "pile on": ("to", "lands on top of", ("jump", "fall", "hug", "fly")),
-    "run over": ("what to", "drives over", ("jump",)), "land on": ("what to", "lands on", ("crawl", "duck down", "fall"))}
+    "run over": ("what to", "drives over", ("jump",)), "drive through": ("to", "comes crashing through", ("run", "drive", "point")), "land on": ("what to", "lands on", ("crawl", "duck down", "fall"))}
 VERBS.update(relations.VERBS)
 VERBS.update(perform.VERBS)
-ALONE = ("explode", "run over", "land on", *relations.ALONE)       # the thing does it, nobody has to
+ALONE = ("explode", "run over", "land on", "drive through", *relations.ALONE)       # the thing does it, nobody has to
 # what a thing measures: width, depth, height, and how high its middle is above its own origin
 SIZES = {"notice": (.54, .02, .36, 0), "sign": (.56, .04, .84, .42), "paper": (.36, .02, .44, .16), "phone": (.08, .02, .15, 0), "remote": (.07, .03, .2, .03), "hammer": (.27, .13, .44, .07), "pan": (.27, .45, .05, .02),
          "bottle": (.09, .09, .35, .17), "glass": (.08, .08, .2, .1), "vase": (.25, .25, .37, .18), "pillow": (.52, .2, .36, .18), "bucket": (.25, .25, .22, .11), "cake": (.3, .3, .25, .12), "pizza": (.4, .4, .03, .02), "money": (.18, .1, .04, .02),
@@ -36,6 +36,7 @@ SIZES = {"notice": (.54, .02, .36, 0), "sign": (.56, .04, .84, .42), "paper": (.
          "door": (.94, .08, 2.06, 1.0), "window": (.98, .1, .82, 1.36), "wall": (2.0, .1, 2.2, 1.35), "screen": (.6, .1, .5, .2), "fridge": (.78, .72, 1.9, .95), "water cooler": (.36, .36, 1.45, .7), "table": (.92, .92, .39, .2), "counter": (1.8, .66, .92, .46),
          "car": (2.3, 1.06, 1.05, .5), "police car": (2.3, 1.06, 1.12, .5), "truck": (3.6, 1.3, 1.85, .9), "thermostat": (.42, .07, .46, 0)}
 VEHICLES = ("car", "police car", "truck")
+HOUSE = ("house", "living room", "kitchen", "garage", "building", "front of the house", "room", "office", "wall of the house", "side of the house")      # driven into: it's a wall that gives way
 WORN = "#8a5a33"                 # an old hammer or pan: brown
 SNAPS = {"hammer": "z", "knife": "z", "pan": "y", "remote": "y", "notice": "x", "paper": "x", "cookie": "x", "sign": "z"}      # what breaks in two in the hands, and along which side it is long
 WALLED = ("door", "window", "wall")                                # drawn as a wall right behind the people
@@ -50,7 +51,7 @@ BREAKS = ("smash", "explode")
 HOLE = 2.4                       # a hole somebody makes in a wall: big enough to look through
 BURIES = .4                                                        # a thing with a front bigger than this (square metres) buries whoever it lands on
 HANDS_ON_FACE = ("facepalm", "gasp", "call", "eat", "think", "type", "hug", "sleep", "fall", "fly", "carried", "cry", "climb", "hang", "crawl", "kneel", "announce")
-WORDS = {"attach": 7, "throw": 5, "give": 5, "put": 6, "sit": 2, "explode": 3, "slam": 3, "get stuck": 3, "kiss": 5, "run over": 5, "land on": 3, "snap": 4, "lean out": 3, "drop": 3, "hide": 5, "break through": 4, "pile on": 3, **relations.WORDS, **perform.WORDS}             # an action takes time: at least this many words in its shot (otherwise 5)
+WORDS = {"attach": 7, "throw": 5, "give": 5, "put": 6, "sit": 2, "explode": 3, "slam": 3, "get stuck": 3, "kiss": 5, "run over": 5, "land on": 3, "snap": 4, "lean out": 3, "drop": 3, "hide": 5, "break through": 4, "drive through": 4, "pile on": 3, **relations.WORDS, **perform.WORDS}             # an action takes time: at least this many words in its shot (otherwise 5)
 PACE = 3.8                                                         # words said in a second
 MOST = 2                                                           # actions in one shot
 JOLTS, JOLT = ("hit", "kick", "push", "slap", "poke", "shake"), .012         # who gets this moves at least so much of the picture's height within a third of a second
@@ -62,6 +63,7 @@ ACTIONS THAT TOUCH SOMETHING go in the shot's "action", not in "does": [{"who", 
 It's then shown from beginning to end: they get there, the hand closes on it, it goes along, and it stays where and how it was left in every later shot.
 - do = pick up (what) | attach (what, to: door, wall, a person, or a thing: tapes or hangs it there) | tear off (what: something attached) | put (what, to: a spot, "floor", on a thing, or a person: a bucket, pan, cone, cake, box ... goes on their head and stays on in every later shot until somebody does "tear off" with it) | throw (what, to: a person,
   thing, wall or window) | smash (to: the thing; with: hammer, pan or empty for the fist; it breaks and stays broken) | hit (to: person or thing; with) | kick (to; ends "opens" for a door) | push (to: person or thing) | break through (to: door; with: a thing they bring in, like a fridge; they crash through the shut door, it falls flat and whoever else runs in the shot comes in behind) |
+  drive through (what: car, police car or truck, to: wall; who = the driver, or empty; it comes crashing through the wall into the room and a big hole stays; leave "what" empty and somebody runs through the wall themselves) |
   pile on (to: person; everybody else in the shot lands on top of them, in a heap on the floor) | drag (to: person or thing; a person is pulled along upright by the arm; only when the words say ankles or feet, ends "by the ankles") |
   give (what, to: person) | open, close, slam (to: door or window; open with ends "kicked": the foot does it) | sit (to: toilet, bathtub, couch, chair, bed, stool) | lie (to: bathtub or bed) | get stuck (to: window; ends "legs" shows only the kicking legs from inside,
   else head and arms from outside) | pour (what: bucket, bottle or glass, to: person or thing) | press (to: a thing or button; with: remote) | explode (to: the thing; nobody does it, leave "who" empty) |
@@ -161,6 +163,19 @@ def tidy(rows, cast, things, place, spots, people, refused=None):
         if body:                                                    # "his forehead": whose, and where on them
             r = dict(r, to=body[0], **({"what": None} if not r.get("to") else {}))
         what, to, tool = _name(r.get("what")), _name(r.get("to")), _name(r.get("with"))
+        if do == "jump off" and place != "rooftop":                 # off a table or a couch: the leap itself
+            no(asked_for, "somebody only jumps off a roof, in the place rooftop; elsewhere they leap with \"does\"")
+            continue
+        if do == "jump off":
+            what = to = tool = None
+        if do in ("break through", "drive through"):                # a car, or somebody running, comes straight through the wall
+            ride = next((k for k in (what, tool, to, _name(r.get("who"))) if k in VEHICLES), None)
+            into = "door" if "door" in (to, what) and not ride else "wall"
+            goal = next((k for k in (to, what) if k and k not in VEHICLES), None)
+            if goal in people and goal != who and ride:             # driven into somebody
+                do, what, to, tool = "run over", ride, goal, None
+            elif goal in (None, "wall", *HOUSE, *(("door", "window") if ride else ())):
+                do, what, to, tool = "drive through", ride or ("car" if do == "drive through" else None), into, None
         if to in people and to != who and do in ("put", "attach", "slap", "press", "push", "hit", "give") and perform.LABEL.search(str(r.get("what") or "")):
             here = next((c["spot"] for c in cast if c["who"] == to), None)      # a name tag slapped on somebody stays on their chest, big enough to read
             old = next((t for t in things if t["kind"] == "tag" and (t["spot"] == here or t["text"] == r.get("text") or not r.get("text"))), None)
@@ -275,10 +290,15 @@ def tidy(rows, cast, things, place, spots, people, refused=None):
             continue                                                # there's nothing to touch there: the gesture says it
         if do == "attach" and to in (*FLOOR, *spots) and not can(to):
             to = "wall"
-        a = {"who": who if do not in ALONE else None, "do": do, "what": what if "what" in need else None, "to": to if "to" in need or do == "eat" else None, "with": bring or (tool if can(tool) and tool not in WALLED else None),
+        a = {"who": who if do not in ALONE or do == "drive through" else None, "do": do, "what": what if "what" in need else None, "to": to if "to" in need or do == "eat" else None, "with": bring or (tool if can(tool) and tool not in WALLED else None),
              "ends": str(r.get("ends") or "").lower()[:40], "text": str(r.get("text") or "")[:14], "word": str(r.get("word") or "")[:30]}
         if body and body[1] and to in people and do != "eat":
             a["part"] = body[1]
+        if do == "drive through":
+            a["what"] = what
+            if not who and not what:
+                no(asked_for, "it doesn't say who or what comes through")
+                continue
         busy = {n for b in (*out, a) for n in (b["who"], b["to"]) if n in people}      # the actions before it keep their people too
         if len(busy) > 3:
             no(asked_for, "more than three people in one shot")
@@ -318,6 +338,8 @@ OBVIOUS = [(re.compile(p, re.I), do) for p, do in (
     (r"\bhand (?:\w+ )?(?:on|to|against) (?:your|his|her|gus's) forehead\b|\b(?:feel|check|touch)\w*(?: \w+)? (?:your|his|her) forehead\b", "feel"),
     (r"\b(?:lay|lays|laid|lower|dump|drop|plop|put)\w* (?:you|him|her|gus) (?:down )?(?:in|into)(?: \w+){0,3} (?:bath|tub|bathtub|ice bath)\b", "lay"),
     (r"\bunfold(?:s|ed|ing)?\b(?: \w+){0,3} (?:paper|note|letter|sheet)\b", "unfold"),
+    (r"\b(?:driv|drove|crash|plow|ram|smash|burst)\w*(?: [\w']+){0,4}? (?:through|into) (?:the|your|his|her|my|a)(?: [\w']+){0,2}? (?:wall|house|living room|garage|kitchen)\b", "drive through"),
+    (r"\b(?:jump|leap|fall|fell|step|roll|slid|slip|tumbl|div|dove)\w*(?: \w+){0,3}? (?:off|from) (?:of )?(?:the|your|his|her|my|a)(?: \w+){0,2}? roof\b", "jump off"),
     (r"\bslam(?:s|med|ming)?\b(?: \w+){0,3} door\b", "slam"), (r"\b(?:open|opens|opened|yanks? open)\b(?: \w+){0,2} door\b", "open"), (r"\b(?:clos|shut)(?:e|es|ed|s|ing)?\b(?: \w+){0,2} door\b", "close"),
     (r"\b(?:toilet|tv|printer|oven|fridge|car|water cooler|table|couch|vase|phone|clock)(?: \w+ing)? (?:explodes?|blows? up|exploded|bursts?)\b", "explode"),
     (r"\b(?:smash(?:es|ed)?|put (?:a|your|the) \w+ through|break(?:s|ing)?|broke|shatter(?:s|ed)?|destroy(?:s|ed)?)\b(?: \w+){0,3}? (?:tv|television|screen|window|vase|printer|phone|clock|glass|bottle|toilet|door)\b", "smash"),
@@ -444,6 +466,10 @@ def guessed(shot, place, before=""):
         if do == "smash":
             to = "wall" if WALL_GONE.search(say) else next((k for k in ("tv", "vase", "printer", "clock", "bottle", "glass", "toilet") if re.search(rf"\b{k}\b", say, re.I)), "car" if re.search(r"\bhammers?\b.* (?:street|cars?)\b", say, re.I) else "tv" if re.search(r"\b(screen|television)\b", say, re.I) else None)
             return {"who": who, "do": do, "to": to, "with": next((k for k in ("hammer", "pan") if k in named or re.search(rf"\b{k}\b", say, re.I)), None)} if to else None
+        if do == "jump off":
+            return {"who": who, "do": do} if who and place == "rooftop" else None
+        if do == "drive through":
+            return {"who": who if len(cast) > 1 else None, "do": do, "what": next((k for k in VEHICLES if k in named or re.search(rf"\b{k}\b", say, re.I)), "car"), "to": "wall"}
         if do == "explode":
             to = next((k for k in ("toilet", "tv", "printer", "water cooler", "fridge", "table", "couch", "vase", "phone", "clock") if re.search(rf"\b{k}\b", say, re.I)), None)
             return {"do": do, "to": to} if to else None
@@ -529,8 +555,8 @@ def gestures(shot):
 def problems(shot, place):
     """What's still missing for the words of this shot, as a note for the planner ([] = nothing)."""
     have = {a["do"] for a in shot.get("action") or []}
-    same = {"attach": {"put"}, "open": {"kick", "push", "smash"}, "slam": {"close"}, "close": {"slam"}, "lie": {"sit"}, "sit": {"lie"}, "explode": {"smash"}, "snap": {"smash", "tear off", "hit", "throw"}, "smash": {"hit", "kick", "throw", "explode", "snap"}, "push": {"throw", "kick", "hit", "drag", "slam"}, "drop": {"put", "throw", "smash"},
-            "land on": {"push", "throw", "smash", "hit", "pile on"}, "pile on": {"land on", "push", "sit", "hit"}, "break through": {"smash", "kick", "open"}, "put": {"attach", "throw", "land on", "smash", "hit", "give"}, "lean out": {"get stuck", "open", "close"}, "get stuck": {"lean out"}, "kick": {"break through", "smash"}, "kiss": set(), "drag": {"by the ankles"}, "try": {"knock on", "bang on", "shake"}, "set": {"press"}, "feel": {"pat", "rub"}, "lay": {"lie", "carry", "push"}, "unfold": {"open"}, "hide": set(), "run over": {"push", "hit"},
+    same = {"attach": {"put"}, "open": {"kick", "push", "smash"}, "slam": {"close"}, "close": {"slam"}, "lie": {"sit"}, "sit": {"lie"}, "explode": {"smash"}, "snap": {"smash", "tear off", "hit", "throw"}, "smash": {"hit", "kick", "throw", "explode", "snap", "drive through"}, "push": {"throw", "kick", "hit", "drag", "slam"}, "drop": {"put", "throw", "smash"},
+            "land on": {"push", "throw", "smash", "hit", "pile on"}, "pile on": {"land on", "push", "sit", "hit"}, "break through": {"smash", "kick", "open", "drive through"}, "drive through": {"smash", "break through"}, "put": {"attach", "throw", "land on", "smash", "hit", "give"}, "lean out": {"get stuck", "open", "close"}, "get stuck": {"lean out"}, "kick": {"break through", "smash"}, "kiss": set(), "drag": {"by the ankles"}, "try": {"knock on", "bang on", "shake"}, "set": {"press"}, "feel": {"pat", "rub"}, "lay": {"lie", "carry", "push"}, "unfold": {"open"}, "hide": set(), "run over": {"push", "hit"},
             "get on": {"carry", "stand on"}, "carry": {"get on"}, "wrap": set(relations.VERBS) | {"tear off", "drop", "hit", "drag"}, "rise": {"sit", "stand on"}, "hold on to": {"drag", *relations.VERBS}, "haul up": {"push", "carry"}, "fall through": {"land on", "drop"}, "peek out": {"get stuck", "lean out", "put", "push"}}
     if place in ("town", "space"):
         return []
@@ -800,6 +826,11 @@ def _after(a, world, pose, place, here):
         _entry(world, what, place, held=None, on=to, spot="head")
     elif do == "break through":
         _entry(world, to, place, state="broken")
+    elif do == "drive through":
+        world.pop("wall", None)
+        _entry(world, "hole", place, spot="wall", on=None, size=1.7)
+        if what:
+            _entry(world, what, place, held=None, on=None, spot=None)
     elif do == "put":
         _entry(world, what, place, held=None, on=to if can(to) or to in FURNITURE.get(place, {}) else None, spot=to)
     elif do == "give":
@@ -1622,6 +1653,53 @@ def break_through(S, a, t, end, place):
     S.shake = True
     wide = .5 if not behind else .95
     S.see += [(x - wide, -.05, 1.7), (x + wide, -.05, .3), (x, WALL_Y, 2.05), (x, -.45, .05)]
+
+
+def through_wall(S, a, t, end, place):
+    """A car, or somebody running, comes straight through the wall: it cracks, bits fly, and they stand in the room with the hole behind them. Outside it goes in, and its back sticks out."""
+    who, ride = a.get("who") if a.get("who") in S.cast else None, a.get("what") or None
+    if not S.wall or not (who or ride in S.objects):
+        return
+    x = S.wall["x"]
+    at = t + max(.35, min(end - t - .7, a["at"] - t if a.get("at") is not None else (end - t) * .35))
+    into = relations.inside(place)
+    way = -1 if into else 1                                         # towards us, or away
+    o = _add(S, _entry({}, "hole", place, spot="wall", size=HOLE * (1.0 if ride else 1.15)), {}, place)
+    o["at"], o["rot"] = [round(x, 3), round(WALL_Y - .056, 3), .95 if ride else 1.0], [0, 0, 0]
+    S.event("hole", at, "appear", way=1)
+    if ride:
+        long, _, high, _ = (v * S.objects[ride]["size"] for v in size(ride))
+        S.objects[ride]["events"] = []
+        near = lambda v: round(WALL_Y - way * long / 2 + way * v, 3)      # noqa: E731      how far its nose is through
+        stop = min(1.25, long * .5) if into else long * .68        # its back still sticks out
+        rows = [[0, x, near(-1.6), 0, 0], [round(at, 3), x, near(-.05), 0, 0], [round(at + .16, 3), x, near(stop * .8), .05, 0], [round(at + .34, 3), x, near(stop), 0, 0], [round(S.n + .2, 3), x, near(stop), 0, 0]]
+        S.event(ride, 0, "drive", yaw=round(math.radians(90 if into else -90), 4), path=rows)
+        front = WALL_Y - (stop if into else long - stop)
+        if who and into:                                            # whoever drives looks out of the roof
+            c = S.cast[who]
+            c["z"] = .42
+            S.go(who, [[r[0], x, r[2] + .02, 0] for r in rows[:-1]])
+            S.look(who, (0, "camera"))
+            S.hand(who, "R", (at, None), (at + .3, _b(-.42, -.1, 1.9)), (S.n, _b(-.36, -.1, 1.85)))
+            S.hand(who, "L", (at, None), (at + .3, _b(.42, -.1, 1.9)), (S.n, _b(.36, -.1, 1.85)))
+    else:
+        long, high, front = .5, 1.75, -.35
+        c = S.cast[who]
+        S.go(who, [[0, x, WALL_Y + 1.3, 0], [max(.02, at - .04), x, WALL_Y + .35, 0], [at + .22, x, WALL_Y - .5, 0], [min(S.n - .02, at + .6), x, front, 0]])
+        for s, q in (("R", -.2), ("L", .2)):
+            S.hand(who, s, (max(0, at - .1), None), (at + .05, _b(q, -.42, 1.25)), (at + .4, _b(q * 1.6, -.4, 1.5)), (at + .8, None))
+        S.beats(who)["lean"] = [[max(0, at - .1), .1], [at + .1, .35], [at + .6, .05]]
+        S.look(who, (0, "camera"))
+    first = -1
+    for i, c in enumerate(c for w, c in S.cast.items() if w != who and "beats" not in c):      # whoever is in the room is beside it, and jumps
+        first = side = (-1 if c["at"][0] < x else 1) if i == 0 else first * (-1 if i % 2 else 1)
+        c["at"] = [round(x + side * (size(ride)[1] / 2 + .5 if ride else .95), 3), -.35 - .1 * i]
+        c["turn"], c["next"], c["then"] = side * -30, ["gasp", round(at, 2)], ["scream", round(at + .1, 2)]
+        S.see.append((c["at"][0] + side * .3, c["at"][1], 1.75))
+    S.contacts.append({"t": round(min(S.n - .05, at + .3), 3), "who": who or next(iter(S.cast), None), "with": "seat", "what": ride or "wall", "at": None, "own": True})
+    S.shake = True
+    S.keys.append(((x, WALL_Y, 1.0), at + .1))
+    S.see += [(x - .95, WALL_Y, 1.9), (x + .95, WALL_Y, 1.9), (x, front, .05), (x, WALL_Y, 2.2 if ride and who else 1.9)]
 
 
 def pile_on(S, a, t, end, place):
@@ -2553,7 +2631,7 @@ def explode(S, a, t, end, place):
 ACTS = {"pick up": pick_up, "attach": attach, "tear off": tear_off, "put": put, "throw": throw, "smash": smash, "hit": smash, "kick": kick, "push": push, "drag": drag, "give": give, "open": door, "close": door, "slam": door,
         "sit": sit, "lie": sit, "get stuck": get_stuck, "pour": pour, "press": press, "explode": explode,
         "drop": drop, "hide": hide, "snap": snap, "kiss": kiss, "lean out": lean_out, "run over": run_over, "land on": land_on,
-        "break through": break_through, "pile on": pile_on, **relations.ACTS, **perform.ACTS}
+        "break through": break_through, "drive through": through_wall, "pile on": pile_on, **relations.ACTS, **perform.ACTS}
 
 
 # ------------------------------------------------------------------------------------------ the camera
@@ -2728,7 +2806,7 @@ def plan(shot):
         after = {"attach": f"the {what} stays on {the(to or '')}", "pick up": f"{a['who']} holds the {what}", "tear off": f"{a['who']} holds the {what}", "give": f"{to} holds the {what}", "smash": f"the {to} is broken", "explode": f"the {to} is destroyed",
                  "open": f"the {to} is open", "try": f"the {to} is still shut", "set": f"the {to} shows {a.get('text') or 'another number'}", "offer": f"{a['who']} holds the {what} out to {to}", "clutch": f"{a['who']} hugs the {what}", "unfold": f"the {what} is open" + (f" and says {a['text']}" if a.get("text") else ""), "lay": f"{to} lies in the {what}", "plant": "the sign stands in the ground by itself" + (f" and says {a['text']}" if a.get("text") else ""), "eat": f"the {what} is eaten" if what in perform.FOOD else f"the {what} is empty", "stroke": f"{a['who']} is on their knees, both palms on the floor", "kick": f"the {to} flies open" if to == "door" and "open" in (a["ends"] or "") else "", "close": f"the {to} is shut", "slam": f"the {to} is shut", "sit": f"{a['who']} sits", "lie": f"{a['who']} lies in it", "get stuck": f"{a['who']} is stuck halfway",
                  "throw": f"the {what} hits {the(to or '')}", "put": f"the {what} lies there", "drop": f"the {what} lies on the floor", "hide": f"the {what} is gone, under {a['who']}'s clothes", "snap": f"half of the {what} in each hand", "run over": f"the wheel stands on {to}'s foot and {to} screams", "land on": f"{to} lies under the {what}, only head and arms out",
-                 "break through": "the door lies flat on the floor and they are in the room", "pile on": f"{to} lies at the bottom of the heap with the others on top",
+                 "jump off": f"{a['who']} lies flat on the lawn below", "break through": "the door lies flat on the floor and they are in the room", "drive through": f"there is a big hole in the wall and {the(what or a['who'] or 'it')} is in the middle of it", "pile on": f"{to} lies at the bottom of the heap with the others on top",
                  "kiss": f"{a['who']}'s lips are on {the(to or '')}", "lean out": f"{a['who']} is seen in the window"}.get(a["do"]) or a["ends"] or (moves.get(a["do"]) or {}).get("after") or f"{the(to or '')} reacts"
         if a["do"] == "lay":
             line = f"{a['who']} lays {to} into the {what}"

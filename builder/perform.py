@@ -360,23 +360,41 @@ def seat_turn(S, who):
     return b[-1][3] if b else 80
 
 
-ACTS = {"try": try_it, "set": set_it, "offer": offer, "clutch": clutch, "unfold": unfold, "lay": lay, "plant": plant, "stroke": stroke, "eat": eat}
-VERBS = {"try": ("to", "rattles at", ("knock", "pull")), "set": ("to", "turns", ("reach", "press")), "offer": ("what to", "holds out", ("hold", "reach")), "clutch": ("what", "presses to the chest:", ("hug", "carry", "hold")),
+def jump_off(S, a, t, end, place):
+    """Off the roof: a run-up to the edge, a leap with the arms up, down past the wall, flat on the lawn."""
+    who, c = a["who"], S.cast[a["who"]]
+    x, y = max(-.6, min(.9, S.at(who)[0])), -.45
+    lawn, far = -3.3, -2.0
+    off = t + max(.25, min(end - t - 1.0, a["at"] - t if a.get("at") is not None else (end - t) * .3))
+    hit = min(S.n - .15, off + .62)
+    for k in ("beats", "next", "holds", "on", "bed", "z"):
+        c.pop(k, None)
+    c.update(at=[round(x, 3), y], turn=25, does="fall", late=round(max(0, hit - .12), 3), down=False, lift=0, then=["scream", round(off, 2)])
+    c["shift"] = [[0, 0, .3, 0], [round(off - .12, 3), 0, -.35, 0], [round(off + .12, 3), 0, -.8, .4], [round(off + .3, 3), 0, -1.15, -.5], [round(hit, 3), 0, far - y, lawn], [round(hit + .1, 3), 0, far - y, lawn + .18], [round(hit + .2, 3), 0, far - y, lawn], [round(S.n + .1, 3), 0, far - y, lawn]]
+    S.shake = True
+    S.blasts.append({"t": round(hit, 3), "at": [round(x, 3), far, lawn + .05], "dust": .7})
+    S.contacts.append({"t": round(min(S.n - .05, hit + .12), 3), "who": who, "with": "seat", "what": "lawn", "at": None, "own": True})
+    S.see += [(x - .9, y, 2.0), (x + .9, y, 1.7), (x - .9, far, lawn), (x + .9, far, lawn)]
+
+
+ACTS = {"jump off": jump_off, "try": try_it, "set": set_it, "offer": offer, "clutch": clutch, "unfold": unfold, "lay": lay, "plant": plant, "stroke": stroke, "eat": eat}
+VERBS = {"jump off": ("", "jumps off the roof", ("jump", "fly", "fall")), "try": ("to", "rattles at", ("knock", "pull")), "set": ("to", "turns", ("reach", "press")), "offer": ("what to", "holds out", ("hold", "reach")), "clutch": ("what", "presses to the chest:", ("hug", "carry", "hold")),
          "unfold": ("what", "unfolds", ("raise", "pull", "hold")), "lay": ("what to", "lays", ("carry",)), "plant": ("what", "pushes into the ground:", ("shove", "hammer")), "stroke": ("to", "kneels down and strokes", ("crawl", "rub")), "eat": ("what", "eats", ("eat",))}
-WORDS = {"try": 5, "set": 5, "offer": 5, "clutch": 3, "unfold": 4, "lay": 5, "plant": 5, "stroke": 5, "eat": 4}
+WORDS = {"jump off": 4, "try": 5, "set": 5, "offer": 5, "clutch": 3, "unfold": 4, "lay": 5, "plant": 5, "stroke": 5, "eat": 4}
 FOOD = ("cookie", "pizza", "cake", "toast")
 DRINKS = ("bottle", "glass")
 ON_TOP = ("head", "forehead", "face", "neck", "ear", None)          # "put" on somebody goes there; nothing stays on a belly by itself
 LAWN = 1.75                      # how far back the grass begins in the street
 PLANTED = 1.45                   # a sign in a lawn is bigger than one held up
 OUTSIDE = ("lawn", "grass", "yard", "front yard", "garden", "ground", "dirt", "snow", "flower bed")
-ALSO = {"stick": "attach", "tape": "attach", "pin": "attach", "glue": "attach", "rattle": "try", "try to open": "try", "tries": "try", "pull at": "try", "turn": "set", "turn up": "set", "turn down": "set", "adjust": "set", "hold out": "offer", "show": "offer", "present": "offer", "cradle": "clutch", "hold tight": "clutch", "open up": "unfold", "lay down": "lay", "lower": "lay", "dump": "lay",
+ALSO = {"leap off": "jump off", "fall off": "jump off", "jump from": "jump off", "jump off of": "jump off", "slide off": "jump off", "drive": "drive through", "drive into": "drive through", "crash": "drive through", "crash into": "drive through", "ram": "drive through", "plow through": "drive through", "crash through": "break through", "burst through": "break through", "run through": "break through", "smash through": "break through", "stick": "attach", "tape": "attach", "pin": "attach", "glue": "attach", "rattle": "try", "try to open": "try", "tries": "try", "pull at": "try", "turn": "set", "turn up": "set", "turn down": "set", "adjust": "set", "hold out": "offer", "show": "offer", "present": "offer", "cradle": "clutch", "hold tight": "clutch", "open up": "unfold", "lay down": "lay", "lower": "lay", "dump": "lay",
         "touch": "feel", "check": "feel", "rub clean": "wipe", "comfort": "pat", "bite": "eat", "bite into": "eat", "chew": "eat", "swallow": "eat", "devour": "eat", "gobble": "eat", "shovel in": "eat", "stuff": "eat", "feed": "eat", "drink": "eat", "sip": "eat"}
 MENU = """
 MORE that is really acted out: try (to: door or window that stays locked: the handle is pulled and rattles, it does NOT open) | set (to: thermostat; text: the new number, like "73": a hand turns the dial and the number changes, and stays so) |
   offer (what, to: person: held out, not taken) | clutch (what: pressed to their own chest with both arms) | unfold (what: paper; text: what can be read on it) | lay (what: bathtub or bed, to: person: puts them into it) |
   plant (what: sign; text: what it says, like "FOR SALE": its post is pushed into the lawn with both hands and it stands there from then on; only outside) | stroke (to: floor: down on the knees, both palms over the floor) |
   attach (what: tag, to: person; text: the name on it: slapped on their chest, where it stays) |
+  jump off (who; only in the place rooftop: leaps off the roof and lands flat on the lawn) |
   eat (what: cookie, pizza, cake, toast, bottle or glass; to: person, only when somebody else is fed: it goes into the mouth bite by bite and is gone).
 ONE'S OWN BODY: feel, rub, wipe, scratch, slap, pat, tap, poke, hug, pour and put can be done to oneself: "to": "own forehead" (or own head, cheek, mouth, neck, arm, chest, belly, knee); pour over "own head" soaks them. On somebody else say whose: "to": "gus's forehead".
 PERFORM IT: what the words tell is DONE by a body in this picture, from the first movement to the result: he walks to the thermostat, his hand goes onto it, turns it, the number changes, he smirks. Never stand somebody beside the thing instead, never swap the action for another one because it's easier, never show

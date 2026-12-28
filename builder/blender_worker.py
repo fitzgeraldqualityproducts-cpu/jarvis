@@ -3489,7 +3489,7 @@ def act_out(x, people, paths, n, leaf):
                 u = u * u if b[3] < a[3] else 1 - (1 - u) ** 2
             q = [v + (w - v) * u for v, w in zip(a[1:], b[1:])]
             k = _between(now["sizes"], t)[0] if now.get("sizes") else 1.0
-            m = Matrix.LocRotScale(Vector(q[:3]), Euler((now.get("lean", 0), q[3], 0)), Vector((size * k,) * 3))
+            m = Matrix.LocRotScale(Vector(q[:3]), Euler((now.get("lean", 0), q[3], now.get("yaw", 0))), Vector((size * k,) * 3))
         elif now.get("mode") in ("across", "halves"):               # held out in both hands, its long side from one to the other
             q = people[now["by"]]
             turn = Euler((0, 0, q.root.rotation_euler[2])).to_matrix().to_4x4()
