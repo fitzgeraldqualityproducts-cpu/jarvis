@@ -190,7 +190,7 @@ def test_no_test_starts_while_shorts_are_off(monkeypatch):
 def test_both_kinds_of_hook_pass_the_hook_rules():
     from studio import rules
     assert "one question" in experiments.CATALOG["hook_style"]["arms"]["question"]
-    for h in ("How heavy is the cloud over your house?", "A million pounds, floating over your house. How?"):
+    for h in ("How heavy is the cloud over your house?", "36,000 feet up, in a T-shirt. How cold is it?"):
         assert rules.hook_shape_problems(h) == [] and script.hook_checks(h) == []
 
 

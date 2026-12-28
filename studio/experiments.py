@@ -26,7 +26,7 @@ CATALOG = {
                              "word comes first (how, what, could, would...); no statement before it.",
                  "number": "Make line 1, and every one of the 5 hooks, OPEN on a surprising number from the facts: the "
                            "number is in the first three words, as a short statement, and a very short question "
-                           "follows it (\"A million pounds, floating over your house. How?\"). Never the number "
+                           "follows it (\"36,000 feet up, in a T-shirt. How cold is it?\"). Never the number "
                            "that is the Short's answer."},
         "per_arm": 6,
     },
