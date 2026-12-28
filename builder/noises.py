@@ -12,7 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
-from builder import action
+from builder import action, recorded
 
 FOLDER = Path(__file__).resolve().parent / "noises_audio"
 RATE = 48000
@@ -141,6 +141,8 @@ def cues(shots):
                     asked.append((2, a + at + .7, FALLS.get(c.get("holds"), "body fall")))
                 elif does == "knock" and not (x["place"] == "street" or re.search(r"\bdoors?\b", x["say"], re.I)):
                     asked.append((2, a + at + .13, "punch"))          # no door here: they bang on a printer or on somebody
+                elif recorded.MOVES.get(does, {}).get("lands") and at + recorded.MOVES[does]["lands"] < x["seconds"]:
+                    asked.append((2, a + at + recorded.MOVES[does]["lands"], "body fall"))
                 elif does in DOES:
                     asked.append((2, a + at + DOES[does][1], DOES[does][0]))
                 elif does in STEPS and x["place"] != "space":

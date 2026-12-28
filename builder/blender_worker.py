@@ -430,7 +430,7 @@ def act(p, does, n, room=1.0, stops=False):
         t += .6
     x = {"L": 1, "R": -1}
     if does in OWN_MOVES:
-        return moves(p, OWN_MOVES[does], n)
+        return lifelike(p, OWN_MOVES[does], n, room, stops) if "recorded" in OWN_MOVES[does] else moves(p, OWN_MOVES[does], n)
     if does == "wave":
         swing(A["R"], 1, [(0, .22), (.2, 2.6)])
         swing(F["R"], 1, [(k * .16, (.5 if k % 2 else -.3)) for k in range(int(n / .16) + 1)])
@@ -947,7 +947,7 @@ def perform(p, c, n, seed=0, space=False, room=1.0):
 
     start = tuple(p.root.location[:2])
     at = min(max(.25, nxt[1]), max(.3, n - .35)) if nxt else None
-    first, moving = record(does, at if nxt and does in GOES else n, start)
+    first, moving = record(does, at if nxt and (does in GOES or OWN_MOVES.get(does, {}).get("goes")) else n, start)
     home = getattr(p, "home", None)
     grab, go = p.grab, p.lets_go
     takes.append(first)
@@ -979,8 +979,9 @@ def perform(p, c, n, seed=0, space=False, room=1.0):
         return a + (b - a) * w
 
     f, frames = fps(), max(2, round(n * fps()) + 1)
-    lying = does in LYING or last in LYING
-    calm = c.get("on") in (None, "foot") and not lying and does not in GOES and does not in ("jump", "cheer", "dance", "stomp", "kick")
+    lying = does in LYING or last in LYING or any(OWN_MOVES.get(d, {}).get("flat") for d in (does, last))
+    real = any("recorded" in OWN_MOVES.get(d, {}) for d in (does, last))      # moves by itself: no weight to shift, no late muscles
+    calm = c.get("on") in (None, "foot") and not lying and not real and does not in GOES and does not in ("jump", "cheer", "dance", "stomp", "kick")
     rnd = random.Random(seed * 31 + 7)
     ph = [rnd.uniform(0, 6.3) for _ in range(6)]
     looks = [] if lying or does == "turn" else [(t, _look(p, q)) for t, q in c.get("looks") or [[0, "camera"]]]
@@ -1027,7 +1028,7 @@ def perform(p, c, n, seed=0, space=False, room=1.0):
             getattr(names[name], what)[axis] = takes[0][k](0)
             continue
         want = [pose(k, i / f / 8) + (plus(i / f / 8) if plus else 0) for i in range(frames * 8)]
-        if what == "rotation_euler" and name in springy:            # muscles, not motors: a little late, and past the mark before it settles
+        if what == "rotation_euler" and name in springy and not real:            # muscles, not motors: a little late, and past the mark before it settles
             v, speed, w, h = want[0], 0.0, 2 * math.pi * 5.5, 1 / f / 8
             for i, q in enumerate(want):
                 speed += (w * w * (q - v) - 2 * .55 * w * speed) * h
@@ -2291,6 +2292,7 @@ SETS = {"living_room": living_room, "kitchen": kitchen, "bathroom": bathroom, "o
 # here, never program code. A shot brings the ones it uses in shot["learned"]: {"thing": {name: recipe}, "place", "person", "action"}.
 FINISH = {"matte": dict(rough=.85), "plastic": dict(rough=.4, coat=.3), "metal": dict(rough=.22, metal=.9), "glass": dict(rough=.05, coat=1), "glow": dict(rough=.4, glow=2.5)}
 OWN_THINGS, OWN_HOLDS, OWN_PLACES, OWN_MOVES = {}, {}, {}, {}
+MOTIONS = Path(__file__).parent / "motions"
 
 
 def turned(v):
@@ -2412,6 +2414,47 @@ def moves(p, recipe, n):
         whole = now.get("whole") or {}
         key(p.root, "location", t, (x0 + whole.get("side", 0), y0, z0 + whole.get("jump", 0) - (.58 - min(.58, lowest)) * s))
         swing(p.root, 2, [(t, turn0 + math.radians(whole.get("spin", 0)))])
+
+
+def lifelike(p, recipe, n, room, stops):
+    """A movement of a real body (builder/motions, made with Kimodo and fitted to these bodies): the joints in every fifteenth of a second. One that loops goes on as long as
+    the shot; any other is a little faster in a short shot, and stays as it ended in a long one."""
+    d = json.loads((MOTIONS / f"{recipe['recorded']}.json").read_text(encoding="utf-8"))
+    rows, loop, size = len(d["way"]), d.get("loop"), p.root.scale[2]
+    f = d["fps"] * (1.0 if loop else min(1.4, max(1.0, (rows - 1) / d["fps"] / max(.3, n))))
+    a, b, k = (*sorted(d["up"], key=lambda q: abs(float(q) - p.c["belly"]))[:2], p.c["belly"])
+    w = min(1.0, max(0.0, (k - float(a)) / (float(b) - float(a))))      # how high he lies depends on the belly under him
+    joints = {"root": p.root, "hips": p.hips, "spine": p.spine, "neck": p.neck, "head": p.head, **{f"{q} {s}": getattr(p, q)[s] for q in ("arm", "fore", "leg", "shin") for s in "LR"}}
+    (x0, y0, z0), turn, way = p.root.location, p.root.rotation_euler[2], Matrix.Rotation(p.root.rotation_euler[2], 2)
+    steps = []
+    for i in range(int((n + .7) * d["fps"]) + 2):
+        t, rounds, q = i / d["fps"], 0, i * f / d["fps"]
+        if loop and q > loop[1]:
+            rounds, q = divmod(q - loop[0], loop[1] - loop[0])
+            q += loop[0]
+        q = min(q, rows - 1)
+        steps.append((t, int(q), min(int(q) + 1, rows - 1), q - int(q), rounds))
+    at = lambda row, i, j, u: [(v + (v2 - v) * u) / 1000 for v, v2 in zip(row[i], row[j])]      # noqa: E731
+    far = [Vector(at(d["way"], i, j, u)) + r * (Vector(d["way"][loop[1]]) - Vector(d["way"][loop[0]])) / 1000 if r else Vector(at(d["way"], i, j, u)) for t, i, j, u, r in steps]
+    last = far[min(len(far) - 1, round(n * d["fps"]))]
+    less = min(1.0, room / max(.01, last.length * size))            # never through a wall
+    start = last * (-1.0 if stops else -.5) if recipe.get("goes") else Vector((0, 0))
+    p.home = (x0, y0)
+    if recipe.get("flat"):                                          # the camera looks at where the whole of them lies in the end
+        mid = way @ (Vector(d["ends"]) / 1000 * less * size)
+        p.home, p.low = (x0 + .75 * mid.x, y0 + .75 * mid.y), .5
+    was = Euler((0, 0, turn))
+    for (t, i, j, u, r), v in zip(steps, far):
+        v = way @ ((v + start) * less * size)
+        up = [d["up"][q][i] + (d["up"][q][j] - d["up"][q][i]) * u for q in (a, b)]
+        key(p.root, "location", t, (x0 + v.x, y0 + v.y, z0 + (up[0] + (up[1] - up[0]) * w) / 1000 * size))
+        for name, rows_ in d["turns"].items():
+            row = at(rows_, i, j, u)
+            if name == "root":
+                was = (Matrix.Rotation(turn, 3, "Z") @ Euler(row).to_matrix()).to_euler("XYZ", was)
+                row = was
+            for axis, x in enumerate(row):
+                key(joints[name], "rotation_euler", t, x, axis)
 
 
 def learn(shot):
