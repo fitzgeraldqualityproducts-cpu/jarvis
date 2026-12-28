@@ -58,7 +58,7 @@ HITS = {"kick": .34, "shove": .36, "swat": .46, "knock": .13}                 # 
 MOODS = ("neutral", "happy", "smug", "worried", "shocked", "angry", "dead inside", "scream", "confused", "sad", "scared", "excited", "disbelief", "frustrated")
 HOLDS = ("bottle", "glass", "slipper", "phone", "bucket", "pan", "hammer", "money", "pizza", "cake", "sign", "duck", "cat", "paper", "megaphone", "dog", "cookie", "clock", "knife", "parcel", "notice", "remote", "vase", "cone", "pillow")
 OBJECTS = ("bottle", "glass", "slipper", "bucket", "phone", "pan", "hammer", "pizza", "money", "cake", "sign", "boxes", "pizza boxes", "ladder", "cat",
-           "duck", "hole", "car", "police car", "truck", "toast", "paper", "screen", "printer", "megaphone", "dog", "beam", "cookie", "chair", "clock", "bed", "knife", "parcel",
+           "duck", "hole", "curtain", "car", "police car", "truck", "toast", "paper", "screen", "printer", "megaphone", "dog", "beam", "cookie", "chair", "clock", "bed", "knife", "parcel",
            "notice", "remote", "vase", "cone", "stool", "tv", "toilet", "bathtub", "couch", "table", "fridge", "water cooler", "thermostat", "pillow")
 THINGS = OBJECTS + ("papers", "stain", "fire", "smoke", "mosquito", "tag", "flood", "crowd", "jet", "paint", "ducks")
 STAYS = ("stain", "fire", "smoke", "hole", "flood", "boxes", "pizza boxes", "ladder", "truck", "police car", "crowd", "jet", "papers", "printer", "paint", "ducks", "beam", "bed")   # damage doesn't undo itself
@@ -374,13 +374,32 @@ def aside(scene):
     return bool(scene["shots"]) and all(x.get("when", "now") != "now" for x in scene["shots"])
 
 
+GRASS = re.compile(r"\b(?:lawn|grass|front yard|back ?yard)\b(?! (?:mower|chair|gnome|ornament))", re.I)
+ROOF = re.compile(r"\b(?:roof|gutter|ladder|chimney|shingles?)\b", re.I)
+
+
+def _on_the_lawn(scenes):
+    """What happens on the lawn is seen on grass. In cartoon 45 he slept, fell and knelt on the pavement, and her pillow on the lawn lay up on the roof (shots 6, 7, 23-26, 33)."""
+    out = []
+    for s in scenes:
+        told = [" ".join(str(x.get(k) or "") for k in ("say", "deed", "shows")) for x in s["shots"]]
+        green = [bool(GRASS.search(t)) for t in told]
+        if s["place"] == "rooftop" and told and all(green) and not any(ROOF.search(t) for t in told) and not any(a["do"] in ("jump off", "haul up") for x in s["shots"] for a in x.get("action") or []):
+            low = lambda v: next((k for k in ("right", "left") if str(v).endswith(k)), "middle")      # noqa: E731
+            s = dict(s, place="street", shots=[dict(x, cast=[dict(c, spot=low(c["spot"])) for c in x["cast"]], things=[dict(t, spot=low(t["spot"])) for t in x["things"]]) for x in s["shots"]])
+        if s["place"] == "street" and any(green):
+            s = dict(s, shots=[dict(x, lawn=True) for x in s["shots"]])
+        out.append(s)
+    return out
+
+
 def carry(scenes):
     """The same scenes with damage carried on: a fire, flood or fallen lamp is still there in the next shot of that place, unless
     the shot says it's gone. Shots seen again show it as it was left (no second falling lamp, no flood rising from nothing)."""
     out, left, before, nights = [], {}, "", {}
     held = {}                                                       # what everybody has in their arms, for when one hand takes a phone
     dirty = {}                                                      # who is covered in what, until they're washed or it's another day
-    for s in _evening(scenes):
+    for s in _on_the_lawn(_evening(scenes)):
         real, had = (left, dirty, held), aside(s)
         if had:                                                     # a memory or a fear: it changes nothing in what comes after
             left, dirty, held = copy.deepcopy(real)
@@ -1022,7 +1041,7 @@ def _order(shot, place, night, seconds, out, seed=0):
         move = "push" if view == "house" and move not in ("still", "pull", "shake") else move
     level = next((p.get("z", 0) for p in cast if p["who"] == focus), 0) if isinstance(focus, str) else cast[0].get("z", 0) if cast and view in ("two", "wide", "high", "down", "medium") else 0
     back = round(back * fix.get("back", 1), 3)
-    out = {"set": place, "night": night, "seconds": seconds, "out": str(out), "cast": cast, "props": props, "seed": seed,
+    out = {**({"lawn": True} if shot.get("lawn") and place == "street" else {}), "set": place, "night": night, "seconds": seconds, "out": str(out), "cast": cast, "props": props, "seed": seed,
            "camera": {"shot": view, "move": move, "on": focus, "angle": angle, "back": back, "side": side, "past": past, "to": to, "level": level,
                       "hand": .005 if shot.get("feel") in ("panic", "suspense") and move in ("push", "still", "pan") and view in ("medium", "close", "low", "two", "face") else 0,
                       "over": round(.36 * heap + .55, 3) if heap else 0,

@@ -353,3 +353,62 @@ def test_the_words_put_him_on_his_knees_and_a_cake_that_runs_doesnt_make_him_run
     shots = _carried("kitchen", _shot("so you confess, on your knees", "kitchen", cast=[dict(GUS, does="scream")]), _shot("I forgot!", "kitchen", cast=[dict(GUS, does="raise")]), _shot("the cake is running down your face", "kitchen", cast=[dict(GUS, does="run")]))
     does = [s["cast"][0]["does"] for s in shots]
     assert does[:2] == ["kneel", "kneel"] and does[2] != "run"
+
+
+def test_what_happens_on_the_lawn_is_seen_on_grass():
+    """Cartoon 45: he slept, fell and knelt on the pavement, and the pillow for the lawn lay up on the roof."""
+    a, b = _carried("street", _shot("you're sleeping on the lawn", "street", cast=[dict(GUS, does="sleep")]), _shot("and she laughs", "street", cast=[WIFE]))
+    assert a["lawn"] and b["lawn"] and _order(a, "street")["lawn"]
+    x = _shot("she lays the pillow out on the lawn", "rooftop", cast=[dict(WIFE, holds="pillow"), {"who": "gus", "spot": "ground right"}], action=[{"who": "wife", "do": "put", "what": "pillow", "to": "floor"}])
+    s, = stage.carry([{"place": "rooftop", "night": False, "shots": [x]}])
+    assert s["place"] == "street" and s["shots"][0]["lawn"]
+    s, = stage.carry([{"place": "rooftop", "night": False, "shots": [_shot("you jump off the roof onto the lawn", "rooftop", cast=[GUS])]}])
+    assert s["place"] == "rooftop"
+    assert "lawn" not in _carried("street", _shot("the cop waves", "street", cast=[GUS]))[0]
+
+
+def test_somebody_hidden_behind_the_curtain_stays_there_until_they_come_out():
+    him = {"who": "brother", "spot": "middle"}
+    shots = _carried("living_room", _shot("you hide her brother behind the curtain", cast=[GUS, him], action=[{"who": "gus", "do": "hide behind", "what": "brother", "to": "closed curtain"}]),
+                     _shot("your shoes are showing", cast=[GUS, him]), _shot("he jumps out screaming", cast=[GUS, dict(him, does="scream")]))
+    a, = shots[0]["action"]
+    assert (a["who"], a["by"], a["to"]) == ("brother", "gus", "curtain")
+    o = _order(shots[1])
+    curtain = next(q for q in o["objects"] if q["kind"] == "curtain")
+    c = next(c for c in o["cast"] if c["who"] == "brother")
+    assert shots[1]["action"][0]["kept"] and c["beats"]["root"][-1][2] > curtain["at"][1] + .3
+    assert all(abs(q["at"][0] - curtain["at"][0]) > 1 for q in o["cast"] if q["who"] != "brother"), "nobody in front of the shoes"
+    assert not [a for a in shots[2]["action"] or [] if a["do"] == "hide behind"]
+
+
+def test_a_fall_onto_the_table_breaks_it_and_a_fall_past_the_window_is_outside():
+    shots = _carried("living_room", _shot("you fall onto the coffee table", cast=[GUS, WIFE], action=[{"who": "gus", "do": "fall onto", "to": "coffee table"}]), _shot("she looks at the table", cast=[WIFE]))
+    o = _order(shots[0])
+    table = next(q for q in o["objects"] if q["kind"] == "table")
+    gus = next(c for c in o["cast"] if c["who"] == "gus")
+    assert "break" in [e["do"] for e in table["events"]] and abs(gus["at"][0] - table["at"][0]) < .1
+    assert next(w for w in shots[1]["world"] if w["kind"] == "table")["state"] == "broken"
+    o = _order(_shot("and fall right past her window", cast=[GUS, WIFE], action=[{"who": "gus", "do": "fall past", "to": "window"}]))
+    gus = next(c for c in o["cast"] if c["who"] == "gus")
+    assert o["wall"]["kind"] == "window" and gus["at"][1] > action.WALL_Y and gus["shift"][0][3] > 2 > -2 > gus["shift"][-1][3]
+
+
+def test_a_thing_in_the_fridge_comes_out_of_the_open_fridge():
+    x = _shot("there's cake in the fridge", "kitchen", cast=[GUS], things=[{"kind": "cake", "spot": "fridge"}], action=[{"who": "gus", "do": "pick up", "what": "cake"}])
+    o = _order(_carried("kitchen", x)[0], "kitchen")
+    fridge, cake = (next(q for q in o["objects"] if q["kind"] == k) for k in ("fridge", "cake"))
+    swing = next(e for e in fridge["events"] if e["do"] == "swing")
+    assert swing["t"] + swing["secs"] <= next(e for e in cake["events"] if e["do"] == "held")["t"] and cake["at"][2] > .5
+
+
+def test_a_finger_to_the_ear_doesnt_put_the_pillow_in_the_face():
+    a, b = _carried("street", _shot("she picks up a pillow", "street", cast=[WIFE], action=[{"who": "wife", "do": "pick up", "what": "pillow"}]), _shot("she heard the ladder", "street", cast=[dict(WIFE, holds="pillow")], action=[{"who": "wife", "do": "tap", "to": "wife", "part": "head"}]))
+    o = _order(b, "street")
+    held = [e["hand"] for q in o["objects"] if q["kind"] == "pillow" for e in q["events"] if e["do"] == "held"] + list(o["cast"][0].get("holds", {}).values())
+    assert held and set(held) == {"L"}
+
+
+def test_a_picture_that_lost_its_action_says_why():
+    from builder import jokes
+    m = {"words": "he kicks the moon", "joke": "", "place": "living_room", "shot": {"cast": [{"who": "gus", "spot": "middle"}], "action": [{"who": "gus", "do": "pick up", "what": "moon base"}, {"who": "gus", "do": "wave to", "to": "floor"}, {"who": "gus", "do": "stroke", "to": "floor"}]}}
+    assert any("(" in v for v in jokes.composed(m)["left"])

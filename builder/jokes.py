@@ -165,7 +165,10 @@ def _lost(raw, t):
     rows = lambda k: [r for r in raw.get(k) or [] if isinstance(r, dict)] if isinstance(raw.get(k), list) else []      # noqa: E731
     asked = [c.get("who") for c in rows("cast")] + [c.get("holds") for c in rows("cast")] + [k.get("kind") for k in rows("things")]
     out = [str(n) for n in dict.fromkeys(asked) if n and n not in have]
-    if len(t.get("action") or []) < len(rows("action")):
+    why = [f"the action \"{r['do']}\" ({r['why']})" for r in t.get("refused") or []]      # with the reason, or the next picture asks for the same thing again (43 and 44: not one second try helped)
+    if why:
+        out += why
+    elif len(t.get("action") or []) < len(rows("action")):
         out += [f"the action \"{a.get('do')}\"" for a in rows("action") if relations.SAME.get(str(a.get("do")).lower(), a.get("do")) not in [b["do"] for b in t.get("action") or []]]
     return out
 
@@ -329,7 +332,7 @@ def prove(video_id, story, moments, lost, problems=lambda s: [], beat=lambda s: 
             if fault == "asset" and miss:
                 wishes[i] = miss
         learned = artist.learn(artist.want(list(wishes.values()), video_id), beat, keep=keep, video_id=video_id) if wishes else []
-        other = {}
+        other, third = {}, {}
         for i in weak:
             new = _with(rows[i - 1], seen.get(i, {}).get("better"))
             if not new or _same(new, rows[i - 1]):                  # the same picture again shows the same mistake: how its other wording would be drawn, with the words as they are
@@ -355,10 +358,23 @@ def prove(video_id, story, moments, lost, problems=lambda s: [], beat=lambda s: 
                     notes[i].update(state="simpler" if good else "open", clear=now, wrong="" if good else str(again[i].get("seen") or ""), shows=" ".join(str(m[k]) for k in ("who", "do", "does", "what", "to", "ends") if m.get(k)))
                 if not good and again.get(i, {}).get("instead"):
                     seen.setdefault(i, {})["instead"] = again[i]["instead"]
-        lines = {}
+                if not good and again.get(i, {}).get("better"):
+                    third[i] = again[i]["better"]
+        lines, had = {}, {}
         for i in weak:                                              # last of all the words of that one line
             if notes[i]["state"] != "open" or swaps < 1:
                 continue
+            m = _with(rows[i - 1], third.get(i))                    # whoever saw both tries knows best what was wrong: that picture first, with the words as they are. It was asked for and thrown away
+            if m and not _same(m, rows[i - 1]):
+                trial = [q for q in (*rows[:i - 1], m) if q.get("do") or q.get("does") or q.get("shot")]
+                pics, bad = tested(trial, folder / f"third{i}", beat, {len(trial)})
+                if pics and not bad:
+                    swaps -= 1
+                    lines.update({i: f for f in pics.values()})
+                    had[i] = rows[i - 1], dict(notes[i])
+                    rows[i - 1] = m
+                    notes[i].update(state="simpler", shows=" ".join(str(m[k]) for k in ("who", "do", "does", "what", "to", "ends") if m.get(k)))
+                    continue
             new = seen.get(i, {}).get("instead") or (rows[i - 1].get("instead") if isinstance(rows[i - 1].get("instead"), dict) else {})
             m = _with(rows[i - 1], new)
             got = drawable.reworded(story, rows[i - 1]["words"], new.get("words"), problems) if m else None
@@ -376,6 +392,9 @@ def prove(video_id, story, moments, lost, problems=lambda s: [], beat=lambda s: 
             beat("Looking at the reworded moments")
             for i, r in look(rows, lines, {}, [], folder, "jokes-3").items():
                 if i in lines:
+                    if i in had and r["clear"] <= (had[i][1].get("clear") or 0) and r["clear"] < CLEAR:      # no better than what there was
+                        rows[i - 1], notes[i] = had[i]
+                        continue
                     notes[i]["clear"] = r["clear"]
                     if r["clear"] < CLEAR:
                         notes[i].update(state="open", wrong=str(r.get("seen") or ""), fault=diagnose.sort(str(r.get("seen") or ""), None, r.get("fault")))

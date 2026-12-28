@@ -38,13 +38,13 @@ def test_every_action_can_be_planned_everywhere_and_shown_in_any_time():
             "hit": {"to": "wife", "with": "pan"}, "kick": {"to": "printer", "ends": "tips over"}, "push": {"to": "wife", "ends": "falls"}, "drag": {"to": "wife"}, "give": {"what": "money", "to": "wife"}, "open": {"to": "door"},
             "close": {"to": "door"}, "slam": {"to": "door"}, "sit": {"to": "chair"}, "lie": {"to": "bathtub"}, "get stuck": {"to": "window"}, "pour": {"what": "bucket", "to": "wife"}, "press": {"to": "clock"}, "explode": {"to": "toilet"},
             "hide": {"what": "pan"}, "drop": {"what": "pan"}, "snap": {"what": "hammer"}, "kiss": {"to": "wife"}, "lean out": {"to": "window"}, "run over": {"what": "car", "to": "gus"}, "land on": {"what": "couch", "to": "gus"},
-            "break through": {"to": "door"}, "drive through": {"what": "car", "to": "wall"}, "jump off": {}, "pile on": {"to": "wife"}, "get on": {"to": "wife"}, "carry": {"to": "wife"}, "support": {"to": "wife"}, "wrap": {"what": "toilet paper", "to": "wife"}, "rise": {"to": "chair"},
+            "break through": {"to": "door"}, "drive through": {"what": "car", "to": "wall"}, "jump off": {}, "hide behind": {"to": "couch"}, "fall onto": {"to": "table"}, "fall past": {"to": "window"}, "open fridge": {"to": "fridge"}, "pile on": {"to": "wife"}, "get on": {"to": "wife"}, "carry": {"to": "wife"}, "support": {"to": "wife"}, "wrap": {"what": "toilet paper", "to": "wife"}, "rise": {"to": "chair"},
             "stand on": {"to": "table"}, "peek out": {"to": "hole"}, "hold on to": {"to": "wife"}, "haul up": {"what": "couch", "to": "ladder"}, "fall through": {"to": "floor"},
             "try": {"to": "door"}, "set": {"to": "thermostat"}, "offer": {"what": "parcel", "to": "wife"}, "clutch": {"what": "parcel"}, "unfold": {"what": "paper"}, "lay": {"what": "bathtub", "to": "wife"}, "stroke": {"to": "floor"}, "plant": {"what": "sign"}, "eat": {"what": "cookie"}}
     assert set(want) == set(action.VERBS) == set(action.ACTS)
     for place in ("living_room", "bathroom", "street", "kitchen"):
         for do, more in want.items():
-            if do in ("haul up", "jump off") or do == "fall through" and place == "street" or do == "plant" and place != "street":      # only on the roof, only through a floor, and only into a lawn
+            if do in ("haul up", "jump off") or do == "open fridge" and place != "kitchen" or do == "fall past" and place == "street" or do == "fall through" and place == "street" or do == "plant" and place != "street":      # only on the roof, only through a floor, and only into a lawn
                 continue
             for secs in (.5, 1.2, 3.0):
                 for spot in ("left", "right"):

@@ -173,7 +173,8 @@ def offer(S, a, t, end, place):
         S.cast[to]["looks"] = [[0, [*stand, 1.4]], [round(at, 2), list(p)]]
         S.cast[to].setdefault("then", ["disbelief", round(at, 2)])
     S.look(who, (t, [x, y, 1.45]), (at, [x, y, 1.45]))
-    S.see += [(x - k * .2, y, 1.65 if not seated else 1.35), (*stand, 1.65), (p[0], p[1], .7)]
+    lies = "beats" not in S.cast[to] and S.cast[to]["does"] in ("fall", "sleep", "trip", "collapse")
+    S.see += [(x - k * .2, y, 1.65 if not seated else 1.35), (*stand, 1.65), (p[0], p[1], .7)] + ([(x - .95, y, .1), (x + .95, y, .1)] if lies else [])      # all of somebody who lies there, the face first
 
 
 def clutch(S, a, t, end, place):
@@ -377,23 +378,175 @@ def jump_off(S, a, t, end, place):
     S.see += [(x - .9, y, 2.0), (x + .9, y, 1.7), (x - .9, far, lawn), (x + .9, far, lawn)]
 
 
-ACTS = {"jump off": jump_off, "try": try_it, "set": set_it, "offer": offer, "clutch": clutch, "unfold": unfold, "lay": lay, "plant": plant, "stroke": stroke, "eat": eat}
-VERBS = {"jump off": ("", "jumps off the roof", ("jump", "fly", "fall")), "try": ("to", "rattles at", ("knock", "pull")), "set": ("to", "turns", ("reach", "press")), "offer": ("what to", "holds out", ("hold", "reach")), "clutch": ("what", "presses to the chest:", ("hug", "carry", "hold")),
+HIDDEN = re.compile(r"\b(?:hid(?:e|es|den|ing)?|behind|bulge|peek\w*|shoes?)\b", re.I)
+QUIET_THERE = ("stand", "hold", "duck down", "sit", "look around", "shiver", "hips", "kneel", "sneak", "tremble")      # what somebody who hides can do without coming out
+WEAK = ("table", "chair", "stool", "boxes", "pizza boxes", "cake", "parcel", "printer", "tv")      # break under somebody
+FALLS_ON = {"table": .39, "couch": .5, "bed": .5, "chair": .5, "stool": .5, "boxes": .8, "pizza boxes": .5, "printer": .9, "tv": .7, "parcel": .3, "cake": .2, "cone": .2, "counter": .92}
+
+
+def hide_behind(S, a, t, end, place):
+    """Somebody steps behind a thing and is gone: behind a curtain only the shoes show, behind a low thing the top of the head. "by" pushes them there."""
+    from builder import action
+    who, to, by = a["who"], a["to"], a.get("by") if a.get("by") in S.cast else None
+    if to == "curtain" and not S.wall:
+        return
+    if to == "curtain":
+        x, y = S.wall["x"], .2
+        S.objects[to]["at"], S.objects[to]["events"] = [x, y, 0], []
+        goal, wide, high = (x + .12, y + .43), .8, 2.2
+    elif to in ("door", "wall", "window"):
+        return
+    else:
+        (x, y, _), wide = action._surface(S, to, None, place)
+        _, deep, high, _ = (v * (S.objects[to]["size"] if to in S.objects else 1) for v in action.size(to))
+        room = 1.45 - (y + deep) if place != "street" else 9
+        goal = (x, y + deep + .3) if room > .3 else (x + (wide + .32) * (-1 if x > 0 else 1), y + deep * .7)      # it stands at the wall: beside it, half behind
+    k = -1 if S.at(who)[0] <= x else 1
+    low = high < 1.3
+    if a.get("kept"):
+        S.go(who, [[0, *goal, 0]])
+    else:
+        at = t + max(.45, min(1.1, (end - t) * .5))
+        side = (x + k * (wide + .3), y - .3)
+        S.go(who, [[0, *side, -k * 60], [round(t + .1, 3), *side, -k * 60], [round(at - .1, 3), x + k * (wide + .12), goal[1], -k * 80], [round(at + .22, 3), *goal, 0]])
+        S.contacts.append({"t": round(min(S.n - .05, at + .22), 3), "who": who, "with": "seat", "what": to, "at": None, "own": True})
+        if by:                                                      # both hands on their back, and then a grin beside it
+            stand = (x + k * (wide + .75), y - .35)
+            S.go(by, [[0, *stand, -k * 70], [round(at + .1, 3), stand[0] - k * .3, stand[1] + .05, -k * 70], [round(min(S.n, at + .5), 3), stand[0], stand[1], -k * 20]])
+            for s, z in (("R", 1.2), ("L", 1.1)):
+                S.hand(by, s, (t, None), (t + .2, action._b(-.1 if s == "R" else .1, -.45, z)), (round(at + .1, 3), action._b(-.1 if s == "R" else .1, -.55, z)), (round(min(S.n, at + .45), 3), None))
+            S.look(by, (0, [x, y, 1.3]), (round(min(S.n, at + .5), 3), "camera"))
+            S.see += [(stand[0] + k * .3, stand[1], 1.75)]
+    if low:                                                         # crouched: hair and eyes above it
+        S.cast[who]["shift"] = [[0, 0, 0, 0 if not a.get("kept") else -(1.62 * S.h(who) - high)], *([[round(at + .1, 3), 0, 0, 0], [round(at + .4, 3), 0, 0, -(1.62 * S.h(who) - high)]] if not a.get("kept") else []), [round(S.n + .2, 3), 0, 0, -(1.62 * S.h(who) - high)]]
+    S.look(who, (0, "camera"))
+    taken = [S.at(by)[0]] if by else []
+    for w, c in S.cast.items():                                     # nobody else stands in there or in front of it, or in front of each other
+        if w in (who, by) or "beats" in c:
+            continue
+        spots = sorted((x + q * (wide + d) for q in (1, -1) for d in (.45, 1.15)), key=lambda v: (abs(v - c["at"][0]) > 1.6, abs(v - x), abs(v - c["at"][0])))
+        c["at"] = [round(next((v for v in spots if all(abs(v - u) > .6 for u in taken)), spots[-1]), 3), round(min(c["at"][1], y - .25), 3)]
+        taken.append(c["at"][0])
+    S.see += [(x - wide, y, min(2.3, high + .1)), (x + wide, y, .02)]
+
+
+def fall_onto(S, a, t, end, place):
+    """They topple backwards onto a thing: up off their feet, down on it, and a weak one breaks under them."""
+    from builder import action
+    who, to = a["who"], a["to"]
+    if to in S.objects:
+        o = S.objects[to]
+        x, y = o["at"][0], o["at"][1]
+        if abs(x) > .7 and to in action.MOVABLE + ("chair", "stool", "boxes") and size_of(to)[1] < 1:       # in the middle of the picture
+            o["at"] = [round(.45 if x > 0 else -.45, 3), min(y, -.1), 0]
+            x, y = o["at"][:2]
+    else:
+        (x, y, _), _ = action._surface(S, to, None, place)
+        y += size_of(to)[1] / 2
+    h, c = FALLS_ON.get(to, .4), S.cast[who]
+    breaks = to in S.objects and to in WEAK
+    k = -1 if S.at(who)[0] <= x else 1
+    hit = t + max(.5, min(end - t - .4, a["at"] - t if a.get("at") is not None else (end - t) * .5))
+    for q in ("beats", "next", "bed"):
+        c.pop(q, None)
+    c.update(at=[round(x, 3), round(y - .05, 3)], turn=12 * k, does="fall", late=round(max(0, hit - .25), 3), down=False, lift=0, then=["scream", round(max(0, hit - .3), 2)])
+    down = .06 if breaks else h
+    c["shift"] = [[0, k * 1.15, -.1, 0], [round(max(.02, hit - .5), 3), k * 1.0, -.1, 0], [round(hit - .2, 3), k * .5, 0, h + .3], [round(hit, 3), 0, 0, h], [round(hit + .12, 3), 0, 0, down], [round(S.n + .1, 3), 0, 0, down]]
+    if to in S.objects:
+        S.event(to, round(hit, 3), "break" if breaks else "hit", way=-k)
+    for i, q in enumerate(q for w, q in S.cast.items() if w != who and "beats" not in q):      # the others are on the far side, nobody in between
+        q["at"], q["turn"] = [round(x - k * (1.2 + .62 * i), 3), round(max(.2, y + .3), 3)], k * 35
+    S.shake = True
+    S.contacts.append({"t": round(min(S.n - .05, hit + .05), 3), "who": who, "with": "seat", "what": to, "at": None, "own": True})
+    S.keys.append(((x, y, .4), hit))
+    S.see += [(x - 1.0, y, .05), (x + 1.0, y, .05), (x + k * 1.0, y, 1.8 * S.h(who))]
+
+
+def size_of(kind):
+    from builder import action
+    return action.size(kind)
+
+
+def fall_past(S, a, t, end, place):
+    """Seen from inside: somebody drops past the window from top to bottom, hangs in the air for a blink, looks in, and is gone."""
+    from builder import action
+    if not S.wall:
+        return
+    who, c, x = a["who"], S.cast[a["who"]], S.wall["x"]
+    y = action.WALL_Y + .62
+    mid = t + max(.45, min(end - t - .45, a["at"] - t if a.get("at") is not None else (end - t) * .45))
+    for q in ("beats", "next", "holds", "bed"):
+        c.pop(q, None)
+    c.update(at=[round(x, 3), round(y, 3)], turn=0, does="panic", then=["scream", 0.0])
+    c["shift"] = [[0, 0, 0, 3.6], [round(max(.02, mid - .4), 3), 0, 0, 3.4], [round(mid - .12, 3), 0, 0, .28], [round(mid + .16, 3), 0, 0, .05], [round(mid + .42, 3), 0, 0, -2.6], [round(S.n + .1, 3), 0, 0, -3.4]]
+    for i, (w, q) in enumerate((w, q) for w, q in S.cast.items() if w != who and "beats" not in q):      # who is inside stands beside it and sees it
+        k = 1 if (q["at"][0] >= x) != bool(i) else -1
+        q["at"], q["turn"] = [round(x + k * .85, 3), .25], -k * 60
+        q["looks"] = [[0, [x, y, 1.6]], [round(mid + .3, 2), [x, y, .6]], [round(min(S.n, mid + .7), 2), "camera"]]
+        S.see.append((x + k * 1.1, .25, 1.75))
+    S.contacts.append({"t": round(mid, 3), "who": who, "with": "seat", "what": "window", "at": None, "own": True})
+    S.keys.append(((x, action.WALL_Y, 1.4), mid))
+    S.see += [(x - .6, action.WALL_Y, 1.95), (x + .6, action.WALL_Y, .8)]
+
+
+def open_fridge(S, a, t, end, place):
+    """The door swings open; whatever is wanted is taken off the shelf and held up to us."""
+    from builder import action, stage
+    who, kind = a["who"], a.get("what") if a.get("what") in S.objects else None
+    at = action.FURNITURE["kitchen"]["fridge"]
+    if "fridge" not in S.objects:
+        action._add(S, action._entry({}, "fridge", place), stage.places()[place]["spots"], place)
+    S.objects["fridge"]["at"] = list(at)
+    x, y = at[0], at[1] - .36
+    stand = (x - .62, y - .42)
+    n = end - t
+    grab, wide = t + max(.2, min(.7, n * .25)), t + max(.45, min(1.3, n * .45))
+    S.go(who, [[0, stand[0] - .5, stand[1] - .1, 70], [round(grab, 3), *stand, 62]] if t < .1 and "root" not in S.beats(who) else [[round(grab, 3), *stand, 62]])
+    S.hand(who, "R", (t, None), (grab, action._w(x - .3, y - .06, 1.02)), (grab + .04, action._w(x - .3, y - .06, 1.02)), (round((grab + wide) / 2, 3), action._w(x - .12, y - .5, 1.02)), (wide, None))
+    S.event("fridge", round(grab + .04, 3), "swing", was=0, deg=112, secs=round(wide - grab - .04, 3))
+    S.touch(grab, who, "R", "fridge", at=(x - .3, y - .06, 1.02))
+    S.look(who, (0, [x, y, .9]), (wide, [x, y, .8]))
+    if kind:
+        o = S.objects[kind]
+        o["at"], o["events"] = [round(x - .02, 3), round(y + .28, 3), .72], []
+        reach = min(S.n - .25, wide + max(.12, n * .12))
+        out = min(S.n - .05, reach + max(.2, n * .2))
+        hand, how, rest = action._grip(S, who, kind, "R")
+        for s in ("R", "L") if hand == "both" else ("R",):
+            q = .1 if s == "L" else -.1
+            S.hand(who, s, (max(wide + .01, reach - .15), None) if s == "L" else (wide + .02, None), (reach, action._w(x - .1 + q, y + .1, .85)), (out, action._b(*(rest.get(s) or action.HOLD_AT[s]))))
+        S.event(kind, reach + .02, "held", by=who, hand=hand, **how)
+        S.beats(who)["lean"] = [[wide, 0], [reach, .4], [out, .03]]
+        S.go(who, [[round(out, 3), stand[0] - .12, stand[1] - .06, 18]])
+        S.touch(reach, who, "both" if hand == "both" else "R", kind, at=(x - .1, y + .1, .85))
+        S.look(who, (out, "camera"))
+        S.has[who] = kind
+    for w, c in S.cast.items():
+        if w != who and "beats" not in c and c["at"][0] > stand[0] - .9:
+            c["at"] = [round(stand[0] - 1.05, 3), stand[1]]
+    S.keys.append(((x, y, .8), wide))
+    S.see += [(x + .3, y, 1.75), (x + .2, y - .5, .3), (stand[0] - .35, stand[1], 1.75)]
+
+
+ACTS = {"hide behind": hide_behind, "fall onto": fall_onto, "fall past": fall_past, "open fridge": open_fridge, "jump off": jump_off, "try": try_it, "set": set_it, "offer": offer, "clutch": clutch, "unfold": unfold, "lay": lay, "plant": plant, "stroke": stroke, "eat": eat}
+VERBS = {"hide behind": ("to", "hides behind", ("duck down", "sneak")), "fall onto": ("to", "crashes down onto", ("fall", "stumble", "trip")), "fall past": ("to", "falls past", ("fall", "fly")), "open fridge": ("to", "opens", ("pull", "open")), "jump off": ("", "jumps off the roof", ("jump", "fly", "fall")), "try": ("to", "rattles at", ("knock", "pull")), "set": ("to", "turns", ("reach", "press")), "offer": ("what to", "holds out", ("hold", "reach")), "clutch": ("what", "presses to the chest:", ("hug", "carry", "hold")),
          "unfold": ("what", "unfolds", ("raise", "pull", "hold")), "lay": ("what to", "lays", ("carry",)), "plant": ("what", "pushes into the ground:", ("shove", "hammer")), "stroke": ("to", "kneels down and strokes", ("crawl", "rub")), "eat": ("what", "eats", ("eat",))}
-WORDS = {"jump off": 4, "try": 5, "set": 5, "offer": 5, "clutch": 3, "unfold": 4, "lay": 5, "plant": 5, "stroke": 5, "eat": 4}
+WORDS = {"hide behind": 4, "fall onto": 4, "fall past": 3, "open fridge": 4, "jump off": 4, "try": 5, "set": 5, "offer": 5, "clutch": 3, "unfold": 4, "lay": 5, "plant": 5, "stroke": 5, "eat": 4}
 FOOD = ("cookie", "pizza", "cake", "toast")
 DRINKS = ("bottle", "glass")
 ON_TOP = ("head", "forehead", "face", "neck", "ear", None)          # "put" on somebody goes there; nothing stays on a belly by itself
 LAWN = 1.75                      # how far back the grass begins in the street
 PLANTED = 1.45                   # a sign in a lawn is bigger than one held up
 OUTSIDE = ("lawn", "grass", "yard", "front yard", "garden", "ground", "dirt", "snow", "flower bed")
-ALSO = {"leap off": "jump off", "fall off": "jump off", "jump from": "jump off", "jump off of": "jump off", "slide off": "jump off", "drive": "drive through", "drive into": "drive through", "crash": "drive through", "crash into": "drive through", "ram": "drive through", "plow through": "drive through", "crash through": "break through", "burst through": "break through", "run through": "break through", "smash through": "break through", "stick": "attach", "tape": "attach", "pin": "attach", "glue": "attach", "rattle": "try", "try to open": "try", "tries": "try", "pull at": "try", "turn": "set", "turn up": "set", "turn down": "set", "adjust": "set", "hold out": "offer", "show": "offer", "present": "offer", "cradle": "clutch", "hold tight": "clutch", "open up": "unfold", "lay down": "lay", "lower": "lay", "dump": "lay",
+ALSO = {"hides behind": "hide behind", "duck behind": "hide behind", "crouch behind": "hide behind", "fall on": "fall onto", "crash onto": "fall onto", "land onto": "fall onto", "fly past": "fall past", "drop past": "fall past", "open the fridge": "open fridge", "leap off": "jump off", "fall off": "jump off", "jump from": "jump off", "jump off of": "jump off", "slide off": "jump off", "drive": "drive through", "drive into": "drive through", "crash": "drive through", "crash into": "drive through", "ram": "drive through", "plow through": "drive through", "crash through": "break through", "burst through": "break through", "run through": "break through", "smash through": "break through", "stick": "attach", "tape": "attach", "pin": "attach", "glue": "attach", "rattle": "try", "try to open": "try", "tries": "try", "pull at": "try", "turn": "set", "turn up": "set", "turn down": "set", "adjust": "set", "hold out": "offer", "show": "offer", "present": "offer", "cradle": "clutch", "hold tight": "clutch", "open up": "unfold", "lay down": "lay", "lower": "lay", "dump": "lay",
         "touch": "feel", "check": "feel", "rub clean": "wipe", "comfort": "pat", "bite": "eat", "bite into": "eat", "chew": "eat", "swallow": "eat", "devour": "eat", "gobble": "eat", "shovel in": "eat", "stuff": "eat", "feed": "eat", "drink": "eat", "sip": "eat"}
 MENU = """
 MORE that is really acted out: try (to: door or window that stays locked: the handle is pulled and rattles, it does NOT open) | set (to: thermostat; text: the new number, like "73": a hand turns the dial and the number changes, and stays so) |
   offer (what, to: person: held out, not taken) | clutch (what: pressed to their own chest with both arms) | unfold (what: paper; text: what can be read on it) | lay (what: bathtub or bed, to: person: puts them into it) |
   plant (what: sign; text: what it says, like "FOR SALE": its post is pushed into the lawn with both hands and it stands there from then on; only outside) | stroke (to: floor: down on the knees, both palms over the floor) |
   attach (what: tag, to: person; text: the name on it: slapped on their chest, where it stays) |
+  hide behind (to: curtain, couch, table, fridge, tree, car, boxes; behind a curtain only the shoes show, and they stay there in every later shot until they come out; when somebody else puts them there: who = that one, what = the person who is hidden) |
+  fall onto (to: table, couch, bed, chair, boxes: they topple over and land on it; a table, chair or boxes breaks under them) | fall past (to: window; seen from INSIDE a room: they drop past outside the glass) | open fridge (only in the kitchen; to TAKE something out, use pick up with the thing at the spot "fridge": the door opens and it comes off the shelf) |
   jump off (who; only in the place rooftop: leaps off the roof and lands flat on the lawn) |
   eat (what: cookie, pizza, cake, toast, bottle or glass; to: person, only when somebody else is fed: it goes into the mouth bite by bite and is gone).
 ONE'S OWN BODY: feel, rub, wipe, scratch, slap, pat, tap, poke, hug, pour and put can be done to oneself: "to": "own forehead" (or own head, cheek, mouth, neck, arm, chest, belly, knee); pour over "own head" soaks them. On somebody else say whose: "to": "gus's forehead".

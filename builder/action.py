@@ -34,7 +34,7 @@ SIZES = {"notice": (.54, .02, .36, 0), "sign": (.56, .04, .84, .42), "paper": (.
          "cone": (.5, .5, .2, .1), "parcel": (.42, .34, .32, .16), "boxes": (.6, .5, .9, .45), "pizza boxes": (.45, .45, .6, .3), "printer": (.8, .6, 1.0, .5), "tv": (1.15, .42, 1.16, .58), "toilet": (.5, .75, .85, .42), "bathtub": (1.9, .94, .6, .3),
          "chair": (.7, .7, 1.1, .5), "stool": (.42, .42, .55, .28), "couch": (2.0, .85, .9, .45), "bed": (2.05, 1.0, .9, .4), "toast": (.14, .05, .14, .07), "megaphone": (.25, .4, .25, 0), "ladder": (.5, .3, 2.0, 1.0),
          "door": (.94, .08, 2.06, 1.0), "window": (.98, .1, .82, 1.36), "wall": (2.0, .1, 2.2, 1.35), "screen": (.6, .1, .5, .2), "fridge": (.78, .72, 1.9, .95), "water cooler": (.36, .36, 1.45, .7), "table": (.92, .92, .39, .2), "counter": (1.8, .66, .92, .46),
-         "car": (2.3, 1.06, 1.05, .5), "police car": (2.3, 1.06, 1.12, .5), "truck": (3.6, 1.3, 1.85, .9), "thermostat": (.42, .07, .46, 0)}
+         "car": (2.3, 1.06, 1.05, .5), "police car": (2.3, 1.06, 1.12, .5), "truck": (3.6, 1.3, 1.85, .9), "thermostat": (.42, .07, .46, 0), "curtain": (1.6, .2, 2.2, 1.2)}
 VEHICLES = ("car", "police car", "truck")
 HOUSE = ("house", "living room", "kitchen", "garage", "building", "front of the house", "room", "office", "wall of the house", "side of the house")      # driven into: it's a wall that gives way
 WORN = "#8a5a33"                 # an old hammer or pan: brown
@@ -45,7 +45,7 @@ FURNITURE = {"bathroom": {"toilet": (1.75, 1.35, 0), "bathtub": (-1.0, 1.25, 0)}
 MOVABLE = ("toilet", "bathtub", "couch", "table", "fridge", "water cooler")                                    # drawn as things of their own when something happens to them
 SEAT = {"toilet": (0, -.16, .47), "couch": (.45, -.18, .56), "chair": (0, -.05, .5), "bathtub": (-.42, 0, .2), "bed": (.0, -.3, .44), "table": (0, 0, .39), "boxes": (0, 0, .9), "stool": (0, 0, .55)}
 FLOOR = ("floor", "ground")
-SAID_AS = {"sign": "notice", "note": "notice", "poster": "notice", "tub": "bathtub", "bath": "bathtub", "television": "tv", "sofa": "couch", "cushion": "pillow", "front door": "door", "bathroom door": "door", "controller": "remote", "flying couch": "couch", "falling couch": "couch", "van": "truck", "heat": "thermostat", "heating": "thermostat", "thermostat dial": "thermostat", "dial": "thermostat", "wall thermostat": "thermostat", "heater dial": "thermostat"}
+SAID_AS = {"closed curtain": "curtain", "curtains": "curtain", "drapes": "curtain", "shower curtain": "curtain", "red curtain": "curtain", "refrigerator": "fridge", "freezer": "fridge", "coffee table": "table", "sign": "notice", "note": "notice", "poster": "notice", "tub": "bathtub", "bath": "bathtub", "television": "tv", "sofa": "couch", "cushion": "pillow", "front door": "door", "bathroom door": "door", "controller": "remote", "flying couch": "couch", "falling couch": "couch", "van": "truck", "heat": "thermostat", "heating": "thermostat", "thermostat dial": "thermostat", "dial": "thermostat", "wall thermostat": "thermostat", "heater dial": "thermostat"}
 ON_HEAD = ("bucket", "pan", "cone", "cake", "pizza", "slipper", "duck", "cat", "vase", "boxes", "parcel", "toast", "cookie", "money", "paper", "clock")      # what can be put on somebody's head, and stays there
 BREAKS = ("smash", "explode")
 HOLE = 2.4                       # a hole somebody makes in a wall: big enough to look through
@@ -163,6 +163,23 @@ def tidy(rows, cast, things, place, spots, people, refused=None):
         if body:                                                    # "his forehead": whose, and where on them
             r = dict(r, to=body[0], **({"what": None} if not r.get("to") else {}))
         what, to, tool = _name(r.get("what")), _name(r.get("to")), _name(r.get("with"))
+        if do == "hide behind":
+            by = who if what in people and what != who else None    # somebody puts them there
+            who = what if by else who
+            what = None
+            if to in people or not to:
+                no(asked_for, "it needs a thing to hide behind (curtain, couch, table, fridge, door, tree, car)")
+                continue
+        if do in ("open", "close") and to == "fridge" or do == "open" and what == "fridge":
+            do, to, what = "open fridge", "fridge", None
+        if do == "open fridge" and place != "kitchen":
+            no(asked_for, "the fridge is in the kitchen")
+            continue
+        if do == "fall past" and (place in ("rooftop",) or not relations.inside(place)):
+            no(asked_for, "somebody falls past a window only when it's seen from inside a room; on the roof it's \"jump off\"")
+            continue
+        if do == "fall past":
+            to = "window"
         if do == "jump off" and place != "rooftop":                 # off a table or a couch: the leap itself
             no(asked_for, "somebody only jumps off a roof, in the place rooftop; elsewhere they leap with \"does\"")
             continue
@@ -294,12 +311,14 @@ def tidy(rows, cast, things, place, spots, people, refused=None):
              "ends": str(r.get("ends") or "").lower()[:40], "text": str(r.get("text") or "")[:14], "word": str(r.get("word") or "")[:30]}
         if body and body[1] and to in people and do != "eat":
             a["part"] = body[1]
+        if do == "hide behind":
+            a["by"] = by
         if do == "drive through":
             a["what"] = what
             if not who and not what:
                 no(asked_for, "it doesn't say who or what comes through")
                 continue
-        busy = {n for b in (*out, a) for n in (b["who"], b["to"]) if n in people}      # the actions before it keep their people too
+        busy = {n for b in (*out, a) for n in (b["who"], b["to"], b.get("by")) if n in people}      # the actions before it keep their people too
         if len(busy) > 3:
             no(asked_for, "more than three people in one shot")
             continue
@@ -340,6 +359,10 @@ OBVIOUS = [(re.compile(p, re.I), do) for p, do in (
     (r"\bunfold(?:s|ed|ing)?\b(?: \w+){0,3} (?:paper|note|letter|sheet)\b", "unfold"),
     (r"\b(?:driv|drove|crash|plow|ram|smash|burst)\w*(?: [\w']+){0,4}? (?:through|into) (?:the|your|his|her|my|a)(?: [\w']+){0,2}? (?:wall|house|living room|garage|kitchen)\b", "drive through"),
     (r"\b(?:jump|leap|fall|fell|step|roll|slid|slip|tumbl|div|dove)\w*(?: \w+){0,3}? (?:off|from) (?:of )?(?:the|your|his|her|my|a)(?: \w+){0,2}? roof\b", "jump off"),
+    (r"\b(?:hid(?:e|es|ing)?|duck(?:s|ing)?|crouch\w*)\b(?: [\w']+){0,4}? behind (?:the|your|his|her|a)(?: \w+)? (?:curtains?|couch|sofa|table|counter|fridge|tree|car|door|printer|boxes|chair)\b", "hide behind"),
+    (r"\b(?:fall|fell|fly|flies|flew|drop|plummet)\w*(?: \w+){0,3}? past (?:the|your|his|her|a)(?: \w+)? windows?\b", "fall past"),
+    (r"\b(?:open|opens|opened|yanks? open|raid|raids)\b(?: \w+){0,2} fridge\b", "open fridge"),
+    (r"\b(?:fall|falls|fell|crash|crashes|trip|trips|land|lands|stumbl\w*)\b(?: \w+){0,4}? (?:on|onto|into|through|over) (?:the|your|his|her|a)(?: \w+){0,2}? (?:table|couch|boxes|chair|cake|printer|tv)\b", "fall onto"),
     (r"\bslam(?:s|med|ming)?\b(?: \w+){0,3} door\b", "slam"), (r"\b(?:open|opens|opened|yanks? open)\b(?: \w+){0,2} door\b", "open"), (r"\b(?:clos|shut)(?:e|es|ed|s|ing)?\b(?: \w+){0,2} door\b", "close"),
     (r"\b(?:toilet|tv|printer|oven|fridge|car|water cooler|table|couch|vase|phone|clock)(?: \w+ing)? (?:explodes?|blows? up|exploded|bursts?)\b", "explode"),
     (r"\b(?:smash(?:es|ed)?|put (?:a|your|the) \w+ through|break(?:s|ing)?|broke|shatter(?:s|ed)?|destroy(?:s|ed)?)\b(?: \w+){0,3}? (?:tv|television|screen|window|vase|printer|phone|clock|glass|bottle|toilet|door)\b", "smash"),
@@ -466,6 +489,13 @@ def guessed(shot, place, before=""):
         if do == "smash":
             to = "wall" if WALL_GONE.search(say) else next((k for k in ("tv", "vase", "printer", "clock", "bottle", "glass", "toilet") if re.search(rf"\b{k}\b", say, re.I)), "car" if re.search(r"\bhammers?\b.* (?:street|cars?)\b", say, re.I) else "tv" if re.search(r"\b(screen|television)\b", say, re.I) else None)
             return {"who": who, "do": do, "to": to, "with": next((k for k in ("hammer", "pan") if k in named or re.search(rf"\b{k}\b", say, re.I)), None)} if to else None
+        if do in ("hide behind", "fall onto", "fall past", "open fridge"):
+            m = next(rx for rx, d in OBVIOUS if d == do).search(say)
+            to = "fridge" if do == "open fridge" else "window" if do == "fall past" else _name(m.group(0).split()[-1])
+            other = _whom(m.group(0), cast) if do == "hide behind" else None
+            if not can(to) and to not in FURNITURE.get(place, {}) or do == "open fridge" and place != "kitchen" or do == "fall past" and not relations.inside(place):
+                return None
+            return {"who": who, "do": do, "to": to, **({"what": other} if other and other != who else {})} if who else None
         if do == "jump off":
             return {"who": who, "do": do} if who and place == "rooftop" else None
         if do == "drive through":
@@ -663,7 +693,7 @@ def carry(scenes):
                     held.update(held=None, on=None, spot="floor")
                 if held and held.get("held") == c["who"]:
                     held["place"] = place                          # it came along
-            moved = {a["who"] for a in acts if a["do"] in ("sit", "lie", "get stuck", "lean out")} | {a["to"] for a in acts if a["do"] in ("land on", "lay")}
+            moved = {a["who"] for a in acts if a["do"] in ("sit", "lie", "get stuck", "lean out", "hide behind")} | {a["to"] for a in acts if a["do"] in ("land on", "lay")}
             relations.base(acts, pose, x, here, place)
             still = relations.kept(pose, dict(x, cast=cast), here, place, acts)
             for who, p in list(pose.items()):                      # who sat down still sits there
@@ -677,8 +707,10 @@ def carry(scenes):
                     pose.pop(who)
                     if under:
                         world[p["what"]].pop("over", None)
+                elif p["do"] == "hide behind" and (c and c["does"] not in perform.QUIET_THERE or not perform.HIDDEN.search(x["say"] + " " + str(x.get("shows"))) and c):
+                    pose.pop(who)                                   # out they come
                 elif c:
-                    acts.insert(0, dict(p, kept=True))
+                    acts.insert(0, dict(p, kept=True, by=None))
             acts = still + acts
             for a in acts:                                         # what's written on it when it's already in their hands
                 c = next((c for c in cast if a.get("what") and c["who"] == a["who"] and SAID_AS.get(c["holds"], c["holds"]) == a["what"]), None)
@@ -840,6 +872,9 @@ def _after(a, world, pose, place, here):
         _entry(world, what, place, held=None, on=None, spot="floor", state="whole" if whole else "broken")
         if to and can(to) and "break" in a["ends"]:
             _entry(world, to, place, state="broken")
+    elif do == "fall onto":
+        if to in perform.WEAK and (to in world or to == "table"):
+            _entry(world, to, place, state="broken")
     elif do in ("smash", "explode"):
         _entry(world, to, place, state="broken")
         if to == "wall":
@@ -869,7 +904,7 @@ def _after(a, world, pose, place, here):
         pose[to] = {**{k: a.get(k) for k in ("ends", "with", "text", "word")}, "who": to, "do": "lie", "to": what, "what": None}
         if what in MOVABLE and what not in FURNITURE.get(place, {}):
             _entry(world, what, place)
-    elif do in ("sit", "lie", "get stuck", "lean out"):
+    elif do in ("sit", "lie", "get stuck", "lean out", "hide behind"):
         pose[who] = {k: a.get(k) for k in ("who", "do", "to", "ends", "what", "with", "text", "word")}
         if to in MOVABLE and to not in FURNITURE.get(place, {}):
             _entry(world, to, place)
@@ -1036,6 +1071,8 @@ def _add(S, w, spots, place):
         return S.objects[w["kind"]]
     at, rot = _put_there(S, w, spots, place, None) if w["kind"] != "hole" or w.get("spot") != "wall" else (_in_wall(S, spots), (0, 0, 0))
     o = S.objects[w["kind"]] = {"kind": w["kind"], "at": [round(v, 3) for v in at], "rot": list(rot), "size": w.get("size") or 1.0, "color": w.get("color") or "", "text": w.get("text") or "", "events": []}
+    if w.get("spot") == "fridge" and place == "kitchen" and size(w["kind"])[2] < .6 and not w.get("held"):
+        o["cold"], o["at"] = True, [2.33, 1.45, .72]
     if w["kind"] in WALLED or w["kind"] in ("tv", "toilet", "bathtub", "notice"):
         o["size"] = 1.0
     if w.get("state") == "broken":
@@ -1073,7 +1110,7 @@ def _grip(S, who, kind, side):
     if kind == "notice":
         k = -1 if side == "R" else 1                               # the sheet hangs beside the hand, words to us
         return side, {"mode": "up", "yaw": 0, "off_by": [-k * .0, -.05, .1]}, {side: (k * .2, -.4, .98)}
-    if wide > BOTH or kind in ("parcel", "tv", "boxes", "printer", "toilet", "chair", "cat", "dog"):
+    if wide > BOTH or kind in ("parcel", "tv", "boxes", "printer", "toilet", "chair", "cat", "dog", "cake"):
         w = min(.3, wide / 2)
         z = .72 if kind == "dog" else .95                            # it sits up: any higher and its head is in front of theirs
         return "both", {"mode": "up", "off_by": [0, -.02 - deep * .2, -mid]}, {"R": (-w, -.4, z), "L": (w, -.4, z)}
@@ -1178,11 +1215,13 @@ def direct(order, shot, seconds, spots, place):
         return order
     S = _Scene(order, shot, seconds, place)
     names = {w["kind"] for w in world} | {n for a in acts for n in (a.get("what"), a.get("to"), a.get("with")) if n}
-    on_wall = next((k for k in ("door", "window") if k in names), "wall" if names & {"wall", "thermostat"} or any(w.get("on") == "wall" for w in world) else None)
+    on_wall = next((k for k in ("door", "window") if k in names), "wall" if names & {"wall", "thermostat", "curtain"} and (place not in ("street", "rooftop") or "wall" in names or "thermostat" in names) or any(w.get("on") == "wall" for w in world) else None)
     if place in ("town", "space"):
         return order
     if any(a["do"] == "peek out" for a in acts):
         on_wall = "wall"
+    if any(a["do"] == "fall past" for a in acts):
+        on_wall = "window"
     if place == "rooftop":
         on_wall, world = None, [w for w in world if w["kind"] not in WALLED and w.get("on") not in WALLED]
         names -= set(WALLED)
@@ -1226,7 +1265,7 @@ def direct(order, shot, seconds, spots, place):
         for k in (a.get("what"), a.get("to"), a.get("with")):
             if not k or k in S.objects or k in S.cast or k in FLOOR or not can(k) or a["do"] in ("wrap", "haul up") or relations.material(k) and a["do"] == "tear off":
                 continue
-            if k in FURNITURE.get(place, {}) and not (a["do"] in (*BREAKS, "rise") or k == a.get("what") or "break" in a["ends"]):
+            if k in FURNITURE.get(place, {}) and not (a["do"] in (*BREAKS, "rise", "open fridge") or a["do"] == "fall onto" and k == "table" or k == a.get("what") or "break" in a["ends"]):
                 continue
             w = _entry({}, k, place, text=a.get("text") or "")
             if k == "thermostat":
@@ -1413,6 +1452,8 @@ def _ready(S, who, kind, t0, t1, place, near):
 
 def pick_up(S, a, t, end, place):
     who, kind = a["who"], a["what"]
+    if place == "kitchen" and S.has.get(who) != kind and size(kind)[2] < .6 and (S.objects[kind].get("cold") or re.search(r"\bfridge\b", " ".join(str(S.shot.get(k) or "") for k in ("say", "deed")), re.I)):
+        return perform.open_fridge(S, a, t, end, place)
     if S.has.get(who) == kind:
         if S.shot.get("big") and size(kind)[2] < .6 and "beats" not in S.cast[who]:      # they have it already and the joke is that they do: up it goes, beside the face
             hand, up = _grip(S, who, kind, "R")[0], t + min(.5, (end - t) * .3)
@@ -2777,6 +2818,9 @@ def _camera(S, order, shot, acts, place):
     if relations.inside(place) and dist * math.cos(math.radians(angle)) - on[1] > 3.2:      # so far back that it stands in front of the room: never behind one of its side walls
         left, right = (math.degrees(math.asin(max(-1, min(1, (x - on[0]) / dist)))) for x in SIDE_WALLS)
         angle = round(max(left, min(right, angle)), 1)
+    if relations.inside(place) and not SIDE_WALLS[0] - .65 < on[0] + dist * math.sin(math.radians(angle)) < SIDE_WALLS[1] + .05:      # beside the fridge in the corner it stood outside the kitchen
+        side = SIDE_WALLS[1] if angle > 0 else SIDE_WALLS[0] - .6
+        angle = round(math.degrees(math.asin(max(-1, min(1, (side - on[0]) / dist)))), 1)
     dist, on[2] = _clear_of_words(S, acts, on, dist, angle, move, z1)
     if fix.get("lift"):                                             # measured in the rehearsal: it's still under the caption
         on[2] = round(on[2] - max(-.14, min(.14, fix["lift"])) * dist * 2 * HIGH, 3)
@@ -2806,7 +2850,7 @@ def plan(shot):
         after = {"attach": f"the {what} stays on {the(to or '')}", "pick up": f"{a['who']} holds the {what}", "tear off": f"{a['who']} holds the {what}", "give": f"{to} holds the {what}", "smash": f"the {to} is broken", "explode": f"the {to} is destroyed",
                  "open": f"the {to} is open", "try": f"the {to} is still shut", "set": f"the {to} shows {a.get('text') or 'another number'}", "offer": f"{a['who']} holds the {what} out to {to}", "clutch": f"{a['who']} hugs the {what}", "unfold": f"the {what} is open" + (f" and says {a['text']}" if a.get("text") else ""), "lay": f"{to} lies in the {what}", "plant": "the sign stands in the ground by itself" + (f" and says {a['text']}" if a.get("text") else ""), "eat": f"the {what} is eaten" if what in perform.FOOD else f"the {what} is empty", "stroke": f"{a['who']} is on their knees, both palms on the floor", "kick": f"the {to} flies open" if to == "door" and "open" in (a["ends"] or "") else "", "close": f"the {to} is shut", "slam": f"the {to} is shut", "sit": f"{a['who']} sits", "lie": f"{a['who']} lies in it", "get stuck": f"{a['who']} is stuck halfway",
                  "throw": f"the {what} hits {the(to or '')}", "put": f"the {what} lies there", "drop": f"the {what} lies on the floor", "hide": f"the {what} is gone, under {a['who']}'s clothes", "snap": f"half of the {what} in each hand", "run over": f"the wheel stands on {to}'s foot and {to} screams", "land on": f"{to} lies under the {what}, only head and arms out",
-                 "jump off": f"{a['who']} lies flat on the lawn below", "break through": "the door lies flat on the floor and they are in the room", "drive through": f"there is a big hole in the wall and {the(what or a['who'] or 'it')} is in the middle of it", "pile on": f"{to} lies at the bottom of the heap with the others on top",
+                 "jump off": f"{a['who']} lies flat on the lawn below", "break through": "the door lies flat on the floor and they are in the room", "hide behind": f"{a['who']} is behind the {to}, only the shoes or the top of the head show", "open fridge": "the fridge stands open", "fall onto": f"{a['who']} lies where the {to} was", "fall past": f"{a['who']} is gone below the window", "drive through": f"there is a big hole in the wall and {the(what or a['who'] or 'it')} is in the middle of it", "pile on": f"{to} lies at the bottom of the heap with the others on top",
                  "kiss": f"{a['who']}'s lips are on {the(to or '')}", "lean out": f"{a['who']} is seen in the window"}.get(a["do"]) or a["ends"] or (moves.get(a["do"]) or {}).get("after") or f"{the(to or '')} reacts"
         if a["do"] == "lay":
             line = f"{a['who']} lays {to} into the {what}"

@@ -244,11 +244,28 @@ def _target(S, to, place, k, far, part=None, reference=.74):
     return on, stand, (x, y, min(1.4, z(.6))), half
 
 
+def _tucked(S, who):
+    """What they hold goes under the left arm: with a pillow in both hands a finger to the ear put the pillow in her face (cartoon 45, shot 26)."""
+    from builder import action
+    kind, own = S.has.get(who), S.cast[who].get("holds") or {}
+    if own and not S.cast[who].get("phone"):                        # drawn in the hand: in the other one
+        S.cast[who]["holds"] = {k: "L" for k in own}
+    if kind not in S.objects or action._grip(S, who, kind, "R")[0] != "both" or action.size(kind)[2] > .5:
+        return
+    mid = action.size(kind)[3] * S.objects[kind]["size"]
+    S.objects[kind]["events"] = [e for e in S.objects[kind]["events"] if e.get("by") != who]
+    S.event(kind, 0, "held", by=who, hand="L", mode="up", off_by=[.02, .02, -mid])
+    for s in ("R", "L"):
+        S.beats(who).pop(s, None)
+    S.hand(who, "L", (0, action._b(.34, -.2, .95)), (S.n, action._b(.34, -.2, .95)))
+
+
 def _on_myself(S, a, r, t, end):
     """A recipe done to one's own body: the hand goes to that spot of it, wherever they stand or sit."""
     who = a["who"]
     if a["do"] == "slap":
         return perform.slap_self(S, a, t, end)
+    _tucked(S, who)
     on, hands = perform.on_self(S, a, r), {"R": [(t, None)], "L": [(t, None)]}
     if not S.beats(who).get("root") and not S.beats(who).get("seat"):
         perform.still(S, who, min(end, t + .2))
@@ -269,7 +286,7 @@ def _on_myself(S, a, r, t, end):
                 spots = 0
                 S.contacts.append({"t": round(t, 3), "who": who, "with": side, "what": "own " + (a.get("part") or "body"), "body": q["b"]})
     for side, rows in hands.items():
-        if any(q for _, q in rows):
+        if any(q for _, q in rows) and not (side == "L" and S.beats(who).get("L")):
             S.hand(who, side, *rows)
     x, y = S.at(who)
     S.see += [(x - .36, y, 1.72 * S.h(who)), (x + .36, y, .78 if a.get("part") not in ("knee",) else .2)]
