@@ -69,8 +69,8 @@ def worse(old, new):
 
 def refused(old, new):
     """The reasons that leave nothing to compare: it can't be drawn, somebody the words name is gone, or it's the same picture again. Everything else is decided by looking at both:
-    in cartoon 29 good new pictures were thrown away because of what was only measured."""
-    out = [t for t in worse(old, new) if t == "it can't be drawn as planned" or t.endswith(("not in the picture any more", "isn't there any more"))]
+    in cartoon 29 good new pictures were thrown away because of what was only measured, and in 37 both tries at the last joke, a box that jingles, because a neighbor it doesn't need was gone."""
+    out = [t for t in worse(old, new) if t == "it can't be drawn as planned" or t.endswith("not in the picture any more")]
     return out or (["it's the same picture again, so nothing about the cause changed"] if same(old, new) else [])
 
 

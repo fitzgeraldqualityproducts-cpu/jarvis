@@ -535,6 +535,8 @@ def order(shot, place, night, seconds, out, seed=0):
     """The drawing order for blender_worker.py, with the choreography of its actions (action.py)."""
     shot = basics.cleared(shot)
     spots = places()[place]["spots"]
+    known = lambda c: c if c["spot"] in spots else dict(c, spot="middle")      # a place that was drawn anew since may have lost a spot of its own ("heap", cartoon 37)      # noqa: E731
+    shot = dict(shot, cast=[known(c) for c in shot["cast"]], things=[known(t) for t in shot["things"]])
     if any(k in shot for k in ("action", "world")) and not shot["cast"] and not shot["things"]:      # only the thing itself: a toilet that explodes
         first = next((w["kind"] for w in shot.get("world") or []), None) or next((a["to"] for a in shot.get("action") or [] if a["to"]), None)
         shot = dict(shot, camera=dict(shot["camera"], shot="wide", on=None), things=[_thing({"kind": first or "stool", "spot": "middle"}, spots)])

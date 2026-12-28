@@ -652,6 +652,8 @@ def _after(a, world, pose, place, here):
         world[what].pop("over", None), world[what].pop("hidden", None)
     if do in ("pick up", "tear off"):
         _entry(world, what, place, held=who, on=None)
+    elif do == "shake" and rattles(to):
+        _entry(world, to, place, held=who, on=None)
     elif do == "kiss":
         if to not in here:
             _entry(world, to, place, held=who, on=None)
@@ -1260,6 +1262,27 @@ def pick_up(S, a, t, end, place):
 
 
 POCKET = re.compile(r"\b(?:(?:pull|tak|whip|get|fish|dig|slid)\w*(?: [\w'-]+){0,4} out\b|(?:pull|tak|whip|fish|dig|slid)\w* out\b|(?:from|out of|in|into) (?:your|his|her|the|my) (?:back )?(?:pocket|jacket|coat|purse))", re.I)
+
+
+def rattles(kind):
+    """A thing that's shaken in the hands, to hear what's in it; anything bigger is shaken where it stands."""
+    return bool(kind and can(kind) and kind not in (*WALLED, *VEHICLES, *FLOOR) and size(kind)[2] < .6 and size(kind)[0] < .8)
+
+
+def rattle(S, a, t, end, place):
+    """They pick it up and shake it at the ear, up and down. In cartoon 37 the last joke was a box that jingles, and Gus only bent down to it."""
+    who, kind = a["who"], a["to"]
+    t = _ready(S, who, kind, t, end, place, S.at(who)[0])[1]
+    rest, up = _grip(S, who, kind, "R")[2], t + min(.35, (end - t) * .3)
+    rows = {s: [(t, _b(*rest[s]))] for s in rest}
+    for n in range(max(4, int((end - up) / .15))):
+        for s, (x, y, _) in rest.items():
+            rows[s].append((up + n * .15, _b(x, y - .04, 1.13 + (.1 if n % 2 else -.1))))
+    for s, r in rows.items():
+        S.hand(who, s, *r)
+    S.look(who, (t + .02, [S.at(who)[0], S.at(who)[1] - .5, 1.25]), (max(up, end - .5), "camera"))
+    x, y = S.at(who)
+    S.see += [(x, y - .4, 1.5), (x, y, 1.75), (x, y, .8)]
 
 
 def _out_of_the_pocket(S, a, t, end, place):

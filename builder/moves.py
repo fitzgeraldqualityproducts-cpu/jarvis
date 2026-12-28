@@ -226,6 +226,8 @@ def play(S, a, t, end, place):
     from builder import action
     r, who, to = get(a["do"]), a["who"], a["to"]
     person = to in S.cast
+    if a["do"] == "shake" and to in S.objects and action.rattles(to):
+        return action.rattle(S, a, t, end, place)
     x = S.at(to)[0] if person else action._surface(S, to, None, place)[0][0]
     tool = a.get("with") if a.get("with") != to else None
     if tool:
