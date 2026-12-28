@@ -40,11 +40,11 @@ def test_every_action_can_be_planned_everywhere_and_shown_in_any_time():
             "hide": {"what": "pan"}, "drop": {"what": "pan"}, "snap": {"what": "hammer"}, "kiss": {"to": "wife"}, "lean out": {"to": "window"}, "run over": {"what": "car", "to": "gus"}, "land on": {"what": "couch", "to": "gus"},
             "break through": {"to": "door"}, "pile on": {"to": "wife"}, "get on": {"to": "wife"}, "carry": {"to": "wife"}, "support": {"to": "wife"}, "wrap": {"what": "toilet paper", "to": "wife"}, "rise": {"to": "chair"},
             "stand on": {"to": "table"}, "peek out": {"to": "hole"}, "hold on to": {"to": "wife"}, "haul up": {"what": "couch", "to": "ladder"}, "fall through": {"to": "floor"},
-            "try": {"to": "door"}, "set": {"to": "thermostat"}, "offer": {"what": "parcel", "to": "wife"}, "clutch": {"what": "parcel"}, "unfold": {"what": "paper"}, "lay": {"what": "bathtub", "to": "wife"}}
+            "try": {"to": "door"}, "set": {"to": "thermostat"}, "offer": {"what": "parcel", "to": "wife"}, "clutch": {"what": "parcel"}, "unfold": {"what": "paper"}, "lay": {"what": "bathtub", "to": "wife"}, "stroke": {"to": "floor"}, "plant": {"what": "sign"}, "eat": {"what": "cookie"}}
     assert set(want) == set(action.VERBS) == set(action.ACTS)
     for place in ("living_room", "bathroom", "street", "kitchen"):
         for do, more in want.items():
-            if do == "haul up" or do == "fall through" and place == "street":      # only up the ladder, and only through a floor
+            if do == "haul up" or do == "fall through" and place == "street" or do == "plant" and place != "street":      # only up the ladder, only through a floor, and only into a lawn
                 continue
             for secs in (.5, 1.2, 3.0):
                 for spot in ("left", "right"):

@@ -186,3 +186,117 @@ def test_the_report_says_where_an_action_was_lost():
     assert (got["told"], got["done"]) == (4, 1)
     assert [r["lost"].split(":")[0] for r in got["rows"]] == ["in the plan", "in the framing", "in the export"] and got["rows"][0]["kind"] == "missing action"
     assert check._does(shots[1]) and not check._does(shots[4])
+
+
+# ------------------------------------------------------------------------------------------ cartoon 38: the check let three missing actions through
+def test_somebody_elses_movement_is_not_the_deed():
+    cast = [dict(WIFE, does="cheer"), dict(GUS, next={"does": "to the knees", "mood": "scream"}), {"who": "neighbor", "spot": "middle"}]
+    x = dict(_told("and there's a sign on her lawn.", "pushes the post of a sign into the grass", "her hands on the sign", place="street", cast=cast), kind="problem", doer="neighbor", object="sign")
+    assert "neighbor does not perform it" in perform.lacks(x, "street")[0]
+    x = dict(_told("and there's a sign on her lawn.", "pushes the post of a sign into the grass", "her hands on the sign", place="street", cast=cast, action=[{"who": "neighbor", "do": "put", "what": "sign", "to": "lawn"}]), kind="problem", doer="neighbor", object="sign")
+    assert _acts(x) == [("plant", "sign", None)] and not perform.lacks(x, "street")
+
+
+def test_walking_in_with_a_pillow_needs_the_pillow():
+    son = {"who": "brother", "spot": "middle", "does": "walk"}
+    told = lambda **k: dict(_told("In walks her son with his pillow,", "shuffles in with a pillow clamped under his arm", "the pillow under his arm", cast=[dict(son, **k)]), kind="problem", doer="brother", object="pillow")      # noqa: E731
+    assert "the pillow to hold" in perform.lacks(told(), "living_room")[0] and not perform.lacks(told(holds="pillow"), "living_room")
+
+
+def test_a_walk_with_nothing_to_hold_is_still_enough():
+    x = dict(_told("he marches out,", "struts out of the room", "", cast=[dict(GUS, does="walk")]), doer="gus", object="")
+    assert not perform.lacks(x, "living_room")
+
+
+def test_a_beat_tells_the_shot_who_does_it_and_with_what():
+    sheet = beats.tidy({"beats": [{"words": "she plants a sign", "kind": "action", "who": "neighbor", "does": "plants a sign", "object": "sign", "touch": "hands on the sign"}]}, "she plants a sign")
+    x = beats.into({"scenes": [{"place": "street", "shots": [_shot("she plants a sign", "street")]}]}, sheet)["scenes"][0]["shots"][0]
+    assert (x["doer"], x["object"]) == ("neighbor", "sign") and {"doer", "object"} <= set(beats.KEYS)
+
+
+def test_a_planted_sign_goes_down_and_stays_in_the_lawn():
+    a = _shot("she sells her house", "street", cast=[GUS], things=[{"kind": "sign", "spot": "middle", "text": "FOR SALE"}], action=[{"who": "gus", "do": "plant", "what": "sign"}])
+    first, later = _carried("street", a, _shot("and waits", "street"))
+    o = _order(first, "street")
+    sign, = [q for q in o["objects"] if q["kind"] == "sign"]
+    assert sign["text"] == "FOR SALE" and sign["events"][-1]["at"][2] < 0 < sign["at"][2] and not any(p["kind"] == "sign" for p in o["props"])
+    assert [q["text"] for q in _order(later, "street")["objects"] if q["kind"] == "sign"] == ["FOR SALE"]
+    assert _shot("x", action=[{"who": "gus", "do": "plant", "what": "sign"}])["refused"], "not in the living room"
+
+
+def test_the_floor_is_stroked_on_the_knees_and_a_cat_is_not():
+    first, later = _carried("living_room", _shot("you can see your floor", action=[{"who": "gus", "do": "rub", "to": "floor"}]), _shot("so shiny", cast=[GUS]))
+    assert _acts(first) == [("stroke", None, "floor")]
+    c = _order(first)["cast"][0]
+    assert c["does"] == "kneel" and c["beats"]["L"][-1][1]["w"][2] < .1 and later["cast"][0]["does"] == "kneel"
+    assert _acts(_shot("he strokes the cat", action=[{"who": "gus", "do": "stroke", "to": "cat"}])) == [("pat", None, "cat")]
+
+
+@pytest.mark.parametrize("a", [{"do": "put", "what": "bucket", "to": "own head"}, {"do": "feel", "to": "own chest"}, {"do": "slap", "to": "own forehead"}, {"do": "poke", "to": "wife's belly"}, {"do": "pour", "what": "bucket", "to": "own head"},
+                               {"do": "put", "what": "cookie", "to": "own mouth"}, {"do": "rub", "to": "floor"}, {"do": "hug", "to": "parcel"}])
+def test_a_saved_shot_that_is_tidied_again_stays_the_same(a):
+    """In cartoon 38 every new plan forgot which part of the body the hand goes to: "cookie to his mouth" became a cookie on his head."""
+    first = _shot("x", cast=[GUS, WIFE], action=[dict(a, who="gus")])
+    again = stage.tidy(first, "living_room")
+    assert first["action"] == again["action"] and first["action"] and not again.get("refused")
+
+
+def test_food_goes_into_the_mouth_bite_by_bite_and_is_gone():
+    first, later = _carried("living_room", _shot("you shovel in the cookie", action=[{"who": "gus", "do": "put", "what": "cookie", "to": "gus's mouth"}]), _shot("so good", cast=[GUS]))
+    assert _acts(first) == [("eat", "cookie", None)]
+    o = _order(first)
+    cookie, = [q for q in o["objects"] if q["kind"] == "cookie"]
+    left = [e["left"] for e in cookie["events"] if e["do"] == "bite"]
+    assert left == sorted(left, reverse=True) and left[-1] == 0 and not any(e["do"] == "worn" for e in cookie["events"])
+    assert "cookie" not in {w["kind"] for w in later.get("world") or []}
+
+
+def test_somebody_else_can_be_fed():
+    x = _shot("she feeds you", cast=[GUS, WIFE], action=[{"who": "wife", "do": "give", "what": "cookie", "to": "gus's mouth"}])
+    assert _acts(x) == [("eat", "cookie", "gus")] and stage.tidy(x, "living_room")["action"] == x["action"]
+    assert _order(x)["cast"]
+
+
+def test_what_cant_be_eaten_or_stay_there_is_refused():
+    assert "nothing to eat" in _shot("x", action=[{"who": "gus", "do": "eat", "what": "hammer"}])["refused"][0]["why"]
+    assert "belly" in _shot("x", action=[{"who": "gus", "do": "put", "what": "pan", "to": "own belly"}])["refused"][0]["why"]
+
+
+def test_what_somebody_held_at_home_doesnt_lie_in_the_street():
+    """A plate from the living room lay on the pavement in five shots of cartoon 38."""
+    home = _shot("he takes the vase", cast=[dict(GUS, holds="vase")], action=[{"who": "gus", "do": "pick up", "what": "vase"}])
+    out = _shot("he sneaks a box there", "street", cast=[dict(GUS, holds="parcel")], action=[{"who": "gus", "do": "put", "what": "parcel", "to": "floor"}])
+    later = _shot("like a genius", "street", cast=[GUS])
+    scenes = stage.carry([{"place": "living_room", "night": False, "shots": [home]}, {"place": "street", "night": True, "shots": [out, later]}])
+    kinds = {w["kind"] for w in scenes[1]["shots"][1].get("world") or []}
+    assert "vase" not in kinds and "parcel" in kinds
+
+
+def test_a_box_left_on_the_floor_isnt_in_front_of_what_happens_later():
+    first = _shot("he puts it down", action=[{"who": "gus", "do": "put", "what": "parcel", "to": "floor"}])
+    _, later = _carried("living_room", first, _shot("and grabs the vase", cast=[GUS], things=[{"kind": "vase", "spot": "middle"}], action=[{"who": "gus", "do": "pick up", "what": "vase"}]))
+    box, = [q for q in _order(later)["objects"] if q["kind"] == "parcel"]
+    assert box["at"][1] >= .6
+
+
+def test_the_head_of_a_giant_on_the_couch_is_in_the_picture():
+    son = {"who": "brother", "spot": "middle", "size": "giant"}
+    shots = _carried("living_room", _shot("takes your couch", cast=[son], action=[{"who": "brother", "do": "sit", "to": "couch"}]), _shot("where the hell are the cookies?", cast=[son, dict(GUS, does="kneel")], camera={"shot": "medium", "on": "brother"}))
+    cam = _order(shots[1])["camera"]
+    assert cam["on"][2] + .28 + action.HIGH * cam["back"] > .56 + .95 * 1.5 * 1.1, "the top of his head"
+    assert abs(cam["angle"]) <= 8
+
+
+def test_whoever_we_look_past_keeps_their_arms_down():
+    x = _shot("she said", "kitchen", cast=[dict(WIFE, does="point"), dict(GUS, does="shrug")], camera={"shot": "shoulder", "on": "wife"})
+    assert {c["who"]: c["does"] for c in _order(x, "kitchen")["cast"]}["gus"] == "stand"
+
+
+def test_somebody_across_the_room_doesnt_make_everybody_small():
+    """Cartoon 33, shot 29: Gus in the tub was a dot because his neighbour stood at the other wall."""
+    def back(spot):
+        him = {"who": "brother", "spot": spot}
+        tub = {"kind": "bathtub", "spot": "left"}
+        shots = _carried("bathroom", _shot("he lies in the tub", cast=[GUS], things=[tub], action=[{"who": "gus", "do": "lie", "to": "bathtub"}]), _shot("never felt better!", cast=[GUS, him], things=[tub], camera={"shot": "medium", "on": "gus"}))
+        return _order(shots[1], "bathroom")["camera"]["back"]
+    assert back("right") < 5
