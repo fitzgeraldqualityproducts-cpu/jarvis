@@ -54,3 +54,30 @@ def test_no_loop_blend_never_reaches_interpolate():
     src = (Path(__file__).resolve().parent.parent / "studio/remotion/src/Short.tsx").read_text(encoding="utf-8")
     uses = [ln for ln in src.splitlines() if "const loopA" in ln]
     assert len(uses) == 2 and all("p.loopBlend > 2 / p.fps" in ln for ln in uses)
+
+
+def test_a_repair_round_shows_the_scene_without_its_number(three, fake_voice, monkeypatch, tmp_path):  # noqa: F811
+    """Connor's pick (2026-12-28): a finished Short with a few faulty words on screen is rendered again without them."""
+    from studio import config, db, engines, picfix, rules, video
+    from test_studio_video import _make
+    monkeypatch.setattr(rules, "mode", REAL_MODE)
+    real = config.general
+    monkeypatch.setattr(config, "general", lambda: dict(real(), core_rules="advise", core_rules_look=True))
+    got = {}
+    monkeypatch.setattr(engines, "RUNNER", _upgraded_runner([], got))
+    config.set_values(outputs_dir=str(tmp_path / "D-Jarvis" / "studio"))
+    engines.use(True, ["images", "look", "compose", "sharpen", "motion", "edit", "sfx"])
+    vid, states = _make(three, fake_voice, monkeypatch)
+    assert states[-1] == "ready", db.video(vid)["error"]
+    k = next(i for i, s in enumerate(got["scenes"]) if i and s.get("hud"))
+    rep = json.loads(db.video(vid)["meta"])["render"]
+    t = (rep["line_starts"][k] + rep["line_starts"][k + 1]) / 2
+    meta = dict(json.loads(db.video(vid)["meta"]), screen_block=[f'"a" and "b" show the same number twice at {t:g} s'])
+    db.set_video(vid, meta=json.dumps(meta))
+    before = [s["bg"] for s in got["scenes"]]
+    assert picfix.repair_request(vid, [{"name": "words on screen read back", "detail": ""}])
+    video.render(vid)
+    assert not got["scenes"][k]["hud"] and "overlay" not in got["scenes"][k]
+    assert [s["bg"] for s in got["scenes"]] == before
+    m = json.loads(db.video(vid)["meta"])
+    assert m["scenes"][k]["type"] == "headline" and m["repair_round"] == 1

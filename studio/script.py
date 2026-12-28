@@ -3349,10 +3349,26 @@ def _broken_picture(v):
     out of 10, whatever is wrong in it: Short 131 (2026-12-22) showed a glitched slab for an asteroid for 3 seconds."""
     if (v or {}).get("state") != "ready" or not broken_hold_on():
         return ""
-    fr = json.loads(v.get("meta") or "{}").get("final_review") or {}
-    bad = [str(p.get("issue") or "") for p in fr.get("problems") or [] if isinstance(p, dict) and p.get("severity") == "major"
-           and p.get("frame") and (p["kind"] == "broken" if p.get("kind") else BROKEN_PICTURE.search(str(p.get("issue") or "")))]
+    bad = broken_issues(json.loads(v.get("meta") or "{}").get("final_review"))
     return f"a picture came out broken ({bad[0][:120]})" if bad else ""
+
+
+def broken_issues(fr):
+    """What a final review said about each clearly broken picture."""
+    return [str(p.get("issue") or "") for p in (fr or {}).get("problems") or [] if isinstance(p, dict) and
+            p.get("severity") == "major" and p.get("frame") and (p["kind"] == "broken" if p.get("kind") else BROKEN_PICTURE.search(str(p.get("issue") or "")))]
+
+
+def remakes_itself(video_id):
+    """True for a Short held only for a broken picture that the studio settles alone (Connor's pick, 2026-12-28; Short 131
+    waited five days for a thumbs up): its picture is made again once, and if it is still broken the Short is dropped.
+    Only the autopilot's own Shorts; a test, or a script held for a near miss, still waits for Connor. Config
+    "remake_broken_pictures": false = every one waits."""
+    from studio import config
+    v = db.video(video_id) or {}
+    return (config.general().get("remake_broken_pictures", True) is not False
+            and str(v.get("idem_key") or "").startswith("auto-") and bool(_broken_picture(v))
+            and not json.loads(v.get("meta") or "{}").get("review_ok") and not _near_miss_hold(video_id))
 
 
 def held_for_review(video_id):

@@ -3610,6 +3610,12 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
     for i, sc in enumerate(scenes):            # a re-make uses its saved plan, which may be from before this rule (Short 85)
         if isinstance(sc, dict) and i < len(lines or []):
             sc.update(rules.spoken_scale(lines[i], sc))
+    from studio import picfix as _plain
+    plain = _plain.plain_scenes(meta, len(scenes))   # a repair round: these scenes keep their picture and captions only
+    if plain:
+        scenes = [_plain.without_text(sc) if k in plain else sc for k, sc in enumerate(scenes)]
+        meta["scenes"] = scenes
+        used["plain_scenes"] = f"scene(s) {sorted(k + 1 for k in plain)} shown without extra text (it failed the check)"
     filmed = {}                                # distance diagrams (studio/journey.py): they fill the screen, no counter
     if any(isinstance(sc, dict) and sc.get("type") == "journey" for sc in scenes):
         from studio import journey, timings
@@ -3621,7 +3627,7 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
                                   extra=FADE + 0.1)
     hud_list = counters(scenes, lines, st["lines"], eng, core_look) if look == "hud" else None
     if hud_list:
-        hud_list = [None if k in filmed else h for k, h in enumerate(hud_list)]
+        hud_list = [None if k in filmed or k in plain else h for k, h in enumerate(hud_list)]
     progress("Drawing the scenes")
     imgs, boxes, stills = [], [], []
     if record:
@@ -4026,7 +4032,8 @@ def render(video_id, progress=lambda s: None, engines_override=None, out_name="s
     from studio import picfix as _pf_best
     if not _pf_best.pending(meta):                        # a fresh render (not a redo round): an older kept cut is stale
         # ...and so are an older make's redo rounds: the re-made Short 94 got no redo for a major picture fault
-        for old in ("best_cut", "kept_best", "redo_round", "redo_history", "peak_round", "text_redo_round"):
+        for old in ("best_cut", "kept_best", "redo_round", "redo_history", "peak_round", "text_redo_round", "opening_round",
+                    "broken_round", "repair_round", "plain_scenes"):
             meta.pop(old, None)
     db.set_video(video_id, path=str(out), duration=round(end, 2), meta=json.dumps(meta))
     media.save_jpeg(imgs[0], folder / "thumb.jpg", width=540)

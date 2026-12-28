@@ -181,6 +181,11 @@ def validating(v, ctx):
         # redone and the Short checked again, once
         ctx.beat("Redoing the picture with stray writing in it")
         return "rendering"
+    if not r["ok"] and picfix.repair_request(v["id"], r["failed"]):
+        # Connor's pick (2026-12-28): Shorts 120, 121 and 133 were finished videos thrown away over a few words on the
+        # screen; those scenes are shown without their extra text and the Short is checked again, once
+        ctx.beat("Taking the faulty words off the screen")
+        return "rendering"
     if not r["ok"]:
         if v.get("topic_id"):
             topics.set_status(v["topic_id"], script_status="passed", publish_status="qa_failed")
@@ -207,6 +212,14 @@ def validating(v, ctx):
 def ready(v, ctx):
     from studio import publish, video
     held = script.held_for_review(v["id"])
+    if held and script.remakes_itself(v["id"]):
+        from studio import picfix
+        if picfix.broken_request(v["id"]):
+            ctx and ctx.beat("Making the broken picture again")
+            return "rendering"
+        if v.get("topic_id"):
+            topics.set_status(v["topic_id"], script_status="passed", publish_status="qa_failed")
+        raise jobs.Permanent(f"dropped: {script._broken_picture(v)}, also after it was made again")
     if held and script._broken_picture(v):
         from studio import health
         health.notify(f"broken_picture_{v['id']}", f"Short {v['id']} ({v.get('title') or 'untitled'}) is finished, but "
