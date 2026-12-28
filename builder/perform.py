@@ -15,6 +15,7 @@ PARTS = {"forehead": ((-.05, -.25, 1.55), .925, -.25), "head": ((-.13, -.12, 1.7
          "neck": ((-.08, -.2, 1.2), .72, -.4), "shoulder": ((.2, -.14, 1.12), .72, -.9), "arm": ((.3, -.1, .95), .6, -1), "chest": ((.04, -.29, 1.1), .67, -.2), "belly": ((-.04, -.33, .84), .5, -.15), "back": ((-.2, .16, 1.0), .62, -1), "knee": ((-.12, -.18, .42), .26, -.3)}
 SAME = {"brow": "forehead", "temple": "forehead", "hair": "head", "scalp": "head", "skull": "head", "cheeks": "cheek", "nose": "face", "eyes": "face", "eye": "face", "lips": "mouth", "ears": "ear", "throat": "neck", "shoulders": "shoulder", "arms": "arm", "hand": "arm", "elbow": "arm", "heart": "chest",
         "stomach": "belly", "tummy": "belly", "gut": "belly", "bump": "belly", "lump": "belly", "bulge": "belly", "hoodie": "belly", "shirt": "belly", "pocket": "belly", "spine": "back", "knees": "knee", "leg": "knee", "thigh": "knee"}
+LABEL = re.compile(r"\b(?:name ?)?(?:tags?|badges?|labels?|stickers?)\b|\bpost-?its?\b|\bsticky notes?\b", re.I)
 OWN = re.compile(r"\b(?:own|self|himself|herself|yourself|themselves|themself)\b", re.I)
 ON_ONESELF = ("feel", "rub", "wipe", "scratch", "slap", "pat", "tap", "poke", "pour", "put")      # what somebody can do to their own body
 TOWARDS_OTHERS = ("feel", "slap", "tap", "poke", "kiss", "tickle")      # "the forehead", with two people there: the other one's
@@ -51,6 +52,25 @@ def on_self(S, a, r):
     def on(along, high, off):
         return {"b": [round(x + (along - first[0]) * .14, 3), round(y - off * .8, 3), round(z + (high - first[1]) * .5, 3)]}
     return on
+
+
+def slap_self(S, a, t, end):
+    """A slap in one's own face: the arm goes far out to the side, the palm lands on the cheek, the head flies round, and the hand stays there. With the movement for somebody else the arm pointed across the room (cartoon 43)."""
+    who = a["who"]
+    if not S.beats(who).get("root") and not S.beats(who).get("seat"):
+        still(S, who, min(end, t + .2))
+    x, y, z = PARTS[a["part"] if a.get("part") in ("cheek", "forehead", "head", "ear", "mouth", "neck") else "cheek"][0]
+    hit = t + max(.3, min(.6, (end - t) * .4))
+    rows = [(t, None), (hit - .16, {"b": [-.62, -.3, 1.45]}), (hit - .07, {"b": [-.62, -.3, 1.45]}), (hit, {"b": [x, y, z], "swing": 1})]
+    if end - hit > .3:
+        rows.append((end - .05, {"b": [x, y, z]}))
+    S.hand(who, "R", *rows)
+    S.contacts.append({"t": round(hit, 3), "who": who, "with": "R", "what": "own " + (a.get("part") or "face"), "body": [x, y, z]})
+    at = S.at(who)
+    S.cast[who].setdefault("shift", [[round(max(0, hit - .05), 3), 0, 0], [round(hit + .08, 3), .07, 0], [round(min(S.n, hit + .4), 3), 0, 0]])
+    S.cast[who].setdefault("reel", [[round(max(0, hit - .05), 3), 0], [round(hit + .08, 3), .16], [round(min(S.n, hit + .4), 3), 0]])
+    S.cast[who].setdefault("then", ["shocked", round(hit, 2)])
+    S.see += [(at[0] - .62, at[1], 1.72 * S.h(who)), (at[0] + .36, at[1], .9)]
 
 
 def still(S, who, t):
@@ -350,12 +370,13 @@ ON_TOP = ("head", "forehead", "face", "neck", "ear", None)          # "put" on s
 LAWN = 1.75                      # how far back the grass begins in the street
 PLANTED = 1.45                   # a sign in a lawn is bigger than one held up
 OUTSIDE = ("lawn", "grass", "yard", "front yard", "garden", "ground", "dirt", "snow", "flower bed")
-ALSO = {"rattle": "try", "try to open": "try", "tries": "try", "pull at": "try", "turn": "set", "turn up": "set", "turn down": "set", "adjust": "set", "hold out": "offer", "show": "offer", "present": "offer", "cradle": "clutch", "hold tight": "clutch", "open up": "unfold", "lay down": "lay", "lower": "lay", "dump": "lay",
+ALSO = {"stick": "attach", "tape": "attach", "pin": "attach", "glue": "attach", "rattle": "try", "try to open": "try", "tries": "try", "pull at": "try", "turn": "set", "turn up": "set", "turn down": "set", "adjust": "set", "hold out": "offer", "show": "offer", "present": "offer", "cradle": "clutch", "hold tight": "clutch", "open up": "unfold", "lay down": "lay", "lower": "lay", "dump": "lay",
         "touch": "feel", "check": "feel", "rub clean": "wipe", "comfort": "pat", "bite": "eat", "bite into": "eat", "chew": "eat", "swallow": "eat", "devour": "eat", "gobble": "eat", "shovel in": "eat", "stuff": "eat", "feed": "eat", "drink": "eat", "sip": "eat"}
 MENU = """
 MORE that is really acted out: try (to: door or window that stays locked: the handle is pulled and rattles, it does NOT open) | set (to: thermostat; text: the new number, like "73": a hand turns the dial and the number changes, and stays so) |
   offer (what, to: person: held out, not taken) | clutch (what: pressed to their own chest with both arms) | unfold (what: paper; text: what can be read on it) | lay (what: bathtub or bed, to: person: puts them into it) |
   plant (what: sign; text: what it says, like "FOR SALE": its post is pushed into the lawn with both hands and it stands there from then on; only outside) | stroke (to: floor: down on the knees, both palms over the floor) |
+  attach (what: tag, to: person; text: the name on it: slapped on their chest, where it stays) |
   eat (what: cookie, pizza, cake, toast, bottle or glass; to: person, only when somebody else is fed: it goes into the mouth bite by bite and is gone).
 ONE'S OWN BODY: feel, rub, wipe, scratch, slap, pat, tap, poke, hug, pour and put can be done to oneself: "to": "own forehead" (or own head, cheek, mouth, neck, arm, chest, belly, knee); pour over "own head" soaks them. On somebody else say whose: "to": "gus's forehead".
 PERFORM IT: what the words tell is DONE by a body in this picture, from the first movement to the result: he walks to the thermostat, his hand goes onto it, turns it, the number changes, he smirks. Never stand somebody beside the thing instead, never swap the action for another one because it's easier, never show

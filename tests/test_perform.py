@@ -300,3 +300,25 @@ def test_somebody_across_the_room_doesnt_make_everybody_small():
         shots = _carried("bathroom", _shot("he lies in the tub", cast=[GUS], things=[tub], action=[{"who": "gus", "do": "lie", "to": "bathtub"}]), _shot("never felt better!", cast=[GUS, him], things=[tub], camera={"shot": "medium", "on": "gus"}))
         return _order(shots[1], "bathroom")["camera"]["back"]
     assert back("right") < 5
+
+
+def test_a_name_tag_slapped_on_somebody_stays_on_their_chest():
+    """Cartoon 43 hung on name tags, and "slaps his tag on Gus" had no picture at all."""
+    for do, what in (("slap", "tag"), ("put", "name tag"), ("stick", "sticker"), ("tape", "label")):
+        x = _shot("Kevin slaps his name tag on you", "office", cast=[GUS, WIFE], things=[{"kind": "tag", "spot": GUS.get("spot", "left"), "text": "KEVIN"}], action=[{"who": "wife", "do": do, "what": what, "to": "gus"}])
+        a, = x["action"]
+        assert (a["do"], a["what"], a["to"], a["text"]) == ("attach", "notice", "gus", "KEVIN") and not x["things"], (do, what)
+
+
+def test_a_slap_in_ones_own_face_lands_on_it():
+    """It pointed across the room: the movement was the one for somebody who stands there."""
+    x = _order(_shot("you slap yourself", cast=[GUS], action=[{"who": "gus", "do": "slap", "to": "own face"}]))
+    me = next(c for c in x["cast"] if c["who"] == "gus")
+    last = me["beats"]["hands"]["R"][-1][1]["b"] if "hands" in me["beats"] else None
+    hit = next(c for c in x["contacts"] if c["who"] == "gus" and c["what"] == "own face")
+    assert abs(hit["body"][0]) < .3 and hit["body"][2] > 1.3 and (last is None or last == hit["body"])
+
+
+def test_whoever_picks_up_something_written_shows_it_to_us():
+    x = _order(_shot("you pick up the card", cast=[GUS], action=[{"who": "gus", "do": "pick up", "what": "paper", "text": "KEVIN"}]))
+    assert abs(x["cast"][0]["beats"]["root"][-1][3]) <= 12

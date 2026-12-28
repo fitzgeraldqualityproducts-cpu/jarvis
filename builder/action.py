@@ -161,6 +161,12 @@ def tidy(rows, cast, things, place, spots, people, refused=None):
         if body:                                                    # "his forehead": whose, and where on them
             r = dict(r, to=body[0], **({"what": None} if not r.get("to") else {}))
         what, to, tool = _name(r.get("what")), _name(r.get("to")), _name(r.get("with"))
+        if to in people and to != who and do in ("put", "attach", "slap", "press", "push", "hit", "give") and perform.LABEL.search(str(r.get("what") or "")):
+            here = next((c["spot"] for c in cast if c["who"] == to), None)      # a name tag slapped on somebody stays on their chest, big enough to read
+            old = next((t for t in things if t["kind"] == "tag" and (t["spot"] == here or t["text"] == r.get("text") or not r.get("text"))), None)
+            if old:
+                things.remove(old)
+            do, what, body, r = "attach", "notice", None, dict(r, text=str(r.get("text") or (old or {}).get("text") or "")[:12])
         if do in ("rattle", "try") and not to:
             to = what or "door"
         if do == "hug" and (to or what) and (to or what) not in people:      # a box is held tight; it isn't walked up to
@@ -1402,6 +1408,10 @@ def pick_up(S, a, t, end, place):
             o["at"] = [round(x, 3), round(y, 3), o["at"][2]]
     plan = fit([("wait", .2, 0, True), ("take", 1.25, .7, False)], end - t, _word(S, a, t, end))
     _take(S, who, kind, t + plan["take"][0], t + plan["take"][1], place)
+    done = t + plan["take"][1]
+    if o.get("text") and kind in ("paper", "notice", "phone") and end - done > .15 and place != "rooftop":      # what's written on it is the point: they turn to us with it (cartoon 43 showed its blank back)
+        x, y = S.at(who)
+        S.go(who, [[round(done, 3), x, y, S.turn(who)], [round(min(end, done + .35), 3), x, y, 10 if S.turn(who) > 0 else -10]])
 
 
 POCKET = re.compile(r"\b(?:(?:pull|tak|whip|get|fish|dig|slid)\w*(?: [\w'-]+){0,4} out\b|(?:pull|tak|whip|fish|dig|slid)\w* out\b|(?:from|out of|in|into) (?:your|his|her|the|my) (?:back )?(?:pocket|jacket|coat|purse))", re.I)

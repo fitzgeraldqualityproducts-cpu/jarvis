@@ -4035,6 +4035,15 @@ def build(shot, job):
                 e.scale = (1.35,) * 3
             box((.26, .012, .16), (0, 0, 0), mat("#d8322c", .6), e, bevel=.005), box((.235, .014, .135), (0, 0, 0), mat("#fff8e8", .7), e, bevel=.004)
             text(x["text"], .04, (0, -.01, 0), mat("#d8322c", .6), e, depth=.002)
+            if on and x.get("size", 1) >= 2:                        # covered in them, chest, belly and arms
+                rnd, b = random.Random(7), on.c["belly"]
+                for i in range(int(16 * x["size"])):
+                    a, high = rnd.uniform(-1.5, 1.5), rnd.uniform(-.08, .5)
+                    if abs(a) < .75 and .12 < high < .46:           # never over the name on the first one
+                        continue
+                    r = .275 * b * (1.02 if high < .3 else .86)
+                    more = empty((math.sin(a) * r, -math.cos(a) * r - .008 - .0006 * i, high), on.spine, (.1, rnd.uniform(-.4, .4), a))
+                    box((.15, .008, .1), (0, 0, 0), mat(("#d8322c", "#2f6fd0", "#2f9e58")[i % 3], .6), more, bevel=.004), box((.135, .01, .062), (0, 0, -.008), mat("#fff8e8", .7), more, bevel=.003)
     camera(shot.get("camera") or {}, people, n, job["W"], job["H"])
     return people
 

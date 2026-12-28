@@ -247,6 +247,8 @@ def _target(S, to, place, k, far, part=None, reference=.74):
 def _on_myself(S, a, r, t, end):
     """A recipe done to one's own body: the hand goes to that spot of it, wherever they stand or sit."""
     who = a["who"]
+    if a["do"] == "slap":
+        return perform.slap_self(S, a, t, end)
     on, hands = perform.on_self(S, a, r), {"R": [(t, None)], "L": [(t, None)]}
     if not S.beats(who).get("root") and not S.beats(who).get("seat"):
         perform.still(S, who, min(end, t + .2))
@@ -270,8 +272,6 @@ def _on_myself(S, a, r, t, end):
         if any(q for _, q in rows):
             S.hand(who, side, *rows)
     x, y = S.at(who)
-    if a["do"] == "slap":
-        S.cast[who].setdefault("then", ["shocked", round(max(.1, end - .4), 2)])
     S.see += [(x - .36, y, 1.72 * S.h(who)), (x + .36, y, .78 if a.get("part") not in ("knee",) else .2)]
 
 
