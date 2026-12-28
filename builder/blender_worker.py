@@ -1321,9 +1321,30 @@ def couch(at, turn=0, color="#f7f1e3", w=2.0):
 
 def fridge(at, parent=None, rot=(0, 0, 0), color="#e2574c"):
     e, m, chrome = empty(at, parent, rot), mat(color, .3, coat=.7), mat("#d5d8de", .15, 1.0)
-    box((.78, .72, 1.25), (0, 0, .64), m, e, bevel=.07, seg=5), box((.78, .72, .62), (0, 0, 1.59), m, e, bevel=.07, seg=5)
-    for z, h in ((1.02, .34), (1.5, .24)):
-        box((.035, .05, h), (-.3, -.385, z), chrome, e, bevel=.012)
+    white = mat("#eef4f8", .4, glow=.45)
+    box((.78, .72, .62), (0, 0, 1.59), m, e, bevel=.07, seg=5), box((.035, .05, .24), (-.3, -.385, 1.5), chrome, e, bevel=.012)
+    for s, at in (((.78, .05, 1.25), (0, .33, .64)), ((.05, .64, 1.25), (-.365, .02, .64)), ((.05, .64, 1.25), (.365, .02, .64)), ((.76, .64, .06), (0, .02, .05)), ((.76, .64, .06), (0, .02, 1.23))):
+        box(s, at, m, e, bevel=.015)
+    box((.68, .02, 1.12), (0, .295, .64), white, e, bevel=0)
+    for z in (.36, .7):                                             # two shelves with something on the lower one
+        box((.68, .56, .02), (0, .01, z), white, e, bevel=.004)
+    for x, h, c in ((-.2, .2, "#7cc47e"), (-.02, .14, "#f5a742"), (.17, .22, "#5aa7e0")):
+        tube(.055, h, (x, .05, .37 + h / 2), mat(c, .5), e)
+    leaf = empty((.38, -.3, 0), e)                                  # the big door, on its hinge
+    leaf.name = "fridge door"
+    box((.78, .1, 1.25), (-.38, -.02, .64), m, leaf, bevel=.05, seg=5), box((.035, .05, .34), (-.68, -.085, 1.02), chrome, leaf, bevel=.012)
+    box((.6, .02, 1.05), (-.38, .035, .64), white, leaf, bevel=.01)
+    return e
+
+
+def curtain(at, parent=None, rot=(0, 0, 0), color="#d9503f"):
+    """A closed curtain on its rail, down to a hand's breadth above the floor: whoever stands behind it shows only their shoes."""
+    e, m = empty(at, parent, rot), mat(color, .9)
+    for i in range(15):
+        tube(.07, 1.98, (-.7 + i * .1, .02 * (i % 2), 1.21), m, e, bevel=0, seg=16)
+    tube(.022, 1.75, (0, 0, 2.24), mat("#c79a4a", .3, .9), e, (0, math.pi / 2, 0), bevel=0)
+    for x in (-.87, .87):
+        ball(.045, (x, 0, 2.24), mat("#c79a4a", .3, .9), e), tube(.012, .8, (x * .97, .4, 2.24), mat("#c79a4a", .3, .9), e, (math.pi / 2, 0, 0), bevel=0)
     return e
 
 
@@ -2021,7 +2042,7 @@ SILL, WINDOW = .95, (.98, .82)   # how high the window begins, and its size
 DOOR = (.94, 2.06)
 
 
-def front_wall(kind, x, color, trim="#f4efe4"):
+def front_wall(kind, x, color, trim="#f4efe4", behind="#3a3348"):
     """A wall right behind the people with a door or a window in it, or plain. Returns the part that swings open."""
     w, t, y, leaf = mat(color, .9), mat(trim, .7), WALL_Y + .05, None
     hole = {"door": (DOOR[0], 0, DOOR[1]), "window": (WINDOW[0], SILL, SILL + WINDOW[1])}.get(kind)
@@ -2050,7 +2071,7 @@ def front_wall(kind, x, color, trim="#f4efe4"):
             for z, h in ((.55, .7), (1.48, .85)):
                 box((wide - .3, .012, h), (wide / 2, -.034, z), mat("#b55a33", .5), leaf, bevel=.01)
             ball(.042, (wide - .1, -.085, 1.0), mat("#e8c15a", .25, .8), leaf), tube(.03, .03, (wide - .1, -.045, 1.0), mat("#e8c15a", .25, .8), leaf, (math.pi / 2, 0, 0))
-        box((wide + 1.6, .05, 3), (x, y + 1.3, 1.5), mat("#3a3348", .9), bevel=0)      # the dark room behind
+        box((wide + 1.6, .05, 3), (x, y + (1.3 if behind == "#3a3348" else .87), 1.5), mat(behind, .9, glow=.0 if behind == "#3a3348" else .5), bevel=0)      # the dark room behind, or the sky
     if not hole or not hole[1]:
         box((9, .05, .13), (0, y - .06, .065), t, bevel=.01) if not hole else [box((b - a, .05, .13), ((a + b) / 2, y - .06, .065), t, bevel=.01) for a, b in ((-4.5, x - hole[0] / 2 - .07), (x + hole[0] / 2 + .07, 4.5))]
     return leaf
@@ -2103,7 +2124,7 @@ def hallway(shot, spec):
     else:
         (OWN_PLACES.get(place) or SETS[place])(shot)
         light("AREA", (.4, -3.2, 2.9), 120 if shot.get("night", True) else 40, "#fff0d8", 1.8, (0, .9, 1.1))
-    leaf = front_wall(spec["kind"], spec.get("x", 0), color)
+    leaf = front_wall(spec["kind"], spec.get("x", 0), color, behind="#3a3348" if spec["kind"] != "window" or not floor else "#1d2a55" if shot.get("night") else "#a9d8f2")
     if spec["kind"] != "wall" and floor:                            # a picture, so it isn't a bare wall
         side = -1 if spec.get("x", 0) > .2 else 1
         box((.4, .03, .5), (spec.get("x", 0) + side * 1.02, WALL_Y - .02, 1.75), mat("#2c2a2a", .5), bevel=.01), box((.32, .035, .42), (spec.get("x", 0) + side * 1.02, WALL_Y - .022, 1.75), mat("#ef7f5a", .8), bevel=0)
@@ -2121,7 +2142,7 @@ THINGS = {"bottle": bottle, "glass": glass, "slipper": slipper, "bucket": bucket
           "money": money, "cake": cake, "sign": sign, "boxes": boxes, "parcel": parcel, "pizza boxes": pizza_boxes, "ladder": ladder, "cat": cat, "duck": duck, "hole": hole, "car": car,
           "police car": police_car, "truck": truck, "toast": toast, "paper": paper, "screen": screen, "printer": printer,
           "megaphone": megaphone, "dog": dog, "beam": beam, "cookie": cookie, "chair": chair, "clock": clock, "thermostat": thermostat, "bed": bed, "knife": knife,
-          "notice": notice, "remote": remote, "vase": vase, "cone": cone, "stool": stool, "tv": tv, "toilet": toilet, "bathtub": bathtub, "couch": loose_couch, "table": lambda *a, **k: coffee_table(*a, **k), "fridge": fridge, "water cooler": water_cooler, "pillow": pillow}
+          "curtain": curtain, "notice": notice, "remote": remote, "vase": vase, "cone": cone, "stool": stool, "tv": tv, "toilet": toilet, "bathtub": bathtub, "couch": loose_couch, "table": lambda *a, **k: coffee_table(*a, **k), "fridge": fridge, "water cooler": water_cooler, "pillow": pillow}
 # how each is held: where it sits in the hand, and how it's turned
 HOLDS = {"parcel": ((0, -.12, -.1), (math.pi * .5, 0, 0)), "bottle": ((0, -.05, -.1), (math.pi * .5, 0, 0)), "glass": ((0, -.05, -.1), (math.pi * .5, 0, 0)),
          "slipper": ((0, -.02, -.17), (math.pi * .5, 0, math.pi)), "phone": ((0, -.055, -.05), (math.pi * .5, 0, 0)),
@@ -2292,9 +2313,18 @@ def home(x, y, color, night, door="#c8483c"):
 
 def street(shot):
     night = shot.get("night", True)
-    box((40, 40, .1), (0, 0, -.06), mat("#3e7a4c" if night else "#7cba5c", .95), bevel=0), box((40, 2.6, .1), (0, .35, -.035), mat("#cfcac0", .85), bevel=0)
-    for i in range(26):
-        box((.02, 2.6, .004), (-13 + i, .35, .017), mat("#aaa598", .9), bevel=0)
+    box((40, 40, .1), (0, 0, -.06), mat("#3e7a4c" if night else "#7cba5c", .95), bevel=0)
+    if shot.get("lawn"):                                            # the front yard: grass right up to the kerb, with a few tufts in it
+        r, blades = random.Random(3), mat("#4a8a57" if night else "#8fce6b", .95)
+        box((40, .16, .1), (0, -.98, -.03), mat("#cfcac0", .85), bevel=0)
+        for _ in range(70):
+            x, y = r.uniform(-4, 4), r.uniform(-.8, 1.6)
+            for k in range(3):
+                tube(.012, r.uniform(.05, .1), (x + .02 * (k - 1), y, .02), blades, None, (r.uniform(-.3, .3), .35 * (k - 1), 0), r2=.002, seg=5)
+    else:
+        box((40, 2.6, .1), (0, .35, -.035), mat("#cfcac0", .85), bevel=0)
+        for i in range(26):
+            box((.02, 2.6, .004), (-13 + i, .35, .017), mat("#aaa598", .9), bevel=0)
     box((40, 4.4, .1), (0, -3.2, -.05), mat("#3b3d48", .9), bevel=0)
     for i in range(12):
         box((.9, .12, .006), (-11 + i * 2, -3.2, .002), mat("#f4f0e4", .8), bevel=0)
@@ -2733,7 +2763,7 @@ def choreograph(p, c, n, paths):
         t = i / f
         x, y, turn = path[i]
         if rooted:
-            p.root.location, p.root.rotation_euler = (x, y, p.ground), (0, 0, turn)
+            p.root.location, p.root.rotation_euler = (x, y, p.root.location[2] if c.get("does") == "kneel" else p.ground), (0, 0, turn)      # on their knees they floated as soon as a hand did something (cartoon 45, shots 41 and 43)
             fast = (steps[min(i + 1, frames - 1)] - steps[max(0, i - 1)]) * f / 2 / size
             if fast > .12:
                 stride, phase = .62 * min(1, fast / .9), math.pi * steps[i] / (.46 * size)
@@ -3450,6 +3480,11 @@ def act_out(x, people, paths, n, leaf):
         for i in range(11):
             a = i * 2.4
             box((.062, .058, .056), (math.cos(a) * .024 * (i % 4), math.sin(a) * .024 * (i % 4), .185 + .012 * (i % 5)), mat("#dff4ff", .08, coat=1), made, (r.uniform(0, 1), r.uniform(0, 1), a), .01)
+    for e in events:
+        if e["do"] == "swing":                                      # its own door
+            leaf = next((o for o in made.children_recursive if o.name.startswith("fridge door")), None)
+            if leaf:
+                key(leaf, "rotation_euler", e["t"], math.radians(e["was"]), 2), key(leaf, "rotation_euler", e["t"] + e["secs"], math.radians(e["deg"]), 2)
     made.scale = (size,) * 3
     tape = _tape(made) if kind == "notice" else []
     rest = Matrix.LocRotScale(Vector(x["at"]), Euler(x.get("rot") or (0, 0, 0)), Vector((size,) * 3))
@@ -3489,7 +3524,7 @@ def act_out(x, people, paths, n, leaf):
                 u = u * u if b[3] < a[3] else 1 - (1 - u) ** 2
             q = [v + (w - v) * u for v, w in zip(a[1:], b[1:])]
             k = _between(now["sizes"], t)[0] if now.get("sizes") else 1.0
-            m = Matrix.LocRotScale(Vector(q[:3]), Euler((now.get("lean", 0), q[3], 0)), Vector((size * k,) * 3))
+            m = Matrix.LocRotScale(Vector(q[:3]), Euler((now.get("lean", 0), q[3], now.get("yaw", 0))), Vector((size * k,) * 3))
         elif now.get("mode") in ("across", "halves"):               # held out in both hands, its long side from one to the other
             q = people[now["by"]]
             turn = Euler((0, 0, q.root.rotation_euler[2])).to_matrix().to_4x4()
@@ -3914,7 +3949,7 @@ def build(shot, job):
                 deep = -.2 + abs(x) * .55 + max(0, z - .2) * .3 - (.045 if .15 < z < .25 else 0)
                 ball((r.uniform(.035, .055), r.uniform(.02, .035), r.uniform(.025, .04)), (x, deep, z), pink if k % 4 == 3 else white, p.head)
         if c.get("mess"):
-            r, m = random.Random(9), mat(shot.get("tint", "#e8702c"), .5, coat=.2)       # sauce; dark red looked like blood
+            r, m = random.Random(9), mat("#fbe3ea" if c.get("cream") else shot.get("tint", "#e8702c"), .5, coat=.2)       # frosting after a cake (cartoon 45 had orange stains), else sauce; dark red looked like blood
             for _ in range(int(16 * c["mess"])):
                 a, z = r.uniform(-1.1, 1.1), r.uniform(.05, .45)
                 k = .25 - z * .11
@@ -4035,6 +4070,15 @@ def build(shot, job):
                 e.scale = (1.35,) * 3
             box((.26, .012, .16), (0, 0, 0), mat("#d8322c", .6), e, bevel=.005), box((.235, .014, .135), (0, 0, 0), mat("#fff8e8", .7), e, bevel=.004)
             text(x["text"], .04, (0, -.01, 0), mat("#d8322c", .6), e, depth=.002)
+            if on and x.get("size", 1) >= 2:                        # covered in them, chest, belly and arms
+                rnd, b = random.Random(7), on.c["belly"]
+                for i in range(int(16 * x["size"])):
+                    a, high = rnd.uniform(-1.5, 1.5), rnd.uniform(-.08, .5)
+                    if abs(a) < .75 and .12 < high < .46:           # never over the name on the first one
+                        continue
+                    r = .275 * b * (1.02 if high < .3 else .86)
+                    more = empty((math.sin(a) * r, -math.cos(a) * r - .008 - .0006 * i, high), on.spine, (.1, rnd.uniform(-.4, .4), a))
+                    box((.15, .008, .1), (0, 0, 0), mat(("#d8322c", "#2f6fd0", "#2f9e58")[i % 3], .6), more, bevel=.004), box((.135, .01, .062), (0, 0, -.008), mat("#fff8e8", .7), more, bevel=.003)
     camera(shot.get("camera") or {}, people, n, job["W"], job["H"])
     return people
 
