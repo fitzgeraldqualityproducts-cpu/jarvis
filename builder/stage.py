@@ -858,6 +858,8 @@ def _order(shot, place, night, seconds, out, seed=0):
             mid = max(-.6, min(.7, (a["at"][0] + b["at"][0]) / 2))
             a["at"], b["at"] = [round(mid - side * .62, 3), -.1], [round(mid + side * .62, 3), -.1]
             a["turn"], b["turn"], focus, past = side * 88, -side * 62, b["who"], a["who"]
+            if a["does"] in ("shrug", "wave", "point", "raise", "cheer", "panic", "hold", "reach", "scream", "gasp", "throw") and not a.get("holds"):
+                a["does"] = "stand"                                  # so near to us an arm covers whoever we look at (cartoon 38, shot 3)
             a["looks"], b["looks"] = [[0, [*b["at"], 1.4]]], [[0, [*a["at"], 1.4]]]
         else:
             view = "medium"

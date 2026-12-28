@@ -621,9 +621,11 @@ def carry(scenes):
                     if acting or place == held["place"] and {c["does"], (c.get("next") or {}).get("does")}.isdisjoint(HANDS_ON_FACE):
                         c["holds"], c["text"] = held["kind"], c.get("text") or held.get("text") or ""
                     else:                                          # both hands are needed: it was put down
-                        held.update(held=None, on=None, place=place, spot="floor")
+                        held.update(held=None, on=None, spot="floor")      # where they had it last: a plate from the living room doesn't lie in the street (cartoon 38)
                 elif held and c["holds"] != held["kind"]:
-                    held.update(held=None, on=None, place=place, spot="floor")
+                    held.update(held=None, on=None, spot="floor")
+                if held and held.get("held") == c["who"]:
+                    held["place"] = place                          # it came along
             moved = {a["who"] for a in acts if a["do"] in ("sit", "lie", "get stuck", "lean out")} | {a["to"] for a in acts if a["do"] in ("land on", "lay")}
             relations.base(acts, pose, x, here, place)
             still = relations.kept(pose, dict(x, cast=cast), here, place, acts)
@@ -1286,6 +1288,11 @@ def _apart(S, doing):
     for o in S.objects.values():                                    # a big thing nobody uses now is further back
         if o["kind"] not in WALLED and not o["events"] and not o.get("taped") and o["at"][2] < .1 and size(o["kind"])[2] > .5 and o["kind"] != "stool" and o["kind"] not in {n for a in S.shot.get("action") or [] for n in (a.get("what"), a.get("to"), a.get("with"))}:
             o["at"][1] = round(max(o["at"][1], .85), 3)
+    used = {n for a in S.shot.get("action") or [] for n in (a.get("what"), a.get("to"), a.get("with"))}
+    if any(not a.get("kept") for a in S.shot.get("action") or []):  # nor what was left on the floor before: a box from ten shots ago hid the sign (cartoon 38, shots 27 and 33)
+        for o in S.objects.values():
+            if o["kind"] not in WALLED and o["kind"] not in used and o["kind"] != "stool" and not o["events"] and not o.get("taped") and not o.get("inside") and o["at"][2] < .1 and size(o["kind"])[2] <= .5 and o["at"][1] < .6:
+                o["at"][1] = .6
     for a in S.shot.get("action") or []:                            # nor in front of the couch somebody uses
         home = FURNITURE.get(S.place, {}).get(a.get("to"))
         for k in [k for k, o in S.objects.items() if home and k != a["to"] and k not in WALLED and k not in (a.get("what"), a.get("with")) and not o["events"] and o["at"][2] < .1 and o["at"][1] < home[1]
@@ -2089,7 +2096,7 @@ def sit(S, a, t, end, place):
         for s in "LR":
             b.pop(s, None)
     S.look(who, (0, "camera"))
-    S.see += [(at[0], at[1], at[2] + .95), (at[0], at[1], max(.05, at[2] - .3))] + ([(at[0] - .5, at[1], .3), (at[0] + .75, at[1], .4)] if kind == "tub" else [(at[0] - .35, at[1], .5), (at[0] + .35, at[1], .5)])
+    S.see += [(at[0], at[1], at[2] + max(.95, .95 * S.h(who))), (at[0], at[1], max(.05, at[2] - .3))] + ([(at[0] - .5, at[1], .3), (at[0] + .75, at[1], .4)] if kind == "tub" else [(at[0] - .35, at[1], .5), (at[0] + .35, at[1], .5)])
 
 
 def lean_out(S, a, t, end, place):
@@ -2646,11 +2653,12 @@ def _camera(S, order, shot, acts, place):
             if any(S.cast[w]["at"][1] < dy + .1 and min(dx, S.wall["x"]) - .55 < S.cast[w]["at"][0] < max(dx, S.wall["x"]) + .55 for w in free):
                 for n, w in enumerate(sorted(free, key=lambda w: (S.cast[w]["at"][0] - S.wall["x"]) * side)):      # side by side on the other side of the door, each a little further back
                     S.cast[w]["at"] = [round(S.wall["x"] + side * (.62 + .46 * n), 3), round(-.3 + .32 * n, 3)]
-    others = [((*S.at(w), 1.5), w in must) for w in S.cast if (w not in [a.get("who") for a in acts] and w not in [a.get("to") for a in acts])]
+    calm = bool(acts) and all(a.get("kept") for a in acts) and cam["shot"] not in ("close", "face", "thing") and place != "rooftop"      # nothing new happens: everybody the plan put there is in it (cartoon 38, shot 43)
+    others = [((*S.at(w), 1.5), w in must or calm) for w in S.cast if (w not in [a.get("who") for a in acts] and w not in [a.get("to") for a in acts])]
     xs = [p[0] for p in pts]
     for p, asked_for in others:                                     # somebody who watches is in it when they're near
         if (shot.get("big") and not low or asked_for) and len(S.cast) < 4 or min(xs) - .6 < p[0] < max(xs) + .6:      # and always in a big joke: it's between them
-            xs.append(p[0])
+            xs += [p[0] - .3, p[0] + .3] if calm else [p[0]]
     x0, x1, y0 = min(xs), max(xs), min(p[1] for p in pts)
     z0, z1 = min(p[2] for p in pts) if place == "rooftop" else max(0, min(p[2] for p in pts)), max(p[2] for p in pts)
     dist = max((x1 - x0) / 2 + .24, .5) / WIDE
@@ -2665,6 +2673,8 @@ def _camera(S, order, shot, acts, place):
         angle = shot["view"]
     if fix.get("turn"):
         angle = fix["turn"]
+    if calm and len(S.cast) > 1:                                    # from the side whoever is nearer to us would be cut off
+        angle = max(-8, min(8, angle))
     move = "shake" if S.shake else cam["move"] if cam["move"] in ("still", "push", "arc") else "push"
     if move == "arc":
         move = "still"

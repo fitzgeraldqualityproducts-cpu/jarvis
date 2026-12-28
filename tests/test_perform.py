@@ -260,3 +260,33 @@ def test_somebody_else_can_be_fed():
 def test_what_cant_be_eaten_or_stay_there_is_refused():
     assert "nothing to eat" in _shot("x", action=[{"who": "gus", "do": "eat", "what": "hammer"}])["refused"][0]["why"]
     assert "belly" in _shot("x", action=[{"who": "gus", "do": "put", "what": "pan", "to": "own belly"}])["refused"][0]["why"]
+
+
+def test_what_somebody_held_at_home_doesnt_lie_in_the_street():
+    """A plate from the living room lay on the pavement in five shots of cartoon 38."""
+    home = _shot("he takes the vase", cast=[dict(GUS, holds="vase")], action=[{"who": "gus", "do": "pick up", "what": "vase"}])
+    out = _shot("he sneaks a box there", "street", cast=[dict(GUS, holds="parcel")], action=[{"who": "gus", "do": "put", "what": "parcel", "to": "floor"}])
+    later = _shot("like a genius", "street", cast=[GUS])
+    scenes = stage.carry([{"place": "living_room", "night": False, "shots": [home]}, {"place": "street", "night": True, "shots": [out, later]}])
+    kinds = {w["kind"] for w in scenes[1]["shots"][1].get("world") or []}
+    assert "vase" not in kinds and "parcel" in kinds
+
+
+def test_a_box_left_on_the_floor_isnt_in_front_of_what_happens_later():
+    first = _shot("he puts it down", action=[{"who": "gus", "do": "put", "what": "parcel", "to": "floor"}])
+    _, later = _carried("living_room", first, _shot("and grabs the vase", cast=[GUS], things=[{"kind": "vase", "spot": "middle"}], action=[{"who": "gus", "do": "pick up", "what": "vase"}]))
+    box, = [q for q in _order(later)["objects"] if q["kind"] == "parcel"]
+    assert box["at"][1] >= .6
+
+
+def test_the_head_of_a_giant_on_the_couch_is_in_the_picture():
+    son = {"who": "brother", "spot": "middle", "size": "giant"}
+    shots = _carried("living_room", _shot("takes your couch", cast=[son], action=[{"who": "brother", "do": "sit", "to": "couch"}]), _shot("where the hell are the cookies?", cast=[son, dict(GUS, does="kneel")], camera={"shot": "medium", "on": "brother"}))
+    cam = _order(shots[1])["camera"]
+    assert cam["on"][2] + .28 + action.HIGH * cam["back"] > .56 + .95 * 1.5 * 1.1, "the top of his head"
+    assert abs(cam["angle"]) <= 8
+
+
+def test_whoever_we_look_past_keeps_their_arms_down():
+    x = _shot("she said", "kitchen", cast=[dict(WIFE, does="point"), dict(GUS, does="shrug")], camera={"shot": "shoulder", "on": "wife"})
+    assert {c["who"]: c["does"] for c in _order(x, "kitchen")["cast"]}["gus"] == "stand"
