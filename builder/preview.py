@@ -25,6 +25,7 @@ same shot at two or three moments. The words of each shot, its place, and what w
 
 Find the shots that would come out broken, while they can still be changed. Broken = a viewer would notice something wrong or wouldn't understand the joke:
 - "instruction" says what a viewer has to see, decided before any camera, and "must_be_visible" who and what for. The right people and things standing around isn't enough: it has to happen
+- "must_happen": the deed somebody has to be SEEN performing: start, movement, contact, result. A character who only stands near the thing, holds a pose or pulls a face has not done it, and that shot is broken, however good it looks
 - "must_show" lists what has to happen, step by step ("before", "action", "after"). In the pictures a to c the right person has to get to the right thing, really touch it, and leave it
   the way "after" says. Someone beside the thing, or a gesture in the air, doesn't count, and neither does something that can only be understood from the words
 - a thing somebody uses, or that was attached, moved or broken in an earlier shot, is somewhere else, whole again, or in a hand without having been picked up
@@ -55,6 +56,8 @@ def moments(shot):
     secs = max(.1, shot["seconds"])
     if action.moments(shot):                                   # before, while it's touched, and how it ends
         return action.moments(shot)
+    if beats.happens(shot) and secs > .8:                      # something is done in it: is it seen, or does somebody only stand there?
+        return [.2, .55, .9]
     turn = max([c.get("next_at") or secs * .45 for c in shot["cast"] if c.get("next")] or [0])
     if turn and secs > .8:
         turn = min(turn, secs - .35) / secs
@@ -123,7 +126,7 @@ def look(shots, pictures, folder, name="preview"):
             if p.get("fault") in diagnose.KINDS:
                 faults.setdefault(n, p["fault"])
     for n, row in sorted(audit.tidy(ans, len(shots)).items()):      # a low mark is a broken shot too, also when it wasn't on the list
-        low = audit.failed(row, bool(shots[n - 1].get("big")), early=True) if n in pictures else []
+        low = audit.failed(row, bool(shots[n - 1].get("big")), early=True, deed=bool(beats.happens(shots[n - 1]))) if n in pictures else []
         if low and n not in wrong:
             wrong[n] = audit.told(row, low)[:240]
             faults[n] = audit.FAULT[low[0]]

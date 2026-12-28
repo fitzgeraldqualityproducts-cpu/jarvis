@@ -419,6 +419,15 @@ def swing(o, axis, pairs):
         key(o, "rotation_euler", t, v, axis)
 
 
+def _reach(p, side, at, t):
+    """One arm at one moment, with the hand at a point of the upper body (from the bottom of the spine)."""
+    _to(p, side, Vector(at), Matrix.Identity(4))
+    for o in (p.arm[side], p.fore[side]):
+        turn = tuple(o.rotation_euler)
+        for i, v in enumerate(turn):
+            key(o, "rotation_euler", t, v, i)
+
+
 def act(p, does, n, room=1.0, stops=False):
     """One action over n seconds. Everything also breathes a little so nobody stands frozen. room: how many metres somebody can walk
     here; stops: they end up in their spot (something else follows) instead of passing through it."""
@@ -448,6 +457,21 @@ def act(p, does, n, room=1.0, stops=False):
             A[s].rotation_euler = (.35, -x[s] * .95, 0)
             F[s].rotation_euler = (0, x[s] * 1.75, 0)
         swing(S, 0, [(0, 0), (.2, -.12), (n, -.1)])
+    elif does == "shiver":      # hugs itself and rubs the arms
+        for s, k in (("R", 1), ("L", -1)):
+            for i in range(int(n / .17) + 2):
+                u = 0 if not i else 1
+                _reach(p, s, (k * (.2 if u else -.2), -.27 if s == "L" else -.32, (.37 if s == "R" else .3) + (.045 if i % 2 else -.045)), i * .17)
+        swing(S, 0, [(0, .05), (.2, .16), (n, .14)])
+    elif does == "wipe sweat":  # the back of the hand along the forehead, and off
+        for i in range(int(n / 1.1) + 1):
+            for t, at in ((.0, (-.26, -.3, .5)), (.3, (-.2, -.3, .9)), (.42, (-.17, -.3, .92)), (.72, (.1, -.31, .92)), (.88, (-.34, -.34, .74))):
+                _reach(p, "R", at, i * 1.1 + t)
+        swing(H, 0, [(0, 0), (.35, -.14), (n, -.1)])
+    elif does == "fan":         # a flat hand in front of the face, for air
+        for i in range(int(n / .13) + 2):
+            _reach(p, "R", (-.24 + (.05 if i % 2 else -.05), -.36, .76), .12 + i * .13)
+        swing(H, 0, [(0, 0), (.2, -.16), (n, -.13)]), swing(H, 1, [(0, 0), (.2, .12), (n, .1)])
     elif does == "hold":
         A["R"].rotation_euler = (-.45, .5, 0)
         F["R"].rotation_euler = (-1.25, 0, -.25)
@@ -739,7 +763,7 @@ def act(p, does, n, room=1.0, stops=False):
         swing(H, 0, [(0, .1), (.2, .3), (n, .32)]), swing(S, 0, [(0, 0), (n, .1)])
     elif does == "kneel":       # on their knees, hands together, begging
         z0 = p.root.location[2]
-        for t, u in ((0, 0), (.28, 1), (.36, .93), (.44, 1), (n + .5, 1)):
+        for t, u in ((0, 0), (.28, 1), (.36, .93), (.44, 1), (n + .5, 1)) if not p.spec.get("knelt") else ((0, 1), (n + .5, 1)):
             key(p.root, "location", t, z0 - .27 * u * p.root.scale[2], 2)
             for s in "LR":
                 swing(p.shin[s], 0, [(t, 1.5 * u)]), swing(p.leg[s], 0, [(t, .06 * u)])
@@ -806,7 +830,8 @@ def act(p, does, n, room=1.0, stops=False):
 
 
 UPPER = ("wave", "panic", "scream", "pour", "hold", "raise", "point", "facepalm", "shrug", "call", "announce", "cry", "laugh", "think", "nod",
-         "shake head", "type", "cut", "eat", "swat", "throw", "drop", "look around", "reach", "stand", "hips", "knock")      # leave the legs alone
+         "shake head", "type", "cut", "eat", "swat", "throw", "drop", "look around", "reach", "stand", "hips", "knock",
+         "shiver", "wipe sweat", "fan")                             # leave the legs alone (bodies.UPPER is the same list)
 SEATED = ("sit", "kneel")
 LYING = ("sleep", "carried", "fall", "fly", "trip", "crawl")
 GOES = ("walk", "run", "sneak")
@@ -898,6 +923,86 @@ def _curve(keys):
 def _smooth(u):
     u = min(1.0, max(0.0, u))
     return u * u * (3 - 2 * u)
+
+
+def shaken(p, body, ph):
+    """{(joint, axis): t -> how much further it turns}: shivering, trembling and sobbing, while they do anything else. Small and fast: a shiver is felt, it isn't a dance."""
+    out = {}
+
+    def more(o, axis, fn):
+        old = out.get((o, axis))
+        out[(o, axis)] = (lambda t: old(t) + fn(t)) if old else fn
+    cold, fear, sob = body.get("shiver", 0), body.get("tremble", 0), body.get("sob", 0)
+    k = max(cold, .7 * fear)
+    if k:
+        fits = lambda t: k * (.72 + .28 * math.sin(t * 2.6 + ph[4]))      # noqa: E731    it comes in waves
+        more(p.hips, 1, lambda t: .028 * fits(t) * math.sin(t * 36)), more(p.hips, 2, lambda t: .03 * fits(t) * math.sin(t * 41 + 1))
+        more(p.head, 1, lambda t: .11 * fits(t) * math.sin(t * 39 + 2)), more(p.head, 2, lambda t: .07 * fits(t) * math.sin(t * 34))
+        for s in "LR":
+            more(p.fore[s], 0, lambda t, q=1 if s == "L" else 2: .12 * fits(t) * math.sin(t * 37 + q))
+            more(p.leg[s], 0, lambda t, q=1 if s == "L" else -1: .03 * fits(t) * math.sin(t * 38) * q)
+    if cold:
+        more(p.spine, 0, lambda t: .1 * cold), more(p.neck, 0, lambda t: .07 * cold)
+    if sob:
+        jerk = lambda t: sob * max(0.0, math.sin(t * 8.5)) ** 3      # noqa: E731
+        more(p.spine, 0, lambda t: .1 * sob - .13 * jerk(t)), more(p.head, 0, lambda t: .16 * sob - .14 * jerk(t))
+        for s, q in (("L", -1), ("R", 1)):
+            more(p.arm[s], 1, lambda t, q=q: q * .16 * jerk(t))
+    return out
+
+
+def bodily(p, c, n, seed=0):
+    """What can be seen on a body: blue lips and frosty breath, drops down a red face, water that drips off."""
+    body, r = c.get("body") or {}, random.Random(seed + 11)
+    x = {"L": 1, "R": -1}
+    cold, hot, wet = body.get("shiver", 0), body.get("sweat", 0), body.get("wet", 0)
+
+    def drop(joint, a, z0, z1, r0, size, first, every):
+        """One that runs down a round body from z0 to z1, again and again."""
+        o, t = ball((size, size * .75, size * 1.35), (0, 0, z0), mat("#8fd0f7", .05, coat=1), joint, seg=12), first
+        while t < n + .1:
+            for dt, z in ((0, z0), (every * .72, z1)):
+                key(o, "location", max(0, t + dt), (math.sin(a) * r0, -math.cos(a) * r0, z))
+            for dt, k in ((-.02, .001), (.06, 1), (every * .7, 1), (every * .74, .001)):
+                key(o, "scale", max(0, t + dt), (k,) * 3)
+            t += every
+    def later(o, at):
+        """Not there before that moment."""
+        if at > 0 and since:
+            for t, k in ((0, .0001), (max(.01, at - .03), .0001), (at + .1, 1)):
+                key(o, "scale", t, (k,) * 3)
+    since = 0
+    if cold:
+        blue, pale = mat("#5f86d6", .5), mat("#a9c4ee", .6)
+        ball((.07, .02, .034), (0, -.176, .062), blue, p.head, (.12, 0, 0))
+        ball((.0515, .0635, .0515), (0, -.2165, .167), mat("#86a4e2", .45), p.head)
+        for s in "LR":
+            ball((.045, .012, .032), (x[s] * .125, -.163, .135), pale, p.head, (0, 0, x[s] * .6))
+        if cold > .9 and c.get("does") not in ("sleep", "fall", "carried"):
+            t = .15 + r.uniform(0, .3)
+            while t < n:                                            # breath in the cold air
+                for i in range(3):
+                    o, side = ball(.05, (0, -.3, .08), mat("#f3f8ff", .9), p.head, seg=12), (i - 1) * .05
+                    for dt, y, z, k in ((-.02, 0, 0, .001), (.05, .02, 0, .5), (.35, .16, .05, 1.1), (.7, .24, .13, .001)):
+                        key(o, "location", max(0, t + dt + i * .05), (side, -.27 - y, .07 + z)), key(o, "scale", max(0, t + dt + i * .05), (k,) * 3)
+                t += 1.25
+    if hot:
+        red = mat("#ef7d62", .6)
+        for s in "LR":
+            ball((.05, .014, .036), (x[s] * .125, -.161, .135), red, p.head, (0, 0, x[s] * .6))
+        for i, a in enumerate((-1.0, .95, -.72, 1.25, .62)[:3 + round(2 * hot)]):
+            drop(p.head, a, .36, .06, .212, .021, -i * .37, 1.15 + .13 * i)
+    if wet:
+        since = body.get("wet_from", 0)                              # from when the water has hit them
+        shine = mat("#bfe6ff", .05, coat=1)
+        for i in range(round(16 * wet)):                            # beads on the clothes and the face
+            a, z = r.uniform(-1.3, 1.3), r.uniform(.04, .46)
+            k = .262 - max(0, z - .2) * .16
+            later(ball((.012, .008, .02), (math.sin(a) * k * p.c["belly"], -math.cos(a) * k * p.c["belly"], z), shine, p.spine, seg=10), since + r.uniform(0, .3))
+        for i, a in enumerate((-1.1, -.5, .45, 1.05, 0)):
+            drop(p.head, a, .4 if i != 4 else -.03, .02 if i != 4 else -.4, .214 if i != 4 else .2, .019, (since or -.01) - i * .21 * (not since) + i * .07 * bool(since), .8 + .09 * i)
+        if c.get("does") not in ("sleep", "fall", "carried", "fly") and not (c.get("beats") or {}).get("seat") and not c.get("on"):
+            later(ball((.42, .32, .006), (p.root.location[0], p.root.location[1] - .05, p.ground + .008), mat("#7cc4e8", .05, coat=1), None), since + .4 * bool(since))
 
 
 def _look(p, at):
@@ -1004,6 +1109,10 @@ def perform(p, c, n, seed=0, space=False, room=1.0):
         for s in "LR":
             add(p.leg[s], 1, lambda t: lean(t) / .55)
         add(p.spine, 1, lambda t: -lean(t) * 1.6)
+
+    for (o, axis), fn in shaken(p, c.get("body") or {}, ph).items():      # what their body goes through, on top of all that
+        old = extra.get((o.name, axis))
+        add(o, axis, (lambda t, a=old, b=fn: a(t) + b(t)) if old else fn)
 
     def gaze(t, i):
         v = looks[0][1][i]
@@ -1744,6 +1853,17 @@ def knife(at, parent=None, rot=(0, 0, 0), color="#d5d8de"):
     return e
 
 
+def thermostat(at, parent=None, rot=(0, 0, 0), color="#f7f2e6", words="72"):
+    """A round dial on the wall with the number big enough to read, red when it's hot and blue when it's cold. Its middle is its origin."""
+    e, n = empty(at, parent, rot), "".join(ch for ch in str(words) if ch.isdigit() or ch == "-")[:3]
+    tube(.21, .035, (0, .012, 0), mat(color, .4, coat=.6), e, (math.pi / 2, 0, 0)), tube(.18, .05, (0, 0, 0), mat("#2b2f3a", .4), e, (math.pi / 2, 0, 0)), tube(.15, .056, (0, -.002, 0), mat("#f4fbff", .5), e, (math.pi / 2, 0, 0))
+    v = int(n) if n.lstrip("-").isdigit() else 72
+    shade = "#1f6fd0" if v < 66 else "#d8342b" if v > 71 else "#2b2f3a"
+    text(n + "\u00b0" if n else "?", .15 if len(n) < 3 else .12, (0, -.034, 0), mat(shade, .5), e, depth=.003)
+    tube(.03, .07, (0, -.012, -.2), mat("#e2574c", .4, coat=.6), e, (math.pi / 2, 0, 0))
+    return e
+
+
 def notice(at, parent=None, rot=(0, 0, 0), color="#fff6df", words="OUT OF ORDER"):
     """A hand-written sheet of card, without a stick: what gets taped to doors, walls and people. Its middle is its origin."""
     e = empty(at, parent, rot)
@@ -1935,7 +2055,7 @@ def hallway(shot, spec):
 THINGS = {"bottle": bottle, "glass": glass, "slipper": slipper, "bucket": bucket, "phone": phone, "pan": pan, "hammer": hammer, "pizza": pizza,
           "money": money, "cake": cake, "sign": sign, "boxes": boxes, "parcel": parcel, "pizza boxes": pizza_boxes, "ladder": ladder, "cat": cat, "duck": duck, "hole": hole, "car": car,
           "police car": police_car, "truck": truck, "toast": toast, "paper": paper, "screen": screen, "printer": printer,
-          "megaphone": megaphone, "dog": dog, "beam": beam, "cookie": cookie, "chair": chair, "clock": clock, "bed": bed, "knife": knife,
+          "megaphone": megaphone, "dog": dog, "beam": beam, "cookie": cookie, "chair": chair, "clock": clock, "thermostat": thermostat, "bed": bed, "knife": knife,
           "notice": notice, "remote": remote, "vase": vase, "cone": cone, "stool": stool, "tv": tv, "toilet": toilet, "bathtub": bathtub, "couch": loose_couch, "table": lambda *a, **k: coffee_table(*a, **k), "fridge": fridge, "water cooler": water_cooler}
 # how each is held: where it sits in the hand, and how it's turned
 HOLDS = {"parcel": ((0, -.12, -.1), (math.pi * .5, 0, 0)), "bottle": ((0, -.05, -.1), (math.pi * .5, 0, 0)), "glass": ((0, -.05, -.1), (math.pi * .5, 0, 0)),
@@ -2585,6 +2705,8 @@ def choreograph(p, c, n, paths):
                         p.leg[side].rotation_euler[0] -= seat["sag"] * u
             else:
                 z = sz - .49 * size
+                if seat.get("drop"):                                # let down into it by somebody else
+                    z += seat["drop"][2] * (1 - _smooth(max(0, min(1, (t - seat["drop"][0]) / max(.05, seat["drop"][1] - seat["drop"][0])))))
                 p.root.location = Vector((x, y, p.ground)).lerp(Vector((sx, sy, z)), u) + Vector((0, 0, .06 * math.sin(math.pi * u) if u < 1 else 0))
                 for side, k in (("L", 1), ("R", -1)):
                     p.leg[side].rotation_euler = (-1.5 * u, 0, k * (.12 if kind == "tub" else .18) * u)
@@ -2796,12 +2918,42 @@ def recorded(p, n):
     return rows
 
 
+def drape(p, m, edge, belly):
+    """A blanket around somebody: over the shoulders, held shut in front, down to the shins, in folds, with a light border. Wound in bands it looked like a coil of rope (cartoon 37)."""
+    out, seg, k0 = [], 48, belly
+    front = -math.pi / 2
+
+    def cloth(rows, joint, stuff, fold, phase=0.0):
+        """rows = [(radius, height, how far the folds stand out)] from the top down."""
+        o = lathe([(r, z) for r, z, _ in rows], (0, 0, 0), stuff, joint, seg=seg, smooth=0)
+        me = o.data
+        for v in me.vertices:
+            r = math.hypot(v.co.x, v.co.y)
+            if r < 1e-4:
+                continue
+            deep = _between([(-z, f) for _, z, f in rows], -v.co.z)[0]
+            a = math.atan2(v.co.y, v.co.x)
+            near = math.exp(-((a - front) / .22) ** 2)              # one edge lies over the other
+            u = 1 + deep * math.sin(fold * a + phase) + .05 * near
+            v.co.x, v.co.y = v.co.x * u, v.co.y * u * .96
+        return o
+    top = [(.1, .5, 0), (.2, .49, 0), (.265, .44, .01), (.3 * k0, .36, .015), (.325 * k0, .22, .02), (.33 * k0, .06, .025), (.31 * k0, -.02, .02)]
+    low = [(.31 * k0, .1, .02), (.345 * k0, -.05, .035), (.365 * k0, -.2, .05), (.385 * k0, -.36, .065), (.36 * k0, -.37, .06)]
+    out.append((1.0, cloth(top, p.spine, m, 9))), out.append((.5, cloth(low, p.hips, m, 9)))
+    for (z, r), f in (((-.27, .381), .057), ((-.31, .387), .06)):
+        out.append((.35, cloth([(r * k0, z + .017, f), (r * k0 + .006, z, f), (r * k0, z - .017, f)], p.hips, edge, 9)))
+    out.append((1.1, ring((0, -.01, .47), .19, .035, m, p.spine)))  # bunched up round the neck
+    return out
+
+
 def wrap(p, x, belly):
     """Wound up from head to foot, on the person's own body: every band hangs on the joint under it, so it bends and walks along. {"kind", "color", "t", "secs", "parts"}"""
     r, m = random.Random(4), mat(x.get("color") or "#fbfaf4", .85)
     shade = mat(x.get("shade") or "#e4e0d4", .9)
     parts = x.get("parts") or ("head", "body", "arms", "legs")
-    made = []
+    made = drape(p, m, shade, belly) if x.get("kind") == "blankets" else []
+    if made:
+        parts = ()
 
     def band(joint, z, rx, ry, thick, y=0.0, i=0):
         o = ring((0, y, z), 1, .5, shade if i % 3 == 2 else m, joint, (r.uniform(-.16, .16), r.uniform(-.16, .16), r.uniform(0, 3)))
@@ -2838,8 +2990,9 @@ def wrap(p, x, belly):
             made.append((1.5 + .05 * i, o))
         o = ball((.24, .15, .27), (0, .12, .23), m, p.head)
         made.append((1.6, o))
-    tail = ribbon([(.2 * belly, .06, .1), (.3 * belly, .1, .02), (.32 * belly, .16, -.14), (.27 * belly, .2, -.32), (.35 * belly, .24, -.46)], .022, m, p.spine)      # a loose end
-    made.append((.8, tail))
+    if parts:
+        tail = ribbon([(.2 * belly, .06, .1), (.3 * belly, .1, .02), (.32 * belly, .16, -.14), (.27 * belly, .2, -.32), (.35 * belly, .24, -.46)], .022, m, p.spine)      # a loose end
+        made.append((.8, tail))
     t0, secs = x.get("t", 0), x.get("secs", 0)
     for _, o in made:
         o["wound"] = 1
@@ -3225,8 +3378,13 @@ def act_out(x, people, paths, n, leaf):
                     for dt, v in ((0, 0), (.04, .05), (.1, -.02), (.18, 0)):
                         key(leaf, "rotation_euler", e["t"] + dt, a + v, 2)
         return None
-    kw = {**({"color": x["color"]} if x.get("color") else {}), **({"words": x["text"]} if x.get("text") and (kind in ("notice", "sign", "paper", "parcel", "phone", "clock", "truck", "printer") or kind in OWN_THINGS) else {}), **({k: True for k in ("flat", "two") if x.get(k)} if kind == "bed" else {})}
-    made = _maker(kind)((0, 0, 0), None, (0, 0, 0), **({} if kind == "glass" else kw))
+    kw = {**({"color": x["color"]} if x.get("color") else {}), **({"words": x["text"]} if x.get("text") and (kind in ("notice", "sign", "paper", "parcel", "phone", "clock", "truck", "printer", "thermostat") or kind in OWN_THINGS) else {}), **({k: True for k in ("flat", "two") if x.get(k)} if kind == "bed" else {})}
+    made = _maker(kind)((0, 0, 0), None, (0, 0, 0), **({} if kind == "glass" and not x.get("color") else {"wine": x["color"]} if kind == "glass" else kw))
+    if x.get("fill") == "ice":
+        r = random.Random(3)
+        for i in range(11):
+            a = i * 2.4
+            box((.062, .058, .056), (math.cos(a) * .024 * (i % 4), math.sin(a) * .024 * (i % 4), .185 + .012 * (i % 5)), mat("#dff4ff", .08, coat=1), made, (r.uniform(0, 1), r.uniform(0, 1), a), .01)
     made.scale = (size,) * 3
     tape = _tape(made) if kind == "notice" else []
     rest = Matrix.LocRotScale(Vector(x["at"]), Euler(x.get("rot") or (0, 0, 0)), Vector((size,) * 3))
@@ -3311,6 +3469,8 @@ def act_out(x, people, paths, n, leaf):
                     was = m.to_quaternion()
                     now_turn = was.slerp(turn, w)
                     m = Matrix.LocRotScale(q.hand[side].matrix_world.translation + now_turn @ (was.inverted() @ hold), now_turn, m.to_scale())
+                if e["do"] == "unfold":                             # a folded sheet comes open
+                    m = m @ Matrix.Diagonal((.5 + .5 * _smooth(max(0, min(1, (t - e["t"]) / e["secs"]))), 1, .34 + .66 * _smooth(max(0, min(1, (t - e["t"]) / e["secs"]))), 1))
                 if e["do"] == "pour" and e["t"] <= t:
                     u = _smooth((t - e["t"]) / .3)
                     tip = Euler((0, e["way"] * 2.1 * u, 0)).to_matrix().to_4x4()
@@ -3364,6 +3524,18 @@ def act_out(x, people, paths, n, leaf):
         for o in tape:
             o.scale = (1 if taped[i] else .0001,) * 3
             o.keyframe_insert("scale", frame=1 + i)
+    turned = next((e for e in events if e["do"] == "reads"), None)
+    if turned:                                                      # a dial: the old number until then, the new one after it
+        k = max(2, 1 + round(turned["t"] * f))
+        new = _maker(kind)((0, 0, 0), None, (0, 0, 0), **{**kw, "words": turned.get("text") or ""})
+        new["jv"] = f"thing {kind}"
+        for i, m in enumerate(rows):
+            there = 1 + i >= k
+            new.location, new.rotation_euler, new.scale = m.translation, m.to_euler("XYZ", new.rotation_euler), m.to_scale() if there else (.0001,) * 3
+            made.scale = (.0001,) * 3 if there else m.to_scale()
+            for w in ("location", "rotation_euler", "scale"):
+                new.keyframe_insert(w, frame=1 + i)
+            made.keyframe_insert("scale", frame=1 + i)
     for color in {q[3] for q in pouring}:
         stream([q[:3] for q in pouring if q[3] == color], color, n)
     return made
@@ -3469,6 +3641,10 @@ def touching(shot, people, objects, n):
             q = min(limbs, key=lambda q: math.hypot(q.x - to.x, q.y - to.y))
             gap = math.hypot(q.x - to.x, q.y - to.y) - .24 - c.get("tool", 0)
             off = [to.x - q.x, to.y - q.y, 0]
+        elif c.get("body"):                                         # a spot on their own body
+            to = p.root.matrix_world @ Vector(c["body"])
+            q = min(limbs, key=lambda q: (q - to).length)
+            gap, off = (q - to).length, None
         elif c.get("own"):                                          # nothing to reach for: it only has to be seen
             gap, off = 0.0, None
         else:
@@ -3620,10 +3796,22 @@ def build(shot, job):
         sideways = abs(math.sin(math.radians(c.get("turn", 0)))) > .5
         room = (8.0 if c.get("far") else 2.2) if shot["set"] == "street" and sideways else 1.7 if sideways else .9
         room = 0.0 if c.get("stays") else room                      # on a treadmill or a stage: on the spot
+        cold = (c.get("body") or {}).get("shiver", 0)
+        if cold:                                                    # shoulders up to the ears, the head between them
+            for side in "LR":
+                p.arm[side].location[2] += .035 * cold
+            p.neck.location[2] -= .03 * cold
+            if not talks:                                           # teeth chatter
+                t = max(0, turns + .15 if turns < n else 0)
+                while t < n:
+                    p.lips(t, .062, .03), p.lips(t + .066, .062, .052)
+                    t += .133
         for t in perform(p, c, n, len(people) + int(shot.get("seed", 0)), shot["set"] == "space", room):
             for side in "LR":                                      # eyes blink when they jump somewhere else
                 z = p.eye[side].scale[2]
                 key(p.eye[side], "scale", max(0, t - .04), z, 2), key(p.eye[side], "scale", t + .05, z * .15, 2), key(p.eye[side], "scale", t + .13, z, 2)
+        if c.get("body"):
+            bodily(p, c, n, len(people))
         for item, side in (c.get("holds") or {}).items():
             made = None
             if item == "megaphone" and "announce" not in (c.get("does"), (c.get("next") or [""])[0]):      # hanging from the hand: the face stays free

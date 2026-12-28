@@ -1,0 +1,287 @@
+"""Do the characters really DO what is told, instead of standing next to it? (Connor, 2026-12-28: "Stop treating a character's presence in a scene as proof that the character performed the action.")
+
+In cartoons 33 and 37, 58 of 87 shots gave the drawing step nothing to act out, and plans it couldn't carry out ("wife puts her hand on his forehead", "he rattles the locked door") were dropped without
+a word: the shot kept its good marks and somebody just stood there. This module holds what action.py was missing for that:
+part()      "his forehead", "own belly", "the lump": whose body, and where on it
+try_it() ... more choreographies: a door that stays locked, a dial that changes its number, holding something out, clutching it, unfolding a paper, laying somebody in a tub
+steps()     an action in six steps (start, initiation, movement, contact, result, end), for the planner's instruction and for whoever checks the pictures
+lacks()     what a planned shot doesn't perform though the story says it happens, and why
+No Claude calls."""
+import re
+
+# where on a body: (side, forward, up) in metres on somebody of normal height, and how high that is on somebody else (0 feet - 1 top), with how far round from their front
+PARTS = {"forehead": ((-.05, -.25, 1.55), .925, -.25), "head": ((-.13, -.12, 1.74), 1.02, -.4), "face": ((-.1, -.24, 1.42), .85, -.45), "cheek": ((-.16, -.2, 1.4), .84, -.6), "mouth": ((-.02, -.26, 1.33), .79, -.1), "ear": ((-.24, -.04, 1.46), .87, -1),
+         "neck": ((-.08, -.2, 1.2), .72, -.4), "shoulder": ((.2, -.14, 1.12), .72, -.9), "arm": ((.3, -.1, .95), .6, -1), "chest": ((-.02, -.3, 1.02), .62, -.2), "belly": ((-.04, -.33, .84), .5, -.15), "back": ((-.2, .16, 1.0), .62, -1), "knee": ((-.12, -.18, .42), .26, -.3)}
+SAME = {"brow": "forehead", "temple": "forehead", "hair": "head", "scalp": "head", "skull": "head", "cheeks": "cheek", "nose": "face", "eyes": "face", "eye": "face", "lips": "mouth", "ears": "ear", "throat": "neck", "shoulders": "shoulder", "arms": "arm", "hand": "arm", "elbow": "arm", "heart": "chest",
+        "stomach": "belly", "tummy": "belly", "gut": "belly", "bump": "belly", "lump": "belly", "bulge": "belly", "hoodie": "belly", "shirt": "belly", "pocket": "belly", "spine": "back", "knees": "knee", "leg": "knee", "thigh": "knee"}
+OWN = re.compile(r"\b(?:own|self|himself|herself|yourself|themselves|themself)\b", re.I)
+ON_ONESELF = ("feel", "rub", "wipe", "scratch", "slap", "pat", "tap", "poke", "pour", "put")      # what somebody can do to their own body
+TOWARDS_OTHERS = ("feel", "slap", "tap", "poke", "kiss", "tickle")      # "the forehead", with two people there: the other one's
+HEADINGS = ("starts", "begins", "moves", "touches", "changes", "ends")
+
+
+def part(v, who, people, cast, do=""):
+    """(whose body, which part of it) for what a plan wrote as the target, or None when it isn't a part of anybody: "Gus's forehead", "own belly", "his cheek"."""
+    text = " ".join(re.sub(r"[_']s?\b|_", " ", str(v or "").lower()).split())
+    words = text.split()
+    if not words or len(words) > 6:
+        return None
+    where = next((SAME.get(w, w) for w in reversed(words) if SAME.get(w, w) in PARTS), None)
+    named = next((p for p in people if re.search(rf"\b{re.escape(p)}\b", text)), None)
+    if OWN.search(text) and not (named and named != who):
+        return (who, where) if who else None
+    if not where:
+        return None
+    others = [c for c in cast if c != who]
+    if named:
+        return named, where
+    return (others[0] if len(others) == 1 and (do in TOWARDS_OTHERS or re.search(r"\b(?:his|her|their)\b", text)) and not re.search(r"\byour\b", text) else who), where
+
+
+# ------------------------------------------------------------------------------------------ the choreographies (called by action.direct like the ones in action.py)
+def on_self(S, a, r):
+    """For moves.play(): a recipe done to one's own body. Returns "on" for the hands: how the recipe's own movement goes around that spot."""
+    x, y, z = PARTS.get(a.get("part") or "chest", PARTS["chest"])[0]
+    c = S.cast[a["who"]]
+    if (a.get("part") in (None, "belly", "chest")) and c.get("bump"):      # the lump of what is hidden there
+        x, y, z = 0, -.3 - c["bump"]["r"], .86
+    first = next((s["right"]["on"] for s in r["steps"] if isinstance(s.get("right"), dict) and "on" in s["right"] and s["right"]["on"][2] <= .02), [0, 0, 0])
+
+    def on(along, high, off):
+        return {"b": [round(x + (along - first[0]) * .14, 3), round(y - off * .8, 3), round(z + (high - first[1]) * .5, 3)]}
+    return on
+
+
+def still(S, who, t):
+    """Puts somebody who does something on the spot there from the start, turned enough to us that the hands show."""
+    x, y = S.at(who)
+    turn = max(-30, min(30, S.turn(who)))
+    S.go(who, [[0, x, y, turn], [max(.1, t), x, y, turn]])
+    return x, y
+
+
+def number_before(a, say):
+    """What a thermostat shows before somebody turns it: a bit less, or a bit more when it's turned down."""
+    new, was = re.search(r"\d+", str(a.get("text") or "")), re.search(r"\d+", str(a.get("ends") or ""))
+    if was:
+        return was.group(0)
+    down = re.search(r"\b(?:down|off|lower\w*|cold\w*)\b", f"{a.get('ends')} {say}", re.I)
+    if not new:
+        a["text"] = "62" if down else "72"
+        return "72" if down else "71"
+    return str(int(new.group(0)) + (4 if down else -1))
+
+
+def try_it(S, a, t, end, place):
+    """A door that doesn't open: hand on the handle, it's pulled and shaken two or three times, it only rattles, and they look at us."""
+    from builder import action
+    who, to = a["who"], a["to"]
+    x, y = S.wall["x"], action.WALL_Y - .09
+    S.wall["open"] = 0
+    if "beats" not in S.cast[who]:
+        S.cast[who]["at"][0] = round(max(S.cast[who]["at"][0], x + .9), 3)
+    z = 1.0 if to == "door" else 1.2
+    knob = (x + action.size(to)[0] / 2 - .1, y, z)
+    plan = action.fit([("go", .5, .1, True), ("reach", .4, .26, False), ("pull", .9, .55, False), ("look", .5, .25, True)], end - t)
+    stand, turn = (x + .66, y - .42), -112
+    action._path(S, who, stand, turn, t, t + plan["reach"][0] + .06, .8)
+    a0, a1 = t + plan["reach"][1], t + plan["pull"][1]
+    n = max(2, min(5, round((a1 - a0) / .24)))
+    keys, lean = [(t + plan["reach"][0], None), (a0, action._w(*knob))], [[round(a0, 3), 0]]
+    for i in range(n):
+        at = a0 + (i + .5) * (a1 - a0) / n
+        keys += [(at, action._w(knob[0] + .015, knob[1] - .05, knob[2] - .02)), (a0 + (i + 1) * (a1 - a0) / n, action._w(*knob))]
+        lean += [[round(at, 3), -.2], [round(a0 + (i + 1) * (a1 - a0) / n, 3), .06]]
+        S.event(to, round(at, 3), "hit", way=1)
+    S.hand(who, "R", *keys, *([(min(S.n, a1 + .3), None)] if "look" in plan else []))
+    S.beats(who)["lean"] = lean + [[round(min(S.n, a1 + .25), 3), 0]]
+    S.touch(a0, who, "R", to, at=knob), S.touch(a1 - .02, who, "R", to, at=knob)
+    S.look(who, (t, list(knob)), (a1, list(knob)), (min(S.n, a1 + .3), "camera"))
+    S.cast[who].setdefault("then", ["disbelief" if S.cast[who].get("mood") not in ("scared", "scream") else "shocked", round(min(a1, S.n - .3), 2)])
+    S.see += [(x - action.size(to)[0] / 2, action.WALL_Y, 1.9), knob, (*stand, 1.65), (knob[0], knob[1], .55)]
+
+
+def set_it(S, a, t, end, place):
+    """A hand on the dial of a thermostat: it turns, and the number changes while we watch. They stand beside it, half turned to us, so neither the head nor the arm is in front of it."""
+    from builder import action
+    who, to = a["who"], a["to"]
+    mark, half = action._surface(S, to, None, place)
+    if to in S.objects:
+        S.objects[to]["at"][2] = mark[2] - .06
+        mark = (mark[0], S.objects[to]["at"][1] - .06, mark[2] - .06)
+    k = action._side(S, who, mark[0])
+    stand = (mark[0] + k * .66, mark[1] - .2)
+    plan = action.fit([("go", .5, .1, True), ("reach", .35, .26, False), ("turn", .7, .4, False), ("see", .5, .3, False)], end - t, action._word(S, a, t, end - .2))
+    action._path(S, who, stand, -k * 52, t, t + plan["reach"][0] + .05, .5)
+    s, a0, a1 = "L" if k > 0 else "R", t + plan["reach"][1], t + plan["turn"][1]
+    s = "R" if k > 0 else "L"                                       # the arm on that side
+    low = (mark[0] + k * .15, mark[1] - .03, mark[2] - .15)         # from below and beside it, so the number stays free
+    keys = [(t + plan["reach"][0], None), (a0, action._w(*low))]
+    for i in range(1, 4):
+        keys.append((a0 + (a1 - a0) * i / 3, action._w(low[0] + k * (.03 if i % 2 else 0), low[1], low[2] + (.05 if i % 2 else 0))))
+    S.hand(who, s, *keys, (min(S.n, a1 + .3), None))
+    S.touch(a0, who, s, to, at=low)
+    if to in S.objects:
+        S.event(to, a0 + (a1 - a0) * .6, "reads", text=a.get("text") or S.objects[to].get("text") or "")
+    S.look(who, (t, list(mark)), (a1, list(mark)), (min(S.n, a1 + .4), "camera"))
+    S.keys.append((mark, a1))
+    S.see += [(mark[0] - k * .24, mark[1], mark[2] + .2), (mark[0], mark[1], mark[2] - .3), (*stand, 1.6)]
+
+
+def offer(S, a, t, end, place):
+    """Holds something out to somebody, who sees it and doesn't take it."""
+    from builder import action
+    who, kind, to = a["who"], a["what"], a["to"]
+    x, y = S.at(to)
+    seated = (S.cast[to].get("beats") or {}).get("seat")
+    if seated:
+        x, y = seated["at"][:2]
+    hand, t = action._ready(S, who, kind, t, end, place, x)
+    k = action._side(S, who, x)
+    plan = action.fit([("go", .5, .1, True), ("out", .4, .28, False), ("hold", .6, .3, False)], end - t)
+    stand = (x + k * (1.0 if not seated else 1.25), y - (.1 if not seated else .5))
+    action._path(S, who, stand, action._yaw(stand, (x, y), 66), t, t + plan["out"][0] + .05, .6)
+    at, low = t + plan["out"][1], .92 if seated else 1.12
+    p = (x + k * .5, y - .22 - (.3 if seated else 0), low)
+    for i, s in enumerate(("R", "L") if hand == "both" else (hand,)):
+        q = (p[0], p[1] + (0 if hand != "both" else (.13 if i else -.13)), p[2])
+        S.hand(who, s, (t + plan["out"][0], action._b(*(action._grip(S, who, kind, "R")[2].get(s) or action.HOLD_AT[s]))), (at, action._w(*q)), (at + .2, action._w(q[0] - k * .06, q[1], q[2] + .03)), (S.n, action._w(q[0], q[1], q[2])))
+    S.touch(at, who, "R" if hand == "both" else hand, kind, at=(p[0], p[1] + (-.13 if hand == "both" else 0), p[2]))
+    if "beats" not in S.cast[to]:
+        S.cast[to]["turn"] = k * 40
+        S.cast[to]["looks"] = [[0, [*stand, 1.4]], [round(at, 2), list(p)]]
+        S.cast[to].setdefault("then", ["disbelief", round(at, 2)])
+    S.look(who, (t, [x, y, 1.45]), (at, [x, y, 1.45]))
+    S.see += [(x - k * .2, y, 1.65 if not seated else 1.35), (*stand, 1.65), (p[0], p[1], .7)]
+
+
+def clutch(S, a, t, end, place):
+    """Presses what they hold to the chest with both arms."""
+    from builder import action
+    who, kind = a["who"], a["what"]
+    hand, t = action._ready(S, who, kind, t, end, place, S.at(who)[0])
+    x, y = still(S, who, t + .2) if not (S.beats(who).get("root")) else S.at(who)
+    w, d, h, mid = (v * S.objects[kind]["size"] for v in action.size(kind))
+    at, wide, out = t + max(.25, (end - t) * .35), min(.2, max(.09, w / 2)), -.3 - d * .5
+    S.event(kind, t + .05, "held", by=who, hand="both", mode="up", off_by=[0, .02, -mid])
+    for s, k in (("R", -1), ("L", 1)):
+        z = 1.0 + .05 * k
+        S.hand(who, s, (t + .05, action._b(k * wide, -.4, .95)), (at, action._b(k * wide, out, z)), *[(at + .22 * i, action._b(k * (wide - .015 * (i % 2)), out + .025 * (i % 2), z)) for i in range(1, 1 + max(1, int((S.n - at) / .22)))])
+    S.beats(who)["lean"] = [[round(t, 3), 0], [round(at, 3), .2], [S.n, .16]]
+    S.contacts.append({"t": round(at, 3), "who": who, "with": "both", "what": kind, "at": None, "own": True})
+    S.see += [(x - .35, y, 1.65 * S.h(who)), (x + .35, y, .75)]
+
+
+def unfold(S, a, t, end, place):
+    """A folded sheet comes open between both hands, and what is on it can be read."""
+    from builder import action
+    who, kind = a["who"], a["what"]
+    _, t = action._ready(S, who, kind, t, end, place, S.at(who)[0])
+    x, y = S.at(who)
+    S.go(who, [[round(max(0, t - .02), 3), x, y, max(-20, min(20, S.turn(who)))], [round(t + .15, 3), x, y, 0]])
+    at = t + max(.35, min(.8, (end - t) * .45))
+    o = S.objects[kind]
+    words, o["text"], o["size"] = a.get("text") or o.get("text") or "", "", max(o["size"], 1.05)
+    wide, mid = action.size(kind)[0] * o["size"] / 2, action.size(kind)[3] * o["size"]
+    S.event(kind, t + .03, "held", by=who, hand="both", mode="up", yaw=0, off_by=[0, -.04, -mid])
+    S.event(kind, at - .3, "unfold", secs=.3)
+    if words:                                                       # it can't be read before
+        S.event(kind, at - .28, "reads", text=words)
+    for s, k in (("R", -1), ("L", 1)):
+        S.hand(who, s, (t + .03, action._b(k * .1, -.4, 1.0)), (at - .3, action._b(k * .1, -.42, .92)), (at, action._b(k * (wide + .02), -.46, .84)), (S.n, action._b(k * (wide + .02), -.46, .84)))
+    S.contacts.append({"t": round(min(S.n - .05, at + .1), 3), "who": who, "with": "both", "what": kind, "at": None, "own": True})
+    S.look(who, (t, [x, y - .5, 1.05]), (at + .15, [x, y - .5, 1.05]), (min(S.n, at + .5), "camera"))
+    S.keys.append(((x, y - .46, .94), min(S.n, at + .2)))
+    S.see += [(x - wide - .1, y - .4, 1.72 * S.h(who)), (x + wide + .1, y - .4, .78)]
+
+
+def lay(S, a, t, end, place):
+    """Somebody is put into a bathtub or a bed by somebody else, whose hands go down with them."""
+    from builder import action
+    who, to, into = a["who"], a["to"], a["what"]
+    base = S.objects[into]["at"] if into in S.objects else action.FURNITURE.get(place, {}).get(into, (0, 0, 0))
+    wide = action.size(into)[0]
+    stand = (base[0] + .36, base[1] - .74)                          # at the feet end: nobody's face is behind their back
+    action.sit(S, {"who": to, "do": "lie", "to": into, "kept": True, "ends": ""}, 0, 0, place)
+    seat = S.beats(to).get("seat")
+    if not seat:                                                    # a bed: they lie in it, and the other one tucks them in
+        S.cast[who]["at"], S.cast[who]["turn"] = [round(base[0] + .3, 3), round(base[1] + .8, 3)], 0
+        S.cast[who]["does"] = "reach"
+        return
+    way = -1 if seat_turn(S, to) < 0 else 1                         # which end their feet are at
+    stand = (base[0] + way * .36, stand[1])
+    down = t + max(.45, min(end - t - .3, (end - t) * .6))
+    sx, sy, sz = seat["at"]
+    S.beats(to)["root"] = [[0, sx, sy, seat_turn(S, to)]]
+    seat.update(t=0, drop=[round(t + .1, 3), round(down, 3), .62])  # comes down from the other one's arms
+    S.go(who, [[0, *stand, way * -112], [round(down, 3), *stand, way * -112]])
+    for s, q in (("R" if way > 0 else "L", (way * .1, -.06, .5)), ("L" if way > 0 else "R", (way * .42, -.24, .3))):     # one hand at their side, one under the knees, all the way down
+        up, low = action._w(sx + q[0], sy + q[1], sz + q[2] + .62), action._w(sx + q[0], sy + q[1] - .04, sz + q[2])
+        S.hand(who, s, (0, up), (t + .1, up), (down, low), (min(S.n, down + .35), action._w(stand[0] - way * .4, stand[1] - .1, 1.0)))
+    S.contacts.append({"t": round(min(S.n - .05, down), 3), "who": to, "with": "seat", "what": into, "at": None, "own": True})
+    S.look(who, (0, [sx, sy, 1.0]))
+    S.see += [(*stand, 1.65), (sx, sy, 1.75), (base[0] - wide / 2, base[1], .1), (base[0] + wide / 2, base[1], .4)]
+
+
+def seat_turn(S, who):
+    b = (S.cast[who].get("beats") or {}).get("root")
+    return b[-1][3] if b else 80
+
+
+ACTS = {"try": try_it, "set": set_it, "offer": offer, "clutch": clutch, "unfold": unfold, "lay": lay}
+VERBS = {"try": ("to", "rattles at", ("knock", "pull")), "set": ("to", "turns", ("reach", "press")), "offer": ("what to", "holds out", ("hold", "reach")), "clutch": ("what", "presses to the chest:", ("hug", "carry", "hold")),
+         "unfold": ("what", "unfolds", ("raise", "pull", "hold")), "lay": ("what to", "lays", ("carry",))}
+WORDS = {"try": 5, "set": 5, "offer": 5, "clutch": 3, "unfold": 4, "lay": 5}
+ALSO = {"rattle": "try", "try to open": "try", "tries": "try", "pull at": "try", "turn": "set", "turn up": "set", "turn down": "set", "adjust": "set", "hold out": "offer", "show": "offer", "present": "offer", "cradle": "clutch", "hold tight": "clutch", "open up": "unfold", "lay down": "lay", "lower": "lay", "dump": "lay",
+        "touch": "feel", "check": "feel", "rub clean": "wipe", "comfort": "pat"}
+MENU = """
+MORE that is really acted out: try (to: door or window that stays locked: the handle is pulled and rattles, it does NOT open) | set (to: thermostat; text: the new number, like "73": a hand turns the dial and the number changes, and stays so) |
+  offer (what, to: person: held out, not taken) | clutch (what: pressed to their own chest with both arms) | unfold (what: paper; text: what can be read on it) | lay (what: bathtub or bed, to: person: puts them into it).
+ONE'S OWN BODY: feel, rub, wipe, scratch, slap, pat, tap, poke, hug, pour and put can be done to oneself: "to": "own forehead" (or own head, cheek, mouth, neck, arm, chest, belly, knee); pour over "own head" soaks them. On somebody else say whose: "to": "gus's forehead".
+PERFORM IT: what the words tell is DONE by a body in this picture, from the first movement to the result: he walks to the thermostat, his hand goes onto it, turns it, the number changes, he smirks. Never stand somebody beside the thing instead, never swap the action for another one because it's easier, never show
+something happening that the words say did NOT happen. If the exact action isn't on these lists, build it from the closest ones that touch the same thing with the same result."""
+
+
+# ------------------------------------------------------------------------------------------ in six steps
+def steps(a, plan):
+    """{"starts", "begins", "moves", "touches", "changes", "ends"}: an action the way it has to be seen. plan = its entry of action.plan()."""
+    if a.get("kept") or not plan.get("action"):
+        return {}
+    who, what, to, do = a.get("who"), a.get("what"), a.get("to"), a["do"]
+    thing = to or what
+    name = lambda k: k if not k or k in _people() else f"the {k}"      # noqa: E731
+    if not who:
+        return {"starts": plan.get("before") or f"{name(what or to)} is there, whole", "changes": plan["action"], "ends": plan["after"]}
+    self_ = to == who
+    spot = f"{'their own' if self_ else name(to) + chr(39) + 's'} {a['part']}" if a.get("part") else name(thing)
+    limb = "foot" if do in ("kick",) else "body" if do in ("sit", "lie", "break through", "pile on", "get stuck", "lean out", "get on", "climb on") else "both hands" if do in ("push", "drag", "shake", "carry", "lift", "clutch", "unfold", "lay", "lean on", "search", "scrub") else f"the {a['with']}" if a.get("with") else "hand"
+    if what and to and do in ("give", "put", "attach", "throw", "pour", "offer"):
+        moves, touches = f"{name(what)} goes with the hand to {spot}", {"give": f"both have a hand on {name(what)}", "throw": f"{name(what)} hits {spot}", "pour": f"the water lands on {spot}", "offer": f"{name(what)} is held out close to {name(to)}"}.get(do, f"{name(what)} is on {spot}")
+    else:
+        moves, touches = f"the {limb.replace('the ', '')} goes to {spot}" if limb != "body" else f"the whole body goes to {spot}", f"{limb} on {spot}"
+    return {"starts": plan.get("before") or f"{who} is not touching {spot} yet", "begins": f"{who} turns or steps to {spot}" if not self_ else f"{who} raises a hand", "moves": moves, "touches": touches, "changes": plan["action"], "ends": plan["after"]}
+
+
+def _people():
+    from builder import stage
+    return stage._people()
+
+
+# ------------------------------------------------------------------------------------------ what a shot doesn't perform
+def lacks(x, place):
+    """[why] this shot doesn't act out what the story says happens in it."""
+    from builder import action, beats, recorded
+    out = [f"\"{r['do']}\" was planned but can't be drawn like this: {r['why']}" for r in x.get("refused") or []]
+    if place in ("town", "space") or x.get("kind") not in ("action", "consequence", "problem") or not x.get("deed"):
+        return out
+    done = [a for a in x.get("action") or [] if not a.get("kept")]
+    moving = [d for c in x["cast"] for d in (c["does"], (c.get("next") or {}).get("does")) if d and d not in beats.IDLE]
+    if done or any(t.get("enters") for t in x["things"]) or x.get("lamp_falls") or x.get("on_phone"):
+        return out
+    said = action.asked(x["say"])
+    if not moving or x.get("touch") and not set(moving) & {"hug", "carry", "eat", "type", "call", "cut", "climb", "hang", "sleep", *recorded.MOVES} and not any(c["holds"] and re.search(rf"\b{re.escape(c['holds'])}\b", x["touch"], re.I) for c in x["cast"]):
+        what = ", ".join(dict.fromkeys(moving)) or "standing and gesturing"
+        out.append(f"the story says \"{x['deed']}\"" + (f" ({x['touch']})" if x.get("touch") else "") + f", but nobody performs it: there is only {what}" + (f". Use \"action\": {said[0]}" if said else ". Give it an \"action\" with who does what to which thing"))
+    return out
+
+

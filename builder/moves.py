@@ -14,6 +14,8 @@ A recipe:
     again: [first step, last step]: these go round and round for as long as there's time"""
 import math
 
+from builder import perform
+
 HOLDS = ("takes", "drops")
 TO_THINGS, TO_PEOPLE = ("hit", "shake", "takes", "drops", "breaks", "tips over"), ("hit", "shake", "stumbles", "falls")
 NOW = tuple(dict.fromkeys(TO_THINGS + TO_PEOPLE))
@@ -46,6 +48,16 @@ OWN = {
             "steps": [{"secs": .4, "right": _on(-.8, .76, .14)}, {"secs": .14, "right": _on(-.8, .76)}, {"secs": .16, "right": _on(-.8, .78, .14)}], "again": [1, 2]},
     "pat": {"about": "pats a person, a pet or a thing kindly", "said": "pats", "after": "it was patted", "to": "any", "words": 4, "like": ["hug", "reach"],
             "steps": [{"secs": .4, "right": _on(-.75, .79, .12)}, {"secs": .2, "right": _on(-.75, .77)}, {"secs": .2, "right": _on(-.75, .82, .12)}], "again": [1, 2]},
+    "feel": {"about": "lays a flat hand on a person's forehead or a thing and keeps it there, to feel how warm it is", "said": "feels", "after": "the hand lies on it", "to": "any", "words": 4, "like": ["reach"],
+             "steps": [{"secs": .4, "right": _on(-.4, .74, .14)}, {"secs": .16, "right": _on(-.4, .74)}, {"secs": .7, "right": _on(-.4, .74)}]},
+    "rub": {"about": "rubs a spot on themselves, somebody or something, up and down", "said": "rubs", "after": "it was rubbed", "to": "any", "words": 4, "like": ["reach"],
+            "steps": [{"secs": .35, "right": _on(-.4, .74, .1)}, {"secs": .15, "right": _on(-.4, .7)}, {"secs": .15, "right": _on(-.2, .82)}], "again": [1, 2]},
+    "wipe": {"about": "wipes something off with one long stroke of the hand, again and again", "said": "wipes", "after": "it's wiped", "to": "any", "words": 4, "like": ["wipe sweat", "reach"],
+             "steps": [{"secs": .35, "right": _on(-.9, .76, .04)}, {"secs": .28, "right": _on(.4, .78)}, {"secs": .2, "right": _on(-.3, .76, .16)}, {"secs": .14, "right": _on(-.9, .76)}], "again": [1, 3]},
+    "scratch": {"about": "scratches a spot fast with the fingers", "said": "scratches", "after": "it was scratched", "to": "any", "words": 4, "like": ["think"],
+                "steps": [{"secs": .35, "right": _on(-.5, .78, .06)}, {"secs": .09, "right": _on(-.5, .75)}, {"secs": .09, "right": _on(-.5, .82)}], "again": [1, 2]},
+    "hug": {"about": "puts both arms around somebody and holds them", "said": "hugs", "after": "they're in each other's arms", "to": "person", "words": 4, "like": ["hug"],
+            "steps": [{"secs": .4, "right": _on(.1, .66, .16), "left": _on(-1, .74, .16)}, {"secs": .22, "right": _on(.2, .66), "left": _on(-1, .72), "lean": 9}, {"secs": .3, "lean": 13}, {"secs": .3, "lean": 8}], "again": [2, 3], "far": .52},
     "slap": {"about": "a slap across the face", "said": "slaps", "after": "they stumble from the slap", "to": "person", "words": 3, "like": ["swat"],
              "steps": [{"secs": .4, "right": _me(.62, .1, 1.5), "lean": -6}, {"secs": .12, "right": _on(-.75, .9), "lean": 6, "now": "stumbles"}, {"secs": .4, "right": _me(-.2, .45, 1.2)}]},
     "shake hands with": {"about": "two people shake hands", "said": "shakes hands with", "after": "they shook on it", "to": "person", "words": 5, "like": ["reach"],
@@ -191,20 +203,31 @@ def _rounds(r, secs):
     return [(s["secs"] * k, s) for s in out]
 
 
-def _target(S, to, place, k, far):
+HEADS = ("head", "forehead", "face", "cheek", "mouth", "ear", "neck")
+
+
+def _target(S, to, place, k, far, part=None, reference=.74):
     """(a function from "on" to a hand key, where they stand, the middle of it, its half width)."""
     from builder import action
     if to in S.cast:
         x, y = S.at(to)
-        h = 1.7 * S.h(to)
+        h, down = 1.7 * S.h(to), 0
+        seat = (S.cast[to].get("beats") or {}).get("seat")
+        if seat and seat["kind"] in ("sit", "tub"):                 # they sit: lower, and one has to bend over the rim
+            x, y, down = *seat["at"][:2], seat["at"][2] - .6
+            k = 1
 
         def on(along, high, off):
             a = math.radians(90 * along)                            # 0 = the middle of the front, -90 = the side next to whoever does it
+            if part:                                                # "his forehead": there, and around it as the recipe moves
+                a, high = math.radians(90 * max(-1, min(1, perform.PARTS[part][2] + (along + .4) * .4))), perform.PARTS[part][1] + (high - reference) * .5
             r = .235 if high < .82 else .2
-            if S.cast[to].get("bump"):                              # the belly is in the way, and it's what they mean
+            if S.cast[to].get("bump") and part in (None, "belly"):      # the belly is in the way, and it's what they mean
                 a, high, r = 0, .58, .22 + S.cast[to]["bump"]["r"]
-            return {"p": to, "at": [round(-k * math.sin(a) * (r + off), 3), round(-math.cos(a) * (r + off), 3), round(min(1.0, high) * h, 3)]}
-        return on, (x + k * (far + (.2 if S.cast[to].get("bump") else 0)), y - .02), (x, y, .8 * h), .2
+            return {"p": to, "at": [round(-k * math.sin(a) * (r + off), 3), round(-math.cos(a) * (r + off), 3), round(min(1.0, high) * h + down, 3)]}
+        if seat and down:
+            return on, (x + k * (.52 if seat["kind"] == "tub" else .62), y - (.72 if seat["kind"] == "tub" else .3)), (x, y, .8 * h + down), .2
+        return on, (x + k * (far + (.2 if S.cast[to].get("bump") and part in (None, "belly") else 0)), y - .02), (x, y, .8 * h), .2
     (x, y, _), half = action._surface(S, to, .5, place)
     base = 0 if to in action.WALLED else S.objects[to]["at"][2] if to in S.objects else action.FURNITURE.get(place, {}).get(to, (0, 0, 0))[2]
     high = action.size(to)[2] * (S.objects[to]["size"] if to in S.objects else 1)
@@ -221,10 +244,43 @@ def _target(S, to, place, k, far):
     return on, stand, (x, y, min(1.4, z(.6))), half
 
 
+def _on_myself(S, a, r, t, end):
+    """A recipe done to one's own body: the hand goes to that spot of it, wherever they stand or sit."""
+    who = a["who"]
+    on, hands = perform.on_self(S, a, r), {"R": [(t, None)], "L": [(t, None)]}
+    if not S.beats(who).get("root") and not S.beats(who).get("seat"):
+        perform.still(S, who, min(end, t + .2))
+    spots = 1
+    for secs, s in _rounds(r, end - t):
+        t += secs
+        for side, name in (("R", "right"), ("L", "left")):
+            v = s.get(name)
+            if not isinstance(v, dict):
+                if hands[side][-1][1] is not None or v == "free":
+                    hands[side].append((t, None if v == "free" else hands[side][-1][1]))
+                continue
+            q = {"b": on(*v["on"])["b"] if "on" in v else [-v["me"][0], -v["me"][1], v["me"][2]]}
+            if name == "left" and "on" in v:                        # the other hand beside it
+                q["b"][0] = round(q["b"][0] + .16, 3)
+            hands[side].append((t, dict(q, swing=1) if secs < .2 else q))
+            if "on" in v and v["on"][2] <= .02 and spots:
+                spots = 0
+                S.contacts.append({"t": round(t, 3), "who": who, "with": side, "what": "own " + (a.get("part") or "body"), "body": q["b"]})
+    for side, rows in hands.items():
+        if any(q for _, q in rows):
+            S.hand(who, side, *rows)
+    x, y = S.at(who)
+    if a["do"] == "slap":
+        S.cast[who].setdefault("then", ["shocked", round(max(.1, end - .4), 2)])
+    S.see += [(x - .36, y, 1.72 * S.h(who)), (x + .36, y, .78 if a.get("part") not in ("knee",) else .2)]
+
+
 def play(S, a, t, end, place):
     """One of these actions, from t to end."""
     from builder import action
     r, who, to = get(a["do"]), a["who"], a["to"]
+    if to == who:
+        return _on_myself(S, a, r, t, end)
     person = to in S.cast
     if a["do"] == "shake" and to in S.objects and action.rattles(to):
         return action.rattle(S, a, t, end, place)
@@ -233,7 +289,9 @@ def play(S, a, t, end, place):
     if tool:
         _, t = action._ready(S, who, tool, t, end, place, x)
     k = action._side(S, who, x)
-    on, stand, middle, half = _target(S, to, place, k, r.get("far") or .66)
+    on, stand, middle, half = _target(S, to, place, k, r.get("far") or .66, a.get("part"), next((s["right"]["on"][1] for s in r["steps"] if "on" in (s.get("right") if isinstance(s.get("right"), dict) else {}) and s["right"]["on"][2] <= .02), .74))
+    if person and (S.cast[to].get("beats") or {}).get("seat"):
+        k = 1
     long = {"hammer": .22, "pan": .3, "bottle": .2, "knife": .2}.get(tool, max(0.0, min(.6, max(action.size(tool)[:3]) * .5)) if tool else 0)
     near = math.hypot(S.at(who)[0] - stand[0], S.at(who)[1] - stand[1]) < .15
     go = 0.0 if near or end - t < .9 else min(.45, (end - t) * .22)

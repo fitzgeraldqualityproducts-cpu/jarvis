@@ -39,7 +39,8 @@ def test_every_action_can_be_planned_everywhere_and_shown_in_any_time():
             "close": {"to": "door"}, "slam": {"to": "door"}, "sit": {"to": "chair"}, "lie": {"to": "bathtub"}, "get stuck": {"to": "window"}, "pour": {"what": "bucket", "to": "wife"}, "press": {"to": "clock"}, "explode": {"to": "toilet"},
             "hide": {"what": "pan"}, "drop": {"what": "pan"}, "snap": {"what": "hammer"}, "kiss": {"to": "wife"}, "lean out": {"to": "window"}, "run over": {"what": "car", "to": "gus"}, "land on": {"what": "couch", "to": "gus"},
             "break through": {"to": "door"}, "pile on": {"to": "wife"}, "get on": {"to": "wife"}, "carry": {"to": "wife"}, "support": {"to": "wife"}, "wrap": {"what": "toilet paper", "to": "wife"}, "rise": {"to": "chair"},
-            "stand on": {"to": "table"}, "peek out": {"to": "hole"}, "hold on to": {"to": "wife"}, "haul up": {"what": "couch", "to": "ladder"}, "fall through": {"to": "floor"}}
+            "stand on": {"to": "table"}, "peek out": {"to": "hole"}, "hold on to": {"to": "wife"}, "haul up": {"what": "couch", "to": "ladder"}, "fall through": {"to": "floor"},
+            "try": {"to": "door"}, "set": {"to": "thermostat"}, "offer": {"what": "parcel", "to": "wife"}, "clutch": {"what": "parcel"}, "unfold": {"what": "paper"}, "lay": {"what": "bathtub", "to": "wife"}}
     assert set(want) == set(action.VERBS) == set(action.ACTS)
     for place in ("living_room", "bathroom", "street", "kitchen"):
         for do, more in want.items():

@@ -6,9 +6,10 @@ problems()   the shots that are still wrong, as notes for the planner's second t
 The words are never touched. Standing still on purpose (a deadpan joke, a held breath) isn't counted as a missing animation."""
 import re
 
-from builder import action, feel, recorded, stage
+from builder import action, bodies, feel, perform, recorded, stage
 
 PASS = 6                         # a shot under this shows something else than its words
+MOST_ACTS = 14                   # actions that aren't performed, told to the planner at once
 MOST_WEAK = 2                    # this many weak shots are let through; more go back to the planner once
 PASSIVE = ("stand", "hold", "hips", "point", "walk", "sit", "look around", "shrug", "raise")      # may be swapped for the verb the words say
 # the words, the actions that show them (the first one is used to mend a shot)
@@ -16,8 +17,9 @@ VERBS = [(re.compile(r"\b(" + w + r")\b", re.I), does) for w, does in (
     (r"kick(s|ed|ing)?", ("kick",)), (r"(run|runs|running|ran|sprint\w*|race|races|bolt|bolts|chase|chases|chased|chasing)(?! (out|late|into|low|on|for))", ("run",)),
     (r"(jump|jumps|jumping|leap|leaps)", ("jump", "cheer", "gasp")), (r"(trip|trips|tripped|faceplant\w*)(?! to)", ("trip", "fall", "stumble")),
     (r"(fall|falls|collapse\w*|faint\w*)(?! (asleep|for|in love|apart))", ("fall", "trip", "stumble", "fly")), (r"(slip|slips|slipped|stumbl\w*)", ("stumble", "fall", "trip")),
-    (r"(cry|cries|crying|sob|sobs|sobbing|weep\w*|bawl\w*|in tears)", ("cry",)), (r"(kneel\w*|on your knees|beg|begs|begging)", ("kneel",)),
-    (r"(throw|throws|throwing|threw|toss\w*|hurl\w*|chuck\w*|fling|flings)(?! up)", ("throw",)), (r"drop(s|ped|ping)?(?! (by|off|in)\b)", ("drop",)),
+    (r"(shiver\w*|teeth (\w+ )?chatter\w*)", ("shiver",)), (r"wip(e|es|ing) (your|his|her) (sweat|forehead|brow)", ("wipe sweat",)), (r"fan(s|ning)? (yourself|himself|herself)", ("fan",)),
+    (r"(cry|cries|crying|sob|sobs|sobbing|weep\w*|bawl\w*|in tears)", ("cry",)), (r"(kneel\w*|on your knees|(drop|drops|fall|falls|sink|sinks) to (your|his|her|their) knees|beg|begs|begging)", ("kneel",)),
+    (r"(throw|throws|throwing|threw|toss\w*|hurl\w*|chuck\w*|fling|flings)(?! up| (a|the|his|her|your)( \w+){0,3} party)", ("throw",)), (r"drop(s|ped|ping)?(?! (by|off|in|to (your|his|her|their) knees)\b)", ("drop",)),
     (r"(shove|shoves|shoving|push|pushes|pushing)", ("shove", "carry", "hold", "reach")), (r"hug(s|ged|ging)?", ("hug",)),
     (r"(danc\w+)", ("dance",)), (r"(asleep|sleeps?|sleeping|nap|napping|snor\w+)", ("sleep",)),
     (r"(typ(e|es|ing)|text(s|ing)?)", ("type", "call", "hold")), (r"(knock|knocks|knocking)(?! (over|down|out))", ("knock",)),
@@ -54,7 +56,8 @@ def _acts(c):
 
 def _doing(shot):
     """Everything somebody does in it, an action that touches something counted as the gestures it takes the place of."""
-    return {g for c in shot["cast"] for d in _acts(c) for g in recorded.gestures(d)} | action.gestures(shot)
+    body = {k for c in shot["cast"] for k in bodies.tidy(c.get("body"))} | {k for ks in bodies.told(shot.get("say") or "", [c["who"] for c in shot["cast"]]).values() for k in ks}      # what their body does on top of it
+    return {g for c in shot["cast"] for d in _acts(c) for g in recorded.gestures(d)} | action.gestures(shot) | ({"cry"} if "sob" in body else set()) | ({"shiver"} if "shiver" in body else set())
 
 
 def _shots(script):
@@ -141,6 +144,9 @@ def score(shot, place, before="", last=None, lasting=()):
         points -= 4.5
         out.append(f"{who or 'somebody'} should {does[0]}" + (f", but {'isn' + chr(39) + 't in the picture' if who and who not in cast else 'does ' + '/'.join(sorted(doing)) if doing else 'nobody is there'}"))
         break
+    for why in perform.lacks(shot, place):                          # planned and can't be drawn, or never planned: somebody would only stand there
+        points -= 4.5
+        out.append(why)
     named = [k for k, rx in _names().items() if k != "gus" and rx.search(shot["say"])]
     gone = [k for k in named if k not in cast and place not in ("town",) and not any(t["kind"] == "crowd" for t in shot["things"])]
     if gone and not (cast and any(c.get("next") or c["does"] not in PASSIVE for c in shot["cast"])):
@@ -197,8 +203,9 @@ def problems(script):
         return []
     weak = [r for r in report(script) if r[1] < PASS]
     out = [f"shot {k} (\"{say[:50]}\") doesn't show its words: {'; '.join(missing)}" for k, _, missing, say in weak] if len(weak) > MOST_WEAK else []
-    out += [f"\"{x['say'][:50]}\": {why}" for s, x in _shots(script) for why in action.problems(x, s["place"])]
+    acts = [f"\"{x['say'][:50]}\": {why}" for s, x in _shots(script) for why in (*perform.lacks(x, s["place"]), *action.problems(x, s["place"]))]
+    out = [*acts[:MOST_ACTS], *(t for t in out if not any(t.split('"')[1][:40] in a for a in acts if '"' in t))]
     long = [x for _, x in _shots(script)]
     if len(long) >= 20 and len({x["camera"]["shot"] for x in long}) < 5:
         out.append("the camera only knows a few kinds of shots; use at least six over the whole story")
-    return out[:14]
+    return out[:14 if not acts else 20]

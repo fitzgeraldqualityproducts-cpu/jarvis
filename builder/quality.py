@@ -10,7 +10,7 @@ No Claude calls."""
 import re
 import shutil
 
-from builder import audit, db, diagnose, relations, video_dir
+from builder import audit, db, diagnose, perform, relations, video_dir
 
 LOOKED = (.12, .5, .92)                    # the three moments of a picture that are compared
 SEVERE = {"critical": 3, "failure": 2, "minor": 1, "style": 0, "alternative": 0}
@@ -71,6 +71,9 @@ def refused(old, new):
     """The reasons that leave nothing to compare: it can't be drawn, somebody the words name is gone, or it's the same picture again. Everything else is decided by looking at both:
     in cartoon 29 good new pictures were thrown away because of what was only measured, and in 37 both tries at the last joke, a box that jingles, because a neighbor it doesn't need was gone."""
     out = [t for t in worse(old, new) if t == "it can't be drawn as planned" or t.endswith("not in the picture any more")]
+    undone = perform.lacks(new, new.get("place") or "")
+    if undone and perform.lacks(old, old.get("place") or ""):      # the fault it was sent back for is still in the plan: drawing that changes nothing
+        out.append("the new plan doesn't perform the action either: " + undone[0])
     return out or (["it's the same picture again, so nothing about the cause changed"] if same(old, new) else [])
 
 
@@ -116,6 +119,9 @@ def _bad(row):
     return max([SEVERE.get(p.get("weight"), 2 if p.get("level") == "major" else 1) for p in row["problems"]] or [0])
 
 
+STILL = "clearer than the first one, but not repaired: "
+
+
 def decide(r, big=False):
     """(does the new picture stay, why, the old score, the new score) from a comparison (check.compare). None = nobody could tell, so the old one stays."""
     if not r:
@@ -131,6 +137,8 @@ def decide(r, big=False):
         return False, "it got much worse: " + " and ".join(audit.SAID[k] for k in lost), was, now
     if now < was - .5:
         return False, f"its marks are lower ({now:g} instead of {was:g})", was, now
+    if _bad(r["new"]) > 1:                                          # better, and still not what the words tell: it stays, but nobody calls it repaired
+        return True, STILL + (text(r["new"]) or "the action still can't be seen"), was, now
     return True, r["why"] or "it shows its words better", was, now
 
 
@@ -233,13 +241,36 @@ def report(video_id):
            "marks": look.get("marks") or {}, "marks_before": first.get("marks") or {}, "beats": len((meta.get("beats") or {}).get("beats") or []), "problems": rows, "places": places(shots), "learn_calls": int(meta.get("learn_calls") or 0),
            "looked": look.get("looked"), "critical": sum(p.get("weight") == "critical" for p in probs), "minor": sum(p["level"] != "major" for p in probs), "jokes": len(big), "jokes_shown": len(big) - len(unclear),
            "unclear": [{"shot": n, "joke": s["joke"], "words": s["say"]} for n, s in big if n in unclear], "arc": look.get("arc") or {}, "breaks": [{"shot": p["shot"], "what": p["what"], "level": p["level"]} for p in probs if p.get("fault") in ("continuity", "place")],
-           "repairs": listed, "export": film}
+           "repairs": listed, "export": film, "performed": performed(shots, look, listed)}
     db.merge_meta(video_id, report=out)
     try:
         written(out, video_dir(video_id), db.video(video_id)["title"])
     except OSError as e:
         db.log(f"The report couldn't be written down: {e}")
     return out
+
+
+def performed(shots, look, repairs):
+    """Was every action the story tells really performed, and if not, where it was lost on its way into the video (Connor, 2026-12-28: "distinguish between a failure to generate a good scene and a
+    failure to retain the good scene in the final video"). {"told", "done", "rows": [{"shot", "words", "deed", "kind", "lost", "why"}]}"""
+    kinds, no, rows, count = (look.get("actions") or {}).get("kinds") or {}, (look.get("actions") or {}).get("failed") or {}, [], 0
+    probs = look.get("problems") or []
+    for n, s in enumerate(shots, 1):
+        deed = (s.get("asks") or {}).get("must_happen") or "; ".join(p["action"] for p in s.get("plan") or [] if "action" in p)
+        if not deed:
+            continue
+        count += 1
+        broken = [p["what"] for p in probs if p["shot"] == n and p["level"] == "major" and p.get("fault") != "continuity"]
+        kind = kinds.get(str(n)) or ("missing action" if broken and not no.get(str(n)) else "")
+        if not broken:
+            continue
+        mine = [r for r in repairs if r["shot"] == n]
+        lost = ("in the export: a better picture was accepted and isn't in the video" if any(r["decision"] == "lost" for r in mine) else
+                "in the plan: it asked for something that can't be drawn" if s.get("refused") else "in the plan: nobody was told to do it" if s.get("lacks") or not any("action" in p for p in s.get("plan") or []) else
+                "before the drawing: it couldn't be drawn as planned" if s.get("skipped") else "in the framing: it happens, but it can't be seen well" if kind == "poor camera framing" else "in the drawing: it was planned, and the picture doesn't show it")
+        tried = "; ".join(f"try {r['try']} {r['decision']}: {r['reason']}" for r in mine)
+        rows.append({"shot": n, "words": s["say"], "deed": deed[:200], "kind": kind, "lost": lost, "why": "; ".join([*broken, *(r["why"] for r in s.get("refused") or []), *((s.get("lacks") or [])[:1] if not s.get("refused") else [])])[:400], "repairs": tried[:400]})
+    return {"told": count, "done": count - len(rows), "rows": rows}
 
 
 def written(r, folder, title):
@@ -252,6 +283,11 @@ def written(r, folder, title):
     for x in r["repairs"]:
         marks = f" (marks {x['old_score']:g} before, {x['new_score']:g} after)" if x["old_score"] is not None and x["new_score"] is not None else ""
         out += [f"  Shot {x['shot']}, try {x['try']}: \"{x['words']}\"", f"    Wrong: {x['failure']} [{x['cause']}]", f"    {x['decision'].capitalize()}{marks}: {x['reason']}"] + ([f"    Pictures: {x['before']} and {x['after']}"] if x["before"] and x["after"] else [])
+    if r.get("performed"):
+        done = r["performed"]
+        out += ["", f"Actions the story tells: {done['told']}, really performed in the finished video: {done['done']}"]
+        for x in done["rows"]:
+            out += [f"  Shot {x['shot']}: \"{x['words']}\"", f"    Should be done: {x['deed']}", f"    {(x['kind'] or 'not shown').capitalize()}, lost {x['lost']}", f"    Seen: {x['why']}"] + ([f"    Repairs: {x['repairs']}"] if x["repairs"] else [])
     out += ["", f"Important jokes: {r['jokes']}, clearly shown: {r['jokes_shown']}"] + [f"  Not clear: shot {j['shot']}, \"{j['words']}\": {j['joke']}" for j in r["unclear"]]
     if r["arc"]:
         out.append("  " + ", ".join(f"{name}: {'seen' if r['arc'][k] else 'not seen'}" for k, name in (("premise", "the problem at the start"), ("escalation", "it gets worse"), ("payoff", "the ending's payoff")) if k in r["arc"]))
@@ -276,6 +312,8 @@ def told(r):
     """The report in plain words, for the log."""
     n = lambda k, one, many: f"{k} {one if k == 1 else many}"      # noqa: E731
     out = [f"{r['passed']} of {r['shots']} shots show what they should"]
+    if (r.get("performed") or {}).get("told"):
+        out.append(f"{r['performed']['done']} of {r['performed']['told']} actions of the story are really performed")
     if r["replanned"]:
         out.append(f"{n(r['replanned'], 'shot', 'shots')} got a new picture before drawing")
     if r["repaired"]:

@@ -97,8 +97,8 @@ def test_an_action_borrows_time_from_its_neighbours():
     shots = [_shot("one two three four five six"), _shot("smash it", action=act), _shot("one two three four five six")]
     words = [[i * .3 + .04, i * .3 + .3] for i in range(14)]
     at = make.room(shots, {"words": words, "seconds": 4.2})
-    assert at[0] == 0 and at[-1] == 4.2 and at[2] - at[1] == pytest.approx(action.seconds_for(shots[1]), abs=.02)
-    assert at[1] >= 1.8 - make.EARLIER - .01 and at[2] <= 2.4 + make.LATER + .01 and at[3] - at[2] >= make.LEAST
+    assert at[0] == 0 and at[-1] == 4.2 and action.seconds_for(shots[1]) < at[2] - at[1] <= make.SHORTEST
+    assert at[1] >= 1.8 - make.EARLIER - .01 and at[1] - at[0] >= make.LEAST and at[2] <= 2.4 + make.LATER + .01 and at[3] - at[2] >= make.LEAST
     assert make.room([shots[0], shots[2]], {"words": words, "seconds": 3.6}) == pytest.approx([0, 1.8, 3.6])      # nothing to see: the cuts stay on the words
 
 

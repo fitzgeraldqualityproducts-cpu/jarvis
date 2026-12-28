@@ -26,7 +26,7 @@ SAME = {"climb on": "get on", "ride on": "get on", "ride": "get on", "sit on sho
         "carry up": "haul up", "push up": "haul up", "shove up": "haul up", "shove up ladder": "haul up", "hoist on shoulders": "carry", "shoulder lift": "carry", "climb person": "get on", "grab the ankle": "hold on to", "shoulder ride": "get on",
         "collapse": "fall through", "drop through": "fall through", "help walk": "support", "human tower": "get on", "shoulder carry": "carry"}
 KEPT = ("get on", "carry", "support", "rise", "stand on", "peek out", "hold on to", "haul up")      # still so in the next shot
-MATERIALS = {"toilet paper": ("#fbfaf4", "#ddd8ca"), "bandages": ("#f3e6cd", "#d9c7a4"), "duct tape": ("#b4bac6", "#959ca9"), "bubble wrap": ("#d3ecf7", "#b4d6e6"), "blankets": ("#d9776a", "#b9584d")}
+MATERIALS = {"toilet paper": ("#fbfaf4", "#ddd8ca"), "bandages": ("#f3e6cd", "#d9c7a4"), "duct tape": ("#b4bac6", "#959ca9"), "bubble wrap": ("#d3ecf7", "#b4d6e6"), "blankets": ("#d9776a", "#f0c9a0")}
 WOUND = re.compile(r"\b(?:mummy|mummies|cocoon|paper wrap|wrapped (?:in|like|up)|wound (?:in|up))\b", re.I)
 SITS = re.compile(r"\b(?:chair|seat|sofa|couch|bench|throne|stool|swing|saddle|armchair|recliner|wheelchair|scooter|toilet)\b", re.I)
 HATS, CAPES = re.compile(r"\b(?:hat|cap|helmet|crown|wig|mask|hood|headband|bonnet|lampshade|cone)\b", re.I), re.compile(r"\b(?:cape|robe|dress|apron|vest|armou?r|costume|suit|coat|jacket|gown|backpack|wings|sign board)\b", re.I)
@@ -300,7 +300,7 @@ def dressed(x, wears, touched=()):
             stuff = costume(a.get(k)) if a.get(k) else None
             if stuff and stuff in wears.values() and a["do"] not in ("wrap", "tear off"):
                 a = dict(a, **{k: next(w for w, s in wears.items() if s == stuff)})
-        if a.get("who") and a.get("who") == a.get("to") and a["do"] != "wrap" or a["do"] not in VERBS and a.get("what") in wears:
+        if a.get("who") and a.get("who") == a.get("to") and a["do"] not in ("wrap", *perform.ON_ONESELF) or a["do"] not in VERBS and a.get("what") in wears:
             continue                                                # nobody does it to themselves, and a person isn't a thing to drop
         acts.append(dict(a))
     for a in acts:                                                  # pulled off somebody nobody saw putting it on: they have it on when the shot begins (the blanket in story 31)
@@ -337,8 +337,10 @@ def bulge(kind):
     """How big a belly somebody has with this up their hoodie: its radius, 0 when it lies flat."""
     if not kind or not action.can(kind):
         return 0
-    a, b, _ = sorted(action.size(kind)[:3])
-    return 0 if a < .14 else round(max(.2, min(.32, b * .56)), 3)
+    a, b, c = sorted(action.size(kind)[:3])
+    if a < .14:                                                     # a remote or a hammer makes a small lump, so nobody forgets it's in there; a sheet, a pan or money lies flat
+        return .12 if b <= .09 and c >= .15 or a >= .08 else 0
+    return round(max(.2, min(.32, b * .56)), 3)
 
 
 ALIVE = re.compile(r"\b(?:dog|cat|duck|pupp(?:y|ies)|kitten|baby|rabbit|hamster|chicken|pig|bird)s?\b", re.I)
@@ -396,7 +398,7 @@ def kept(pose, x, here, place, acts):
         r = pair(p)
         mine, other = (r[0], r[1]) if r else (p["who"], p["to"] if p["do"] in ("hold on to", "support") else None)
         c = here.get(mine)
-        ends = any(mine == a.get("who") and a["do"] in (*KEPT, "sit", "lie", "get stuck", "lean out", "pile on") and a["do"] != "rise" or mine == a.get("to") and a["do"] in ("push", "land on", "drag", "carry", "pile on", "run over", "wrap" if p["do"] == "peek out" else "land on") for a in acts)
+        ends = any(mine == a.get("who") and a["do"] in (*KEPT, "sit", "lie", "get stuck", "lean out", "pile on") and a["do"] != "rise" or mine == a.get("to") and a["do"] in ("lay", "push", "land on", "drag", "carry", "pile on", "run over", "wrap" if p["do"] == "peek out" else "land on") for a in acts)
         falls = c and {c["does"], (c.get("next") or {}).get("does")} & {"fall", "trip", "stand up", "fly", "climb", "sleep"} and p["do"] != "hold on to"
         off = DOWN.search(x.get("say") or "") and (c or r and r[1] in here)
         if p["do"] == "rise" and any(a["do"] == "rise" and a["who"] == mine for a in acts):
@@ -899,4 +901,4 @@ def judge(r):
     return out
 
 
-from builder import action      # noqa: E402    last: action.py reads the lists above while it is being loaded
+from builder import action, perform      # noqa: E402    last: action.py reads the lists above while it is being loaded
