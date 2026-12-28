@@ -142,7 +142,8 @@ def _settle(story, rows, problems):
             if got:
                 story = got[0]
                 changed.append([got[1], got[2]])
-                moments.append({k: v for k, v in {**_about(r), "words": got[2], **better}.items() if k != "shot"})      # that was the picture of the old words
+                there = jokes.onto(r, better) if other.get("place") in (None, "", r.get("place")) else None      # the old words' picture with the new action in it, never that action alone in an empty room
+                moments.append({**{k: v for k, v in {**_about(r), "words": got[2], **better}.items() if k != "shot"}, **({"shot": there} if there else {})})
                 continue
         if now:
             moments.append({**_about(r), "words": r["words"], **now})
@@ -223,7 +224,7 @@ def _pictured(s, x, m, people):
     if parts(t) <= parts(x):
         return False
     mine = {k["kind"] for k in t["things"]}
-    x.update(cast=t["cast"], things=(t["things"] + [k for k in x["things"] if k["kind"] in stage.STAYS and k["kind"] not in mine])[:5], camera=t["camera"])
+    x.update(whole=True, cast=t["cast"], things=(t["things"] + [k for k in x["things"] if k["kind"] in stage.STAYS and k["kind"] not in mine])[:5], camera=t["camera"])
     x.pop("action", None)
     if t.get("action"):
         x["action"] = [dict(a, word=a.get("word") or m["words"].split()[-1]) for a in t["action"]]

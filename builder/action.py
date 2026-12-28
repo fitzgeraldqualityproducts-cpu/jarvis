@@ -568,6 +568,11 @@ def carry(scenes):
                 if a["do"] == "get stuck" and "stuck" not in x["say"].lower() and "lean out" in asked(x["say"]):
                     a["do"] = "lean out"
             acts = relations.tucked(acts, cast, world)
+            if x.get("whole"):                                     # everybody in it is planned: nobody still lies in the bed from three jokes ago (story 39), unless what they do now goes on from it
+                now = {n for a in acts if a["do"] in relations.KEPT for n in (a.get("who"), a.get("to"))}
+                for who, p in list(pose.items()):
+                    if p["do"] != "land on" and not now & {p.get("who"), p.get("to")}:
+                        pose.pop(who)
             touched = {n for a in acts for n in (a.get("what"), a.get("to"), a.get("with")) if n}
             for k, w in list(world.items()):                       # the halves of what broke in the hands are thrown away; from then on it's another one
                 if w["state"] == "broken" and w.get("held") and not re.search(r"\b(?:broken?|broke|hal(?:f|ves)|pieces?|snap\w*|fix\w*|glue\w*)\b", x["say"], re.I):

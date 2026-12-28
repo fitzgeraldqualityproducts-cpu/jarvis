@@ -113,6 +113,52 @@ YOU = re.compile(r"\b(?:you|your|yours|yourself|you're|you've|you'll|you'd)\b", 
 HARD = re.compile(r"can't be (?:drawn|put together)")             # nobody has to look at that one
 
 
+CROWD = re.compile(r"\b(?:crowds?|everybody|everyone|(?:the|a|his|her|your) whole (?:\w+ ){0,2}(?:street|town|office|building|family|party|neighbou?rhood|block|team)|(?:twenty|thirty|forty|fifty|sixty|a hundred|\d\d+) (?:\w+ ){0,3}(?:people|adults|neighbou?rs|guests|colleagues|strangers|men|women)|all (?:twenty|thirty|forty|fifty|of them))\b", re.I)
+GONE = re.compile(r"\b(?:no|not|without|missing|isn't|instead of|where's)(?:\s+\w+){0,2}\s*$", re.I)
+
+
+def _named(m, shot, place):
+    """The plan with whoever its joke is about and it forgot. Of ten pictures nobody understood in stories 39 and 41, six had a joke that says "his wife", "the whole street" or "thirty grown adults" and a shot without them."""
+    from builder import acting
+    if place in ("town", "space"):
+        return shot
+    rows = lambda k: [r for r in shot.get(k) or [] if isinstance(r, dict)] if isinstance(shot.get(k), list) else []      # noqa: E731
+    cast, things, roof = rows("cast"), rows("things"), place == "rooftop"
+    say = f"{m.get('words') or ''} . {m.get('joke') or ''}"
+    about = lambda rx: any(not GONE.search(say[:h.start()]) and not re.match(r"'s\b", say[h.end():]) for h in rx.finditer(say))      # "past his wife's bed" doesn't need the wife      # noqa: E731
+    here = [c.get("who") for c in cast]
+    if cast and not roof:                                           # whoever stands down on the lawn makes the one on the roof a dot
+        for who, rx in acting._names().items():
+            rx = re.compile(rx.pattern + r"|\bold (?:lady|woman)\b", re.I) if who == "neighbor" else rx
+            if who != "gus" and who in stage._people() and who not in here and len(cast) < 3 and about(rx):
+                spot = next((k for k in ("right", "left", "middle") if k not in [c.get("spot") for c in cast]), "right")
+                cast.append({"who": who, "spot": spot, "does": "stand", "mood": (m.get("moods") or {}).get(who, "shocked") if isinstance(m.get("moods"), dict) else "shocked", "looks": here[0]})
+                here.append(who)
+    if not roof and about(CROWD) and "crowd" not in [t.get("kind") for t in things]:
+        things.append({"kind": "crowd", "spot": "back", "size": 2})
+    return dict(shot, cast=cast, things=things)
+
+
+def onto(m, new):
+    """A moment told the short way ("gus, duck down") on the picture it had: the same people, furniture and camera, only what's done is new. Without it the bed, the wife and the crowd were gone, and with them the joke."""
+    old = m.get("shot")
+    if not isinstance(old, dict) or not isinstance(old.get("cast"), list) or not new.get("who") or isinstance(new.get("shot"), dict):
+        return None
+    cast = [dict(c) for c in old["cast"] if isinstance(c, dict)]
+    for who in (new["who"], new.get("to")):
+        if who in stage._people() and who not in [c.get("who") for c in cast]:
+            cast = [*cast[:2], {"who": who, "spot": next((k for k in ("middle", "left", "right") if k not in [c.get("spot") for c in cast[:2]]), "middle")}]
+    me = next((c for c in cast if c.get("who") == new["who"]), None)
+    if not me:
+        return None
+    me.pop("then", None)
+    me["does"] = new.get("does") or "stand"
+    if new.get("holds"):
+        me["holds"] = new["holds"]
+    acts = [{k: new[k] for k in ("who", "do", "what", "to", "with", "ends", "text", "part") if new.get(k)}] if new.get("do") else []
+    return dict({k: v for k, v in old.items() if k != "action"}, cast=cast, **({"action": acts} if acts else {}))
+
+
 def _lost(raw, t):
     """What the plan asked for and the shot doesn't have: a thing nobody can draw, an action with nothing to do it to. In story 31 the blanket was "torn off" with nobody under it, and three people stood in a row."""
     have = {c["who"] for c in t["cast"]} | {c["holds"] for c in t["cast"]} | {k["kind"] for k in t["things"]} | {a.get(k) for a in t.get("action") or [] for k in ("what", "to", "with")}
@@ -127,10 +173,10 @@ def _lost(raw, t):
 def composed(m):
     """One moment as a shot, or None when nothing of it can be shown. A moment with a whole "shot" is drawn like that; the old way knew one action, one camera and people who stand."""
     if isinstance(m.get("shot"), dict):
-        t = stage.tidy(m["shot"], place_of(m))
+        t = stage.tidy(_named(m, m["shot"], place_of(m)), place_of(m))
         if t and (t.get("action") or not m["shot"].get("action")):
             left = _lost(m["shot"], t)
-            return dict(t, say=m["words"], feel=None, sounds=[], big=True, joke=str(m.get("joke") or "")[:200], **({"left": left} if left else {}))
+            return dict(t, say=m["words"], feel=None, sounds=[], big=True, whole=True, joke=str(m.get("joke") or "")[:200], **({"left": left} if left else {}))
         if not (m.get("do") or m.get("does")):
             return None
     people, moods = stage._people(), m.get("moods") if isinstance(m.get("moods"), dict) else {}
@@ -143,7 +189,7 @@ def composed(m):
         shot["action"] = [{k: m.get(k) for k in ("who", "do", "what", "to", "with", "ends", "text")}]
     elif m.get("does") and cast:
         cast[0].update(does=m["does"], holds=m.get("holds"))
-    t = stage.tidy(shot, place)
+    t = stage.tidy(_named(m, shot, place), place)
     if not t or m.get("do") and not t.get("action"):
         return None
     return dict(t, say=m["words"], feel=None, sounds=[], big=True, joke=str(m.get("joke") or "")[:200])
@@ -236,6 +282,11 @@ def _with(m, new):
     if not got:
         return None
     place = new.get("place") if new.get("place") in stage.places() else m.get("place")
+    if place == m.get("place"):
+        there = onto(m, {**new, **got})
+        row = there and _with(m, {"shot": there})
+        if row:
+            return row
     keep = {k: m[k] for k in ("words", "joke", "big", "sizes") if m.get(k)}
     row = {**keep, **got, "place": place, "also": new.get("also") if isinstance(new.get("also"), list) else m.get("also"), "moods": new.get("moods") if isinstance(new.get("moods"), dict) else m.get("moods")}
     return row if composed(row) else None
