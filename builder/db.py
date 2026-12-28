@@ -40,6 +40,8 @@ MIGRATIONS = ["""
 """, """
     CREATE TABLE drawings (id INTEGER PRIMARY KEY, kind TEXT, name TEXT UNIQUE, look TEXT, state TEXT DEFAULT 'wanted', recipe TEXT, score REAL,
         notes TEXT DEFAULT '[]', redo TEXT, tries INTEGER DEFAULT 0, video_id INTEGER, created REAL, updated REAL)
+""", """
+    ALTER TABLE ideas ADD COLUMN needs TEXT
 """]
 
 _conns = {}

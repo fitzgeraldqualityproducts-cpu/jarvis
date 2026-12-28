@@ -15,10 +15,13 @@ from builder import artist, ask, blender, check, clock, compose, concept, cover,
 TRIES = 4
 WAITS = (60, 600, 3600)
 STALE = 300                 # a job whose worker hasn't been heard from for this long belongs to nobody
+STOCK = 5                   # ideas that wait, rated and drawable; under that, new ones are thought up
+TOP_UPS = 3                 # times a day at most (one call each, and one for the rating): on 2026-12-27 "no ideas left" stopped the cartoons twice, with one top-up a day
 MOST_REPAIRS = 8            # drawn again after the last check, each round; with more broken shots than this, the ones that matter most
-ROUNDS = 2                  # rounds of repairs one video gets; the second is for what matters and is still wrong
+ROUNDS = 2                  # rounds of repairs one video may get at most; how many it gets is the setting "repair_rounds"
 ROUND_CALLS = 6             # calls a round may need: new pictures, one more try, old next to new, its neighbours, and the row of all of them
 ACTIVE = ("writing", "making", "checking")
+MISTAKES = (LookupError, TypeError, ValueError, AttributeError, ArithmeticError, AssertionError, NameError)      # the code's own, as far as anybody can tell: trying the same thing again won't help
 _me = uuid.uuid4().hex[:8]
 _stop, _busy, _thread = threading.Event(), threading.Event(), None
 
@@ -84,6 +87,8 @@ def _failed(table, row, err, project_id):
         db.run(f"UPDATE {table} SET owner=NULL, not_before=?, note=?" + (", status='queued'" if table == "tasks" else "") + " WHERE id=?",
                until or time.time() + 1800, f"Waiting: {err}"[:300], row)
         return
+    if table == "videos" and isinstance(err, MISTAKES) and not isinstance(err, jobs.StudioError) and _goes_on(r, err):
+        return
     tries = r["attempts"] + 1
     if kind == "permanent" or tries >= TRIES:
         db.run(f"UPDATE {table} SET owner=NULL, attempts=?, error=?, {'status' if table == 'tasks' else 'state'}='failed' WHERE id=?",
@@ -94,6 +99,42 @@ def _failed(table, row, err, project_id):
                (", status='queued'" if table == "tasks" else "") + " WHERE id=?",
                tries, str(err)[:500], time.time() + WAITS[min(tries, len(WAITS)) - 1], row)
         db.log(f"A step failed and will be tried again: {err}", project_id)
+
+
+def _goes_on(r, err):
+    """A mistake in the code (not Claude, not Blender, not a full disk) stopped this video. Cartoons 22 to 25 each ended here and waited for somebody to mend the code (2026-12-25/26).
+    Now it goes on once in the plainest way: drawn as planned, without the rehearsal and the look before drawing; finished as it is, without repairs; or, for a story that
+    broke while it was written, the next idea. True when it goes on. The log says where it broke, so the mistake can still be mended."""
+    v = db.video(r["id"])
+    at, state, meta = make.where(err), v["state"], v["meta"]
+    told = f"{type(err).__name__}: {err} ({at})"
+    if state == "making" and not meta.get("plain"):
+        how, change = "drawing it the plain way, without the rehearsal and the look before drawing", {"plain": told}
+    elif state == "checking" and not meta.get("as_it_is"):
+        how, change = "finishing it as it is, without repairs", {"as_it_is": told}
+    elif state == "writing":
+        gone = [*(meta.get("instead_of") or []), v["id"]]
+        db.update("videos", v["id"], owner=None, state="failed", error=told[:500], note=None)
+        nxt = len(gone) < showable.MOST_DROPPED
+        db.log(f"\"{v['title']}\" broke while it was written: {told}." + (" The next idea gets its turn." if nxt else ""), v["project_id"], "error")
+        if nxt:
+            _instead(v, gone)
+        return True
+    elif state == "checking" and (video_dir(v["id"]) / "video.mp4").exists():      # the cartoon is finished, and it isn't thrown away because the check of it broke twice
+        note = f"My last check broke ({told}), so nobody has looked at this one yet"
+        db.update("videos", v["id"], owner=None, state="held", checks=[note], note=None, error=None)
+        try:
+            handover(v["id"])
+        except Exception as e:
+            db.log(f"No ready folder for \"{v['title']}\": {type(e).__name__}: {e}", v["project_id"])
+        db.log(f"\"{v['title']}\" is finished, but have a look at it first: {note}.", v["project_id"], "tell")
+        return True
+    else:
+        return False
+    db.merge_meta(v["id"], **change)
+    db.update("videos", v["id"], owner=None, not_before=0, error=told[:500], note="Carrying on the plain way")
+    db.log(f"\"{v['title']}\" hit a mistake in my own code ({told}), so I'm {how}.", v["project_id"], "error")
+    return True
 
 
 # ------------------------------------------------------------------------------------------ the jobs
@@ -173,10 +214,10 @@ def _step(vid, beat):
                 db.update("videos", vid, state="making", attempts=0, error=None)
                 db.log(f"The finished video of \"{v['title']}\" isn't what was approved, so I'm putting it together again: " + "; ".join(film["problems"])[:300], v["project_id"])
                 return
-            if v["meta"].get("before") and _settled(vid, v, folder, beat):
+            if v["meta"].get("before") and not v["meta"].get("as_it_is") and _settled(vid, v, folder, beat):
                 return
             v = db.video(vid)
-            more = options.all()["repair"] and (v["meta"].get("rounds") or 0) < ROUNDS and ask.room(ROUND_CALLS)[0]
+            more = options.all()["repair"] and not v["meta"].get("as_it_is") and (v["meta"].get("rounds") or 0) < min(ROUNDS, options.all()["repair_rounds"]) and ask.room(ROUND_CALLS)[0]
             seen = check.look(vid, not more, beat)
             artist.want(seen.get("missing"), vid)              # what couldn't be drawn is on the list to learn, whatever happens to this video
             if more and _repair(vid, v, seen, beat):
@@ -214,13 +255,36 @@ def _dropped(vid, why):
         db.merge_meta(vid, not_shown=why)
         db.update("videos", vid, state="rejected", note=f"Not made: {why}"[:300], error=None)
     db.log(f"\"{v['title']}\" isn't made: {why}.", v["project_id"])
-    if len(gone) >= showable.MOST_DROPPED or not write.next_idea(v["project_id"]):
-        n = f"{len(gone)} stories in a row" if len(gone) > 1 else "The last story"
-        db.log(f"{n} couldn't be shown in pictures, so I made no cartoon." + ("" if len(gone) >= showable.MOST_DROPPED else " There are no unused ideas left."), v["project_id"], "tell")
+    if len(gone) >= showable.MOST_DROPPED:
+        db.log(f"{len(gone)} stories in a row couldn't be shown in pictures, so I made no cartoon.", v["project_id"], "tell")
+        return None
+    return _instead(v, gone)
+
+
+def _instead(v, gone):
+    """The next idea in place of a story that was dropped or broke. With none left, new ideas are thought up first, and the cartoon starts when they are there (_owed):
+    "no unused ideas left" used to be the end of it, and somebody had to press the button again."""
+    if not write.next_idea(v["project_id"]):
+        db.put(f"owed_{v['project_id']}", {"sample": v["sample"], "gone": gone, "since": time.time()})
+        db.update("projects", v["project_id"], not_ideas_before=0)
+        db.log("There are no unused ideas left, so I'm thinking up new ones and then start the next cartoon.", v["project_id"])
         return None
     new = new_video(v["project_id"], v["sample"])
     db.merge_meta(new, instead_of=gone)
     return new
+
+
+def _owed():
+    """Starts the cartoon that waited for new ideas (_instead), once there is one. After a day of waiting it's forgotten: by then the daily run has had its own turn."""
+    for p in db.q("SELECT id FROM projects"):
+        owed = db.get(f"owed_{p['id']}")
+        if not owed:
+            continue
+        if time.time() - owed.get("since", 0) > 86400 or db.one(f"SELECT 1 FROM videos WHERE project_id=? AND state IN {ACTIVE}", p["id"]):
+            db.put(f"owed_{p['id']}", None)
+        elif write.next_idea(p["id"]):
+            db.put(f"owed_{p['id']}", None)
+            db.merge_meta(new_video(p["id"], owed.get("sample")), instead_of=owed.get("gone") or [])
 
 
 def _settled(vid, v, folder, beat):
@@ -455,12 +519,26 @@ def autopilot():
 
 
 def _needs_ideas():
-    """A channel that runs low on ideas. Once a day at most while it still has one: most new ideas are dropped by the rating, and topping
-    up until enough of them pass took 6 calls in a row (2026-12-23)."""
-    rows = db.q("SELECT p.id FROM projects p WHERE p.concept IS NOT NULL AND p.not_ideas_before<=? AND "
-                "(SELECT COUNT(*) FROM ideas i WHERE i.project_id=p.id AND i.status='new' AND i.video_id IS NULL)<3 AND "
-                "(p.running='on' OR NOT EXISTS (SELECT 1 FROM ideas i WHERE i.project_id=p.id))", time.time())
-    return next((p for p in rows if (db.get(f"topped_up_{p['id']}") or 0) < _day_start() or not write.next_idea(p["id"])), None)
+    """A channel that runs low on ideas: fewer than STOCK wait. TOP_UPS times a day at most while it still has one: most new ideas are dropped by the rating, and topping
+    up until enough of them pass took 6 calls in a row (2026-12-23). With none at all, and a cartoon to make, it doesn't wait for tomorrow."""
+    rows = db.q("SELECT p.id, p.running FROM projects p WHERE p.concept IS NOT NULL AND p.not_ideas_before<=? AND "
+                f"(SELECT COUNT(*) FROM ideas i WHERE i.project_id=p.id AND i.status='new' AND i.video_id IS NULL)<{STOCK}", time.time())
+    for p in rows:
+        owed, none = db.get(f"owed_{p['id']}"), not write.next_idea(p["id"])
+        if not (p["running"] == "on" or owed or not db.one("SELECT 1 FROM ideas WHERE project_id=?", p["id"])):
+            continue
+        if _top_ups(p["id"]) < (TOP_UPS + 2 if none else TOP_UPS):      # two more when there's nothing at all, and then it's tomorrow's turn after all
+            return p
+    return None
+
+
+def _top_ups(pid, add=0):
+    """How often this channel's ideas were topped up today."""
+    day, n = db.get(f"top_ups_{pid}") or (0, 0)
+    n = (n if day >= _day_start() else 0) + add
+    if add:
+        db.put(f"top_ups_{pid}", [time.time(), n])
+    return n
 
 
 def _unrated():
@@ -488,6 +566,7 @@ def tick():
     if p:
         _busy.set()
         try:
+            _top_ups(p["id"], 1)                               # counted before the call: one that fails has used its turn too
             write.ideas(p["id"])
             db.put(f"topped_up_{p['id']}", time.time())
         except Exception as e:
@@ -507,6 +586,7 @@ def tick():
         finally:
             _busy.clear()
         return True
+    _owed()
     autopilot()
     try:
         learn.weekly()

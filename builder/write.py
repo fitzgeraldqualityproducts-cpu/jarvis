@@ -52,8 +52,11 @@ way of fixing things. No real people, brands, tragedies or politics. What can be
 Stories already told, so not their object, mistake or main joke:
 {taken}
 
+"needs": what the story can't be told without, four at most, each in one or two plain words: its main object, and whatever its biggest moment and its ending
+stand on. An idea that needs something that can't be drawn is thrown away before anybody writes it, so name them honestly.
+
 JSON: {{"ideas": [{{"title": "under 70 characters", "hook": "opening line, original words", "angle": "the surprising part and
-the payoff", "category", "why": "why someone would stay to the end"}}]}}"""
+the payoff", "category", "why": "why someone would stay to the end", "needs": [{{"kind": "thing|place|person", "name": ""}}]}}]}}"""
 
 RATE_PROMPT = """Rate story ideas for this 3D cartoon TikTok channel before any work goes into them: {channel}
 
@@ -395,31 +398,65 @@ def _learned(project):
     return f"WHAT VIEWERS LIKED (a hint, not a rule; keep the variety): most watched: {show(rows[:3])}. Least: {show(rows[-2:])}.\n"
 
 
+def not_shown(project_id, most=8):
+    """Stories that were written and then thrown away because their big moments couldn't be understood from the picture, for whoever thinks up or rates the next ideas.
+    Four of these in two days cost up to an hour each (cartoons 31, 34, 35, 36, 2026-12-27)."""
+    rows = [db.video(r["id"]) for r in db.q("SELECT id FROM videos WHERE project_id=? AND state='rejected' ORDER BY id DESC LIMIT 40", project_id)]
+    out = [f"- \"{v['title']}\": {v['meta']['not_shown']}"[:400] for v in rows if v["meta"].get("not_shown")][:most]
+    return ("\nWRITTEN AND THEN THROWN AWAY, because the pictures couldn't show it. No idea may stand on moments like these:\n" + "\n".join(out)) if out else ""
+
+
+def cannot(needs):
+    """The names an idea can't do without that were tried and can't be drawn (showable.can). No Claude call."""
+    return [n["name"] for n in needs or [] if showable.on() and showable.can(n["name"]) is False]
+
+
 def ideas(project_id):
-    """Adds new ideas to the project's list; returns how many."""
+    """Adds new ideas to the project's list; returns how many. One that can't do without something that can't be drawn never gets on the list."""
     p = db.project(project_id)
     used = [r["title"] for r in db.q("SELECT title FROM ideas WHERE project_id=? ORDER BY id DESC LIMIT 60", project_id)]
     ans = ask.data(IDEA_PROMPT.format(channel=concept.text(p), brief=blueprint.brief(p["blueprint"]), n=IDEAS, subject=p["blueprint"]["subject"] or "unknown", menu=stage.menu(new=True),
-                                      learned=_learned(p), used="; ".join(used) or "nothing yet", taken=_taken(project_id, 0)), "ideas")
-    n = 0
+                                      learned=_learned(p), used="; ".join(used) or "nothing yet", taken=_taken(project_id, 0) + not_shown(project_id)), "ideas")
+    n, out = 0, []
     for i in (ans.get("ideas") if isinstance(ans, dict) else None) or []:
         title = str(i.get("title") or "").strip()[:100] if isinstance(i, dict) else ""
         if title and i.get("hook") and original.new_idea(project_id, title, i["hook"]):
+            needs = showable.needs(i.get("needs"))
+            bad = cannot(needs)
+            if bad:
+                out.append(f"\"{title}\" (needs {', '.join(bad)})")
+                continue
             db.insert("ideas", project_id=project_id, title=title, hook=str(i["hook"])[:300],
                       angle=str(i.get("angle") or "")[:500], category=str(i.get("category") or "")[:60],
-                      why=str(i.get("why") or "")[:300])
+                      why=str(i.get("why") or "")[:300], needs=needs)
             n += 1
+    if out:
+        db.log(f"{len(out)} idea(s) never got on the list, because I can't draw what they need: " + "; ".join(out)[:400], project_id)
     if not n:
-        raise Transient("no new, original ideas came back")
+        raise Transient("no new, original ideas came back" + (" that can be drawn" if out else ""))
     db.log(f"Added {n} video ideas.", project_id)
     return n
 
 
+def weed(project_id):
+    """Drops waiting ideas that need something that has turned out not to be drawable since they were thought up (a drawing failed meanwhile). No Claude call. Returns how many."""
+    gone = [(r["id"], r["title"], bad) for r in db.q("SELECT id, title, needs FROM ideas WHERE project_id=? AND status='new' AND video_id IS NULL AND needs IS NOT NULL", project_id)
+            if (bad := cannot(db.loads(r["needs"], [])))]
+    for i, _, _ in gone:
+        db.run("UPDATE ideas SET status='dropped' WHERE id=? AND status='new'", i)
+    if gone:
+        db.log("Dropped: " + "; ".join(f"\"{t}\" (I can't draw {', '.join(bad)})" for _, t, bad in gone)[:400], project_id)
+    return len(gone)
+
+
 def rate(project_id):
     """Rates the ideas that wait, in one call, and drops the weak ones and the repeats. The best one always stays. Returns how many stay."""
+    weed(project_id)
     p, rows = db.project(project_id), db.q("SELECT * FROM ideas WHERE project_id=? AND status='new' AND video_id IS NULL ORDER BY id LIMIT 40", project_id)
+    if not rows:
+        return 0
     used = [r["title"] for r in db.q("SELECT title FROM ideas WHERE project_id=? AND status<>'new' ORDER BY id DESC LIMIT 40", project_id)]
-    ans = ask.data(RATE_PROMPT.format(channel=concept.text(p), menu=stage.menu(new=True), taken=_taken(project_id, 0) + "\n- other used ideas: " + ("; ".join(used) or "none"),
+    ans = ask.data(RATE_PROMPT.format(channel=concept.text(p), menu=stage.menu(new=True), taken=_taken(project_id, 0) + "\n- other used ideas: " + ("; ".join(used) or "none") + not_shown(project_id),
                                       ideas="\n".join(json.dumps({k: r[k] for k in ("id", "title", "hook", "angle", "category")}) for r in rows)), "idea rating", model=MODEL)
     got = {}
     for x in (ans.get("ideas") if isinstance(ans, dict) and isinstance(ans.get("ideas"), list) else []):
@@ -453,7 +490,8 @@ def waiting(project_id):
 
 
 def next_idea(project_id):
-    return (waiting(project_id) or [None])[0]
+    """The idea to make next. One that needs something that can't be drawn (any more) is passed over; weed() drops it at the next rating."""
+    return next((r for r in waiting(project_id) if not cannot(db.loads(r.get("needs"), []))), None)
 
 
 def spoken(script):

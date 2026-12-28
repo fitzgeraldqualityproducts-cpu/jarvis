@@ -105,6 +105,8 @@ def test_the_better_picture_is_in_the_exported_video_and_the_worse_one_is_not(mo
 
 
 def test_a_lost_story_moment_gets_a_second_round_and_never_the_same_picture(monkeypatch, studio_box):  # noqa: F811
+    from builder import options
+    options.save({"repair_rounds": 2})                             # one round since 2026-12-28; the second still works when switched on
     vid = None
     real = check._part
 
