@@ -10,7 +10,7 @@ import threading
 import time
 import uuid
 
-from builder import artist, ask, blender, check, compose, concept, cover, db, diagnose, export, learn, make, options, quality, showable, stage, video_dir, write
+from builder import artist, ask, blender, check, clock, compose, concept, cover, db, diagnose, export, learn, make, options, quality, showable, stage, video_dir, write
 
 TRIES = 4
 WAITS = (60, 600, 3600)
@@ -131,7 +131,24 @@ def _install(t, beat):
 TASKS = {"analyze": _analyze, "concepts": _concepts, "install": _install}
 
 
+TIMED = {"writing": "writing the story", "checking": "final check and planning repairs"}      # make.make() times its own steps
+
+
 def _video(vid, beat):
+    """One step of a video, timed (clock.py). When it ends the video, the log says where its minutes went."""
+    was = db.video(vid)["state"]
+    if was not in TIMED:
+        return _step(vid, beat)
+    with clock.step(vid, TIMED[was]):
+        out = _step(vid, beat)
+    v = db.video(vid)
+    took = clock.told(vid, v.get("created")) if was == "checking" and v["state"] in ("ready", "held") else ""
+    if took:
+        db.log(f"Time for \"{v['title']}\": {took}.", v["project_id"])
+    return out
+
+
+def _step(vid, beat):
     v = db.video(vid)
     if v["state"] == "writing":
         try:
