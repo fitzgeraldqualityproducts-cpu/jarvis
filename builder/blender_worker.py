@@ -9,6 +9,7 @@ Everything is built from simple shapes by this file: no downloaded models, so no
 import json
 import math
 import random
+import struct
 import sys
 import time
 from pathlib import Path
@@ -55,34 +56,90 @@ def _place(o, at, m, parent, rot):
     return o
 
 
+SHAPES = {}                      # the plain shapes of this scene, made once and copied (see _shape)
+
+
+def _f32(x):
+    """A number the way Blender keeps it (single precision), so a copied shape is the very shape its "add" command made."""
+    return struct.unpack("f", struct.pack("f", x))[0]
+
+
+def _shape(name, key, make, smooth=False, sharp=None):
+    """A new object with its own copy of a plain shape. Blender's own "add" commands make the same shapes, but each one goes through the whole scene, so
+    a room with hundreds of things in it took far longer to build than to draw. make(bm) builds the shape the first time it's asked for; smooth and
+    sharp (edges over this angle stay sharp) are what "shade smooth" and "shade smooth by angle" do."""
+    src = SHAPES.get((key, smooth, sharp))
+    if src is None:
+        import bmesh
+        bm = bmesh.new()
+        bm.loops.layers.uv.new("UVMap")
+        make(bm)
+        src = bpy.data.meshes.new(name)
+        bm.to_mesh(src)
+        bm.free()
+        if smooth:
+            src.shade_smooth()
+        if sharp:
+            src.set_sharp_from_angle(angle=sharp)
+        SHAPES[key, smooth, sharp] = src
+    o = bpy.data.objects.new(name, src.copy())
+    bpy.context.collection.objects.link(o)
+    return o
+
+
+def _torus(major, minor, across=48, around=12, smooth=False):
+    """A ring, the way Blender's own "add torus" makes it."""
+    key = ("torus", _f32(major), _f32(minor), across, around, smooth)
+    src = SHAPES.get(key)
+    if src is None:
+        from bl_operators.add_mesh_torus import add_torus, add_uvs
+        verts, faces = add_torus(key[1], key[2], across, around)
+        src = bpy.data.meshes.new("Torus")
+        src.vertices.add(len(verts) // 3)
+        src.loops.add(len(faces))
+        src.polygons.add(len(faces) // 4)
+        src.vertices.foreach_set("co", verts)
+        src.polygons.foreach_set("loop_start", range(0, len(faces), 4))
+        src.loops.foreach_set("vertex_index", faces)
+        src.shade_flat()
+        add_uvs(src, around, across)
+        src.update()
+        if smooth:
+            src.polygons.foreach_set("use_smooth", [True] * len(src.polygons))
+        SHAPES[key] = src
+    o = bpy.data.objects.new("Torus", src.copy())
+    bpy.context.collection.objects.link(o)
+    return o
+
+
+def _sized(o, size):
+    o.data.transform(Matrix.Diagonal((*size, 1.0)))
+    return o
+
+
 def box(size, at=(0, 0, 0), m=None, parent=None, rot=(0, 0, 0), bevel=0.03, seg=3):
-    bpy.ops.mesh.primitive_cube_add(size=1)
-    o = bpy.context.object
-    o.scale = size
-    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    import bmesh
+    o = _sized(_shape("Cube", "cube", lambda bm: bmesh.ops.create_cube(bm, size=1.0, calc_uvs=True), smooth=bool(bevel)), size)
     if bevel:
         b = o.modifiers.new("b", "BEVEL")
         b.width, b.segments = min(bevel, min(size) * 0.49), seg
-        bpy.ops.object.shade_smooth()
     return _place(o, at, m, parent, rot)
 
 
 def ball(size, at=(0, 0, 0), m=None, parent=None, rot=(0, 0, 0), seg=40):
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=seg, ring_count=seg // 2, radius=1)
-    o = bpy.context.object
-    o.scale = size if isinstance(size, (tuple, list)) else (size,) * 3
-    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-    bpy.ops.object.shade_smooth()
-    return _place(o, at, m, parent, rot)
+    import bmesh
+    o = _shape("Sphere", ("sphere", seg), lambda bm: bmesh.ops.create_uvsphere(bm, u_segments=seg, v_segments=seg // 2, radius=1.0, calc_uvs=True), smooth=True)
+    return _place(_sized(o, size if isinstance(size, (tuple, list)) else (size,) * 3), at, m, parent, rot)
 
 
 def tube(r, h, at=(0, 0, 0), m=None, parent=None, rot=(0, 0, 0), r2=None, bevel=0.02, seg=40):
-    bpy.ops.mesh.primitive_cone_add(vertices=seg, radius1=r, radius2=r if r2 is None else r2, depth=h)
-    o = bpy.context.object
+    import bmesh
+    r2 = r if r2 is None else r2
+    o = _shape("Cone", ("cone", seg, _f32(r), _f32(r2), _f32(h)), lambda bm: bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=seg, radius1=r, radius2=r2, depth=h, calc_uvs=True),
+               smooth=True, sharp=math.radians(50))
     if bevel:
         b = o.modifiers.new("b", "BEVEL")
         b.width, b.segments, b.limit_method = bevel, 3, "ANGLE"
-    bpy.ops.object.shade_smooth_by_angle(angle=math.radians(50))
     return _place(o, at, m, parent, rot)
 
 
@@ -199,11 +256,8 @@ SMILE = .042                     # how far the corners of the mouth go up (happy
 
 
 def ring(at, radius, thick, m, parent=None, rot=(math.pi / 2, 0, 0)):
-    bpy.ops.mesh.primitive_torus_add(major_radius=radius, minor_radius=thick, major_segments=40, minor_segments=12)
-    o = bpy.context.object
+    o = _torus(radius, thick, 40, 12, smooth=True)
     o.data.materials.append(m)
-    for f in o.data.polygons:
-        f.use_smooth = True
     o.parent, o.location, o.rotation_euler = parent, at, rot
     return o
 
@@ -1328,8 +1382,7 @@ def world(top, power):
 def bucket(at, parent=None, rot=(0, 0, 0), color="#4aa3df"):
     e = empty(at, parent, rot)
     lathe([(.001, 0), (.085, 0), (.09, .01), (.12, .2), (.126, .205), (.115, .2), (.084, .02), (.001, .02)], (0, 0, 0), mat(color, .35), e, smooth=0)
-    bpy.ops.mesh.primitive_torus_add(major_radius=.118, minor_radius=.005)
-    _place(bpy.context.object, (0, 0, .2), mat("#c9ced6", .3, .8), e, (1.15, 0, 0))
+    _place(_torus(.118, .005), (0, 0, .2), mat("#c9ced6", .3, .8), e, (1.15, 0, 0))
     return e
 
 
@@ -3764,7 +3817,7 @@ def camera(spec, people, n, W, H):
 # ------------------------------------------------------------------------------------------ one shot
 def build(shot, job):
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    MATS.clear()
+    MATS.clear(), SHAPES.clear()
     s = bpy.context.scene
     s.render.fps = int(job.get("fps", 30))
     n = float(shot["seconds"])

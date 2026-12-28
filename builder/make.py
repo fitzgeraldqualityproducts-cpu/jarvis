@@ -656,20 +656,28 @@ def make(video_id, beat=lambda s: None):
     """The finished video's path. Safe to call again after a stop."""
     v = db.video(video_id)
     script, folder, o = v["script"], video_dir(video_id), options.all()
+    from builder import clock, preview
+    timed = lambda name: clock.step(video_id, name + (" again for repairs" if v["meta"].get("rounds") else ""))      # noqa: E731
     beat("Recording the voice")
-    said = voice(script, folder)
-    shots, seen = rehearse(timeline(script, said, o["draw_fps"]), folder, beat)
-    from builder import preview
-    better = preview.check(video_id, script, shots, folder, beat, lambda s: rehearse(timeline(s, said, o["draw_fps"]), folder, beat)[0])
+    with timed("voice"):
+        said = voice(script, folder)
+    with timed("rehearsal"):
+        shots, seen = rehearse(timeline(script, said, o["draw_fps"]), folder, beat)
+    with timed("look before drawing"):
+        better = preview.check(video_id, script, shots, folder, beat, lambda s: rehearse(timeline(s, said, o["draw_fps"]), folder, beat)[0])
     if better:
         script = better
-        shots, seen = rehearse(timeline(script, said, o["draw_fps"]), folder, beat)
-    folders = draw(shots, folder, beat)
+        with timed("rehearsal"):
+            shots, seen = rehearse(timeline(script, said, o["draw_fps"]), folder, beat)
+    with timed("drawing"):
+        folders = draw(shots, folder, beat)
     beat("Mixing the sound")
-    wav, note = soundtrack(script, shots, said, folder, video_id)
+    with timed("sound"):
+        wav, note = soundtrack(script, shots, said, folder, video_id)
     beat("Putting the video together")
-    out = compose.video([{"frames": f, "seconds": x["seconds"], "fps": o["draw_fps"]} for f, x in zip(folders, shots)],
-                        captions(script, said), wav, folder / "video.mp4", group=o["caption_words"])
+    with timed("putting together"):
+        out = compose.video([{"frames": f, "seconds": x["seconds"], "fps": o["draw_fps"]} for f, x in zip(folders, shots)],
+                            captions(script, said), wav, folder / "video.mp4", group=o["caption_words"])
     db.update("videos", video_id, path=str(out), seconds=said["seconds"])
     if feel.directed(script):
         from builder import acting
