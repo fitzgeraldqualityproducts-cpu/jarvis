@@ -37,7 +37,7 @@ Find the shots that would come out broken, while they can still be changed. Brok
 Go through them one by one. These are single moments out of moving pictures: a pose caught halfway, a still scene, soft shadows, grain, or a caption that isn't there yet
 are fine, and so is the simple cartoon style. Taste isn't a reason. A picture that only stands in for something is fine when it gets the joke across.
 
-"fault": what kind of mistake it is, decided before anything else, because each is mended in another way: asset (the kit has no drawing of a thing or place it needs) | relationship (the drawings are there but not joined: beside instead of on, a second person instead of what somebody wears, two of one thing) | camera (right, but hidden, cut off, too small, under the caption) | acting (wrong gesture or face) | plan (it was planned as something else than the instruction: wrong person, thing or place) | timing (right, but too early or too late for its words).
+"fault": what kind of mistake it is, decided before anything else, because each is mended in another way: asset (the kit has no drawing of a thing or place it needs) | relationship (the drawings are there but not joined: beside instead of on, a second person instead of what somebody wears, two of one thing) | camera (right, but hidden, cut off, too small, under the caption) | acting (wrong gesture or face) | plan (it was planned as something else than the instruction: wrong person, thing or place) | timing (right, but too early or too late for its words) | character (the wrong person, or one too few or too many) | place (somewhere else than the story is) | continuity (it was left another way in the shots before) | position (wrong spot, distance or direction).
 A shot with "must_be_clear" is one the story stands on: look at it first, without its words.
 "missing": what the kit lacks, only for a fault of the kind asset. It can draw {names}
 When a shot is broken because it needs a thing, place, person or action that isn't among these, name it, at most 3: it will be learned right away. Something that is only a
@@ -46,7 +46,7 @@ prop isn't that: then the list stays empty. One of its own newer drawings that c
 
 {marks}
 
-JSON: {{{audit}"broken": [{{"shot": number, "what": "what is wrong with the picture, under 30 words", "fault": "asset|relationship|camera|acting|plan|timing"}}, the worst first], "missing": [{{"shot": number, "kind": "thing|place|person|action|touch",
+JSON: {{{audit}"broken": [{{"shot": number, "what": "what is wrong with the picture, under 30 words", "fault": "asset|relationship|camera|acting|plan|timing|character|place|continuity|position"}}, the worst first], "missing": [{{"shot": number, "kind": "thing|place|person|action|touch",
 "name": "1-3 plain words", "look": "what it is and looks like, one or two sentences; for an action or touch what the body and hands do", "wrong": "only for a drawing that exists"}}]}}"""
 
 
@@ -127,6 +127,9 @@ def look(shots, pictures, folder, name="preview"):
         if low and n not in wrong:
             wrong[n] = audit.told(row, low)[:240]
             faults[n] = audit.FAULT[low[0]]
+        points = audit.unproven(row, beats.checkpoints(shots[n - 1])) if n in pictures else []
+        if points and n not in wrong:                                   # it looks fine, only what it's about isn't in it
+            wrong[n], faults[n] = "can't be seen: " + "; ".join(points), "acting"
     return wrong, missing, faults
 
 

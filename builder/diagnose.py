@@ -7,6 +7,10 @@ it cannot compose two existing assets together").
     acting         the wrong gesture or face
     plan           it was planned as something else than what has to be seen: the instruction (beats.py) says what
     timing         the right picture at the wrong moment: before its cause, or still there when the words have moved on
+    character      the wrong person does it, or somebody who has to be there isn't
+    place          it happens somewhere else than the story is
+    continuity     something changed that nobody changed: a thing whole again, other clothes, night and then day
+    position       everybody is there, in the wrong spot or turned the wrong way
 
 sort()    the kind of mistake, from what was measured, what Claude wrote and what it says is missing
 have()    a wish for a new drawing that isn't one: what is there already, or which relationship shows it. artist.want() asks this first
@@ -16,7 +20,9 @@ import re
 
 from builder import action, moves, relations
 
-KINDS = ("asset", "relationship", "camera", "acting", "plan", "timing")
+KINDS = ("asset", "relationship", "camera", "acting", "plan", "timing", "character", "place", "continuity", "position")
+LISTED = "|".join(KINDS)
+PLANNED = ("plan", "timing", "character", "place", "continuity")      # the wrong picture was planned: joining or framing it better doesn't help
 APART = re.compile(r"isn't (?:on|in|under|above|round|attached|wrapped|touching|sitting|standing on|inside|holding|connected)|aren't (?:on|in|round|attached|touching|connected)|\bapart\b|doesn't (?:reach|wear|fall|touch|land|hold|sit)|don't (?:touch|belong)|"
                    r"(?:goes|go|sticks?|clips?|cuts?) (?:right )?(?:through|into)|there are two|\b(?:two|second|another|extra|duplicate[ds]?|double) (?:\w+ ){0,3}(?:gus|chairs?|couch(?:es)?|people|person|mumm(?:y|ies)|figures?|character|copy|copies)|\bduplicate|"
                    r"\bnot (?:actually |really )?(?:on|in|under|inside|attached|wrapped|touching|sitting|riding|connected|holding|lifted)\b|\b(?:beside|next to|in front of|behind) (?:\w+ ){1,4}(?:instead|rather)|\binstead of (?:on|in|under|inside|sitting|riding|being|wearing|holding|lying)\b|"
@@ -88,13 +94,13 @@ def sort(what, missing=None, said=None):
         if not got:
             return "asset"
         return got[0]
-    if said in ("plan", "timing"):                                 # the wrong picture was planned: joining or framing it better doesn't help
+    if said in PLANNED:
         return said
     if APART.search(text):
         return "relationship"
     if FRAMED.search(text):
         return "camera"
-    if said in ("relationship", "camera", "acting", "plan", "timing"):
+    if said in KINDS and said != "asset":
         return said
     if said == "asset" or LACKS.search(text):
         return "asset" if said == "asset" else "acting"             # nobody named what is missing: nothing to learn from that
@@ -106,6 +112,10 @@ TELL = {"relationship": "Everybody and everything in it can be drawn already, th
         "acting": "Everything is there: change only the gesture, the action or the face to what the words say.",
         "plan": "The plan itself was wrong, not the drawing: start again from the instruction, with those people, that thing and that place, and keep nothing of the old picture that isn't in it.",
         "timing": "It shows the wrong moment: only what happens while these words are said, nothing the words bring later and nothing that is over already.",
+        "character": "The wrong person: change only who is there and who does it. The place, the thing, the action and the camera were right.",
+        "place": "The people and the action were right, only the place wasn't: show where it is with the things of that place, and change nothing else.",
+        "continuity": "It doesn't go on from the shots before: keep the action, and show everybody and everything the way the last shot left them.",
+        "position": "Everybody and everything is right except where they stand: change only the spots, the distance and who faces whom.",
         "asset": ""}
 
 
@@ -128,3 +138,14 @@ def renamed(ans, items):
             return [go(q) for q in v]
         return names.get(v.lower(), v) if isinstance(v, str) and v.lower() in names else v
     return go(ans) if names else ans
+
+
+def confined(kind, old, new):
+    """The new picture of a shot with only what this kind of mistake is a reason to change: for a wrong camera nobody gets another gesture. The rest stays as it was."""
+    if kind not in ("camera", "position"):
+        return new
+    spots = {c["who"]: {k: c[k] for k in ("spot", "facing") if k in c} for c in new["cast"]}
+    out = dict(old, camera=new["camera"], cast=[dict(c, **spots.get(c["who"], {})) for c in old["cast"]])
+    here = {t["kind"]: t for t in new["things"]}
+    out["things"] = [dict(t, **{k: here[t["kind"]][k] for k in ("spot", "size") if k in here.get(t["kind"], {})}) for t in old["things"]]
+    return out

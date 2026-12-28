@@ -59,7 +59,7 @@ MOODS = ("neutral", "happy", "smug", "worried", "shocked", "angry", "dead inside
 HOLDS = ("bottle", "glass", "slipper", "phone", "bucket", "pan", "hammer", "money", "pizza", "cake", "sign", "duck", "cat", "paper", "megaphone", "dog", "cookie", "clock", "knife", "parcel", "notice", "remote", "vase", "cone")
 OBJECTS = ("bottle", "glass", "slipper", "bucket", "phone", "pan", "hammer", "pizza", "money", "cake", "sign", "boxes", "pizza boxes", "ladder", "cat",
            "duck", "hole", "car", "police car", "truck", "toast", "paper", "screen", "printer", "megaphone", "dog", "beam", "cookie", "chair", "clock", "bed", "knife", "parcel",
-           "notice", "remote", "vase", "cone", "stool", "tv", "toilet", "bathtub", "couch", "fridge", "water cooler")
+           "notice", "remote", "vase", "cone", "stool", "tv", "toilet", "bathtub", "couch", "table", "fridge", "water cooler")
 THINGS = OBJECTS + ("papers", "stain", "fire", "smoke", "mosquito", "tag", "flood", "crowd", "jet", "paint", "ducks")
 STAYS = ("stain", "fire", "smoke", "hole", "flood", "boxes", "pizza boxes", "ladder", "truck", "police car", "crowd", "jet", "papers", "printer", "paint", "ducks", "beam", "bed")   # damage doesn't undo itself
 ENTERS = ("drops", "drives", "pops", "escapes")
@@ -277,7 +277,7 @@ def _calling(x, held):
     out = []
     for c in x["cast"]:
         does, then = c["does"], (c.get("next") or {}).get("does")
-        on = c["who"] in (x.get("on_phone") or ()) or does == "call" and then in ON_CALL
+        on = c["who"] in (x.get("on_phone") or ()) or does == "call" and then in (None, *ON_CALL)      # nobody calls with an empty hand
         if on and c["who"] not in busy and not {does, then} & set(HANDS_OFF):
             box = c["holds"] if c["holds"] == "parcel" else held.get(c["who"])
             c = dict(c, phone=True, holds="phone", does="call" if does in ("type", "stand", "hold", "carry") else does, **({"under_arm": "parcel"} if box == "parcel" else {}))
@@ -717,6 +717,8 @@ def _order(shot, place, night, seconds, out, seed=0):
             p[t["enters"]] = True if t["enters"] in ("drops", "pops", "escapes") else (-7.0 if spot[0] < 0 else 7.0)
         props.append(p)
     lies = next((p for p in props if p["kind"] == "bed"), None)
+    if lies and not any(p.get("bed") for p in cast):                # nobody under the blanket: it lies flat
+        lies["flat"] = True
     moved = {}
     for p, t in zip(props, shot["things"]):                         # what would be inside the bed is on it, in front
         if lies and p is not lies and t["kind"] in OBJECTS and p["at"][2] < .4 and not p.get("face") and abs(p["at"][0] - lies["at"][0]) < 1.15 and abs(p["at"][1] - lies["at"][1]) < .6:

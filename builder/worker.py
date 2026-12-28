@@ -10,12 +10,14 @@ import threading
 import time
 import uuid
 
-from builder import artist, ask, blender, check, compose, concept, cover, db, diagnose, learn, make, options, quality, showable, stage, video_dir, write
+from builder import artist, ask, blender, check, compose, concept, cover, db, diagnose, export, learn, make, options, quality, showable, stage, video_dir, write
 
 TRIES = 4
 WAITS = (60, 600, 3600)
 STALE = 300                 # a job whose worker hasn't been heard from for this long belongs to nobody
-MOST_REPAIRS = 8            # drawn again after the last check; with more broken shots than this, the ones that matter most
+MOST_REPAIRS = 8            # drawn again after the last check, each round; with more broken shots than this, the ones that matter most
+ROUNDS = 2                  # rounds of repairs one video gets; the second is for what matters and is still wrong
+ROUND_CALLS = 6             # calls a round may need: new pictures, one more try, old next to new, its neighbours, and the row of all of them
 ACTIVE = ("writing", "making", "checking")
 _me = uuid.uuid4().hex[:8]
 _stop, _busy, _thread = threading.Event(), threading.Event(), None
@@ -145,18 +147,34 @@ def _video(vid, beat):
         folder = video_dir(vid)
         said = db.loads((folder / "voice.json").read_text(encoding="utf-8"))["value"]
         bad = check.technical(folder / "video.mp4", said["seconds"], said["words"])
-        seen = v["meta"].get("look") if not bad else None
-        if not bad and not seen:
-            tried = v["meta"].get("before") if v["meta"].get("repaired") else None
-            seen = check.look(vid, quality.before(folder, [int(k) for k in tried]), v["meta"].get("why")) if tried else check.look(vid)
-            if tried and _settled(vid, v, folder, seen, beat):
+        seen, film = None, None
+        if not bad:
+            beat("Holding the video against the approved pictures")
+            film = export.verify(folder / "video.mp4", folder, v["meta"]["shots"], options.all()["draw_fps"], said["words"])
+            if not film["ok"] and not v["meta"].get("export_again"):      # it was put together wrong: once more, from the same pictures
+                db.merge_meta(vid, export_again=film["problems"])
+                db.update("videos", vid, state="making", attempts=0, error=None)
+                db.log(f"The finished video of \"{v['title']}\" isn't what was approved, so I'm putting it together again: " + "; ".join(film["problems"])[:300], v["project_id"])
                 return
-            db.merge_meta(vid, look=seen)
+            if v["meta"].get("before") and _settled(vid, v, folder, beat):
+                return
+            v = db.video(vid)
+            more = options.all()["repair"] and (v["meta"].get("rounds") or 0) < ROUNDS and ask.room(ROUND_CALLS)[0]
+            seen = check.look(vid, not more, beat)
             artist.want(seen.get("missing"), vid)              # what couldn't be drawn is on the list to learn, whatever happens to this video
-        if not bad and not v["meta"].get("repaired") and _repair(vid, v, seen, beat):
-            return
+            if more and _repair(vid, v, seen, beat):
+                return
+            seen = check.look(vid, True, beat) if more else seen      # nothing changes any more: this is the video that goes out
+            v = db.video(vid)
+            stamps, fixed = export.stamps(folder, v["meta"]["shots"]), v["meta"].get("repairs")
+            db.merge_meta(vid, look=seen, export=film)
+            if fixed:
+                rows = quality.closed(fixed.get("rows") or [], folder, stamps, film)
+                stays = sorted({r["shot"] for r in rows if r["decision"] == "accepted" and r["in_video"]})
+                db.merge_meta(vid, repairs=dict(fixed, rows=rows, accepted=stays, rejected=sorted({r["shot"] for r in rows} - set(stays))))
+            bad = film["problems"]
         notes = bad + [f"shot {p['shot']}: {p['what']}" for p in (seen or {}).get("problems", []) if p["level"] == "major"]
-        ok = not bad and seen["ok"]
+        ok = not bad and bool(seen) and seen["ok"]
         db.update("videos", vid, state="ready" if ok else "held", checks=notes, note=None, error=None)
         handover(vid)
         shutil.rmtree(folder / "drawn", ignore_errors=True)    # pictures of earlier tries: nothing goes back to them now
@@ -188,22 +206,28 @@ def _dropped(vid, why):
     return new
 
 
-def _settled(vid, v, folder, seen, beat):
-    """After the look at old and new pictures: a repair that isn't clearly better goes, and the shot is how it was. True when the video is put together once more for that."""
+def _settled(vid, v, folder, beat):
+    """The repaired shots next to how they were, in the finished video: the better one stays. True when the video is put together once more, because an old picture came back."""
     beat("Comparing the new pictures with the old ones")
-    script, look, good, bad = quality.settle(folder, v["script"], v["meta"], seen)
-    db.merge_meta(vid, look=look, before=None, repairs=dict(v["meta"].get("repairs") or {}, why={**((v["meta"].get("repairs") or {}).get("why") or {}), **(look.pop("put_back", None) or {})}, accepted=good, rejected=sorted({*bad, *((v["meta"].get("repairs") or {}).get("rejected") or [])})))
-    artist.want(seen.get("missing"), vid)
-    db.log(f"Compared {len(good) + len(bad)} repaired shot(s) of \"{v['title']}\" with how they were: " + (f"kept {', '.join(map(str, good))}" if good else "none was better") + (f", put back {', '.join(map(str, bad))}" if bad else "") + ".", v["project_id"])
-    if not bad:
-        return False
-    db.update("videos", vid, script=script, state="making", attempts=0, error=None)      # the old frames are there: only the sound and the video are made again
-    return True
+    old, fixed = v["meta"]["before"], dict(v["meta"].get("repairs") or {})
+    turn = v["meta"].get("rounds") or 1
+    pics = quality.before(folder, [int(k) for k in old])
+    seen = check.compare(vid, pics, turn) if pics else {}
+    rows = [dict(r, before=quality.strip(folder, r["shot"], turn, "before"), after=quality.strip(folder, r["shot"], turn, "after")) if r["try"] == turn and r["decision"] == "drawn" else r for r in fixed.get("rows") or []]
+    script, out = quality.settle(folder, v["script"], old, seen, turn)
+    good, bad = sorted(n for n, r in out.items() if r[0]), sorted(n for n, r in out.items() if not r[0])
+    fixed.update(rows=quality.decided(rows, turn, out), accepted=sorted({*(fixed.get("accepted") or []), *good}), rejected=sorted({*(fixed.get("rejected") or []), *bad} - set(good)), why={**(fixed.get("why") or {}), **{str(n): out[n][1] for n in bad}})
+    with db.transaction():
+        db.merge_meta(vid, before=None, repairs=fixed)
+        db.update("videos", vid, script=script, **(dict(state="making", attempts=0, error=None) if bad else {}))      # the old frames are there: only the sound and the video are made again
+    db.log(f"Compared {len(out)} repaired shot(s) of \"{v['title']}\" with how they were: " + (f"kept {', '.join(map(str, good))}" if good else "none was better") + (". Put back " + "; ".join(f"shot {n} ({out[n][1][:120]})" for n in bad) if bad else "") + ".", v["project_id"])
+    return bool(bad)
 
 
-def _better(vid, v, script, wrong, beat):
-    """(the script with only the new pictures that can be better, {shot: why its new picture was refused}), before anything is drawn. The old and the new plan are measured the same way.
-    A shot whose new picture brings a new mistake gets one more, and otherwise stays as it was."""
+def _better(vid, v, script, wrong, beat, tried=None):
+    """(the script with only the new pictures worth drawing, {shot: why its new picture was refused}), before anything is drawn. The old and the new plan are measured the same way.
+    A shot whose new picture brings a new mistake gets one more try at a plan. What is only measured to be worse is drawn all the same, and decided by looking at both.
+    tried = {shot: [its new pictures of earlier rounds]}: those aren't drawn a second time."""
     from studio import jobs
     folder, fps, refused = video_dir(vid), options.all()["draw_fps"], {}
     try:
@@ -213,19 +237,26 @@ def _better(vid, v, script, wrong, beat):
         for turn in range(2):
             new, bad = lay(script), {}
             for n in wrong:
-                t = quality.worse(old[n - 1], new[n - 1]) or (["it's the same picture again, so nothing about the cause changed"] if quality.same(old[n - 1], new[n - 1]) else [])
+                s, i = quality.nth(script, n)
+                again = ["this very picture was tried already, and it was no better"] if any(quality.same(x, s["shots"][i]) for x in (tried or {}).get(n, [])) else []
+                t = again or quality.refused(old[n - 1], new[n - 1])
+                t = t or ([] if turn else quality.worse(old[n - 1], new[n - 1]))
                 if t:
                     bad[n] = "; ".join(t)
             if not bad:
                 break
-            again = write.reshoot(script, {n: f"{wrong[n]} (The last try to mend it was worse: {t}. Change as little as possible.)" for n, t in bad.items()}) if not turn and ask.room(3)[0] else None
+            again = write.reshoot(script, {n: f"{wrong[n]} (The last try to mend it was worse: {t}. Change as little as possible.)" for n, t in bad.items()}) if not turn and ask.room(4)[0] else None
             if again:
                 script = again
                 continue
-            for n, t in bad.items():                           # the old picture was no worse
+            for n in bad:
+                s, i = quality.nth(script, n)
+                t = quality.refused(old[n - 1], new[n - 1]) or ([bad[n]] if "tried already" in bad[n] else [])
+                if not t:
+                    continue
                 (a, i), (b, j) = quality.nth(script, n), quality.nth(v["script"], n)
                 a["shots"][i] = b["shots"][j]
-                refused[n] = t
+                refused[n] = "; ".join(t)
             break
     except jobs.Interrupted:
         raise
@@ -239,53 +270,79 @@ def _big(script, n):
     return bool(s["shots"][i].get("big"))
 
 
-def _repair(vid, v, seen, beat):
-    """Shots the last check found broken get new pictures and are drawn again, once per video. The words and the voice stay. True when it's
-    going round again; when nothing better comes back, the video goes on as it is, with its notes. The old pictures are kept until the new ones have proven better (quality.py)."""
-    from builder import feel
-    wrong = {}
+def _first(script, seen, turn):
+    """({shot: what's wrong} for this round, [the broken shots that have to wait]): the ones that lose the story first, then the big jokes, then in story order. The second round is only
+    for what matters that much, or had no turn yet."""
+    wrong, critical = {}, set()
     for p in seen.get("problems") or []:
         if p["level"] == "major" and isinstance(p.get("shot"), int):
             wrong[p["shot"]] = (wrong.get(p["shot"], "") + " " + p["what"]).strip()
-    left = []
-    count = sum(len(s["shots"]) for s in v["script"].get("scenes") or [])
-    if len(wrong) > MOST_REPAIRS and len(wrong) * 2 <= count:      # cartoon 26 had 9 broken shots of 47 and got no repair at all: the big moments go first, then the start of the story
-        first = sorted(wrong, key=lambda n: (not (n <= count and _big(v["script"], n)), n))
-        left, wrong = sorted(first[MOST_REPAIRS:]), {n: wrong[n] for n in sorted(first[:MOST_REPAIRS])}
-        db.log(f"{len(first)} shots are broken, so the {MOST_REPAIRS} that matter most are repaired; left as they are: " + ", ".join(f"shot {n}" for n in left), v["project_id"])
-    if not wrong or len(wrong) > MOST_REPAIRS or not options.all()["repair"] or not feel.directed(v["script"]):
+            critical |= {p["shot"]} if p.get("weight") == "critical" else set()
+    count = sum(len(s["shots"]) for s in script.get("scenes") or [])
+    order = sorted(wrong, key=lambda n: (n not in critical, not (n <= count and _big(script, n)), n))
+    mine = [n for n in order if not turn or n in critical or n <= count and _big(script, n) or n not in seen.get("had", ())][:MOST_REPAIRS]
+    return {n: wrong[n] for n in sorted(mine)}, sorted(set(order) - set(mine))
+
+
+def _repair(vid, v, seen, beat):
+    """Shots the last check found broken get new pictures and are drawn again, in up to ROUNDS rounds. The words and the voice stay. True when it's
+    going round again; when nothing better comes back, the video goes on as it is, with its notes. The old pictures are kept until the new ones have proven better (quality.py),
+    and every try goes on the list with its reason (meta "repairs")."""
+    from builder import feel
+    turn, fixed = v["meta"].get("rounds") or 0, dict(v["meta"].get("repairs") or {})
+    rows = fixed.get("rows") or []
+    wrong, left = _first(v["script"], dict(seen, had={r["shot"] for r in rows}), turn)
+    if not wrong or not options.all()["repair"] or not feel.directed(v["script"]):
         return False
+    if left:
+        db.log(f"{len(wrong) + len(left)} shots are broken, so the {len(wrong)} that matter most are repaired" + (" first" if not turn else "") + "; waiting: " + ", ".join(f"shot {n}" for n in left), v["project_id"])
     missing = [m for m in seen.get("missing") or [] if m.get("shot") not in left]
-    new = artist.learn(artist.want(missing, vid), beat, keep=2, video_id=vid) if missing else []
-    why = dict(wrong)
+    new = artist.learn(artist.want(missing, vid), beat, keep=ROUND_CALLS - 1, video_id=vid) if missing else []
+    why, cause = dict(wrong), {}
+    tries = lambda n: [r for r in rows if r["shot"] == n]      # noqa: E731
     for n in wrong:                                            # what kind of mistake: a camera or a relationship isn't mended with a new drawing
-        said = next((p.get("fault") for p in seen["problems"] if p["shot"] == n and p.get("fault")), None)
-        wrong[n] = (wrong[n] + " " + diagnose.advice(wrong[n], next((m for m in missing if m.get("shot") == n), None), said)[1]).strip()
+        said = next((p.get("fault") for p in seen["problems"] if p["shot"] == n and p["level"] == "major" and p.get("fault")), None)
+        cause[n], line = diagnose.advice(wrong[n], next((m for m in missing if m.get("shot") == n), None), said)
+        wrong[n] = (wrong[n] + " " + line).strip()
+        for r in tries(n):
+            wrong[n] += f" Tried before and {'kept, but still wrong' if r['decision'] == 'accepted' else 'no better'}: {r['plan'] or 'a new picture'} ({r['reason']}). Show it in another way."
     for m in missing:                                          # those shots can show it now
         if artist.bare(m.get("name")) in new and isinstance(m.get("shot"), int):
             wrong[m["shot"]] = (wrong.get(m["shot"], "") + f" It can be drawn now: use the {m['kind']} \"{artist.bare(m['name'])}\".").strip()
+            why.setdefault(m["shot"], wrong[m["shot"]])
+            cause.setdefault(m["shot"], "asset")
     beat("Planning better pictures for " + ", ".join(f"shot {k}" for k in sorted(wrong)))
+    folder = video_dir(vid)
     try:
-        script = write.reshoot(v["script"], wrong)
+        film = folder / "video.mp4"
+        script = write.reshoot(v["script"], wrong, images=check.sheets(film, v["meta"]["shots"], folder, sorted(wrong), "broken") if film.exists() else ())
     except Exception as e:                                     # a repair is a bonus: without it the video waits for Connor's eyes
         db.log(f"The weak shots couldn't be planned again: {type(e).__name__}: {e}", v["project_id"])
         return False
+    shot = lambda s, n: (lambda a, i: a["shots"][i])(*quality.nth(s, n))      # noqa: E731
     refused = {}
     if script:
-        script, refused = _better(vid, v, script, wrong, beat)
-        script = script if len(refused) < len(wrong) else None
-    folder, mine = video_dir(vid), [n for n in sorted(wrong) if n not in refused]
-    kept = quality.keep(folder, mine) if script else []
-    shot = lambda n: (lambda s, i: s["shots"][i])(*quality.nth(v["script"], n))      # noqa: E731
-    db.merge_meta(vid, repaired=sorted(wrong) if script or refused else [0], first_look=seen, look=None if script else seen, why={str(n): why[n] for n in mine}, before={str(n): shot(n) for n in kept} or None,
-                  repairs={"tried": sorted(wrong), "accepted": [], "rejected": sorted(refused), "why": {str(n): t for n, t in refused.items()}} if script or refused else None)
+        for n in wrong if script.get("scenes") else ():        # only what the cause gives a reason to change
+            if not tries(n) and cause[n] in ("camera", "position"):
+                (a, i), was = quality.nth(script, n), shot(v["script"], n)
+                small = diagnose.confined(cause[n], was, a["shots"][i])
+                a["shots"][i] = a["shots"][i] if quality.same(was, small) else small
+        script, refused = _better(vid, v, script, wrong, beat, {int(n): x for n, x in (fixed.get("plans") or {}).items()})
+    listed = [quality.note(shot(v["script"], n), n, turn + 1, why[n], cause[n], wrong[n], shot(script, n) if script and n not in refused else None, refused.get(n) if script else "no new picture was found") for n in sorted(wrong)] if v["script"].get("scenes") else []
+    mine = [n for n in sorted(wrong) if n not in refused] if script else []
+    kept = quality.keep(folder, mine) if mine else []
+    plans = fixed.get("plans") or {}
+    if script and script.get("scenes"):
+        plans = {**plans, **{str(n): [*plans.get(str(n), []), shot(script, n)] for n in mine}}
+    fixed.update(tried=sorted({*(fixed.get("tried") or []), *wrong}), accepted=fixed.get("accepted") or [], rejected=sorted({*(fixed.get("rejected") or []), *refused}), why={**(fixed.get("why") or {}), **{str(n): t for n, t in refused.items()}}, rows=rows + listed, plans=plans)
+    db.merge_meta(vid, rounds=turn + 1, repaired=fixed["tried"], first_look=v["meta"].get("first_look") or seen, look=None if mine else seen, why={**(v["meta"].get("why") or {}), **{str(n): why[n] for n in mine}},
+                  before={str(n): shot(v["script"], n) for n in kept} or None, repairs=fixed)
     if refused:
-        db.log(f"Kept the old picture of {', '.join(f'shot {n}' for n in sorted(refused))}: the new one would have been worse (" + "; ".join(refused.values())[:200] + ").", v["project_id"])
-    if not script:
+        db.log(f"Kept the old picture of {', '.join(f'shot {n}' for n in sorted(refused))}: " + "; ".join(refused.values())[:200] + ".", v["project_id"])
+    if not mine:
         return False
-    wrong = {n: why[n] for n in mine}
     db.update("videos", vid, script=script, state="making", attempts=0, error=None)
-    db.log(f"Drawing {len(wrong)} shot(s) of \"{v['title']}\" again: " + "; ".join(f"{k}: {t}" for k, t in sorted(wrong.items()))[:300], v["project_id"])
+    db.log(f"Drawing {len(mine)} shot(s) of \"{v['title']}\" again: " + "; ".join(f"{n}: {why[n]}" for n in mine)[:300], v["project_id"])
     return True
 
 

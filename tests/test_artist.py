@@ -232,7 +232,7 @@ def test_a_repair_learns_what_was_missing_first(monkeypatch, box):
     _claude(monkeypatch, [CLOWN], [[8]])
     monkeypatch.setattr(feel, "directed", lambda s: True)
     told = {}
-    monkeypatch.setattr(write, "reshoot", lambda script, wrong: told.update(wrong) or {"scenes": []})
+    monkeypatch.setattr(write, "reshoot", lambda script, wrong, images=(): told.update(wrong) or {"scenes": []})
     pid, vid = _checked(score=4)
     seen = {"problems": [{"shot": 1, "level": "major", "what": "no clown"}], "missing": [{"shot": 1, **_wish(CLOWN)}]}
     assert worker._repair(vid, db.video(vid) | {"script": {"scenes": []}}, seen, lambda note: None)

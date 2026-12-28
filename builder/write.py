@@ -12,7 +12,7 @@ import difflib
 import json
 import re
 
-from builder import acting, action, artist, ask, beats, blueprint, concept, db, diagnose, drawable, examples, feel, jokes, learn, listener, noises, original, showable, stage
+from builder import acting, action, artist, ask, beats, blueprint, concept, continuity, db, diagnose, drawable, examples, feel, jokes, learn, listener, noises, original, showable, stage
 from studio.jobs import Permanent, Transient
 
 IDEAS = 10
@@ -690,7 +690,7 @@ def shots(p, title, story, plot, beat=lambda s: None, video_id=None, moments=(),
         cannot = artist.from_script(ans, video_id, beat, LEFT) if new else []
         got, put = drawable.into_shots(fitted(story, dict(tidy(diagnose.renamed(ans, ans["new"]) if isinstance(ans, dict) and isinstance(ans.get("new"), list) else ans), title=title)), moments)
         got, _ = drawable.roomy(acting.mended(got))
-        got = beats.mended(beats.into(got, sheet), sheet)
+        got = continuity.settled(beats.mended(beats.into(got, sheet), sheet), sheet)
         notes = [f"\"{n}\" couldn't be drawn; show that moment with what's on the lists" for n in cannot] + beats.problems(got, sheet) + shot_problems(p, got)
         if best is None or len(notes) < len(bad):
             best, bad = got, notes
