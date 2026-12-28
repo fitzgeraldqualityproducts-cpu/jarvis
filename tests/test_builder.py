@@ -1144,18 +1144,22 @@ def test_an_idea_taken_while_it_was_rated_stays_used(monkeypatch):
     assert [i["id"] for i in write.waiting(pid) if i["id"] in (a, b)] == [b]
 
 
-def test_ideas_are_topped_up_once_a_day_unless_none_is_left():
+def test_ideas_are_topped_up_a_few_times_a_day_while_fewer_than_five_wait():
     from builder import worker
     pid, _ = _project()
     db.update("projects", pid, running="on")
-    assert worker._needs_ideas()["id"] == pid
-    db.put(f"topped_up_{pid}", time.time())
-    assert not worker._needs_ideas()
+    assert worker._needs_ideas()["id"] == pid                    # one idea waits: under the stock
+    worker._top_ups(pid, worker.TOP_UPS)
+    assert not worker._needs_ideas()                             # today's turns are used, and one idea is still there
     db.run("UPDATE ideas SET status='used' WHERE project_id=?", pid)
+    assert worker._needs_ideas()                                 # none at all: two more turns
+    worker._top_ups(pid, 2)
+    assert not worker._needs_ideas()
+    db.put(f"top_ups_{pid}", [time.time() - 90000, 9])           # yesterday's count is forgotten
     assert worker._needs_ideas()
-    db.insert("ideas", project_id=pid, title="A", hook="h", angle="a", category="c")
-    db.put(f"topped_up_{pid}", time.time() - 90000)
-    assert worker._needs_ideas()
+    for n in range(worker.STOCK):
+        db.insert("ideas", project_id=pid, title=f"A{n}", hook="h", angle="a", category="c")
+    assert not worker._needs_ideas()                             # the stock is full
 
 
 def test_a_polished_story_may_run_a_few_words_long(monkeypatch):
@@ -1431,6 +1435,7 @@ def _camera(vid):
 
 
 def test_new_pictures_get_a_second_look_and_one_more_try(tmp_path, monkeypatch, studio_box):
+    options.save({"preview_again": 1})                             # off since 2026-12-28; it still works when switched on
     vid, drawn = _directed_video(monkeypatch), _test_pictures(monkeypatch)
     looks, plans = _picky(monkeypatch, [[{"shot": 2, "what": "nobody swings"}], [{"shot": 2, "what": "his face is hidden"}, {"shot": 1, "what": "not asked"}]])
     words = write.spoken(db.video(vid)["script"])
@@ -1446,6 +1451,7 @@ def test_new_pictures_get_a_second_look_and_one_more_try(tmp_path, monkeypatch, 
 
 def test_good_new_pictures_cost_one_more_look_and_a_stop_in_between_goes_on_there(tmp_path, monkeypatch, studio_box):
     from builder import options
+    options.save({"preview_again": 1})
     vid = _directed_video(monkeypatch)
     _test_pictures(monkeypatch)
     looks, plans = _picky(monkeypatch, [[{"shot": 2, "what": "nobody swings"}], []])

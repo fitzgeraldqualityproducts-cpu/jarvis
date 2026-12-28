@@ -1945,6 +1945,18 @@ def vase(at, parent=None, rot=(0, 0, 0), color="#4a78c8"):
     return e
 
 
+def pillow(at, parent=None, rot=(0, 0, 0), color="#f7f4ee"):
+    """A bed pillow standing on its long side: plump, its corners pulled out, stripes on it."""
+    e, m = empty(at, parent, rot), mat(color, .95)
+    ball((.25, .095, .165), (0, 0, .18), m, e), box((.47, .07, .3), (0, 0, .18), m, e, bevel=.035)
+    for x in (-1, 1):
+        for z in (-1, 1):
+            ball((.035, .02, .035), (x * .222, 0, .18 + z * .138), m, e, seg=16)
+    for k in (-.13, 0, .13):
+        ball((.012, .097, .15), (k, 0, .18), mat("#7fa6d6", .95), e, seg=20)
+    return e
+
+
 def cone(at, parent=None, rot=(0, 0, 0), color="#eaf3fb"):
     """The plastic cone from the vet, open to the top; its origin is where the neck goes through."""
     e = empty(at, parent, rot)
@@ -2109,7 +2121,7 @@ THINGS = {"bottle": bottle, "glass": glass, "slipper": slipper, "bucket": bucket
           "money": money, "cake": cake, "sign": sign, "boxes": boxes, "parcel": parcel, "pizza boxes": pizza_boxes, "ladder": ladder, "cat": cat, "duck": duck, "hole": hole, "car": car,
           "police car": police_car, "truck": truck, "toast": toast, "paper": paper, "screen": screen, "printer": printer,
           "megaphone": megaphone, "dog": dog, "beam": beam, "cookie": cookie, "chair": chair, "clock": clock, "thermostat": thermostat, "bed": bed, "knife": knife,
-          "notice": notice, "remote": remote, "vase": vase, "cone": cone, "stool": stool, "tv": tv, "toilet": toilet, "bathtub": bathtub, "couch": loose_couch, "table": lambda *a, **k: coffee_table(*a, **k), "fridge": fridge, "water cooler": water_cooler}
+          "notice": notice, "remote": remote, "vase": vase, "cone": cone, "stool": stool, "tv": tv, "toilet": toilet, "bathtub": bathtub, "couch": loose_couch, "table": lambda *a, **k: coffee_table(*a, **k), "fridge": fridge, "water cooler": water_cooler, "pillow": pillow}
 # how each is held: where it sits in the hand, and how it's turned
 HOLDS = {"parcel": ((0, -.12, -.1), (math.pi * .5, 0, 0)), "bottle": ((0, -.05, -.1), (math.pi * .5, 0, 0)), "glass": ((0, -.05, -.1), (math.pi * .5, 0, 0)),
          "slipper": ((0, -.02, -.17), (math.pi * .5, 0, math.pi)), "phone": ((0, -.055, -.05), (math.pi * .5, 0, 0)),
@@ -2117,7 +2129,7 @@ HOLDS = {"parcel": ((0, -.12, -.1), (math.pi * .5, 0, 0)), "bottle": ((0, -.05, 
          "money": ((0, -.08, -.05), (.4, 0, 0)), "pizza": ((0, -.2, -.05), (math.pi * .5, 0, 0)), "cookie": ((0, -.12, -.07), (math.pi * .5, 0, 0)), "cake": ((0, -.2, -.07), (math.pi * .5, 0, 0)),
          "sign": ((0, .0, -.05), (math.pi * .5, 0, 0)), "paper": ((0, .2, -.13), (math.pi * .5, 0, 0)), "duck": ((0, -.1, -.05), (math.pi * .5, 0, 0)), "cat": ((0, -.18, -.1), (math.pi * .5, 0, 0)), "dog": ((0, -.22, -.1), (math.pi * .5, 0, 0)), "megaphone": ((0, -.27, .06), (0, 0, 0)),
          "clock": ((0, -.12, -.1), (math.pi * .5, 0, 0)), "knife": ((0, -.02, -.05), (math.pi * .75, 0, 0)),
-         "notice": ((0, .1, -.16), (math.pi * .5, 0, 0)), "remote": ((0, -.06, -.05), (math.pi * .5, 0, 0)), "vase": ((0, -.12, -.1), (math.pi * .5, 0, 0)), "cone": ((0, -.2, -.1), (math.pi * .5, 0, 0))}
+         "notice": ((0, .1, -.16), (math.pi * .5, 0, 0)), "remote": ((0, -.06, -.05), (math.pi * .5, 0, 0)), "vase": ((0, -.12, -.1), (math.pi * .5, 0, 0)), "cone": ((0, -.2, -.1), (math.pi * .5, 0, 0)), "pillow": ((0, -.17, -.06), (math.pi * .5, 0, 0))}
 
 
 # ------------------------------------------------------------------------------------------ places
@@ -3539,6 +3551,8 @@ def act_out(x, people, paths, n, leaf):
             if e["do"] == "hit" and 0 <= t - e["t"] < .4:
                 u = t - e["t"]
                 m = Matrix.Translation(Vector((e.get("way", 1) * .05 * math.exp(-u * 8), 0, 0))) @ m @ Euler((0, e.get("way", 1) * .22 * math.exp(-u * 9) * math.sin(u * 34), 0)).to_matrix().to_4x4()
+        left = next((e["left"] for e in reversed(events) if e["do"] == "bite" and e["t"] <= t), 1)      # how much of it isn't eaten yet
+        m = m @ Matrix.Diagonal((*[max(.0001, left)] * 3, 1)) if left < 1 else m
         gone = next((e["t"] for e in events if e["do"] == "appear"), 0) > t      # a hole that isn't there before the blow
         m = m @ Matrix.Diagonal((.0001, .0001, .0001, 1)) if gone else m
         taped.append(bool(now.get("tape")) or do == "worn" and now.get("at") != "head")
@@ -3742,7 +3756,7 @@ def camera(spec, people, n, W, H):
         h = p.c["height"] if p else 1
         base.z += spec.get("level", 0) - getattr(p, "low", 0)                             # somebody lying down: the camera comes down too
     dist, height, aim, lens = {"wide": (4.0, 1.5, .85, 30), "medium": (2.45, 1.2, .98, 36), "close": (1.75, 1.42, 1.33, 42),
-                               "low": (2.2, .35, 1.0, 28), "high": (3.0, 2.7, .6, 30), "two": (3.4, 1.3, .92, 34), "far": (9.0, 2.1, 1.6, 32), "house": (8.2, .3, -.95, 36), "down": (2.75, 2.05, .02, 32), "sky": (9.5, 7.5, .3, 34), "thing": (1.35, .75, 0, 42), "screen": (1.3, .5, 0, 42), "face": (1.2, 1.4, 1.36, 47), "shoulder": (2.4, 1.5, 1.2, 36), "top": (1.75, 2.72, .75, 26), "act": (1.0, .28, 0, 34)}[spec.get("shot", "medium")]
+                               "low": (2.2, .35, 1.0, 28), "high": (3.0, 2.7, .8, 30), "two": (3.4, 1.3, .92, 34), "far": (9.0, 2.1, 1.6, 32), "house": (8.2, .3, -.95, 36), "down": (2.75, 2.05, .02, 32), "sky": (9.5, 7.5, .3, 34), "thing": (1.35, .75, 0, 42), "screen": (1.3, .5, 0, 42), "face": (1.2, 1.4, 1.36, 47), "shoulder": (2.4, 1.5, 1.2, 36), "top": (1.75, 2.72, .75, 26), "act": (1.0, .28, 0, 34)}[spec.get("shot", "medium")]
     a, dist = math.radians(spec.get("angle", 0)), dist * spec.get("back", 1)
     if spec.get("shot") == "sky":
         height *= spec.get("back", 1)

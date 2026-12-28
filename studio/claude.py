@@ -365,14 +365,17 @@ def check_open():
     _budget_open()
 
 
-def ask(prompt, timeout=300, web=False, purpose="", images=(), model=None):
+def ask(prompt, timeout=300, web=False, purpose="", images=(), model=None, own=False):
     """Claude's answer as text. images: picture files Claude looks at (with the Read tool, nothing else).
-    model: a Claude model for this call only (None = this computer's usual one)."""
+    model: a Claude model for this call only (None = this computer's usual one).
+    own: the caller keeps a daily number of its own (the cartoon maker, builder/ask.py), so the call isn't counted against the studio's. Jarvis's one limit for all background calls (budget.py) counts it either way."""
     guard.allow("claude.ask", purpose or prompt[:120], record=False)
-    check_cap()
+    if not own:
+        check_cap()
     if RUNNER is _claude:
         _shared_budget()
-    db.put(f"claude_calls_{_today()}", used_today() + 1)
+    if not own:
+        db.put(f"claude_calls_{_today()}", used_today() + 1)
     from studio import timings
     copies = []
     if images:

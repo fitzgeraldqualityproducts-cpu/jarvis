@@ -14,8 +14,10 @@ DEFAULTS = {
     "music": 1,
     "rehearse": 1,                  # look through the camera before drawing, and step back when somebody is out of the picture
     "preview": 1,                   # Claude looks at a quick still of every shot before the drawing, and the broken ones are planned again (2 more calls at most, and 2 to 4 when it learns to draw something new)
-    "preview_again": 1,             # and once more at the new ones, with one more try for what is still broken (2 more calls at most)
-    "repair": 1,                    # draw shots again, once, when the finished video shows something wrong (2 more Claude calls at most)
+    "preview_again": 0,             # and once more at the new ones, with one more try for what is still broken (2 more calls at most). Off since 2026-12-28 (Connor): ~25 minutes that didn't raise the score of cartoons 33 and 37
+    "repair": 1,                    # draw shots again when the finished video shows something wrong
+    "repair_rounds": 1,             # rounds of repairs, 2 at most. One since 2026-12-28 (Connor): the second took ~29 minutes and left 33, 37 and 38 on the score they had
+    "own_calls": 1,                 # the cartoons' Claude calls count against "claude_per_day" only, not against the Shorts studio's daily number as well (Connor, 2026-12-28); 0 = both, as before
     "story_check": 1,               # before the voice: every line is held against what can be drawn; what is missing is learned, or the line changes (1 more call)
     "beats": 1,                     # before the shots: the story is cut into beats, each with what a viewer has to see; the pictures are held against that (1 more call)
     "learn_new": 1,                 # learn to draw things, places, people and moves that aren't on the lists yet (2 to 4 Claude calls each time)
@@ -27,11 +29,19 @@ DEFAULTS = {
     "caption_words": 3,             # words on screen at once; 3 = phrases that turn yellow (Connor picked them, 2026-12-22)
 }
 LIMITS = {"videos_per_day": (0, 3), "claude_per_day": (0, 400), "studio_reserve": (0, 40), "min_seconds": (10, 180), "max_seconds": (15, 180),
-          "draw_fps": (8, 30), "draw_height": (320, 1920), "draw_samples": (1, 128), "music": (0, 1), "rehearse": (0, 1), "preview": (0, 1), "preview_again": (0, 1), "repair": (0, 1), "story_check": (0, 1), "beats": (0, 1), "learn_new": (0, 1), "learn_calls": (0, 20), "joke_check": (0, 1), "body_moves": (0, 1), "only_shown": (0, 1), "report_card": (0, 1), "caption_words": (1, 4)}
+          "draw_fps": (8, 30), "draw_height": (320, 1920), "draw_samples": (1, 128), "music": (0, 1), "rehearse": (0, 1), "preview": (0, 1), "preview_again": (0, 1), "repair": (0, 1), "repair_rounds": (0, 2), "own_calls": (0, 1), "story_check": (0, 1), "beats": (0, 1), "learn_new": (0, 1), "learn_calls": (0, 20), "joke_check": (0, 1), "body_moves": (0, 1), "only_shown": (0, 1), "report_card": (0, 1), "caption_words": (1, 4)}
+
+
+LEAN = "lean_2026_12_28"         # the second look was a saved 1 on Connor's PC: switched off there once, and after that the page's word counts again
 
 
 def all():
     saved = db.get("options", {}) or {}
+    if not db.get(LEAN):
+        if saved.get("preview_again"):
+            saved = dict(saved, preview_again=0)
+            db.put("options", saved)
+        db.put(LEAN, 1)
     return {k: _fit(k, saved.get(k, v)) for k, v in DEFAULTS.items()}
 
 

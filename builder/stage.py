@@ -56,10 +56,10 @@ LYING = ("sleep", "fly", "carried", "crawl")
 AIMED = ("kick", "shove", "reach", "point", "hug", "pull", "knock", "throw", "pick up", "swat")      # done to somebody or something: they face it
 HITS = {"kick": .34, "shove": .36, "swat": .46, "knock": .13}                 # when it lands, seconds after the action starts
 MOODS = ("neutral", "happy", "smug", "worried", "shocked", "angry", "dead inside", "scream", "confused", "sad", "scared", "excited", "disbelief", "frustrated")
-HOLDS = ("bottle", "glass", "slipper", "phone", "bucket", "pan", "hammer", "money", "pizza", "cake", "sign", "duck", "cat", "paper", "megaphone", "dog", "cookie", "clock", "knife", "parcel", "notice", "remote", "vase", "cone")
+HOLDS = ("bottle", "glass", "slipper", "phone", "bucket", "pan", "hammer", "money", "pizza", "cake", "sign", "duck", "cat", "paper", "megaphone", "dog", "cookie", "clock", "knife", "parcel", "notice", "remote", "vase", "cone", "pillow")
 OBJECTS = ("bottle", "glass", "slipper", "bucket", "phone", "pan", "hammer", "pizza", "money", "cake", "sign", "boxes", "pizza boxes", "ladder", "cat",
            "duck", "hole", "car", "police car", "truck", "toast", "paper", "screen", "printer", "megaphone", "dog", "beam", "cookie", "chair", "clock", "bed", "knife", "parcel",
-           "notice", "remote", "vase", "cone", "stool", "tv", "toilet", "bathtub", "couch", "table", "fridge", "water cooler", "thermostat")
+           "notice", "remote", "vase", "cone", "stool", "tv", "toilet", "bathtub", "couch", "table", "fridge", "water cooler", "thermostat", "pillow")
 THINGS = OBJECTS + ("papers", "stain", "fire", "smoke", "mosquito", "tag", "flood", "crowd", "jet", "paint", "ducks")
 STAYS = ("stain", "fire", "smoke", "hole", "flood", "boxes", "pizza boxes", "ladder", "truck", "police car", "crowd", "jet", "papers", "printer", "paint", "ducks", "beam", "bed")   # damage doesn't undo itself
 ENTERS = ("drops", "drives", "pops", "escapes")
@@ -858,6 +858,8 @@ def _order(shot, place, night, seconds, out, seed=0):
             mid = max(-.6, min(.7, (a["at"][0] + b["at"][0]) / 2))
             a["at"], b["at"] = [round(mid - side * .62, 3), -.1], [round(mid + side * .62, 3), -.1]
             a["turn"], b["turn"], focus, past = side * 88, -side * 62, b["who"], a["who"]
+            if a["does"] in ("shrug", "wave", "point", "raise", "cheer", "panic", "hold", "reach", "scream", "gasp", "throw") and not a.get("holds"):
+                a["does"] = "stand"                                  # so near to us an arm covers whoever we look at (cartoon 38, shot 3)
             a["looks"], b["looks"] = [[0, [*b["at"], 1.4]]], [[0, [*a["at"], 1.4]]]
         else:
             view = "medium"
