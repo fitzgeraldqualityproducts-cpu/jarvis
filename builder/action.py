@@ -2653,8 +2653,8 @@ def _camera(S, order, shot, acts, place):
             if any(S.cast[w]["at"][1] < dy + .1 and min(dx, S.wall["x"]) - .55 < S.cast[w]["at"][0] < max(dx, S.wall["x"]) + .55 for w in free):
                 for n, w in enumerate(sorted(free, key=lambda w: (S.cast[w]["at"][0] - S.wall["x"]) * side)):      # side by side on the other side of the door, each a little further back
                     S.cast[w]["at"] = [round(S.wall["x"] + side * (.62 + .46 * n), 3), round(-.3 + .32 * n, 3)]
-    calm = bool(acts) and all(a.get("kept") for a in acts) and cam["shot"] not in ("close", "face", "thing") and place != "rooftop"      # nothing new happens: everybody the plan put there is in it (cartoon 38, shot 43)
-    others = [((*S.at(w), 1.5), w in must or calm) for w in S.cast if (w not in [a.get("who") for a in acts] and w not in [a.get("to") for a in acts])]
+    calm = any(a.get("who") in S.cast for a in acts) and all(a.get("kept") for a in acts) and cam["shot"] not in ("close", "face", "thing") and place != "rooftop"      # nothing new happens: everybody the plan put there is in it (cartoon 38, shot 43)
+    others = [((*S.at(w), 1.5), w in must or calm and min(abs(S.at(w)[0] - S.at(a["who"])[0]) for a in acts if a.get("who") in S.cast) <= 1.5) for w in S.cast if (w not in [a.get("who") for a in acts] and w not in [a.get("to") for a in acts])]
     xs = [p[0] for p in pts]
     for p, asked_for in others:                                     # somebody who watches is in it when they're near
         if (shot.get("big") and not low or asked_for) and len(S.cast) < 4 or min(xs) - .6 < p[0] < max(xs) + .6:      # and always in a big joke: it's between them

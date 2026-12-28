@@ -290,3 +290,13 @@ def test_the_head_of_a_giant_on_the_couch_is_in_the_picture():
 def test_whoever_we_look_past_keeps_their_arms_down():
     x = _shot("she said", "kitchen", cast=[dict(WIFE, does="point"), dict(GUS, does="shrug")], camera={"shot": "shoulder", "on": "wife"})
     assert {c["who"]: c["does"] for c in _order(x, "kitchen")["cast"]}["gus"] == "stand"
+
+
+def test_somebody_across_the_room_doesnt_make_everybody_small():
+    """Cartoon 33, shot 29: Gus in the tub was a dot because his neighbour stood at the other wall."""
+    def back(spot):
+        him = {"who": "brother", "spot": spot}
+        tub = {"kind": "bathtub", "spot": "left"}
+        shots = _carried("bathroom", _shot("he lies in the tub", cast=[GUS], things=[tub], action=[{"who": "gus", "do": "lie", "to": "bathtub"}]), _shot("never felt better!", cast=[GUS, him], things=[tub], camera={"shot": "medium", "on": "gus"}))
+        return _order(shots[1], "bathroom")["camera"]["back"]
+    assert back("right") < 5
