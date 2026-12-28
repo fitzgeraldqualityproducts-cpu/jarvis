@@ -146,7 +146,7 @@ def test_a_dropped_story_teaches_the_next_one():
     assert text.index("6 times: two things that had to be joined") < text.index("3 times: it was there, but hidden")
     assert '"thirty adults pile on top of you" -> A lump on a bed. Nobody piles on.' in text
     got = reportcard.card()                                                 # and what they were planned with counts like a shot of a finished cartoon
-    assert got[("pose", "crawl")][1:] == (0, 3) and got[("thing", "bed")] == ("badly", 3, 9) and got[("action", "pull")] == ("well", 3, 3)
+    assert got[("pose", "crawl")][1:] == (0, 3) and got[("thing", "bed")] == ("badly", 3, 9) and got[("pose", "pull")] == ("well", 3, 3)
     assert "WHY BIG MOMENTS FAILED" in stage.menu() and "WHY BIG MOMENTS FAILED" in stage.menu(new=True)
     options.save({"report_card": 0})
     assert "WHY BIG MOMENTS FAILED" not in stage.menu()
