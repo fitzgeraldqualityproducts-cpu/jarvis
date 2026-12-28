@@ -8,7 +8,7 @@ import copy
 import math
 import re
 
-from builder import action, basics, moves, relations
+from builder import action, basics, moves, recorded, relations
 from builder.feel import FEELS
 
 ROOM = {"middle": (0, -.1, 0), "left": (-.75, 0, 0), "right": (.75, -.1, 0), "front": (.1, -.75, 0), "back": (.1, .7, 0),
@@ -78,7 +78,7 @@ TURNS = {"camera": 0, "left": -55, "right": 55, "away": 170}
 def learned(kind):
     """{name: recipe} of what Jarvis taught himself to draw: kind = thing, place, person or action."""
     from builder import artist
-    return artist.known(kind)
+    return {**recorded.every(), **artist.known(kind)} if kind == "action" else artist.known(kind)
 
 
 def places():
@@ -100,18 +100,22 @@ def _stays(kind):
     return kind in STAYS or bool((learned("thing").get(kind) or {}).get("stays"))
 
 
+def _goes(does):
+    return does in GOES or bool(recorded.MOVES.get(does, {}).get("goes"))
+
+
 def names():
     """Everything that can be drawn, by name only."""
     from builder import artist
     more = {k: list(artist.ready(k)) for k in artist.KINDS}
-    return (f"places: {', '.join([*PLACES, *more['place']])}. people: {', '.join([*CAST, *more['person']])}. actions: {', '.join([*DOES, *more['action']])}. "
+    return (f"places: {', '.join([*PLACES, *more['place']])}. people: {', '.join([*CAST, *more['person']])}. actions: {', '.join([*DOES, *(recorded.MOVES if recorded.on() else ()), *more['action']])}. "
             f"things: {', '.join([*THINGS, *more['thing']])}. actions that touch something (kind touch): {', '.join([*action.VERBS, *moves.offered()])}.")
 
 
 def menu(new=False):
     """The lists as the writer reads them, with what was learned since. new: it may also ask for something that isn't there yet (artist.INVITE)."""
     from builder import artist, showable
-    return _menu() + action.menu() + artist.menu() + (showable.refused() if new else "") + (artist.INVITE if new and artist.on() else "")
+    return _menu() + recorded.menu() + action.menu() + artist.menu() + (showable.refused() if new else "") + (artist.INVITE if new and artist.on() else "")
 
 
 def _menu():
@@ -218,7 +222,7 @@ def _still_asleep(x, place, asleep):
         who, then = c["who"], (c.get("next") or {}).get("does")
         if who in asleep and c["does"] == "stand" and not then and who not in busy | hit and not (who == "gus" and UP.search(say)):
             c = dict(c, does="sleep", awake=c["mood"] in ("scream", "shocked", "scared"), holds=None)
-        if c["does"] == "sleep" and then != "stand up" and then not in GOES:
+        if c["does"] == "sleep" and then not in ("stand up", "get up") and not _goes(then):
             asleep.add(who)
         elif not (c["does"] == "stand" and not then and who in hit) and then != "sleep":
             asleep.discard(who)
@@ -344,7 +348,8 @@ def carry(scenes):
                 was_on = dirty.get(c["who"], (0, False))
                 dirty[c["who"]] = (max(was_on[0], c["mess"]), was_on[1] or bool(c.get("cream")))
                 cast.append(dict(c, mess=dirty[c["who"]][0], cream=dirty[c["who"]][1], **({"outfit": "wedding dress"} if bride and c["who"] == "wife" else {}), down=c["who"] in fallen and c["does"] == "fall"))
-                fallen = fallen | {c["who"]} if ((c.get("next") or {}).get("does") or c["does"]) in FLAT else fallen - {c["who"]}
+                last = (c.get("next") or {}).get("does") or c["does"]
+                fallen = fallen | {c["who"]} if last in FLAT or recorded.flat(last) else fallen - {c["who"]}
             for a in x.get("action") or []:                         # who gets a cake in the face has it there from then on
                 if a["do"] in ("throw", "put", "smash", "hit", "land on") and "cake" in (a.get("what"), a.get("with")) and any(c["who"] == a.get("to") for c in cast):
                     dirty[a["to"]] = (1.0, True)
@@ -560,6 +565,9 @@ def _order(shot, place, night, seconds, out, seed=0):
         piles.setdefault(c["spot"], []).append(c["who"])
     piles = {who: (k, len(row)) for row in piles.values() for k, who in enumerate(row)}
     beds = {t["spot"] for t in shot["things"] if t["kind"] == "bed"}
+    busy = {q for a in shot.get("action") or [] for q in (a.get("who"), a.get("to"))}
+    shot = dict(shot, cast=[recorded.plain(c) if not recorded.on() or place == "space" or c["spot"] in {*beds, *ON_LADDER, *ON_EDGE, "ladder foot"} or c["who"] in busy or (len(shot["cast"]) > 1 and LEAVES.search(shot.get("say") or "")) or c.get("couch") or c.get("phone") or c["holds"] == "megaphone" else c
+                            for c in shot["cast"]])                 # a movement of a whole body knows nothing about what's around it
     shot = dict(shot, cast=[dict(c, does="sleep", next=None, awake=True, holds=None) if c["spot"] in beds and c["does"] in ("duck down", "kneel", "sit", "cry", "fall") else c
                             for c in shot["cast"]])                 # hiding, crying or dropping "in bed" is under the blanket, eyes open
     loud = lambda d: "announce" if d == "scream" else d                # who screams with a megaphone screams into it      # noqa: E731
@@ -574,6 +582,9 @@ def _order(shot, place, night, seconds, out, seed=0):
                 x += .7                                        # two people never stand inside each other
         p = {"who": c["who"], "at": [x, y], "turn": TURNS[c["facing"]] + (6 if c["facing"] == "camera" else 0), "mood": c["mood"],
              "does": c["does"], "mess": c["mess"]}
+        side = recorded.side([c["does"], (c.get("next") or {}).get("does")])
+        if side and abs(p["turn"]) < 30:                            # some are only understood from the side
+            p["turn"] = side
         if relations.TINY.get(c.get("size"), 1) != 1:
             p["scale"] = relations.TINY[c["size"]]
         if c.get("dressed"):                                        # wound in toilet paper since an earlier shot
@@ -731,7 +742,7 @@ def _order(shot, place, night, seconds, out, seed=0):
             other = next((o for o in cast if o is not p), None)
             p["turn"] = 52 if (other["at"][0] >= p["at"][0] if other else p["turn"] >= 0) else -52
     for p in cast:                                                  # walking goes past the bed, not through it
-        if lies and p["does"] in GOES and abs(p["at"][0] - lies["at"][0]) < 2.6:
+        if lies and _goes(p["does"]) and abs(p["at"][0] - lies["at"][0]) < 2.6:
             p["at"][1] = min(p["at"][1], round(lies["at"][1] - 1.25, 3))
     gone = next((p for p in cast if p["does"] in GOES or (p.get("next") or [None])[0] in GOES), None) if LEAVES.search(shot.get("say") or "") and len(cast) > 1 and not shot.get("action") and not shot["camera"].get("tight") else None
     if gone:                                                        # out of the picture, while the camera stays with whoever stays
@@ -775,6 +786,8 @@ def _order(shot, place, night, seconds, out, seed=0):
             a["looks"], b["looks"] = [[0, [*b["at"], 1.4]]], [[0, [*a["at"], 1.4]]]
         else:
             view = "medium"
+    if any(recorded.floor(d) for d in acts) and view in ("medium", "close", "low", "face", "top"):
+        view = "two" if len(cast) < 2 else "wide"                   # from standing to lying, all of it
     if acts & {"trip", *LYING} and view in ("medium", "close", "low", "two", "face", "top"):
         view = "wide"                                               # a whole body lying sideways needs the room
     if view in ("close", "face") and acts & {"jump", "cheer", "fall", "pick up", "kick", "duck down", "stomp", "run", "dance", "throw", "drop"} | acts & {k for k, r in own["action"].items() if r["body"]}:
@@ -909,12 +922,12 @@ def _order(shot, place, night, seconds, out, seed=0):
         angle = max(-18, min(18, shot["view"])) if view == "wide" else shot["view"]
     if fix.get("turn") and view in ("medium", "close", "low", "two", "wide", "face"):      # past whatever stood in between
         angle = fix["turn"]
-    move, goer = cam["move"], next((c for c in cast if c["does"] in GOES and focus == c["who"]), None)
+    move, goer = cam["move"], next((c for c in cast if _goes(c["does"]) and focus == c["who"]), None)
     if goer and view in ("medium", "close", "low", "face", "high"):
         move = "track"                                              # beside them all the way
         goer["far"] = 1
-    elif move == "track" or move == "slide" and any(c["does"] in GOES for c in cast):
-        move = "still" if any(c["does"] in GOES for c in cast) else "push"      # or they'd leave the picture
+    elif move == "track" or move == "slide" and any(_goes(c["does"]) for c in cast):
+        move = "still" if any(_goes(c["does"]) for c in cast) else "push"      # or they'd leave the picture
     to = None
     if move == "pan":
         to = _spot_of(cam["to"], shot, cast, spots) if cam.get("to") and cam["to"] != focus and (cam["to"] in spots or any(p["who"] == cam["to"] for p in cast)) else None

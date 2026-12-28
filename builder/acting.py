@@ -6,7 +6,7 @@ problems()   the shots that are still wrong, as notes for the planner's second t
 The words are never touched. Standing still on purpose (a deadpan joke, a held breath) isn't counted as a missing animation."""
 import re
 
-from builder import action, feel, stage
+from builder import action, feel, recorded, stage
 
 PASS = 6                         # a shot under this shows something else than its words
 MOST_WEAK = 2                    # this many weak shots are let through; more go back to the planner once
@@ -54,7 +54,7 @@ def _acts(c):
 
 def _doing(shot):
     """Everything somebody does in it, an action that touches something counted as the gestures it takes the place of."""
-    return {d for c in shot["cast"] for d in _acts(c)} | action.gestures(shot)
+    return {g for c in shot["cast"] for d in _acts(c) for g in recorded.gestures(d)} | action.gestures(shot)
 
 
 def _shots(script):
@@ -64,7 +64,7 @@ def _shots(script):
 def told(say, before=""):
     """[(who, the actions that fit)]: what the words say somebody does right now. who = None when it isn't clear."""
     out, names = [], _names()
-    for rx, does in VERBS:
+    for rx, does in [*recorded.verbs(), *VERBS]:
         m = rx.search(say)
         if not m or NOT.search(say[:m.start()]):
             continue
