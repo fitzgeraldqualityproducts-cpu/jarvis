@@ -21,7 +21,7 @@ WHEN = ("now", "earlier", "imagined")
 KEEP = 4                        # calls the video still needs afterwards: shot plan, picture check, new pictures, last check
 MOST = 60                       # beats in one story
 BIG = 8                         # beats that get the most care
-KEYS = ("beat", "kind", "shows", "must", "on_phone", "when", "big", "joke", "proof")      # what a beat puts on a shot, and what a new picture for that shot keeps
+KEYS = ("beat", "kind", "shows", "must", "on_phone", "when", "big", "joke", "proof", "deed", "touch")      # what a beat puts on a shot, and what a new picture for that shot keeps
 ARC = ("problem", "first_joke", "escalation", "biggest_joke", "consequence", "payoff")
 IDLE = ("stand", "hips", "hold", "point", "shrug", "look around", "wave", "nod", "shake head", "think")      # says nothing about what happens
 ALONE = ("face", "close", "thing")
@@ -42,10 +42,11 @@ For each beat:
 - "words": its part of the story, copied exactly
 - "kind": action | reaction | consequence | problem (a new one) | transition (to another place) | talk (only somebody telling or thinking something)
 - "who": the one it is about. "others": everybody else who is there and matters, with what they do: {{"wife": "stands over him, arms crossed"}}
-- "does": the one physical action, as a verb with its object ("presses the phone to his ear"). For talk: what the speaker visibly does while the words are said, never just standing
+- "does": the one physical performance, exact enough for an actor: the body part, the movement and the thing ("walks to the thermostat, puts his hand on the dial and turns it up"; "shivers with hunched shoulders, arms pressed to his chest"), never a state ("is cold"), a topic or a place.
+  Only what the words say really happens, and never the opposite: "nobody shut the door" isn't somebody shutting it. For talk: what the speaker visibly does while the words are said, never just standing
 - "object": the thing it's done with or to, or empty. "place": where it is, one of the places. "feels": {{"person": "one mood"}}
 - "touch": what has to touch or be on, in or under what, exactly ("the phone at his ear", "her hand on his collar"), or empty
-- "start", "change", "end": three short plain sentences: what is seen first, what moves or changes, what is seen last. "end" shows the result
+- "start", "change", "end": three short plain sentences: what is seen first, before anybody touches anything; the movement and the contact, and what it does to the thing; what is seen last. "end" shows the result and the face that goes with it
 - "must": the names, from the lists above, of the people and things that have to be visible to get it. Only who is really in that place: never the person at the other end of a phone call, unless both are shown. A thing in a pocket, a bag or behind a door isn't visible yet
 - "brings": things that are there for the first time because of this beat (delivered, pulled out, falling in, breaking), so they're not shown earlier
 - "because": in a few words, what earlier beat causes this one, or empty
@@ -197,7 +198,7 @@ def into(script, sheet):
     for i, shots in mine.items():
         b = beats[i]
         for j, x in enumerate(shots):
-            x.update(beat=i + 1, kind=b["kind"], shows=_sees(b, j, len(shots)), must={"people": b["people"], "things": b["things"]}, on_phone=b["on_phone"], when=b["when"])
+            x.update(beat=i + 1, kind=b["kind"], shows=_sees(b, j, len(shots)), must={"people": b["people"], "things": b["things"]}, on_phone=b["on_phone"], when=b["when"], deed=b["does"] if b["when"] == "now" else "", touch=b["touch"])
         if b.get("big") and not any(x.get("big") for x in shots):
             x = next((x for x in shots if any(not a.get("kept") for a in x.get("action") or [])), max(shots, key=lambda x: len(x["say"].split())))
             x.update(big=True, joke=x.get("joke") or b["joke"] or b["end"] or b["does"])
@@ -343,10 +344,15 @@ def checkpoints(x):
     return list(dict.fromkeys(out))[:5]
 
 
+def happens(x):
+    """What somebody has to be seen DOING in a shot, or "": a character who is only there hasn't done it."""
+    return (x["deed"] + (f" ({x['touch']})" if x.get("touch") else "")) if x.get("deed") and x.get("kind") in ("action", "consequence", "problem") else ""
+
+
 def asks(x):
     """What a shot is held against, for whoever looks at its picture or plans it again. {} when the video has no beats."""
     if not x.get("beat"):
         return {}
     must = [*(x.get("must") or {}).get("people", []), *(x.get("must") or {}).get("things", [])]
     points = checkpoints(x)
-    return {"instruction": x["shows"], **({"checkpoints": points} if points else {}), **({"must_be_visible": must} if must else {}), **({"beat_kind": x["kind"]} if x.get("kind") else {}), **({"on_the_phone": x["on_phone"]} if x.get("on_phone") else {}), **({"when": x["when"]} if x.get("when", "now") != "now" else {})}
+    return {"instruction": x["shows"], **({"must_happen": happens(x)} if happens(x) else {}), **({"checkpoints": points} if points else {}), **({"must_be_visible": must} if must else {}), **({"beat_kind": x["kind"]} if x.get("kind") else {}), **({"on_the_phone": x["on_phone"]} if x.get("on_phone") else {}), **({"when": x["when"]} if x.get("when", "now") != "now" else {})}

@@ -12,6 +12,7 @@ SAID = {"narration": "it shows something else than its words", "action": "the ac
         "position": "somebody or something is in the wrong spot, or faces the wrong way", "framing": "what matters is hidden, cut off, too small or under the caption"}
 FAULT = {"narration": "plan", "action": "acting", "character": "plan", "object": "plan", "contact": "relationship", "continuity": "plan", "composition": "camera", "comedy": "acting", "position": "position", "framing": "camera"}
 FAILS = 3                       # a mark this low is a failure, whatever the rest is
+UNDONE = 4                      # "action" this low in a shot in which somebody does something: it wasn't performed
 WEAK = 5                        # this low is weak: two of them in one shot fail before the drawing, when it's still cheap
 HARD = ("narration", "action", "character", "object", "contact", "framing")      # the others alone don't break a shot, unless it's one of the big jokes
 GOOD = 6                        # with every hard mark this high the picture works, whatever somebody called broken in it
@@ -20,7 +21,7 @@ BROKEN = ("critical", "failure")
 
 PROMPT = """"audit": every shot, held against its "instruction" (or its words, when it has none), in ten marks from 1 to 10, each on its own: {marks}.
 narration = the picture is what the words say at that moment | action = the thing that has to happen is seen happening, not only hinted at | character = the right person does it, everybody who has to be there is, and nobody else | object = the right things, whole or broken as they should be |
-contact = what has to touch or be on, in or under something really is (10 when nothing has to) | continuity = place, clothes, dirt, what everybody holds and what happened before still hold | composition = the eye goes to what matters, nothing beside it competes | comedy = a viewer without sound gets
+contact = what has to touch or be on, in or under something really is (10 when nothing has to; when it's an action that isn't shown at all, contact is low too, never 10) | continuity = place, clothes, dirt, what everybody holds and what happened before still hold | composition = the eye goes to what matters, nothing beside it competes | comedy = a viewer without sound gets
 the joke (10 when the shot has none) | position = everybody and everything is where it has to be, at the right distance, turned the right way | framing = who and what matters is big, free and inside the picture, not under the caption. The right things merely being in the picture is worth no more than 4 for action. 3 or less = failed. Be exact: two marks are the same only when they really are.
 "seen": first, before you think of the instruction again, what the picture alone shows: who does what to what. "proof": for a shot with "checkpoints", one true or false for each of them, in their order: true only when you can point at it in the picture.
 The hand near the phone isn't the phone at the ear; sitting on the edge of the bed isn't lying in it; holding a drill isn't drilling a hole."""
@@ -49,10 +50,11 @@ def tidy(ans, shots):
     return out
 
 
-def failed(row, big=False, early=False):
-    """The marks a shot fails on, the lowest first ([] = it passes). early = before the drawing, when mending is cheap."""
+def failed(row, big=False, early=False, deed=False):
+    """The marks a shot fails on, the lowest first ([] = it passes). early = before the drawing, when mending is cheap. deed = the story says somebody does something in it: the right people and things
+    merely being there is worth 4 at most for "action", and with that such a shot fails."""
     m = row["marks"]
-    low = [k for k in MARKS if m[k] <= FAILS and (k in HARD or big)]
+    low = [k for k in MARKS if m[k] <= (UNDONE if deed and k == "action" else FAILS) and (k in HARD or big)]
     weak = [k for k in MARKS if m[k] <= WEAK and (k in HARD or big)]
     return sorted(low or (weak if early and (len(weak) > 1 or big and weak) else []), key=lambda k: m[k])
 

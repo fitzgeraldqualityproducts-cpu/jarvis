@@ -696,3 +696,25 @@ def test_the_picture_that_was_clear_goes_into_the_plan():
     assert not drawable.into_shots(script, [m])[1] and not drawable.into_shots(plan(), [dict(m, proven=False)])[1]
     assert '"shot": {' in drawable.told([m]) and '"shot": {' not in drawable.told([dict(m, proven=False)])
     assert drawable.can({"who": "gus", "does": "pour", "holds": "bucket"})["holds"] == "bucket"
+
+
+def test_a_small_thing_is_picked_up_to_be_shaken_and_a_person_is_not():
+    """Cartoon 37 ended on a box that jingles, and Gus only bent down to it."""
+    x = jokes.shots([{"words": "So you pick up the box and shake it hard.", "place": "living_room", "shot": _planned(("gus", {}), action=[{"who": "gus", "do": "shake", "to": "parcel"}])}])[1]
+    order = stage.order(x, "living_room", False, 4.0, "/tmp")
+    box = next(o for o in order["objects"] if o["kind"] == "parcel")
+    ups = [q["b"][2] for t, q in order["cast"][0]["beats"]["R"] if q and "b" in q][-8:]
+    assert any(e["do"] == "held" for e in box["events"]) and max(ups) - min(ups) > .15 and sum(a < b for a, b in zip(ups, ups[1:])) >= 3
+    assert action.rattles("parcel") and not action.rattles("gus") and not action.rattles("tv") and not action.rattles("door")
+
+
+def test_somebody_a_joke_does_not_name_may_leave_the_new_picture():
+    old = {"say": "You shake the box, and it jingles.", "cast": [person("gus"), person("neighbor")], "things": [], "camera": {}, "must": {"people": ["gus", "neighbor"]}}
+    new = dict(old, cast=[person("gus", mood="scared")])
+    assert quality.worse(old, new) and not quality.refused(old, new)
+
+
+def test_a_spot_the_place_no_longer_has_is_the_middle():
+    x = stage.tidy(_planned(("gus", {})), "street") | {"say": "you stand there"}
+    x["cast"][0]["spot"] = "heap"
+    assert stage.order(x, "street", False, 2.0, "/tmp")["cast"][0]["who"] == "gus"

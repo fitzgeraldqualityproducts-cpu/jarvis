@@ -307,9 +307,9 @@ def test_a_move_is_tried_on_what_it_is_for():
 
 
 def test_a_move_that_cannot_be_shown_is_given_up_at_once(monkeypatch, box):
-    ids = artist.want([{"kind": "touch", "name": "swallow whole", "look": "swallows a person"}, {"kind": "touch", "name": "wipe", "look": "wipes a window"}])
-    asked = _claude(monkeypatch, [{"kind": "touch", "name": "swallow whole", "cannot": "nobody fits in a mouth"}, WIPE], [[8]])
-    assert artist.learn(ids) == ["wipe"] and len(asked) == 2 and "window" in asked[1]
+    ids = artist.want([{"kind": "touch", "name": "swallow whole", "look": "swallows a person"}, {"kind": "touch", "name": "polish", "look": "polishes a window"}])
+    asked = _claude(monkeypatch, [{"kind": "touch", "name": "swallow whole", "cannot": "nobody fits in a mouth"}, dict(WIPE, name="polish")], [[8]])
+    assert artist.learn(ids) == ["polish"] and len(asked) == 2 and "window" in asked[1]
     row = db.one("SELECT * FROM drawings WHERE name='swallow whole'")
     assert row["state"] == "failed" and not artist.pending() and "nobody fits in a mouth" in row["notes"]
 

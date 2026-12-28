@@ -8,7 +8,7 @@ import copy
 import math
 import re
 
-from builder import action, basics, moves, recorded, relations
+from builder import action, basics, bodies, moves, recorded, relations, perform
 from builder.feel import FEELS
 
 ROOM = {"middle": (0, -.1, 0), "left": (-.75, 0, 0), "right": (.75, -.1, 0), "front": (.1, -.75, 0), "back": (.1, .7, 0),
@@ -45,7 +45,7 @@ CAST = {"gus": "the star: young man, messy blond hair, teal hoodie, jeans, red s
 DOES = ("stand", "wave", "panic", "scream", "pour", "hips", "hold", "stumble", "swat", "raise", "point", "walk", "run", "facepalm", "shrug",
         "dance", "fall", "carry", "call", "announce", "sit", "sleep", "fly", "carried", "kick", "stomp", "jump", "cheer", "gasp", "look around", "turn",
         "pick up", "drop", "throw", "reach", "shove", "hug", "pull", "cry", "laugh", "think", "nod", "shake head", "type", "kneel", "duck down",
-        "trip", "knock", "stand up", "cut", "eat", "sneak", "climb", "hang", "crawl")
+        "trip", "knock", "stand up", "cut", "eat", "sneak", "climb", "hang", "crawl", "shiver", "wipe sweat", "fan")
 FLAT = ("fall", "sleep", "trip")                                  # ends up on the floor
 GOES = ("walk", "run", "sneak")
 UP = re.compile(r"\b(?:wak\w*|woke|up|stand\w*|stood|jump\w*|leap\w*|run\w*|ran|walk\w*|crawl\w*|go|goes|get|gets)\b", re.I)      # somebody who slept is on their feet again
@@ -59,7 +59,7 @@ MOODS = ("neutral", "happy", "smug", "worried", "shocked", "angry", "dead inside
 HOLDS = ("bottle", "glass", "slipper", "phone", "bucket", "pan", "hammer", "money", "pizza", "cake", "sign", "duck", "cat", "paper", "megaphone", "dog", "cookie", "clock", "knife", "parcel", "notice", "remote", "vase", "cone")
 OBJECTS = ("bottle", "glass", "slipper", "bucket", "phone", "pan", "hammer", "pizza", "money", "cake", "sign", "boxes", "pizza boxes", "ladder", "cat",
            "duck", "hole", "car", "police car", "truck", "toast", "paper", "screen", "printer", "megaphone", "dog", "beam", "cookie", "chair", "clock", "bed", "knife", "parcel",
-           "notice", "remote", "vase", "cone", "stool", "tv", "toilet", "bathtub", "couch", "table", "fridge", "water cooler")
+           "notice", "remote", "vase", "cone", "stool", "tv", "toilet", "bathtub", "couch", "table", "fridge", "water cooler", "thermostat")
 THINGS = OBJECTS + ("papers", "stain", "fire", "smoke", "mosquito", "tag", "flood", "crowd", "jet", "paint", "ducks")
 STAYS = ("stain", "fire", "smoke", "hole", "flood", "boxes", "pizza boxes", "ladder", "truck", "police car", "crowd", "jet", "papers", "printer", "paint", "ducks", "beam", "bed")   # damage doesn't undo itself
 ENTERS = ("drops", "drives", "pops", "escapes")
@@ -131,8 +131,9 @@ def _menu():
             "\nHOW THE NEW ACTIONS LOOK: gasp = jumps back, hands to the cheeks; stomp = a tantrum; turn = whips round to us; pick up = bends down and takes what they "
             "hold; drop = it slips out of their hand; throw = hurls what they hold; pull = tugs with all their weight; type = thumbs on a phone they hold, or keys; kneel = begs; "
             "duck down = folds up small; trip = falls flat on the face (fall = onto the back); sneak = tiptoes; crawl = on hands and knees; climb = up the ladder and hang = dangles from the roof's edge (both only in the rooftop place; anyone on a ladder or edge spot stays on it, whatever else they do there); cut = saws with a knife; cry = fountains of tears. "
+            "shiver = hugs itself, rubs the arms and trembles; wipe sweat = a hand along the forehead; fan = waves air at the own face. "
             "kick, shove, swat and knock hit whoever or whatever stands next to them, and it shakes or stumbles."
-            "\nMORE CAMERA: face = only the face, for the moment it sinks in; shoulder = past one person's shoulder at the face of the other, for arguments (two people); "
+            + bodies.menu() + "\nMORE CAMERA: face = only the face, for the moment it sinks in; shoulder = past one person's shoulder at the face of the other, for arguments (two people); "
             "top = from above, somebody small and helpless; low = from the floor, somebody scary or big. Moves: track = runs along beside them; pan = swings over to \"to\" (a person or spot) "
             "halfway, to reveal it; tilt = from the feet up to the face; arc = circles them; still = doesn't move, for a deadpan joke. \"from\": front, left or right.")
 
@@ -155,11 +156,12 @@ def tidy(x, place):
                          "holds": _pick(c.get("holds"), holds, None), "facing": _pick(c.get("facing"), TURNS, "camera"),
                          "next": _next(c.get("then"), acts), "looks": c.get("looks") if c.get("looks") in (*people, *spots, "camera") else None, "talks": bool(c.get("talks")),
                          "size": _pick(c.get("size"), relations.TINY, ""), "wears": relations.material(c.get("wears")) or (c["wears"] if c.get("wears") in (*HOLDS, *own) and relations.worn_on(c["wears"]) else None),
-                         "text": str(c.get("text") or "")[:12], "mess": min(1.0, max(0.0, _num(c.get("mess"), 0))), "cream": bool(c.get("cream"))})
+                         "text": str(c.get("text") or "")[:12], **({"body": b} if (b := bodies.tidy(c.get("body"))) else {}), "mess": min(1.0, max(0.0, _num(c.get("mess"), 0))), "cream": bool(c.get("cream"))})
     if place == "town":
         cast = []
     things = [_thing(t, spots) for t in x.get("things") or [] if isinstance(t, dict) and (t.get("kind") in THINGS or t.get("kind") in own or t.get("kind") in action.WALLED and place not in ("town", "space", "rooftop"))][:5]
-    acts = action.tidy(x.get("action"), cast, things, place, spots, people)
+    refused = []                                                    # what the plan wants done and nobody can draw: told, never dropped in silence
+    acts = action.tidy(x.get("action"), cast, things, place, spots, people, refused)
     if not cast and not things and not acts:
         return None
     cam = x.get("camera") if isinstance(x.get("camera"), dict) else {}
@@ -169,7 +171,7 @@ def tidy(x, place):
         c.update(_aloft(c, place))
     if not cast and not things and not acts:
         return None
-    return {**({"action": acts} if acts else {}), "cast": cast[:3], "things": things, "gone": [k for k in x.get("gone") or [] if isinstance(k, str) and _stays(k)],
+    return {**({"action": acts} if acts else {}), **({"refused": refused} if refused else {}), "cast": cast[:3], "things": things, "gone": [k for k in x.get("gone") or [] if isinstance(k, str) and _stays(k)],
             "lamp_falls": bool(x.get("lamp_falls")) and place == "living_room", "shows": str(x.get("shows") or "")[:200],
             "feel": str(x.get("feel") or "").lower() if str(x.get("feel") or "").lower() in FEELS else None,
             "pause": _pick(x.get("pause"), ("short", "long"), None), "stress": str(x.get("stress") or "")[:30],
@@ -291,15 +293,80 @@ def _calling(x, held):
     return out
 
 
+ON_PART = re.compile(r"\b(?:on|to|against|across|over) (?:your|his|her|gus's|my|their) (\w+)\b", re.I)
+PATS = ("feel", "pat", "tap", "poke", "slap", "rub", "wipe", "scratch")
+ARMFUL = ("parcel", "suitcase", "bag", "pillow", "cake", "bucket", "vase", "pizza box")      # what is hugged itself when somebody who holds it "hugs"
+
+
 def _as_said(x):
     """A shot whose picture mixes up what the words are about: "hugging his big box" isn't a hug for somebody else, and a cake somebody is wearing stays on their head."""
     say, holder = x.get("say") or "", next((c["who"] for c in x["cast"] if c["holds"]), None)
     if holder and HUGS_IT.search(say):
         x = dict(x, cast=[dict(c, does="stand") if c["does"] == "hug" and c["who"] != holder else c for c in x["cast"]])
+    full = {c["who"]: c["holds"] for c in x["cast"] if c["holds"] in ARMFUL}
+    if full and any("hug" in (c["does"], (c.get("next") or {}).get("does")) for c in x["cast"] if c["who"] in full):      # arms round a box: that's held tight, nobody is walked up to with it (37, shots 13, 17 and 23)
+        hugs = [c["who"] for c in x["cast"] if c["who"] in full and "hug" in (c["does"], (c.get("next") or {}).get("does"))]
+        x = dict(x, cast=[dict(c, does="stand" if c["does"] == "hug" else c["does"], next=None if (c.get("next") or {}).get("does") == "hug" else c.get("next")) if c["who"] in hugs else c for c in x["cast"]])
+        if not any(a.get("who") in hugs for a in x.get("action") or []):
+            x["action"] = [*(x.get("action") or []), *({"who": w, "do": "clutch", "what": full[w], "to": None, "with": None, "ends": "", "text": "", "word": ""} for w in hugs)]
+    where = ON_PART.search(say)
+    if where and perform.SAME.get(where.group(1).lower(), where.group(1).lower()) in perform.PARTS:      # "his big hand on your forehead": there, not somewhere on them
+        people, spot = {c["who"] for c in x["cast"]}, perform.SAME.get(where.group(1).lower(), where.group(1).lower())
+        if any(a.get("do") in PATS and a.get("to") in people and not a.get("part") for a in x.get("action") or []):
+            x = dict(x, action=[dict(a, part=spot) if a.get("do") in PATS and a.get("to") in people and not a.get("part") else a for a in x["action"]])
+    if re.search(r"\bshak(?:e|es|ing)\b", say, re.I) and any(a.get("do") == "pick up" and "shak" in str(a.get("ends") or "") and action.rattles(a.get("what")) for a in x.get("action") or []):
+        x = dict(x, action=[dict(a, do="shake", to=a["what"], what=None) if a.get("do") == "pick up" and action.rattles(a.get("what")) else a for a in x["action"]])
+    if any(a.get("do") == "drag" and re.search(r"ankle|feet|foot|leg", str(a.get("ends") or "")) for a in x.get("action") or []) and not re.search(r"\b(?:ankles?|feet|foot|legs?|heels?)\b", say, re.I):
+        x = dict(x, action=[dict(a, ends="") if a["do"] == "drag" else a for a in x["action"]])      # "so you drag him out to see": by the arm, on his feet
     if ON_THEM.search(say):
         people = {c["who"] for c in x["cast"]}
         x = dict(x, action=[dict(a, do="put", ends="") if a["do"] == "throw" and a.get("what") == "cake" and a.get("to") in people - {a.get("who")} else a for a in x.get("action") or []]) if x.get("action") else x
     return x
+
+
+def _together(order, shot):
+    """Two people who talk aren't at the two edges with nothing in between (cartoon 33, shot 42): they come nearer to each other, and the camera to them."""
+    cast, view = order["cast"], order["camera"]["shot"]
+    if view not in ("wide", "high", "two", "medium", "low") or not 2 <= len(cast) <= 3 or shot.get("action") or order["camera"].get("move") == "pan" or any(t["kind"] not in ("papers", "flood", "smoke", "crowd", "stain", "fire", "jet") for t in shot["things"]):
+        return order
+    if any(c.get("on") or c.get("z") or _goes(d) or d in ("fall", "sleep", "dance") for c in cast for d in (c["does"], (c.get("next") or [""])[0])):
+        return order
+    row = sorted(cast, key=lambda c: c["at"][0])
+    wide, most = row[-1]["at"][0] - row[0]["at"][0], 1.0 * (len(cast) - 1)
+    if wide > most + .15:
+        mid = (row[-1]["at"][0] + row[0]["at"][0]) / 2
+        for c in row:
+            c["at"][0] = round(mid + (c["at"][0] - mid) * most / wide, 3)
+        on = order["camera"]["on"]
+        if isinstance(on, list):
+            on[0] = round(mid + (on[0] - mid) * most / wide, 3)
+        if view in ("wide", "high") and not any(t["kind"] == "crowd" for t in shot["things"]):
+            order["camera"]["back"] = round(order["camera"]["back"] * .82, 3)
+    return order
+
+
+def _passes_behind(order):
+    """Whoever walks or runs through the picture goes past behind the ones who stand there, not in front of their faces (cartoon 37, shot 28)."""
+    goes = lambda c: any(_goes(d) for d in (c["does"], (c.get("next") or [""])[0]))      # noqa: E731
+    still = [c for c in order["cast"] if not goes(c)]
+    if still and (any(c["who"] == "gus" for c in still) or order["camera"]["on"] not in [c["who"] for c in order["cast"] if goes(c)]):
+        for c in order["cast"]:
+            if goes(c) and not c.get("on") and not c.get("z"):
+                c["at"][1] = round(max(c["at"][1], max(q["at"][1] for q in still) + .5), 3)
+                c["turn"] = 88 if c["turn"] >= 0 else -88            # straight past them: they walk the way they face
+    return order
+
+
+def _smoke_behind(order):
+    """Smoke and flames are behind the people, never a ball in front of their faces (cartoon 37: shots 8, 23, 24, 28, 30 and 31)."""
+    feet = [((c.get("beats") or {}).get("root") or [[0, *c["at"][:2]]]) for c in order.get("cast") or [] if c.get("at") or (c.get("beats") or {}).get("root")]
+    for p in order.get("props") or []:
+        if p["kind"] not in ("smoke", "fire") or p.get("face") or p.get("wear") or p["at"][2] > 1.9:
+            continue
+        near = [r[2] for rows in feet for r in rows if abs(r[1] - p["at"][0]) < .5 + .45 * p.get("size", 1)]
+        if near and p["at"][1] < max(near) + .55:
+            p["at"][1] = round(max(near) + .55 + .15 * p.get("size", 1), 3)
+    return order
 
 
 def aside(scene):
@@ -358,7 +425,7 @@ def carry(scenes):
         out.append(dict(s, shots=shots))
         if had:
             left, dirty, held = real
-    return action.carry(out)
+    return action.carry(bodies.carry(out))
 
 
 def _num(v, default):
@@ -535,19 +602,23 @@ def order(shot, place, night, seconds, out, seed=0):
     """The drawing order for blender_worker.py, with the choreography of its actions (action.py)."""
     shot = basics.cleared(shot)
     spots = places()[place]["spots"]
+    known = lambda c: c if c["spot"] in spots else dict(c, spot="middle")      # a place that was drawn anew since may have lost a spot of its own ("heap", cartoon 37)      # noqa: E731
+    shot = dict(shot, cast=[known(c) for c in shot["cast"]], things=[known(t) for t in shot["things"]])
     if any(k in shot for k in ("action", "world")) and not shot["cast"] and not shot["things"]:      # only the thing itself: a toilet that explodes
         first = next((w["kind"] for w in shot.get("world") or []), None) or next((a["to"] for a in shot.get("action") or [] if a["to"]), None)
         shot = dict(shot, camera=dict(shot["camera"], shot="wide", on=None), things=[_thing({"kind": first or "stool", "spot": "middle"}, spots)])
     made = _order(shot, place, night, seconds, out, seed)
     if not (shot.get("action") or shot.get("world")):
-        return made
+        return _smoke_behind(_passes_behind(_together(made, shot)))
+    if all(a.get("kept") for a in shot.get("action") or []):        # nobody does anything to a thing here, whatever they still hold
+        made = _passes_behind(_together(made, dict(shot, action=[])))
     made = action.direct(made, shot, seconds, spots, place)
     own, kinds = learned("thing"), {o["kind"] for o in made.get("objects") or []}
     mine = {k: own[k] for k in own if k in kinds}
     if mine:                                                        # a learned thing that takes part in an action needs its recipe too
         got = made.get("learned") or {}
         made["learned"] = dict(got, thing={**(got.get("thing") or {}), **mine})
-    return made
+    return _smoke_behind(made)
 
 
 def _order(shot, place, night, seconds, out, seed=0):
@@ -593,7 +664,7 @@ def _order(shot, place, night, seconds, out, seed=0):
         r = relations.bulge(c.get("belly"))
         if r:                                                       # a dog up the hoodie: a big belly, seen from the side
             p["bump"] = {"r": r, "alive": bool(relations.ALIVE.search(c["belly"]))}
-            p["turn"] = p["turn"] if abs(p["turn"]) >= 30 else -36 if p["at"][0] > .3 else 36
+            p["turn"] = p["turn"] if r < .15 or abs(p["turn"]) >= 30 else -36 if p["at"][0] > .3 else 36
         if z < 0:
             p["z"] = round(z, 3)
         if c["spot"] in ON_LADDER + ON_EDGE:
@@ -603,6 +674,10 @@ def _order(shot, place, night, seconds, out, seed=0):
             p["turn"], p["on"] = 50, "foot"                        # holds it, until they do something else
         if c.get("cream"):
             p["cream"] = True
+        if c.get("body"):
+            p["body"] = c["body"]
+        if c.get("knelt"):
+            p["knelt"] = True
         if c.get("outfit"):
             p["outfit"] = c["outfit"]
         if c["who"] in piles:
@@ -954,7 +1029,7 @@ def _order(shot, place, night, seconds, out, seed=0):
             out["throws"][a["who"]] = [round(b["at"][0] + way * .3, 3), b["at"][1], 1.15]
     used = {"thing": [t["kind"] for t in shot["things"]] + [c["holds"] for c in shot["cast"]], "place": [place], "person": [c["who"] for c in shot["cast"]],
             "action": [d for c in shot["cast"] for d in (c["does"], (c.get("next") or {}).get("does"))]}
-    mine = {k: {name: own[k][name] for name in used[k] if name in own[k]} for k in used}
+    mine = {k: {name: own[k][name] for name in used[k] if name in own[k] and not (k == "action" and name in DOES)} for k in used}
     if any(mine.values()):                                          # how to draw what's new, for the drawing step
         out["learned"] = {k: v for k, v in mine.items() if v}
     if shot.get("lamp"):

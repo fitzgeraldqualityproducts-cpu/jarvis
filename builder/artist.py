@@ -41,7 +41,7 @@ COMMON = [{"kind": k, "name": n, "look": look} for k, n, look in (
     ("touch", "wrestle", "holds on to a thing or a person with both arms and tugs it left and right with the whole body"), ("thing", "blanket", "a big folded blanket, thick and soft"),
     ("touch", "paint", "paints a wall or thing with a brush, long strokes up and down"), ("action", "faint", "back of the hand to the forehead, sways, the knees give way"),
     ("thing", "suitcase", "a big travel suitcase with a handle and two straps"), ("touch", "sniff", "bends down to a thing or person with the nose close to it, one hand on it, twice"),
-    ("action", "shiver", "arms wrapped around the body, the whole body trembles, knees together"), ("place", "garage", "a home garage: workbench with tools on the wall, shelves with boxes, a big rolling door at the back"),
+    ("place", "garage", "a home garage: workbench with tools on the wall, shelves with boxes, a big rolling door at the back"),
     ("touch", "comb", "combs a person's or a pet's hair with one hand, long strokes from the top down"), ("thing", "trash can", "a round metal trash can with a lid and two handles"),
     ("action", "flex", "both arms up and bent, showing the muscles, first one side, then the other"), ("thing", "shovel", "a garden shovel with a wooden handle, held in one hand"),
     ("place", "restaurant", "a small restaurant: tables with white cloths at the back, a counter, lamps, a menu board"), ("touch", "tie up", "both hands go round and round a person or thing with a rope and pull it tight"),

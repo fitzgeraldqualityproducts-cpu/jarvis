@@ -212,6 +212,8 @@ person is saying the words themselves. Whatever somebody picks up, drops, throws
 SHOW THE ACTION ITSELF, never only its topic. A viewer without sound must see what happens. When the words say somebody does something to a thing or a person, that shot has an
 "action": "he tapes a sign on the bathroom door" is him pressing the sheet on that door until it hangs there, never him standing beside a sign; "you put a hammer through the TV"
 is the hammer hitting the screen and the screen breaking. For each shot ask who does it, to exactly which thing, how things were before, what the hands do, and how it ends.
+Plan a performance, not a setting: not "Gus stands by the thermostat" but his hand on the dial, the number going up, his smug face; not "the mailman has the box" but both their hands on it and it changing arms. A character standing in the right place has not done anything yet. What the words say is done is never swapped
+for something easier, and what they say did NOT happen is never shown happening.
 Then follow the things: what was attached, moved, broken or handed over stays so in the next shots, and nothing appears in a hand that nobody picked up or got. What a shot does causes what the next one shows.
 Shots with an "action" may be 5 to 12 words long. The person in "action" is in "cast" too, with the mood; leave their "does" at stand.
 Things that pile up, burn, flood or break stay in that place until "gone", so they first appear in the shot whose words bring them, never before: nothing is given away early.
@@ -233,7 +235,7 @@ gus), upset, with the thing that goes wrong in his hands, on him or right behind
 JSON: {{"scenes": [{{"beat": "beat name", "place": "", "night":
 true, "panic": 1-5 (1 = "this is fine", 5 = screaming; it climbs through the story, and may drop for the last joke), "sfx": "whoosh|pop|hit|rise|none", "shots": [{{"say": "this shot's words, exactly as in the story", "camera": {{"shot",
 "move", "on": "person or spot", "from", "to": "only for pan"}}, "feel", "pause": "short|long, or empty", "stress": "", "cast": [{{"who", "spot", "does", "mood", "then": {{"does", "mood",
-"word"}} (or leave it out), "becomes": "a second mood, or empty", "holds", "looks", "talks": false, "facing", "text": "on the sign or paper they hold", "mess": 0-1 (food splashed on them), "cream": true (only after a cake went in their face)}}], {action}, "things": [{{"kind", "spot", "size", "color", "text", "enters"}}], "gone": [], "lamp_falls": false, "sounds": [{{"noise", "word"}}]}}]}}],
+"word"}} (or leave it out), "becomes": "a second mood, or empty", "holds", "looks", "talks": false, "facing", "text": "on the sign or paper they hold", "body": ["shiver|sweat|wet|tremble|sob" when their body goes through that], "mess": 0-1 (food splashed on them), "cream": true (only after a cake went in their face)}}], {action}, "things": [{{"kind", "spot", "size", "color", "text", "enters"}}], "gone": [], "lamp_falls": false, "sounds": [{{"noise", "word"}}]}}]}}],
 "strong": [8-15 single words from the story to colour in the captions], "music": "10-20 words: instrumental, mood", "caption":
 "TikTok caption, 1-2 short sentences, no swearing", "hashtags": [3-5 without #]{new}}}{fix}"""
 
@@ -720,9 +722,9 @@ does something to a thing or a person, use "action", so it's really seen from be
 can't be drawn, show the person it happens to, reacting. Keep the place, and what the shots around it show. "stays_for_later" = things that the next shots
 still show because this one brought them: keep them, moved or smaller if they are in the way.
 "instruction" = what the picture has to show, decided before any camera; "must_be_visible" = who and what has to be in it. Those stay as they are: find a picture that does it. "wrong" says which part failed and why: change that part, the cause, and
-keep what was right. The same picture again is no answer.
+keep what was right. The same picture again is no answer. "must_happen" = the deed that has to be performed in it, from its start to its result: when it wasn't seen, the new plan needs an "action" that does exactly that, on the right thing, by the right person. Before you answer, look it up under ACTIONS: is it there, and can it be done to that thing? When it isn't, build the same event from the actions that are.
 
-JSON: {{"shots": [{{"shot": number, "camera": {{"shot", "move", "on"}}, "feel", "cast": [{{"who", "spot", "does", "mood", "then": {{"does", "mood", "word"}}, "holds", "looks", "facing", "text"}}],
+JSON: {{"shots": [{{"shot": number, "camera": {{"shot", "move", "on"}}, "feel", "cast": [{{"who", "spot", "does", "mood", "then": {{"does", "mood", "word"}}, "holds", "looks", "facing", "text", "body": []}}],
 {action}, "things": [{{"kind", "spot", "size", "color", "text", "enters"}}], "gone": []}}]}}"""
 
 

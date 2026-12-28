@@ -1,0 +1,117 @@
+"""What somebody's body goes through, whatever else they do: shivering, sweating, dripping wet, trembling, sobbing, or down on their knees (Connor, 2026-12-28: "a character who is cold
+should not simply have a surprised expression").
+
+A gesture ("does") or an action lasts one shot. This lasts: who is freezing goes on shivering while they talk, carry a box or lie, until the words warm them up, and who had a glass of water over
+the head is wet in the next shot too. The plan says it ("body" of somebody in the cast), or the words do. The drawing step (blender_worker.shaken, bodily) puts it on top of any movement.
+
+tidy()    a plan's "body" with only what exists
+told()    who the words say this about
+carry()   the scenes with everybody's state in every shot: c["body"] = {state: how strong, 0-1}, and c["knelt"] for somebody who went down on their knees and never got up
+No Claude calls."""
+import copy
+import re
+
+STATES = {"shiver": "freezing: shoulders up, arms close to the body, all of them trembles, lips and nose turn blue", "sweat": "drops run down a red face", "wet": "soaked, water drips off them",
+          "tremble": "shakes with fear or strain", "sob": "the shoulders jerk with every sob"}
+LATER = .55                     # as strong as this in the shots after the one that tells of it: it's still there, and it isn't the joke any more
+AGAINST = {"shiver": "sweat", "sweat": "shiver"}
+KEPT = ("shiver", "sweat", "wet")                                   # goes on into the next scene; the others end with the moment
+SAYS = {k: re.compile(v, re.I) for k, v in {
+    "shiver": r"\bshiver\w*|\bteeth (?:\w+ )?(?:chatter|rattl|clack)\w*|\bblue (?:\w+ )?lips\b|\blips (?:\w+ ){0,2}blue\b|\bfrostbit\w*|\bfreez(?:ing|es?) (?:to death|your|his|her)\b|"
+              r"\b(?:you're|you are|he's|he is|she's|she is|gus is)(?: \w+){0,2} (?:freezing|frozen|cold)\b(?! (?:people|water|rain|bath|air|street|january|snow|pizza|food|fish))",
+    "sweat": r"\b(?:sweats|sweating|sweaty|drenched in sweat|overheat\w*|burning up)\b", "wet": r"\b(?:soaked|soaking|drenched|dripping(?: wet)?)\b",
+    "tremble": r"\b(?:trembl\w*|quiver\w*|shak(?:es|ing) (?:with|in) (?:fear|rage|terror)|knees (?:\w+ )?(?:knock|buckl|shak)\w*)\b", "sob": r"\b(?:sob|sobs|sobbing|bawl\w*|weep\w*|in tears)\b"}.items()}
+ENDS = {"shiver": re.compile(r"\bwarm(?:s|ed|ing)? (?:\w+ )?(?:up|again)\b|\bfinally warm\b|\bthaw\w*|\bhot (?:bath|shower|chocolate|cocoa)\b|\bby the fire\b", re.I), "sweat": re.compile(r"\bcool(?:s|ed)? (?:down|off)\b", re.I),
+        "wet": re.compile(r"\b(?:dries|dried|dry again|towel\w*)\b", re.I)}
+GETS_UP = re.compile(r"\b(?:stand\w*|stood|gets? up|got up|jump\w*|leap\w*|r[ua]n\w*|walk\w*|ris(?:e|es)|rose|go|goes|went|storm\w*|leav\w*|left|chas\w*)\b", re.I)
+UPPER = ("wave", "panic", "scream", "pour", "hold", "raise", "point", "facepalm", "shrug", "call", "announce", "cry", "laugh", "think", "nod", "shake head", "type", "cut", "eat", "swat", "throw", "drop", "look around", "reach", "stand", "hips", "knock",
+         "shiver", "wipe sweat", "fan")                             # gestures that leave the legs alone, as in blender_worker.UPPER
+STILL = ("stand", "hold", "hips", "look around", "carry", "kneel", "hug", "sit")      # says nothing about the legs: somebody on their knees stays there
+IN_PLACE = ("hide", "shake", "drop", "pat", "rub", "wipe", "feel", "poke", "tap", "clutch", "snap", "kiss", "offer")      # actions somebody on their knees does without getting up
+
+
+def tidy(v):
+    """A plan's "body": a list of states, at most two."""
+    v = [v] if isinstance(v, str) else v if isinstance(v, (list, tuple, dict)) else []
+    same = {"shivering": "shiver", "cold": "shiver", "freezing": "shiver", "sweating": "sweat", "hot": "sweat", "soaked": "wet", "trembling": "tremble", "shaking": "tremble", "sobbing": "sob", "crying": "sob"}
+    got = [same.get(str(k).lower().strip(), str(k).lower().strip()) for k in v]
+    return list(dict.fromkeys(k for k in got if k in STATES))[:2]
+
+
+def menu():
+    """For the planner."""
+    return ("\nBODY: \"body\" of somebody in the cast is what their body goes through while they do anything else, at most two: " + "; ".join(f"{k} ({v})" for k, v in STATES.items()) +
+            ". It lasts by itself through the later shots until the words end it, so say it once, where it starts, also when nobody talks about it: whoever stands in the snow without a coat shivers. Somebody on their knees stays there until they get up.")
+
+
+def told(say, cast, before=""):
+    """{who: [states]}: what the words say about somebody's body."""
+    from builder import acting
+    out = {}
+    for state, rx in SAYS.items():
+        m = rx.search(say)
+        if not m or acting.NOT.search(say[:m.start()]) or re.search(r"\b(?:nobody|whoever|no one)\b[^,.]*$", say[:m.end()], re.I):
+            continue
+        near = [(h.end(), k) for k, r in acting._names().items() for h in r.finditer((before + " " + say[:m.end()])[-90:]) if k in cast]
+        her = [k for k in cast if k == "wife"] if re.search(r"\b(?:her|she)\b", say[:m.end()], re.I) else []
+        who = her[0] if her else max(near)[1] if near else "gus" if "gus" in cast and re.search(r"\b(?:you|your)\b", say, re.I) else cast[0] if len(cast) == 1 else None
+        if who:
+            out.setdefault(who, []).append(state)
+    return out
+
+
+def _soaked(x):
+    """Who gets wet in this shot."""
+    return {a.get("to") if a["do"] == "pour" else a.get("who") for a in x.get("action") or [] if a["do"] == "pour" and a.get("what") in ("glass", "bucket", "bottle") or a["do"] in ("lie", "sit") and a.get("to") == "bathtub"} | {a.get("to") for a in x.get("action") or [] if a["do"] == "lay" and a.get("what") == "bathtub"}
+
+
+def carry(scenes):
+    """See the top. A memory or something imagined changes nothing in what comes after."""
+    from builder import stage
+    out, state, knees, before = [], {}, set(), ""
+    for s in scenes:
+        real = (copy.deepcopy(state), set(knees)) if stage.aside(s) else None
+        state, knees, shots = {} if real else {w: {k: v for k, v in b.items() if k in KEPT} for w, b in state.items()}, set() if real else knees, []
+        for x in s["shots"]:
+            say = x.get("say") or ""
+            if stage.LATER.search(say):
+                state, knees = {}, set()
+            for k, rx in ENDS.items():
+                if rx.search(say):
+                    for b in state.values():
+                        b.pop(k, None)
+            here, cast = [c["who"] for c in x["cast"]], []
+            said = told(say, here, before)
+            busy = {n for a in x.get("action") or [] if a["do"] not in IN_PLACE for n in (a.get("who"), a.get("to"))}
+            for c in x["cast"]:
+                who, mine = c["who"], state.setdefault(c["who"], {})
+                planned = tidy(c.get("body"))
+                now = planned + [k for k in said.get(who, []) if not (AGAINST.get(k) in mine)]      # "that's how you sweat" doesn't warm up somebody who freezes: only the plan does
+                now += ["shiver"] if "shiver" in (c["does"], (c.get("next") or {}).get("does")) and "shiver" not in now else []
+                for k in now:
+                    mine.pop(AGAINST.get(k), None)
+                body = {**mine, **{k: 1.0 for k in now}}
+                mine.update({k: LATER for k in body})
+                if not {"sob", "tremble"} & set(now):               # these pass
+                    for k in ("sob", "tremble"):
+                        body.pop(k, None), mine.pop(k, None)
+                then = (c.get("next") or {}).get("does")
+                c = dict(c, body=body) if body else {k: v for k, v in c.items() if k != "body"}
+                if who in knees and (GETS_UP.search(say) and who == "gus" or who in busy or c["does"] not in (*STILL, *UPPER) or then in ("stand up", *stage.GOES, *stage.FLAT)):
+                    knees.discard(who)
+                if who in knees and c["does"] != "kneel":
+                    c = dict(c, does="kneel", next=c.get("next") if then in UPPER else {"does": c["does"], "mood": None, "word": ""} if c["does"] in UPPER else None)
+                if who in knees:
+                    c["knelt"] = True
+                if who not in busy and ("kneel" in (c["does"], then) and then not in ("stand up", *stage.GOES, *stage.FLAT)):
+                    knees.add(who)
+                cast.append(c)
+            for who in _soaked(x):
+                if who:
+                    state.setdefault(who, {})["wet"] = .8
+            shots.append(dict(x, cast=cast))
+            before = (before + " " + say)[-60:]
+        out.append(dict(s, shots=shots))
+        if real:
+            state, knees = real
+    return out

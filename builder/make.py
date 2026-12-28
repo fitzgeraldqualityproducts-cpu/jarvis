@@ -7,7 +7,7 @@ import time
 
 import numpy as np
 
-from builder import action, basics, blender, compose, db, delivery, feel, noises, options, stage, video_dir
+from builder import action, basics, blender, compose, db, delivery, feel, noises, options, perform, stage, video_dir
 
 VOICE = {"am_liam": .75, "am_fenrir": .25}  # Kokoro voices and how much of each
 SPEED, PITCH = 1.05, 1.0                 # pitch 1.06 = 6% higher, at the same speed
@@ -25,7 +25,8 @@ TAKES = 3                                # times every line is recorded; deliver
 SLOW = 600                               # a take of the whole story that took longer than this many seconds: no more takes
 END = 0.7                                # the last picture holds this long after the last word
 TURNS = 6                                 # rehearsals of one shot at most
-LATER, EARLIER, LEAST = .6, .35, .9         # seconds an action may stay after its words, start before them, and what a neighbour keeps
+LATER, EARLIER, LEAST = .8, .45, .9         # seconds an action may stay after its words, start before them, and what a neighbour keeps
+SHORTEST = 2.0                              # seconds an action is given at least, when the shots beside it can spare them
 SEEN = .6                                # the person a shot is about has their face in the picture this share of the time
 BATCH_S = 6.0                            # seconds of cartoon drawn per turn on the graphics card, so the studio never waits long
 
@@ -307,12 +308,12 @@ def room(shots, said):
         at.append(0.0 if not at else said["words"][min(k, len(said["words"]) - 1)][0] - .04)
         k += len(x["say"].split())
     at.append(said["seconds"])
-    needs = [action.seconds_for(x) for x in shots]
+    needs = [max(action.seconds_for(x), SHORTEST) if any(not a.get("kept") for a in x.get("action") or []) else 0 for x in shots]      # under two seconds nobody sees a hand reach, touch and something change
     for i, need in enumerate(needs):
         for side, most in ((1, LATER), (-1, EARLIER)):
             lacks, j = need - (at[i + 1] - at[i]), i + side
-            if lacks > .05 and 0 <= j < len(shots) and not needs[j] and not shots[j].get("pause"):
-                more = min(lacks, most, at[j + 1] - at[j] - LEAST)
+            if need and lacks > .05 and 0 <= j < len(shots) and not shots[j].get("pause"):
+                more = min(lacks, most, at[j + 1] - at[j] - max(LEAST, needs[j]))      # a neighbour with an action of its own gives only what it doesn't need
                 if more > 0:
                     at[i + (side > 0)] += side * more
     return at
@@ -363,7 +364,7 @@ def sides(shots):
 
 def missing(x):
     """What the words say somebody does and no action of the shot shows, for the picture check."""
-    return [f"nobody is seen doing it: {p}" for p in action.problems(x, x["place"]) if p.startswith("the words say")]
+    return [f"nobody is seen doing it: {p}" for p in action.problems(x, x["place"]) if p.startswith("the words say")] + [f"nobody is seen doing it: {p}" for p in perform.lacks(x, x["place"])]
 
 
 def plainer(x):
@@ -675,5 +676,5 @@ def make(video_id, beat=lambda s: None):
         db.merge_meta(video_id, acting=acting.relevance(script), delivery=said.get("delivery"), rehearsal=seen or None)
     from builder import beats
     db.merge_meta(video_id, sound=note, timing=said["how"], shots=[{"from": x["from_"], "seconds": x["seconds"], "say": x["say"],
-                                                                    "place": x["place"], "feel": x.get("feel"), "shows": x["shows"] or _shows(x), "plan": action.plan(x), **{k: x[k] for k in ("big", "joke", "skipped", "beat") if x.get(k)}, **({"asks": beats.asks(x)} if x.get("beat") else {})} for x in shots])
+                                                                    "place": x["place"], "feel": x.get("feel"), "shows": x["shows"] or _shows(x), "plan": action.plan(x), **{k: x[k] for k in ("big", "joke", "skipped", "beat", "kind", "refused") if x.get(k)}, **({"asks": beats.asks(x)} if x.get("beat") else {}), **({"lacks": l} if (l := perform.lacks(x, x["place"])) else {})} for x in shots])
     return out

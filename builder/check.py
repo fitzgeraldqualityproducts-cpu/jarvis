@@ -16,6 +16,7 @@ import numpy as np
 from builder import action, artist, ask, audit, beats, continuity, db, diagnose, export, quality, stage, video_dir
 
 PASS = 6
+KIND_SAID = {"missing action": "the action isn't shown", "incorrect action": "another action is shown than the words tell", "incomplete action": "the action isn't shown to its end", "incorrect character": "the wrong character does it", "incorrect physical interaction": "they don't really touch or move it"}
 PART = 24                       # shots looked at in one call: with a whole video in one, the marks were hasty
 PROMPT = """These sheets show two or three stills from each shot of a finished 3D cartoon TikTok, in order: 3a is early in shot 3, 3b is later in it. The big
 words on each still are a caption that changes with every spoken word. All its shots, with their words and what was meant:
@@ -26,9 +27,10 @@ Go through the shots one by one: does the picture show what the words say? Is th
 fits? Is it well framed: is the face or the action free and big enough? Do a and b differ, or does somebody stand frozen who shouldn't (a deadpan or stunned moment may be
 still)? Does it fit the shots around it (same place, same things, same mess)? A shot that shows the wrong action is a failure.
 "instruction" = what a viewer has to see in the shot, decided before any camera; "must_be_visible" = who and what for. The right people and things standing around isn't enough: it has to happen.
-A shot with "must_show" has three stills: before, during and after an action. Look at them without the words first, then ask:
+"must_happen" = the deed that has to be PERFORMED: somebody starts it, moves, touches the thing, and it changes. A character who is there, beside the right thing, with the right face, has not done it: then questions 3 and 7 are a no.
+A shot with "must_show" or "must_happen" has three stills: before, during and after an action. Look at them without the words first, then ask:
 {questions}
-"actions": the shots where an answer is no, with the numbers of those questions. A caption or a pose caught halfway is no reason.
+"actions": every shot with "must_show" or "must_happen" where an answer is no, with the numbers of those questions. A caption or a pose caught halfway is no reason.
 {weight}
 "fault": asset (the kit has no drawing of a thing or place it needs) | relationship (the drawings are there but not joined: beside instead of on, a second person instead of what somebody wears, two of one thing) | camera (right, but hidden, cut off, too small, under the caption) | acting (wrong gesture or face) | plan (it was planned as something else than the instruction: wrong person, thing or place) | timing (right, but too early or too late for its words) | character (the wrong person, or one too few or too many) | place (somewhere else than the story is) | continuity (it was left another way in the shots before) | position (wrong spot, distance or direction).
 A shot with "must_be_clear" is one the story stands on: when somebody who can't hear the words wouldn't get that from it, it's critical.
@@ -136,6 +138,11 @@ def _pasted(tiles, folder, name, across=6, down=4):
     return files
 
 
+def _does(s):
+    """Is something done in this shot, whether it was planned as an action or only told?"""
+    return any("action" in p for p in s.get("plan") or []) or bool((s.get("asks") or {}).get("must_happen"))
+
+
 def sheets(path, shots, folder, only=None, name="look", at=(.22, .82), acted=(.12, .5, .92)):
     """Numbered stills out of the finished video, an early and a late one per shot and three of an action, 24 on a sheet. only = these shot numbers."""
     import cv2
@@ -143,7 +150,7 @@ def sheets(path, shots, folder, only=None, name="look", at=(.22, .82), acted=(.1
     for i, s in enumerate(shots, 1):
         if only is not None and i not in only:
             continue
-        moments = acted if len(at) > 1 and any("action" in p for p in s.get("plan") or []) else at
+        moments = acted if len(at) > 1 and _does(s) else at
         for u, part in zip(moments, "abc" if len(moments) > 1 else " "):
             cap.set(cv2.CAP_PROP_POS_MSEC, 1000 * (s["from"] + s["seconds"] * u))
             ok, f = cap.read()
@@ -216,7 +223,7 @@ def judged(shot, problems, row=None):
             weight = "minor"                                        # everything that counts is there: no reason to throw the picture away
         out.append({"level": audit.level(weight), "weight": weight, "what": str(p.get("what") or "")[:240], **({"fault": p["fault"]} if p.get("fault") in diagnose.KINDS else {})})
     if row and not any(p["level"] == "major" for p in out):
-        low = audit.failed(row, big)
+        low = audit.failed(row, big, deed=_does(shot))
         if low or lost and (big or len(lost) == len(points)):
             text = "; ".join(t for t in (audit.told(row, low) if low else row["why"], "can't be seen: " + ", ".join(lost) if lost else "") if t)
             out.append({"level": "major", "weight": "critical" if big and (lost or {"narration", "action", "comedy"} & set(low)) else "failure", "what": text[:240], "fault": audit.FAULT[low[0]] if low else "acting"})
@@ -245,12 +252,14 @@ def _part(shots, numbers, folder):
             probs[n].append({"weight": "failure", "what": next((p.get("what") for p in probs[n]), "the picture doesn't show what the words say")})
     for r in of("actions"):
         n, no = r["shot"], [q for q in r.get("no") or [] if isinstance(q, int) and 1 <= q <= len(action.QUESTIONS)] if isinstance(r.get("no"), list) else []
-        if not no or not any("action" in p for p in shots[n - 1].get("plan") or []):
+        if not no or not _does(shots[n - 1]):
             continue
         failed[n] = no
         if set(no) & set(action.MUST) and not broken(n):        # it doesn't show the action: drawn again
-            probs[n].append({"weight": "failure", "what": ("the action isn't shown: " + (str(r.get("what") or "") or action.QUESTIONS[no[0] - 1]))[:240]})
-    return {n: {"problems": judged(shots[n - 1], probs[n], marks.get(n)), **({"audit": marks[n]} if n in marks else {}), **({"fits": fits[n]} if n in fits else {}), **({"no": failed[n]} if n in failed else {}),
+            probs[n].append({"weight": "failure", "what": (KIND_SAID.get(action.kind_of(no), "the action isn't shown") + ": " + (str(r.get("what") or "") or action.QUESTIONS[no[0] - 1]))[:240]})
+    fault = lambda n: next((p.get("fault") for p in probs[n] if _weight(p) in audit.BROKEN), "")      # noqa: E731
+    kinds = {n: k for n in numbers if _does(shots[n - 1]) and (k := action.kind_of(failed.get(n), fault(n)))}
+    return {n: {"problems": judged(shots[n - 1], probs[n], marks.get(n)), **({"audit": marks[n]} if n in marks else {}), **({"fits": fits[n]} if n in fits else {}), **({"no": failed[n]} if n in failed else {}), **({"kind": kinds[n]} if n in kinds else {}),
                 "missing": of("missing")} for n in numbers}
 
 
@@ -306,7 +315,7 @@ def look(video_id, whole=True, beat=lambda s: None):
             if m.get("shot") in broken or not broken:
                 wishes.setdefault(json.dumps(m, sort_keys=True), m)
     return {"score": row["score"], **({"audit": {str(n): r for n, r in marks.items()}, "marks": audit.average(marks)} if marks else {}), "problems": sorted(probs, key=lambda p: p["shot"]),
-            "actions": {"shown": sum(any("action" in p for p in s.get("plan") or []) for s in shots), "failed": failed}, "fits": round(sum(r.get("fits", 8.0) for r in seen.values()) / max(1, len(shots)), 1),
+            "actions": {"shown": sum(any("action" in p for p in s.get("plan") or []) for s in shots), "failed": failed, "kinds": {str(n): r["kind"] for n, r in seen.items() if r.get("kind")}}, "fits": round(sum(r.get("fits", 8.0) for r in seen.values()) / max(1, len(shots)), 1),
             "variety": row["variety"], "arc": row["arc"], "looked": len(seen), "missing": list(wishes.values())[:artist.MOST],
             "ok": row["score"] >= PASS and sum(p["level"] == "major" for p in probs) <= 1 and not any(p.get("weight") == "critical" for p in probs)}
 
