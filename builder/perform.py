@@ -7,6 +7,7 @@ try_it() ... more choreographies: a door that stays locked, a dial that changes 
 steps()     an action in six steps (start, initiation, movement, contact, result, end), for the planner's instruction and for whoever checks the pictures
 lacks()     what a planned shot doesn't perform though the story says it happens, and why
 No Claude calls."""
+import math
 import re
 
 # where on a body: (side, forward, up) in metres on somebody of normal height, and how high that is on somebody else (0 feet - 1 top), with how far round from their front
@@ -223,20 +224,83 @@ def lay(S, a, t, end, place):
     S.see += [(*stand, 1.65), (sx, sy, 1.75), (base[0] - wide / 2, base[1], .1), (base[0] + wide / 2, base[1], .4)]
 
 
+def plant(S, a, t, end, place):
+    """A sign on its post goes into the ground: both hands on top of the board, two hard shoves, it stands, and the hands are dusted off (cartoon 38: she sold her house and only stood beside the sign)."""
+    from builder import action
+    who, kind = a["who"], a["what"]
+    o = S.objects[kind]
+    o["size"], o["rot"] = PLANTED, [0, 0, 0]
+    o["text"] = a.get("text") or o["text"] or ("FOR SALE" if re.search(r"\bs(?:ale|ell|old)\w*\b", S.shot.get("say") or "", re.I) else "")
+    S.has.pop(who, None)
+    o["events"] = [e for e in o["events"] if e["do"] != "held"]
+    x, y = S.at(who)
+    k = 1 if x <= .1 else -1
+    spot = (max(-.75, min(.75, x + k * .6)), LAWN if place == "street" else min(y, .3) - .1)
+    stand, turn = (spot[0] - k * .56, spot[1] + .1), k * 48
+    S.go(who, [[0, *stand, turn], [round(t + .1, 3), *stand, turn]])
+    plan = action.fit([("aim", .5, .15, True), ("shove", .9, .6, False), ("dust", .9, .3, True)], end - t, action._word(S, a, t, end))
+    a0, a1 = t + plan["shove"][0], t + plan["shove"][1]
+    top = action.size(kind)[2] * PLANTED
+    downs = [(0, .2), (a0 + .06, .2), (a0 + (a1 - a0) * .4, .02), (a0 + (a1 - a0) * .62, .05), (a1, -.16)]      # up, first shove, up on the toes, second shove
+    o["at"] = [round(spot[0], 3), round(spot[1], 3), .2]
+    for (_, was), (at, z) in zip(downs, downs[1:]):
+        if was != z:
+            S.event(kind, max(.02, at - .14), "rest", at=[round(spot[0], 3), round(spot[1], 3), z], rot=[0, 0, 0])
+    done = plan.get("dust", (0, 0))[0] and t + plan["dust"][0]
+    for s, along in (("R", .3 if k > 0 else .06), ("L", .06 if k > 0 else .3)):
+        spot_ = lambda z: action._w(spot[0] - k * along, spot[1] - .01, z + top)      # noqa: E731
+        S.hand(who, s, *[(max(0, at - (.06 if z != was else 0)), spot_(z)) for (_, was), (at, z) in zip([downs[0], *downs], downs)])
+        if done:                                                    # two claps
+            w = -1 if s == "R" else 1
+            S.hand(who, s, *[(done + .22 + .13 * i, action._b(w * (.04 if i % 2 else .13), -.4, 1.05 + (.05 * w if i % 2 else 0))) for i in range(5)], *([(done + .95, None)] if done + 1 < S.n else []))
+    S.beats(who)["lean"] = [[0, .05], [round(a0, 3), 0], [round(a0 + (a1 - a0) * .4, 3), .3], [round(a0 + (a1 - a0) * .62, 3), .1], [round(a1, 3), .42], [round(min(S.n, a1 + .4), 3), 0]]
+    S.touch(a1 - .03, who, "both", kind, at=(spot[0] - k * .18, spot[1] - .01, top - .16))
+    S.look(who, (0, [*spot, top]), (a1, [*spot, .4]), (min(S.n, a1 + .3), "camera"))
+    S.keys.append(((*spot, .68 * PLANTED - .16), S.n))
+    S.see += [(spot[0] + k * .45, spot[1], top + .1), (spot[0], spot[1], .02), (*stand, 1.7 * S.h(who)), (stand[0] - k * .3, stand[1], .9)]
+
+
+def stroke(S, a, t, end, place):
+    """Down on the knees, both palms flat on the floor, and over it, slowly."""
+    from builder import action
+    who = a["who"]
+    c = S.cast[who]
+    turn = max(-35, min(35, S.turn(who))) if abs(S.turn(who)) > 12 else 28      # half from the side: the hands and the floor show, and the face too
+    if "beats" not in c:
+        c.update(does="kneel", turn=turn)
+        c.pop("next", None)
+    x, y = S.at(who)
+    r = math.radians(turn)
+    at = lambda side, fwd: action._w(x + math.cos(r) * side + math.sin(r) * fwd, y + math.sin(r) * side - math.cos(r) * fwd, .05)      # noqa: E731
+    down = t + max(.4, min(.7, (end - t) * .35))
+    for s, w in (("R", -.17), ("L", .17)):
+        n = max(1, int((S.n - down) / .4))
+        S.hand(who, s, (t + .12, None), (down, at(w, .42)), *[(down + .4 * i, at(w * (1.7 if i % 2 else 1), .47 if (i % 2) == (s == "R") else .37)) for i in range(1, n + 1)])
+    S.beats(who)["lean"] = [[round(t + .1, 3), 0], [round(down, 3), 1.0], [S.n, 1.0]]
+    S.touch(down + .03, who, "R", "floor", at=at(-.17, .42)["w"])
+    S.look(who, (t, [x + math.sin(r) * .6, y - math.cos(r) * .6, .1]), (min(S.n, down + .7), "camera"))
+    S.keys.append(((x + math.sin(r) * .5, y - math.cos(r) * .5, .06), S.n))
+    S.see += [(x - .4, y, 1.3), (x + .45, y, 1.3), (x + math.sin(r) * .7, y - math.cos(r) * .7, .02)]
+
+
 def seat_turn(S, who):
     b = (S.cast[who].get("beats") or {}).get("root")
     return b[-1][3] if b else 80
 
 
-ACTS = {"try": try_it, "set": set_it, "offer": offer, "clutch": clutch, "unfold": unfold, "lay": lay}
+ACTS = {"try": try_it, "set": set_it, "offer": offer, "clutch": clutch, "unfold": unfold, "lay": lay, "plant": plant, "stroke": stroke}
 VERBS = {"try": ("to", "rattles at", ("knock", "pull")), "set": ("to", "turns", ("reach", "press")), "offer": ("what to", "holds out", ("hold", "reach")), "clutch": ("what", "presses to the chest:", ("hug", "carry", "hold")),
-         "unfold": ("what", "unfolds", ("raise", "pull", "hold")), "lay": ("what to", "lays", ("carry",))}
-WORDS = {"try": 5, "set": 5, "offer": 5, "clutch": 3, "unfold": 4, "lay": 5}
+         "unfold": ("what", "unfolds", ("raise", "pull", "hold")), "lay": ("what to", "lays", ("carry",)), "plant": ("what", "pushes into the ground:", ("shove", "hammer")), "stroke": ("to", "kneels down and strokes", ("crawl", "rub"))}
+WORDS = {"try": 5, "set": 5, "offer": 5, "clutch": 3, "unfold": 4, "lay": 5, "plant": 5, "stroke": 5}
+LAWN = 1.75                      # how far back the grass begins in the street
+PLANTED = 1.45                   # a sign in a lawn is bigger than one held up
+OUTSIDE = ("lawn", "grass", "yard", "front yard", "garden", "ground", "dirt", "snow", "flower bed")
 ALSO = {"rattle": "try", "try to open": "try", "tries": "try", "pull at": "try", "turn": "set", "turn up": "set", "turn down": "set", "adjust": "set", "hold out": "offer", "show": "offer", "present": "offer", "cradle": "clutch", "hold tight": "clutch", "open up": "unfold", "lay down": "lay", "lower": "lay", "dump": "lay",
         "touch": "feel", "check": "feel", "rub clean": "wipe", "comfort": "pat"}
 MENU = """
 MORE that is really acted out: try (to: door or window that stays locked: the handle is pulled and rattles, it does NOT open) | set (to: thermostat; text: the new number, like "73": a hand turns the dial and the number changes, and stays so) |
-  offer (what, to: person: held out, not taken) | clutch (what: pressed to their own chest with both arms) | unfold (what: paper; text: what can be read on it) | lay (what: bathtub or bed, to: person: puts them into it).
+  offer (what, to: person: held out, not taken) | clutch (what: pressed to their own chest with both arms) | unfold (what: paper; text: what can be read on it) | lay (what: bathtub or bed, to: person: puts them into it) |
+  plant (what: sign; text: what it says, like "FOR SALE": its post is pushed into the lawn with both hands and it stands there from then on; only outside) | stroke (to: floor: down on the knees, both palms over the floor).
 ONE'S OWN BODY: feel, rub, wipe, scratch, slap, pat, tap, poke, hug, pour and put can be done to oneself: "to": "own forehead" (or own head, cheek, mouth, neck, arm, chest, belly, knee); pour over "own head" soaks them. On somebody else say whose: "to": "gus's forehead".
 PERFORM IT: what the words tell is DONE by a body in this picture, from the first movement to the result: he walks to the thermostat, his hand goes onto it, turns it, the number changes, he smirks. Never stand somebody beside the thing instead, never swap the action for another one because it's easier, never show
 something happening that the words say did NOT happen. If the exact action isn't on these lists, build it from the closest ones that touch the same thing with the same result."""
@@ -254,7 +318,7 @@ def steps(a, plan):
         return {"starts": plan.get("before") or f"{name(what or to)} is there, whole", "changes": plan["action"], "ends": plan["after"]}
     self_ = to == who
     spot = f"{'their own' if self_ else name(to) + chr(39) + 's'} {a['part']}" if a.get("part") else name(thing)
-    limb = "foot" if do in ("kick",) else "body" if do in ("sit", "lie", "break through", "pile on", "get stuck", "lean out", "get on", "climb on") else "both hands" if do in ("push", "drag", "shake", "carry", "lift", "clutch", "unfold", "lay", "lean on", "search", "scrub") else f"the {a['with']}" if a.get("with") else "hand"
+    limb = "foot" if do in ("kick",) else "body" if do in ("sit", "lie", "break through", "pile on", "get stuck", "lean out", "get on", "climb on") else "both hands" if do in ("push", "drag", "shake", "carry", "lift", "clutch", "unfold", "lay", "plant", "stroke", "lean on", "search", "scrub") else f"the {a['with']}" if a.get("with") else "hand"
     if what and to and do in ("give", "put", "attach", "throw", "pour", "offer"):
         moves, touches = f"{name(what)} goes with the hand to {spot}", {"give": f"both have a hand on {name(what)}", "throw": f"{name(what)} hits {spot}", "pour": f"the water lands on {spot}", "offer": f"{name(what)} is held out close to {name(to)}"}.get(do, f"{name(what)} is on {spot}")
     else:
@@ -269,19 +333,24 @@ def _people():
 
 # ------------------------------------------------------------------------------------------ what a shot doesn't perform
 def lacks(x, place):
-    """[why] this shot doesn't act out what the story says happens in it."""
+    """[why] this shot doesn't act out what the story says happens in it. Only who does it counts: a wife who cheers doesn't put the mother's sign in the lawn (cartoon 38, shot 27)."""
     from builder import action, beats, recorded
     out = [f"\"{r['do']}\" was planned but can't be drawn like this: {r['why']}" for r in x.get("refused") or []]
-    if place in ("town", "space") or x.get("kind") not in ("action", "consequence", "problem") or not x.get("deed"):
+    thing = action._name(x.get("object"))
+    if place in ("town", "space") or not x.get("deed") or x.get("kind") not in ("action", "consequence", "problem"):
         return out
-    done = [a for a in x.get("action") or [] if not a.get("kept")]
-    moving = [d for c in x["cast"] for d in (c["does"], (c.get("next") or {}).get("does")) if d and d not in beats.IDLE]
+    doer = x.get("doer") if x.get("doer") in _people() else None
+    mine = [c for c in x["cast"] if not doer or c["who"] == doer]
+    done = [a for a in x.get("action") or [] if not a.get("kept") and (not doer or not a.get("who") or doer in (a["who"], a.get("to")))]
     if done or any(t.get("enters") for t in x["things"]) or x.get("lamp_falls") or x.get("on_phone"):
         return out
+    moving = [d for c in mine for d in (c["does"], (c.get("next") or {}).get("does")) if d and d not in beats.IDLE]
+    has = [action._name(c["holds"]) for c in mine if c["holds"]]
+    held = thing in has or any(re.search(rf"\b{re.escape(c['holds'])}\b", x.get("touch") or "", re.I) for c in mine if c["holds"])
+    bare = bool(thing) and thing in action.SIZES and not held       # they do something with a thing, and it isn't in the picture's hands
     said = action.asked(x["say"])
-    if not moving or x.get("touch") and not set(moving) & {"hug", "carry", "eat", "type", "call", "cut", "climb", "hang", "sleep", *recorded.MOVES} and not any(c["holds"] and re.search(rf"\b{re.escape(c['holds'])}\b", x["touch"], re.I) for c in x["cast"]):
+    if not moving or x.get("touch") and not held and (bare or not set(moving) & {"hug", "carry", "eat", "type", "call", "cut", "climb", "hang", "sleep", *recorded.MOVES}):
         what = ", ".join(dict.fromkeys(moving)) or "standing and gesturing"
-        out.append(f"the story says \"{x['deed']}\"" + (f" ({x['touch']})" if x.get("touch") else "") + f", but nobody performs it: there is only {what}" + (f". Use \"action\": {said[0]}" if said else ". Give it an \"action\" with who does what to which thing"))
+        out.append(f"the story says \"{x['deed']}\"" + (f" ({x['touch']})" if x.get("touch") else "") + f", but {doer or 'nobody'} {'does not perform' if doer else 'performs'} it: there is only {what}" +
+                   (f". Use \"action\": {said[0]}" if said else f". Give it an \"action\" with who does what to which thing" + (f", or {doer or 'them'} the {thing} to hold (\"holds\") when they only carry it" if bare else "")))
     return out
-
-

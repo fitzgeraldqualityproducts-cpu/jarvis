@@ -29,7 +29,7 @@ VERBS.update(perform.VERBS)
 ALONE = ("explode", "run over", "land on", *relations.ALONE)       # the thing does it, nobody has to
 # what a thing measures: width, depth, height, and how high its middle is above its own origin
 SIZES = {"notice": (.54, .02, .36, 0), "sign": (.56, .04, .84, .42), "paper": (.36, .02, .44, .16), "phone": (.08, .02, .15, 0), "remote": (.07, .03, .2, .03), "hammer": (.27, .13, .44, .07), "pan": (.27, .45, .05, .02),
-         "bottle": (.09, .09, .35, .17), "glass": (.08, .08, .2, .1), "vase": (.25, .25, .37, .18), "bucket": (.25, .25, .22, .11), "cake": (.3, .3, .25, .12), "pizza": (.4, .4, .03, .02), "money": (.18, .1, .04, .02),
+         "bottle": (.09, .09, .35, .17), "glass": (.08, .08, .2, .1), "vase": (.25, .25, .37, .18), "pillow": (.52, .2, .36, .18), "bucket": (.25, .25, .22, .11), "cake": (.3, .3, .25, .12), "pizza": (.4, .4, .03, .02), "money": (.18, .1, .04, .02),
          "slipper": (.14, .32, .1, .03), "cookie": (.16, .16, .03, .01), "knife": (.03, .04, .3, .07), "duck": (.25, .3, .28, .14), "cat": (.3, .45, .45, .22), "dog": (.35, .5, .5, .25), "clock": (.28, .12, .36, .17),
          "cone": (.5, .5, .2, .1), "parcel": (.42, .34, .32, .16), "boxes": (.6, .5, .9, .45), "pizza boxes": (.45, .45, .6, .3), "printer": (.8, .6, 1.0, .5), "tv": (1.15, .42, 1.16, .58), "toilet": (.5, .75, .85, .42), "bathtub": (1.9, .94, .6, .3),
          "chair": (.7, .7, 1.1, .5), "stool": (.42, .42, .55, .28), "couch": (2.0, .85, .9, .45), "bed": (2.05, 1.0, .9, .4), "toast": (.14, .05, .14, .07), "megaphone": (.25, .4, .25, 0), "ladder": (.5, .3, 2.0, 1.0),
@@ -44,7 +44,7 @@ FURNITURE = {"bathroom": {"toilet": (1.75, 1.35, 0), "bathtub": (-1.0, 1.25, 0)}
 MOVABLE = ("toilet", "bathtub", "couch", "table", "fridge", "water cooler")                                    # drawn as things of their own when something happens to them
 SEAT = {"toilet": (0, -.16, .47), "couch": (.45, -.18, .56), "chair": (0, -.05, .5), "bathtub": (-.42, 0, .2), "bed": (.0, -.3, .44), "table": (0, 0, .39), "boxes": (0, 0, .9), "stool": (0, 0, .55)}
 FLOOR = ("floor", "ground")
-SAID_AS = {"sign": "notice", "note": "notice", "poster": "notice", "tub": "bathtub", "bath": "bathtub", "television": "tv", "sofa": "couch", "front door": "door", "bathroom door": "door", "controller": "remote", "flying couch": "couch", "falling couch": "couch", "van": "truck", "heat": "thermostat", "heating": "thermostat", "thermostat dial": "thermostat", "dial": "thermostat", "wall thermostat": "thermostat", "heater dial": "thermostat"}
+SAID_AS = {"sign": "notice", "note": "notice", "poster": "notice", "tub": "bathtub", "bath": "bathtub", "television": "tv", "sofa": "couch", "cushion": "pillow", "front door": "door", "bathroom door": "door", "controller": "remote", "flying couch": "couch", "falling couch": "couch", "van": "truck", "heat": "thermostat", "heating": "thermostat", "thermostat dial": "thermostat", "dial": "thermostat", "wall thermostat": "thermostat", "heater dial": "thermostat"}
 ON_HEAD = ("bucket", "pan", "cone", "cake", "pizza", "slipper", "duck", "cat", "vase", "boxes", "parcel", "toast", "cookie", "money", "paper", "clock")      # what can be put on somebody's head, and stays there
 BREAKS = ("smash", "explode")
 HOLE = 2.4                       # a hole somebody makes in a wall: big enough to look through
@@ -169,6 +169,12 @@ def tidy(rows, cast, things, place, spots, people, refused=None):
             do, what, to, r = "shake", None, what, dict(r, what=None, ends="shakes")
         if do == "open" and to == "door" and "kick" in " ".join(str(r.get(k) or "") for k in ("ends", "with")).lower():
             do, tool, r = "kick", None, dict(r, ends="opens")
+        if str(r.get("what") or r.get("to") or "").lower().split()[-1:] == ["sign"] and (do == "plant" or do in ("put", "push", "attach", "press", "hit") and _name(r.get("to")) in perform.OUTSIDE):
+            do, what, to, tool = "plant", "sign", None, None        # on its post in the lawn, not a sheet of paper on the ground
+        if to in FLOOR and do in ("feel", "rub", "pat", "wipe", "scratch", "tap", "scrub", "kiss"):
+            do = "stroke"
+        elif do == "stroke" and to not in FLOOR:
+            do = "pat"
         if do == "lay":
             what, to = (to, what) if what in people else (what or "bathtub", to)
         if do == "lie" and who and to in people and what in ("bathtub", "bed"):
@@ -230,6 +236,9 @@ def tidy(rows, cast, things, place, spots, people, refused=None):
             continue
         if do == "set" and to != "thermostat" or do == "try" and to not in ("door", "window") or do in ("offer", "lay") and (to not in people or to == who) or do == "lay" and what not in ("bathtub", "bed") or do in ("clutch", "unfold", "offer") and size(what)[2] > .7:
             no(asked_for, f"it can't be done with {' and '.join(k for k in (what, to) if k) or 'nothing'}")
+            continue
+        if do == "plant" and (what != "sign" or place in FURNITURE):
+            no(asked_for, "only a sign goes into the ground, and only outside")
             continue
         if do == "hide" and size(what)[2] > .5:
             no(asked_for, f"the {what} is too big to go under clothes")
@@ -793,6 +802,8 @@ def _after(a, world, pose, place, here):
         _entry(world, to, place, on="wall", **({"text": a["text"]} if a.get("text") else {}))
     elif do in ("offer", "clutch", "unfold"):
         _entry(world, what, place, held=who, on=None)
+    elif do == "plant":
+        _entry(world, what, place, held=None, on=None, spot="right", size=perform.PLANTED)
     elif do == "lay":
         pose[to] = {**{k: a.get(k) for k in ("ends", "with", "text", "word")}, "who": to, "do": "lie", "to": what, "what": None}
         if what in MOVABLE and what not in FURNITURE.get(place, {}):
@@ -1134,7 +1145,7 @@ def direct(order, shot, seconds, spots, place):
             if .5 < c["at"][0] < 1.55 and -.5 < c["at"][1] < .55:
                 c["at"][1] = -.62
     # things of this shot that the choreography takes over
-    order["props"] = [p for p in order["props"] if SAID_AS.get(p["kind"], p["kind"]) not in names or p.get("face")]
+    order["props"] = [p for p in order["props"] if not {p["kind"], SAID_AS.get(p["kind"], p["kind"])} & names or p.get("face")]
     if names & {"notice"}:
         order["props"] = [p for p in order["props"] if p["kind"] not in ("sign", "tag") or p.get("text") not in {w.get("text") for w in world}]
     for w in sorted(world, key=lambda w: (w["kind"] not in WALLED, bool(w.get("on")))):
@@ -2673,7 +2684,7 @@ def plan(shot):
         line = f"{a['who'] or the(what or to)} {said}" + (f" {the(what)}" if what and a["who"] else "") + (f" {'to' if a['do'] in ('give', 'offer') else 'in' if a['do'] == 'lay' else 'on' if a['do'] in ('attach', 'put', 'pour') else 'at' if a['do'] == 'throw' else ''} {the(to) + ("'s foot" if a["do"] == "run over" else "")}" if to and (a["who"] or what) else "")
         line = " ".join(line.split()) + (f" with the {a['with']}" if a.get("with") else "")
         after = {"attach": f"the {what} stays on {the(to or '')}", "pick up": f"{a['who']} holds the {what}", "tear off": f"{a['who']} holds the {what}", "give": f"{to} holds the {what}", "smash": f"the {to} is broken", "explode": f"the {to} is destroyed",
-                 "open": f"the {to} is open", "try": f"the {to} is still shut", "set": f"the {to} shows {a.get('text') or 'another number'}", "offer": f"{a['who']} holds the {what} out to {to}", "clutch": f"{a['who']} hugs the {what}", "unfold": f"the {what} is open" + (f" and says {a['text']}" if a.get("text") else ""), "lay": f"{to} lies in the {what}", "kick": f"the {to} flies open" if to == "door" and "open" in (a["ends"] or "") else "", "close": f"the {to} is shut", "slam": f"the {to} is shut", "sit": f"{a['who']} sits", "lie": f"{a['who']} lies in it", "get stuck": f"{a['who']} is stuck halfway",
+                 "open": f"the {to} is open", "try": f"the {to} is still shut", "set": f"the {to} shows {a.get('text') or 'another number'}", "offer": f"{a['who']} holds the {what} out to {to}", "clutch": f"{a['who']} hugs the {what}", "unfold": f"the {what} is open" + (f" and says {a['text']}" if a.get("text") else ""), "lay": f"{to} lies in the {what}", "plant": "the sign stands in the ground by itself" + (f" and says {a['text']}" if a.get("text") else ""), "stroke": f"{a['who']} is on their knees, both palms on the floor", "kick": f"the {to} flies open" if to == "door" and "open" in (a["ends"] or "") else "", "close": f"the {to} is shut", "slam": f"the {to} is shut", "sit": f"{a['who']} sits", "lie": f"{a['who']} lies in it", "get stuck": f"{a['who']} is stuck halfway",
                  "throw": f"the {what} hits {the(to or '')}", "put": f"the {what} lies there", "drop": f"the {what} lies on the floor", "hide": f"the {what} is gone, under {a['who']}'s clothes", "snap": f"half of the {what} in each hand", "run over": f"the wheel stands on {to}'s foot and {to} screams", "land on": f"{to} lies under the {what}, only head and arms out",
                  "break through": "the door lies flat on the floor and they are in the room", "pile on": f"{to} lies at the bottom of the heap with the others on top",
                  "kiss": f"{a['who']}'s lips are on {the(to or '')}", "lean out": f"{a['who']} is seen in the window"}.get(a["do"]) or a["ends"] or (moves.get(a["do"]) or {}).get("after") or f"{the(to or '')} reacts"

@@ -1945,6 +1945,18 @@ def vase(at, parent=None, rot=(0, 0, 0), color="#4a78c8"):
     return e
 
 
+def pillow(at, parent=None, rot=(0, 0, 0), color="#f7f4ee"):
+    """A bed pillow standing on its long side: plump, its corners pulled out, stripes on it."""
+    e, m = empty(at, parent, rot), mat(color, .95)
+    ball((.25, .095, .165), (0, 0, .18), m, e), box((.47, .07, .3), (0, 0, .18), m, e, bevel=.035)
+    for x in (-1, 1):
+        for z in (-1, 1):
+            ball((.035, .02, .035), (x * .222, 0, .18 + z * .138), m, e, seg=16)
+    for k in (-.13, 0, .13):
+        ball((.012, .097, .15), (k, 0, .18), mat("#7fa6d6", .95), e, seg=20)
+    return e
+
+
 def cone(at, parent=None, rot=(0, 0, 0), color="#eaf3fb"):
     """The plastic cone from the vet, open to the top; its origin is where the neck goes through."""
     e = empty(at, parent, rot)
@@ -2109,7 +2121,7 @@ THINGS = {"bottle": bottle, "glass": glass, "slipper": slipper, "bucket": bucket
           "money": money, "cake": cake, "sign": sign, "boxes": boxes, "parcel": parcel, "pizza boxes": pizza_boxes, "ladder": ladder, "cat": cat, "duck": duck, "hole": hole, "car": car,
           "police car": police_car, "truck": truck, "toast": toast, "paper": paper, "screen": screen, "printer": printer,
           "megaphone": megaphone, "dog": dog, "beam": beam, "cookie": cookie, "chair": chair, "clock": clock, "thermostat": thermostat, "bed": bed, "knife": knife,
-          "notice": notice, "remote": remote, "vase": vase, "cone": cone, "stool": stool, "tv": tv, "toilet": toilet, "bathtub": bathtub, "couch": loose_couch, "table": lambda *a, **k: coffee_table(*a, **k), "fridge": fridge, "water cooler": water_cooler}
+          "notice": notice, "remote": remote, "vase": vase, "cone": cone, "stool": stool, "tv": tv, "toilet": toilet, "bathtub": bathtub, "couch": loose_couch, "table": lambda *a, **k: coffee_table(*a, **k), "fridge": fridge, "water cooler": water_cooler, "pillow": pillow}
 # how each is held: where it sits in the hand, and how it's turned
 HOLDS = {"parcel": ((0, -.12, -.1), (math.pi * .5, 0, 0)), "bottle": ((0, -.05, -.1), (math.pi * .5, 0, 0)), "glass": ((0, -.05, -.1), (math.pi * .5, 0, 0)),
          "slipper": ((0, -.02, -.17), (math.pi * .5, 0, math.pi)), "phone": ((0, -.055, -.05), (math.pi * .5, 0, 0)),
@@ -2117,7 +2129,7 @@ HOLDS = {"parcel": ((0, -.12, -.1), (math.pi * .5, 0, 0)), "bottle": ((0, -.05, 
          "money": ((0, -.08, -.05), (.4, 0, 0)), "pizza": ((0, -.2, -.05), (math.pi * .5, 0, 0)), "cookie": ((0, -.12, -.07), (math.pi * .5, 0, 0)), "cake": ((0, -.2, -.07), (math.pi * .5, 0, 0)),
          "sign": ((0, .0, -.05), (math.pi * .5, 0, 0)), "paper": ((0, .2, -.13), (math.pi * .5, 0, 0)), "duck": ((0, -.1, -.05), (math.pi * .5, 0, 0)), "cat": ((0, -.18, -.1), (math.pi * .5, 0, 0)), "dog": ((0, -.22, -.1), (math.pi * .5, 0, 0)), "megaphone": ((0, -.27, .06), (0, 0, 0)),
          "clock": ((0, -.12, -.1), (math.pi * .5, 0, 0)), "knife": ((0, -.02, -.05), (math.pi * .75, 0, 0)),
-         "notice": ((0, .1, -.16), (math.pi * .5, 0, 0)), "remote": ((0, -.06, -.05), (math.pi * .5, 0, 0)), "vase": ((0, -.12, -.1), (math.pi * .5, 0, 0)), "cone": ((0, -.2, -.1), (math.pi * .5, 0, 0))}
+         "notice": ((0, .1, -.16), (math.pi * .5, 0, 0)), "remote": ((0, -.06, -.05), (math.pi * .5, 0, 0)), "vase": ((0, -.12, -.1), (math.pi * .5, 0, 0)), "cone": ((0, -.2, -.1), (math.pi * .5, 0, 0)), "pillow": ((0, -.17, -.06), (math.pi * .5, 0, 0))}
 
 
 # ------------------------------------------------------------------------------------------ places

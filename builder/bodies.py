@@ -27,7 +27,7 @@ GETS_UP = re.compile(r"\b(?:stand\w*|stood|gets? up|got up|jump\w*|leap\w*|r[ua]
 UPPER = ("wave", "panic", "scream", "pour", "hold", "raise", "point", "facepalm", "shrug", "call", "announce", "cry", "laugh", "think", "nod", "shake head", "type", "cut", "eat", "swat", "throw", "drop", "look around", "reach", "stand", "hips", "knock",
          "shiver", "wipe sweat", "fan")                             # gestures that leave the legs alone, as in blender_worker.UPPER
 STILL = ("stand", "hold", "hips", "look around", "carry", "kneel", "hug", "sit")      # says nothing about the legs: somebody on their knees stays there
-IN_PLACE = ("hide", "shake", "drop", "pat", "rub", "wipe", "feel", "poke", "tap", "clutch", "snap", "kiss", "offer")      # actions somebody on their knees does without getting up
+IN_PLACE = ("hide", "shake", "drop", "pat", "rub", "wipe", "feel", "poke", "tap", "clutch", "snap", "kiss", "offer", "stroke")      # actions somebody on their knees does without getting up
 
 
 def tidy(v):
@@ -103,7 +103,7 @@ def carry(scenes):
                     c = dict(c, does="kneel", next=c.get("next") if then in UPPER else {"does": c["does"], "mood": None, "word": ""} if c["does"] in UPPER else None)
                 if who in knees:
                     c["knelt"] = True
-                if who not in busy and ("kneel" in (c["does"], then) and then not in ("stand up", *stage.GOES, *stage.FLAT)):
+                if who not in busy and (("kneel" in (c["does"], then) or any(a["do"] == "stroke" and a.get("who") == who for a in x.get("action") or [])) and then not in ("stand up", *stage.GOES, *stage.FLAT)):
                     knees.add(who)
                 cast.append(c)
             for who in _soaked(x):

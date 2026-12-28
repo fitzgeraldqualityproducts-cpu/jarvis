@@ -21,7 +21,7 @@ WHEN = ("now", "earlier", "imagined")
 KEEP = 4                        # calls the video still needs afterwards: shot plan, picture check, new pictures, last check
 MOST = 60                       # beats in one story
 BIG = 8                         # beats that get the most care
-KEYS = ("beat", "kind", "shows", "must", "on_phone", "when", "big", "joke", "proof", "deed", "touch")      # what a beat puts on a shot, and what a new picture for that shot keeps
+KEYS = ("beat", "kind", "shows", "must", "on_phone", "when", "big", "joke", "proof", "deed", "touch", "doer", "object")      # what a beat puts on a shot, and what a new picture for that shot keeps
 ARC = ("problem", "first_joke", "escalation", "biggest_joke", "consequence", "payoff")
 IDLE = ("stand", "hips", "hold", "point", "shrug", "look around", "wave", "nod", "shake head", "think")      # says nothing about what happens
 ALONE = ("face", "close", "thing")
@@ -198,7 +198,7 @@ def into(script, sheet):
     for i, shots in mine.items():
         b = beats[i]
         for j, x in enumerate(shots):
-            x.update(beat=i + 1, kind=b["kind"], shows=_sees(b, j, len(shots)), must={"people": b["people"], "things": b["things"]}, on_phone=b["on_phone"], when=b["when"], deed=b["does"] if b["when"] == "now" else "", touch=b["touch"])
+            x.update(beat=i + 1, kind=b["kind"], shows=_sees(b, j, len(shots)), must={"people": b["people"], "things": b["things"]}, on_phone=b["on_phone"], when=b["when"], deed=b["does"] if b["when"] == "now" else "", touch=b["touch"], doer=b["who"], object=b["object"])
         if b.get("big") and not any(x.get("big") for x in shots):
             x = next((x for x in shots if any(not a.get("kept") for a in x.get("action") or [])), max(shots, key=lambda x: len(x["say"].split())))
             x.update(big=True, joke=x.get("joke") or b["joke"] or b["end"] or b["does"])

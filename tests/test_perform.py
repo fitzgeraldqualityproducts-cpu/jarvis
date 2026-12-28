@@ -186,3 +186,47 @@ def test_the_report_says_where_an_action_was_lost():
     assert (got["told"], got["done"]) == (4, 1)
     assert [r["lost"].split(":")[0] for r in got["rows"]] == ["in the plan", "in the framing", "in the export"] and got["rows"][0]["kind"] == "missing action"
     assert check._does(shots[1]) and not check._does(shots[4])
+
+
+# ------------------------------------------------------------------------------------------ cartoon 38: the check let three missing actions through
+def test_somebody_elses_movement_is_not_the_deed():
+    cast = [dict(WIFE, does="cheer"), dict(GUS, next={"does": "to the knees", "mood": "scream"}), {"who": "neighbor", "spot": "middle"}]
+    x = dict(_told("and there's a sign on her lawn.", "pushes the post of a sign into the grass", "her hands on the sign", place="street", cast=cast), kind="problem", doer="neighbor", object="sign")
+    assert "neighbor does not perform it" in perform.lacks(x, "street")[0]
+    x = dict(_told("and there's a sign on her lawn.", "pushes the post of a sign into the grass", "her hands on the sign", place="street", cast=cast, action=[{"who": "neighbor", "do": "put", "what": "sign", "to": "lawn"}]), kind="problem", doer="neighbor", object="sign")
+    assert _acts(x) == [("plant", "sign", None)] and not perform.lacks(x, "street")
+
+
+def test_walking_in_with_a_pillow_needs_the_pillow():
+    son = {"who": "brother", "spot": "middle", "does": "walk"}
+    told = lambda **k: dict(_told("In walks her son with his pillow,", "shuffles in with a pillow clamped under his arm", "the pillow under his arm", cast=[dict(son, **k)]), kind="problem", doer="brother", object="pillow")      # noqa: E731
+    assert "the pillow to hold" in perform.lacks(told(), "living_room")[0] and not perform.lacks(told(holds="pillow"), "living_room")
+
+
+def test_a_walk_with_nothing_to_hold_is_still_enough():
+    x = dict(_told("he marches out,", "struts out of the room", "", cast=[dict(GUS, does="walk")]), doer="gus", object="")
+    assert not perform.lacks(x, "living_room")
+
+
+def test_a_beat_tells_the_shot_who_does_it_and_with_what():
+    sheet = beats.tidy({"beats": [{"words": "she plants a sign", "kind": "action", "who": "neighbor", "does": "plants a sign", "object": "sign", "touch": "hands on the sign"}]}, "she plants a sign")
+    x = beats.into({"scenes": [{"place": "street", "shots": [_shot("she plants a sign", "street")]}]}, sheet)["scenes"][0]["shots"][0]
+    assert (x["doer"], x["object"]) == ("neighbor", "sign") and {"doer", "object"} <= set(beats.KEYS)
+
+
+def test_a_planted_sign_goes_down_and_stays_in_the_lawn():
+    a = _shot("she sells her house", "street", cast=[GUS], things=[{"kind": "sign", "spot": "middle", "text": "FOR SALE"}], action=[{"who": "gus", "do": "plant", "what": "sign"}])
+    first, later = _carried("street", a, _shot("and waits", "street"))
+    o = _order(first, "street")
+    sign, = [q for q in o["objects"] if q["kind"] == "sign"]
+    assert sign["text"] == "FOR SALE" and sign["events"][-1]["at"][2] < 0 < sign["at"][2] and not any(p["kind"] == "sign" for p in o["props"])
+    assert [q["text"] for q in _order(later, "street")["objects"] if q["kind"] == "sign"] == ["FOR SALE"]
+    assert _shot("x", action=[{"who": "gus", "do": "plant", "what": "sign"}])["refused"], "not in the living room"
+
+
+def test_the_floor_is_stroked_on_the_knees_and_a_cat_is_not():
+    first, later = _carried("living_room", _shot("you can see your floor", action=[{"who": "gus", "do": "rub", "to": "floor"}]), _shot("so shiny", cast=[GUS]))
+    assert _acts(first) == [("stroke", None, "floor")]
+    c = _order(first)["cast"][0]
+    assert c["does"] == "kneel" and c["beats"]["L"][-1][1]["w"][2] < .1 and later["cast"][0]["does"] == "kneel"
+    assert _acts(_shot("he strokes the cat", action=[{"who": "gus", "do": "stroke", "to": "cat"}])) == [("pat", None, "cat")]
