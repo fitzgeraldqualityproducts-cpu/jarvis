@@ -303,6 +303,12 @@ def dressed(x, wears, touched=()):
         if a.get("who") and a.get("who") == a.get("to") and a["do"] != "wrap" or a["do"] not in VERBS and a.get("what") in wears:
             continue                                                # nobody does it to themselves, and a person isn't a thing to drop
         acts.append(dict(a))
+    for a in acts:                                                  # pulled off somebody nobody saw putting it on: they have it on when the shot begins (the blanket in story 31)
+        stuff = material(a.get("what")) if a["do"] == "tear off" else None
+        if stuff and stuff not in wears.values():
+            whose = [c["who"] for c in cast if c["who"] != a.get("who")]
+            if whose:
+                wears["gus" if "gus" in whose else whose[0]] = stuff
     for c in cast:
         stuff = material(c.get("wears"))
         if stuff:
