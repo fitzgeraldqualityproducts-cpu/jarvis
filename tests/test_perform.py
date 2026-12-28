@@ -230,3 +230,33 @@ def test_the_floor_is_stroked_on_the_knees_and_a_cat_is_not():
     c = _order(first)["cast"][0]
     assert c["does"] == "kneel" and c["beats"]["L"][-1][1]["w"][2] < .1 and later["cast"][0]["does"] == "kneel"
     assert _acts(_shot("he strokes the cat", action=[{"who": "gus", "do": "stroke", "to": "cat"}])) == [("pat", None, "cat")]
+
+
+@pytest.mark.parametrize("a", [{"do": "put", "what": "bucket", "to": "own head"}, {"do": "feel", "to": "own chest"}, {"do": "slap", "to": "own forehead"}, {"do": "poke", "to": "wife's belly"}, {"do": "pour", "what": "bucket", "to": "own head"},
+                               {"do": "put", "what": "cookie", "to": "own mouth"}, {"do": "rub", "to": "floor"}, {"do": "hug", "to": "parcel"}])
+def test_a_saved_shot_that_is_tidied_again_stays_the_same(a):
+    """In cartoon 38 every new plan forgot which part of the body the hand goes to: "cookie to his mouth" became a cookie on his head."""
+    first = _shot("x", cast=[GUS, WIFE], action=[dict(a, who="gus")])
+    again = stage.tidy(first, "living_room")
+    assert first["action"] == again["action"] and first["action"] and not again.get("refused")
+
+
+def test_food_goes_into_the_mouth_bite_by_bite_and_is_gone():
+    first, later = _carried("living_room", _shot("you shovel in the cookie", action=[{"who": "gus", "do": "put", "what": "cookie", "to": "gus's mouth"}]), _shot("so good", cast=[GUS]))
+    assert _acts(first) == [("eat", "cookie", None)]
+    o = _order(first)
+    cookie, = [q for q in o["objects"] if q["kind"] == "cookie"]
+    left = [e["left"] for e in cookie["events"] if e["do"] == "bite"]
+    assert left == sorted(left, reverse=True) and left[-1] == 0 and not any(e["do"] == "worn" for e in cookie["events"])
+    assert "cookie" not in {w["kind"] for w in later.get("world") or []}
+
+
+def test_somebody_else_can_be_fed():
+    x = _shot("she feeds you", cast=[GUS, WIFE], action=[{"who": "wife", "do": "give", "what": "cookie", "to": "gus's mouth"}])
+    assert _acts(x) == [("eat", "cookie", "gus")] and stage.tidy(x, "living_room")["action"] == x["action"]
+    assert _order(x)["cast"]
+
+
+def test_what_cant_be_eaten_or_stay_there_is_refused():
+    assert "nothing to eat" in _shot("x", action=[{"who": "gus", "do": "eat", "what": "hammer"}])["refused"][0]["why"]
+    assert "belly" in _shot("x", action=[{"who": "gus", "do": "put", "what": "pan", "to": "own belly"}])["refused"][0]["why"]

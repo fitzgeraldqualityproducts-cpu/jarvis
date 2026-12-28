@@ -3551,6 +3551,8 @@ def act_out(x, people, paths, n, leaf):
             if e["do"] == "hit" and 0 <= t - e["t"] < .4:
                 u = t - e["t"]
                 m = Matrix.Translation(Vector((e.get("way", 1) * .05 * math.exp(-u * 8), 0, 0))) @ m @ Euler((0, e.get("way", 1) * .22 * math.exp(-u * 9) * math.sin(u * 34), 0)).to_matrix().to_4x4()
+        left = next((e["left"] for e in reversed(events) if e["do"] == "bite" and e["t"] <= t), 1)      # how much of it isn't eaten yet
+        m = m @ Matrix.Diagonal((*[max(.0001, left)] * 3, 1)) if left < 1 else m
         gone = next((e["t"] for e in events if e["do"] == "appear"), 0) > t      # a hole that isn't there before the blow
         m = m @ Matrix.Diagonal((.0001, .0001, .0001, 1)) if gone else m
         taped.append(bool(now.get("tape")) or do == "worn" and now.get("at") != "head")

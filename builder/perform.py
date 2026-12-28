@@ -12,7 +12,7 @@ import re
 
 # where on a body: (side, forward, up) in metres on somebody of normal height, and how high that is on somebody else (0 feet - 1 top), with how far round from their front
 PARTS = {"forehead": ((-.05, -.25, 1.55), .925, -.25), "head": ((-.13, -.12, 1.74), 1.02, -.4), "face": ((-.1, -.24, 1.42), .85, -.45), "cheek": ((-.16, -.2, 1.4), .84, -.6), "mouth": ((-.02, -.26, 1.33), .79, -.1), "ear": ((-.24, -.04, 1.46), .87, -1),
-         "neck": ((-.08, -.2, 1.2), .72, -.4), "shoulder": ((.2, -.14, 1.12), .72, -.9), "arm": ((.3, -.1, .95), .6, -1), "chest": ((-.02, -.3, 1.02), .62, -.2), "belly": ((-.04, -.33, .84), .5, -.15), "back": ((-.2, .16, 1.0), .62, -1), "knee": ((-.12, -.18, .42), .26, -.3)}
+         "neck": ((-.08, -.2, 1.2), .72, -.4), "shoulder": ((.2, -.14, 1.12), .72, -.9), "arm": ((.3, -.1, .95), .6, -1), "chest": ((.04, -.29, 1.1), .67, -.2), "belly": ((-.04, -.33, .84), .5, -.15), "back": ((-.2, .16, 1.0), .62, -1), "knee": ((-.12, -.18, .42), .26, -.3)}
 SAME = {"brow": "forehead", "temple": "forehead", "hair": "head", "scalp": "head", "skull": "head", "cheeks": "cheek", "nose": "face", "eyes": "face", "eye": "face", "lips": "mouth", "ears": "ear", "throat": "neck", "shoulders": "shoulder", "arms": "arm", "hand": "arm", "elbow": "arm", "heart": "chest",
         "stomach": "belly", "tummy": "belly", "gut": "belly", "bump": "belly", "lump": "belly", "bulge": "belly", "hoodie": "belly", "shirt": "belly", "pocket": "belly", "spine": "back", "knees": "knee", "leg": "knee", "thigh": "knee"}
 OWN = re.compile(r"\b(?:own|self|himself|herself|yourself|themselves|themself)\b", re.I)
@@ -283,24 +283,80 @@ def stroke(S, a, t, end, place):
     S.see += [(x - .4, y, 1.3), (x + .45, y, 1.3), (x + math.sin(r) * .7, y - math.cos(r) * .7, .02)]
 
 
+def eat(S, a, t, end, place):
+    """Something goes into a mouth, bite by bite, until it's gone; or a drink is emptied. Their own mouth, or somebody else's who is fed (cartoon 38: "cookie to his mouth" ended on top of his head)."""
+    from builder import action
+    who, kind, to = a["who"], a["what"], a.get("to") if a.get("to") in S.cast else a["who"]
+    o = S.objects[kind]
+    if action.size(kind)[0] < .3 and action.size(kind)[2] < .15:
+        o["size"] = max(o["size"], 1.5)                             # a cookie can't be seen on a phone otherwise
+    if S.has.get(who) != kind:
+        if o.get("fresh") or end - t < 2.0:
+            action._has(S, who, kind)
+        else:
+            _, t = action._ready(S, who, kind, t, end, place, S.at(who)[0])
+    wide, deep, high, mid = (v * o["size"] for v in action.size(kind))
+    hand, _, rest = action._grip(S, who, kind, "R")
+    if to == who:
+        x, y = still(S, who, t + .2)
+        h = S.h(who)
+        goal = lambda q, out: action._b(q - .02, -.36 - out - (deep / 2 if hand == "both" else 0), (1.3 - out * .7) * h)      # noqa: E731
+        sides = {"R": -min(.2, wide / 2), "L": min(.2, wide / 2)} if hand == "both" else {"R": 0}
+        S.see += [(x - .42, y, 1.95 * h), (x + .42, y, .8)]
+    else:
+        x, y = S.at(to)
+        k, h = action._side(S, who, x), S.h(to)
+        stand = (x + k * .56, y - .16)
+        action._path(S, who, stand, k * -70, t, t + .3, .7)
+        S.go(to, [[0, x, y, k * 14]])
+        goal = lambda q, out: action._w(x + k * (.1 + out), y - .36 + q, (1.3 - out * .5) * h)      # noqa: E731
+        sides = {"R": -min(.16, wide / 2), "L": min(.16, wide / 2)} if hand == "both" else {"R": 0}
+        S.look(to, (0, [*stand, 1.3]), (min(S.n, end), "camera"))
+        S.see += [(x, y, 1.9 * h), (*stand, 1.7 * S.h(who)), (x, y, .8)]
+    first, n = t + max(.25, min(.55, (end - t) * .3)), max(1, min(4, int((end - t - .3) / .42)))
+    gap = max(.2, (end - .12 - first) / n)
+    bites = [first + gap * i for i in range(n)]
+    for s, q in sides.items():
+        keys = [(t + .04, action._b(*rest[s]))]
+        for i, at in enumerate(bites):
+            keys += [(at, goal(q, 0)), (at + gap * .25, goal(q, .01)), *([(at + gap * .62, goal(q, .16))] if i < n - 1 else [])]
+        S.hand(who, s, *keys, (min(S.n, bites[-1] + .5), action._b(*rest[s])))
+    if hand != "both":
+        S.event(kind, max(.01, t + .02), "held", by=who, hand="R", mode="up", off_by=[0, -.03, .02])
+    if kind in FOOD:
+        for i, at in enumerate(bites):
+            S.event(kind, at + .08, "bite", left=round(max(0, 1 - (i + 1) / n), 3))
+    if to == who:
+        S.beats(who)["lean"] = [[round(t, 3), 0], *[r for at in bites for r in ([round(at, 3), .16], [round(at + gap * .5, 3), .04])]]
+    S.contacts.append({"t": round(bites[0] + .03, 3), "who": who, "with": "R", "what": kind, "at": None, "own": True})
+    S.keys.append(((x, y - .3, 1.3 * h), bites[0]))
+    S.look(who, (0, "camera"))
+    if kind in FOOD:
+        S.has.pop(who, None)
+
+
 def seat_turn(S, who):
     b = (S.cast[who].get("beats") or {}).get("root")
     return b[-1][3] if b else 80
 
 
-ACTS = {"try": try_it, "set": set_it, "offer": offer, "clutch": clutch, "unfold": unfold, "lay": lay, "plant": plant, "stroke": stroke}
+ACTS = {"try": try_it, "set": set_it, "offer": offer, "clutch": clutch, "unfold": unfold, "lay": lay, "plant": plant, "stroke": stroke, "eat": eat}
 VERBS = {"try": ("to", "rattles at", ("knock", "pull")), "set": ("to", "turns", ("reach", "press")), "offer": ("what to", "holds out", ("hold", "reach")), "clutch": ("what", "presses to the chest:", ("hug", "carry", "hold")),
-         "unfold": ("what", "unfolds", ("raise", "pull", "hold")), "lay": ("what to", "lays", ("carry",)), "plant": ("what", "pushes into the ground:", ("shove", "hammer")), "stroke": ("to", "kneels down and strokes", ("crawl", "rub"))}
-WORDS = {"try": 5, "set": 5, "offer": 5, "clutch": 3, "unfold": 4, "lay": 5, "plant": 5, "stroke": 5}
+         "unfold": ("what", "unfolds", ("raise", "pull", "hold")), "lay": ("what to", "lays", ("carry",)), "plant": ("what", "pushes into the ground:", ("shove", "hammer")), "stroke": ("to", "kneels down and strokes", ("crawl", "rub")), "eat": ("what", "eats", ("eat",))}
+WORDS = {"try": 5, "set": 5, "offer": 5, "clutch": 3, "unfold": 4, "lay": 5, "plant": 5, "stroke": 5, "eat": 4}
+FOOD = ("cookie", "pizza", "cake", "toast")
+DRINKS = ("bottle", "glass")
+ON_TOP = ("head", "forehead", "face", "neck", "ear", None)          # "put" on somebody goes there; nothing stays on a belly by itself
 LAWN = 1.75                      # how far back the grass begins in the street
 PLANTED = 1.45                   # a sign in a lawn is bigger than one held up
 OUTSIDE = ("lawn", "grass", "yard", "front yard", "garden", "ground", "dirt", "snow", "flower bed")
 ALSO = {"rattle": "try", "try to open": "try", "tries": "try", "pull at": "try", "turn": "set", "turn up": "set", "turn down": "set", "adjust": "set", "hold out": "offer", "show": "offer", "present": "offer", "cradle": "clutch", "hold tight": "clutch", "open up": "unfold", "lay down": "lay", "lower": "lay", "dump": "lay",
-        "touch": "feel", "check": "feel", "rub clean": "wipe", "comfort": "pat"}
+        "touch": "feel", "check": "feel", "rub clean": "wipe", "comfort": "pat", "bite": "eat", "bite into": "eat", "chew": "eat", "swallow": "eat", "devour": "eat", "gobble": "eat", "shovel in": "eat", "stuff": "eat", "feed": "eat", "drink": "eat", "sip": "eat"}
 MENU = """
 MORE that is really acted out: try (to: door or window that stays locked: the handle is pulled and rattles, it does NOT open) | set (to: thermostat; text: the new number, like "73": a hand turns the dial and the number changes, and stays so) |
   offer (what, to: person: held out, not taken) | clutch (what: pressed to their own chest with both arms) | unfold (what: paper; text: what can be read on it) | lay (what: bathtub or bed, to: person: puts them into it) |
-  plant (what: sign; text: what it says, like "FOR SALE": its post is pushed into the lawn with both hands and it stands there from then on; only outside) | stroke (to: floor: down on the knees, both palms over the floor).
+  plant (what: sign; text: what it says, like "FOR SALE": its post is pushed into the lawn with both hands and it stands there from then on; only outside) | stroke (to: floor: down on the knees, both palms over the floor) |
+  eat (what: cookie, pizza, cake, toast, bottle or glass; to: person, only when somebody else is fed: it goes into the mouth bite by bite and is gone).
 ONE'S OWN BODY: feel, rub, wipe, scratch, slap, pat, tap, poke, hug, pour and put can be done to oneself: "to": "own forehead" (or own head, cheek, mouth, neck, arm, chest, belly, knee); pour over "own head" soaks them. On somebody else say whose: "to": "gus's forehead".
 PERFORM IT: what the words tell is DONE by a body in this picture, from the first movement to the result: he walks to the thermostat, his hand goes onto it, turns it, the number changes, he smirks. Never stand somebody beside the thing instead, never swap the action for another one because it's easier, never show
 something happening that the words say did NOT happen. If the exact action isn't on these lists, build it from the closest ones that touch the same thing with the same result."""

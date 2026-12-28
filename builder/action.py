@@ -175,6 +175,12 @@ def tidy(rows, cast, things, place, spots, people, refused=None):
             do = "stroke"
         elif do == "stroke" and to not in FLOOR:
             do = "pat"
+        if not body and r.get("part") in perform.PARTS and to in people:      # a saved shot that is tidied again: in cartoon 38 every hand forgot where it was going
+            body = (to, r["part"])
+        if body and body[1] == "mouth" and what in (*perform.FOOD, *perform.DRINKS) and do in ("put", "give", "push", "throw", "attach", "offer", "pour"):
+            do = "eat"
+        if do == "eat":
+            what, to = what or (to if to not in people else None), to if to in people and to != who else None
         if do == "lay":
             what, to = (to, what) if what in people else (what or "bathtub", to)
         if do == "lie" and who and to in people and what in ("bathtub", "bed"):
@@ -237,6 +243,12 @@ def tidy(rows, cast, things, place, spots, people, refused=None):
         if do == "set" and to != "thermostat" or do == "try" and to not in ("door", "window") or do in ("offer", "lay") and (to not in people or to == who) or do == "lay" and what not in ("bathtub", "bed") or do in ("clutch", "unfold", "offer") and size(what)[2] > .7:
             no(asked_for, f"it can't be done with {' and '.join(k for k in (what, to) if k) or 'nothing'}")
             continue
+        if do == "eat" and what not in (*perform.FOOD, *perform.DRINKS):
+            no(asked_for, f"{what} is nothing to eat")
+            continue
+        if do == "put" and to in people and body and body[1] not in perform.ON_TOP:
+            no(asked_for, f"nothing stays on somebody's {body[1]} by itself: they hold it there (clutch, or \"holds\"), or it goes on the head")
+            continue
         if do == "plant" and (what != "sign" or place in FURNITURE):
             no(asked_for, "only a sign goes into the ground, and only outside")
             continue
@@ -257,9 +269,9 @@ def tidy(rows, cast, things, place, spots, people, refused=None):
             continue                                                # there's nothing to touch there: the gesture says it
         if do == "attach" and to in (*FLOOR, *spots) and not can(to):
             to = "wall"
-        a = {"who": who if do not in ALONE else None, "do": do, "what": what if "what" in need else None, "to": to if "to" in need else None, "with": bring or (tool if can(tool) and tool not in WALLED else None),
+        a = {"who": who if do not in ALONE else None, "do": do, "what": what if "what" in need else None, "to": to if "to" in need or do == "eat" else None, "with": bring or (tool if can(tool) and tool not in WALLED else None),
              "ends": str(r.get("ends") or "").lower()[:40], "text": str(r.get("text") or "")[:14], "word": str(r.get("word") or "")[:30]}
-        if body and body[1] and to in people:
+        if body and body[1] and to in people and do != "eat":
             a["part"] = body[1]
         busy = {n for b in (*out, a) for n in (b["who"], b["to"]) if n in people}      # the actions before it keep their people too
         if len(busy) > 3:
@@ -802,6 +814,11 @@ def _after(a, world, pose, place, here):
         _entry(world, to, place, on="wall", **({"text": a["text"]} if a.get("text") else {}))
     elif do in ("offer", "clutch", "unfold"):
         _entry(world, what, place, held=who, on=None)
+    elif do == "eat":
+        if what in perform.FOOD:
+            world.pop(what, None)                                   # eaten
+        else:
+            _entry(world, what, place, held=who, on=None)
     elif do == "plant":
         _entry(world, what, place, held=None, on=None, spot="right", size=perform.PLANTED)
     elif do == "lay":
@@ -2684,7 +2701,7 @@ def plan(shot):
         line = f"{a['who'] or the(what or to)} {said}" + (f" {the(what)}" if what and a["who"] else "") + (f" {'to' if a['do'] in ('give', 'offer') else 'in' if a['do'] == 'lay' else 'on' if a['do'] in ('attach', 'put', 'pour') else 'at' if a['do'] == 'throw' else ''} {the(to) + ("'s foot" if a["do"] == "run over" else "")}" if to and (a["who"] or what) else "")
         line = " ".join(line.split()) + (f" with the {a['with']}" if a.get("with") else "")
         after = {"attach": f"the {what} stays on {the(to or '')}", "pick up": f"{a['who']} holds the {what}", "tear off": f"{a['who']} holds the {what}", "give": f"{to} holds the {what}", "smash": f"the {to} is broken", "explode": f"the {to} is destroyed",
-                 "open": f"the {to} is open", "try": f"the {to} is still shut", "set": f"the {to} shows {a.get('text') or 'another number'}", "offer": f"{a['who']} holds the {what} out to {to}", "clutch": f"{a['who']} hugs the {what}", "unfold": f"the {what} is open" + (f" and says {a['text']}" if a.get("text") else ""), "lay": f"{to} lies in the {what}", "plant": "the sign stands in the ground by itself" + (f" and says {a['text']}" if a.get("text") else ""), "stroke": f"{a['who']} is on their knees, both palms on the floor", "kick": f"the {to} flies open" if to == "door" and "open" in (a["ends"] or "") else "", "close": f"the {to} is shut", "slam": f"the {to} is shut", "sit": f"{a['who']} sits", "lie": f"{a['who']} lies in it", "get stuck": f"{a['who']} is stuck halfway",
+                 "open": f"the {to} is open", "try": f"the {to} is still shut", "set": f"the {to} shows {a.get('text') or 'another number'}", "offer": f"{a['who']} holds the {what} out to {to}", "clutch": f"{a['who']} hugs the {what}", "unfold": f"the {what} is open" + (f" and says {a['text']}" if a.get("text") else ""), "lay": f"{to} lies in the {what}", "plant": "the sign stands in the ground by itself" + (f" and says {a['text']}" if a.get("text") else ""), "eat": f"the {what} is eaten" if what in perform.FOOD else f"the {what} is empty", "stroke": f"{a['who']} is on their knees, both palms on the floor", "kick": f"the {to} flies open" if to == "door" and "open" in (a["ends"] or "") else "", "close": f"the {to} is shut", "slam": f"the {to} is shut", "sit": f"{a['who']} sits", "lie": f"{a['who']} lies in it", "get stuck": f"{a['who']} is stuck halfway",
                  "throw": f"the {what} hits {the(to or '')}", "put": f"the {what} lies there", "drop": f"the {what} lies on the floor", "hide": f"the {what} is gone, under {a['who']}'s clothes", "snap": f"half of the {what} in each hand", "run over": f"the wheel stands on {to}'s foot and {to} screams", "land on": f"{to} lies under the {what}, only head and arms out",
                  "break through": "the door lies flat on the floor and they are in the room", "pile on": f"{to} lies at the bottom of the heap with the others on top",
                  "kiss": f"{a['who']}'s lips are on {the(to or '')}", "lean out": f"{a['who']} is seen in the window"}.get(a["do"]) or a["ends"] or (moves.get(a["do"]) or {}).get("after") or f"{the(to or '')} reacts"
