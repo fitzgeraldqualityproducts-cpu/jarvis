@@ -239,7 +239,7 @@ def _rescript(req):
     v = _v(req, "ready", "held", "failed", "rejected", *worker.ACTIVE)
     if v["owner"]:
         raise ValueError("I'm in the middle of this one. Press stop first.")
-    db.merge_meta(v["id"], rewrites=0, fix=[], best=None, judge=None, tries=None, look=None, preview=None, repaired=None, first_look=None, before=None, repairs=None, rounds=None, export=None, export_again=None, report=None, why=None, learn_calls=None, drawable=None, **write.replan(v))
+    db.merge_meta(v["id"], rewrites=0, fix=[], best=None, judge=None, tries=None, look=None, preview=None, repaired=None, first_look=None, before=None, repairs=None, rounds=None, export=None, export_again=None, report=None, why=None, learn_calls=None, drawable=None, plain=None, as_it_is=None, **write.replan(v))
     db.update("videos", v["id"], state="writing", script=None, path=None, attempts=0, not_before=0, error=None, checks=[])
     return "Writing a new script for the same idea."
 

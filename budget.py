@@ -65,6 +65,15 @@ def _save(st):
         pass
 
 
+def left():
+    """How many background calls are left today, or None when there's no limit."""
+    cap = per_day()
+    if cap <= 0:
+        return None
+    with _lock:
+        return max(0, cap - _load().get("used", 0))
+
+
 def check(who="background"):
     """(ok, reason). ok is False when today's background calls are used up or the plan said
     it's at its limit in the last hour."""

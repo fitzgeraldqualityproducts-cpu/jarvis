@@ -393,13 +393,36 @@ def _plan(x, i, folder):
         y = dict(y, skipped=left) if left else y
         try:
             order = stage.order(y, y["place"], y["night"], y["seconds"], folder, seed=i)
+            _told(y)                                           # what is written down about it afterwards must work too, or a finished cartoon is lost on its last step
         except Exception as e:
-            why = why or f"{type(e).__name__}: {e}"
+            why = why or f"{type(e).__name__}: {e} ({where(e)})"
             continue
         if left:
             db.log(f"Shot {i + 1} couldn't be planned as it was ({why}), so it's drawn without: {left}.")
         return order, y
     raise blender.BlenderError(f"shot {i + 1} can't be planned: {why}")
+
+
+def where(err):
+    """The file, line and function an error came from, so a crash can be found without seeing it happen."""
+    import traceback
+    from pathlib import Path
+    tb = traceback.extract_tb(getattr(err, "__traceback__", None))
+    return f"{Path(tb[-1].filename).name} line {tb[-1].lineno}, in {tb[-1].name}" if tb else "place unknown"
+
+
+def _told(x):
+    """What goes into the video's notes about one shot (make() keeps it for the last check and the report)."""
+    from builder import beats
+    return {"shows": x["shows"] or _shows(x), "plan": action.plan(x), **({"asks": beats.asks(x)} if x.get("beat") else {}), **({"lacks": l} if (l := perform.lacks(x, x["place"])) else {})}
+
+
+def bonus(what, err, project_id=None):
+    """A step that only makes a cartoon better broke: the cartoon goes on without it, and the log says where it broke. Stops, waits and used-up calls are passed on as they are."""
+    from studio import jobs
+    if isinstance(err, jobs.StudioError):
+        raise err
+    db.log(f"{what} broke, so the cartoon goes on without it: {type(err).__name__}: {err} ({where(err)}).", project_id)
 
 
 def _simpler(x, i, folder, why):
@@ -416,11 +439,20 @@ def _simpler(x, i, folder, why):
 
 
 def rehearse(shots, folder, beat=lambda s: None):
+    """_rehearse(), and when anything in it breaks, the shots as they were planned: a rehearsal is a bonus, and no cartoon is lost to one."""
+    shots = [_plan(x, i, folder / "rehearsal")[1] for i, x in enumerate(shots)]
+    try:
+        return _rehearse(list(shots), folder, beat)
+    except Exception as e:
+        bonus("The rehearsal", e)
+        return shots, []
+
+
+def _rehearse(shots, folder, beat=lambda s: None):
     """The shots, after a look through the camera before anything is drawn (no pictures, no Claude calls). What's wrong with the basics (basics.py) is put right here: somebody steps
     nearer to what they touch, a thing leaves a face, the camera moves until everybody is seen. Returns (shots, what was changed)."""
     from studio import engines
     o = options.all()
-    shots = [_plan(x, i, folder / "rehearsal")[1] for i, x in enumerate(shots)]
     if not o["rehearse"] or blender.RUNNER:
         return shots, []
     fps, w, h = o["draw_fps"], 270, 480
@@ -661,10 +693,15 @@ def make(video_id, beat=lambda s: None):
     beat("Recording the voice")
     with timed("voice"):
         said = voice(script, folder)
+    plain = v["meta"].get("plain")                             # this cartoon broke once on the way here (worker.py): straight to the drawing, as planned
     with timed("rehearsal"):
-        shots, seen = rehearse(timeline(script, said, o["draw_fps"]), folder, beat)
+        shots, seen = rehearse(timeline(script, said, o["draw_fps"]), folder, beat) if not plain else ([_plan(x, i, folder / "rehearsal")[1] for i, x in enumerate(timeline(script, said, o["draw_fps"]))], [])
+    better = None
     with timed("look before drawing"):
-        better = preview.check(video_id, script, shots, folder, beat, lambda s: rehearse(timeline(s, said, o["draw_fps"]), folder, beat)[0])
+        try:
+            better = None if plain else preview.check(video_id, script, shots, folder, beat, lambda s: rehearse(timeline(s, said, o["draw_fps"]), folder, beat)[0])
+        except Exception as e:
+            bonus("The look before drawing", e, v["project_id"])
     if better:
         script = better
         with timed("rehearsal"):
@@ -682,7 +719,6 @@ def make(video_id, beat=lambda s: None):
     if feel.directed(script):
         from builder import acting
         db.merge_meta(video_id, acting=acting.relevance(script), delivery=said.get("delivery"), rehearsal=seen or None)
-    from builder import beats
     db.merge_meta(video_id, sound=note, timing=said["how"], shots=[{"from": x["from_"], "seconds": x["seconds"], "say": x["say"],
-                                                                    "place": x["place"], "feel": x.get("feel"), "shows": x["shows"] or _shows(x), "plan": action.plan(x), **{k: x[k] for k in ("big", "joke", "skipped", "beat", "kind", "refused") if x.get(k)}, **({"asks": beats.asks(x)} if x.get("beat") else {}), **({"lacks": l} if (l := perform.lacks(x, x["place"])) else {})} for x in shots])
+                                                                    "place": x["place"], "feel": x.get("feel"), **_told(x), **{k: x[k] for k in ("big", "joke", "skipped", "beat", "kind", "refused") if x.get(k)}} for x in shots])
     return out
