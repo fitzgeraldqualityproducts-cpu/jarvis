@@ -1478,7 +1478,7 @@ def put(S, a, t, end, place):
     if to in S.objects and to not in WALLED or to in FURNITURE.get(place, {}):
         base = S.objects[to]["at"] if to in S.objects else FURNITURE[place][to]
         front = base[1] - size(to)[1] / 2
-        spot = (base[0], min(base[1] - .05, front + .16), base[2] + (SEAT[to][2] if to in ("couch", "bed", "toilet") else size(to)[2]))
+        spot = (base[0], min(base[1] - .05, front + .16), base[2] + (SEAT[to][2] if to in ("couch", "bed", "toilet", "chair") else size(to)[2]))      # a dog on a chair sits on the seat, not on top of its back (story 34)
         if to == "bed":                                             # in the middle, or on the belly of whoever lies there, and it's put there from behind: from in front their back is all there is to see
             spot = (base[0] + (.3 if _abed(S) else .1), base[1] - .08, base[2] + (IN_BED if _abed(S) else .5))
     else:

@@ -642,3 +642,57 @@ def test_a_coffee_table_that_exploded_stays_in_pieces():
     x = shots("living_room", ("until your coffee table explodes.", {"cast": [person("brother"), person("gus", spot="left")], "action": [{"do": "explode", "to": "table"}]}), ("Everybody calls it drilling.", {"cast": [person("brother")]}))
     a, b = (draw(s, "living_room") for s in x)
     assert "table" in a["without"] and "table" in b["without"] and next(p for p in b["objects"] if p["kind"] == "table")["broken"]
+
+
+# ---- the test pictures are planned like the real shots (stories 31, 34 and 35 were dropped for pictures no plan had asked for)
+def _planned(*cast, **k):
+    return {"camera": {"shot": "medium", "move": "still"}, "cast": [person(w, **c) for w, c in cast], **k}
+
+
+def test_a_better_picture_may_be_a_whole_planned():
+    m = {"words": "her brother pants, running after you with his parcel.", "place": "street", "who": "brother", "does": "run", "big": True, "joke": "a chase"}
+    new = jokes._with(m, _planned(("brother", {"does": "run", "holds": "parcel"}), ("gus", {"does": "run"})) | {"place": "street", "camera": {"shot": "wide", "move": "track"}})
+    x = jokes.shots([new])[1]
+    assert x["camera"]["shot"] == "wide" and [(c["who"], c["does"], c["holds"]) for c in x["cast"]] == [("brother", "run", "parcel"), ("gus", "run", None)]
+    assert new["who"] == "brother" and new["does"] == "run" and new["joke"] == "a chase" and not jokes._same(m, new)
+
+
+def test_you_are_in_the_picture_when_the_words_say_so():
+    x = jokes.composed({"words": "But he yanks the blanket right off you,", "place": "living_room", "who": "brother", "do": "tear off", "what": "blankets", "also": ["neighbor", "mailman"]})
+    assert "gus" in [c["who"] for c in x["cast"]]
+
+
+def test_a_blanket_is_pulled_off_somebody_who_has_it_on():
+    x = jokes.shots([{"words": "But he yanks the blanket right off you,", "place": "living_room", "shot": _planned(("brother", {}), ("gus", {}), action=[{"who": "brother", "do": "tear off", "what": "blankets", "to": "gus"}])}])[1]
+    assert x["action"][0]["off"] == "gus" and next(c for c in x["cast"] if c["who"] == "gus")["dressed"] == "blankets"
+
+
+def test_what_the_plan_asked_for_and_nobody_can_draw_is_said():
+    x = jokes.composed({"words": "he shows you the lid", "place": "street", "shot": _planned(("brother", {"holds": "lunchbox lid"}), ("gus", {}), things=[{"kind": "fiddlewhack", "spot": "left"}])})
+    assert x["left"] == ["lunchbox lid", "fiddlewhack"]
+
+
+def test_what_was_looked_at_counts_by_what_was_seen_and_not_by_a_measurement(monkeypatch, studio):
+    row = lambda n: {"clear": n, "seen": "", "missing": {}, "better": {}, "instead": {}}      # noqa: E731
+    pictures = {1: ["x.jpg"], 2: ["x.jpg"]}
+    monkeypatch.setattr(jokes, "tested", lambda m, f, b, only=None: (pictures, {1: "a hand isn't round the ankle (40 cm off)", 2: "it can't be put together at all"}))
+    monkeypatch.setattr(jokes, "look", lambda *a: {1: row(9), 2: row(9)})
+    assert [n["state"] for n in jokes.prove(studio, STORY, MOMENTS, [])[2]] == ["shown", "open"]
+
+
+def test_a_dog_on_a_chair_sits_on_the_seat():
+    x = jokes.shots([{"words": "so your boss makes the dog your new boss", "place": "office", "shot": _planned(("boss", {}), ("gus", {"spot": "left"}), action=[{"who": "boss", "do": "put", "what": "dog", "to": "chair"}])}])[1]
+    order = stage.order(x, "office", False, 4.0, "/tmp")
+    rest = [e for o in order["objects"] if o["kind"] == "dog" for e in o.get("events") or [] if "at" in e or "rest" in e.values()] if order.get("objects") else []
+    assert rest and max(e["at"][2] for e in rest if "at" in e) < .7
+
+
+def test_the_picture_that_was_clear_goes_into_the_plan():
+    """What was tried out and understood was only described to the shot planner, and its plan often lost half of it."""
+    m = {"words": "running after you with his parcel.", "place": "street", "who": "brother", "does": "run", "big": True, "proven": True, "joke": "a chase", "shot": _planned(("brother", {"does": "run", "holds": "parcel"}), ("gus", {"does": "run"}))}
+    plan = lambda: {"scenes": [{"place": "street", "shots": [stage.tidy(_planned(("gus", {})), "street") | {"say": "running after you with his parcel."}]}]}      # noqa: E731
+    script, put = drawable.into_shots(plan(), [m])
+    assert put and [(c["who"], c["holds"]) for c in script["scenes"][0]["shots"][0]["cast"]] == [("brother", "parcel"), ("gus", None)]
+    assert not drawable.into_shots(script, [m])[1] and not drawable.into_shots(plan(), [dict(m, proven=False)])[1]
+    assert '"shot": {' in drawable.told([m]) and '"shot": {' not in drawable.told([dict(m, proven=False)])
+    assert drawable.can({"who": "gus", "does": "pour", "holds": "bucket"})["holds"] == "bucket"

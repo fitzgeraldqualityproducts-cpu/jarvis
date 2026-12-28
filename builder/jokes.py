@@ -12,11 +12,18 @@ that one line gets its other wording, the same event and the same joke. Whatever
 At most 3 looks at one story, plus what is learned. When most of the big moments still can't be seen after all that, write.seen_jokes() has those parts of the story rewritten once.
 Without Blender or calls the story goes on as it was."""
 import json
+import re
 
 from builder import action, artist, ask, blender, db, diagnose, relations, stage, video_dir
 
 MOST = 8                        # big moments of one story
 CLEAR = 7                       # understood this well without the words, or it gets another try
+SHAPE = """{"place", "camera": {"shot", "move", "on", "from"}, "cast": [{"who", "spot", "does", "mood", "then": {"does", "mood"}, "holds", "looks", "facing", "text"}], "action": [{"who", "do", "what", "to", "with", "ends", "text"}],
+  "things": [{"kind", "spot", "size", "color", "text"}]}"""
+PICTURE = """a whole shot, exactly as the shot planner writes one: %s.
+  Everybody and everything the words need is in it, three people at most: "you" is gus, and whoever it's done to and whatever it's done with belong in it too. What somebody carries is in "holds", what stands around in "things".
+  Nobody stands between the camera and what it's about: put the others to the side. The camera goes where the joke is: close or face for something small or on a face, from the side for two who touch, wide or low for something big.
+  Up to two actions when it takes two. Leave out what's empty""" % SHAPE
 PROMPT = """These are quick test pictures for a 3D cartoon TikTok, made before the voice is recorded. Each number is one moment the whole story stands on; a, b and c are early, halfway and at its end:
 {rows}
 
@@ -27,9 +34,10 @@ For each moment:
 For those under {clear} also:
 - "fault": asset (no drawing exists of a thing or place it needs) | relationship (the drawings exist but aren't joined the right way) | camera (it's right but hidden, cut off, too small) | acting (wrong gesture, face or person)
 - "missing": only for asset, what to learn: {{"kind": "thing|place|person", "name": "1-3 plain words", "look": "what it is and looks like"}}
-- "better": another way to put the SAME joke together from what can be drawn, usually simpler: fewer people, one strong relationship, a camera from the side:
-  {{"place", "who", "do", "what", "to", "with", "ends", "also": [others in the picture], "moods": {{"person": "mood"}}}}
-- "instead": when no composition can show it: the same part in other words, the same event, just as wild, still building up to what comes after, the punchline kept, at most 6 words longer: {{"words", "place", "who", "do", "what", "to", "with", "ends"}}
+- "better": another way to put the SAME joke together from what can be drawn, usually simpler: fewer people, one strong relationship, a better camera. Change what "seen" says is wrong; the same picture again is no answer. It is
+  {picture}
+- "instead": when no composition can show it: the same part in other words, the same event, just as wild, still building up to what comes after, the punchline kept, at most 6 words longer: {{"words", "shot": its picture, in the same form as "better"}}
+"measured_wrong" is what a computer measured, and it can be mistaken: trust the picture.
 {lost}
 WHAT CAN BE DRAWN, and nothing else:
 {menu}
@@ -101,11 +109,33 @@ def place_of(m):
     return m["place"] if m.get("place") in stage.places() else "living_room"
 
 
+YOU = re.compile(r"\b(?:you|your|yours|yourself|you're|you've|you'll|you'd)\b", re.I)
+HARD = re.compile(r"can't be (?:drawn|put together)")             # nobody has to look at that one
+
+
+def _lost(raw, t):
+    """What the plan asked for and the shot doesn't have: a thing nobody can draw, an action with nothing to do it to. In story 31 the blanket was "torn off" with nobody under it, and three people stood in a row."""
+    have = {c["who"] for c in t["cast"]} | {c["holds"] for c in t["cast"]} | {k["kind"] for k in t["things"]} | {a.get(k) for a in t.get("action") or [] for k in ("what", "to", "with")}
+    rows = lambda k: [r for r in raw.get(k) or [] if isinstance(r, dict)] if isinstance(raw.get(k), list) else []      # noqa: E731
+    asked = [c.get("who") for c in rows("cast")] + [c.get("holds") for c in rows("cast")] + [k.get("kind") for k in rows("things")]
+    out = [str(n) for n in dict.fromkeys(asked) if n and n not in have]
+    if len(t.get("action") or []) < len(rows("action")):
+        out += [f"the action \"{a.get('do')}\"" for a in rows("action") if relations.SAME.get(str(a.get("do")).lower(), a.get("do")) not in [b["do"] for b in t.get("action") or []]]
+    return out
+
+
 def composed(m):
-    """One moment as a shot, or None when nothing of it can be shown."""
+    """One moment as a shot, or None when nothing of it can be shown. A moment with a whole "shot" is drawn like that; the old way knew one action, one camera and people who stand."""
+    if isinstance(m.get("shot"), dict):
+        t = stage.tidy(m["shot"], place_of(m))
+        if t and (t.get("action") or not m["shot"].get("action")):
+            left = _lost(m["shot"], t)
+            return dict(t, say=m["words"], feel=None, sounds=[], big=True, joke=str(m.get("joke") or "")[:200], **({"left": left} if left else {}))
+        if not (m.get("do") or m.get("does")):
+            return None
     people, moods = stage._people(), m.get("moods") if isinstance(m.get("moods"), dict) else {}
     mood = lambda w, k: moods.get(w) if moods.get(w) in stage.MOODS else ("scared", "angry", "shocked")[min(k, 2)]      # noqa: E731
-    names = list(dict.fromkeys(w for w in (m.get("who"), m.get("to"), *(m.get("also") if isinstance(m.get("also"), list) else [])) if w in people))[:3]
+    names = list(dict.fromkeys(w for w in (m.get("who"), m.get("to"), *(["gus"] if YOU.search(str(m.get("words") or "")) else []), *(m.get("also") if isinstance(m.get("also"), list) else [])) if w in people))[:3]
     cast = [{"who": w, "spot": ("left", "middle", "right")[k] if len(names) > 1 else "middle", "does": "stand", "mood": mood(w, k), **({"size": "tiny"} if (m.get("sizes") or {}).get(w) == "tiny" or m.get("do") == "peek out" and k == 0 and "tiny" in str(m.get("words")).lower() else {})} for k, w in enumerate(names)]
     place = place_of(m)
     shot = {"camera": {"shot": "medium", "move": "still", "on": names[0] if names else None}, "cast": cast, "things": []}
@@ -131,6 +161,8 @@ def shots(moments):
     for s in stage.carry(scenes) if scenes else []:
         for x in s["shots"]:
             secs = max(1.8, len(x["say"].split()) / action.PACE, action.seconds_for(x))
+            who = [n for a in x.get("action") or [] if not a.get("kept") for n in (a.get("who"), a.get("to")) if n in stage._people()]
+            x = dict(x, must={"people": list(dict.fromkeys(who))}) if who else x      # an old lady behind Gus at the window isn't seen banging on it
             out[x["moment"]] = dict(x, place=s["place"], night=s["night"], from_=0.0, seconds=round(secs, 2), panic=1, sfx="none")
     return out
 
@@ -149,6 +181,10 @@ def tested(moments, folder, beat, only=None):
     if len(failed) == len(ready):
         raise blender.BlenderError(next(iter(failed.values())))
     wrong = {i: x["trouble"] for i, x in zip(mine, ready) if x.get("trouble")}
+    for i, x in mine.items():                                       # an action the scene before it leaves no room for is dropped there, and nobody used to hear about it
+        gone = [*(x.get("left") or []), *(f"the action \"{a['do']}\"" for a in (composed(moments[i - 1]) or {}).get("action") or [] if a["do"] not in [b["do"] for b in x.get("action") or []])]
+        if gone:
+            wrong[i] = "; ".join([*([wrong[i]] if i in wrong else []), "not in the picture: " + ", ".join(dict.fromkeys(gone))])
     wrong.update({i: "it can't be drawn: " + failed[k] for k, i in enumerate(mine, 1) if k in failed})
     wrong.update({i: "it can't be put together at all" for i in range(1, len(moments) + 1) if i not in made and (only is None or i in only)})
     return {i: f for i, f in zip(mine, files) if f}, wrong
@@ -157,7 +193,7 @@ def tested(moments, folder, beat, only=None):
 def look(moments, pictures, wrong, lost, folder, name):
     """{number: Claude's row}. One call, and none for what was asked before a restart."""
     from builder import make, preview
-    rows = [{"moment": i, "words": m["words"], "must_be_clear": m.get("joke") or " ".join(str(v) for v in (m.get("who"), m.get("do") or m.get("does"), m.get("what"), m.get("to"), m.get("ends")) if v), "planned": {k: m[k] for k in ("place", "who", "do", "does", "what", "to", "with", "ends", "also") if m.get(k)},
+    rows = [{"moment": i, "words": m["words"], "must_be_clear": m.get("joke") or " ".join(str(v) for v in (m.get("who"), m.get("do") or m.get("does"), m.get("what"), m.get("to"), m.get("ends")) if v), "planned": {k: m[k] for k in ("place", "who", "do", "does", "holds", "what", "to", "with", "ends", "also", "shot") if m.get(k)},
              **({"measured_wrong": wrong[i]} if i in wrong else {})} for i, m in enumerate(moments, 1) if i in pictures]
     none = [{"moment": len(moments) + k, "words": r["words"], "must_be_clear": r.get("joke") or r["words"]} for k, r in enumerate(lost, 1)] + [{"moment": i, "words": m["words"], "must_be_clear": m.get("joke") or ""} for i, m in enumerate(moments, 1) if i in wrong and i not in pictures]
     if not rows and not none:
@@ -165,7 +201,7 @@ def look(moments, pictures, wrong, lost, folder, name):
     path, key = folder / f"{name}.json", make._digest([rows, none, make._worker_version()])
     ans = make._done(path, key)
     if ans is None:
-        ans = ask.data(PROMPT.format(rows="\n".join(json.dumps(r) for r in rows) or "(none)", clear=CLEAR, menu=stage.menu(), lost=LOST.format(rows="\n".join(json.dumps(r) for r in none)) if none else ""),
+        ans = ask.data(PROMPT.format(rows="\n".join(json.dumps(r) for r in rows) or "(none)", clear=CLEAR, picture=PICTURE, menu=stage.menu(), lost=LOST.format(rows="\n".join(json.dumps(r) for r in none)) if none else ""),
                        "big jokes", images=preview.sheets(pictures, folder, name) if pictures else ())
         make._done(path, key, ans)
     out = {}
@@ -183,6 +219,17 @@ def look(moments, pictures, wrong, lost, folder, name):
 def _with(m, new):
     """The moment put together the other way, when that can be drawn, else None."""
     from builder import drawable
+    raw = new.get("shot") if isinstance((new or {}).get("shot"), dict) else new if isinstance((new or {}).get("cast"), list) or isinstance((new or {}).get("action"), list) else None
+    if raw:
+        place = next((p for p in (raw.get("place"), new.get("place"), m.get("place")) if p in stage.places()), None)
+        row = {**{k: m[k] for k in ("words", "joke", "big") if m.get(k)}, "place": place, "shot": {k: raw[k] for k in ("camera", "cast", "action", "things") if raw.get(k)}}
+        t = composed(row)
+        if not t:
+            return None
+        a = next(iter(t.get("action") or []), None)                 # said in the short way too: the shot planner reads it, and into_shots looks for it
+        one = next((c for c in t["cast"] if c["does"] != "stand"), None)
+        return {**row, **({k: a[k] for k in ("who", "do", "what", "to", "with", "ends", "text") if a.get(k)} if a else {"who": one["who"], "does": one["does"], **({"holds": one["holds"]} if one["holds"] else {})} if one else {}),
+                "also": [c["who"] for c in t["cast"]], "moods": {c["who"]: c["mood"] for c in t["cast"]}}
     if not new or not (new.get("do") or new.get("does")):
         return None
     got = drawable.can(new)
@@ -196,7 +243,7 @@ def _with(m, new):
 
 def _same(a, b):
     """Is it the same composition?"""
-    return all((a.get(k) or "") == (b.get(k) or "") for k in ("place", "who", "do", "does", "what", "to", "with", "ends"))
+    return all((a.get(k) or "") == (b.get(k) or "") for k in ("place", "who", "do", "does", "what", "to", "with", "ends", "shot"))
 
 
 def prove(video_id, story, moments, lost, problems=lambda s: [], beat=lambda s: None, swaps=4, keep=4):
@@ -217,7 +264,8 @@ def prove(video_id, story, moments, lost, problems=lambda s: [], beat=lambda s: 
             beat("Looking at the biggest moments")
             seen = look(big, pictures, wrong, lost, folder, "jokes-1")
         rows = [*big, *lost]
-        clear = lambda i, seen, wrong: i not in wrong and seen.get(i, {}).get("clear", CLEAR) >= CLEAR      # noqa: E731
+        hard = lambda i, wrong: bool(HARD.search(wrong.get(i, "")))      # noqa: E731
+        clear = lambda i, seen, wrong: not hard(i, wrong) and seen[i]["clear"] >= CLEAR if i in seen else i not in wrong      # what was looked at counts by what was seen, not by the measurement      # noqa: E731
         weak = [i for i in range(1, len(rows) + 1) if i > len(big) or not clear(i, seen, wrong)]
         for i in range(1, len(rows) + 1):
             notes[i] = {"words": rows[i - 1]["words"], "joke": rows[i - 1].get("joke") or "", "state": "open" if i in weak else "shown", "clear": seen.get(i, {}).get("clear"), "wrong": wrong.get(i) or (seen.get(i, {}).get("seen") if i in weak else "") or ""}
@@ -250,8 +298,8 @@ def prove(video_id, story, moments, lost, problems=lambda s: [], beat=lambda s: 
                 again = look(trial, pics, bad, [], folder, "jokes-2")
             for i, m in other.items():
                 before, now = seen.get(i, {}).get("clear", 0), again.get(i, {}).get("clear")
-                good = i not in bad and (now is None or now >= CLEAR)
-                if good or i not in bad and now is not None and now > before:
+                good = clear(i, again, bad)
+                if good or not hard(i, bad) and now is not None and now > before:
                     rows[i - 1] = m
                     notes[i].update(state="simpler" if good else "open", clear=now, wrong="" if good else str(again[i].get("seen") or ""), shows=" ".join(str(m[k]) for k in ("who", "do", "does", "what", "to", "ends") if m.get(k)))
                 if not good and again.get(i, {}).get("instead"):
@@ -267,7 +315,7 @@ def prove(video_id, story, moments, lost, problems=lambda s: [], beat=lambda s: 
                 continue
             m = dict(m, words=got[2])
             pics, bad = tested([m], folder / f"line{i}", beat)
-            if bad:
+            if hard(1, bad) or bad and not pics:
                 continue
             story, rows[i - 1], swaps = got[0], m, swaps - 1
             lines.update({i: f for f in pics.values()})

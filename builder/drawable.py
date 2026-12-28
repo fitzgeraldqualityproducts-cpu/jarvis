@@ -32,14 +32,15 @@ where people only stand, walk or react. For each one:
 - the action that shows it: "who", "do", "what", "to", "with", "ends", exactly as under ACTIONS THAT TOUCH SOMETHING. Or, when it needs no contact, "does": one from ACTIONS (falling, running, crying) with "who" and "holds"
 - "place": one of PLACES, where it happens. "also": others who are in the picture. "moods": {{"person": "mood"}}
 - "big": true for the 3 to 8 moments the story stands on: the running main joke each time it grows, every turn that makes it worse, the image on which it ends. These are made as test pictures now, so choose the
-  relationship exactly (WHO IS ON, IN OR UNDER WHAT): who is on whose shoulders, who is wound in what, who sits on what rises, who sticks out of where, what lies on whom. "joke": what the picture alone has to tell, under 20 words
+  relationship exactly (WHO IS ON, IN OR UNDER WHAT): who is on whose shoulders, who is wound in what, who sits on what rises, who sticks out of where, what lies on whom. "joke": what the picture alone has to tell, under 20 words.
+  "shot": only for these, the picture that tells it: {picture}
 - "missing": only when the lists don't have what it needs. What to learn: {{"kind": "thing|place|person|action|touch", "name": "1-3 plain lowercase words", "look": "what it is and looks like in one or two sentences; for an action or touch what the body and hands do"}}.
   touch = an action in which hands touch a person or thing. It has to be buildable from simple solid shapes or simple arm and leg movements. Then use that name in "do", "what", "to" or "with" as if it existed.
 - "instead": the same part in other words, for when it can't be drawn or goes by too fast. The same event and the same joke in the teller's voice, just as clear to somebody who only hears it, and never a calmer version, still fitting between the words before and after it, with an
   action from the lists that EXISTS: {{"words", and the action again}}. Give one whenever something is missing, for every "big" moment, and whenever the part has too few words to see it: a hand on a thing or person needs at least 5 words, being hit or pushed 5,
   taping something on 7, a car or couch that lands on somebody 6. Longer by at most 6 words, never explaining the joke. Otherwise leave it out.
 
-JSON: {{"moments": [{{"words", "who", "do", "what", "to", "with", "ends", "does", "holds", "place", "also": [], "moods": {{}}, "big": true, "joke": "", "missing": {{}}, "instead": {{"words", "who", "do", "what", "to", "with", "ends"}}}}]}} (leave out what's empty)"""
+JSON: {{"moments": [{{"words", "who", "do", "what", "to", "with", "ends", "does", "holds", "place", "also": [], "moods": {{}}, "big": true, "joke": "", "shot": {{}}, "missing": {{}}, "instead": {{"words", "who", "do", "what", "to", "with", "ends"}}}}]}} (leave out what's empty)"""
 
 
 def _bare(text):
@@ -68,7 +69,8 @@ def can(row):
             return got[0] if got and not lost else None
     does = row.get("does") or row.get("do")                         # "do: cry" is a gesture under the wrong name
     if does in stage._does() and row.get("who") in people:
-        return {"who": row["who"], "does": does}
+        holds = next((k for k in (row.get("holds"), row.get("what"), row.get("with")) if k in stage.HOLDS or k in stage.learned("thing")), None)
+        return {"who": row["who"], "does": does, **({"holds": holds} if holds else {})}      # pouring with nothing in the hand is no pouring (story 34)
     return None
 
 
@@ -87,7 +89,7 @@ def _short(row):
 
 
 def ask_claude(story):
-    ans = ask.data(PROMPT.format(story=story, menu=stage.menu()), "can it be drawn", model=_model())
+    ans = ask.data(PROMPT.format(story=story, menu=stage.menu(), picture=jokes.PICTURE), "can it be drawn", model=_model())
     rows = ans.get("moments") if isinstance(ans, dict) else None
     return [r for r in rows if isinstance(r, dict) and find(story, r.get("words"))][:MOST] if isinstance(rows, list) else []
 
@@ -140,7 +142,7 @@ def _settle(story, rows, problems):
             if got:
                 story = got[0]
                 changed.append([got[1], got[2]])
-                moments.append({**_about(r), "words": got[2], **better})
+                moments.append({k: v for k, v in {**_about(r), "words": got[2], **better}.items() if k != "shot"})      # that was the picture of the old words
                 continue
         if now:
             moments.append({**_about(r), "words": r["words"], **now})
@@ -151,7 +153,7 @@ def _settle(story, rows, problems):
 
 def _about(row):
     """What goes along with a moment: where it is, who else is there, and what it has to tell."""
-    return {k: row[k] for k in ("place", "also", "moods", "sizes", "big", "joke", "instead") if row.get(k)}
+    return {k: row[k] for k in ("place", "also", "moods", "sizes", "big", "joke", "instead", "shot") if row.get(k)}
 
 
 def reworded(story, old, new, problems=lambda s: [], longer=False):
@@ -173,8 +175,9 @@ def told(moments):
     if not moments:
         return ""
     keys = ("words", "place", "who", "do", "does", "what", "to", "with", "ends", "also", "moods", "big")
-    return ("\nWHAT HAPPENS, checked already: all of this can be drawn. Each of these moments is ONE shot that holds all of its words, with exactly this action (\"do\" goes in the shot's \"action\", \"does\" in \"cast\"). The \"big\" ones were tried out as pictures and work like this: same place, same action, nothing in front:\n" +
-            "\n".join(json.dumps({k: m[k] for k in keys if m.get(k)}) for m in moments) + "\n")
+    tried = lambda m: {"shot": m["shot"]} if m.get("proven") and isinstance(m.get("shot"), dict) else {}      # noqa: E731
+    return ("\nWHAT HAPPENS, checked already: all of this can be drawn. Each of these moments is ONE shot that holds all of its words, with exactly this action (\"do\" goes in the shot's \"action\", \"does\" in \"cast\"). The \"big\" ones were tried out as pictures and work like this: same place, same action, nothing in front. One with a \"shot\" gets exactly that picture:\n" +
+            "\n".join(json.dumps({**{k: m[k] for k in keys if m.get(k)}, **tried(m)}) for m in moments) + "\n")
 
 
 def into_shots(script, moments):
@@ -194,6 +197,9 @@ def into_shots(script, moments):
         mine = [r for r in over if min(r[1], span[1]) > max(r[0], span[0])]
         if m.get("big"):
             mine[0][3].update(big=True, joke=m.get("joke") or "")
+        if m.get("proven") and isinstance(m.get("shot"), dict) and _pictured(mine[0][2], mine[0][3], m, people):
+            put.append(f"{m['words']}: the picture that was tried out")
+            continue
         if not m.get("do") or any(a["do"] == m["do"] or not m.get("big") and a.get("to") == m.get("to") and a["who"] == m.get("who") for *_, x in mine for a in x.get("action") or []):
             continue                                                # it's there, or something just like it
         s, x = mine[0][2], mine[0][3]
@@ -206,6 +212,22 @@ def into_shots(script, moments):
             x["action"] = acts
             put.append(f"{m['words']}: {m['do']}")
     return script, put
+
+
+def _pictured(s, x, m, people):
+    """Puts the test picture that was clear into the shot, when the plan has lost part of it: somebody, a thing, the action. True when it was needed. Other places stay as planned."""
+    t = jokes.composed(m) if s["place"] == jokes.place_of(m) else None
+    if not t:
+        return False
+    parts = lambda q: ({c["who"] for c in q["cast"]} | {c["holds"] for c in q["cast"] if c["holds"]} | {k["kind"] for k in q["things"]} | {(a["do"], a.get("to")) for a in q.get("action") or []})      # noqa: E731
+    if parts(t) <= parts(x):
+        return False
+    mine = {k["kind"] for k in t["things"]}
+    x.update(cast=t["cast"], things=(t["things"] + [k for k in x["things"] if k["kind"] in stage.STAYS and k["kind"] not in mine])[:5], camera=t["camera"])
+    x.pop("action", None)
+    if t.get("action"):
+        x["action"] = [dict(a, word=a.get("word") or m["words"].split()[-1]) for a in t["action"]]
+    return True
 
 
 def roomy(script, most=13):
