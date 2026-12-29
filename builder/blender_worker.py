@@ -1903,8 +1903,9 @@ def papers(level, n, before=0.0, seconds_seed=6, wide=(6.0, 5.4, .2, -.7), count
         key(o, "rotation_euler", 0, a), key(o, "rotation_euler", n, [q + r.uniform(-1.5, 1.5) for q in a])
 
 
-def crowd(at, looks, rows=4, seed=2, n=2.0):
-    """People far enough away to be simple, bouncing. A dozen are built and the rest are copies: building them all takes minutes."""
+def crowd(at, looks, rows=4, seed=2, n=2.0, line=False):
+    """People far enough away to be simple, bouncing. A dozen are built and the rest are copies: building them all takes minutes.
+    line: no crowd that cheers but people who wait, one behind the other: a row from the side that turns round at the end and comes back behind itself, hopping from one leg to the other."""
     r = random.Random(seed)
 
     def one(e):
@@ -1916,8 +1917,24 @@ def crowd(at, looks, rows=4, seed=2, n=2.0):
         ball((.12, .11, .15), (0, 0, 1.05), skin, e, seg=16), ball((.124, .115, .1), (0, .02, 1.12), hair, e, seg=16)
         for sx in (-1, 1):
             tube(.065, .38, (sx * .08, 0, .2), legs, e, bevel=0), ball((.07, .1, .045), (sx * .085, -.03, .035), shoes, e, seg=10)
-            ball((.035, .035, .2), (sx * .2, 0, .95), skin, e, (0, sx * .35, 0), seg=10), ball((.015, .01, .02), (sx * .045, -.105, 1.07), eyes, e, seg=8)
+            if line:                                                # hands pressed together in front
+                ball((.035, .035, .17), (sx * .13, -.13, .62), skin, e, (.75, sx * -.75, 0), seg=10)
+            else:
+                ball((.035, .035, .2), (sx * .2, 0, .95), skin, e, (0, sx * .35, 0), seg=10)
+            ball((.015, .01, .02), (sx * .045, -.105, 1.07), eyes, e, seg=8)
 
+    if line:
+        for i in range(12):
+            back = i >= 6
+            x, y = (at[0] + .47 * i, at[1]) if not back else (at[0] + .47 * (11 - i) + .2, at[1] + .62)
+            e = empty((x, y, at[2]), rot=(0, 0, (1 if back else -1) * math.pi / 2 + (.35 if back else .45) * (-1 if back else 1)))
+            one(e)
+            looks.append(e)
+            e.scale = (1.3, 1.3, 1.3 * r.uniform(.9, 1.08))
+            ph = r.uniform(0, .3)
+            for k in range(int(n / .17) + 2):
+                key(e, "location", ph + k * .17, at[2] + (.07 if k % 2 else 0), 2), key(e, "rotation_euler", ph + k * .17, .07 if k % 4 < 2 else -.07, 1)
+        return
     for j in range(rows):
         for i in range(11):
             e = empty((at[0] - 2.5 + i * .5 + r.uniform(-.1, .1), at[1] + j * .55 + r.uniform(-.08, .08), at[2]))
@@ -4146,6 +4163,8 @@ def build(shot, job):
             jet(x["at"], x.get("color") or "#4aa3df", n, x.get("size", 1))
         elif k == "crowd":
             crowd(x["at"], looks, seed=2 + len(looks), n=n)           # everybody in their own colour: one for all looked undressed
+        elif k == "line":
+            crowd(x["at"], [], seed=5, n=n, line=True)
         elif k == "fire":
             fire(x["at"], x.get("size", 1), n, x.get("seed", 1), x.get("start", 0))
         elif k == "mosquito":

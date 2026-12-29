@@ -1573,7 +1573,7 @@ def _ready(S, who, kind, t0, t1, place, near):
     return _take(S, who, kind, t0, done, place), done
 
 
-OVERHEAD = re.compile(r"\b(?:over|above) (?:your|his|her|their|my|gus's) (?:\w+ )?head\b|\boverhead\b", re.I)
+OVERHEAD = re.compile(r"\b(?:over|above) (?:the|your|his|her|their|my|gus's) (?:\w+ )?head\b|\boverhead\b", re.I)
 
 
 def pick_up(S, a, t, end, place):
@@ -1614,9 +1614,18 @@ def pick_up(S, a, t, end, place):
             o["at"], o["rot"] = [round(x, 3), round(y - .02, 3), .565 + (.02 if size(kind)[3] == 0 else 0)], [-1.3 if kind == "notice" else 0, 0, 0]
         else:
             o["at"] = [round(x, 3), round(y, 3), o["at"][2]]
-    plan = fit([("wait", .2, 0, True), ("take", 1.25, .7, False)], end - t, _word(S, a, t, end))
+    high = size(kind)[2] < .9 and _grip(S, who, kind, "R")[0] == "both" and bool(OVERHEAD.search(f"{S.shot.get('say') or ''} {S.shot.get('joke') or ''}"))
+    plan = fit([("wait", .2, 0, True), ("take", 1.0, .6, False), ("up", .6, .4, False)] if high else [("wait", .2, 0, True), ("take", 1.25, .7, False)], end - t, None if high else _word(S, a, t, end))
     _take(S, who, kind, t + plan["take"][0], t + plan["take"][1], place)
     done = t + plan["take"][1]
+    if high:      # and up it goes, like a cup they won
+        x, y = S.at(who)
+        for s, q in (("R", -.2), ("L", .2)):
+            S.hand(who, s, (min(S.n - .1, done + .4), _b(q, -.12, 2.0)), (S.n, _b(q, -.12, 2.04)))
+        S.go(who, [[round(done, 3), x, y, S.turn(who)], [round(done + .35, 3), x, y, 10 if S.turn(who) > 0 else -10]])
+        S.look(who, (done + .1, "camera"))
+        S.see += [(x - .4, y, 2.4 * S.h(who)), (x + .4, y, .6)]
+        return
     if o.get("text") and kind in ("paper", "notice", "phone") and end - done > .15 and place != "rooftop":      # what's written on it is the point: they turn to us with it (cartoon 43 showed its blank back)
         x, y = S.at(who)
         S.go(who, [[round(done, 3), x, y, S.turn(who)], [round(min(end, done + .35), 3), x, y, 10 if S.turn(who) > 0 else -10]])

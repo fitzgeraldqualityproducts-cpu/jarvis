@@ -60,7 +60,7 @@ HOLDS = ("bottle", "glass", "slipper", "phone", "bucket", "pan", "hammer", "mone
 OBJECTS = ("bottle", "glass", "slipper", "bucket", "phone", "pan", "hammer", "pizza", "pizza slice", "money", "cake", "sign", "boxes", "pizza boxes", "ladder", "cat",
            "duck", "hole", "curtain", "car", "police car", "truck", "toast", "paper", "screen", "printer", "megaphone", "dog", "beam", "cookie", "chair", "clock", "bed", "knife", "parcel",
            "notice", "remote", "vase", "cone", "stool", "tv", "toilet", "bathtub", "couch", "table", "fridge", "water cooler", "thermostat", "pillow")
-THINGS = OBJECTS + ("papers", "stain", "fire", "smoke", "mosquito", "tag", "flood", "crowd", "jet", "paint", "ducks")
+THINGS = OBJECTS + ("papers", "stain", "fire", "smoke", "mosquito", "tag", "flood", "crowd", "jet", "paint", "ducks", "line")
 STAYS = ("stain", "fire", "smoke", "hole", "flood", "boxes", "pizza boxes", "ladder", "truck", "police car", "crowd", "jet", "papers", "printer", "paint", "ducks", "beam", "bed")   # damage doesn't undo itself
 ENTERS = ("drops", "drives", "pops", "escapes")
 LOW_HEAP = .12                                                       # of loose sheets, where somebody is down on the floor
@@ -115,8 +115,8 @@ def names():
 
 def menu(new=False):
     """The lists as the writer reads them, with what was learned since. new: it may also ask for something that isn't there yet (artist.INVITE)."""
-    from builder import artist, reportcard, showable
-    return _menu() + recorded.menu() + action.menu() + artist.menu() + reportcard.menu() + (showable.refused() if new else "") + (artist.INVITE if new and artist.on() else "")
+    from builder import artist, gags, reportcard, showable
+    return _menu() + recorded.menu() + action.menu() + artist.menu() + gags.menu() + reportcard.menu() + (showable.refused() if new else "") + (artist.INVITE if new and artist.on() else "")
 
 
 def _menu():
@@ -124,7 +124,7 @@ def _menu():
     return (f"PLACES:\n{places}\nPEOPLE: " + "; ".join(f"{k} ({v})" for k, v in CAST.items()) +
             f"\nACTIONS: {', '.join(DOES)}\nMOODS: {', '.join(MOODS)}\nCAN HOLD: {', '.join(HOLDS)}"
             f"\nTHINGS: {', '.join(THINGS)}. Each takes size 0.5-3 and color #hex. flood = liquid of any colour over the whole floor, size = "
-            f"how deep; papers = loose sheets piling up over the whole floor, size = how deep (3 = up to the neck); boxes = moving boxes, pizza boxes = stacks of them (size = how many); hole = smashed wall (spot wall); jet = liquid bursting from it (same spot); sign, tag, truck, paper and screen show \"text\" (12 letters). screen = the email on an office computer (left desk or right desk, camera thing on that desk). tag = a name tag on the chest of whoever stands in the same spot, \"text\" = the name, size 2-3 = covered in them; crawl = on all fours, also like a cat or a dog; duck down = on the knees with both hands on the cheeks, scared; sleep = lies asleep with Zzz, on the bed when there's one in the same spot; clock = a ringing alarm clock; bed = a whole bed (set it up in any room to make a bedroom); a phone among the THINGS with \"text\" is a big phone showing that message (camera thing); carried = hangs limp in the arms of the other person in the shot; fly = launched through the air. parcel = one box to deliver, carried in both arms with the action carry, \"text\" = the name on it. Someone who holds a sign or paper gets \"text\" too; a paper leaves the face free, a sign covers it. A pizza, cookie or cake in the spot \"in front of face\" is in the mouth of whoever the camera is on. cone = the white plastic cone a vet puts round a neck: with \"put\" to a person, or with the words \"wearing a cone\", they have it on. printer = an office printer gone mad, throwing pages (its \"text\" = a big red button that says that). paint = \"text\" painted on every roof (town) or across the Earth (space). ducks = a crowd of hopping rubber ducks over the whole floor, size = how many. dog = a small fluffy white dog, wagging (\"text\" hoodie or tie dresses him, cookie puts one in his mouth). chair = the boss's big swivel chair; a dog, cat or duck in the same spot sits in it. beam = a low wooden beam across the room at forehead height, \"text\" on its sign. megaphone is held with the action announce. Town signs go on roof left, roof right, roof near and far.  enters: drops (falls in), "
+            f"how deep; papers = loose sheets piling up over the whole floor, size = how deep (3 = up to the neck); boxes = moving boxes, pizza boxes = stacks of them (size = how many); hole = smashed wall (spot wall); jet = liquid bursting from it (same spot); sign, tag, truck, paper and screen show \"text\" (12 letters). screen = the email on an office computer (left desk or right desk, camera thing on that desk). tag = a name tag on the chest of whoever stands in the same spot, \"text\" = the name, size 2-3 = covered in them; crawl = on all fours, also like a cat or a dog; duck down = on the knees with both hands on the cheeks, scared; sleep = lies asleep with Zzz, on the bed when there's one in the same spot; clock = a ringing alarm clock; bed = a whole bed (set it up in any room to make a bedroom); a phone among the THINGS with \"text\" is a big phone showing that message (camera thing); carried = hangs limp in the arms of the other person in the shot; fly = launched through the air. parcel = one box to deliver, carried in both arms with the action carry, \"text\" = the name on it. Someone who holds a sign or paper gets \"text\" too; a paper leaves the face free, a sign covers it. A pizza, cookie or cake in the spot \"in front of face\" is in the mouth of whoever the camera is on. cone = the white plastic cone a vet puts round a neck: with \"put\" to a person, or with the words \"wearing a cone\", they have it on. printer = an office printer gone mad, throwing pages (its \"text\" = a big red button that says that). paint = \"text\" painted on every roof (town) or across the Earth (space). ducks = a crowd of hopping rubber ducks over the whole floor, size = how many; line = a long line of people waiting one behind the other, hopping from one leg to the other. dog = a small fluffy white dog, wagging (\"text\" hoodie or tie dresses him, cookie puts one in his mouth). chair = the boss's big swivel chair; a dog, cat or duck in the same spot sits in it. beam = a low wooden beam across the room at forehead height, \"text\" on its sign. megaphone is held with the action announce. Town signs go on roof left, roof right, roof near and far.  enters: drops (falls in), "
             f"drives (rolls in), pops (jumps up, like toast), escapes (flies out through the window). Stay until \"gone\" lists them: {', '.join(STAYS)}."
             f"\nLAMP: \"lamp_falls\": true in a living_room shot knocks the lamp over; it stays down."
             f"\nCAMERA: {', '.join(CAMERAS)} (thing = a close look at one thing; far = the whole street, or the town from much higher up); moves: {', '.join(MOVES)}"
@@ -169,7 +169,7 @@ def tidy(x, place):
         return None
     cam = x.get("camera") if isinstance(x.get("camera"), dict) else {}
     if place == "rooftop":                                          # what covers a floor would hang in the air
-        things = [t for t in things if t["kind"] not in (*WHOLE, *BIG, "ladder", "crowd", "hole", "jet", "stain")]
+        things = [t for t in things if t["kind"] not in (*WHOLE, *BIG, "ladder", "crowd", "line", "hole", "jet", "stain")]
     for c in cast:
         c.update(_aloft(c, place))
     if not cast and not things and not acts:
@@ -366,7 +366,7 @@ def _as_said(x):
             x = dict(x, action=[dict(a, part=spot) if a.get("do") in PATS and a.get("to") in people and not a.get("part") else a for a in x["action"]])
     if re.search(r"\bshak(?:e|es|ing)\b", say, re.I) and any(a.get("do") == "pick up" and "shak" in str(a.get("ends") or "") and action.rattles(a.get("what")) for a in x.get("action") or []):
         x = dict(x, action=[dict(a, do="shake", to=a["what"], what=None) if a.get("do") == "pick up" and action.rattles(a.get("what")) else a for a in x["action"]])
-    if any(a.get("do") == "drag" and re.search(r"ankle|feet|foot|leg", str(a.get("ends") or "")) for a in x.get("action") or []) and not re.search(r"\b(?:ankles?|feet|foot|legs?|heels?)\b", say, re.I):
+    if any(a.get("do") == "drag" and re.search(r"ankle|feet|foot|leg", str(a.get("ends") or "")) for a in x.get("action") or []) and not re.search(r"\b(?:ankles?|feet|foot|legs?|heels?)\b", f"{say} {x.get('joke') or ''}", re.I):
         x = dict(x, action=[dict(a, ends="") if a["do"] == "drag" else a for a in x["action"]])      # "so you drag him out to see": by the arm, on his feet
     x = _doer(_money_goes(_celebrates(x)))
     if ON_THEM.search(say):
@@ -938,6 +938,12 @@ def _order(shot, place, night, seconds, out, seed=0):
             p["size"], moved[t["spot"]] = min(p["size"], .9), p["at"]
     basics.beside(props, cast, shot)
     _in_the_tree(shot, place, cast, props)
+    for p in props:                                                 # the line starts right behind whoever stands first in it, on the left
+        if p["kind"] == "line":
+            first = min(cast, key=lambda c: c["at"][0], default=None)
+            if first and first["at"][0] > -.6:
+                first["at"][0] = -.75
+            p["at"] = [round(max([c["at"][0] for c in cast if c["at"][1] > -.4], default=-1.0) + .5, 3), round((first["at"][1] if first else 0) + .1, 3), 0]
     _play(cast, props, shot, seconds, spots)
     for p in cast:                                                  # a megaphone at the mouth is seen from the side, or it's all there is to see of the face
         if "megaphone" in p.get("holds", {}) and "announce" in (p["does"], (p.get("next") or [None])[0]) and abs(p["turn"]) < 48 and not p.get("on"):

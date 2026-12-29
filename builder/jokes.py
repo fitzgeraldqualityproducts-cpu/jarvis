@@ -14,7 +14,7 @@ Without Blender or calls the story goes on as it was."""
 import json
 import re
 
-from builder import action, artist, ask, blender, db, diagnose, relations, stage, video_dir
+from builder import action, artist, ask, blender, db, diagnose, gags, relations, stage, video_dir
 
 MOST = 8                        # big moments of one story
 CLEAR = 7                       # understood this well without the words, or it gets another try
@@ -36,6 +36,8 @@ For those under {clear} also:
 - "missing": only for asset, what to learn: {{"kind": "thing|place|person", "name": "1-3 plain words", "look": "what it is and looks like"}}
 - "better": another way to put the SAME joke together from what can be drawn, usually simpler: fewer people, one strong relationship, a better camera. Change what "seen" says is wrong; the same picture again is no answer. It is
   {picture}
+  {gags}
+  One of those pictures is the best answer whenever it shows the same event or one that does the same job: "better": {{"gag": {{...}}}}, or "instead": {{"words", "gag": {{...}}}}
 - "instead": when no composition can show it: the same part in other words, the same event, just as wild, still building up to what comes after, the punchline kept, at most 6 words longer: {{"words", "shot": its picture, in the same form as "better"}}
 "measured_wrong" is what a computer measured, and it can be mistaken: trust the picture.
 {lost}
@@ -65,7 +67,7 @@ THESE DO, so leave their words exactly as they are:
 WHAT CAN BE DRAWN, and nothing else:
 {menu}
 
-Replace each moment that doesn't work with another event that the lists above can show at once with the sound off: one clear action between one or two people, or a person and a thing. It has to do the same job in the
+Replace each moment that doesn't work with another event that the lists above can show at once with the sound off: one clear action between one or two people, or a person and a thing, and take it from PICTURES THAT WORK when that list is there. It has to do the same job in the
 story: it happens because of what comes before it, it makes the same one problem worse, and it's just as wild and as funny. Change what hangs on it too, so nobody hears about something that no longer happens. Everything
 else stays word for word, the first sentence and the voice above all, and the title still has to fit. About as long as now, never more than {most} words.
 
@@ -114,6 +116,9 @@ HARD = re.compile(r"can't be (?:drawn|put together)")             # nobody has t
 
 
 CROWD = re.compile(r"\b(?:crowds?|everybody|everyone|(?:the|a|his|her|your) whole (?:\w+ ){0,2}(?:street|town|office|building|family|party|neighbou?rhood|block|team)|(?:twenty|thirty|forty|fifty|sixty|a hundred|\d\d+) (?:\w+ ){0,3}(?:people|adults|neighbou?rs|guests|colleagues|strangers|men|women)|all (?:twenty|thirty|forty|fifty|of them))\b", re.I)
+QUEUE = re.compile(r"\b(?:(?:there's|now|see|sees|saw) a (?:\w+ )?line\b(?! (?:on|through|in (?:his|her|your|the) (?:hair|face|contract)))|that line's|(?:stand|stood|wait|join|joined|get|got|cut|cuts)(?:s|ing|ting|ed)? (?:in |the |a )(?:\w+ )?line\b|(?:long|longest|longer|whole|endless) line\b(?! of (?:cars|work))|line (?:of (?:\w+ ){0,2}(?:people|guests|strangers|neighbou?rs|men|women)|for (?:the|your) (?:bathroom|toilet|door|couch))|(?:front|back|end) of the line|queues?)\b", re.I)
+ACROSS = re.compile(r"\b(?:throw|threw|fling|flung|hurl|launch|dive|dove|leap|leapt|jump)\w*(?: (?:your|him|her)self)? (?:across|over|on|onto|on top of)\b", re.I)
+BY_IT = re.compile(r"\b(?:standing|stands|stand|waits|waiting|posing|poses) (?:right )?(?:by|beside|next to|in front of) (?:\w+ ){0,4}?(couch|table|fridge|bed|desk)\b", re.I)
 GONE = re.compile(r"\b(?:no|not|without|missing|isn't|instead of|where's)(?:\s+\w+){0,2}\s*$", re.I)
 
 
@@ -134,7 +139,16 @@ def _named(m, shot, place):
                 spot = next((k for k in ("right", "left", "middle") if k not in [c.get("spot") for c in cast]), "right")
                 cast.append({"who": who, "spot": spot, "does": "stand", "mood": (m.get("moods") or {}).get(who, "shocked") if isinstance(m.get("moods"), dict) else "shocked", "looks": here[0]})
                 here.append(who)
-    if not roof and about(CROWD) and "crowd" not in [t.get("kind") for t in things]:
+    if not roof and QUEUE.search(m.get("words") or "") and "line" not in [t.get("kind") for t in things] and cast:      # three people side by side are no line (story 52)
+        first = next((c for c in cast if c.get("who") == "gus"), cast[0])
+        things = [t for t in things if t.get("kind") != "crowd"] + [{"kind": "line", "spot": "middle", "size": 2}]
+        cast, shot = [dict(first, spot="left")], dict(shot, camera={"shot": "wide", "move": "still", "on": "middle"}, action=[a for a in rows("action") if a.get("who") == first.get("who") and a.get("to") not in here])
+    by = BY_IT.search(m.get("words") or "")
+    if by and len(cast) == 1 and not rows("action") and by.group(1).lower() in (action.FURNITURE.get(place) or {}):      # beside it, not in front of it: the couch was all behind him
+        cast, shot = [dict(cast[0], spot="left")], dict(shot, camera={"shot": "wide", "move": "still", "on": by.group(1).lower()})
+    if ACROSS.search(m.get("words") or ""):                        # bent over it with both hands on it he looked sick
+        shot = dict(shot, action=[dict(a, do="fall onto") if a.get("do") in ("lean on", "touch", "press") and a.get("to") and a["to"] not in here else a for a in rows("action")])
+    if not roof and about(CROWD) and "line" not in [t.get("kind") for t in things] and "crowd" not in [t.get("kind") for t in things]:
         things.append({"kind": "crowd", "spot": "back", "size": 2})
     return dict(shot, cast=cast, things=things)
 
@@ -164,7 +178,8 @@ def _lost(raw, t):
     have = {c["who"] for c in t["cast"]} | {c["holds"] for c in t["cast"]} | {k["kind"] for k in t["things"]} | {a.get(k) for a in t.get("action") or [] for k in ("what", "to", "with")}
     rows = lambda k: [r for r in raw.get(k) or [] if isinstance(r, dict)] if isinstance(raw.get(k), list) else []      # noqa: E731
     asked = [c.get("who") for c in rows("cast")] + [c.get("holds") for c in rows("cast")] + [k.get("kind") for k in rows("things")]
-    out = [str(n) for n in dict.fromkeys(asked) if n and n not in have]
+    queue = "line" in have                                          # they stand in it now
+    out = [str(n) for n in dict.fromkeys(asked) if n and n not in have and not (queue and (n in stage._people() or n == "crowd"))]
     why = [f"the action \"{r['do']}\" ({r['why']})" for r in t.get("refused") or []]      # with the reason, or the next picture asks for the same thing again (43 and 44: not one second try helped)
     if why:
         out += why
@@ -242,7 +257,7 @@ def tested(moments, folder, beat, only=None):
 def look(moments, pictures, wrong, lost, folder, name):
     """{number: Claude's row}. One call, and none for what was asked before a restart."""
     from builder import make, preview
-    rows = [{"moment": i, "words": m["words"], "must_be_clear": m.get("joke") or " ".join(str(v) for v in (m.get("who"), m.get("do") or m.get("does"), m.get("what"), m.get("to"), m.get("ends")) if v), "planned": {k: m[k] for k in ("place", "who", "do", "does", "holds", "what", "to", "with", "ends", "also", "shot") if m.get(k)},
+    rows = [{"moment": i, "words": m["words"], "must_be_clear": m.get("joke") or " ".join(str(v) for v in (m.get("who"), m.get("do") or m.get("does"), m.get("what"), m.get("to"), m.get("ends")) if v), "planned": {k: m[k] for k in ("place", "who", "do", "does", "holds", "what", "to", "with", "ends", "also", "shot", "gag") if m.get(k)},
              **({"measured_wrong": wrong[i]} if i in wrong else {})} for i, m in enumerate(moments, 1) if i in pictures]
     none = [{"moment": len(moments) + k, "words": r["words"], "must_be_clear": r.get("joke") or r["words"]} for k, r in enumerate(lost, 1)] + [{"moment": i, "words": m["words"], "must_be_clear": m.get("joke") or ""} for i, m in enumerate(moments, 1) if i in wrong and i not in pictures]
     if not rows and not none:
@@ -250,7 +265,7 @@ def look(moments, pictures, wrong, lost, folder, name):
     path, key = folder / f"{name}.json", make._digest([rows, none, make._worker_version()])
     ans = make._done(path, key)
     if ans is None:
-        ans = ask.data(PROMPT.format(rows="\n".join(json.dumps(r) for r in rows) or "(none)", clear=CLEAR, picture=PICTURE, menu=stage.menu(), lost=LOST.format(rows="\n".join(json.dumps(r) for r in none)) if none else ""),
+        ans = ask.data(PROMPT.format(rows="\n".join(json.dumps(r) for r in rows) or "(none)", clear=CLEAR, picture=PICTURE, gags=gags.asked(), menu=stage.menu(), lost=LOST.format(rows="\n".join(json.dumps(r) for r in none)) if none else ""),
                        "big jokes", images=preview.sheets(pictures, folder, name) if pictures else ())
         make._done(path, key, ans)
     out = {}
@@ -268,6 +283,10 @@ def look(moments, pictures, wrong, lost, folder, name):
 def _with(m, new):
     """The moment put together the other way, when that can be drawn, else None."""
     from builder import drawable
+    if isinstance((new or {}).get("gag"), (dict, str)) and gags.on():      # one that was tried out beforehand
+        row = gags.whole({**{k: m[k] for k in ("words", "joke", "big") if m.get(k) and (k != "joke" or not m.get("gag"))}, "place": new.get("place") or m.get("place"), "gag": new["gag"]})
+        if row.get("gag"):
+            return row
     raw = new.get("shot") if isinstance((new or {}).get("shot"), dict) else new if isinstance((new or {}).get("cast"), list) or isinstance((new or {}).get("action"), list) else None
     if raw:
         place = next((p for p in (raw.get("place"), new.get("place"), m.get("place")) if p in stage.places()), None)
@@ -323,6 +342,9 @@ def prove(video_id, story, moments, lost, problems=lambda s: [], beat=lambda s: 
         weak = [i for i in range(1, len(rows) + 1) if i > len(big) or not clear(i, seen, wrong)]
         for i in range(1, len(rows) + 1):
             notes[i] = {"words": rows[i - 1]["words"], "joke": rows[i - 1].get("joke") or "", "state": "open" if i in weak else "shown", "clear": seen.get(i, {}).get("clear"), "wrong": wrong.get(i) or (seen.get(i, {}).get("seen") if i in weak else "") or ""}
+        for i in weak:
+            if rows[i - 1].get("gag") and i in seen:
+                notes[i]["missed"] = rows[i - 1]["gag"]
         wishes = {}
         for i in weak:                                              # what kind of mistake first: only a missing drawing is learned
             r = seen.get(i, {})
@@ -403,6 +425,9 @@ def prove(video_id, story, moments, lost, problems=lambda s: [], beat=lambda s: 
     except Exception as e:                                          # the story passed: it goes on, and the check of all shots still comes
         db.log(f"The big moments weren't tried out: {type(e).__name__}: {e}", db.video(video_id)["project_id"])
         return story, moments, [dict(n, state="untested") for n in notes.values()]
+    for i, m in enumerate(rows, 1):                                 # which of the tried pictures it is, and how it went: gags.failing()
+        if m.get("gag") and i in notes:
+            notes[i]["gag"] = m["gag"]
     better = {id(m): r for m, r in zip(big, rows)}
     out = [dict(better.get(id(m), m), **({"proven": True} if notes.get(next((i for i, b in enumerate(big, 1) if b is m), 0), {}).get("state") in ("shown", "simpler", "reworded") else {})) for m in moments]
     out += [dict(r, **({"proven": True} if notes[i]["state"] != "open" else {})) for i, r in enumerate(rows[len(big):], len(big) + 1) if notes[i]["state"] == "simpler" or notes[i].get("old")]
