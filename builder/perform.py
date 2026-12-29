@@ -149,6 +149,11 @@ def set_it(S, a, t, end, place):
     S.see += [(mark[0] - k * .24, mark[1], mark[2] + .2), (mark[0], mark[1], mark[2] - .3), (*stand, 1.6)]
 
 
+def readable(kind, hand, how):
+    """A sheet somebody holds while they stand sideways still shows us its front: from the side it was a white line (cartoon 47, shots 15 and 46)."""
+    return {"mode": "up", "yaw": 0, "off_by": [0, -.05, -.05]} if kind == "paper" and hand != "both" else how
+
+
 def offer(S, a, t, end, place):
     """Holds something out to somebody, who sees it and doesn't take it."""
     from builder import action
@@ -167,6 +172,8 @@ def offer(S, a, t, end, place):
     for i, s in enumerate(("R", "L") if hand == "both" else (hand,)):
         q = (p[0], p[1] + (0 if hand != "both" else (.13 if i else -.13)), p[2])
         S.hand(who, s, (t + plan["out"][0], action._b(*(action._grip(S, who, kind, "R")[2].get(s) or action.HOLD_AT[s]))), (at, action._w(*q)), (at + .2, action._w(q[0] - k * .06, q[1], q[2] + .03)), (S.n, action._w(q[0], q[1], q[2])))
+    if kind == "paper":
+        S.event(kind, max(.01, t + plan["out"][0]), "held", by=who, hand=hand, **readable(kind, hand, {}))
     S.touch(at, who, "R" if hand == "both" else hand, kind, at=(p[0], p[1] + (-.13 if hand == "both" else 0), p[2]))
     if "beats" not in S.cast[to]:
         S.cast[to]["turn"] = k * 40
@@ -175,6 +182,54 @@ def offer(S, a, t, end, place):
     S.look(who, (t, [x, y, 1.45]), (at, [x, y, 1.45]))
     lies = "beats" not in S.cast[to] and S.cast[to]["does"] in ("fall", "sleep", "trip", "collapse")
     S.see += [(x - k * .2, y, 1.65 if not seated else 1.35), (*stand, 1.65), (p[0], p[1], .7)] + ([(x - .95, y, .1), (x + .95, y, .1)] if lies else [])      # all of somebody who lies there, the face first
+
+
+def scatter(S, a, t, end):
+    """Money that is lost goes bill by bill, out of the hand or the pocket, so it's seen going and not only lying there (ChatGPT's audit of cartoon 47, shots 7 and 45)."""
+    from builder import action
+    who, kind = a["who"], a["what"]
+    o, (x, y) = S.objects[kind], S.at(who)
+    if "root" not in S.beats(who) and "seat" not in S.beats(who):
+        S.go(who, [[0, x, y, 0]])
+    seat, away = S.beats(who).get("seat"), "fl" in str(a.get("ends"))
+    if seat:
+        x, y = seat["at"][:2]
+    pocket = "pocket" in str(a.get("ends"))
+    go = max(.12, min(t + (action._word(S, a, t, end - .7) or .3) - .15, S.n - 1.0))
+    many, last = 9, max(go + .5, S.n - .75)
+    from_ = (x - .27, y - .26, (seat["at"][2] + .2) if seat else .84) if pocket else (x - .3, y - .5, 1.16 + (.05 if seat else 0))
+    tv = next((q["at"] for q in (*S.objects.values(), *S.props) if re.search(r"\b(?:tv|screen|television)\b", q["kind"])), None) if away else None
+    S.objects[kind]["events"], first = [], None
+    if not pocket:                                                  # a fistful, held up, that gets thinner and is gone
+        action._has(S, who, kind)
+        S.hand(who, "R", (0, action._b(-.3, -.42, 1.12)), (round(go, 3), action._b(-.3, -.42, 1.12)), (round(last, 3), action._b(-.34, -.44, 1.2)), (round(min(S.n, last + .2), 3), action._b(-.42, -.4, 1.12)))
+        S.hand(who, "L", (round(go + .1, 3), None), (round(go + .4, 3), action._b(-.02, -.5, 1.45)), (round(go + .65, 3), action._b(.24, -.5, 1.2)), (round(min(S.n, go + .95), 3), action._b(-.05, -.5, 1.5)), (S.n, action._b(.3, -.42, 1.1)))
+        S.event(kind, round(go, 3), "bite", left=.7), S.event(kind, round((go + last) / 2, 3), "bite", left=.4), S.event(kind, round(last, 3), "bite", left=0)
+    else:                                                           # he grabs at the pocket and can't stop it
+        S.hand(who, "R", (0, None), (round(go, 3), None), (round(go + .3, 3), action._w(from_[0] - .12, from_[1] - .1, from_[2] + .1)), (S.n, action._w(from_[0] - .14, from_[1] - .1, from_[2] + .14)))
+        o["at"], o["size"] = [0, 5, -3], .01                        # the one of the plan is these single ones
+    S.has.pop(who, None)
+    size = 1.5
+    for i in range(many):
+        t0 = go + (last - go) * i / (many - 1)
+        spread = (-.75, -.35, -1.0, -.1, -.6, .15, -.9, -.3, -.5)[i]
+        if away:                                                    # into the screen, or up and out of the picture
+            to = (tv[0] + .16 * ((i % 3) - 1), min(tv[1] - .12, y + .5), tv[2] + 1.0 + .14 * (i % 2)) if tv else (x + spread * 1.3, y - .2, 3.3)
+            mid = ((from_[0] + to[0]) / 2 - .15, (from_[1] + to[1]) / 2 - .35, max(from_[2], to[2] if tv else 1.9) + .25 + .1 * (i % 3))
+            path = [[0, *from_, 0], [t0, *from_, 0], [t0 + .28, *mid, .8 * (-1) ** i], [t0 + .6, *to, -.4 * (-1) ** i], [S.n + 1, *to, 0]]
+            sizes = [[0, .0001], [t0, .0001], [t0 + .06, 1], [t0 + .5, 1], [t0 + .62, .0001 if tv else 1], [S.n + 1, .0001 if tv else 1]]
+        else:
+            floor = (x + spread * .9, y - .55 - .12 * (i % 3), .02 + action._snow(S))
+            out = (from_[0] - .16, from_[1] - .16, from_[2] + .08) if pocket else (from_[0] - .1, from_[1] - .1, from_[2] + .12)
+            path = [[0, *from_, 0], [t0, *from_, 0], [t0 + .16, *out, .5], [t0 + .42, (out[0] + floor[0]) / 2, floor[1], out[2] * .55, -.6], [t0 + .7, *floor, 0], [S.n + 1, *floor, 0]]
+            sizes = [[0, .0001], [t0, .0001], [t0 + .08, 1], [S.n + 1, 1]]
+        S.loose.append({"kind": kind, "at": [round(v, 3) for v in from_], "size": size, **({"color": o["color"]} if o.get("color") else {}), "events": [{"t": 0, "do": "drive", "lean": .95 if away else .45, "yaw": .5 * (-1) ** i,
+                        "path": [[round(v, 3) for v in p] for p in path], "sizes": [[round(v, 4) for v in p] for p in sizes]}]})
+    S.contacts.append({"t": round(go + .32, 3), "who": who, "with": "R", "what": kind, "at": None, "own": True})
+    S.look(who, (0, "camera"), (go + .1, list(from_)), (go + .7, list(tv[:2]) + [tv[2] + 1] if tv else [x - .4, y - .7, 2.4 if away else .1]), (min(S.n, last + .3), "camera"))
+    S.cast[who]["then"] = ["shocked" if S.cast[who].get("mood") != "sad" else "sad", round(go + .2, 2)]
+    S.see += [(x - .75, y, .9), (x + .4, y, 1.0), (x, y, 1.72 * S.h(who) if not seat else seat["at"][2] + 1.0)] + ([(tv[0], tv[1], tv[2] + 1)] if tv else [] if away else [(x - .6, y - .6, 0)])
+    S.keys += [(from_, go + .1)]
 
 
 def clutch(S, a, t, end, place):

@@ -226,7 +226,7 @@ def _target(S, to, place, k, far, part=None, reference=.74):
                 a, high, r = 0, .58, .22 + S.cast[to]["bump"]["r"]
             return {"p": to, "at": [round(-k * math.sin(a) * (r + off), 3), round(-math.cos(a) * (r + off), 3), round(min(1.0, high) * h + down, 3)]}
         if seat and down:
-            return on, (x + k * (.52 if seat["kind"] == "tub" else .62), y - (.72 if seat["kind"] == "tub" else .3)), (x, y, .8 * h + down), .2
+            return on, (x + k * (.52 if seat["kind"] == "tub" else .76), y - (.72 if seat["kind"] == "tub" else .24)), (x, y, .8 * h + down), .2
         return on, (x + k * (far + (.2 if S.cast[to].get("bump") and part in (None, "belly") else 0)), y - .02), (x, y, .8 * h), .2
     (x, y, _), half = action._surface(S, to, .5, place)
     base = 0 if to in action.WALLED else S.objects[to]["at"][2] if to in S.objects else action.FURNITURE.get(place, {}).get(to, (0, 0, 0))[2]
@@ -251,6 +251,12 @@ def _tucked(S, who):
     kind, own = S.has.get(who), S.cast[who].get("holds") or {}
     if own and not S.cast[who].get("phone"):                        # drawn in the hand: in the other one
         S.cast[who]["holds"] = {k: "L" for k in own}
+    if kind == "paper" and kind in S.objects:                       # a sheet hangs from the other hand, at the side
+        S.objects[kind]["events"] = [e for e in S.objects[kind]["events"] if e.get("by") != who]
+        S.event(kind, 0, "held", by=who, hand="L", mode="up", yaw=0, off_by=[0, -.05, -.3])
+        S.beats(who).pop("R", None), S.beats(who).pop("L", None)
+        S.hand(who, "L", (0, action._b(.36, -.16, .8)), (S.n, action._b(.36, -.16, .8)))
+        return
     if kind not in S.objects or action._grip(S, who, kind, "R")[0] != "both" or action.size(kind)[2] > .5:
         return
     mid = action.size(kind)[3] * S.objects[kind]["size"]
@@ -293,6 +299,46 @@ def _on_myself(S, a, r, t, end):
     S.see += [(x - .36, y, 1.72 * S.h(who)), (x + .36, y, .78 if a.get("part") not in ("knee",) else .2)]
 
 
+IN_HAND = ("poke", "tap", "pat", "slap", "wipe", "rub", "scratch", "feel", "scrub")
+
+
+def _in_hand(S, a, r, t, end):
+    """Done to what they hold themselves: the left hand holds it up, the right one does it there. He bent down to the floor to poke the bill in his own hand (cartoon 47, shot 14)."""
+    from builder import action
+    who, kind = a["who"], a["to"]
+    o = S.objects[kind]
+    o["events"] = [e for e in o["events"] if e.get("by") != who]
+    b = S.beats(who)
+    b.pop("R", None), b.pop("L", None)
+    both, extra, _ = action._grip(S, who, kind, "L")
+    high, mid = (v * o["size"] for v in action.size(kind)[2:])
+    big = both == "both"
+    S.event(kind, 0, "held", by=who, hand="L", **({**extra, "mode": "up", "off_by": [-.1, -.04, -mid]} if big else extra))
+    hold = action._b(.16, -.42, .98) if big else action._b(.1, -.42, 1.02)
+    S.hand(who, "L", (0, hold), (S.n, hold))
+    if not b.get("root") and not b.get("seat"):
+        perform.still(S, who, min(end, t + .2))
+    up = .1 if kind in ("paper", "notice") or not big and high > .3 else 0      # a sheet reaches up from the hand
+    rows, told = [(t, None)], False
+    for secs, s in _rounds(r, end - t):
+        t += secs
+        v = s.get("right")
+        if not isinstance(v, dict) or "on" not in v:
+            continue
+        off = v["on"][2]
+        q = action._b(-.04 + v["on"][0] * .06, -.52 - off * .7, 1.04 + up + off * .3)
+        rows.append((t, dict(q, swing=1) if secs < .2 else q))
+        if off <= .02 and not told:
+            told = True
+            S.contacts.append({"t": round(t, 3), "who": who, "with": "R", "what": kind, "at": None, "own": True})
+        if s.get("now") == "hit":
+            S.event(kind, t, "hit", way=1)
+    S.hand(who, "R", *rows)
+    x, y = S.at(who)
+    S.look(who, (0, [x, y - .5, 1.05]), (max(.1, end - .3), "camera"))
+    S.see += [(x - .4, y, 1.72 * S.h(who)), (x + .4, y - .4, .8)]
+
+
 def play(S, a, t, end, place):
     """One of these actions, from t to end."""
     from builder import action
@@ -302,10 +348,14 @@ def play(S, a, t, end, place):
     person = to in S.cast
     if a["do"] == "shake" and to in S.objects and action.rattles(to):
         return action.rattle(S, a, t, end, place)
+    if a["do"] in IN_HAND and to in S.objects and S.has.get(who) == to and to not in action.WALLED:
+        return _in_hand(S, a, r, t, end)
     x = S.at(to)[0] if person else action._surface(S, to, None, place)[0][0]
     tool = a.get("with") if a.get("with") != to else None
     if tool:
         _, t = action._ready(S, who, tool, t, end, place, x)
+    if person and not tool:
+        _tucked(S, who)                                             # the finger that points isn't behind the letter in the same hand (cartoon 47, shot 47)
     k = action._side(S, who, x)
     where = a.get("part") or ("shoulder" if person and a["do"] == "pat" and not S.cast[to].get("bump") and not (S.cast[to].get("beats") or {}).get("seat") else None)      # a pat landed on the mouth of whoever is smaller (cartoon 37, shot 35)
     on, stand, middle, half = _target(S, to, place, k, r.get("far") or .66, where, next((s["right"]["on"][1] for s in r["steps"] if "on" in (s.get("right") if isinstance(s.get("right"), dict) else {}) and s["right"]["on"][2] <= .02), .74))
