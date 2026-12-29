@@ -104,6 +104,9 @@ def _called(who):
     return {"gus": "Gus", "wife": "the wife", "neighbor": "the old neighbor", "brother": "the brother-in-law"}.get(who, f"the {who}")
 
 
+WRITTEN = re.compile(r"\b(?:page|sign|letter|note|tag|card|paper)(?: \w+)?(?:: | (?:says?|said|reads?|reading),? )[\"']?([\w' ]{2,}?)[\"']?[.!?,]?\s*$", re.I)
+
+
 def fill(gag, place=None):
     """{"gag", "place", "joke", "shot"} for {"name", "a", "b", "x", "text", "place"}, or None when there is no such gag or it can't be put together from what is drawn here."""
     from builder import stage
@@ -118,9 +121,12 @@ def fill(gag, place=None):
     kinds = g.get("x") or ()
     x = gag.get("x") if gag.get("x") in kinds else kinds[0] if kinds else None
     text = " ".join(str(gag.get("text") or "").upper().split())[:14]
+    told = WRITTEN.search(str(gag.get("words") or ""))
+    if g.get("text") and told and len(told.group(1).strip()) <= 14:      # what the words read out is what is on it
+        text = told.group(1).strip().upper()
     if g.get("text") and not text:
         return None                                                 # an empty page tells nothing
-    where = next((p for p in (gag.get("place"), place, *g["places"]) if p in g["places"] and p in spots), None)
+    where = next((p for p in (place, gag.get("place"), *g["places"]) if p in g["places"] and p in spots), None)
     if not where:
         return None
     put = {"$a": a, "$b": b, "$x": x, "$text": text}
@@ -137,10 +143,21 @@ def fill(gag, place=None):
     return {"gag": name, "place": where, "joke": said[:1].upper() + said[1:], "shot": shot}
 
 
+def _written(shot):
+    """The words on the pages and signs of a shot."""
+    for k in ("cast", "action", "things"):
+        for r in (shot or {}).get(k) or []:
+            if isinstance(r, dict) and r.get("text"):
+                yield r["text"]
+
+
 def whole(row):
     """A moment that names a gag, with the gag's picture in it: its own words stay, and the shot, the place and what is done come from here. Any other moment comes back as it is."""
     from builder import jokes
-    got = fill(row["gag"], row.get("place")) if isinstance(row, dict) and row.get("gag") else None
+    got = None
+    if isinstance(row, dict) and row.get("gag"):
+        gag = row["gag"] if isinstance(row["gag"], dict) else {"name": row["gag"], **({"text": next((t for t in _written(row.get("shot"))), "")} if row.get("shot") else {})}
+        got = fill({**gag, "words": row.get("words")}, row.get("place"))
     if not got:
         return {k: v for k, v in row.items() if k != "gag"} if isinstance(row, dict) else row
     out = {**{k: v for k, v in row.items() if k not in ("who", "do", "does", "what", "to", "with", "ends", "text", "holds", "missing", "also", "moods")}, **got,

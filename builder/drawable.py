@@ -231,12 +231,15 @@ def into_shots(script, moments):
 
 
 def _pictured(s, x, m, people):
-    """Puts the test picture that was clear into the shot, when the plan has lost part of it: somebody, a thing, the action. True when it was needed. Other places stay as planned."""
-    t = jokes.composed(m) if s["place"] == jokes.place_of(m) else None
+    """Puts the test picture that was clear into the shot: its people, action and camera, exactly as it was looked at. True when that changed something. In cartoon 53 the plan kept the parts and
+    moved them about, added a third person and took another camera: seven of eight were clear before, one afterwards. Other places stay as planned."""
+    from builder import lasting
+    t = jokes.composed(m) if lasting._home(s["place"]) == lasting._home(jokes.place_of(m)) else None
     if not t:
         return False
     parts = lambda q: ({c["who"] for c in q["cast"]} | {c["holds"] for c in q["cast"] if c["holds"]} | {k["kind"] for k in q["things"]} | {(a["do"], a.get("to")) for a in q.get("action") or []})      # noqa: E731
-    if parts(t) <= parts(x):
+    look = lambda q: ([(c["who"], c["spot"], c["does"]) for c in q["cast"]], (q["camera"]["shot"], q["camera"]["on"]))      # noqa: E731
+    if parts(t) == parts(x) and look(t) == look(x):
         return False
     mine = {k["kind"] for k in t["things"]}
     x.update(whole=True, cast=t["cast"], things=(t["things"] + [k for k in x["things"] if k["kind"] in stage.STAYS and k["kind"] not in mine])[:5], camera=t["camera"])

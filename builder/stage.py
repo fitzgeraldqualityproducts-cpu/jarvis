@@ -159,7 +159,7 @@ def tidy(x, place):
                          "holds": _pick(c.get("holds"), holds, None), "facing": _pick(c.get("facing"), TURNS, "camera"),
                          "next": _next(c.get("then"), acts), "looks": c.get("looks") if c.get("looks") in (*people, *spots, "camera") else None, "talks": bool(c.get("talks")),
                          "size": _pick(c.get("size"), relations.TINY, ""), "wears": relations.material(c.get("wears")) or (c["wears"] if c.get("wears") in (*HOLDS, *own) and relations.worn_on(c["wears"]) else None),
-                         "text": str(c.get("text") or "")[:12], **({"body": b} if (b := bodies.tidy(c.get("body"))) else {}), "mess": min(1.0, max(0.0, _num(c.get("mess"), 0))), "cream": bool(c.get("cream"))})
+                         "text": str(c.get("text") or "")[:14], **({"body": b} if (b := bodies.tidy(c.get("body"))) else {}), "mess": min(1.0, max(0.0, _num(c.get("mess"), 0))), "cream": bool(c.get("cream"))})
     if place == "town":
         cast = []
     things = [_thing(t, spots) for t in x.get("things") or [] if isinstance(t, dict) and (t.get("kind") in THINGS or t.get("kind") in own or t.get("kind") in action.WALLED and place not in ("town", "space", "rooftop"))][:5]
@@ -211,7 +211,7 @@ def _thing(t, spots):
     home = {"hole": "wall", "jet": "wall", "toast": "toaster", "police car": "road left", "truck": "road", "car": "road", "mosquito": "in front of face"}.get(k)
     color = str(t.get("color") or "")
     return {"kind": k, "spot": home if k in ("hole", "jet") and home in spots else _pick(t.get("spot"), spots, home if home in spots else "front" if "front" in spots else "middle"),
-            "size": min(3.0, max(.3, _num(t.get("size"), 1))), "text": str(t.get("text") or "")[:12],
+            "size": min(3.0, max(.3, _num(t.get("size"), 1))), "text": str(t.get("text") or "")[:14],
             "color": color if re.fullmatch(r"#[0-9a-fA-F]{6}", color) else "", "enters": _pick(t.get("enters"), ENTERS, "")}
 
 
@@ -450,8 +450,8 @@ def carry(scenes):
     out, left, before, nights = [], {}, "", {}
     held = {}                                                       # what everybody has in their arms, for when one hand takes a phone
     dirty = {}                                                      # who is covered in what, until they're washed or it's another day
-    from builder import relations
-    for s in relations.one_tv(relations.sliced(_on_the_lawn(_evening(scenes)))):
+    from builder import lasting, relations
+    for s in relations.one_tv(relations.sliced(_on_the_lawn(_evening(lasting.settled(scenes))))):
         real, had = (left, dirty, held), aside(s)
         if had:                                                     # a memory or a fear: it changes nothing in what comes after
             left, dirty, held = copy.deepcopy(real)
