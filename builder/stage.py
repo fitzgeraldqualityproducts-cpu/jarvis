@@ -299,6 +299,37 @@ PATS = ("feel", "pat", "tap", "poke", "slap", "rub", "wipe", "scratch")
 ARMFUL = ("parcel", "suitcase", "bag", "pillow", "cake", "bucket", "vase", "pizza box")      # what is hugged itself when somebody who holds it "hugs"
 
 
+GOODBYE = re.compile(r"\b(?:there goes|goodbye|bye|gone|lost|loses?|costs?|flies|fly(?:ing)?)\b.*\b(rent|money|savings|paycheck|cash|bucks|dollars)\b|\b(rent|money|savings|paycheck|cash)(?:'s| is| are)? (?:gone|flies|flying|goes)\b", re.I)
+
+
+def _money_goes(x):
+    """Money that is lost leaves the hand or the pocket where it can be seen. It was only drawn as a stack in the air, or already lay on the floor (cartoon 47, shots 7 and 45)."""
+    say, told = x.get("say") or "", f"{x.get('say') or ''} {x.get('shows') or ''}"
+    acts = x.get("action") or []
+    if any(a.get("do") == "drop" and a.get("what") == "money" for a in acts):
+        return dict(x, action=[dict(a, ends=a.get("ends") or ("out of the pocket" if re.search(r"\bpockets?\b", told, re.I) else "")) if a.get("do") == "drop" and a.get("what") == "money" else a for a in acts],
+                    things=[t for t in x["things"] if not (t["kind"] == "money" and t.get("enters"))])
+    lost = next((t for t in x["things"] if t["kind"] == "money" and t.get("enters") in ("escapes", "drops")), None)
+    m = GOODBYE.search(say)
+    who = x["camera"]["on"] if x["camera"]["on"] in {c["who"] for c in x["cast"]} else next((c["who"] for c in x["cast"]), None)
+    if acts or not who or not (lost and lost["enters"] == "escapes" or m and (lost or any(c["holds"] == "money" for c in x["cast"]))):
+        return x
+    return dict(x, things=[t for t in x["things"] if t is not lost], cast=[dict(c, does="stand", next=None) if c["who"] == who else c for c in x["cast"]],
+                action=[{"who": who, "do": "drop", "what": "money", "to": None, "with": None, "ends": "flies away", "text": "", "word": next((g for g in m.groups() if g), "") if m else ""}])
+
+
+FISTS = re.compile(r"\b(?:throws?|raises?|pumps?|punch\w*|lifts?|thrusts?)\b[^.]{0,24}\b(?:fists?|arms)\b(?!\s+(?:at|down|on|around))|\bcheers\b", re.I)
+
+
+def _celebrates(x):
+    """"He throws both fists up and cheers", planned as sitting there with a happy face: they do it (cartoon 47, shot 37)."""
+    one = x["cast"][0] if len(x["cast"]) == 1 else None
+    if not one or not FISTS.search(x.get("shows") or "") or one["does"] not in ("stand", "sit", "hips") or (one.get("next") or {}).get("does") or one["holds"] or one["mood"] not in ("excited", "happy", "smug", "proud", "love") \
+            or any(a.get("do") not in ("sit",) for a in x.get("action") or []):
+        return x
+    return dict(x, cast=[dict(one, does="cheer")])
+
+
 def _as_said(x):
     """A shot whose picture mixes up what the words are about: "hugging his big box" isn't a hug for somebody else, and a cake somebody is wearing stays on their head."""
     say, holder = x.get("say") or "", next((c["who"] for c in x["cast"] if c["holds"]), None)
@@ -319,6 +350,7 @@ def _as_said(x):
         x = dict(x, action=[dict(a, do="shake", to=a["what"], what=None) if a.get("do") == "pick up" and action.rattles(a.get("what")) else a for a in x["action"]])
     if any(a.get("do") == "drag" and re.search(r"ankle|feet|foot|leg", str(a.get("ends") or "")) for a in x.get("action") or []) and not re.search(r"\b(?:ankles?|feet|foot|legs?|heels?)\b", say, re.I):
         x = dict(x, action=[dict(a, ends="") if a["do"] == "drag" else a for a in x["action"]])      # "so you drag him out to see": by the arm, on his feet
+    x = _money_goes(_celebrates(x))
     if ON_THEM.search(say):
         people = {c["who"] for c in x["cast"]}
         x = dict(x, action=[dict(a, do="put", ends="") if a["do"] == "throw" and a.get("what") == "cake" and a.get("to") in people - {a.get("who")} else a for a in x.get("action") or []]) if x.get("action") else x

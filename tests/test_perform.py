@@ -467,3 +467,89 @@ def test_a_heap_of_pages_is_low_where_somebody_kneels():
     heap = dict(_chair(.8), kind="papers")
     size = lambda does: next(p["size"] for p in _order(_shot("please", "street", cast=[dict(GUS, does=does)], things=[heap]), "street")["props"] if p["kind"] == "papers")      # noqa: E731
     assert size("kneel") < .2 < size("stand")
+
+
+# ---- cartoon 47 and ChatGPT's audit of it
+def _thing(kind, **x):
+    return dict(_chair(), kind=kind, **x)
+
+
+def _acts_of(o, kind):
+    return [e["do"] for q in o["objects"] if q["kind"] == kind for e in q["events"]]
+
+
+def _bills(o):
+    return [q for q in o["objects"] if q["kind"] == "money" and q["events"] and q["events"][0]["do"] == "drive"]
+
+
+def test_money_leaves_the_hand_or_the_pocket_bill_by_bill():
+    away = _shot("and there goes your rent", things=[_thing("money", spot="air", enters="escapes")])
+    pocket = _shot("the money is dropping out of your pocket", cast=[dict(GUS, holds="money")], action=[{"who": "gus", "do": "drop", "what": "money", "word": "dropping"}])
+    for x, falls in ((away, False), (pocket, True)):
+        o = _order(_carried("living_room", x)[0])
+        bills = _bills(o)
+        assert len(bills) > 5
+        starts = [q["events"][0]["path"][1][0] for q in bills]
+        assert starts == sorted(starts) and starts[-1] - starts[0] >= .45      # one after the other
+        ends = [q["events"][0]["path"][-1][3] for q in bills]
+        assert all(z < .3 for z in ends) if falls else all(z > 1 for z in ends)
+
+
+def test_an_avalanche_starts_with_single_boxes_and_then_buries():
+    x, = _carried("living_room", _shot("now a hundred boxes have buried you up to the neck", action=[{"do": "land on", "what": "boxes", "to": "gus", "word": "buried"}]))
+    o = _order(x, seconds=2.8)
+    first = [q["events"][0]["path"][2][0] for q in o["objects"] if q["kind"] == "parcel"]
+    assert len(first) == 5 and max(first) < o["cast"][0]["beats"]["seat"]["t"] + .1 and max(first) - min(first) > .4
+
+
+def test_whoever_trips_with_something_in_the_hands_goes_down():
+    x, = _carried("living_room", _shot("you trip on the rug", cast=[dict(GUS, holds="cake", does="trip")], action=[{"who": "gus", "do": "drop", "what": "cake", "word": "trip"}]))
+    o = _order(x)
+    assert o["cast"][0]["next"][0] == "trip" and "root" not in o["cast"][0]["beats"] and "fly" in _acts_of(o, "cake")
+
+
+def test_a_dropped_cake_is_whole_again_when_its_put_on_a_head():
+    drop = _shot("you drop the cake", cast=[dict(GUS, holds="cake")], action=[{"who": "gus", "do": "drop", "what": "cake"}])
+    put = _shot("and now you wear it as a hat", action=[{"who": "gus", "do": "put", "what": "cake", "to": "gus"}])
+    o = _order(_carried("living_room", drop, put)[1])
+    cake = next(q for q in o["objects"] if q["kind"] == "cake")
+    assert not cake.get("broken") and "worn" in _acts_of(o, "cake")
+
+
+def test_what_is_done_to_a_paper_in_the_own_hand_happens_there():
+    x, = _carried("living_room", _shot("I want every cent back", cast=[dict(GUS, holds="paper", text="DEAR IDIOT")], action=[{"who": "gus", "do": "poke", "to": "paper", "word": "every"}]))
+    o = _order(x)
+    b = o["cast"][0]["beats"]
+    assert _acts_of(o, "paper")[0] == "held" and all("b" in q for _, q in b["R"] if q) and all(q["b"][2] > .8 for _, q in b["R"] if q)
+
+
+def test_somebody_who_bows_or_stands_by_a_chair_keeps_clear_of_the_other_one():
+    boss = dict(GUS, who="boss", spot="right", facing="left")
+    bow, = _carried("living_room", _shot("it's yours now", cast=[dict(boss, does="bow"), dict(GUS, spot="middle")], action=[{"who": "gus", "do": "feel", "to": "gus", "part": "chest"}]))
+    sit, = _carried("living_room", _shot("you sink into it", cast=[dict(GUS, spot="middle"), boss], things=[_chair(1.2)], action=[{"who": "gus", "do": "sit", "to": "chair"}]))
+    bow = dict(bow, cast=[dict(c, does="bow") if c["who"] == "boss" else c for c in bow["cast"]])      # a movement Jarvis learned, so the plan of a test doesn't know it
+    for x, far in ((bow, 1.2), (sit, .95)):
+        at = {c["who"]: c["at"][0] for c in _order(x)["cast"]}
+        assert abs(at["boss"] - at["gus"]) >= far
+
+
+def test_somebody_who_sits_stays_seated_in_the_next_scene_of_the_same_place():
+    from builder import stage
+    sit = _shot("you sink into it", things=[_chair()], action=[{"who": "gus", "do": "sit", "to": "chair"}])
+    then = _shot("then he reads", cast=[dict(GUS, does="sit")], things=[_chair()])
+    got = stage.carry([{"place": "living_room", "night": False, "shots": [sit]}, {"place": "living_room", "night": False, "shots": [then]}])
+    assert _seat(_order(got[1]["shots"][0]))["t"] == 0
+
+
+def test_both_fists_up_is_acted_out_while_seated():
+    x, = _carried("living_room", _shot("you're the owner", cast=[dict(GUS, does="sit", mood="excited")], things=[_chair()], shows="His eyes light up. Then: He throws both fists up and cheers.",
+                                       action=[{"who": "gus", "do": "sit", "to": "chair"}]))
+    assert x["cast"][0]["does"] == "cheer"
+
+
+def test_there_is_one_tv_in_a_story():
+    from builder import relations
+    shots = [_shot("the TV shows cake", things=[_thing("cake tv")]), _shot("sold, says the TV", things=[_thing("sold tv")]), _shot("you stare", things=[_thing("tv")])]
+    out = relations.one_tv([{"place": "living_room", "night": False, "shots": shots}])
+    for x in out[0]["shots"]:
+        assert len([t for t in x["things"] if t["kind"].endswith("tv")]) <= 1

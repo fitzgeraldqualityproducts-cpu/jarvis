@@ -251,6 +251,12 @@ def _tucked(S, who):
     kind, own = S.has.get(who), S.cast[who].get("holds") or {}
     if own and not S.cast[who].get("phone"):                        # drawn in the hand: in the other one
         S.cast[who]["holds"] = {k: "L" for k in own}
+    if kind == "paper" and kind in S.objects:                       # a sheet hangs from the other hand, at the side
+        S.objects[kind]["events"] = [e for e in S.objects[kind]["events"] if e.get("by") != who]
+        S.event(kind, 0, "held", by=who, hand="L", mode="up", yaw=0, off_by=[0, -.05, -.3])
+        S.beats(who).pop("R", None), S.beats(who).pop("L", None)
+        S.hand(who, "L", (0, action._b(.36, -.16, .8)), (S.n, action._b(.36, -.16, .8)))
+        return
     if kind not in S.objects or action._grip(S, who, kind, "R")[0] != "both" or action.size(kind)[2] > .5:
         return
     mid = action.size(kind)[3] * S.objects[kind]["size"]
@@ -348,6 +354,8 @@ def play(S, a, t, end, place):
     tool = a.get("with") if a.get("with") != to else None
     if tool:
         _, t = action._ready(S, who, tool, t, end, place, x)
+    if person and not tool:
+        _tucked(S, who)                                             # the finger that points isn't behind the letter in the same hand (cartoon 47, shot 47)
     k = action._side(S, who, x)
     where = a.get("part") or ("shoulder" if person and a["do"] == "pat" and not S.cast[to].get("bump") and not (S.cast[to].get("beats") or {}).get("seat") else None)      # a pat landed on the mouth of whoever is smaller (cartoon 37, shot 35)
     on, stand, middle, half = _target(S, to, place, k, r.get("far") or .66, where, next((s["right"]["on"][1] for s in r["steps"] if "on" in (s.get("right") if isinstance(s.get("right"), dict) else {}) and s["right"]["on"][2] <= .02), .74))
