@@ -158,6 +158,8 @@ The teller is "you", who is gus. Nothing hateful, sexual, cruel about real peopl
 
 THIS CAN BE DRAWN. The big moments need to be on it, or on what the last lines of it allow:
 {menu}
+When there is a list PICTURES THAT WORK above, look for the storyline in it: which of those events could one silly rule cause, one after the other, each worse than the last? Write the name of the picture in brackets behind a step or
+ending that is one.
 
 TAKEN. Don't use these plots, their main jokes or their kind of ending again:
 {taken}
@@ -187,6 +189,7 @@ IDEA: {idea}
 Only the words now: one spoken text of about {words} words. The pictures are planned later, but only this can be drawn (with
 what the last lines of it allow), so let what happens fit it:
 {menu}
+A name in brackets behind a step is the picture it was planned with: tell exactly that event, in your own words, and never say the name itself.
 
 Told to "you", who is gus. No slurs, nothing sexual, nothing cruel about real people or groups, no minors, no instructions for anything dangerous.
 

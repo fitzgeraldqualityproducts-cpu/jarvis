@@ -11,7 +11,7 @@ It's a bonus: without calls left, or when something goes wrong, the story goes o
 import json
 import re
 
-from builder import action, artist, ask, db, jokes, options, stage
+from builder import action, artist, ask, db, gags, jokes, options, stage
 
 MOST = 24                       # moments looked at in one story
 SWAPS = 4                       # lines changed at most, and as many of the big moments: the story passed as it is
@@ -34,13 +34,15 @@ where people only stand, walk or react. For each one:
 - "big": true for the 3 to 8 moments the story stands on: the running main joke each time it grows, every turn that makes it worse, the image on which it ends. These are made as test pictures now, so choose the
   relationship exactly (WHO IS ON, IN OR UNDER WHAT): who is on whose shoulders, who is wound in what, who sits on what rises, who sticks out of where, what lies on whom. "joke": what the picture alone has to tell, under 20 words.
   "shot": only for these, the picture that tells it: {picture}
+  {gags}
+  When one of those pictures is what the words say, or nearly, give "gag" and leave "shot" and the action out. Never one that shows another event than the words.
 - "missing": only when the lists don't have what it needs. What to learn: {{"kind": "thing|place|person|action|touch", "name": "1-3 plain lowercase words", "look": "what it is and looks like in one or two sentences; for an action or touch what the body and hands do"}}.
   touch = an action in which hands touch a person or thing. It has to be buildable from simple solid shapes or simple arm and leg movements. Then use that name in "do", "what", "to" or "with" as if it existed.
 - "instead": the same part in other words, for when it can't be drawn or goes by too fast. The same event and the same joke in the teller's voice, just as clear to somebody who only hears it, and never a calmer version, still fitting between the words before and after it, with an
-  action from the lists that EXISTS: {{"words", and the action again}}. Give one whenever something is missing, for every "big" moment, and whenever the part has too few words to see it: a hand on a thing or person needs at least 5 words, being hit or pushed 5,
+  action from the lists that EXISTS: {{"words", and the action again, or a "gag"}}. Give one whenever something is missing, for every "big" moment, and whenever the part has too few words to see it: a hand on a thing or person needs at least 5 words, being hit or pushed 5,
   taping something on 7, a car or couch that lands on somebody 6. Longer by at most 6 words, never explaining the joke. Otherwise leave it out.
 
-JSON: {{"moments": [{{"words", "who", "do", "what", "to", "with", "ends", "does", "holds", "place", "also": [], "moods": {{}}, "big": true, "joke": "", "shot": {{}}, "missing": {{}}, "instead": {{"words", "who", "do", "what", "to", "with", "ends"}}}}]}} (leave out what's empty)"""
+JSON: {{"moments": [{{"words", "who", "do", "what", "to", "with", "ends", "does", "holds", "place", "also": [], "moods": {{}}, "big": true, "joke": "", "gag": {{}}, "shot": {{}}, "missing": {{}}, "instead": {{"words", "who", "do", "what", "to", "with", "ends"}}}}]}} (leave out what's empty)"""
 
 
 def _bare(text):
@@ -59,6 +61,8 @@ def can(row):
     """The row's action as the drawing step takes it, {"does": ...} for a gesture that exists, or None when it can't be drawn."""
     if not isinstance(row, dict):
         return None
+    if isinstance(row.get("gag"), str) and row.get("shot"):          # tried out beforehand, and put together once more in gags.whole()
+        return {k: row[k] for k in ("who", "do", "does", "what", "to", "with", "ends", "text", "holds") if row.get(k)}
     people = (*stage.CAST, *stage.learned("person"))
     if row.get("do"):
         a = {k: row.get(k) for k in ("who", "do", "what", "to", "with", "ends", "text") if row.get(k)}
@@ -89,9 +93,17 @@ def _short(row):
 
 
 def ask_claude(story):
-    ans = ask.data(PROMPT.format(story=story, menu=stage.menu(), picture=jokes.PICTURE), "can it be drawn", model=_model())
+    ans = ask.data(PROMPT.format(story=story, menu=stage.menu(), picture=jokes.PICTURE, gags=gags.asked()), "can it be drawn", model=_model())
     rows = ans.get("moments") if isinstance(ans, dict) else None
-    return [r for r in rows if isinstance(r, dict) and find(story, r.get("words"))][:MOST] if isinstance(rows, list) else []
+    return [_with_gag(r) for r in rows if isinstance(r, dict) and find(story, r.get("words"))][:MOST] if isinstance(rows, list) else []
+
+
+def _with_gag(r):
+    """The moment with the pictures it asks for by name; one with such a picture is a big one, so it's looked at like the others."""
+    r = gags.whole(r) if gags.on() else {k: v for k, v in r.items() if k != "gag"}
+    if isinstance(r.get("instead"), dict) and r["instead"].get("gag"):
+        r = dict(r, instead=gags.whole({**r["instead"], "place": r["instead"].get("place") or r.get("place")}))
+    return dict(r, big=True) if r.get("gag") else r
 
 
 def _model():
@@ -142,6 +154,9 @@ def _settle(story, rows, problems):
             if got:
                 story = got[0]
                 changed.append([got[1], got[2]])
+                if other.get("gag"):
+                    moments.append({**{k: v for k, v in _about(r).items() if k in ("sizes",)}, **other, "words": got[2], "big": True})
+                    continue
                 there = jokes.onto(r, better) if other.get("place") in (None, "", r.get("place")) else None      # the old words' picture with the new action in it, never that action alone in an empty room
                 moments.append({**{k: v for k, v in {**_about(r), "words": got[2], **better}.items() if k != "shot"}, **({"shot": there} if there else {})})
                 continue
@@ -154,7 +169,7 @@ def _settle(story, rows, problems):
 
 def _about(row):
     """What goes along with a moment: where it is, who else is there, and what it has to tell."""
-    return {k: row[k] for k in ("place", "also", "moods", "sizes", "big", "joke", "instead", "shot") if row.get(k)}
+    return {k: row[k] for k in ("place", "also", "moods", "sizes", "big", "joke", "instead", "shot", "gag") if row.get(k)}
 
 
 def reworded(story, old, new, problems=lambda s: [], longer=False):
