@@ -596,6 +596,11 @@ Turns one TikTok you like into the recipe for a new channel of original 3D carto
 Open it with "Open Cartoon Maker.command" (Mac) or "Open Cartoon Maker.bat" (Windows), or the CARTOONS link
 on the display. It is off until you switch it on, and it never posts anything.
 
+**On your phone, at home or away:** double-click "Cartoons on My Phone" once. It uses Tailscale, a free private network between
+your own devices (free for personal, non-commercial use): install it on this computer and on the phone, signed in to the same
+account. Then scan the code it shows. Only the cartoon page can be opened that way, only by your own devices, and only while the
+computer is awake with Jarvis running. Switch it off with `python -m builder.phone off`.
+
 The page is its own dashboard, apart from the YouTube one: **Videos** (what's being made, with the newest drawing; what's ready
 to post, with a cover picture to save and others to pick from; what you've posted, with views), **Ideas**, **Channel** and **Settings**. It follows the computer's light or dark mode.
 The switch at the top only stops new videos; the one being made is still finished.
