@@ -192,7 +192,10 @@ def told(out, before=None):
 
 
 def main(argv):
-    from builder import data_dir, db
+    from builder import data_dir, db, move
+    if move.moved():
+        print(f"No exam here: {move.why()}.")
+        return 1
     args = [a for a in argv if not a.startswith("--")]
     only = argv[argv.index("--only") + 1].split(",") if "--only" in argv else None
     args = [a for a in args if not only or a != ",".join(only)]

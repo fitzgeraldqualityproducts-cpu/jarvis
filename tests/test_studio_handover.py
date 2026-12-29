@@ -177,6 +177,27 @@ def test_gpu_install_falls_back_to_the_processor_version(studio_home, monkeypatc
     assert ["uv", "self", "update"] in calls and "--torch-backend" not in calls[-1]
 
 
+def test_a_tool_that_wont_install_for_the_card_in_one_go_gets_its_pytorch_afterwards(studio_home, monkeypatch):  # noqa: F811
+    """whisperX on Windows (saucepcnew, 2026-12-28): torchcodec has no Windows build next to the CUDA ones, so asking for all of it at once always fails."""
+    from studio import engines
+    calls = []
+
+    class P:
+        stdout = "torch==2.8.0\ntorchaudio==2.8.0\n"
+
+        def __init__(self, rc):
+            self.returncode = rc
+
+    def run(cmd, **k):
+        calls.append(cmd)
+        return P(1 if "--torch-backend" in cmd and "whisperx==3.8.6" in cmd else 0)
+    monkeypatch.setattr(engines, "_uv", lambda: "uv")
+    monkeypatch.setattr(engines.subprocess, "run", run)
+    monkeypatch.setattr(engines, "nvidia", lambda: {"name": "RTX", "vram_gb": 8.0})
+    engines.install("whisperx", log=lambda *a: None)
+    assert "torch==2.8.0" in calls[-1] and calls[-1][-2:] == ["--torch-backend", "cu126"]
+
+
 def test_no_gpu_on_a_mac(monkeypatch):
     from studio import engines
     engines._GPU.clear()

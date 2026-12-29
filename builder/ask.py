@@ -36,6 +36,9 @@ def _studio_wants():
 def room(calls=1):
     """(True, "") or (False, why) for this many more calls now."""
     from studio import claude, config
+    from builder import move
+    if move.moved():
+        return False, move.why()
     o = options.all()
     if used() + calls > o["claude_per_day"]:
         return False, f"today's {o['claude_per_day']} Claude calls for this module are used" + (" or needed for the rest" if calls > 1 else "")

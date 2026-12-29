@@ -33,6 +33,7 @@ Modules:
     quality         which picture stays and why, the list of repairs, and the report
     continuity      does the story stay where it is
     export          is the exported video really made of the approved pictures
+    move            takes the cartoons to another computer and switches them off here
     compose         frames + voice + sounds + captions -> the finished video
 
 Data lives in studio_data/builder/, which updates and self-edits already never touch."""

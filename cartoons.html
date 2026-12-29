@@ -209,6 +209,7 @@ function making(v) {
       el("div", {cls: "row"}, S.paused ? B("Carry on", "resume", {}, "p") : B("Pause", "pause"), sure("Cancel this video", "Yes, drop it", "reject", {video: v.id}))));
 }
 function idle(p) {
+  if (S.moved) return el("div", {cls: "now"}, el("div", {}, el("h2", {style: "margin:0"}, "Nothing is made here any more"), el("p", {cls: "mute"}, S.moved[0].toUpperCase() + S.moved.slice(1) + ".")));
   const next = p.ideas[0];
   return el("div", {cls: "now"}, el("div", {cls: "idle"},
     el("div", {}, el("h2", {style: "margin:0"}, S.paused ? "Paused" : "Nothing is being made"),
