@@ -109,7 +109,16 @@ def menu():
 def _name(v):
     v = " ".join(str(v or "").lower().replace("_", " ").split())
     v = re.sub(r"^(the|a|an|his|her|your|their) ", "", v)
-    return SAID_AS.get(v, v)
+    return known(SAID_AS.get(v, v))
+
+
+def known(v):
+    """A "roof tree" nobody ever drew is the tree there is, a "cracked bathtub" the bathtub: in story 51 Gus sat alone on a roof, because his tree had the wrong name."""
+    from builder import stage
+    words = str(v or "").split()
+    if len(words) < 2 or relations.material(v) or v in stage.THINGS or v in stage._people() or v in FLOOR or can(v) or stage.HOLDS.count(v):
+        return v
+    return next((k for i in range(1, len(words)) if can(k := " ".join(words[i:])) and k not in WALLED and k not in VEHICLES), v)
 
 
 def size(kind):
@@ -309,6 +318,10 @@ def tidy(rows, cast, things, place, spots, people, refused=None):
             to = "wall"
         a = {"who": who if do not in ALONE or do == "drive through" else None, "do": do, "what": what if "what" in need else None, "to": to if "to" in need or do == "eat" else None, "with": bring or (tool if can(tool) and tool not in WALLED else None),
              "ends": str(r.get("ends") or "").lower()[:40], "text": str(r.get("text") or "")[:14], "word": str(r.get("word") or "")[:30]}
+        if do == "tear off" and to and to not in people and to != what and can(to) and to not in WALLED:
+            a["of"] = to                                            # the bush the leaf comes off
+            if to not in [k["kind"] for k in things]:
+                things.append({"kind": to, "spot": "middle", "size": 1.0, "text": "", "color": "", "enters": ""})
         if body and body[1] and to in people and do != "eat":
             a["part"] = body[1]
         if do == "hide behind":
@@ -616,7 +629,7 @@ def carry(scenes):
         place, shots = s["place"], []
         for x in s["shots"]:
             relations.now_on(world, x.get("tv"))
-            x = relations.one_of_each(relations.dressed(x, wears), world)
+            x = relations.one_box(relations.one_of_each(relations.dressed(x, wears), world), world)
             relations.whole_again(x, world)
             acts = [dict(a) for a in x.get("action") or []]
             on = ON_IT.search(x.get("say") or "")
@@ -634,12 +647,19 @@ def carry(scenes):
             for a in acts:                                         # "stuck in the window" and "waving from the window" aren't the same
                 if a["do"] == "get stuck" and "stuck" not in x["say"].lower() and "lean out" in asked(x["say"]):
                     a["do"] = "lean out"
+            for a in acts:                                         # from here on its two halves lie beside them
+                if a["do"] == "land on" and a.get("what") and _splits(x, a):
+                    a["ends"] = "splits in two"
             acts = relations.tucked(acts, cast, world)
             if x.get("whole"):                                     # everybody in it is planned: nobody still lies in the bed from three jokes ago (story 39), unless what they do now goes on from it
                 now = {n for a in acts if a["do"] in relations.KEPT for n in (a.get("who"), a.get("to"))}
                 for who, p in list(pose.items()):
                     if p["do"] != "land on" and not now & {p.get("who"), p.get("to")} and not relations.stays(p, x):
                         pose.pop(who)
+            for who, p in list(pose.items()):                      # it split and they walk off: they don't sit between the halves any longer (story 49)
+                c = next((c for c in cast if c["who"] == who), None)
+                if c and p["do"] == "land on" and IN_TWO.search(p.get("ends") or "") and _walks(c["does"]):
+                    pose.pop(who), world.pop(p["what"], None)
             touched = {n for a in acts for n in (a.get("what"), a.get("to"), a.get("with")) if n}
             for k, w in list(world.items()):                       # the halves of what broke in the hands are thrown away; from then on it's another one
                 if w["state"] == "broken" and w.get("held") and not re.search(r"\b(?:broken?|broke|hal(?:f|ves)|pieces?|snap\w*|fix\w*|glue\w*)\b", x["say"], re.I):
@@ -848,6 +868,11 @@ def _entry(world, kind, place, **k):
     return w
 
 
+def _walks(does):
+    from builder import stage
+    return stage._goes(does)
+
+
 def _after(a, world, pose, place, here):
     """How an action leaves things. a["from"] keeps how its thing was before."""
     do, who, what, to = a["do"], a["who"], a.get("what"), a.get("to")
@@ -879,8 +904,8 @@ def _after(a, world, pose, place, here):
     elif do == "land on":
         _entry(world, what, place, held=None, on=None, spot="floor")
         if size(what)[2] * size(what)[0] > BURIES:
-            for w in world.values():                                # thrown out of their hands
-                if w.get("held") == to:
+            for w in world.values():                                # thrown out of their hands, unless it split in two around them
+                if w.get("held") == to and not IN_TWO.search(a.get("ends") or ""):
                     w.update(held=None, spot="right")
             world[what]["over"] = to
             pose[to] = {k: a.get(k) for k in ("who", "do", "to", "ends", "what", "with", "text", "word")}
@@ -955,6 +980,7 @@ def _shatters(a):
 
 
 # ------------------------------------------------------------------------------------------ the choreography
+WITH_THE_FEET = ("kick", "stomp")
 HOLD_AT = {"R": (-.24, -.36, .98), "L": (.24, -.36, .98)}          # in front of the belly, off the face
 
 
@@ -1257,6 +1283,10 @@ def direct(order, shot, seconds, spots, place):
     on_wall = next((k for k in ("door", "window") if k in names), "wall" if names & {"wall", "thermostat", "curtain"} and (place not in ("street", "rooftop") or "wall" in names or "thermostat" in names) or any(w.get("on") == "wall" for w in world) else None)
     if place in ("town", "space"):
         return order
+    gap = next((w for w in world if w["kind"] == "hole" and w.get("spot") == "wall"), None) if relations.inside(place) else None
+    if gap and not on_wall and re.search(r"\bhole\b", f"{shot.get('say') or ''} {shot.get('joke') or ''}", re.I):      # it's about the hole: the wall it's in is right behind them, not in a far corner of the room (story 49)
+        on_wall, names = "wall", names | {"hole"}
+        gap["size"] = max(HOLE * 1.15, gap.get("size") or 1)
     if any(a["do"] == "peek out" for a in acts):
         on_wall = "wall"
     if any(a["do"] == "fall past" for a in acts):
@@ -1290,7 +1320,7 @@ def direct(order, shot, seconds, spots, place):
     for w in sorted(world, key=lambda w: (w["kind"] not in WALLED, bool(w.get("on")))):
         if w["kind"] not in WALLED and w.get("on") in WALLED and (not S.wall or S.wall["kind"] != w["on"]):
             continue
-        if S.wall and w["kind"] not in WALLED and not w.get("on") and not w.get("held") and w["kind"] not in names - {k["kind"] for k in world}:
+        if S.wall and w["kind"] not in WALLED and w is not gap and not w.get("on") and not w.get("held") and w["kind"] not in names - {k["kind"] for k in world}:
             if not any(w["kind"] in (a.get("what"), a.get("to"), a.get("with")) for a in acts):
                 continue                                            # behind that wall
         if w["kind"] in VEHICLES and not any(w["kind"] in (a.get("what"), a.get("to")) or a.get("what") == "notice" and w["kind"] == a.get("to") for a in acts) and acts:
@@ -1373,6 +1403,12 @@ def direct(order, shot, seconds, spots, place):
         for who in dict.fromkeys((a.get("who"), a.get("to"))):
             if who in S.cast and not a.get("kept") and a["do"] not in ("sit", "lie", "get stuck", "lean out", *relations.VERBS):
                 S.contacts.append({"t": round(max(.05, seconds - .1), 3), "who": who, "with": "seat", "what": a.get("what") or (a["to"] if a["to"] != who else a["who"]), "at": None, "own": True, "end": True})
+    for who, c in S.cast.items():                                   # full hands don't keep the feet from kicking: Gus "stuck out a foot" and only stood there with his box (story 49)
+        b = c.get("beats") or {}
+        if (c.get("was") in WITH_THE_FEET or _walks(c.get("was"))) and c["does"] == "stand" and who not in doing and b and set(b) <= {"R", "L", "look"}:
+            c["does"] = "walk" if _walks(c["was"]) and c["was"] not in ("run", "sneak") else c["was"]
+            if c.get("was_next"):
+                c["next"] = c.pop("was_next")
     for who, c in S.cast.items():                                   # whoever only watches, watches
         if doing and who not in doing and "beats" not in c and "next" not in c and [q for q in S.contacts if not q.get("end")] and c["does"] in ("stand", "sit", "hips", "hold"):
             at = [q for q in S.contacts if not q.get("end")][-1]
@@ -1537,6 +1573,9 @@ def _ready(S, who, kind, t0, t1, place, near):
     return _take(S, who, kind, t0, done, place), done
 
 
+OVERHEAD = re.compile(r"\b(?:over|above) (?:your|his|her|their|my|gus's) (?:\w+ )?head\b|\boverhead\b", re.I)
+
+
 def pick_up(S, a, t, end, place):
     who, kind = a["who"], a["what"]
     if place == "kitchen" and S.has.get(who) != kind and size(kind)[2] < .6 and (S.objects[kind].get("cold") or re.search(r"\bfridge\b", " ".join(str(S.shot.get(k) or "") for k in ("say", "deed")), re.I)):
@@ -1545,8 +1584,15 @@ def pick_up(S, a, t, end, place):
     if owner not in (None, who) and end - t >= .7 and size(kind)[2] < .9:
         return give(S, dict(a, who=owner, to=who), t, end, place)
     if S.has.get(who) == kind:
-        if S.shot.get("big") and size(kind)[2] < .6 and "beats" not in S.cast[who]:      # they have it already and the joke is that they do: up it goes, beside the face
+        if S.shot.get("big") and size(kind)[2] < .6 and not {"root", "seat"} & set(S.cast[who].get("beats") or {}):      # they have it already and the joke is that they do: up it goes, beside the face
             hand, up = _grip(S, who, kind, "R")[0], t + min(.5, (end - t) * .3)
+            if hand == "both" and OVERHEAD.search(f"{S.shot.get('say') or ''} {S.shot.get('joke') or ''} {S.shot.get('shows') or ''}"):      # like a cup they won (story 49: the box stayed at the belly)
+                for s, q in (("R", -.2), ("L", .2)):
+                    S.hand(who, s, (t, None), (up, _b(q, -.12, 2.0)), (S.n, _b(q, -.12, 2.04)))
+                x, y = S.at(who)
+                S.cast[who]["turn"] = 0
+                S.see += [(x - .4, y, 2.4 * S.h(who)), (x + .4, y, .6)]
+                return
             s = "R" if hand == "both" else hand
             k = -1 if s == "R" else 1
             S.hand(who, s, (t, None), (up, _b(k * .5, -.32, 1.5)), (S.n, _b(k * .5, -.32, 1.52)))
@@ -1689,6 +1735,12 @@ def tear_off(S, a, t, end, place):
     if worn == who or S.has.get(who) == kind:                       # off their own chest
         _has_off(S, who, kind, t, end)
         return
+    grows = next((q for q in (*S.objects.values(), *S.props) if q["kind"] == a.get("of")), None) if not worn else None
+    if grows:                                                       # it's still on the plant, on the side they stand: a leaf stood on the rug beside it (story 51)
+        wide, deep, high, _ = (v * grows["size"] for v in size(a["of"]))
+        side = _side(S, who, grows["at"][0])
+        o["at"], o["rot"] = [round(grows["at"][0] + side * wide * .42, 3), round(grows["at"][1] - deep * .3, 3), round(grows["at"][2] + max(.3, high * .62), 3)], [0, side * .9, 0]
+        S.see += [(grows["at"][0] - wide / 2, grows["at"][1], grows["at"][2] + high), (grows["at"][0] + wide / 2, grows["at"][1], grows["at"][2])]
     x, y, z = ([*S.at(worn), .99 * S.h(worn)] if worn else o["at"])
     y -= .28 if worn else .05
     k = _side(S, who, x)
@@ -1756,12 +1808,13 @@ def break_through(S, a, t, end, place):
     many = re.search(r"\b(they|all|every\w*|party|crowd|whole|gang|people|guests|family|adults|both)\b", S.shot.get("say") or "", re.I)
     behind = [w for w, c in S.cast.items() if w != who and w != "gus" and "beats" not in c and (many or {c["does"], (c.get("next") or [None])[0]} & {"run", "walk", "jump", "cheer", "panic"})]
     ends = [(x, -.45), (x - .72, -.05), (x + .72, -.05)]
+    full = {s: S.beats(who)[s][-1][1] for s in "RL" if who in S.has and S.beats(who).get(s)}      # what they carry in ends up in front of them again, in both hands
     for i, w in enumerate([who, *behind][:3]):
         go = at + .24 * i
         S.go(w, [[0, x, WALL_Y + .62 + .1 * i, 0], [max(.02, go - .05), x, WALL_Y + .5, 0], [go + .24, x, WALL_Y - .45, 0], [min(S.n - .02, go + .75), *ends[i], 0]])
         if i == 0:                                                  # shoulders first, both arms out in front
             for s, q in (("R", -.2), ("L", .2)):
-                S.hand(w, s, (max(0, at - .1), None), (at + .05, _b(q, -.42, 1.25)), (at + .4, _b(q * 1.6, -.4, 1.5)), (at + .8, None))
+                S.hand(w, s, (max(0, at - .1), None), (at + .05, _b(q, -.42, 1.25)), (at + .4, _b(q * 1.6, -.4, 1.5)), (at + .8, full.get(s)))
             S.beats(w)["lean"] = [[max(0, at - .1), .1], [at + .1, .35], [at + .6, .05]]
         S.look(w, (0, "camera"))
         S.contacts.append({"t": round(min(S.n - .05, go + .6), 3), "who": w, "with": "seat", "what": "door", "at": None, "own": True})
@@ -1797,6 +1850,9 @@ def through_wall(S, a, t, end, place):
     way = -1 if into else 1                                         # towards us, or away
     o = _add(S, _entry({}, "hole", place, spot="wall", size=HOLE * (1.0 if ride else 1.15)), {}, place)
     o["at"], o["rot"] = [round(x, 3), round(WALL_Y - .056, 3), .95 if ride else 1.0], [0, 0, 0]
+    if ride:                                                        # bigger than what comes through it, or a truck stands in front of a whole wall (story 49)
+        tall = size(ride)[2] * S.objects[ride]["size"]
+        o["size"], o["at"][2] = round(max(HOLE, tall * 2.1), 3), round(max(.95, tall * .62), 3)
     S.event("hole", at, "appear", way=1)
     if ride:
         long, _, high, _ = (v * S.objects[ride]["size"] for v in size(ride))
@@ -1808,8 +1864,9 @@ def through_wall(S, a, t, end, place):
         front = WALL_Y - (stop if into else long - stop)
         if who and into:                                            # whoever drives looks out of the roof
             c = S.cast[who]
-            c["z"] = .42
-            S.go(who, [[r[0], x, r[2] + .02, 0] for r in rows[:-1]])
+            cab = ride == "truck"                                   # its box is higher than the driver: out of the roof of the cab, at the front
+            c["z"] = .86 if cab else .42
+            S.go(who, [[r[0], x, r[2] - (1.25 if cab else -.02), 0] for r in rows[:-1]])
             S.look(who, (0, "camera"))
             S.hand(who, "R", (at, None), (at + .3, _b(-.42, -.1, 1.9)), (S.n, _b(-.36, -.1, 1.85)))
             S.hand(who, "L", (at, None), (at + .3, _b(.42, -.1, 1.9)), (S.n, _b(.36, -.1, 1.85)))
@@ -2590,6 +2647,42 @@ def run_over(S, a, t, end, place):
     S.see += [(x - .4, near, 1.7), (foot + 1.1, near, .9), (x, near - .1, 0)]
 
 
+IN_TWO = re.compile(r"\bin (?:half|two)\b|\bsplit\b|\btwo halves\b|\bcracks? (?:open|apart)\b", re.I)
+
+
+def _splits(shot, a):
+    ends = a.get("ends") or ""
+    return bool(re.search(r"break|crack|half|split|two", ends) and IN_TWO.search(f"{shot.get('say') or ''} {shot.get('joke') or ''} {ends}") and not re.search(r"box|pile|heap|stack|bush|pillow|bed|couch", a["what"]))
+
+
+def _in_two(S, a, at, x, y, o, to, kind):
+    """It comes down on their head and cracks in half: the halves fall to both sides, and they sit between them, with what they held still in their arms."""
+    kept, wide = a.get("kept"), size(kind)[0] * o["size"]
+    c, b = S.cast[to], S.beats(to)
+    b["root"] = [[0, x, y, 0]]
+    b["seat"] = {"at": [round(x, 3), round(y - .1, 3), .03], "kind": "sit", "t": round(max(0, at - .02), 3), "quick": .12}
+    c["does"], back = "stand", round(y + .12, 3)
+    if kept:
+        S.event(kind, 0, "drive", path=[[0, x, back, 0, 0], [S.n + .1, x, back, 0, 0]])
+        S.event(kind, .001, "split")
+    else:
+        o["at"] = [round(x, 3), back, 3.6]
+        S.event(kind, 0, "drive", sharp=True, path=[[0, x, back, 3.9, 0], [round(max(.02, at - .34), 3), x, back, 3.7, .1], [round(at, 3), x, back, .75, 0], [round(at + .12, 3), x, back, 0, 0], [S.n + .1, x, back, 0, 0]])
+        S.event(kind, at, "split")
+        S.stars.append({"t": round(at, 3), "who": to})
+        S.shake = True
+        S.look(to, (0, [x, y, 3.5]), (max(.05, at - .05), [x, y, 3.0]), (at + .15, "camera"))
+        c["then"] = ["scream", round(at, 2)]
+        S.contacts.append({"t": round(min(S.n - .05, at + .3), 3), "who": to, "with": "seat", "what": kind, "at": None, "own": True})
+    first = 0
+    for w, q in S.cast.items():                                     # the others jump clear of it
+        if w != to and "beats" not in q:
+            side = (1 if q["at"][0] >= x else -1) if not first else -first
+            first = side
+            q["at"], q["turn"] = [round(x + side * (wide / 2 + .85), 3), round(y + .1, 3)], side * -40
+    S.see += [(x - wide / 2 - .55, y, .1), (x + wide / 2 + .55, y, .1), (x, y, 1.75)]
+
+
 def land_on(S, a, t, end, place):
     """A thing comes down on somebody. A big one buries them: only head and arms stick out from under it."""
     kind, to = a["what"], a["to"]
@@ -2629,6 +2722,8 @@ def land_on(S, a, t, end, place):
         S.contacts.append({"t": round(at, 3), "who": to, "with": "seat", "what": kind, "at": None, "own": True})
         S.see += [(x - .3, y, top + .35), (x + .6, y, .05)]
         return
+    if _splits(S.shot, a):
+        return _in_two(S, a, at, x, y, o, to, kind)
     b = S.beats(to)
     b["root"] = [[0, x, y, 0]]
     hip = (x, y + .3, .17)
@@ -2977,7 +3072,7 @@ def _camera(S, order, shot, acts, place):
     if shot.get("view") and not S.wall and abs(angle) < 24:        # a long scene in one place is seen from more than one side (make.sides)
         angle = shot["view"]
     if fix.get("turn"):
-        angle = fix["turn"]
+        angle = fix["turn"] if not S.wall or len(S.cast) < 2 else max(-14, min(14, fix["turn"]))      # beside a wall whoever is on that side would stand in front of the other one (story 49)
     if calm and len(S.cast) > 1:                                    # from the side whoever is nearer to us would be cut off
         angle = max(-8, min(8, angle))
     move = "shake" if S.shake else cam["move"] if cam["move"] in ("still", "push", "arc") else "push"

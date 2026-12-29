@@ -177,7 +177,7 @@ def composed(m):
     """One moment as a shot, or None when nothing of it can be shown. A moment with a whole "shot" is drawn like that; the old way knew one action, one camera and people who stand."""
     if isinstance(m.get("shot"), dict):
         t = stage.tidy(_named(m, m["shot"], place_of(m)), place_of(m))
-        if t and (t.get("action") or not m["shot"].get("action")):
+        if t and (t.get("action") or not m["shot"].get("action") or not m.get("do") and (t["things"] or len(t["cast"]) > 1)):      # one action that can't be done is no reason to throw the rest of the picture away: the tree went with it (story 51)
             left = _lost(m["shot"], t)
             return dict(t, say=m["words"], feel=None, sounds=[], big=True, whole=True, joke=str(m.get("joke") or "")[:200], **({"left": left} if left else {}))
         if not (m.get("do") or m.get("does")):

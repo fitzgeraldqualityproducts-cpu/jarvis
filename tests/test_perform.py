@@ -612,3 +612,95 @@ def test_who_holds_something_out_is_in_the_picture():
     x = dict(_shot("they shrink back", cast=men), action=[{"who": "gus", "do": "offer", "what": "pizza", "to": "boss", "with": None, "ends": "", "text": "", "word": ""}])
     got = _carried("living_room", x)[0]
     assert {"gus", "boss"} <= {c["who"] for c in got["cast"]} and len(got["cast"]) == 3
+
+
+# ---- stories 49 to 51, dropped at the test pictures: laughing, a hole, one box, a tree
+BROTHER = dict(GUS, who="brother", spot="right", facing="left")
+BOX = {"do": "pick up", "what": "parcel", "who": "gus"}
+
+
+def _gus(o):
+    return next(c for c in o["cast"] if c["who"] == "gus")
+
+
+def test_whoever_laughs_in_the_words_laughs_whatever_the_gesture():
+    assert _gus(_order(_shot("you laugh so hard you fall over", cast=[dict(GUS, does="fall")]))).get("laughs")
+    assert not _gus(_order(_shot("nobody laughs", cast=[dict(GUS, does="stand")]))).get("laughs")
+    assert not _gus(_order(_shot("you never laughed at all", cast=[dict(GUS, does="stand")]))).get("laughs")
+
+
+def test_in_her_face_is_face_to_face():
+    o = _order(_shot("you laugh in her face", cast=[dict(GUS, does="laugh"), WIFE]))
+    a, b = (next(c for c in o["cast"] if c["who"] == w) for w in ("gus", "wife"))
+    assert abs(a["at"][0] - b["at"][0]) < .9 and a["turn"] * b["turn"] < 0
+
+
+TREE = {"tree": {"held": False, "box": [2.0, 1.6, 2.0], "parts": []}}
+
+
+def _with_a_tree(monkeypatch):
+    monkeypatch.setattr(stage, "learned", lambda k: TREE if k == "thing" else {})
+
+
+def test_a_thing_with_a_word_in_front_is_that_thing(monkeypatch):
+    _with_a_tree(monkeypatch)
+    assert action.known("roof tree") == "tree" and action.known("cracked bathtub") == "bathtub"
+    assert action.known("toilet paper") == "toilet paper"                                     # that one is no sheet of paper
+    assert _shot("a tree on the roof", "rooftop", things=[_thing("roof tree")])["things"][0]["kind"] == "tree"
+
+
+def test_he_sits_in_the_branches_not_on_the_bare_roof(monkeypatch):
+    _with_a_tree(monkeypatch)
+    g = _gus(_order(_shot("and up he goes, with you in his branches", "rooftop", cast=[dict(GUS, spot="middle", does="sit")], things=[_thing("tree", spot="middle")]), "rooftop"))
+    assert g["z"] > .5
+
+
+def test_one_action_that_cant_be_done_leaves_the_tree_in_the_picture(monkeypatch):
+    _with_a_tree(monkeypatch)
+    x = _shot("a tree", things=[_thing("tree")], action=[{"who": "gus", "do": "kiss", "to": "spaceship"}])
+    assert [t["kind"] for t in x["things"]] == ["tree"]
+
+
+def test_a_bathtub_that_cracks_in_half_leaves_him_sitting_between_with_his_box():
+    fall = _shot("the bathtub lands on you and cracks in half", cast=[dict(GUS, holds="parcel"), BROTHER], action=[{"do": "land on", "what": "bathtub", "to": "gus", "ends": "breaks in half"}])
+    walk = _shot("now you walk on with the box", cast=[dict(GUS, does="walk", holds="parcel"), BROTHER])
+    one, two = _carried("living_room", fall, walk)
+    o = _order(one)
+    assert "split" in _acts_of(o, "bathtub") and _seat(o)["kind"] == "sit"
+    assert [e["by"] for q in o["objects"] if q["kind"] == "parcel" for e in q["events"] if e["do"] == "held"]
+    assert not _acts(two) and _seat(_order(two)) is None
+    assert _gus(_order(two))["does"] == "walk"                                                # both hands on the box, and the legs go
+
+
+def test_a_big_thing_that_only_lands_on_him_still_buries_him():
+    x, = _carried("living_room", _shot("the bathtub lands on you", action=[{"do": "land on", "what": "bathtub", "to": "gus"}]))
+    o = _order(x)
+    assert "split" not in _acts_of(o, "bathtub") and _seat(o)["kind"] == "stuck"
+
+
+def test_a_box_takes_both_hands_and_leaves_the_feet_free():
+    assert _gus(_order(_shot("you stand there", cast=[dict(GUS, does="hold", holds="parcel")])))["does"] == "carry"
+    x = _carried("living_room", _shot("this box", action=[BOX]), _shot("you kick him", cast=[dict(GUS, does="kick", holds="parcel"), BROTHER]))[1]
+    assert _gus(_order(x))["does"] == "kick"
+
+
+def test_whoever_breaks_in_with_a_box_still_has_it_in_both_hands():
+    x = _carried("living_room", _shot("this box", action=[BOX]), _shot("the door falls flat", cast=[dict(GUS, holds="parcel")], action=[{"who": "gus", "do": "break through", "to": "door"}]))[1]
+    b = _gus(_order(x, seconds=3))["beats"]
+    assert b["R"][-1][1] and b["L"][-1][1]
+
+
+def test_lifted_like_a_cup_it_goes_over_the_head():
+    x = _carried("living_room", _shot("this box", action=[BOX]), dict(_shot("you lift the box over your head", action=[BOX]), big=True))[1]
+    b = _gus(_order(x, seconds=3))["beats"]
+    assert max(k[1]["b"][2] for k in b["R"] if k[1] and "b" in k[1]) > 1.5
+
+
+def test_the_box_he_opens_is_the_box_you_carried(monkeypatch):
+    monkeypatch.setattr(stage, "learned", lambda k: {"empty box": {"held": True, "box": [.6, .4, .5], "parts": []}} if k == "thing" else {})
+    first = _shot("you hold the box", action=[BOX])
+    him = dict(BROTHER, holds="empty box")
+    opened = _carried("living_room", first, _shot("he opens the box upside down", cast=[dict(GUS, holds="parcel"), him]))[1]
+    assert [c["holds"] for c in opened["cast"]] == [None, "empty box"] and "parcel" not in [w["kind"] for w in opened.get("world") or []]
+    other = _carried("living_room", first, _shot("he opens another box", cast=[dict(GUS, holds="parcel"), him]))[1]
+    assert [c["holds"] for c in other["cast"]] == ["parcel", "empty box"]
