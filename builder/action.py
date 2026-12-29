@@ -617,12 +617,18 @@ def problems(shot, place):
 def carry(scenes):
     """The scenes from stage.carry() with every thing that was moved, attached or broken still so in later shots. Each shot gets "world": the things that have a
     place and a state of their own in it, and its actions get "from": how things were when they began."""
+    from builder import lasting
     world, out, pose, scenes, wears = {}, [], {}, _two_of_them(scenes), {}
+    crashed, lying = {}, {}                                         # place: what sticks in its wall; who: (place, what they lie under), for when the story comes back to them
     said = " ".join(x.get("say") or "" for s in scenes for x in s["shots"])
     if re.search(r"\bwater\b", said, re.I) and not re.search(r"\bwine\b", said, re.I):      # what is in a glass
         scenes = [dict(s, shots=[dict(x, water=True) for x in s["shots"]]) for s in scenes]
     for s in scenes:
         pose = _brought(pose, out[-1]["place"] if out else None, s)
+        lasting.back_in(s["place"], world, crashed)
+        for who, (where, p) in lying.items():
+            if where == s["place"] and who not in pose and (world.get(p["what"]) or {}).get("over") == who and world[p["what"]]["place"] == where:
+                pose[who] = p
         real = (world, pose, wears) if stage_aside(s) else None
         if real:                                                    # a memory or a fear changes nothing in what comes after
             world, pose, wears = copy.deepcopy(real)
@@ -631,6 +637,7 @@ def carry(scenes):
             relations.now_on(world, x.get("tv"))
             x = relations.one_box(relations.one_of_each(relations.dressed(x, wears), world), world)
             relations.whole_again(x, world)
+            x = lasting.not_again(lasting.walks_in(x, (world.get("hole") or {}).get("place") == place), world, pose, place)
             acts = [dict(a) for a in x.get("action") or []]
             on = ON_IT.search(x.get("say") or "")
             on = on and SAID_AS.get(on.group(1).lower(), on.group(1).lower())
@@ -642,7 +649,12 @@ def carry(scenes):
                 shots.append(x)
                 continue
             for k in x.get("gone") or []:
-                world.pop(SAID_AS.get(k, k), None)
+                if not lasting.stays(SAID_AS.get(k, k), x, world):
+                    world.pop(SAID_AS.get(k, k), None)
+            if lasting.CLEARED.search(x.get("say") or "") and not any(a["do"] == "drive through" for a in acts):      # towed away, or the wall is fixed
+                crashed.pop(place, None)
+                for k in [k for k, w in world.items() if w.get("in_wall") and w["place"] == place]:
+                    world.pop(k)
             cast, here = [dict(c) for c in x["cast"]], {c["who"]: c for c in x["cast"]}
             for a in acts:                                         # "stuck in the window" and "waving from the window" aren't the same
                 if a["do"] == "get stuck" and "stuck" not in x["say"].lower() and "lean out" in asked(x["say"]):
@@ -710,6 +722,10 @@ def carry(scenes):
                     c["holds"] = None                               # they take it from the other one now
                 elif c["holds"] == "pizza slice" and not w and not any(a.get("what") == "pizza slice" and a["do"] in ("pick up", "give") for a in acts):
                     _entry(world, "pizza slice", place, held=c["who"])
+            for c in cast:                                         # the page he carried has words now that he shows it
+                w = world.get(c["holds"])
+                if w and c["holds"] in ("paper", "notice") and c.get("text") and w.get("held") in (None, c["who"]):
+                    w["text"] = c["text"]
             for c in cast:                                         # a thing somebody holds isn't somewhere else too, and doesn't vanish from the hand
                 if c.get("phone"):
                     continue                                       # everybody has a phone of their own
@@ -748,7 +764,7 @@ def carry(scenes):
                         p = dict(p, wriggle=True)
                 if under and world.get(p["what"], {}).get("over") != who:
                     pose.pop(who)
-                elif who in moved or c and (who not in again and c["does"] in ("walk", "run", "sneak", "jump", "stand up", *(() if under else ("crawl", "trip", "fall")), "fly", "climb", "dance") or any(a["who"] == who and who not in again and not _seated_too(a, p) or a["to"] == who and a["do"] in ("push", "drag") for a in acts)):
+                elif who in moved or c and (who not in again and c["does"] in ("walk", "run", "sneak", "jump", "stand up", *(() if under else ("crawl", "trip", "fall")), "fly", "climb", "dance") or any(a["who"] == who and who not in again and not _seated_too(a, p) and not (under and a["to"] in (None, who)) or a["to"] == who and a["do"] in ("push", "drag") for a in acts)):
                     pose.pop(who)
                     if under:
                         world[p["what"]].pop("over", None)
@@ -788,7 +804,7 @@ def carry(scenes):
                     if w.get("on") in here or w.get("held") in here:
                         show.append(w)
                 elif w["place"] == place:
-                    if k in VEHICLES and not (k in touched or k in asks or x["camera"]["on"] == k or re.search(rf"\b{k}s?\b", said) or any(q.get("on") == k and n in touched for n, q in before.items())):
+                    if k in VEHICLES and not w.get("in_wall") and not (k in touched or k in asks or x["camera"]["on"] == k or re.search(rf"\b{k}s?\b", said) or any(q.get("on") == k and n in touched for n, q in before.items())):
                         continue                                    # it drove on; a parked one only fills the picture
                     about = k in touched or w.get("on") in touched or w.pop("new", False) or any(q in said for q in (k, "sign" if k == "notice" else k)) or x["camera"]["on"] == k
                     if not on_wall or about:
@@ -805,9 +821,20 @@ def carry(scenes):
                 if who and kind not in [w["kind"] for w in show]:   # only for this picture
                     show.append(_entry({}, kind, place, held=who, color=color, state=state))
             shots.append(dict(x, cast=cast, things=things, action=acts, world=show))
+            for who, p in list(pose.items()):                       # it's lifted off in this shot: from the next one on they're free
+                if p["do"] == "land on" and lasting.LIFTED.search(x.get("say") or "") and not any(a["do"] == "land on" and not a.get("kept") for a in acts):
+                    pose.pop(who)
+                    (world.get(p["what"]) or {}).pop("over", None)
         out.append(dict(s, shots=shots))
         if real:
             world, pose, wears = real
+        else:
+            for k in VEHICLES:
+                if (world.get(k) or {}).get("in_wall"):
+                    crashed.setdefault(world[k]["place"], {})[k] = world[k]["size"]
+            for who in {c["who"] for x in shots for c in x["cast"]}:
+                lying.pop(who, None)
+            lying.update({who: (place, p) for who, p in pose.items() if p["do"] == "land on"})
     return out
 
 
@@ -864,6 +891,9 @@ def _another(a, b):
 
 def _entry(world, kind, place, **k):
     w = world.setdefault(kind, {"kind": kind, "place": place, "spot": None, "size": 1.0, "color": "", "text": "", "on": None, "held": None, "state": "whole", "open": 0})
+    if w["place"] != place:                                         # it's here now: the truck from the street kept its old address and was gone from the living room it had crashed into (cartoon 53)
+        w["place"] = place
+        w.pop("in_wall", None)
     w.update(k)
     return w
 
@@ -900,7 +930,7 @@ def _after(a, world, pose, place, here):
     elif do == "snap":
         _entry(world, what, place, held=who, on=None, state="broken")
     elif do == "run over":
-        _entry(world, what, place, held=None, on=None, spot=None)
+        _entry(world, what, place, held=None, on=None, spot=None, in_wall=False)
     elif do == "land on":
         _entry(world, what, place, held=None, on=None, spot="floor")
         if size(what)[2] * size(what)[0] > BURIES:
@@ -921,7 +951,7 @@ def _after(a, world, pose, place, here):
         world.pop("wall", None)
         _entry(world, "hole", place, spot="wall", on=None, size=1.7)
         if what:
-            _entry(world, what, place, held=None, on=None, spot=None)
+            _entry(world, what, place, held=None, on=None, spot=None, **({"in_wall": True} if relations.inside(place) else {}))
     elif do == "put":
         _entry(world, what, place, held=None, on=to if can(to) or to in FURNITURE.get(place, {}) else None, spot=to)
     elif do == "give":
@@ -1157,7 +1187,7 @@ def _add(S, w, spots, place):
     if w["kind"] == "glass" and S.shot.get("water"):
         o["color"] = "#a9dcf5"
     if w["kind"] == "notice" and not o["text"]:
-        o["text"] = "SORRY"
+        o["text"] = "SORRY" if re.search(r"\b(?:sorry|apolog\w*|forgive)\b", f"{S.shot.get('say') or ''} {S.shot.get('joke') or ''}", re.I) else " "      # a word nobody said was on it in thirteen shots of cartoon 53
     return o
 
 
@@ -1278,6 +1308,7 @@ def direct(order, shot, seconds, spots, place):
     world = [w for w in world if not (w["kind"] == "phone" and w.get("held") in calling)]      # it's at their ear, drawn with them
     if not acts and not world:
         return order
+    from builder import lasting
     S = _Scene(order, shot, seconds, place)
     names = {w["kind"] for w in world} | {n for a in acts for n in (a.get("what"), a.get("to"), a.get("with")) if n}
     on_wall = next((k for k in ("door", "window") if k in names), "wall" if names & {"wall", "thermostat", "curtain"} and (place not in ("street", "rooftop") or "wall" in names or "thermostat" in names) or any(w.get("on") == "wall" for w in world) else None)
@@ -1288,6 +1319,14 @@ def direct(order, shot, seconds, spots, place):
         on_wall, names = "wall", names | {"hole"}
         gap["size"] = max(HOLE * 1.15, gap.get("size") or 1)
     if any(a["do"] == "peek out" for a in acts):
+        on_wall = "wall"
+    stuck = next((w for w in world if w.get("in_wall")), None) if gap else None
+    shows = []
+    if stuck and any(a["do"] == "land on" and a.get("kept") for a in acts):      # somebody lies there under a couch: the others don't walk off to the truck in another part of the room, they point at it
+        shows = [a["who"] for a in acts if a.get("to") == stuck["kind"] and a["do"] not in (*relations.VERBS, "sit", "lie", "climb on") and a.get("who") in S.cast]
+        acts = [a for a in acts if a.get("to") != stuck["kind"] or a["who"] not in shows]
+        S.shot = dict(S.shot, action=acts)
+    if stuck and not on_wall and any(stuck["kind"] in (a.get("what"), a.get("to")) for a in acts):      # a hand on the truck: right there where it came through
         on_wall = "wall"
     if any(a["do"] == "fall past" for a in acts):
         on_wall = "window"
@@ -1320,17 +1359,24 @@ def direct(order, shot, seconds, spots, place):
     for w in sorted(world, key=lambda w: (w["kind"] not in WALLED, bool(w.get("on")))):
         if w["kind"] not in WALLED and w.get("on") in WALLED and (not S.wall or S.wall["kind"] != w["on"]):
             continue
-        if S.wall and w["kind"] not in WALLED and w is not gap and not w.get("on") and not w.get("held") and w["kind"] not in names - {k["kind"] for k in world}:
+        if w is stuck and S.wall and (S.wall["kind"] != "wall" or any(a["do"] in ("peek out", "drive through") for a in acts)):
+            if not any(a["do"] == "drive through" and a.get("what") == w["kind"] for a in acts):
+                continue                                            # another wall of the room, or the hole is needed for somebody's head
+        if S.wall and w["kind"] not in WALLED and w is not gap and w is not stuck and not w.get("on") and not w.get("held") and w["kind"] not in names - {k["kind"] for k in world}:
             if not any(w["kind"] in (a.get("what"), a.get("to"), a.get("with")) for a in acts):
                 continue                                            # behind that wall
-        if w["kind"] in VEHICLES and not any(w["kind"] in (a.get("what"), a.get("to")) or a.get("what") == "notice" and w["kind"] == a.get("to") for a in acts) and acts:
+        if w["kind"] in VEHICLES and w is not stuck and not any(w["kind"] in (a.get("what"), a.get("to")) or a.get("what") == "notice" and w["kind"] == a.get("to") for a in acts) and acts:
             continue                                                # a parked car would stand in front of it
         if w.get("on") in VEHICLES and w["on"] not in {q for a in acts for q in (a.get("what"), a.get("to"))}:
             continue                                                # what hangs on it isn't there either
         if w["kind"] in FURNITURE.get(place, {}) and w["state"] == "whole" and not w.get("over") and w["kind"] not in {a["what"] for a in acts if a["do"] in ALONE} and not any(a["do"] == "explode" and a["to"] == w["kind"] for a in acts):
             continue                                                # it stands in the room anyway
-        _add(S, w, spots, place)
+        o = _add(S, w, spots, place)
+        if w is stuck and not any(a["do"] == "drive through" for a in acts):
+            lasting.parked(o, S, spots)
     for a in acts:                                                  # new things
+        if a.get("text") and a.get("what") in ("paper", "notice") and a["what"] in S.objects and not S.objects[a["what"]]["text"].strip():
+            S.objects[a["what"]]["text"] = a["text"]                # the sheet they carried all along: now it's read
         for k in (a.get("what"), a.get("to"), a.get("with")):
             if not k or k in S.objects or k in S.cast or k in FLOOR or not can(k) or a["do"] in ("wrap", "haul up") or relations.material(k) and a["do"] == "tear off":
                 continue
@@ -1346,6 +1392,8 @@ def direct(order, shot, seconds, spots, place):
                 S.objects[k]["fresh"] = True
     for k in VEHICLES:                                              # what happens to a car happens in the middle of the road
         used = any(k in (a.get("what"), a.get("to")) for a in acts)
+        if k in S.objects and S.objects[k].get("in_wall"):
+            continue
         if k in S.objects and not used:                             # only there: at the curb behind the people, or not at all
             if any(c["at"][1] > stage_curb() - .8 for c in order["cast"]) or any(w["kind"] in ("couch", "bed") for w in S.objects.values()):
                 S.objects.pop(k)
@@ -1423,6 +1471,14 @@ def direct(order, shot, seconds, spots, place):
         for w in world:                                             # what was put on it lies on the blanket over their belly
             if lying and w.get("on") == "bed" and w["kind"] in S.objects and not S.objects[w["kind"]]["events"]:
                 S.objects[w["kind"]]["at"] = [round(S.objects["bed"]["at"][0] + .3, 3), S.objects[w["kind"]]["at"][1], round(S.objects["bed"]["at"][2] + IN_BED, 3)]
+    for who in shows:
+        x, y = S.at(who)
+        far = S.objects.get(stuck["kind"], {}).get("at") or [-1.75, 1.9, 0]
+        k = -1 if far[0] <= x else 1
+        S.cast[who]["does"], S.cast[who]["turn"] = "stand", k * 18
+        S.hand(who, "R" if k < 0 else "L", (.05, None), (min(.45, S.n * .3), _b(k * .66, .02, 1.42)), (S.n, _b(k * .66, .02, 1.46)))
+        S.look(who, (0, "camera"), (min(.4, S.n * .25), [far[0], far[1] - 1, 1.2]), (S.n * .7, "camera"))
+        S.see.append((x + k * .7, y, 1.45))
     order["objects"] = [*S.objects.values(), *S.loose]
     if S.wall:
         order["wall"] = S.wall

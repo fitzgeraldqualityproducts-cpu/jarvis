@@ -294,7 +294,7 @@ def dressed(x, wears, touched=()):
         if who not in [c["who"] for c in cast] and len(cast) < 3:
             c = action._person(who, t["spot"] if t["spot"] in ("left", "right", "middle", "front", "back") else "middle")
             cast.append(dict(c, mood="shocked"))
-    acts = []
+    acts, on = [], dict(wears)
     for a in x.get("action") or []:                                  # "shakes the mummy" shakes whoever is in it
         for k in ("to", "what"):
             stuff = costume(a.get(k)) if a.get(k) else None
@@ -318,6 +318,7 @@ def dressed(x, wears, touched=()):
         c["dressed"] = wears.get(c["who"])
         if c["dressed"] and c["holds"] and material(c["holds"]) == c["dressed"] and not any(a["do"] == "wrap" for a in acts):
             c["holds"] = None                                       # it's around them, not in the hand
+    acts = [a for a in acts if not (a["do"] == "wrap" and on.get(a["to"]) == a["what"] and wears.get(a["to"]) == a["what"])]      # wound up already: it didn't start from nothing once more (cartoon 53, shot 19)
     for a in acts:
         if a["do"] == "wrap":
             wears[a["to"]] = a["what"]
