@@ -425,3 +425,45 @@ def test_a_pat_goes_on_the_shoulder_not_the_mouth():
     x, = _carried("street", _shot("he pats her kindly", "street", cast=[dict(GUS, spot="left"), dict(WIFE, spot="right")], action=[{"who": "gus", "do": "pat", "to": "wife"}]))
     rows = [k for c in _order(x, "street")["cast"] for s in "LR" for _, k in (c.get("beats") or {}).get(s, []) if isinstance(k, dict) and k.get("p") == "wife"]
     assert rows and max(k["at"][2] for k in rows) < 1.36
+
+
+def _chair(size=1.5):
+    return {"kind": "chair", "spot": "middle", "size": size, "text": "", "color": "", "enters": ""}
+
+
+def _seat(order, who="gus"):
+    return next((c.get("beats") or {}).get("seat") for c in order["cast"] if c["who"] == who)
+
+
+def test_a_big_chair_has_a_high_seat():
+    seats = [_seat(_order(_carried("office", _shot("you sit down", "office", things=[_chair(v)], action=[{"who": "gus", "do": "sit", "to": "chair"}]))[0], "office")) for v in (1.0, 1.5)]
+    assert seats[1]["at"][2] == pytest.approx(seats[0]["at"][2] * 1.5, abs=.01)           # cartoon 46, shot 39: he stood behind it
+
+
+def test_a_hand_on_the_heart_gets_nobody_up_from_their_chair():
+    down = _shot("you sink into the chair", "office", things=[_chair()], action=[{"who": "gus", "do": "sit", "to": "chair"}])
+    heart = _shot("oh no", "office", cast=[dict(GUS, does="sit")], things=[_chair()], action=[{"who": "gus", "do": "feel", "to": "gus", "part": "chest"}])
+    again = _shot("he sits there", "office", cast=[dict(GUS, does="sit")], things=[_chair()], action=[{"who": "gus", "do": "sit", "to": "chair"}])
+    for x in (_carried("office", heart)[0], *_carried("office", down, heart, again)[1:]):
+        assert _seat(_order(x, "office"))["t"] == 0
+
+
+def test_a_page_slaps_flat_onto_the_face_and_a_box_bounces_off():
+    page, box = (_order(_carried("office", _shot(f"a {k} hits you", "office", action=[{"do": "land on", "what": k, "to": "gus"}]))[0], "office") for k in ("paper", "parcel"))
+    done = lambda o: [(e["do"], e.get("at")) for q in o["objects"] for e in q["events"]]      # noqa: E731
+    assert ("worn", "face") in done(page) and ("worn", "face") not in done(box)
+
+
+@pytest.mark.parametrize("size", [1.0, 1.5])
+def test_the_face_isnt_in_the_machine_somebody_hammers_on(size):
+    x, = _carried("office", _shot("you bang on it", "office", cast=[dict(GUS, spot="left")], things=[dict(_chair(size), kind="printer")], action=[{"who": "gus", "do": "bang on", "to": "printer"}]))
+    o = _order(x, "office")
+    b, machine = o["cast"][0]["beats"], next(q for q in o["objects"] if q["kind"] == "printer")
+    assert max(v for _, v in b["lean"]) < .13 and abs(b["root"][-1][3]) <= 70                 # upright, half turned to us
+    assert abs(b["root"][-1][1] - machine["at"][0]) > .55 * size
+
+
+def test_a_heap_of_pages_is_low_where_somebody_kneels():
+    heap = dict(_chair(.8), kind="papers")
+    size = lambda does: next(p["size"] for p in _order(_shot("please", "street", cast=[dict(GUS, does=does)], things=[heap]), "street")["props"] if p["kind"] == "papers")      # noqa: E731
+    assert size("kneel") < .2 < size("stand")

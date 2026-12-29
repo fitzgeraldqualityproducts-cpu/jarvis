@@ -63,6 +63,7 @@ OBJECTS = ("bottle", "glass", "slipper", "bucket", "phone", "pan", "hammer", "pi
 THINGS = OBJECTS + ("papers", "stain", "fire", "smoke", "mosquito", "tag", "flood", "crowd", "jet", "paint", "ducks")
 STAYS = ("stain", "fire", "smoke", "hole", "flood", "boxes", "pizza boxes", "ladder", "truck", "police car", "crowd", "jet", "papers", "printer", "paint", "ducks", "beam", "bed")   # damage doesn't undo itself
 ENTERS = ("drops", "drives", "pops", "escapes")
+LOW_HEAP = .12                                                       # of loose sheets, where somebody is down on the floor
 WHOLE = ("flood", "papers", "ducks", "beam", "printer")          # one of each in a place, whatever spot it's given
 PHONE = .45                                                        # a phone with a message on it, next to people: a third of a metre
 SMALL = ("phone", "glass", "bottle", "money", "toast", "cookie", "knife", "slipper", "hammer")
@@ -804,6 +805,8 @@ def _order(shot, place, night, seconds, out, seed=0):
             p.update(fly=t["spot"] in ("air", "in front of face"), size=1.6 * t["size"])
         if t["kind"] in ("flood", "papers", "ducks"):
             p["before"] = t.get("before", 0)
+        if t["kind"] == "papers" and any({"kneel", "crawl", "fall", "duck down"} & {c["does"], (c.get("next") or {}).get("does")} for c in shot["cast"]):
+            p["size"], p["before"] = min(p["size"], LOW_HEAP), min(p["before"], LOW_HEAP)      # over their knees nobody can tell that they kneel (cartoon 46, shots 22 and 23)
         if t["kind"] in ("dog", "cat", "duck") and any(o["kind"] == "chair" and o["spot"] == t["spot"] for o in shot["things"]):
             p["at"][2] += .5
         if t["spot"] == "in front of face" and (t["kind"] in OBJECTS or "box" in p) and cast:      # that person's face, wherever they stand

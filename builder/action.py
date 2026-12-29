@@ -693,6 +693,7 @@ def carry(scenes):
                     held.update(held=None, on=None, spot="floor")
                 if held and held.get("held") == c["who"]:
                     held["place"] = place                          # it came along
+            acts = [a for a in acts if not (a["do"] in ("sit", "lie") and here.get(a["who"], {}).get("does") in ("sit", "sleep") and (pose.get(a["who"]) or {}).get("do") == a["do"] and pose[a["who"]].get("to") == a["to"])]      # they sit there already: up and down again looked like a second time
             moved = {a["who"] for a in acts if a["do"] in ("sit", "lie", "get stuck", "lean out", "hide behind")} | {a["to"] for a in acts if a["do"] in ("land on", "lay")}
             relations.base(acts, pose, x, here, place)
             still = relations.kept(pose, dict(x, cast=cast), here, place, acts)
@@ -703,7 +704,7 @@ def carry(scenes):
                 under = p["do"] == "land on"                       # crawling doesn't get anybody out from under a couch
                 if under and world.get(p["what"], {}).get("over") != who:
                     pose.pop(who)
-                elif who in moved or c and (c["does"] in ("walk", "run", "sneak", "jump", "stand up", *(() if under else ("crawl", "trip", "fall")), "fly", "climb", "dance") or any(a["who"] == who or a["to"] == who and a["do"] in ("push", "drag") for a in acts)):
+                elif who in moved or c and (c["does"] in ("walk", "run", "sneak", "jump", "stand up", *(() if under else ("crawl", "trip", "fall")), "fly", "climb", "dance") or any(a["who"] == who and not _seated_too(a, p) or a["to"] == who and a["do"] in ("push", "drag") for a in acts)):
                     pose.pop(who)
                     if under:
                         world[p["what"]].pop("over", None)
@@ -711,6 +712,11 @@ def carry(scenes):
                     pose.pop(who)                                   # out they come
                 elif c:
                     acts.insert(0, dict(p, kept=True, by=None))
+            for c in cast:                                          # a hand on the heart doesn't get anybody up from the chair they're told to sit in
+                mine = [a for a in acts if a["who"] == c["who"]]
+                chair = next((t["kind"] for t in x["things"] if relations.seat(t["kind"]) and (t["spot"] == c["spot"] or len(cast) == 1)), None)
+                if chair and c["does"] == "sit" and mine and all(_seated_too(a, {"do": "sit"}) for a in mine):
+                    acts.insert(0, {"who": c["who"], "do": "sit", "what": None, "to": chair, "with": None, "ends": "", "text": "", "word": "", "kept": True, "by": None})
             acts = still + acts
             for a in acts:                                         # what's written on it when it's already in their hands
                 c = next((c for c in cast if a.get("what") and c["who"] == a["who"] and SAID_AS.get(c["holds"], c["holds"]) == a["what"]), None)
@@ -2190,6 +2196,12 @@ def lie_in_bed(S, a, t, end, place):
             S.see.append((o["at"][0], o["at"][1], 1.7 * S.h(w)))
 
 
+def _seated_too(a, pose):
+    """Whether somebody who sits does it without getting up: a hand on their own body."""
+    from builder import bodies
+    return pose["do"] in ("sit", "lie") and a["to"] == a["who"] and a["do"] in bodies.IN_PLACE
+
+
 def sit(S, a, t, end, place):
     who, to, do = a["who"], a["to"], a["do"]
     if do == "lie" and to == "bed" and to in S.objects:
@@ -2200,7 +2212,7 @@ def sit(S, a, t, end, place):
         at, kind = (x, y, .03), "floor"
     else:
         base = S.objects[to]["at"] if to in S.objects else FURNITURE.get(place, {}).get(to, (0, 0, 0))
-        dx, dy, z = relations.seat(to)
+        dx, dy, z = (round(v * S.objects[to].get("size", 1), 3) if to in S.objects else v for v in relations.seat(to))      # a big armchair has a high, deep seat: he stood behind it (cartoon 46, shot 39)
         if to in S.objects and base[2] + z > .95 and to not in relations.TOPS:      # a seat high up on a pole: the pole goes through the floor, the seat is where one sits down
             base[2] = round(.5 - z, 3)
         if to == "bed" and _abed(S):                                 # at the foot end, not on whoever lies there
@@ -2468,6 +2480,23 @@ def land_on(S, a, t, end, place):
     x, y = max(-.5, min(.5, x)), min(y, -.35)
     c = S.cast[to]
     at = .0 if a.get("kept") else t + max(.3, min(end - t - .5, (a["at"] - t) if a.get("at") is not None else (end - t) * .4))
+    if not big and size(kind)[1] < .06 and size(kind)[2] > .2:      # a sheet slaps flat onto the face, sticks there a moment and slides off (cartoon 46, shot 32)
+        c["at"] = [round(x, 3), round(y, 3)]
+        machine = S.objects.get("printer")
+        k = -1 if x > (machine["at"][0] if machine else 0) else 1
+        o["events"] = [e for e in o["events"] if e["t"] > at]
+        o["size"], S.has = min(o["size"], 1.0), {w: v for w, v in S.has.items() if v != kind}
+        (c.get("holds") or {}).pop(kind, None)
+        o["at"] = [machine["at"][0], machine["at"][1] - .1, round(size("printer")[2] * machine["size"], 3)] if machine else [round(x + k * .9, 3), round(y - .5, 3), 2.0]
+        S.event(kind, max(.02, at - .32), "fly", to=[round(x, 3), round(y - .32, 3), round(1.3 * S.h(to), 3)], secs=min(.3, at - .02), arc=.25, spin=0, flat=0)
+        S.event(kind, at, "worn", by=to, at="face")
+        if min(end, S.n) - at > 1.7:
+            S.event(kind, at + 1.2, "fly", to=[round(x + .1, 3), round(y - .5, 3), .9], secs=.25, arc=0, spin=.6, land=[round(x + .25, 3), round(y - .62, 3), .03], flat=1.57)
+        _react(S, to, a["ends"] or "stumbles", at, 1)
+        S.contacts.append({"t": round(at, 3), "who": to, "with": "seat", "what": kind, "at": None, "own": True})
+        S.see += [(x - .35, y, 1.72 * S.h(to)), (x + .35, y, .9)] + ([tuple(o["at"])] if machine else [])
+        S.keys.append(((x, y - .3, 1.4 * S.h(to)), at))
+        return
     if not big:                                                     # bounces off the head
         c["at"] = [round(x, 3), round(y, 3)]
         top = 1.72 * S.h(to)

@@ -3511,6 +3511,8 @@ def act_out(x, people, paths, n, leaf):
             q = people[now["by"]]
             on = q.head if now["on"] == "head" else q.spine
             m = on.matrix_world @ Matrix.LocRotScale(Vector((0, now["y"] * (q.c["belly"] if on is q.spine else 1), now["z"])), Euler((0, 0, 0)), Vector((now["big"],) * 3))
+        elif do == "worn" and now.get("at") == "face":              # a sheet flat on it
+            m = people[now["by"]].head.matrix_world @ Matrix.LocRotScale(Vector((0, -.3, .02)), Euler((-.06, 0, .12)), Vector((size * .85,) * 3))
         elif do == "worn" and now.get("at") == "head":              # on the head, and it goes wherever that goes
             q = people[now["by"]]
             z, flip, big, tip = ON_HEAD.get(kind, (.47, 0, 1.0, 0))
