@@ -846,8 +846,22 @@ def install(tool, log=print):
         subprocess.run([uv, "self", "update"], capture_output=True)
         if subprocess.run(cmd + ["--torch-backend", CUDA_BACKEND]).returncode == 0:
             return
-        log(f"Couldn't get the graphics-card version, so installing the slower processor-only {tool}.")
+        log(f"Couldn't get {tool} for the graphics card in one go, so it goes in two steps.")
     subprocess.run(cmd, check=True)
+    if gpu and not _torch_for_card(tool, uv):
+        log(f"{tool} runs on the processor here (slower): the graphics-card version of PyTorch didn't install.")
+
+
+def _torch_for_card(tool, uv):
+    """The tool is there with PyTorch for the processor: the same release for the graphics card takes its place. True when it did.
+    (whisperX on Windows, 2026-12-28: one of its other packages, torchcodec, has no Windows build next to the CUDA ones, so asking for everything at once always fails.)"""
+    ask = "from importlib.metadata import version as v\nfor p in ('torch', 'torchaudio'):\n    print(p + '==' + v(p).split('+')[0])"
+    have = subprocess.run([str(python(tool)), "-c", ask], capture_output=True, text=True)
+    want = (getattr(have, "stdout", "") or "").split()
+    if have.returncode != 0 or not want:
+        return False
+    return subprocess.run([uv, "pip", "install", "-q", "--python", str(python(tool)), "--reinstall-package", "torch", "--reinstall-package", "torchaudio",
+                           *want, "--torch-backend", CUDA_BACKEND]).returncode == 0
 
 
 def _install_project(tool, spec, log=print):

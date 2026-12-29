@@ -549,6 +549,8 @@ def _unrated():
 
 def tick():
     """One job, if there is one that may run now. True when something was done."""
+    if db.get("moved_to"):                                     # another computer makes the cartoons now (move.py)
+        return False
     tid = _claim("tasks", "status IN ('queued','running')")
     if tid:
         t = db.one("SELECT * FROM tasks WHERE id=?", tid)
@@ -639,7 +641,8 @@ def working():
 
 
 def _loop(busy):
-    cover.missing()
+    if not db.get("moved_to"):
+        cover.missing()
     while not _stop.is_set():
         did = False
         try:
