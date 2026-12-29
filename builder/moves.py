@@ -233,14 +233,15 @@ def _target(S, to, place, k, far, part=None, reference=.74):
     high = action.size(to)[2] * (S.objects[to]["size"] if to in S.objects else 1)
     z = lambda v: base + v * high if to not in action.WALLED else .1 + v * 1.8      # noqa: E731
     flat = to in action.WALLED or half > .5                        # a front to stand beside, not a thing with a side to touch
+    edge = max(0, min(half, 1.1) - .35) if flat and to not in action.WALLED and base + high >= .98 else 0      # at the near end of a wide machine: in the middle of it their head was all one saw (cartoon 46, shot 9)
 
     def on(along, up, off):
-        side = x + k * (.12 - .16 * along) if flat else x + k * half * max(-1, min(1, -2 * along))      # beside their body, so the hands are seen
+        side = x + k * (edge + .12 - .16 * along) if flat else x + k * half * max(-1, min(1, -2 * along))      # beside their body, so the hands are seen
         back = 0 if flat or abs(along) < .5 else action.size(to)[1] / 2
         top = min(1.65, z(up))
         return {"w": [round(side + (k * off if not flat and along < -.5 else 0), 3), round(y - (off if flat or along >= -.5 else 0) - .01 + back, 3), round(top + (off if up > .9 and not flat else 0), 3)]}
     low = not flat and base + high < .9                             # bent over something low they would hide it: a step back, and beside it instead of over it
-    stand = (x + k * .62, y - .3) if flat else (x + k * (half + (.42 if not low else .6)), y + (.02 if not low else .16))
+    stand = (x + k * (edge + .62), y - .3) if flat else (x + k * (half + (.42 if not low else .6)), y + (-.1 if not low else .16))
     return on, stand, (x, y, min(1.4, z(.6))), half
 
 
@@ -313,7 +314,8 @@ def play(S, a, t, end, place):
     long = {"hammer": .22, "pan": .3, "bottle": .2, "knife": .2}.get(tool, max(0.0, min(.6, max(action.size(tool)[:3]) * .5)) if tool else 0)
     near = math.hypot(S.at(who)[0] - stand[0], S.at(who)[1] - stand[1]) < .15
     go = 0.0 if near or end - t < .9 else min(.45, (end - t) * .22)
-    turn = action._yaw(stand, middle, 94 if not person else 78)
+    upright = not person and to not in action.WALLED and (S.objects[to]["at"][2] + action.size(to)[2] * S.objects[to]["size"] if to in S.objects else action.size(to)[2]) >= .98 and stand[1] < middle[1] + .1 and stand[1] - middle[1] > -.5      # a machine as tall as their chest: half turned to us and not bent over it, or the face ends up in it
+    turn = action._yaw(stand, middle, 78 if person else 66 if upright else 94)
     action._path(S, who, stand, turn, t, t + max(go, .06), .6)
     if person and "beats" not in S.cast[to]:
         S.cast[to]["turn"] = k * (34 if not S.cast[to].get("bump") else 62)
@@ -327,7 +329,7 @@ def play(S, a, t, end, place):
             here[0] -= k * s["step"]
             S.go(who, [[t, *here, turn]])
         if s.get("lean") is not None:
-            lean.append([round(t, 3), round(math.radians(s["lean"]), 3)])
+            lean.append([round(t, 3), round(math.radians(min(s["lean"], 7) if upright else s["lean"]), 3)])
         for side, name in (("L", "right"), ("R", "left")) if swap else (("R", "right"), ("L", "left")):
             v = s.get(name)
             if v is None:
