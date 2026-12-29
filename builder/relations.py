@@ -368,6 +368,66 @@ def tucked(acts, cast, world):
     return out
 
 
+TV = re.compile(r"(?:^| )(?:tv|television)$", re.I)
+
+
+def one_tv(scenes):
+    """One television in the story: a "cake tv", a "sold tv" and a plain one are the same set with something else on it, never two side by side (cartoon 47). Every shot
+    that has it gets x["tv"], the one it is now: what the plan names, else what the words or the picture's description speak of, else what was on last."""
+    kinds = lambda x: [n for n in [t["kind"] for t in x["things"]] + [a.get(k) for a in x.get("action") or [] for k in ("to", "what")] if n and TV.search(n)]      # noqa: E731
+    special = list(dict.fromkeys(n for s in scenes for x in s["shots"] for n in kinds(x) if " " in n))
+    if not special:
+        return scenes
+    about = lambda text: max(((m.end(), n) for n in special for m in re.finditer(r"\b" + re.escape(TV.sub("", n)) + r"\b", text or "", re.I)), default=(0, None))[1]      # noqa: E731  the one spoken of last
+    out, on = [], special[0]
+    for s in scenes:
+        shots = []
+        for x in s["shots"]:
+            mine = kinds(x)
+            if not mine:
+                shots.append(dict(x, tv=on))
+                continue
+            on = next((n for n in mine if " " in n), None) or about(x.get("say")) or about(x.get("shows")) or on
+            things, seen = [], False
+            for t in x["things"]:
+                if TV.search(t["kind"]):
+                    if seen:
+                        continue
+                    t, seen = dict(t, kind=on), True
+                things.append(t)
+            acts = [{**a, **{k: on for k in ("to", "what") if a.get(k) and TV.search(a[k])}} for a in x.get("action") or []]
+            shots.append(dict(x, things=things, tv=on, **({"action": acts} if x.get("action") else {})))
+        out.append(dict(s, shots=shots))
+    return out
+
+
+def now_on(known, on, name=lambda k: k, renamed=None):
+    """The television in `known` ({key: ...}) with something else on it: every other set there becomes `on`."""
+    if not on:
+        return
+    old = [k for k in known if TV.search(name(k)) and name(k) != on]
+    for k in old:
+        w, key = known.pop(k), (renamed(k) if renamed else on)
+        if not any(name(q) == on for q in known):
+            known[key] = dict(w, kind=on)
+
+
+FREED = re.compile(r"\b(?:out of|free|escapes?|climbs?|crawls? out|digs?|get up|stand up|(?:push|shove|throw|kick)\w*(?: \w+){0,3} off)\b", re.I)      # somebody gets out from under it
+
+
+def stays(p, x):
+    """Whether somebody goes on sitting or lying there in this shot: the plan says so again."""
+    return p["do"] in ("sit", "lie") and (any(a["who"] == p["who"] and a["do"] == p["do"] and a["to"] == p["to"] for a in x.get("action") or [])
+                                          or any(c["who"] == p["who"] and c["does"] in ("sit", "sleep") for c in x["cast"]) and any(t["kind"] == p["to"] for t in x["things"]))
+
+
+def whole_again(x, world):
+    """A cake that fell and is then worn, held or thrown is a cake again, not its crumbs: they come back for the joke (cartoon 47, shot 12)."""
+    used = {a.get("what") for a in x.get("action") or [] if a["do"] in ("put", "throw", "give", "offer", "pick up", "land on", "smash", "hold")} | {c["holds"] for c in x["cast"]}
+    if "cake" in used and world.get("cake", {}).get("state") == "broken":
+        world["cake"]["state"] = "whole"
+
+
 def one_of_each(x, before=None):
     """One chair is one chair: when the action or an earlier shot uses the screw chair, a plain chair in the same shot is that one. before = {thing: ...} known in this place."""
     kinds = [t["kind"] for t in x["things"]] + [n for a in x.get("action") or [] for n in (a.get("to"), a.get("what")) if n and n not in ("floor",)] + list(before or {})

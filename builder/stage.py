@@ -400,7 +400,8 @@ def carry(scenes):
     out, left, before, nights = [], {}, "", {}
     held = {}                                                       # what everybody has in their arms, for when one hand takes a phone
     dirty = {}                                                      # who is covered in what, until they're washed or it's another day
-    for s in _on_the_lawn(_evening(scenes)):
+    from builder import relations
+    for s in relations.one_tv(_on_the_lawn(_evening(scenes))):
         real, had = (left, dirty, held), aside(s)
         if had:                                                     # a memory or a fear: it changes nothing in what comes after
             left, dirty, held = copy.deepcopy(real)
@@ -416,6 +417,7 @@ def carry(scenes):
                 dirty = {}
             was = left.setdefault(s["place"], {"things": {}, "lamp": False})
             x = dict(x, gone=really_gone(x, before, jump))
+            relations.now_on(was["things"], x.get("tv"), lambda k: k[0], lambda k: (x["tv"], k[1]))
             before = x.get("say") or ""
             for k in x["gone"]:
                 was["things"] = {key: t for key, t in was["things"].items() if key[0] != k}
