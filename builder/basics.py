@@ -7,6 +7,8 @@ apply...  what puts it right is part of the shot's "fix", next to the camera's (
           bring   [things] are in the hand of whoever the camera is on, or right beside them: the words are about them
           near    [things] are drawn twice as big: the camera is on them and they were a speck
           gather  True: people who stand far apart come together
+          slide   metres the camera goes sideways, for a head that the edge of the picture cuts through
+          back    how many times as far away the camera stands, when sideways isn't enough
           lower   [who] hold what's in their hand at their side: it covered their face
           lift    how far the picture moves up (+) or down, as a share of its height: it happened under the caption
           step    {who: [x, y]} metres nearer to what their hand has to touch
@@ -15,9 +17,10 @@ import re
 
 from builder import action, stage
 
-FIXES = ("away", "bring", "gather", "lower", "near", "step", "lift")
+FIXES = ("away", "bring", "gather", "lower", "near", "step", "lift", "slide", "back")
 TINY = .08                      # a thing the words and the camera are about fills at least this share of the picture's height
 FEW = .35                       # seen less than this share of the time doesn't count as seen
+CUT = .35                       # the edge of the picture goes through a head for more of the shot than this: cut off
 AT_FACE = ("eat", "call", "announce", "raise")                      # gestures that belong at the face
 UNSEEN = re.compile(r"\b(?:out of|hid(?:e|es|den|ing)?|under|behind|inside|gone|missing|vanish\w*|disappear\w*|no|nobody|without|never|not|\w+n't)\b", re.I)
 ALONE = ("close", "face", "thing", "screen")                        # a camera that is meant to show one person or thing
@@ -86,6 +89,10 @@ def judge(shot, order, seen, acts):
     for who, r in seen.items():
         c = cast.get(who) or {}
         mine = who == focus or not focus and not does
+        if r.get("cut", 0) > CUT and who != (order.get("camera") or {}).get("past") and (mine or view not in ALONE or who in busy):      # half a face at the edge: a third of what the exam's pictures were marked down for
+            out.append((f"{who}'s head is cut off at the edge", .41 + .2 * r["cut"], _frame(shot, seen, order)))
+            if r["in"] < FEW:
+                continue
         if r["in"] < FEW and (who in about or len(seen) < 3 or mine) and (mine or view not in ALONE) and not does:
             out.append((f"{who} is out of the picture", .5 if not mine else 1 - r["in"], {"gather": True} if len(seen) > 1 else {}))
             continue
@@ -115,6 +122,16 @@ def judge(shot, order, seen, acts):
         elif (view == "thing" or not shot["cast"]) and 0 < things.get("prop " + kind, {}).get("size", 1) < TINY:
             out.append((f"the {kind} is too small to see", .45, {"near": [kind]}))
     return out
+
+
+def _frame(shot, seen, order):
+    """{"slide", "back"} that gets every head that's in this picture, or partly, all the way into it: sideways, and further back when they stand too far apart for that."""
+    fix, past = shot.get("fix") or {}, (order.get("camera") or {}).get("past")
+    rows = [r for who, r in seen.items() if who != past and r.get("span") and (r["in"] >= .5 or r["cut"] > CUT)]
+    lo, hi = min(r["span"][0] for r in rows), max(r["span"][1] for r in rows)
+    half, wide = sum(r["half"] for r in rows) / len(rows), (hi - lo) / 2 / .95
+    slide = (fix.get("slide") or 0) + (lo + hi) / 2 * half
+    return {"slide": round(max(-1.4, min(1.4, slide)), 3), **({"back": round(min(1.7, fix.get("back", 1) * wide), 3)} if wide > 1 else {})}
 
 
 def merged(fix, more):

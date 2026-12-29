@@ -1042,7 +1042,7 @@ def _order(shot, place, night, seconds, out, seed=0):
     level = next((p.get("z", 0) for p in cast if p["who"] == focus), 0) if isinstance(focus, str) else cast[0].get("z", 0) if cast and view in ("two", "wide", "high", "down", "medium") else 0
     back = round(back * fix.get("back", 1), 3)
     out = {**({"lawn": True} if shot.get("lawn") and place == "street" else {}), "set": place, "night": night, "seconds": seconds, "out": str(out), "cast": cast, "props": props, "seed": seed,
-           "camera": {"shot": view, "move": move, "on": focus, "angle": angle, "back": back, "side": side, "past": past, "to": to, "level": level,
+           "camera": {"shot": view, "move": move, "on": focus, "angle": angle, "back": back, "side": round(side + fix.get("slide", 0), 3), "past": past, "to": to, "level": level,
                       "hand": .005 if shot.get("feel") in ("panic", "suspense") and move in ("push", "still", "pan") and view in ("medium", "close", "low", "two", "face") else 0,
                       "over": round(.36 * heap + .55, 3) if heap else 0,
                       "up": .5 if view == "high" and isinstance(focus, list) else .45 if view == "wide" and any(p["does"] == "raise" and "sign" in p.get("holds", {}) for p in cast) else 0}}

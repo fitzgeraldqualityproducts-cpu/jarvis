@@ -817,8 +817,9 @@ def act(p, does, n, room=1.0, stops=False):
         swing(H, 0, [(0, .1), (.2, .3), (n, .32)]), swing(S, 0, [(0, 0), (n, .1)])
     elif does == "kneel":       # on their knees, hands together, begging
         z0 = p.root.location[2]
+        low = .42 if any(w.get("kind") == "blankets" for w in p.spec.get("wraps") or []) else .27      # a long blanket hides the legs: right down on the heels, or it looks like standing (cartoon 37, shots 30 to 42)
         for t, u in ((0, 0), (.28, 1), (.36, .93), (.44, 1), (n + .5, 1)) if not p.spec.get("knelt") else ((0, 1), (n + .5, 1)):
-            key(p.root, "location", t, z0 - .27 * u * p.root.scale[2], 2)
+            key(p.root, "location", t, z0 - low * u * p.root.scale[2], 2)
             for s in "LR":
                 swing(p.shin[s], 0, [(t, 1.5 * u)]), swing(p.leg[s], 0, [(t, .06 * u)])
         for s in "LR":
@@ -4127,12 +4128,14 @@ def leave(loose, n, throws):
 
 def measure(shot, people):
     """What the camera really sees, without drawing anything: for everybody, how often the face is in the picture and free, and how
-    much moves, how often what they hold is in front of the face ("held") and what hides it most ("over"). Under "" how often each thing is seen, by its name.
+    much moves, how often what they hold is in front of the face ("held") and what hides it most ("over"). "cut" = how often the edge of the
+    picture goes through the head, "span" = from where to where the head is in it, sideways (-1 = the left edge, 1 = the right one), and "half" = how many metres half the picture is there. Under "" how often each thing is seen, by its name.
     Asked before a shot is drawn (make.rehearse)."""
     from bpy_extras.object_utils import world_to_camera_view as view
     s, cam = bpy.context.scene, bpy.context.scene.camera
     marks = [1 + round((s.frame_end - 1) * u) for u in (.08, .2, .32, .44, .56, .68, .8, .94)]
-    seen = {who: {"in": 0, "free": 0, "moves": 0.0, "size": 0.0, "held": 0} for who in people}
+    seen = {who: {"in": 0, "free": 0, "moves": 0.0, "size": 0.0, "held": 0, "cut": 0} for who in people}
+    spans = {who: [] for who in people}
     last, over = {}, {who: [] for who in people}
     named = [o for o in s.objects if "jv" in o and not o["jv"].startswith("who ")]
     things = {o["jv"]: {"in": 0, "free": 0, "size": 0.0} for o in named}
@@ -4146,6 +4149,12 @@ def measure(shot, people):
             got["in"] += inside / len(marks)
             top = view(s, cam, p.head.matrix_world @ Vector((0, 0, .45)))
             got["size"] = max(got["size"], abs(top.y - q.y) * 2)
+            mid = p.head.matrix_world @ Vector((0, 0, .2))
+            near, wide = view(s, cam, mid), .3 * p.head.matrix_world.to_scale().x
+            half = math.hypot(*[(view(s, cam, mid + Vector((wide, 0, 0))) - near)[a] * (.5625 if a == 0 else 1) for a in (0, 1)]) / .5625 or 1e-6      # half a head, in picture widths
+            if near.z > 0 and -.1 < near.y < 1.1 and near.x + half > 0 and near.x - half < 1:
+                got["cut"] += (near.x - half < -.01 or near.x + half > 1.01) / len(marks)
+                spans[who].append((2 * (near.x - half) - 1, 2 * (near.x + half) - 1, wide / half / 2))
             if inside:
                 hit, _, _, _, o, _ = s.ray_cast(dep, eye, (face - eye).normalized(), distance=max(.01, (face - eye).length - .16))
                 name = _name(o) if hit else ""
@@ -4180,7 +4189,8 @@ def measure(shot, people):
         for name, (inside, free) in sight.items():
             things[name]["in"] += inside / len(marks)
             things[name]["free"] += free / len(marks)
-    out = {who: {**{a: round(v, 3) for a, v in got.items()}, "over": max(set(over[who]), key=over[who].count) if over[who] else ""} for who, got in seen.items()}
+    out = {who: {**{a: round(v, 3) for a, v in got.items()}, "span": [round(min(a for a, _, _ in spans[who]), 3), round(max(b for _, b, _ in spans[who]), 3)] if spans[who] else None,
+                 "half": round(sum(h for _, _, h in spans[who]) / len(spans[who]), 3) if spans[who] else 0, "over": max(set(over[who]), key=over[who].count) if over[who] else ""} for who, got in seen.items()}
     return {**out, "": {k: {a: round(v, 3) for a, v in r.items()} for k, r in things.items()}}
 
 
@@ -4229,6 +4239,8 @@ def main():
         try:
             people = build(shot, job)
             if job.get("measure"):
+                r = bpy.context.scene.render                         # the tall picture that gets drawn: Blender's own is 1920 x 1080, and in that nobody at the sides was ever cut off
+                r.resolution_x, r.resolution_y, r.resolution_percentage = job["W"], job["H"], 100
                 clips.append({"out": shot["out"], "ok": True, "seen": measure(shot, people), "acts": touching(shot, people, [o for o in bpy.context.scene.objects if str(o.get("jv", "")).startswith(("thing ", "prop "))], float(shot["seconds"]))})
                 continue
             render(shot, job)
