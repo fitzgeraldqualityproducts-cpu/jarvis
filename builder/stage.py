@@ -56,8 +56,8 @@ LYING = ("sleep", "fly", "carried", "crawl")
 AIMED = ("kick", "shove", "reach", "point", "hug", "pull", "knock", "throw", "pick up", "swat")      # done to somebody or something: they face it
 HITS = {"kick": .34, "shove": .36, "swat": .46, "knock": .13}                 # when it lands, seconds after the action starts
 MOODS = ("neutral", "happy", "smug", "worried", "shocked", "angry", "dead inside", "scream", "confused", "sad", "scared", "excited", "disbelief", "frustrated")
-HOLDS = ("bottle", "glass", "slipper", "phone", "bucket", "pan", "hammer", "money", "pizza", "cake", "sign", "duck", "cat", "paper", "megaphone", "dog", "cookie", "clock", "knife", "parcel", "notice", "remote", "vase", "cone", "pillow")
-OBJECTS = ("bottle", "glass", "slipper", "bucket", "phone", "pan", "hammer", "pizza", "money", "cake", "sign", "boxes", "pizza boxes", "ladder", "cat",
+HOLDS = ("bottle", "glass", "slipper", "phone", "bucket", "pan", "hammer", "money", "pizza", "pizza slice", "cake", "sign", "duck", "cat", "paper", "megaphone", "dog", "cookie", "clock", "knife", "parcel", "notice", "remote", "vase", "cone", "pillow")
+OBJECTS = ("bottle", "glass", "slipper", "bucket", "phone", "pan", "hammer", "pizza", "pizza slice", "money", "cake", "sign", "boxes", "pizza boxes", "ladder", "cat",
            "duck", "hole", "curtain", "car", "police car", "truck", "toast", "paper", "screen", "printer", "megaphone", "dog", "beam", "cookie", "chair", "clock", "bed", "knife", "parcel",
            "notice", "remote", "vase", "cone", "stool", "tv", "toilet", "bathtub", "couch", "table", "fridge", "water cooler", "thermostat", "pillow")
 THINGS = OBJECTS + ("papers", "stain", "fire", "smoke", "mosquito", "tag", "flood", "crowd", "jet", "paint", "ducks")
@@ -318,6 +318,22 @@ def _money_goes(x):
                 action=[{"who": who, "do": "drop", "what": "money", "to": None, "with": None, "ends": "flies away", "text": "", "word": next((g for g in m.groups() if g), "") if m else ""}])
 
 
+def _doer(x):
+    """Whoever does it is in the picture: three men shrank back from a slice nobody held out to them (cartoon 48, shot 17)."""
+    here, folk = [c["who"] for c in x["cast"]], _people()
+    gone = next((a["who"] for a in x.get("action") or [] if a.get("who") in folk and a["who"] not in here and not a.get("kept") and a.get("to") in here), None)
+    if not gone:
+        return x
+    cast, busy = list(x["cast"]), {n for a in x["action"] for n in (a.get("who"), a.get("to"))}
+    if len(cast) > 2:
+        spare = next((c for c in reversed(cast) if c["who"] not in busy and any(o is not c and o["does"] == c["does"] for o in cast)), None)
+        if not spare:
+            return x
+        cast.remove(spare)
+    spot = next(k for k in ("left", "right", "middle") if k not in [c["spot"] for c in cast])
+    return dict(x, cast=[*cast, dict(action._person(gone, spot), facing="right" if spot == "left" else "left")])
+
+
 FISTS = re.compile(r"\b(?:throws?|raises?|pumps?|punch\w*|lifts?|thrusts?)\b[^.]{0,24}\b(?:fists?|arms)\b(?!\s+(?:at|down|on|around))|\bcheers\b", re.I)
 
 
@@ -350,7 +366,7 @@ def _as_said(x):
         x = dict(x, action=[dict(a, do="shake", to=a["what"], what=None) if a.get("do") == "pick up" and action.rattles(a.get("what")) else a for a in x["action"]])
     if any(a.get("do") == "drag" and re.search(r"ankle|feet|foot|leg", str(a.get("ends") or "")) for a in x.get("action") or []) and not re.search(r"\b(?:ankles?|feet|foot|legs?|heels?)\b", say, re.I):
         x = dict(x, action=[dict(a, ends="") if a["do"] == "drag" else a for a in x["action"]])      # "so you drag him out to see": by the arm, on his feet
-    x = _money_goes(_celebrates(x))
+    x = _doer(_money_goes(_celebrates(x)))
     if ON_THEM.search(say):
         people = {c["who"] for c in x["cast"]}
         x = dict(x, action=[dict(a, do="put", ends="") if a["do"] == "throw" and a.get("what") == "cake" and a.get("to") in people - {a.get("who")} else a for a in x.get("action") or []]) if x.get("action") else x
@@ -433,7 +449,7 @@ def carry(scenes):
     held = {}                                                       # what everybody has in their arms, for when one hand takes a phone
     dirty = {}                                                      # who is covered in what, until they're washed or it's another day
     from builder import relations
-    for s in relations.one_tv(_on_the_lawn(_evening(scenes))):
+    for s in relations.one_tv(relations.sliced(_on_the_lawn(_evening(scenes)))):
         real, had = (left, dirty, held), aside(s)
         if had:                                                     # a memory or a fear: it changes nothing in what comes after
             left, dirty, held = copy.deepcopy(real)

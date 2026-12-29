@@ -371,6 +371,36 @@ def tucked(acts, cast, world):
 TV = re.compile(r"(?:^| )(?:tv|television)$", re.I)
 
 
+MANY = ("boxes", "pizza boxes")                                     # a bigger size of it is more of them
+SLICE = re.compile(r"\b(?:slices?|piece of pizza|last piece)\b", re.I)
+WHOLE_PIZZA = re.compile(r"\b(?:whole|entire|new|fresh|another|giant|huge) pizza\b", re.I)
+
+
+def sliced(scenes):
+    """"The last slice" is a slice, in every shot from then on: it was a whole pizza, and in the mouth the brown back of a disc, or a cookie because that's what "eats" holds (cartoon 48)."""
+    out, cut = [], False
+    for s in scenes:
+        shots = []
+        for x in s["shots"]:
+            words = " ".join(str(x.get(k) or "") for k in ("say", "shows", "touch"))
+            cut = bool(SLICE.search(words)) or cut and not WHOLE_PIZZA.search(words)
+            acts = x.get("action") or []
+            if not cut or not re.search(r"pizza|slice", words + " ".join(f"{a.get('what')} {a.get('to')}" for a in acts) + " ".join(f"{c['holds']}" for c in x["cast"]), re.I):
+                shots.append(x)
+                continue
+            new = lambda k: "pizza slice" if k == "pizza" else k      # noqa: E731
+            bites = any(a.get("do") == "eat" and a.get("what") == "pizza" for a in acts)
+            eats = lambda c: "eat" in (c["does"], (c.get("next") or {}).get("does"))      # noqa: E731
+            cast = [dict(c, holds="pizza slice" if c["holds"] == "pizza" or c["holds"] == "cookie" and eats(c) and "cookie" not in words.lower() else c["holds"]) for c in x["cast"]]
+            if sum(c["holds"] == "pizza slice" for c in cast) > 1:      # there is one last slice: whoever does something with it has it
+                doer = next((a["who"] for a in acts if "pizza" in (a.get("what"), a.get("to")) and a.get("do") not in ("pick up", "poke")), None) or next(c["who"] for c in cast if c["holds"] == "pizza slice" and not eats(c) or c is cast[-1])
+                cast = [dict(c, holds=None if c["holds"] == "pizza slice" and c["who"] != doer else c["holds"], does="stand" if eats(c) and c["who"] != doer else c["does"]) for c in cast]
+            things = [dict(t, kind=new(t["kind"])) for t in x["things"] if not (t["kind"] == "pizza" and (bites or t["spot"] == "in front of face"))]
+            shots.append(dict(x, cast=cast, things=things, **({"action": [dict(a, what=new(a.get("what")), to=new(a.get("to"))) for a in acts]} if acts else {})))
+        out.append(dict(s, shots=shots))
+    return out
+
+
 def one_tv(scenes):
     """One television in the story: a "cake tv", a "sold tv" and a plain one are the same set with something else on it, never two side by side (cartoon 47). Every shot
     that has it gets x["tv"], the one it is now: what the plan names, else what the words or the picture's description speak of, else what was on last."""

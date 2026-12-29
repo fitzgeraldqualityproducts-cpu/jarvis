@@ -553,3 +553,62 @@ def test_there_is_one_tv_in_a_story():
     out = relations.one_tv([{"place": "living_room", "night": False, "shots": shots}])
     for x in out[0]["shots"]:
         assert len([t for t in x["things"] if t["kind"].endswith("tv")]) <= 1
+
+
+# ---- cartoon 48: a last slice, towers of boxes, and whose hands a thing is in
+def test_the_last_slice_is_a_slice_and_goes_into_the_mouth_bite_by_bite():
+    x, = _carried("living_room", _shot("you eat the last slice", cast=[dict(GUS, does="eat", holds="cookie")], things=[_thing("pizza", spot="in front of face")], action=[{"who": "gus", "do": "eat", "what": "pizza", "word": "eat"}]))
+    assert _acts(x) == [("eat", "pizza slice", None)] or x["action"][0]["what"] == "pizza slice"
+    o = _order(x, seconds=3)
+    left = [e["left"] for q in o["objects"] if q["kind"] == "pizza slice" for e in q["events"] if e["do"] == "bite"]
+    assert len(left) >= 2 and left == sorted(left, reverse=True) and left[-1] == 0
+    assert not any(q["kind"] in ("pizza", "cookie") for q in o["objects"] + o["props"])
+
+
+def test_a_whole_pizza_stays_one():
+    x, = _carried("living_room", _shot("you bought a pizza", cast=[dict(GUS, holds="pizza")]))
+    assert x["cast"][0]["holds"] == "pizza"
+
+
+def test_a_finger_goes_to_the_thing_in_the_other_ones_hand():
+    boss = dict(GUS, who="boss", spot="right", facing="left")
+    x, = _carried("living_room", _shot("you gonna eat that?", cast=[dict(GUS, holds="pizza"), boss], action=[{"who": "boss", "do": "poke", "to": "pizza"}]))
+    o = _order(x)
+    touched = next(q for q in o["contacts"] if q["who"] == "boss" and q.get("at"))
+    assert touched["at"][2] > .7                                                              # it lay on the floor for them
+
+
+def test_what_somebody_picks_up_out_of_other_hands_is_handed_over():
+    boss = dict(GUS, who="boss", spot="right", facing="left")
+    x, = _carried("living_room", _shot("he picks it up", cast=[dict(GUS, holds="pizza"), boss], action=[{"who": "boss", "do": "pick up", "what": "pizza"}]))
+    held = [e["by"] for q in _order(x)["objects"] if q["kind"] == "pizza" for e in q["events"] if e["do"] == "held"]
+    assert held[0] == "gus" and held[-1] == "boss"
+
+
+def test_two_boxes_become_towers_when_the_plan_says_so():
+    few = _shot("you hold two boxes", action=[{"who": "gus", "do": "pick up", "what": "pizza boxes"}])
+    put = _shot("you put them down", action=[{"who": "gus", "do": "put", "what": "pizza boxes", "to": "floor"}])
+    many = _shot("now it's five hundred", things=[_thing("pizza boxes", size=3.0, spot="left"), _thing("pizza boxes", size=3.0, spot="back")])
+    got = _carried("living_room", few, put, many)[2]
+    assert [t["size"] for t in got["things"] if t["kind"] == "pizza boxes"] == [3.0, 3.0]
+
+
+def test_who_kneels_begs_from_there_and_who_sits_hugs_it_on_the_floor():
+    boss = dict(GUS, who="boss", spot="right", facing="left")
+    beg, = _carried("living_room", _shot("you beg him", cast=[dict(GUS, spot="middle", does="kneel", holds="pizza"), boss], action=[{"who": "gus", "do": "offer", "what": "pizza", "to": "boss"}]))
+    assert next(c for c in _order(beg)["cast"] if c["who"] == "gus")["does"] == "kneel"
+    hug, = _carried("living_room", _shot("it would cost your house", cast=[dict(GUS, does="sit", holds="parcel")], action=[{"who": "gus", "do": "clutch", "what": "parcel"}]))
+    assert _seat(_order(hug))["at"][2] < .1
+
+
+def test_who_kneels_hands_it_up_from_there():
+    boss = dict(GUS, who="boss", spot="right", facing="left")
+    x, = _carried("living_room", _shot("he picks it up", cast=[dict(GUS, does="kneel", holds="pizza"), boss], action=[{"who": "boss", "do": "pick up", "what": "pizza"}]))
+    assert next(c for c in _order(x)["cast"] if c["who"] == "gus")["does"] == "kneel"
+
+
+def test_who_holds_something_out_is_in_the_picture():
+    men = [dict(GUS, who=w, spot=s, does="cry") for w, s in (("boss", "left"), ("cop", "middle"), ("brother", "right"))]
+    x = dict(_shot("they shrink back", cast=men), action=[{"who": "gus", "do": "offer", "what": "pizza", "to": "boss", "with": None, "ends": "", "text": "", "word": ""}])
+    got = _carried("living_room", x)[0]
+    assert {"gus", "boss"} <= {c["who"] for c in got["cast"]} and len(got["cast"]) == 3

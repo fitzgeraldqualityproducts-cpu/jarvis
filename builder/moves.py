@@ -350,6 +350,11 @@ def play(S, a, t, end, place):
         return action.rattle(S, a, t, end, place)
     if a["do"] in IN_HAND and to in S.objects and S.has.get(who) == to and to not in action.WALLED:
         return _in_hand(S, a, r, t, end)
+    holder = next((w for w, k in S.has.items() if k == to and w != who and w in S.cast), None) if to in S.objects else None
+    if holder:                                                      # it's in somebody's hands: there, not on the floor where it once lay (cartoon 48, shots 5, 10 and 33)
+        hx, hy = S.at(holder)
+        S.objects[to]["at"] = [round(hx + (.3 if S.at(who)[0] > hx else -.3), 3), round(hy - .3, 3), round(1.0 * S.h(holder) - action.size(to)[2] * .5, 3)]
+        S.see.append((hx, hy, 1.7 * S.h(holder)))
     x = S.at(to)[0] if person else action._surface(S, to, None, place)[0][0]
     tool = a.get("with") if a.get("with") != to else None
     if tool:

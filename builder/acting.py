@@ -41,7 +41,7 @@ def _names():
     return {**NAMES, **{k: re.compile(rf"\b{re.escape(k)}\b", re.I) for k in stage.learned("person")}}
 
 
-PROPS = {"phone": r"phone", "pizza": r"pizzas?", "cake": r"cake", "cat": r"cat", "dog": r"dog", "duck": r"ducks?", "printer": r"printer", "ladder": r"ladder",
+PROPS = {"phone": r"phone", "pizza slice": r"(?:last )?slice", "pizza": r"pizzas?", "cake": r"cake", "cat": r"cat", "dog": r"dog", "duck": r"ducks?", "printer": r"printer", "ladder": r"ladder",
          "fire": r"fire|flames", "clock": r"alarm clock|alarm|clock", "bed": r"bed", "truck": r"truck", "police car": r"police cars?", "bucket": r"bucket", "money": r"cash|money",
          "hammer": r"hammer", "toast": r"toast", "megaphone": r"megaphone", "slipper": r"slipper", "cookie": r"cookies?", "boxes": r"boxes", "glass": r"glass", "bottle": r"bottle"}
 PROPS = {k: re.compile(rf"\b({v})\b", re.I) for k, v in PROPS.items()}
