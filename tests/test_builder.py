@@ -33,7 +33,7 @@ def _dict_keys(name):
 def test_everything_the_writer_may_ask_for_can_be_drawn():
     src = WORKER.read_text(encoding="utf-8")
     assert set(stage.CAST) == _dict_keys("CAST")
-    assert set(stage.MOODS) == _dict_keys("MOODS")
+    assert {*stage.MOODS, "laughing"} == _dict_keys("MOODS")      # laughing comes from the words (stage._laughs), no plan asks for it
     assert set(stage.PLACES) == _dict_keys("SETS")
     assert set(stage.OBJECTS) == _dict_keys("THINGS")
     assert set(stage.HOLDS) == _dict_keys("HOLDS")

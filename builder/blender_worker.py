@@ -246,7 +246,9 @@ MOODS = {   # brow lift, brow tilt, eye open, mouth width, mouth open, mouth cur
     "worried": (.03, -.45, 1.08, .09, .03, -1), "shocked": (.045, -.2, 1.35, .085, .15, 0), "angry": (-.035, .5, .8, .13, .05, -1),
     "dead inside": (-.005, 0, .45, .11, .01, 0), "scream": (.045, -.35, 1.35, .15, .2, 0),
     "confused": (.015, -.1, 1.02, .08, .02, -.5), "sad": (.01, -.55, .82, .1, .02, -1.3), "scared": (.04, -.5, 1.3, .12, .07, -1.2),
-    "excited": (.045, -.1, 1.22, .16, .13, 1), "disbelief": (.03, .05, 1.2, .07, .05, 0), "frustrated": (-.03, .38, .7, .14, .03, -1.4)}
+    "excited": (.045, -.1, 1.22, .16, .13, 1), "disbelief": (.03, .05, 1.2, .07, .05, 0), "frustrated": (-.03, .38, .7, .14, .03, -1.4),
+    "laughing": (.03, -.3, .0001, .19, .19, 1.2)}                      # not one of the planner's: whoever laughs has it (LAUGHS)
+LAUGHS = ("laugh", "belly laugh", "roll laughing")
 UNEVEN = {"confused": .05, "smug": .02, "disbelief": .045}         # one eyebrow this much higher than the other
 PUPILS = {"shocked": .72, "scream": .7, "scared": .68, "disbelief": .75, "happy": 1.08, "excited": 1.15, "sad": 1.12}      # small with fright, big with joy
 
@@ -349,7 +351,7 @@ class Person:
         for x in (-1, 1):
             ball((.03, .045, .06), (x * .205, .01, .17), skin, h)
         ball((.05, .062, .05), (0, -.215, .165), mat(_warm(c["skin"]), .45), h)
-        self.lid, self.eye, self.brow = {}, {}, {}
+        self.lid, self.eye, self.brow, self.joy = {}, {}, {}, {}
         self.brow_y = BROW_Y - c.get("brow_out", 0)                  # in front of a fringe
         for side, x in (("L", 1), ("R", -1)):
             e = self.eye[side] = empty((x * .075, -.158, .262), h)
@@ -357,6 +359,9 @@ class Person:
             self.lid[side] = empty((0, -.012, 0), e)
             ball((.026, .016, .034), (-x * .008, -.032, 0), mat("#17130f", .2, coat=1), self.lid[side])
             ball((.008, .006, .009), (-x * .008 + .009, -.047, .013), mat("#ffffff", .2, glow=1), self.lid[side])
+            j = self.joy[side] = empty((x * .075, -.206, .255), h)      # the eye squeezed shut with laughter, an arch; only there while they laugh
+            ribbon([(math.cos(a) * .052, -.012 * math.sin(a), math.sin(a) * .042 - .012) for a in [math.pi * k / 8 for k in range(9)]], .0105, mat("#17130f", .4), j)
+            j.scale = (.0001,) * 3
             self.brow[side] = empty((x * .078, self.brow_y, .356), h, (0, 0, x * .3))
             box((.095, .026, .024), (0, 0, 0), mat(c.get("brows") or (c["hair"] if c["style"] not in ("curlers", "helmet") else "#4a3a30"), .8), self.brow[side], bevel=.011)
         self.mouth = empty((0, -.192, .062), h, (.12, 0, 0))
@@ -434,6 +439,29 @@ class Person:
                     self.lid[side].keyframe_insert("scale", frame=1 + tt * fps())
             if last:
                 self.lips(tt, w * .55, max(.012, o * .55))
+
+    def laugh(self, a, b, n):
+        """From a to b the eyes are two arches, the mouth is wide open and goes with every ha, and tears fly. In story 50 four big moments were somebody laughing with wide open eyes: it looked like talking."""
+        was, open_ = (self.now, self.curve), {side: self.eye[side].scale.copy() for side in "LR"}
+        self.mood("laughing", a, .08)
+        for side in "LR":
+            for o, there, full in ((self.joy[side], True, (1, 1, 1)), (self.eye[side], False, open_[side])):
+                rows = [(0, not there), (max(0, a - .01), not there), (a + .02, there)] + ([(b - .01, there), (b + .02, not there)] if b < n - .05 else [])
+                for t, on in rows:
+                    key(o, "scale", t, tuple(full) if on else (.0001,) * 3)
+        t, k = a + .1, 0
+        while t < b - .02:
+            self.lips(t, .19 * .55 * (1.0 if k % 2 else .9), .19 * (.62 if k % 2 else .4))
+            t, k = t + .11, k + 1
+        water = mat("#8fd0ff", .1, coat=1)
+        for i in range(max(2, int((b - a) / .3))):
+            t0, x = a + .25 + i * .3, -1 if i % 2 else 1
+            o = ball((.016, .014, .026), (0, 0, 0), water, self.head, seg=12)
+            key(o, "scale", 0, (.0001,) * 3), key(o, "scale", max(.01, t0 - .01), (.0001,) * 3)
+            for u in (0, .4, .8, 1):
+                key(o, "location", t0 + u * .4, (x * (.13 + .2 * u), -.19 - .05 * u, .25 + .22 * u - .5 * u * u))
+                key(o, "scale", t0 + u * .4, (1, 1, 1) if u < 1 else (.0001,) * 3)
+        self.now, self.curve = was
 
     def lips(self, t, w, o):
         """The mouth at one moment. Its height is a scale, so the curve is set against it to stay the same smile."""
@@ -580,6 +608,14 @@ def act(p, does, n, room=1.0, stops=False):
             swing(A[s], 1, [(0, -x[s] * .3), (t0 + .2, -x[s] * 2.3), (t0 + .7, -x[s] * (1.9 if s == "R" else 1.2)), (n + 9.7, -x[s] * (1.9 if s == "R" else 1.2))])
             swing(p.leg[s], 0, [(0, 0), (t0 + .3, -.7 * x[s]), (t0 + .7, -.25 * x[s]), (t0 + 1.0, -.4 * x[s]), (n + 9.7, -.3 * x[s])])
         swing(H, 1, [(0, 0), (t0 + .45, .3), (t0 + .7, -.12), (n + 9.7, 0)])
+        if p.spec.get("laughs"):                                    # rolling on the floor: both hands on the belly, the legs kick
+            a = t0 + .75
+            rows = [a + k * .13 for k in range(max(2, int((n - a) / .13) + 2))]
+            for s in "LR":
+                swing(A[s], 1, [(a, -x[s] * .12)]), swing(A[s], 0, [(a - .2, 0), (a, -.5)]), swing(F[s], 0, [(a - .2, -.25), (a, -1.5)]), swing(F[s], 2, [(a - .2, 0), (a, -x[s] * .75)])
+                swing(p.leg[s], 0, [(t, -1.25 if (k // 2 + (s == "L")) % 2 else -.35) for k, t in enumerate(rows)])
+                swing(p.shin[s], 0, [(a - .1, 0), (a, .8)])
+            swing(S, 0, [(t, -.22 if k % 2 else -.02) for k, t in enumerate(rows)]), swing(H, 0, [(t, -.3 if k % 2 else -.12) for k, t in enumerate(rows)])
     elif does == "carry":
         for s in "LR":
             A[s].rotation_euler, F[s].rotation_euler = (-.75, x[s] * .12, 0), (-.85, 0, x[s] * -.25)
@@ -3441,6 +3477,27 @@ def snapped(made, kind, core, rows, split, size, lies, n):
                 h.keyframe_insert(w, frame=1 + i)
 
 
+def in_two(made, core, rows, t, n, seed, kind):
+    """A big thing cracks in half as it comes down: whole until t, then its two halves fall apart to both sides, and whoever it hit is seen between them."""
+    s, f = bpy.context.scene, fps()
+    s.frame_set(1)
+    bpy.context.view_layer.update()
+    halves = [_half(made, "x", core.x, -1), _half(made, "x", core.x, 1)]
+    if t > 0:
+        made.matrix_basis = rows[min(len(rows) - 1, round(t * f))]
+        _pieces(made, kind, t, n, 1, seed)
+    for i, m in enumerate(rows):
+        after = i / f >= t
+        u = _smooth((i / f - t) / .28) if t > 0 else 1.0
+        made.location, made.rotation_euler, made.scale = m.translation, m.to_euler("XYZ", made.rotation_euler), (.0001,) * 3 if after else m.to_scale()
+        for k, h in zip((-1, 1), halves):
+            q = Matrix.Translation((k * .5 * u, 0, .05 * math.sin(min(1, u) * math.pi))) @ m @ Euler((0, k * .3 * u, k * -.18 * u)).to_matrix().to_4x4()
+            h.location, h.rotation_euler, h.scale = q.translation, q.to_euler("XYZ", h.rotation_euler), q.to_scale() if after else (.0001,) * 3
+        for o in (made, *halves):
+            for w in ("location", "rotation_euler", "scale"):
+                o.keyframe_insert(w, frame=1 + i)
+
+
 def stars(p, t, n):
     """Stars that circle a head that was just hit."""
     ring, m = empty((0, 0, .47), p.head, (.16, 0, 0)), mat("#ffd22e", .35, glow=1.3)
@@ -3619,6 +3676,10 @@ def act_out(x, people, paths, n, leaf):
         if e["do"] == "appear":                                     # bits of the wall burst off
             made.matrix_basis = rest
             _pieces(made, kind, e["t"], n, e.get("way", 1), seed)
+    split_t = next((e["t"] for e in events if e["do"] == "split"), None)
+    if split_t is not None:
+        in_two(made, core, rows, split_t, n, seed, kind)
+        return made
     if any(e["do"] == "snap" for e in events) or kind in SNAPS and x.get("broken"):
         snapped(made, kind, core, rows, split, size, rest if x.get("broken") and not split else None, n)
         return made
@@ -3906,7 +3967,9 @@ def build(shot, job):
         _is(p.root, "who " + c["who"])
         p.mood(c.get("mood", "neutral"))
         talks, turns = c.get("talks") or c.get("does") in ("eat", "laugh"), c["then"][1] if c.get("then") and c.get("does") != "sleep" else n
-        if talks:
+        fun = c.get("laughs") or c.get("does") in LAUGHS
+        joke = (0, c["then"][1] if c.get("then") and (c.get("next") or [""])[0] not in LAUGHS else n) if fun else (c["next"][1], n) if c.get("next") and c["next"][0] in LAUGHS else None
+        if talks and not (joke and joke[0] == 0):
             p.talk(0, turns, 7)                                    # with the face they have by then, not the one that comes later
         if turns < n:
             p.mood(c["then"][0], c["then"][1])
@@ -3918,6 +3981,8 @@ def build(shot, job):
         else:
             if not (c.get("beats") or {}).get("asleep"):
                 p.blink(n, len(people))
+        if joke:
+            p.laugh(*joke, n)
         sideways = abs(math.sin(math.radians(c.get("turn", 0)))) > .5
         room = (8.0 if c.get("far") else 2.2) if shot["set"] == "street" and sideways else 1.7 if sideways else .9
         room = 0.0 if c.get("stays") else room                      # on a treadmill or a stage: on the spot

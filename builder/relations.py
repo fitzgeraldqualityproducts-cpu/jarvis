@@ -458,6 +458,26 @@ def whole_again(x, world):
         world["cake"]["state"] = "whole"
 
 
+def one_box(x, world):
+    """The box he opens is the box Gus carried all along: with an "empty box" in one hand and the closed one in the other nobody got the joke (story 49). The one of this shot stays,
+    the other look of it is gone. Two boxes are two when the words say so."""
+    boxes = lambda k: k == "parcel" or re.search(r"\b(?:box|parcel|package)$", k or "") and _recipe(k) and _recipe(k).get("held")      # noqa: E731
+    words = " ".join(str(x.get(k) or "") for k in ("say", "joke"))
+    acts = x.get("action") or []
+    used = [n for a in acts for n in (a.get("what"), a.get("to")) if boxes(n)]
+    held = [c["holds"] for c in x["cast"] if boxes(c["holds"])]
+    known = [k for k in world if boxes(k)]
+    if len({*used, *held, *known}) < 2 or re.search(r"\b(?:boxes|parcels|packages|(?:another|other|second|two|new|next) (?:\w+ )?(?:box|parcel|package))\b", words, re.I):
+        return x
+    one = (used or [k for k in held if k not in world] or held or [None])[0]
+    if not one:
+        return x
+    for k in known:
+        if k != one:
+            world.pop(k)
+    return dict(x, cast=[dict(c, holds=None) if boxes(c["holds"]) and c["holds"] != one else c for c in x["cast"]], things=[t for t in x["things"] if not boxes(t["kind"]) or t["kind"] == one])
+
+
 def one_of_each(x, before=None):
     """One chair is one chair: when the action or an earlier shot uses the screw chair, a plain chair in the same shot is that one. before = {thing: ...} known in this place."""
     kinds = [t["kind"] for t in x["things"]] + [n for a in x.get("action") or [] for n in (a.get("to"), a.get("what")) if n and n not in ("floor",)] + list(before or {})

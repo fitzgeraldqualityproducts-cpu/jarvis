@@ -148,6 +148,8 @@ def tidy(x, place):
     if not isinstance(x, dict) or place not in places():
         return None
     spots, people, acts, own = places()[place]["spots"], _people(), _does(), learned("thing")
+    x = dict(x, things=[dict(t, kind=action.known(t["kind"])) if isinstance(t, dict) and isinstance(t.get("kind"), str) else t for t in x.get("things") or []],
+             cast=[dict(c, holds=action.known(c["holds"])) if isinstance(c, dict) and isinstance(c.get("holds"), str) else c for c in x.get("cast") or []])
     holds = (*HOLDS, *(k for k, r in own.items() if r["held"]))
     cast = []
     for c in x.get("cast") or []:
@@ -587,6 +589,9 @@ def _own(p, recipe, cast, inside):
             p["at"][0] = round(c["at"][0] + (-1 if dx > 0 else 1) * (w + .38), 3)
         elif not p.get("under"):
             p["at"][1] = round(c["at"][1] + d + .35, 3)
+    if inside and recipe["box"][2] * p["size"] > 3.6 and p["at"][2] < .3:      # through the ceiling, but its crown is still seen under it: of a tree twice as high as the room only the trunk was left (story 51)
+        p["size"] = round(3.6 / recipe["box"][2], 3)
+        w, d = recipe["box"][0] * p["size"] / 2, recipe["box"][1] * p["size"] / 2
     if inside and not p.get("under"):                           # not through the walls
         p["at"][:2] = [round(max(-2.5 + w, min(3.1 - w, p["at"][0])), 3), round(min(1.9 - d, p["at"][1]), 3)]
 
@@ -638,7 +643,7 @@ def _play(cast, props, shot, seconds, spots):
             dx = q["at"][0] - p["at"][0]
             side = 1 if dx >= 0 else -1
             if does in ("kick", "shove", "hug", "pull", "knock") and not p.get("on") and (kind == "thing" or p.get("z", 0) == q.get("z", 0)):
-                gap = {"hug": .44, "shove": .88, "kick": .82}.get(does, .62) if kind == "person" else .45 * q.get("size", 1) + .36
+                gap = {"hug": .44, "shove": .88, "kick": 1.04 if any(action.size(k)[2] > .4 for k in p.get("holds") or ()) else .82}.get(does, .62) if kind == "person" else .45 * q.get("size", 1) + .36
                 if abs(q["at"][1] - p["at"][1]) < 1.2 and q["at"][2:3] < [.6]:
                     p["at"] = [round(q["at"][0] - side * gap, 3), q["at"][1]]
             if abs(dx) > .15 and not p.get("on") and not (p.get("text") and "paper" in p.get("holds", {})):
@@ -689,6 +694,37 @@ def order(shot, place, night, seconds, out, seed=0):
         got = made.get("learned") or {}
         made["learned"] = dict(got, thing={**(got.get("thing") or {}), **mine})
     return _smoke_behind(made)
+
+
+IN_FACE = re.compile(r"\b(?:in|into|right in) (?:her|his|your|their|the \w+'s) (?:\w+ )?face\b", re.I)
+UP_THERE = re.compile(r"\b(?:in|among|on|out of) (?:his|its|her|the|a|your) (?:\w+ ){0,2}?(?:branch(?:es)?|treetop|crown)\b|\bup (?:in )?(?:the|a|his|that) (?:\w+ )?tree\b", re.I)
+
+
+def _in_the_tree(shot, place, cast, props):
+    """Gus in the branches of a tree sits in the branches, and a tree on a roof comes up out of it. In story 51 he sat on the bare roof."""
+    tree = next((p for p in props if p["kind"] == "tree"), None)
+    if not tree or not cast or not UP_THERE.search(f"{shot.get('say') or ''} {shot.get('joke') or ''}"):
+        return
+    high, deep = (tree.get("box") or [2, 1.6, 2.0])[2], (tree.get("box") or [2, 1.6, 2.0])[1]
+    tree["size"] = round(min(tree["size"], 4.4 / high), 3)
+    tree["at"] = [.1, .75 if place == "rooftop" else 1.0, -1.25 if place == "rooftop" else 0]
+    who = next((c for c in cast if c["who"] == "gus"), cast[0])
+    who.update(at=[tree["at"][0], round(tree["at"][1] - deep * tree["size"] * .42, 3)], z=round(tree["at"][2] + high * tree["size"] * .66, 3), turn=0)
+    if who["does"] not in ("scream", "panic", "wave", "cheer"):
+        who["does"] = "sit"
+    for c in cast:
+        if c is not who and abs(c["at"][0] - tree["at"][0]) < 1.1:
+            c["at"][0] = round(tree["at"][0] + (1.2 if c["at"][0] >= tree["at"][0] else -1.2), 3)
+
+
+LAUGHS = ("laugh", "belly laugh")
+LAUGHING = re.compile(r"\byou(?:'re)?\b(?:(?!\b(?:never|not|don't|can't|won't|stop|nobody)\b)[^.!?]){0,60}\b(?:laugh(?:s|ing)?|howl(?:s|ing)?|giggl(?:e|es|ing)|crack(?:s|ing)? up)\b", re.I)
+LAUGHTER = re.compile(r"\bGus\b[^.!?;]{0,60}\b(?:laugh(?:s|ing)|howl(?:s|ing)|giggl(?:es|ing))\b", re.I)
+
+
+def _laughs(shot):
+    """Gus laughs, say the words or the joke, whatever gesture the plan found for it."""
+    return bool(LAUGHING.search(shot.get("say") or "") or LAUGHTER.search(shot.get("joke") or ""))
 
 
 def _order(shot, place, night, seconds, out, seed=0):
@@ -777,6 +813,8 @@ def _order(shot, place, night, seconds, out, seed=0):
             p["at"][1] -= .85                                      # beside the bed, not in the middle of it
         if c["holds"]:
             p["holds"] = {c["holds"]: "both" if c["does"] == "carry" or c["holds"] == "parcel" else "R"}
+            if c["holds"] == "parcel" and p["does"] in ("stand", "hold", "hips", "point", "shrug", "wave", "think", "nod", "shake head"):
+                p["does"] = "carry"                                 # a box takes both hands: it hung in the air beside them (story 49)
         if c.get("phone"):
             p["phone"] = True
             if c.get("under_arm"):
@@ -804,6 +842,16 @@ def _order(shot, place, night, seconds, out, seed=0):
             if p.get("z", 0) == o.get("z", 0) and .5 <= p["at"][1] - o["at"][1] and abs(p["at"][0] - o["at"][0]) < .5 and o["does"] not in ("sit", "sleep", "fall", "carried") and "in_arms" not in p:
                 taken = [c["at"][0] for c in cast if c is not p]
                 p["at"][0] = max((o["at"][0] - .75, o["at"][0] + .75), key=lambda x: min(abs(x - k) for k in taken))
+    for p, c in zip(cast, shot["cast"]):
+        if c["does"] in LAUGHS or c["who"] == "gus" and _laughs(shot) and c["does"] in ("fall", "sit", "kneel", "lean in", "stand"):
+            p["laughs"] = True
+            if p["does"] == "stand" and c["who"] not in busy:
+                p["does"] = "laugh"
+    for p in cast:                                                  # who stands beside somebody on the floor stands behind them, not in their legs (story 50: the boss stood in Gus's shoes)
+        if p["does"] in ("fall", "sleep") and not p.get("bed") and not p.get("lift") and "in_arms" not in p:
+            for o in cast:
+                if o is not p and o["does"] not in ("fall", "sleep", "fly", "carried", *GOES) and not o.get("on") and -1.2 < o["at"][0] - p["at"][0] < 1.1 and abs(o["at"][1] - p["at"][1]) < .65:
+                    o["at"][1] = round(p["at"][1] + .72, 3)
     flat = sorted((p for p in cast if p.get("lift") == 0), key=lambda p: p["at"][0])
     for a, b in zip(flat, flat[1:]):                                # two on the floor side by side: one behind the other, not through each other
         if b["at"][0] - a["at"][0] < 1.7 and abs(b["at"][1] - a["at"][1]) < .6:
@@ -819,6 +867,12 @@ def _order(shot, place, night, seconds, out, seed=0):
             for o in cast:
                 if o is not p and not o.get("on") and abs(o["at"][0] - p["at"][0]) < 1.1 and abs(o["at"][1] - p["at"][1]) < .6:
                     o["at"][0] = round(p["at"][0] + (1.1 if o["at"][0] >= p["at"][0] else -1.1), 3)
+    if len(cast) > 1 and IN_FACE.search(shot.get("say") or "") and not shot.get("action"):      # in her face, and not from across the room (story 50)
+        a, b = cast[:2]
+        if not {a["does"], b["does"]} & {*GOES, *LYING, *FLAT, "sit", "kneel"} and not a.get("on") and not b.get("on"):
+            k = 1 if b["at"][0] >= a["at"][0] else -1
+            b["at"] = [round(a["at"][0] + k * .74, 3), a["at"][1]]
+            a["turn"], b["turn"] = k * 58, -k * 58
     for t in shot["things"]:
         spot = spots[t["spot"]]
         machine = t["kind"] == "printer" or any(o["kind"] == "printer" and o["spot"] == t["spot"] for o in shot["things"])
@@ -883,6 +937,7 @@ def _order(shot, place, night, seconds, out, seed=0):
             p["at"] = [lies["at"][0] - .3, lies["at"][1] - .36, .43]
             p["size"], moved[t["spot"]] = min(p["size"], .9), p["at"]
     basics.beside(props, cast, shot)
+    _in_the_tree(shot, place, cast, props)
     _play(cast, props, shot, seconds, spots)
     for p in cast:                                                  # a megaphone at the mouth is seen from the side, or it's all there is to see of the face
         if "megaphone" in p.get("holds", {}) and "announce" in (p["does"], (p.get("next") or [None])[0]) and abs(p["turn"]) < 48 and not p.get("on"):
