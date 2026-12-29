@@ -25,6 +25,7 @@ ENDS = {"shiver": re.compile(r"\bwarm(?:s|ed|ing)? (?:\w+ )?(?:up|again)\b|\bfin
         "wet": re.compile(r"\b(?:dries|dried|dry again|towel\w*)\b", re.I)}
 GETS_UP = re.compile(r"\b(?:stand\w*|stood|gets? up|got up|jump\w*|leap\w*|r[ua]n\w*|walk\w*|ris(?:e|es)|rose|go|goes|went|storm\w*|leav\w*|left|chas\w*)\b", re.I)
 KNEELS = re.compile(r"\b(?:on|to|onto) (?P<whose>your|his|her|their|both) (?:hands and )?knees\b", re.I)
+DROPS = re.compile(r"\b(?:drop|fall|fell|sink|sank|go|goes|went|get|got|collaps|crash|slump)\w*(?: \w+){0,2} (?:to|on|onto) (?:your|his|her|their|both) (?:hands and )?knees\b", re.I)      # it happens now, and that is what's to be seen
 RUNS_DOWN = re.compile(r"\b(?:cake|frosting|icing|cream|sauce|syrup|sweat|tears?|water|rain|milk|snot|nose|makeup|mascara|paint|glue|soup|gravy|ketchup|mustard|it)(?: (?:is|are|was|just|still|slowly))* (?:runs?|running|ran|drips?|dripping) (?:down|off|into|from)\b", re.I)
 UPPER = ("wave", "panic", "scream", "pour", "hold", "raise", "point", "facepalm", "shrug", "call", "announce", "cry", "laugh", "think", "nod", "shake head", "type", "cut", "eat", "swat", "throw", "drop", "look around", "reach", "stand", "hips", "knock",
          "shiver", "wipe sweat", "fan")                             # gestures that leave the legs alone, as in blender_worker.UPPER
@@ -114,13 +115,14 @@ def carry(scenes):
                 c = dict(c, body=body) if body else {k: v for k, v in c.items() if k != "body"}
                 if c["does"] == "run" and RUNS_DOWN.search(say) and not re.search(r"\b(?:you|he|she|they|gus) (?:\w+ )?(?:runs?|ran)\b", say, re.I):
                     c = dict(c, does="stand")                       # the cake runs down his face, not he down the street (cartoon 45, shot 36)
+                down = who in knees
                 if who == _kneeler(x, say, here) and c["does"] in (*STILL, *UPPER):      # "you confess on your knees" (cartoon 45, shot 37): the plan only had him scream
                     knees.add(who)
                 if who in knees and (GETS_UP.search(say) and who == "gus" or who in busy or c["does"] not in (*STILL, *UPPER) or then in ("stand up", *stage.GOES, *stage.FLAT)):
                     knees.discard(who)
                 if who in knees and c["does"] != "kneel":
                     c = dict(c, does="kneel", next=c.get("next") if then in UPPER else {"does": c["does"], "mood": None, "word": ""} if c["does"] in UPPER else None)
-                if who in knees:
+                if who in knees and (down or not DROPS.search(say)):      # "you drop to your knees" had him down there already (cartoon 37, shot 30)
                     c["knelt"] = True
                 if who not in busy and (("kneel" in (c["does"], then) or any(a["do"] == "stroke" and a.get("who") == who for a in x.get("action") or [])) and then not in ("stand up", *stage.GOES, *stage.FLAT)):
                     knees.add(who)

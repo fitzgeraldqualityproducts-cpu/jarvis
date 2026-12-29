@@ -2824,7 +2824,7 @@ def _camera(S, order, shot, acts, place):
     dist, on[2] = _clear_of_words(S, acts, on, dist, angle, move, z1)
     if fix.get("lift"):                                             # measured in the rehearsal: it's still under the caption
         on[2] = round(on[2] - max(-.14, min(.14, fix["lift"])) * dist * 2 * HIGH, 3)
-    order["camera"] = {"shot": "act", "move": move, "on": on, "angle": angle, "back": round(min(6.2, dist * (1.07 if move == "push" else 1)), 3), "side": 0, "past": None, "to": None, "level": 0, "hand": 0, "over": cam.get("over", 0), "up": 0, **({"above": S.above} if S.above else {})}
+    order["camera"] = {"shot": "act", "move": move, "on": on, "angle": angle, "back": round(min(6.2, dist * (1.07 if move == "push" else 1)), 3), "side": fix.get("slide", 0), "past": None, "to": None, "level": 0, "hand": 0, "over": cam.get("over", 0), "up": 0, **({"above": S.above} if S.above else {})}
     x = on[0]                                                       # what stands between the camera and the action goes
     order["props"] = [p for p in order["props"] if p.get("face") or p.get("wear") or p["kind"] in ("flood", "papers", "ducks", "smoke", "fire", "stain", "jet", "hole", "mosquito") or not (p["at"][1] < y0 - .1 and abs(p["at"][0] - x) < (x1 - x0) / 2 + .3)]
 

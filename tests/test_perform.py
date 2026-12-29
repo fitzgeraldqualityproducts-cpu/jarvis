@@ -412,3 +412,16 @@ def test_a_picture_that_lost_its_action_says_why():
     from builder import jokes
     m = {"words": "he kicks the moon", "joke": "", "place": "living_room", "shot": {"cast": [{"who": "gus", "spot": "middle"}], "action": [{"who": "gus", "do": "pick up", "what": "moon base"}, {"who": "gus", "do": "wave to", "to": "floor"}, {"who": "gus", "do": "stroke", "to": "floor"}]}}
     assert any("(" in v for v in jokes.composed(m)["left"])
+
+
+def test_dropping_to_the_knees_is_seen_and_staying_there_isnt_done_twice():
+    first = _shot("You drop to your knees,", "street", cast=[dict(GUS, does="kneel")])
+    then = _shot("boss, who has your spare key?", "street", cast=[dict(GUS, does="kneel")])
+    a, b = _carried("street", first, then)
+    assert not a["cast"][0].get("knelt") and b["cast"][0]["knelt"]                       # cartoon 37, shot 30: he was down there before the words said so
+
+
+def test_a_pat_goes_on_the_shoulder_not_the_mouth():
+    x, = _carried("street", _shot("he pats her kindly", "street", cast=[dict(GUS, spot="left"), dict(WIFE, spot="right")], action=[{"who": "gus", "do": "pat", "to": "wife"}]))
+    rows = [k for c in _order(x, "street")["cast"] for s in "LR" for _, k in (c.get("beats") or {}).get(s, []) if isinstance(k, dict) and k.get("p") == "wife"]
+    assert rows and max(k["at"][2] for k in rows) < 1.36

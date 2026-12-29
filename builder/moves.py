@@ -306,7 +306,8 @@ def play(S, a, t, end, place):
     if tool:
         _, t = action._ready(S, who, tool, t, end, place, x)
     k = action._side(S, who, x)
-    on, stand, middle, half = _target(S, to, place, k, r.get("far") or .66, a.get("part"), next((s["right"]["on"][1] for s in r["steps"] if "on" in (s.get("right") if isinstance(s.get("right"), dict) else {}) and s["right"]["on"][2] <= .02), .74))
+    where = a.get("part") or ("shoulder" if person and a["do"] == "pat" and not S.cast[to].get("bump") and not (S.cast[to].get("beats") or {}).get("seat") else None)      # a pat landed on the mouth of whoever is smaller (cartoon 37, shot 35)
+    on, stand, middle, half = _target(S, to, place, k, r.get("far") or .66, where, next((s["right"]["on"][1] for s in r["steps"] if "on" in (s.get("right") if isinstance(s.get("right"), dict) else {}) and s["right"]["on"][2] <= .02), .74))
     if person and (S.cast[to].get("beats") or {}).get("seat"):
         k = 1
     long = {"hammer": .22, "pan": .3, "bottle": .2, "knife": .2}.get(tool, max(0.0, min(.6, max(action.size(tool)[:3]) * .5)) if tool else 0)

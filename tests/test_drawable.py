@@ -1,5 +1,6 @@
 """Right the first time: the story is held against what can be drawn before the voice, actions get enough time, and code puts the basics of a picture right."""
 import json
+from pathlib import Path
 
 import pytest
 
@@ -243,3 +244,20 @@ def test_nobody_crawls_through_the_bed():
     q = stage.order(x, "living_room", False, 2.0, Path("x"))
     bed = next(p for k in ("props", "things") for p in q.get(k) or [] if p["kind"] == "bed")
     assert q["cast"][0]["at"][1] < bed["at"][1] - .75
+
+
+def test_a_head_at_the_edge_moves_the_camera_until_all_of_it_is_seen():
+    x, o = {"say": "she waves", "camera": {"shot": "two"}, "cast": [{"who": "gus"}, {"who": "wife"}], "things": [], "action": []}, {"camera": {"on": [0, 0, 1]}, "cast": [{"who": "gus", "does": "stand"}, {"who": "wife", "does": "stand"}], "props": []}
+    seen = {"gus": {"in": 1, "free": 1, "held": 0, "over": "", "size": .3, "moves": 1, "cut": 0, "span": [-.6, -.1], "half": 1.0}, "wife": {"in": .5, "free": .5, "held": 0, "over": "", "size": .3, "moves": 1, "cut": 1.0, "span": [.8, 1.3], "half": 1.0}, "": {}}
+    why, bad, fix = basics.judge(x, o, seen, [])[0]
+    assert "cut off" in why and bad > 1 - make.SEEN and fix == {"slide": .35}
+    apart = {**seen, "gus": dict(seen["gus"], cut=1.0, span=[-1.3, -.8])}
+    fix = basics.judge(x, o, apart, [])[0][2]
+    assert fix["slide"] == 0 and fix["back"] > 1.3                                       # one at each edge: further back
+    assert basics.judge(x, dict(o, camera={"on": [0, 0, 1], "past": "wife"}), seen, []) == []      # over her shoulder: she belongs at the edge
+
+
+def test_the_rehearsal_looks_at_the_tall_picture_that_gets_drawn():
+    """Blender's own picture is 1920 x 1080: measured in that, nobody at the sides was ever cut off (until 2026-12-28)."""
+    main = (Path(basics.__file__).parent / "blender_worker.py").read_text(encoding="utf-8").split("def main():")[1]
+    assert main.index("resolution_x") < main.index("measure(shot, people)")

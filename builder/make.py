@@ -458,7 +458,7 @@ def _rehearse(shots, folder, beat=lambda s: None):
     fps, w, h = o["draw_fps"], 270, 480
     plan = lambda x, i: stage.order(x, x["place"], x["night"], x["seconds"], folder / "rehearsal", seed=i)      # noqa: E731
     keys = [_digest([x["say"], {k: v for k, v in plan(x, i).items() if k != "out"}, fps]) for i, x in enumerate(shots)]
-    path, version = folder / "rehearsal.json", "shots 4 " + _worker_version()
+    path, version = folder / "rehearsal.json", "shots 5 " + _worker_version()
     known = _done(path, version) or {}                         # {a shot's key: [its fix, still hidden, what's still wrong]}: after new pictures only those are rehearsed again
     around = [{"back": 1.25}, {"turn": 24}, {"turn": -24}, {"turn": 40, "back": 1.1}]        # for a shot with an action: look at it from somewhere else
     tries = [{"back": 1.25}, {"shot": "medium", "back": 1.15}, {"shot": "wide"}, {"turn": 28}, {"turn": -28}]
