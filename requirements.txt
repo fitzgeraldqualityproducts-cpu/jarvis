@@ -17,6 +17,8 @@ Pillow
 yt-dlp
 # YouTube studio: free text reading of the finished Short (models come inside the package)
 rapidocr>=3.4,<4
+# Cartoon page on the phone: the code to scan (tiny, no other parts)
+segno
 # Mac only
 pyobjc-framework-EventKit; sys_platform == "darwin"
 rumps; sys_platform == "darwin"

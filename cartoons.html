@@ -129,6 +129,7 @@ dialog::backdrop{background:var(--shade)}
 <input type="file" id="file" accept="video/*,.mp4,.mov,.webm,.mkv" hidden>
 <script>
 let S = null, pid = null, fresh = false, target = null, tab = location.hash.slice(1) || "videos", shown = null;
+const away = !["localhost", "127.0.0.1"].includes(location.hostname);      // opened on the phone (builder/phone.py)
 const keys = {}, $ = id => document.getElementById(id);
 const ACTIVE = ["writing", "making", "checking"], isOn = v => ACTIVE.includes(v.state);
 const cur = () => S.projects.find(p => p.id === pid);
@@ -186,7 +187,10 @@ const when = t => new Date(t * 1000).toLocaleString([], {month: "short", day: "n
 
 /* ---- videos ---- */
 const coverUrl = v => `/cartoons/cover/${v.id}?v=${v.cover_at}`;
-const saveCover = v => v.covers ? el("a", {cls: "btn", href: coverUrl(v), download: `${v.title.replace(/[^\w -]/g, "").trim() || "cartoon"} cover.jpg`}, "Save cover") : null;
+const nameOf = v => (v.title || "").replace(/[^\w -]/g, "").trim() || "cartoon";
+/** Its folder on the computer, or on the phone the video itself. */
+const getVideo = v => !away ? B("Open folder", "folder", {video: v.id}) : v.here ? el("a", {cls: "btn", href: `/cartoons/video/${v.id}`, download: nameOf(v) + ".mp4"}, "Save video") : null;
+const saveCover = v => v.covers ? el("a", {cls: "btn", href: coverUrl(v), download: nameOf(v) + " cover.jpg"}, "Save cover") : null;
 function cover(v) {
   return el("button", {cls: "cov", "aria-label": "Watch " + (v.title || "video"), on: () => open_(v.id)},
     v.has_video ? el("img", {src: coverUrl(v), alt: "", loading: "lazy"}) : null, v.seconds ? el("span", {cls: "len num"}, clock(v.seconds)) : null);
@@ -222,7 +226,7 @@ function ready(v) {
     v.look ? el("p", {cls: "mute sm"}, `Final check ${v.look.score}/10`) : null,
     v.checks.slice(0, 3).map(c => el("p", {cls: "warn sm any"}, c)),
     first ? el("p", {}, "This is the sample. If you like it, Jarvis can make more like it by himself.") : null,
-    el("div", {cls: "row"}, first ? B("I like it", "approve", {video: v.id}, "p") : null, B("Open folder", "folder", {video: v.id}),
+    el("div", {cls: "row"}, first ? B("I like it", "approve", {video: v.id}, "p") : null, getVideo(v),
       v.script ? el("button", {on: () => copy(v.script.caption, "Caption")}, "Copy caption") : null, saveCover(v),
       el("a", {cls: "btn", href: "https://www.tiktok.com/tiktokstudio/upload", target: "_blank", rel: "noopener"}, "Upload to TikTok"),
       B("Mark as posted", "posted", {video: v.id}, first ? "" : "p"),
@@ -269,12 +273,12 @@ function drawDialog() {
   if (!v) return;
   const done = ["ready", "held", "posted"].includes(v.state), vid = v.has_video && !isOn(v);
   region("dlg", v, () => [el("div", {cls: vid ? "dlg" : "dlg one"},
-    vid ? el("video", {src: `/cartoons/video/${v.id}`, controls: true, preload: "metadata"}) : null,
+    vid && !v.here ? el("div", {cls: "ph"}, "This video is still on the computer that made it.") : vid ? el("video", {src: `/cartoons/video/${v.id}`, controls: true, playsinline: true, preload: "metadata"}) : null,
     el("div", {cls: "side"}, el("div", {cls: "top"}, el("div", {}, el("h2", {}, v.title || "New story"),
         el("p", {cls: "mute sm"}, [v.step, v.seconds && clock(v.seconds), "started " + when(v.created)].filter(Boolean).join(", "))), el("button", {cls: "x", "aria-label": "Close", on: () => $("dlg").close()}, "×")),
       v.state === "failed" ? el("p", {cls: "bad any sec"}, cap(v.error)) : null,
       v.checks.length ? el("div", {cls: "sec"}, v.checks.map(c => el("p", {cls: "warn sm any"}, c))) : null,
-      el("div", {cls: "row sec"}, done ? B("Open folder", "folder", {video: v.id}) : null, done && v.script ? el("button", {on: () => copy(v.script.caption, "Caption")}, "Copy caption") : null, done ? saveCover(v) : null,
+      el("div", {cls: "row sec"}, done ? getVideo(v) : null, done && v.script ? el("button", {on: () => copy(v.script.caption, "Caption")}, "Copy caption") : null, done ? saveCover(v) : null,
         v.state === "failed" ? B("Try again", "retry", {video: v.id}) : null,
         ["ready", "held", "failed", "rejected"].includes(v.state) ? sure("Write a new script", "Yes, start it over", "rescript", {video: v.id}) : null),
       v.script && !isOn(v) ? el("div", {cls: "sec"}, el("h3", {}, "Your feedback"), v.said.map(t => el("p", {cls: "any"}, t)), sayForm(v)) : null,
@@ -320,7 +324,7 @@ function channel(p) {
         has("strategy.md") ? el("a", {cls: "btn", href: file_(p, "strategy.md"), target: "_blank"}, "Read the strategy") : null))),
     el("section", {}, el("h2", {}, "Posting on TikTok"), el("div", {cls: "read"}, el("ol", {style: "margin-top:12px"},
       el("li", {}, "New account: in the TikTok app open Profile, tap your name at the top, then Add account. Use the name, picture and description above."),
-      el("li", {}, "New video: press Open folder and Copy caption, then drop the video into TikTok's upload page and paste the caption."),
+      el("li", {}, "New video: press Open folder (on a phone: Save video) and Copy caption, then drop the video into TikTok's upload page and paste the caption."),
       el("li", {}, "Cover: press Save cover. On TikTok's upload page choose Edit cover, then Upload cover. This works on a computer; the phone app only offers pictures from the video."),
       el("li", {}, "Switch on TikTok's AI-generated label, then post or schedule it."), el("li", {}, "Mark it as posted here, and add its views later. Jarvis uses them to pick better ideas.")))),
     p.blueprint ? blueprint(p) : null,
@@ -415,7 +419,7 @@ async function load(now) {
 }
 addEventListener("hashchange", () => { tab = location.hash.slice(1); draw(); });
 document.addEventListener("visibilitychange", () => load());
-load(true); setInterval(load, 3000);
+load(true); setInterval(load, away ? 10000 : 3000);
 </script>
 </body>
 </html>

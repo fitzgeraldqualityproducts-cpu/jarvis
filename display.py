@@ -6,6 +6,7 @@ Jarvis serves it at http://localhost:8765 and opens it when he starts. It's a re
 computers where 3D runs slowly.
 Other modules call display.update(...) to change what it shows. While the page is open,
 this module also keeps the weather and the "now playing" panel fresh by itself."""
+import gzip
 import json
 import queue
 import secrets
@@ -230,7 +231,26 @@ def _team_version():
         return 0
 
 
+AWAY = ("/cartoons", "/studio/v/")      # all that another device may open (builder/phone.py)
+
+
 class _Handler(BaseHTTPRequestHandler):
+    def _away(self):
+        """The address another of Connor's devices used (his phone, through Tailscale), or "" on this computer."""
+        host = self.headers.get("Host", "").lower().split(":")[0].rstrip(".")
+        return host if host.endswith(".ts.net") else ""
+
+    def _away_ok(self):
+        """True for this computer. Another device must be signed in to Connor's own Tailscale (which adds that header itself
+        and drops a faked one; its public "Funnel" never has it) and only gets the cartoon page."""
+        if not self._away():
+            return True
+        path = urllib.parse.urlparse(self.path).path
+        if self.headers.get("Tailscale-User-Login") and (path == AWAY[0] or path.startswith((AWAY[0] + "/", AWAY[1]))):
+            return True
+        self._send(403, b"This page only opens on Jarvis's own computer.", "text/plain")
+        return False
+
     def _clipper_get(self):
         """The Shorts clipper dashboard (clipper/api.py). True if it handled the request."""
         path = urllib.parse.urlparse(self.path).path
@@ -315,7 +335,7 @@ class _Handler(BaseHTTPRequestHandler):
             if len(part) == 1:
                 self._send(200, BUILDER_HTML.read_bytes(), "text/html; charset=utf-8")
             elif part[1:] == ["state"]:
-                self._send(200, api.body(TOKEN), "application/json")
+                self._send(200, api.body(TOKEN), "application/json", small=bool(self._away()))
             elif len(part) == 3 and part[1] in ("video", "cover", "live") and part[2].isdigit() and api.media(part[1], int(part[2])):
                 self._send_file(api.media(part[1], int(part[2])), "video/mp4" if part[1] == "video" else "image/jpeg")
             elif len(part) == 4 and part[1] == "cover" and part[2].isdigit() and part[3].isdigit() and api.media("cover", int(part[2]), int(part[3])):
@@ -336,8 +356,14 @@ class _Handler(BaseHTTPRequestHandler):
                 pass
         return True
 
-    def _send(self, code, body, ctype):
+    def _send(self, code, body, ctype, small=False):
+        """small = pack it for a phone on mobile data."""
+        small = small and "gzip" in self.headers.get("Accept-Encoding", "")
+        if small:
+            body = gzip.compress(body, 5)
         self.send_response(code)
+        if small:
+            self.send_header("Content-Encoding", "gzip")
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
@@ -386,6 +412,8 @@ class _Handler(BaseHTTPRequestHandler):
                 pass
 
     def do_GET(self):
+        if not self._away_ok():
+            return
         if self._clipper_get() or self._studio_get() or self._builder_get():
             return
         if self.path.startswith("/state"):
@@ -434,9 +462,12 @@ class _Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         """The display's text box: {"text": "..."} with the page's token (and the clipper's buttons)."""
+        if not self._away_ok():
+            return
         origin = self.headers.get("Origin", "")
         port = self.server.server_address[1]        # the YouTube dashboard can run by itself on its own port
-        ok_origin = origin in ("", f"http://localhost:{port}", f"http://127.0.0.1:{port}")
+        ok_origin = origin in ("", f"http://localhost:{port}", f"http://127.0.0.1:{port}") or (
+            bool(self._away()) and origin == f"https://{self._away()}")
         if self.path.startswith("/clipper/upload"):
             if not ok_origin or self.headers.get("X-Jarvis-Token") != TOKEN:
                 self.send_response(403)

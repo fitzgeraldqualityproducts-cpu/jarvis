@@ -39,7 +39,7 @@ def _video(vid):
     v = db.video(vid)
     s, meta = v["script"], v["meta"]
     return {**{k: v[k] for k in ("id", "title", "state", "note", "error", "seconds", "sample", "checks", "views", "created", "not_before")},
-            "step": STEPS.get(v["state"], v["state"]), "has_video": bool(v["path"]), "working": bool(v["owner"]),
+            "step": STEPS.get(v["state"], v["state"]), "has_video": bool(v["path"]), "here": bool(v["path"]) and bool(media("video", vid)), "working": bool(v["owner"]),
             "drawn": v["state"] in worker.ACTIVE and bool(media("live", vid)),
             "script": s and {"title": s["title"], "text": write.spoken(s), "caption": worker.caption(s),
                              "scenes": [{"place": x["place"], "say": x["say"], "shows": [t["shows"] for t in x["shots"]]} for x in s["scenes"]]},
