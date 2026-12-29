@@ -1448,6 +1448,24 @@ def pizza(at, parent=None, rot=(0, 0, 0), color="#f3c14b"):
     return e
 
 
+def pizza_slice(at, parent=None, rot=(0, 0, 0), color="#f3c14b"):
+    """One slice, held up by its crust: the topping to the camera, the tip to the right."""
+    e = empty(at, parent, rot)
+    for y, k, m in ((.0, 1.0, mat("#d9a257", .8)), (-.014, .93, mat(color, .5))):
+        a, b = [(0, y + d, z * k) for d in (0, -.016) for z in (.15, -.15)], [(.36 * k, y + d, 0) for d in (0, -.016)]
+        me = bpy.data.meshes.new("slice")
+        me.from_pydata([a[0], a[1], b[0], a[2], a[3], b[1]], [], [(0, 1, 2), (5, 4, 3), (0, 3, 4, 1), (1, 4, 5, 2), (2, 5, 3, 0)])
+        me.update()
+        o = bpy.data.objects.new("slice", me)
+        bpy.context.collection.objects.link(o)
+        o.data.materials.append(m)
+        o.parent = e
+    tube(.027, .31, (0, -.012, 0), mat("#c07a35", .8), e, bevel=.02)
+    for x, z in ((.075, .06), (.08, -.055), (.165, .012), (.25, -.006)):
+        tube(.031 if x < .2 else .024, .01, (x, -.034, z), mat("#b8322a", .5), e, (math.pi / 2, 0, 0), seg=20)
+    return e
+
+
 def money(at, parent=None, rot=(0, 0, 0), color="#5fae62"):
     e, r = empty(at, parent, rot), random.Random(3)
     for k in range(7):
@@ -2139,7 +2157,7 @@ def hallway(shot, spec):
 
 
 # what stands or lies somewhere: (maker, natural colour)
-THINGS = {"bottle": bottle, "glass": glass, "slipper": slipper, "bucket": bucket, "phone": phone, "pan": pan, "hammer": hammer, "pizza": pizza,
+THINGS = {"bottle": bottle, "glass": glass, "slipper": slipper, "bucket": bucket, "phone": phone, "pan": pan, "hammer": hammer, "pizza": pizza, "pizza slice": pizza_slice,
           "money": money, "cake": cake, "sign": sign, "boxes": boxes, "parcel": parcel, "pizza boxes": pizza_boxes, "ladder": ladder, "cat": cat, "duck": duck, "hole": hole, "car": car,
           "police car": police_car, "truck": truck, "toast": toast, "paper": paper, "screen": screen, "printer": printer,
           "megaphone": megaphone, "dog": dog, "beam": beam, "cookie": cookie, "chair": chair, "clock": clock, "thermostat": thermostat, "bed": bed, "knife": knife,
@@ -2148,7 +2166,7 @@ THINGS = {"bottle": bottle, "glass": glass, "slipper": slipper, "bucket": bucket
 HOLDS = {"parcel": ((0, -.12, -.1), (math.pi * .5, 0, 0)), "bottle": ((0, -.05, -.1), (math.pi * .5, 0, 0)), "glass": ((0, -.05, -.1), (math.pi * .5, 0, 0)),
          "slipper": ((0, -.02, -.17), (math.pi * .5, 0, math.pi)), "phone": ((0, -.055, -.05), (math.pi * .5, 0, 0)),
          "bucket": ((0, 0, -.33), (0, 0, 0)), "pan": ((0, .0, -.3), (math.pi * .5, 0, 0)), "hammer": ((0, -.07, -.04), (math.pi * .5, 0, 0)),
-         "money": ((0, -.08, -.05), (.4, 0, 0)), "pizza": ((0, -.2, -.05), (math.pi * .5, 0, 0)), "cookie": ((0, -.12, -.07), (math.pi * .5, 0, 0)), "cake": ((0, -.2, -.07), (math.pi * .5, 0, 0)),
+         "money": ((0, -.08, -.05), (.4, 0, 0)), "pizza": ((0, -.2, -.05), (math.pi * .5, 0, 0)), "pizza slice": ((0, 0, -.08), (math.pi * .5, 0, 0)), "cookie": ((0, -.12, -.07), (math.pi * .5, 0, 0)), "cake": ((0, -.2, -.07), (math.pi * .5, 0, 0)),
          "sign": ((0, .0, -.05), (math.pi * .5, 0, 0)), "paper": ((0, .2, -.13), (math.pi * .5, 0, 0)), "duck": ((0, -.1, -.05), (math.pi * .5, 0, 0)), "cat": ((0, -.18, -.1), (math.pi * .5, 0, 0)), "dog": ((0, -.22, -.1), (math.pi * .5, 0, 0)), "megaphone": ((0, -.27, .06), (0, 0, 0)),
          "clock": ((0, -.12, -.1), (math.pi * .5, 0, 0)), "knife": ((0, -.02, -.05), (math.pi * .75, 0, 0)),
          "notice": ((0, .1, -.16), (math.pi * .5, 0, 0)), "remote": ((0, -.06, -.05), (math.pi * .5, 0, 0)), "vase": ((0, -.12, -.1), (math.pi * .5, 0, 0)), "cone": ((0, -.2, -.1), (math.pi * .5, 0, 0)), "pillow": ((0, -.17, -.06), (math.pi * .5, 0, 0))}
@@ -3507,6 +3525,8 @@ def act_out(x, people, paths, n, leaf):
         do = now["do"]
         if do == "rest":
             m = Matrix.LocRotScale(Vector(now["at"]), Euler(now.get("rot") or (0, 0, 0)), Vector((size,) * 3))
+            if kind == "pizza slice":                               # lies flat, the topping up
+                m = m @ Matrix.Translation((0, 0, .015)) @ Euler((-math.pi / 2, 0, 0)).to_matrix().to_4x4()
         elif do == "worn" and "big" in now:                         # something learned that is worn: as big as whoever has it on
             q = people[now["by"]]
             on = q.head if now["on"] == "head" else q.spine

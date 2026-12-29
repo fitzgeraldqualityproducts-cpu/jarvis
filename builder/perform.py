@@ -166,9 +166,16 @@ def offer(S, a, t, end, place):
     k = action._side(S, who, x)
     plan = action.fit([("go", .5, .1, True), ("out", .4, .28, False), ("hold", .6, .3, False)], end - t)
     stand = (x + k * (1.0 if not seated else 1.25), y - (.1 if not seated else .5))
-    action._path(S, who, stand, action._yaw(stand, (x, y), 66), t, t + plan["out"][0] + .05, .6)
     at, low = t + plan["out"][1], .92 if seated else 1.12
+    S.beats(who)
+    if S.cast[who]["does"] == "kneel" and abs(S.at(who)[0] - x) < 1.5:      # on their knees they beg from where they are (cartoon 48, shot 28)
+        stand, low = S.at(who), .98
+        S.go(who, [[0, *stand, action._yaw(stand, (x, y), 50)]])
+    else:
+        action._path(S, who, stand, action._yaw(stand, (x, y), 66), t, t + plan["out"][0] + .05, .6)
     p = (x + k * .5, y - .22 - (.3 if seated else 0), low)
+    if low == .98:
+        p = (stand[0] - k * .36, stand[1] - .3, low)
     for i, s in enumerate(("R", "L") if hand == "both" else (hand,)):
         q = (p[0], p[1] + (0 if hand != "both" else (.13 if i else -.13)), p[2])
         S.hand(who, s, (t + plan["out"][0], action._b(*(action._grip(S, who, kind, "R")[2].get(s) or action.HOLD_AT[s]))), (at, action._w(*q)), (at + .2, action._w(q[0] - k * .06, q[1], q[2] + .03)), (S.n, action._w(q[0], q[1], q[2])))
@@ -226,7 +233,7 @@ def scatter(S, a, t, end):
         S.loose.append({"kind": kind, "at": [round(v, 3) for v in from_], "size": size, **({"color": o["color"]} if o.get("color") else {}), "events": [{"t": 0, "do": "drive", "lean": .95 if away else .45, "yaw": .5 * (-1) ** i,
                         "path": [[round(v, 3) for v in p] for p in path], "sizes": [[round(v, 4) for v in p] for p in sizes]}]})
     S.contacts.append({"t": round(go + .32, 3), "who": who, "with": "R", "what": kind, "at": None, "own": True})
-    S.look(who, (0, "camera"), (go + .1, list(from_)), (go + .7, list(tv[:2]) + [tv[2] + 1] if tv else [x - .4, y - .7, 2.4 if away else .1]), (min(S.n, last + .3), "camera"))
+    S.look(who, (0, "camera"), (go + .1, list(from_)), (go + .7, list(tv[:2]) + [tv[2] + 1] if tv else [x - .4, y - .7, 2.4 if away else .1]), *([] if away else [(min(S.n, last + .3), "camera")]))      # after what is gone
     S.cast[who]["then"] = ["shocked" if S.cast[who].get("mood") != "sad" else "sad", round(go + .2, 2)]
     S.see += [(x - .75, y, .9), (x + .4, y, 1.0), (x, y, 1.72 * S.h(who) if not seat else seat["at"][2] + 1.0)] + ([(tv[0], tv[1], tv[2] + 1)] if tv else [] if away else [(x - .6, y - .6, 0)])
     S.keys += [(from_, go + .1)]
@@ -367,7 +374,7 @@ def eat(S, a, t, end, place):
     if action.size(kind)[0] < .3 and action.size(kind)[2] < .15:
         o["size"] = max(o["size"], 1.5)                             # a cookie can't be seen on a phone otherwise
     if S.has.get(who) != kind:
-        if o.get("fresh") or end - t < 2.0:
+        if kind not in S.has.values() and (o.get("fresh") or end - t < 2.0 or o["at"][2] < .1):      # nobody eats from under the table (cartoon 48, shot 2)
             action._has(S, who, kind)
         else:
             _, t = action._ready(S, who, kind, t, end, place, S.at(who)[0])
@@ -378,6 +385,8 @@ def eat(S, a, t, end, place):
         h = S.h(who)
         goal = lambda q, out: action._b(q - .02, -.36 - out - (deep / 2 if hand == "both" else 0), (1.3 - out * .7) * h)      # noqa: E731
         sides = {"R": -min(.2, wide / 2), "L": min(.2, wide / 2)} if hand == "both" else {"R": 0}
+        if kind == "pizza slice":                                  # the tip goes in, and each bite brings the crust nearer
+            goal = lambda q, out: action._b(.05 - wide * q - out, -.36, (1.3 - out * .6) * h)      # noqa: E731
         S.see += [(x - .42, y, 1.95 * h), (x + .42, y, .8)]
     else:
         x, y = S.at(to)
@@ -395,10 +404,11 @@ def eat(S, a, t, end, place):
     for s, q in sides.items():
         keys = [(t + .04, action._b(*rest[s]))]
         for i, at in enumerate(bites):
+            q = 1 - i / n if kind == "pizza slice" and to == who else q
             keys += [(at, goal(q, 0)), (at + gap * .25, goal(q, .01)), *([(at + gap * .62, goal(q, .16))] if i < n - 1 else [])]
         S.hand(who, s, *keys, (min(S.n, bites[-1] + .5), action._b(*rest[s])))
     if hand != "both":
-        S.event(kind, max(.01, t + .02), "held", by=who, hand="R", mode="up", off_by=[0, -.03, .02])
+        S.event(kind, max(.01, t + .02), "held", by=who, hand="R", **({"mode": "up", "off_by": [0, -.03, .02]} if kind != "pizza slice" else action._grip(S, who, kind, "R")[1]))
     if kind in FOOD:
         for i, at in enumerate(bites):
             S.event(kind, at + .08, "bite", left=round(max(0, 1 - (i + 1) / n), 3))
@@ -587,7 +597,7 @@ ACTS = {"hide behind": hide_behind, "fall onto": fall_onto, "fall past": fall_pa
 VERBS = {"hide behind": ("to", "hides behind", ("duck down", "sneak")), "fall onto": ("to", "crashes down onto", ("fall", "stumble", "trip")), "fall past": ("to", "falls past", ("fall", "fly")), "open fridge": ("to", "opens", ("pull", "open")), "jump off": ("", "jumps off the roof", ("jump", "fly", "fall")), "try": ("to", "rattles at", ("knock", "pull")), "set": ("to", "turns", ("reach", "press")), "offer": ("what to", "holds out", ("hold", "reach")), "clutch": ("what", "presses to the chest:", ("hug", "carry", "hold")),
          "unfold": ("what", "unfolds", ("raise", "pull", "hold")), "lay": ("what to", "lays", ("carry",)), "plant": ("what", "pushes into the ground:", ("shove", "hammer")), "stroke": ("to", "kneels down and strokes", ("crawl", "rub")), "eat": ("what", "eats", ("eat",))}
 WORDS = {"hide behind": 4, "fall onto": 4, "fall past": 3, "open fridge": 4, "jump off": 4, "try": 5, "set": 5, "offer": 5, "clutch": 3, "unfold": 4, "lay": 5, "plant": 5, "stroke": 5, "eat": 4}
-FOOD = ("cookie", "pizza", "cake", "toast")
+FOOD = ("cookie", "pizza", "pizza slice", "cake", "toast")
 DRINKS = ("bottle", "glass")
 ON_TOP = ("head", "forehead", "face", "neck", "ear", None)          # "put" on somebody goes there; nothing stays on a belly by itself
 LAWN = 1.75                      # how far back the grass begins in the street
