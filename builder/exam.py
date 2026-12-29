@@ -14,7 +14,11 @@ cartoons in which the last check had failed four in ten. What goes wrong is what
 some 36 and an hour and a half for a new cartoon. Its marks differ a little from look to look, so one shot changing sides says little; the counts and compare() say more.
 --no-look draws the sheets only, for a person (or a coding session without Jarvis's Claude) to look at.
 
-    python -m builder.exam [folder] [--no-look] [--only 33,37]
+--fresh has today's shot planner plan the same words again first (two or three more calls a cartoon). The plain exam replays the old plans, so it shows what a fix does to pictures that were
+planned before it and says nothing about a new action the planner has to choose: on 2026-12-28 a fix that added actions moved it by 5 shots of 126. With --fresh the cuts fall elsewhere each
+time, so only the counts are compared, not shot against shot, and its results are kept apart from the plain exam's (folder exam-fresh).
+
+    python -m builder.exam [folder] [--fresh] [--no-look] [--only 33,37]
 
 Never run while a cartoon is being made: it uses Blender like a cartoon does."""
 import json
@@ -56,9 +60,22 @@ def unknown(x):
     return next((f"the thing \"{k}\"" for k in named if k not in known), "")
 
 
-def shots(script, seconds, fps=15):
+def shots(script, seconds, fps=15, planned=None):
+    """The shots as a cartoon's are made. planned = another shot plan of the same words (replanned), timed by the voice of the old one."""
     from builder import make
-    return make.timeline(script, said(script, seconds), fps)
+    return make.timeline(planned or script, said(script, seconds), fps)
+
+
+def replanned(script, beat=print):
+    """The same words, cut into shots again by today's planner, with the lists, the report card and the lessons it has now. Two or three Claude calls; nothing new is learned to draw for it."""
+    from builder import beats, db, write
+    p = db.project(db.one("SELECT id FROM projects ORDER BY id LIMIT 1")["id"])
+    story = " ".join(x["say"] for s in script["scenes"] for x in s["shots"])
+    sheet = beats.plan(None, story, (), beat, write.MODEL)
+    new = write.shots(p, script["title"], story, None, beat, None, (), sheet, learn_new=False)
+    if [w for s in new["scenes"] for x in s["shots"] for w in x["say"].split()] != story.split():
+        raise RuntimeError("the new plan doesn't say the same words")
+    return new
 
 
 def asks(x):
@@ -80,7 +97,7 @@ def judge(x, wrong="", fault="", failed=""):
     return {"performed": list(dict.fromkeys(undone)), "clean": list(dict.fromkeys(glitches))}
 
 
-def run(folder, only=None, look=True, beat=print):
+def run(folder, only=None, look=True, beat=print, fresh=False):
     """Takes the exam. Returns {"rows": [...], "counts": {...}, "looked": bool} and writes it to folder/exam.json (the run before becomes exam-before.json)."""
     from builder import ask, make, preview
     folder = Path(folder)
@@ -88,9 +105,14 @@ def run(folder, only=None, look=True, beat=print):
     rows, sheets = [], []
     for name, script, seconds in cases(only):
         beat(f"Exam: {script['title']}")
-        planned = shots(script, seconds)
         work = folder / name
         work.mkdir(parents=True, exist_ok=True)
+        again = None
+        if fresh:
+            beat("Exam: planning its shots again")
+            again = replanned(script, beat)
+            (work / "fresh-plan.json").write_text(json.dumps(again), encoding="utf-8")
+        planned = shots(script, seconds, planned=again)
         left = {i: why for i, x in enumerate(planned) if (why := unknown(x))}
         here = [i for i in range(len(planned)) if i not in left]
         fixed, _ = make.rehearse([planned[i] for i in here], work)
@@ -115,7 +137,7 @@ def run(folder, only=None, look=True, beat=print):
             n = here.index(i) + 1
             found = judge(fixed[n - 1], wrong.get(n, ""), faults.get(n, ""), failed.get(n, ""))
             rows.append(dict(row, sheet=n, **found, asks=row["asks"] or bool(found["performed"])))
-    out = {"rows": rows, "counts": counts(rows), "looked": bool(look), "sheets": [str(f) for f in sheets]}
+    out = {"rows": rows, "counts": counts(rows), "looked": bool(look), "fresh": bool(fresh), "sheets": [str(f) for f in sheets]}
     now, before = folder / "exam.json", folder / "exam-before.json"
     if now.exists():
         now.replace(before)
@@ -149,7 +171,7 @@ def compare(before, now):
 def told(out, before=None):
     """The result in plain words."""
     c = out["counts"]
-    lines = [*([] if out.get("looked", True) else ["NOBODY LOOKED AT THE PICTURES: only what the rehearsal measured is counted. The sheets are for you to look at."]), f"PRACTICE EXAM: {c['shots']} shots of {len({r['case'] for r in out['rows']})} past cartoons",
+    lines = [*([] if out.get("looked", True) else ["NOBODY LOOKED AT THE PICTURES: only what the rehearsal measured is counted. The sheets are for you to look at."]), f"PRACTICE EXAM{', planned afresh' if out.get('fresh') else ''}: {c['shots']} shots of {len({r['case'] for r in out['rows']})} past cartoons",
              f"Actions performed: {c['performed'][0]} of {c['performed'][1]}", f"Shots without a glitch: {c['clean'][0]} of {c['clean'][1]}",
              f"Big jokes performed and clean: {c['big'][0]} of {c['big'][1]}", f"Shots with nothing wrong at all: {c['both'][0]} of {c['both'][1]}"]
     skipped = sum("left" in r for r in out["rows"])
@@ -157,9 +179,9 @@ def told(out, before=None):
         lines.append(f"Left out: {skipped} shots with a place or thing this computer has no drawing of")
     if before:
         b = before["counts"]
-        won, lost = compare(before, out)
+        won, lost = ([], []) if out.get("fresh") else compare(before, out)      # planned again, shot 12 isn't the shot 12 of last time
         lines += ["", f"Against the run before: actions {b['performed'][0]} -> {c['performed'][0]}, without a glitch {b['clean'][0]} -> {c['clean'][0]}, big jokes {b['big'][0]} -> {c['big'][0]}",
-                  f"Now right: {len(won)}. Now wrong: {len(lost)}" + (" (a fix that breaks shots isn't one)" if lost else "")]
+                  "The shots were planned again, so only the counts compare." if out.get("fresh") else f"Now right: {len(won)}. Now wrong: {len(lost)}" + (" (a fix that breaks shots isn't one)" if lost else "")]
         lines += [f"  + {case} shot {n}: was: {why}" for case, n, why in won] + [f"  - {case} shot {n}: {why}" for case, n, why in lost]
     lines.append("")
     for r in out["rows"]:
@@ -177,11 +199,12 @@ def main(argv):
     if db.one("SELECT id FROM videos WHERE state='making' LIMIT 1"):
         print("A cartoon is being made right now. The exam waits until it's done.")
         return 1
-    folder = Path(args[0]) if args else data_dir("exam")
-    out = run(folder, only, "--no-look" not in argv)
+    fresh = "--fresh" in argv
+    folder = Path(args[0]) if args else data_dir("exam-fresh" if fresh else "exam")
+    out = run(folder, only, "--no-look" not in argv, fresh=fresh)
     before = folder / "exam-before.json"
     was = json.loads(before.read_text(encoding="utf-8")) if before.exists() and not only else None
-    text = told(out, was if was and was.get("looked", True) == out["looked"] else None)
+    text = told(out, was if was and was.get("looked", True) == out["looked"] and bool(was.get("fresh")) == fresh else None)
     (folder / "exam.txt").write_text(text, encoding="utf-8")
     print(text)
     return 0

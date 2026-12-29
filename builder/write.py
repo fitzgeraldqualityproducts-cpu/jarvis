@@ -715,15 +715,15 @@ def fitted(story, script):
     return script
 
 
-def shots(p, title, story, plot, beat=lambda s: None, video_id=None, moments=(), sheet=None):
+def shots(p, title, story, plot, beat=lambda s: None, video_id=None, moments=(), sheet=None, learn_new=True):
     """The finished script: the passed story cut into shots. One call, and one more when code finds something wrong with it. What the plan asks for and
     nobody drew before is learned first (artist.py). moments = the actions that were checked before (drawable.py): they're in the plan, whatever comes back.
-    sheet = the beats (beats.py): what every shot has to show."""
+    sheet = the beats (beats.py): what every shot has to show. learn_new False = with the drawings there are (the practice exam, which must not teach itself the answers)."""
     gag = (((plot or {}).get("lines") or [{}])[0]).get("gag")
     fix, best, bad = "", None, None
     for turn in range(2):
         beat("Planning the pictures")
-        new = not turn and artist.spare(LEFT)                  # the second plan makes do with what there is by then
+        new = learn_new and not turn and artist.spare(LEFT)    # the second plan makes do with what there is by then
         ans = ask.data(SHOTS_PROMPT.format(story=story, menu=stage.menu(new=new), shot_words=SHOT_WORDS, fix=fix, action=action.JSON, noises=noises.menu(), feels="; ".join(f"{k} ({v[0]})" for k, v in feel.FEELS.items()),
                                            gag=f"\nTHE RUNNING GAG, in nearly every scene if the story still has it: {gag}\n" if gag else "", learned=beats.told(sheet) + drawable.told(moments) + learn.for_planner(p["id"]),
                                            new=",\n" + artist.NEW_JSON + " (only what your shots use and the lists lack; empty when nothing is)" if new else ""), "shot plan", model=MODEL)
