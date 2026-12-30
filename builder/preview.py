@@ -153,6 +153,8 @@ def _seen(shots, numbers, folder, beat, name):
     for n, x in enumerate(shots, 1):                           # measured in the rehearsal: a hand that never gets there, an action nobody can see
         if x.get("trouble") and mine(n):
             wrong[n] = "; ".join(t for t in (wrong.get(n), x["trouble"]) if t)[:300]
+    for n in [n for n in wrong if shots[n - 1].get("tried") and n not in failed]:      # clear when it was tried out by itself: another plan can only be a guess again
+        wrong.pop(n)
     wrong = dict(sorted(wrong.items(), key=lambda r: not shots[r[0] - 1].get("big")))      # the moments the story stands on first
     return dict(list(wrong.items())[:MOST]), found["missing"], pictures, dict(found.get("faults") or [])
 

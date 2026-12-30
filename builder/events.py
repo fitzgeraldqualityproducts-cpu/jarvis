@@ -16,7 +16,7 @@ INVITES = re.compile(r"\b(?:invit\w*|wav\w* (?:\w+ ){1,3}in|calls? (?:\w+ ){1,3}
 SAGS = re.compile(r"\b(?:floor\w*|floorboards?|boards?)\b[^.]*\b(?:sag\w*|bend\w*|crack\w*|creak\w*|groan\w*|give\w*|holding|hold|split\w*|tremble\w*|shak\w*)\b|\bcracks? (?:\w+ ){0,3}(?:in|across|through|around) the (?:floor|boards)\b", re.I)
 ARM_AROUND = re.compile(r"\barms? (?:\w+ ){0,2}(?:around|round|over) (?:\S+ ){1,2}(?:shoulders?|waist)\b|\bone arm (?:around|round)\b|\barm in arm\b|\barms? around (?:the|his|her|each) \w+\b(?! neck)", re.I)
 OUTWARD = re.compile(r"\b(?:out (?:of|into|onto|through|to) (?:the|your|his|her)|outside|onto the (?:street|porch|sidewalk|lawn)|(?:own|your) (?:\w+ )?(?:front )?door)\b", re.I)
-MARKS = ("overhead", "squeezed", "invited", "sags", "behind")
+MARKS = ("overhead", "squeezed", "invited", "sags", "behind", "leans")
 PRESENTS = re.compile(r"\b(?:presents?|presenting|gestur\w*|shows? off|points? (?:at|to))\b", re.I)
 AT_ONCE = ("stomp", "jump")      # what the words tell by its name comes first in the shot, not after something else
 
@@ -213,16 +213,20 @@ def behind_back(S, shot):
         away = [S.at(w)[0] for w in S.cast if w != who] or ([S.objects["hole"]["at"][0]] if "hole" in S.objects else [])
         k = 1 if not away or sum(away) / len(away) <= x else -1     # the side nobody stands on, or it's in front of them
         side = "L" if k > 0 else "R"
+        aims = getattr(S, "aims", {}).get(who)                      # the arm that points goes on pointing
+        if aims:
+            side, k = ("L", 1) if aims == "R" else ("R", -1)
         S.objects[kind]["events"] = []
         S.event(kind, 0, "held", by=who, hand=side, **action._grip(S, who, kind, side)[1])
         for q in "RL":
-            S.beats(who).pop(q, None)
+            if q != aims:
+                S.beats(who).pop(q, None)
         front, hid, t = action._b(k * .24, -.4, 1.12), action._b(k * .36, .24, .98), min(1.0, S.n * .5)
         rows = [(0, front), (max(.05, t - .5), front), (t - .2, action._b(k * .6, -.06, 1.0)), (t, hid), (S.n, hid)] if shot.get("hides") else [(0, hid), (S.n, hid)]
         S.hand(who, side, *rows)
         if "root" not in c["beats"]:
             c["turn"] = -k * 24                                     # so that what sticks out behind is on our side
-        if PRESENTS.search(acted.told(shot)) or "point" in (c["does"], (c.get("next") or [None])[0]):      # the free hand, open, towards what it's about and not in anybody's face
+        if not aims and PRESENTS.search(acted.told(shot)) or "point" in (c["does"], (c.get("next") or [None])[0]):      # the free hand, open, towards what it's about and not in anybody's face
             u = min(.7, S.n * .35)
             S.hand(who, "R" if k > 0 else "L", (.05, None), (u, action._b(-k * .44, -.34, .84)), (S.n, action._b(-k * .48, -.34, .88)))
             c.pop("next", None)

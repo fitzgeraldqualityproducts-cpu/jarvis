@@ -670,12 +670,29 @@ def _people():
 
 
 # ------------------------------------------------------------------------------------------ what a shot doesn't perform
+ALIKE = {"cry": r"cry|cries|sob|weep|bawl|tears", "laugh": r"laugh|giggl|cackl", "belly laugh": r"laugh", "scream": r"scream|yell|shout|shriek", "point": r"point|jab", "wave": r"wav|beckon", "cheer": r"cheer|celebrat|throws? both arms",
+         "sneak": r"sneak|tiptoe|creep", "fly": r"fl(?:y|ies|ew)|hurl|div|leap|launch|throws? (?:him|her)self", "raise": r"rais|lifts? (?:his|her) (?:\w+ )?(?:hand|arm)", "flex": r"flex", "nod": r"nod", "shake head": r"shakes? (?:his|her) head",
+         "break through": r"break|burst|crash|smash", "carry": r"carr|lift|hoist", "put": r"put|jam|stick|pull|slap", "wipe sweat": r"wip", "faint": r"faint|collapse|passes out", "shrug": r"shrug", "victory": r"arms? (?:up|high)|victor", "lean in": r"lean"}
+
+
+def told_by(deed, does):
+    """Do these words tell this act? "Sobs with heaving shoulders" is what "cry" shows."""
+    return bool(does) and bool(re.search(rf"\b(?:{ALIKE.get(does) or re.escape(does.split()[0][:4])})", deed or "", re.I))
+
+
 BODY = ("jump", "stomp", "kneel", "dance", "crawl", "climb", "faint", "fall", "trip", "stumble", "stagger", "duck down", "run", "sneak", "shiver")
+
+
+def _worn(x):
+    """What somebody in the shot has on: "the bucket on his head" isn't missing in his hands."""
+    return {k for k in re.findall(r"\bthe (\w+) (?:upside down )?(?:on|over) (?:\w+'s |his |her )?(?:head|face)\b", x.get("touch") or "", re.I)}
 
 
 def lacks(x, place):
     """[why] this shot doesn't act out what the story says happens in it. Only who does it counts: a wife who cheers doesn't put the mother's sign in the lawn (cartoon 38, shot 27)."""
     from builder import action, beats, recorded
+    if x.get("tried"):
+        return []                                                   # somebody looked at this very picture, and it was clear
     out = [f"\"{r['do']}\" was planned but can't be drawn like this: {r['why']}" for r in x.get("refused") or []]
     thing = action._name(x.get("object"))
     if place in ("town", "space") or not x.get("deed") or x.get("kind") not in ("action", "consequence", "problem"):
@@ -693,6 +710,8 @@ def lacks(x, place):
     first = re.split(r",| and | while ", x["deed"])[0]
     if any(re.search(rf"\b{re.escape(d.split()[0][:4])}", f"{x['say']} {first}", re.I) for d in moving if d in BODY):
         return out                                                  # the act is the body's own, and the cast does it: "you stomp" needs nothing in the hands (cartoon 56, shots 23 and 33)
+    if any(d in ALIKE and told_by(first, d) for d in moving) and (not bare or thing in _worn(x)):
+        return out                                                  # he sobs, and "cry" is planned: that's it (cartoon 57, shot 32 lost its good picture for a wiped cheek)
     if not moving or x.get("touch") and not held and (bare or not set(moving) & {"hug", "carry", "eat", "type", "call", "cut", "climb", "hang", "sleep", *recorded.MOVES}):
         what = ", ".join(dict.fromkeys(moving)) or "standing and gesturing"
         out.append(f"the story says \"{x['deed']}\"" + (f" ({x['touch']})" if x.get("touch") else "") + f", but {doer or 'nobody'} {'does not perform' if doer else 'performs'} it: there is only {what}" +

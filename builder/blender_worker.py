@@ -2136,6 +2136,21 @@ DOOR = (.94, 2.06)
 DOOR_COLOR = ("#d8443a", "#bf372f")      # the front door is the same one from the street, up close and from inside
 
 
+ASKEW = -.2                      # how crooked it lies there: straight in front of the doorway it was a red carpet (cartoon 57)
+LOOSE = (.62, .28, -.95)         # as in gestures.py
+
+
+def off_hinges(x):
+    """What says that a door was torn out here: bent hinges and splinters on the frame, and bits of wood on the floor."""
+    iron, wood, r = mat("#8d9196", .35, .8), mat("#e9b98a", .85), random.Random(5)
+    for z in (.45, 1.65):
+        box((.1, .02, .16), (x - DOOR[0] / 2 + .04, WALL_Y - .07, z), iron, bevel=.004, rot=(0, .5, .7))
+        for i in range(4):
+            box((.022, .02, .16 + .05 * (i % 3)), (x - DOOR[0] / 2 + .01 + .03 * i, WALL_Y - .06, z + .16 * (i % 2 * 2 - 1)), wood, bevel=0, rot=(0, r.uniform(-.7, .7), 0))
+    for i in range(9):
+        box((.03, .1 + .03 * (i % 4), .02), (x + r.uniform(-.75, .75), WALL_Y - r.uniform(.2, 1.7), .02), wood, bevel=0, rot=(0, 0, r.uniform(0, 3)))
+
+
 def front_wall(kind, x, color, trim="#f4efe4", behind="#3a3348"):
     """A wall right behind the people with a door or a window in it, or plain. Returns the part that swings open."""
     w, t, y, leaf = mat(color, .9), mat(trim, .7), WALL_Y + .05, None
@@ -2163,7 +2178,9 @@ def front_wall(kind, x, color, trim="#f4efe4", behind="#3a3348"):
             leaf, d = empty((x - wide / 2, y, 0)), mat(DOOR_COLOR[0], .5)
             box((wide, .06, high), (wide / 2, 0, high / 2), d, leaf, bevel=.012)
             for z, h in ((.55, .7), (1.48, .85)):
-                box((wide - .3, .012, h), (wide / 2, -.034, z), mat(DOOR_COLOR[1], .5), leaf, bevel=.01)
+                box((wide - .24, .01, h + .06), (wide / 2, -.03, z), mat("#8f2620", .6), leaf, bevel=.004), box((wide - .3, .02, h), (wide / 2, -.034, z), mat(DOOR_COLOR[1], .5), leaf, bevel=.01)
+                box((wide - .24, .01, h + .06), (wide / 2, .03, z), mat("#8f2620", .6), leaf, bevel=.004), box((wide - .3, .02, h), (wide / 2, .034, z), mat(DOOR_COLOR[1], .5), leaf, bevel=.01)      # and on its other side, which is up when it lies there
+            ball(.042, (wide - .1, .085, 1.0), mat("#e8c15a", .25, .8), leaf), tube(.03, .03, (wide - .1, .045, 1.0), mat("#e8c15a", .25, .8), leaf, (math.pi / 2, 0, 0))
             ball(.042, (wide - .1, -.085, 1.0), mat("#e8c15a", .25, .8), leaf), tube(.03, .03, (wide - .1, -.045, 1.0), mat("#e8c15a", .25, .8), leaf, (math.pi / 2, 0, 0))
         box((wide + 1.6, .05, 3), (x, y + (1.3 if behind == "#3a3348" else .87), 1.5), mat(behind, .9, glow=.0 if behind == "#3a3348" else .5), bevel=0)      # the dark room behind, or the sky
     if not hole or not hole[1]:
@@ -2227,7 +2244,10 @@ def hallway(shot, spec):
     if leaf:
         leaf.rotation_euler[2] = math.radians(spec.get("open", 0))
         if spec.get("down"):                                        # broken in an earlier shot
-            leaf.rotation_euler, leaf.location.z = (1.57, 0, 0), .035
+            leaf.rotation_euler, leaf.location.z = (1.57, 0, ASKEW), .035
+            off_hinges(spec.get("x", 0))
+        elif spec.get("loose"):                                     # out of its frame, and somebody has it in the hand
+            leaf.rotation_euler, leaf.location = (0, 0, LOOSE[2]), (spec.get("x", 0) + LOOSE[0], LOOSE[1], .02)
     return leaf
 
 
@@ -2977,6 +2997,12 @@ def choreograph(p, c, n, paths):
             for side in "LR":
                 p.leg[side].rotation_euler[0] -= low
                 p.shin[side].rotation_euler[0] += 2 * low
+        if b.get("dive"):                                           # head first through the air: [t, how far over, how high]
+            tip, up = _between(b["dive"], t)
+            p.root.rotation_euler, p.root.location[2] = (tip, 0, turn), p.ground + up
+            if tip > .3:
+                for side, k in (("L", .1), ("R", -.1)):
+                    p.leg[side].rotation_euler, p.shin[side].rotation_euler = (k, 0, 0), (.15, 0, 0)
         foot = b.get("foot")                                        # one leg back, where the wheel comes
         if foot and t >= foot["from"]:
             k = min(1, (t - foot["from"]) / .15) if foot["from"] else 1
@@ -3655,8 +3681,15 @@ def act_out(x, people, paths, n, leaf):
                     for dt, v in ((0, 0), (.12, .5), (.24, 1.57), (.32, 1.46), (.4, 1.57)):
                         key(leaf, "rotation_euler", e["t"] + dt, side * v, 0)
                     key(leaf, "location", e["t"], leaf.location.z, 2), key(leaf, "location", e["t"] + .24, .035, 2)
+                    if side > 0:
+                        key(leaf, "rotation_euler", e["t"] + .1, 0, 2), key(leaf, "rotation_euler", e["t"] + .3, ASKEW, 2)
                     for k in (-.3, .3):
                         splash((x["at"][0] + k, x["at"][1] - .05, 1.1), (x["at"][0] + k * 3, x["at"][1] - 1.5, .1), mat("#c8693f", .7), 14, e["t"], .5, 5 + int(k * 10), (.02, .06))
+                elif e["do"] == "off":                              # it comes out of its frame with whoever pulls at it
+                    a, b = e["t"], e["t"] + e["secs"]
+                    for i, v in enumerate((x["at"][0] + e["to"][0], e["to"][1], .02)):
+                        key(leaf, "location", a, leaf.location[i], i), key(leaf, "location", b, v, i)
+                    key(leaf, "rotation_euler", a, 0, 2), key(leaf, "rotation_euler", b, e["to"][2], 2)
                 elif e["do"] == "hit":
                     a = leaf.rotation_euler[2]
                     for dt, v in ((0, 0), (.04, .05), (.1, -.02), (.18, 0)):
@@ -3706,7 +3739,8 @@ def act_out(x, people, paths, n, leaf):
         elif do == "worn" and now.get("at") == "head":              # on the head, and it goes wherever that goes
             q = people[now["by"]]
             z, flip, big, tip = ON_HEAD.get(kind, (.47, 0, 1.0, 0))
-            m = q.head.matrix_world @ Matrix.LocRotScale(Vector((0, .02, z)), Euler((flip - tip, 0, 0)), Vector((size * big,) * 3))
+            down, wider = _between(now["slide"], t) if now.get("slide") else (0, 1)      # pulled down over the face
+            m = q.head.matrix_world @ Matrix.LocRotScale(Vector((0, .02 - down * .1, z - down)), Euler((flip - tip * (1 - down * 2), 0, 0)), Vector((size * big * wider, size * big * wider, size * big * (1 + (wider - 1) * 1.5))))
         elif do == "worn":
             q = people[now["by"]]
             m = q.spine.matrix_world @ Matrix.LocRotScale(Vector((0, -.262 * q.c["belly"] - .02, .3)), Euler((.12, 0, 0)), Vector((size * .78,) * 3))
