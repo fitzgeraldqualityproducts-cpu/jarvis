@@ -166,6 +166,7 @@ def test_page_refreshes_close_their_database_connections_and_unchanged_data_is_n
     """Every request runs on its own thread and each database keeps one connection per thread: they used to stay open
     for good (found 2026-12-29: 60 refreshes left 21 connections). And the same data isn't sent twice."""
     import threading
+    import time
     import urllib.error
     import urllib.request
     import display
@@ -181,7 +182,11 @@ def test_page_refreshes_close_their_database_connections_and_unchanged_data_is_n
                 t.start()
                 t.join()
         me = threading.get_ident()
-        assert [k for k in list(shorts._conns) + list(cartoons._conns) if k[0] != me] == []
+        left = lambda: [k for k in list(shorts._conns) + list(cartoons._conns) if k[0] != me]  # noqa: E731
+        until = time.monotonic() + 5                                # the answer arrives a moment before its thread has closed up
+        while left() and time.monotonic() < until:
+            time.sleep(.02)
+        assert left() == []
         r = urllib.request.urlopen(base + "/cartoons/state", timeout=20)
         tag, body = r.headers.get("ETag"), r.read()
         assert tag and len(body) > 200
