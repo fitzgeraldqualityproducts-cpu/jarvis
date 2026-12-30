@@ -11,7 +11,7 @@ It's a bonus: without calls left, or when something goes wrong, the story goes o
 import json
 import re
 
-from builder import action, artist, ask, db, gags, jokes, options, stage
+from builder import action, artist, ask, db, gags, jokes, options, perform, stage
 
 MOST = 24                       # moments looked at in one story
 SWAPS = 4                       # lines changed at most, and as many of the big moments: the story passed as it is
@@ -198,6 +198,7 @@ def told(moments):
 
 def into_shots(script, moments):
     """The script with every checked action in the shot that says it. Returns (script, [what was put in])."""
+    from builder import lasting
     put, k, at = [], 0, []
     for s in script["scenes"]:
         for x in s["shots"]:
@@ -213,9 +214,12 @@ def into_shots(script, moments):
         mine = [r for r in over if min(r[1], span[1]) > max(r[0], span[0])]
         if m.get("big"):
             mine[0][3].update(big=True, joke=m.get("joke") or "")
-        if m.get("proven") and isinstance(m.get("shot"), dict) and _pictured(mine[0][2], mine[0][3], m, people):
-            put.append(f"{m['words']}: the picture that was tried out")
-            continue
+        if m.get("proven") and isinstance(m.get("shot"), dict) and lasting._home(mine[0][2]["place"]) == lasting._home(jokes.place_of(m)):
+            new = _pictured(mine[0][2], mine[0][3], m, people)
+            _as_tried(mine[0][3], m)
+            if new:
+                put.append(f"{m['words']}: the picture that was tried out")
+                continue
         if not m.get("do") or any(a["do"] == m["do"] or not m.get("big") and a.get("to") == m.get("to") and a["who"] == m.get("who") for *_, x in mine for a in x.get("action") or []):
             continue                                                # it's there, or something just like it
         s, x = mine[0][2], mine[0][3]
@@ -228,6 +232,18 @@ def into_shots(script, moments):
             x["action"] = acts
             put.append(f"{m['words']}: {m['do']}")
     return script, put
+
+
+def _as_tried(x, m):
+    """It was looked at and it was clear: no later step plans another one, and what it's said to show is what it shows. In cartoon 57 three clear test pictures were planned anew, because the list of
+    moments asked for something else in them, and all three ended up worse."""
+    x["tried"] = True
+    does = m.get("does") or m.get("do") or ""
+    if x.get("deed") and not perform.told_by(x["deed"], does):
+        x["shows"] = m.get("joke") or x.get("shows")
+        for k in ("deed", "touch", "proof"):
+            if x.get(k):
+                x[k] = [] if isinstance(x[k], list) else ""
 
 
 def _pictured(s, x, m, people):

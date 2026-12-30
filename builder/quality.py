@@ -7,6 +7,7 @@ settle()   the better ones stay, the others go back to how they were
 rows, note(), closed()   the list of every repair: what was wrong, what was tried, both scores, the decision, the reason, and whether the picture is really in the finished video
 report()   the whole cartoon: what was meant against what is seen, for the page and the log
 No Claude calls."""
+import json
 import re
 import shutil
 
@@ -107,7 +108,19 @@ def refused(old, new):
     undone = perform.lacks(new, new.get("place") or "")
     if undone and perform.lacks(old, old.get("place") or ""):      # the fault it was sent back for is still in the plan: drawing that changes nothing
         out.append("the new plan doesn't perform the action either: " + undone[0])
-    return out or (["it's the same picture again, so nothing about the cause changed"] if same(old, new) else [])
+    return out or (["it's the same picture again, so nothing about the cause changed"] if same(old, new) or _drawn_alike(old, new) else [])
+
+
+def _drawn_alike(old, new):
+    """Other words in the plan, and the very same drawing: four of the eight repairs of cartoon 57 were drawn, watched and compared for nothing."""
+    from builder import stage
+    if not all(isinstance(x.get("seconds"), (int, float)) and x.get("place") for x in (old, new)):
+        return False
+    order = lambda x: json.dumps(stage.order(x, x["place"], bool(x.get("night")), x["seconds"], "x", seed=1), sort_keys=True, default=str)      # noqa: E731
+    try:
+        return order(old) == order(new)
+    except Exception:                                               # it's only to save time: the pictures decide
+        return False
 
 
 def same(old, new):

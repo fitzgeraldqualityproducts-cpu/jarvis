@@ -620,7 +620,7 @@ BROKEN_DOOR = re.compile(r"\bdoor(?:way)? hole\b|\b(?:broken|smashed|fallen) doo
 def carry(scenes):
     """The scenes from stage.carry() with every thing that was moved, attached or broken still so in later shots. Each shot gets "world": the things that have a
     place and a state of their own in it, and its actions get "from": how things were when they began."""
-    from builder import acted, events, lasting
+    from builder import acted, events, gestures, lasting
     prior = last = None
     world, out, pose, scenes, wears = {}, [], {}, _two_of_them(scenes), {}
     bent, snug = {}, set()                                          # who can't stand upright any more, and who is wound up so tight that the arms are in it
@@ -637,6 +637,7 @@ def carry(scenes):
         real = (world, pose, wears) if stage_aside(s) else None
         if real:                                                    # a memory or a fear changes nothing in what comes after
             world, pose, wears = copy.deepcopy(real)
+            gestures.before_it(world, s)
         place, shots = s["place"], []
         acted.put_away(world, s)
         prior = prior if last == place else None                   # the shot before, when it was in here
@@ -647,6 +648,7 @@ def carry(scenes):
             relations.whole_again(x, world)
             x = lasting.own_hands(acted.meant(lasting.stoops(x, bent) if not real else x))
             prior = x = events.meant(x, prior, s["shots"][i + 1] if i + 1 < len(s["shots"]) else None)
+            prior = x = gestures.one_door(gestures.meant(x, place), world)
             x = lasting.not_again(lasting.walks_in(x, (world.get("hole") or {}).get("place") == place), world, pose, place)
             for who in [w for w, when in (x.get("stoop") or {}).items() if when == "now"]:      # what they had falls down: both hands go to the back
                 for w in world.values():
@@ -814,6 +816,10 @@ def carry(scenes):
                     snug.add(a["to"])
             for a in acts:
                 if not a.get("kept"):
+                    if gestures.falls(x, a):
+                        a["falls"] = True
+                    elif gestures.comes_off(x, a):
+                        a.update(comes_off=True, do="drag", what=None, to="door")
                     _after(a, world, pose, place, here)
                     relations.after(a, pose, place, dict(x, cast=cast))
                 if a["do"] == "rise" and a["to"] in world:
@@ -939,6 +945,13 @@ def _after(a, world, pose, place, here):
         a["from"] = {}
         return
     a["from"] = {k: dict(world[k]) for k in (what, to, a.get("with")) if k in world}
+    if a.get("aim") or a.get("own") or a.get("way") and (world.get("door") or {}).get("state") in ("broken", "loose"):
+        if to and to not in here and to != "door":
+            _entry(world, to, place)
+        return                                                      # nothing was touched
+    if a.get("comes_off") or a.get("falls"):
+        _entry(world, "door", place, state="loose" if a.get("comes_off") else "broken")
+        return
     if a.get("text") and what:
         _entry(world, what, place, text=a["text"])
     if what in world:
@@ -1337,7 +1350,7 @@ def direct(order, shot, seconds, spots, place):
     acts, world = shot.get("action") or [], [dict(w) for w in shot.get("world") or []]
     calling = {c["who"] for c in order["cast"] if c.get("phone")}
     world = [w for w in world if not (w["kind"] == "phone" and w.get("held") in calling)]      # it's at their ear, drawn with them
-    from builder import acted, events, lasting
+    from builder import acted, events, gestures, lasting
     if not acts and not world and not shot.get("stoop") and not any(shot.get(k) for k in events.MARKS):
         return order
     S = _Scene(order, shot, seconds, place)
@@ -1366,6 +1379,8 @@ def direct(order, shot, seconds, spots, place):
         on_wall = "wall"
     if any(a["do"] == "fall past" for a in acts):
         on_wall = "window"
+    if not on_wall and place not in ("street", "rooftop") and any(a.get("aim") and a.get("to") == "clock" for a in acts):
+        on_wall = "wall"                                            # the clock they point at hangs on it
     if place == "rooftop":
         on_wall, world = None, [w for w in world if w["kind"] not in WALLED and w.get("on") not in WALLED]
         names -= set(WALLED)
@@ -1376,7 +1391,7 @@ def direct(order, shot, seconds, spots, place):
     if on_wall:
         lead = S.cast.get(doing[0]) if doing else next(iter(S.cast.values()), None)
         S.wall = {"kind": on_wall, "x": .3 if not lead or lead["at"][0] <= .3 else -.3, "open": next((w.get("open", 0) for w in world if w["kind"] == on_wall), 0),
-                  **({"down": True} if on_wall == "door" and any(w["kind"] == "door" and w.get("state") == "broken" for w in world) else {})}
+                  **({"down": True} if on_wall == "door" and any(w["kind"] == "door" and w.get("state") == "broken" for w in world) else {"loose": True} if on_wall == "door" and any(w["kind"] == "door" and w.get("state") == "loose" for w in world) else {})}
         if porch:
             S.wall["porch"] = True
         for c in order["cast"]:
@@ -1482,7 +1497,7 @@ def direct(order, shot, seconds, spots, place):
             sit(S, {"who": who, "do": "sit", "to": "floor", "kept": True, "ends": ""}, 0, S.n, place)
     for a, k in zip(acts, share):
         end = seconds - .22 if k and a is [x for x in acts if not x.get("kept")][-1] else t0 + (seconds - .22) * k / total
-        if not events.acts(S, a, t0, max(t0 + .3, end) if k else 0.0, place):
+        if not gestures.acts(S, a, t0, max(t0 + .3, end) if k else 0.0, place) and not events.acts(S, a, t0, max(t0 + .3, end) if k else 0.0, place):
             ACTS.get(a["do"], moves.play)(S, a, t0, max(t0 + .3, end) if k else 0.0, place)
         t0 = end if k else t0
     for who, when in (shot.get("stoop") or {}).items():
@@ -1548,6 +1563,8 @@ def direct(order, shot, seconds, spots, place):
     _beside_couch(S, acts)
     _sign_seen(S, order, shot)
     _crowd_place(S, order, shot, acts)
+    gestures.door_falls(S, acts)
+    gestures.lean_close(S, shot)
     events.behind_back(S, shot)
     events.held_high(S, shot)
     events.people_around(S, order, shot)
