@@ -130,3 +130,40 @@ def heard_again(video_id, draft, moments, model=None, keep=4):
     if back:
         db.log(f"Put {len(back)} lines of \"{draft['title']}\" back, because the changed ones were hard to follow: " + "; ".join(f'"{a}"' for a, _ in back), v["project_id"])
     return new if back else draft, moments
+
+
+# ------------------------------------------------------------------------------------------ a few words instead of another story
+MENDS = 3                       # at most this many spots; more, and the story itself is the problem
+
+MEND = """This story for a 3D cartoon on TikTok is good and has passed every check but one: somebody who heard it once got lost here:
+{spots}
+
+{title}
+{story}
+
+Close these with the smallest change there is, and leave every other word alone. A reason or a hint belongs EARLIER, in a sentence that's there already, and a few plain words are enough ("the boxes all have
+bows on them"); it may not give the ending away. Or say it plainer at the spot itself. The same voice, the same swearing, no new event, person or rule. It may get at most {room} words longer in all, so
+cut some words in the sentences you touch.
+
+JSON: {{"edits": [{{"old": "one whole sentence copied exactly from the story", "new": "that sentence as it should be"}}]}}, 1 to 4 of them"""
+
+
+def small_enough(heard, last=False):
+    """Only a few words are missing: one problem, no pile-up, and the listener stumbled at one to three spots."""
+    if not heard:
+        return False
+    notes = wrong(heard, last)
+    return len(notes) == 1 and notes[0].startswith("somebody who hears it once can't follow") and 0 < len(jumps(heard)) + len(heard["lost"]) <= MENDS
+
+
+def mended(title, story, heard, room=12, model=None):
+    """The story with those spots closed by changing a few sentences, or None. One call. In cartoon 58 a story with 7.5 of 10 was thrown away because nothing hinted that the parcels were wedding presents;
+    two whole rewrites and a coached one hadn't closed it, and one of them made it too long."""
+    spots = "\n".join([f"- \"{x['words']}\": nothing said why it happens" for x in jumps(heard)] + [f"- \"{x['words']}\": {x['why']}" for x in heard["lost"]])
+    ans = ask.data(MEND.format(title=title, story=story, spots=spots, room=max(0, room)), "story", model=model)
+    out, done = story, 0
+    for e in (ans.get("edits") if isinstance(ans, dict) and isinstance(ans.get("edits"), list) else [])[:4]:
+        old, new = (" ".join(str((e if isinstance(e, dict) else {}).get(k) or "").split()) for k in ("old", "new"))
+        if old and new and old != new and out.count(old) == 1:
+            out, done = out.replace(old, new), done + 1
+    return out if done else None

@@ -3,7 +3,7 @@
 import pytest
 
 from builder import ask, db, listener, write
-from test_builder import FINE, GOOD, _answers, _project, fresh      # noqa: F401  (fresh: every test gets its own database)
+from test_builder import FINE, GOOD, _answers, _project, _said, fresh      # noqa: F401  (fresh: every test gets its own database)
 
 STORY = "The smoke wakes the whole building, so you yell that it's a barbecue. Now the whole building's hungry, and the water cooler explodes."
 
@@ -83,3 +83,52 @@ def test_no_call_when_no_line_changed(monkeypatch):
     assert listener.heard_again(vid, draft, []) == (draft, [])
     db.merge_meta(vid, drawable={"story": STORY, "moments": [], "changed": [["He runs out yelling,", "He runs out yelling,"]]})
     assert listener.heard_again(vid, draft, []) == (draft, [])
+
+
+def _gap():
+    return dict(_heard(), steps=[], lost=[{"words": w, "why": "never mentioned before"} for w in ("one mosquito", "a slipper")])
+
+
+def _no_pictures(monkeypatch):
+    monkeypatch.setattr(write, "shots", lambda p, title, *a, **k: {"title": title, "scenes": []})
+    monkeypatch.setattr(write.learn, "passed", lambda *a: None)
+
+
+def test_a_few_words_close_a_gap_instead_of_another_story(monkeypatch):
+    """Cartoon 58: 7.5 of 10, and thrown away because nothing hinted that the parcels were wedding presents."""
+    _, vid = _project()
+    _no_pictures(monkeypatch)
+    asked = _answers(monkeypatch, [GOOD, FINE])
+    heard, told = iter([_gap(), dict(_heard(), steps=[])]), []
+    monkeypatch.setattr(listener, "hear", lambda title, story, model=None: told.append(story) or next(heard))
+    monkeypatch.setattr(listener, "mended", lambda title, story, *a: story.replace(".", ", which is why.", 1))
+    write.write(vid)
+    meta = db.video(vid)["meta"]
+    assert len(asked) == 2 and told[0] == _said(GOOD) and "which is why" in told[1] and meta["story"]["story"] == told[1] and meta["mended"] == 1 and meta["rewrites"] == 1
+
+
+def test_a_gap_that_stays_open_goes_back_to_the_writer(monkeypatch):
+    _, vid = _project()
+    asked = _answers(monkeypatch, [GOOD, FINE, GOOD, FINE])
+    _no_pictures(monkeypatch)
+    heard = iter([_gap(), _gap(), dict(_heard(), steps=[])])
+    monkeypatch.setattr(listener, "hear", lambda *a, **k: next(heard))
+    monkeypatch.setattr(listener, "mended", lambda title, story, *a: story.replace(".", ", which is why.", 1))
+    write.write(vid)
+    assert len(asked) == 4 and "can't follow it here" in asked[2] and "which is why" not in db.video(vid)["meta"]["story"]["story"]
+
+
+def test_only_small_gaps_are_mended_and_only_with_whole_sentences(monkeypatch):
+    lost = [{"words": w, "why": "?"} for w in ("a", "b", "c", "d")]
+    assert listener.small_enough(_heard(lost=lost[:2])) and listener.small_enough(_heard(lost=lost[:1], sense=7), last=True)
+    assert not listener.small_enough(_heard(lost=lost)) and not listener.small_enough(_heard()) and not listener.small_enough(None)
+    assert not listener.small_enough(_heard(lost=lost[:2], others=["x", "y"])) and not listener.small_enough(_heard(sense=5)), "another problem, or nothing to point at"
+    asked = []
+    answer = {"edits": [{"old": "a line that isn't there", "new": "x"}, {"old": "Now the whole building's hungry, and the water cooler explodes.", "new": "Now they're hungry, and the cooler bursts."}, "junk"]}
+    monkeypatch.setattr(ask, "data", lambda text, *a, **k: asked.append(text) or answer)
+    got = listener.mended("T", STORY, _heard(lost=lost[:1]))
+    assert got == "The smoke wakes the whole building, so you yell that it's a barbecue. Now they're hungry, and the cooler bursts." and '- "a": ?' in asked[0]
+    for nothing in (None, {}, {"edits": []}, {"edits": [{"old": STORY, "new": STORY}]}, {"edits": "x"}):
+        answer = nothing
+        monkeypatch.setattr(ask, "data", lambda *a, **k: answer)
+        assert listener.mended("T", STORY, _heard(lost=lost[:1])) is None
