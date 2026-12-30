@@ -33,6 +33,51 @@ def _claude(prompt, timeout):
 RUNNER = _claude          # (prompt, timeout) -> text
 
 
+def _claude_look(prompt, timeout, images):
+    """Claude with pictures to look at: they are copied into an empty folder of their own, and the Read tool (nothing
+    else) is allowed there."""
+    import shutil
+    import tempfile
+    from pathlib import Path
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    import brain
+    claude = brain.find_claude()
+    if not claude:
+        raise LLMError("Claude Code isn't installed or logged in")
+    room = Path(tempfile.mkdtemp(prefix="jarvis-clip-look-"))
+    try:
+        names = []
+        for src in images:
+            shutil.copyfile(str(src), room / Path(src).name)
+            names.append(Path(src).name)
+        prompt += "\n\nThe picture files (open each with the Read tool before you answer): " + ", ".join(names)
+        cmd = [claude, "-p", prompt, "--allowedTools", "Read",
+               "--disallowedTools", "Edit Write NotebookEdit Bash WebSearch WebFetch Task Glob Grep"]
+        model = settings.general().get("llm_model")
+        if model:
+            cmd += ["--model", model]
+        r = brain.run_background(cmd, timeout, cwd=str(room), who="clipper")
+        if r.returncode != 0:
+            raise LLMError((r.stderr or r.stdout or "Claude Code failed").strip()[-300:])
+        return r.stdout
+    finally:
+        shutil.rmtree(room, ignore_errors=True)
+
+
+LOOKER = _claude_look     # (prompt, timeout, picture files) -> text
+
+
+def look_json(prompt, images, timeout=300):
+    """ask_json for a question about pictures. One try: a second look costs as much as the first."""
+    try:
+        return parse_json(LOOKER(prompt, timeout, list(images)))
+    except LLMError:
+        raise
+    except Exception as e:
+        raise LLMError(f"{type(e).__name__}: {e}") from e
+
+
 def available():
     if RUNNER is not _claude:
         return True

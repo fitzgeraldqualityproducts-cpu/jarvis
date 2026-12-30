@@ -9,7 +9,10 @@
      track   one person: a 9:16 window that glides smoothly to keep the speaker centred
              (a little closer when the face is small: the "podcast"/speaker-focused framing)
      split   two people trading lines quickly: both stacked, top and bottom
-     stack   streamer layout (small facecam in a corner + gameplay): facecam on top, game below
+     stack   streamer layout (small facecam that stays put + gameplay): facecam on top, game below. The facecam is
+             found by a small face that doesn't move, and by the edges of its box (what's inside the box hardly
+             changes, the game around it does). Faces in the game don't count. Where it sits is remembered for the
+             other clips of the same video and channel, so a clip where the streamer looks away is framed the same.
      gameplay no faces but the action is in one area: a window that follows the movement, slowly
      fit     no clear faces and action everywhere (screens, slides): the whole frame over a blurred copy
    Shot changes are detected so the camera cuts with the video instead of panning across a cut.
@@ -25,6 +28,7 @@ from clipper import MODELS, media
 YUNET = MODELS / "face_detection_yunet_2023mar.onnx"
 YUNET_URLS = ["https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/"
               "face_detection_yunet_2023mar.onnx",
+              "https://huggingface.co/opencv/face_detection_yunet/resolve/main/face_detection_yunet_2023mar.onnx",
               "https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx"]
 SAMPLE_FPS = 5
 ANALYSIS_W = 640
@@ -92,6 +96,7 @@ def analyze(src, start, duration, progress=lambda f, d="": None):
     cv2 = _cv2()
     reader = media.FrameReader(src, start, duration, SAMPLE_FPS, max_h=ANALYSIS_W, max_w=ANALYSIS_W)
     samples, prev = [], None
+    acc = moved = None                           # the average picture, and how much each spot changes: for the facecam's box
     try:
         k = 0
         while True:
@@ -99,6 +104,11 @@ def analyze(src, start, duration, progress=lambda f, d="": None):
             if frame is None:
                 break
             gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+            if acc is None:
+                acc, moved = np.zeros(gray.shape, np.float32), np.zeros(gray.shape, np.float32)
+            acc += gray
+            if prev is not None and prev.shape == gray.shape:
+                moved += cv2.absdiff(gray, prev)
             found = faces(frame)
             act = []
             for (x, y, fw, fh, _) in found:
@@ -132,7 +142,129 @@ def analyze(src, start, duration, progress=lambda f, d="": None):
                 progress(min(0.99, k / (duration * SAMPLE_FPS)), "finding faces")
     finally:
         reader.close()
-    return {"w": reader.w, "h": reader.h, "samples": samples}
+    out = {"w": reader.w, "h": reader.h, "samples": samples}
+    try:
+        out["cams"] = _cams(out, acc / max(1, k), moved / max(1, k - 1)) if k >= 10 else []
+    except Exception as e:                       # framing still works without it (the corner rule)
+        print(f"(clipper: couldn't look for a facecam box: {e})")
+        out["cams"] = []
+    return out
+
+
+# ---------- the streamer's facecam ----------
+
+CAM_MAX = 0.16            # a facecam's face is small: under this share of the picture's width
+CAM_STILL = (0.03, 0.045)  # and stays put: how far its middle may wander (share of width, of height)
+
+
+def steady_small(trs, n, share=0.3):
+    """Small faces that stay in one place for a good part of the clip and aren't in the middle of the picture:
+    what a facecam looks like. A face in the game moves with the game and comes and goes."""
+    out = []
+    for t in trs:
+        boxes = list(t["boxes"].values())
+        if len(boxes) < max(3, n * share) or t["size"] >= CAM_MAX:
+            continue
+        if float(np.std([b[0] for b in boxes])) > CAM_STILL[0] or float(np.std([b[1] for b in boxes])) > CAM_STILL[1]:
+            continue
+        if 0.36 < t["x"] < 0.64 and 0.25 < t["y"] < 0.75:
+            continue
+        out.append(t)
+    return sorted(out, key=lambda t: -len(t["boxes"]))
+
+
+def _corner(t):
+    return (t["x"] < 0.3 or t["x"] > 0.7) and (t["y"] < 0.33 or t["y"] > 0.67)
+
+
+def _cams(analysis, mean, moved):
+    """[{"x", "y", "size", "share", "rect": [x0, y0, x1, y1] or None}] for each steady small face, shares of the frame."""
+    n = len(analysis["samples"])
+    out = []
+    for t in steady_small(tracks(analysis), n):
+        boxes = list(t["boxes"].values())
+        fh = float(np.median([b[3] for b in boxes]))
+        out.append({"x": round(t["x"], 4), "y": round(t["y"], 4), "size": round(t["size"], 4), "share": round(len(boxes) / max(1, n), 3),
+                    "rect": cam_rect(mean, moved, t["x"], t["y"], t["size"], fh)})
+    return out
+
+
+def cam_rect(mean, moved, cx, cy, fw, fh):
+    """The facecam's box around a face at (cx, cy) with size fw x fh (all shares of the frame), from the average
+    picture and from how much each spot changes. A side of the box is a long straight line that never moves, with
+    the still room on its inside and the moving game on its outside; the edge of the picture counts as a side.
+    None when no believable box is found (then the face alone decides)."""
+    H, W = mean.shape
+    X, Y, FW, FH = cx * W, cy * H, max(4.0, fw * W), max(4.0, fh * H)
+    gx = np.abs(mean[:, 2:] - mean[:, :-2])          # upright lines; column j is picture column j + 1
+    gy = np.abs(mean[2:, :] - mean[:-2, :])
+    rows = slice(int(max(0, Y - 0.6 * FH)), int(min(H, Y + 0.5 * FH)) + 1)       # beside the head: the room, not the shoulders
+    cols = slice(int(max(0, X - 0.5 * FW)), int(min(W, X + 0.5 * FW)) + 1)
+
+    def side(line, still, start, stop, limit):
+        """The nearest believable side between start (by the face) and stop (far away), or the picture's edge."""
+        step = 1 if stop > start else -1
+        lo, hi = max(1, min(start, stop)), min(limit - 2, max(start, stop))
+        if hi <= lo:
+            return None
+        floor = max(4.0, 3.0 * float(np.median(line[lo:hi + 1])))
+        best, calm = None, []
+        for j in range(start, stop + step, step):
+            if j < 1 or j > limit - 2:
+                break
+            calm.append(float(still[j]))
+            if line[j] < floor or abs(j - start) < 2:
+                continue
+            beyond = still[j + step * 2: j + step * (2 + max(3, int(FW * 0.5))): step] if step > 0 else \
+                still[max(0, j - 2 - max(3, int(FW * 0.5))): j - 1]
+            inside = float(np.median(calm[:-1])) if len(calm) > 1 else 0.0
+            if len(beyond) and float(np.median(beyond)) > inside * 1.8 + 0.4:
+                return j                            # still on this side, moving on the other: the box ends here
+            if best is None or line[j] > line[best]:
+                best = j
+        if (stop <= 1 and step < 0) or (stop >= limit - 2 and step > 0):
+            return 0 if step < 0 else limit - 1     # the box runs to the edge of the picture
+        return best
+    reach_x, reach_y = int(6 * FW), int(5 * FH)
+    vline = np.percentile(gx[rows, :], 25, axis=0)          # a line that covers most of the height beside the head
+    vstill = np.median(moved[rows, :], axis=0)
+    hline = np.percentile(gy[:, cols], 25, axis=1)
+    hstill = np.median(moved[:, cols], axis=1)
+    vline = np.concatenate([[0.0], vline, [0.0]])
+    hline = np.concatenate([[0.0], hline, [0.0]])
+    left = side(vline, vstill, int(X - 0.55 * FW), max(1, int(X) - reach_x), W)
+    right = side(vline, vstill, int(X + 0.55 * FW), min(W - 2, int(X) + reach_x), W)
+    top = side(hline, hstill, int(Y - 0.55 * FH), max(1, int(Y) - reach_y), H)
+    bottom = side(hline, hstill, int(Y + 0.55 * FH), min(H - 2, int(Y) + reach_y), H)
+    if None in (left, right, top, bottom):
+        return None
+    w, h = right - left, bottom - top
+    if w < 1.5 * FW or h < 1.2 * FH or not 1.0 <= w / max(1.0, h) <= 2.4:         # webcams are 4:3 or 16:9, give or take a cropped one
+        return None
+    box = [left / W, top / H, (right + 1) / W, (bottom + 1) / H]
+    box = [0.0 if v < 0.02 else 1.0 if v > 0.98 else round(v, 4) for v in box]      # a hair from the picture's edge: it is the edge
+    return box
+
+
+def facecam(analysis, trs, hint=None):
+    """The streamer's camera in this clip, or None: {"cam": [x, y, face width], "rect": box or None, "from": ...}.
+    A steady small face in a corner counts as before. One on a side of the picture counts when its box was found.
+    hint: where the camera was in other clips of this video or channel; it settles a clip where the face is seen
+    too rarely (looking down, leaning out) or its box can't be made out."""
+    n = len(analysis["samples"])
+    for t in steady_small(trs, n):
+        c = next((c for c in analysis.get("cams") or [] if abs(c["x"] - t["x"]) < 0.03 and abs(c["y"] - t["y"]) < 0.04), {})
+        near = hint and abs(t["x"] - hint["cam"][0]) < 0.08 and abs(t["y"] - hint["cam"][1]) < 0.1
+        if _corner(t) or c.get("rect") or near:
+            return {"cam": [t["x"], t["y"], t["size"]], "rect": c.get("rect") or (hint["rect"] if near else None),
+                    "from": "seen", "share": len(t["boxes"]) / max(1, n)}
+    if hint:
+        hx, hy, hw = hint["cam"]
+        there = sum(1 for s in analysis["samples"] if any(abs(x + w / 2 - hx) < max(0.05, hw) and abs(y + h / 2 - hy) < max(0.07, hw * 1.6)
+                                                           and w < CAM_MAX for x, y, w, h, _ in s["faces"]))
+        if there >= max(2, n * 0.06):
+            return {"cam": list(hint["cam"]), "rect": hint.get("rect"), "from": "remembered", "share": there / max(1, n)}
+    return None
 
 
 def tracks(analysis, min_share=0.25):
@@ -202,10 +334,11 @@ def speaking_track(trs, n, speech, hold=1.5):
     return out
 
 
-def plan(analysis, duration, words=(), src_w=1920, src_h=1080, out_w=1080, out_h=1920, prefer=None, manual=None):
+def plan(analysis, duration, words=(), src_w=1920, src_h=1080, out_w=1080, out_h=1920, prefer=None, manual=None, hint=None):
     """Chooses the layout and makes the camera path. Returns a JSON-able plan.
     prefer: a layout to use when it fits the video ("auto"/None = choose). manual: {"x": 0..1,
-    "zoom": 1..2, "layout": ...} from the editor, a fixed framing that overrides tracking."""
+    "zoom": 1..2, "layout": ...} from the editor, a fixed framing that overrides tracking. hint: where this video's
+    or channel's facecam was found before (facecam())."""
     samples = analysis["samples"]
     n = len(samples)
     prefer = None if prefer in (None, "", "auto") else prefer
@@ -229,6 +362,15 @@ def plan(analysis, duration, words=(), src_w=1920, src_h=1080, out_w=1080, out_h
     trs = tracks(analysis)
     speech = [any(w["s"] <= s["t"] <= w["e"] + 0.3 for w in words) for s in samples] if words else [True] * n
     with_face = sum(1 for s in samples if s["faces"]) / max(1, n)
+    if prefer in (None, "stack"):
+        # a streamer's facecam: checked first, so faces in the game or a streamer who looks away don't send the clip
+        # to "follow the speaker" (a tall slice of the corner) or to the whole picture on a blur
+        cam = facecam(analysis, trs, hint)
+        host = [t for t in trs if t["size"] >= CAM_MAX and len(t["boxes"]) > n * 0.5]     # somebody big on screen: not a stream layout
+        if cam and (prefer == "stack" or not host):
+            return {"layout": "stack", "reason": "facecam + gameplay" + (" (camera where it was before)" if cam["from"] == "remembered" else ""),
+                    "cam": [round(float(v), 4) for v in cam["cam"]], "rect": cam["rect"], "top_share": 0.36,
+                    "found": cam["from"], "seen": round(cam["share"], 3)}
     if prefer == "gameplay" or not trs or with_face < 0.4:
         follow = _motion_path(samples, crop_w)
         if follow and (prefer == "gameplay" or follow["steady"]):
@@ -237,16 +379,6 @@ def plan(analysis, duration, words=(), src_w=1920, src_h=1080, out_w=1080, out_h
                     "shots": cuts, "speaker": [], "face_y": 0.5, "gameplay": True}
         return {"layout": "fit", "reason": "no steady faces, action spread across the screen"}
     big = [t for t in trs if t["size"] >= 0.035]
-    # a streamer's facecam: one small face that stays in a corner (podcast faces sit mid-height)
-    small_corner = [t for t in trs if t["size"] < 0.12 and (t["x"] < 0.3 or t["x"] > 0.7) and
-                    (t["y"] < 0.33 or t["y"] > 0.67) and len(t["boxes"]) > n * 0.6]
-    if prefer in (None, "stack") and small_corner and len(trs) == 1 or (prefer == "stack" and small_corner):
-        t = small_corner[0]
-        boxes = _interp(t, n)
-        cx = float(np.median([b[0] for b in boxes]))
-        cy = float(np.median([b[1] for b in boxes]))
-        fw = float(np.median([b[2] for b in boxes]))
-        return {"layout": "stack", "reason": "facecam + gameplay", "cam": [cx, cy, fw], "top_share": 0.36}
     who = speaking_track(big or trs, n, speech)
     people = big or trs
     if len(people) >= 2 and prefer in (None, "split", "podcast"):
