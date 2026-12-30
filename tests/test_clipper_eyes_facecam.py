@@ -88,28 +88,6 @@ def test_a_moment_the_look_takes_under_the_pass_mark_is_turned_down():
     assert eyes.judge([dict(poor)], ch, {}, {}) == []
 
 
-def test_the_games_own_sound_marks_where_something_happens():
-    from clipper import action
-    rate, rng = 16000, np.random.default_rng(1)
-    t = np.arange(400 * rate) / rate
-    x = (0.2 * np.sin(2 * np.pi * 180 * t) * (0.5 + 0.5 * np.sin(2 * np.pi * 3 * t)) + 0.01 * rng.standard_normal(len(t))).astype(np.float32)
-    for s in np.arange(300, 320, 0.11):                    # a fight: many short bright bursts
-        a = int(s * rate)
-        x[a:a + 800] += 0.5 * rng.standard_normal(800) * np.exp(-np.arange(800) / 200)
-    a = int(100 * rate)
-    x[a:a + 800] += 0.5 * rng.standard_normal(800)         # one bang is not a fight
-    runs = action.stretches(x, rate)
-    assert len(runs) == 1 and 298 <= runs[0][0] <= 302 and 318 <= runs[0][1] <= 326
-    assert action.during(runs, 310, 330) == runs[0] and action.during(runs, 100, 130) is None
-    assert action.stretches(x[:rate * 5], rate) == []
-    # the finder is shown it, and a moment on it gets a few points
-    tr = {"sentences": [{"id": 0, "s": 100.0, "e": 104.0, "text": "nothing going on", "speaker": 0},
-                        {"id": 1, "s": 305.0, "e": 309.0, "text": "he is one shot", "speaker": 0}], "speakers": 1}
-    lines = moments.transcript_lines(tr, signals={"action": runs}).splitlines()
-    assert "ACTION" not in lines[0] and "ACTION" in lines[1]
-    assert moments.score(_cand(0.0, action=9.0), {}, {}) == pytest.approx(moments.score(_cand(0.0), {}, {}) + 3.0)
-
-
 def test_the_opening_text_sits_under_the_face_in_the_two_part_picture():
     from clipper import captions
     words = [{"w": "hello", "s": 0.0, "e": 0.5}]

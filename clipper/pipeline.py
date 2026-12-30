@@ -215,16 +215,7 @@ def _run(job, video, ch, folder):
             learned = {}
         learned = selftune.merge_prefs(learned, selftune.preferences(ch["id"]))   # plus what Connor keeps / throws away
         rep = {}
-        signals = None
-        if g.get("hear_the_action", True) and video.get("platform") == "twitch" and src.get("audio"):
-            from clipper import action
-            runs = action.find(src["audio"])
-            if runs:
-                signals = {"action": runs}
-                media.dump({"runs": runs}, folder / "action.json")
-                db.log(f"Heard {len(runs)} stretch{'es' if len(runs) != 1 else ''} of game action in the sound.", job_id=jid)
-        cands, method = moments.find(tr, ch, video, max_clips=job["max_clips"] * 2, signals=signals, learned=learned,
-                                     progress=p, report=rep)
+        cands, method = moments.find(tr, ch, video, max_clips=job["max_clips"] * 2, learned=learned, progress=p, report=rep)
         if method == "claude" and cands and g.get("look_at_moments", True):
             p(0.95, "looking at what is on screen in the best moments")
             try:                                             # their video is fetched now; the render uses the same files
