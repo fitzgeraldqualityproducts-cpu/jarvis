@@ -398,6 +398,20 @@ def eat(S, a, t, end, place):
     o = S.objects[kind]
     if action.size(kind)[0] < .3 and action.size(kind)[2] < .15:
         o["size"] = max(o["size"], 1.5)                             # a cookie can't be seen on a phone otherwise
+    has = S.has.get(who) or next((k for k in S.cast[who].get("holds") or {} if k in ("notice", "paper", "sign")), None)
+    if has in ("notice", "paper", "sign") and to == who and has not in S.objects:
+        c = S.cast[who]
+        c["holds"].pop(has)
+        action._add(S, action._entry({}, has, place, text=c.get("text") or ""), {}, place)
+        S.has[who] = has
+    if to == who and has in ("notice", "paper", "sign") and has != kind and has in S.objects and action._grip(S, who, kind, "R")[0] != "both":      # the page goes to the other hand: it swung over his face with every bite (cartoon 62, shot 3)
+        _, how, rest = action._grip(S, who, has, "L")
+        S.objects[has]["events"] = []
+        S.event(has, 0, "held", by=who, hand="L", **dict(how, off_by=[.0, -.05, -.3], mode="up", yaw=0))
+        S.hand(who, "L", (0, action._b(.2, -.4, .84)), (S.n, action._b(.2, -.4, .84)))
+        S.see.append((S.at(who)[0] + .5, S.at(who)[1] - .4, .6))
+        S.has.pop(who)
+        action._has(S, who, kind)
     if S.has.get(who) != kind:
         if kind not in S.has.values() and (o.get("fresh") or end - t < 2.0 or o["at"][2] < .1):      # nobody eats from under the table (cartoon 48, shot 2)
             action._has(S, who, kind)
@@ -655,7 +669,7 @@ def steps(a, plan):
     if not who:
         return {"starts": plan.get("before") or f"{name(what or to)} is there, whole", "changes": plan["action"], "ends": plan["after"]}
     self_ = to == who
-    spot = f"{'their own' if self_ else name(to) + chr(39) + 's'} {a['part']}" if a.get("part") else name(thing)
+    spot = f"{'their own' if self_ or not to else name(to) + chr(39) + 's'} {a['part']}" if a.get("part") else name(thing)
     limb = "foot" if do in ("kick",) else "body" if do in ("sit", "lie", "break through", "pile on", "get stuck", "lean out", "get on", "climb on") else "both hands" if do in ("push", "drag", "shake", "carry", "lift", "clutch", "unfold", "lay", "plant", "stroke", "lean on", "search", "scrub") else f"the {a['with']}" if a.get("with") else "hand"
     if what and to and do in ("give", "put", "attach", "throw", "pour", "offer"):
         moves, touches = f"{name(what)} goes with the hand to {spot}", {"give": f"both have a hand on {name(what)}", "throw": f"{name(what)} hits {spot}", "pour": f"the water lands on {spot}", "offer": f"{name(what)} is held out close to {name(to)}"}.get(do, f"{name(what)} is on {spot}")
