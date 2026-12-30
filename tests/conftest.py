@@ -43,6 +43,9 @@ def clipper_home(tmp_path, monkeypatch):
     def no_model(name):
         raise RuntimeError("no speech model in tests")
     monkeypatch.setattr(caption_fix, "_model", no_model)     # never downloads a model while testing
+    from clipper import gamewords, laughs                    # no model download, no reading of a whole video, unless a
+    monkeypatch.setattr(laughs, "available", lambda fetch=True: False)      # test asks for it
+    monkeypatch.setattr(gamewords, "available", lambda: False)
     from clipper import media
     monkeypatch.setattr(media, "NVENC_TEST", lambda: False)  # encode on the processor unless a test says otherwise
     monkeypatch.setattr(media, "_NVENC", [])

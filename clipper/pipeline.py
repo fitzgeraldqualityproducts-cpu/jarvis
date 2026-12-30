@@ -215,9 +215,10 @@ def _run(job, video, ch, folder):
             learned = {}
         learned = selftune.merge_prefs(learned, selftune.preferences(ch["id"]))   # plus what Connor keeps / throws away
         rep = {}
-        game = _read_the_game(jid, video, src, folder, g, p)
+        signals = {"game": _read_the_game(jid, video, src, folder, g, p), "laughs": _hear_laughs(jid, src, folder, g, p)}
+        signals = {k2: v for k2, v in signals.items() if v}
         cands, method = moments.find(tr, ch, video, max_clips=job["max_clips"] * 2, learned=learned, progress=p, report=rep,
-                                     signals={"game": game} if game else None)
+                                     signals=signals or None)
         if method == "claude" and cands and g.get("look_at_moments", True):
             p(0.95, "looking at what is on screen in the best moments")
             try:                                             # their video is fetched now; the render uses the same files
@@ -374,6 +375,33 @@ def _rerender_all(jid, video, ch, folder, src, tr, edits_by_clip, g):
 
 
 STACK_CAPTION_Y = 0.45
+
+
+def _hear_laughs(jid, src, folder, g, p):
+    """The laughs in the video's sound (clipper/laughs.py), kept in laughs.json. None when it is switched off or
+    can't be done here: the moments are then found as before."""
+    saved = media.load(folder / "laughs.json")
+    if saved is not None:
+        return saved.get("laughs")
+    if not g.get("hear_laughs", True) or not src.get("audio"):
+        return None
+    try:
+        from clipper import laughs
+        if not laughs.available():
+            db.log("Can't listen for laughs here (the sound model isn't there), so funny moments come from the words alone.",
+                   "warn", job_id=jid)
+            return None
+        t0 = time.time()
+        found = laughs.find(src["audio"], progress=lambda f, d="": p(0.01 + f * 0.03, d))
+        media.dump({"laughs": found}, folder / "laughs.json")
+        db.log(f"Heard {len(found)} laugh{'s' if len(found) != 1 else ''} in the sound ({(time.time() - t0) / 60:.0f} min).", job_id=jid)
+        return found
+    except (Stop, Fatal):
+        raise
+    except Exception as e:
+        db.log(f"Couldn't listen for laughs ({type(e).__name__}: {str(e)[:160]}); funny moments come from the words alone.",
+               "warn", job_id=jid)
+        return None
 
 
 def _read_the_game(jid, video, src, folder, g, p):

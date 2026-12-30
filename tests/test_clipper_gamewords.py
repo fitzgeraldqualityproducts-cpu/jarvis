@@ -92,7 +92,8 @@ def test_a_video_is_scanned_into_events(tmp_path):
 
 
 def test_the_real_reader_reads_a_banner():
-    if not gamewords.available():
+    from studio import screentext
+    if not screentext.available():
         pytest.skip("rapidocr isn't installed here")
     got = gamewords.read(_frame([("ENEMY TEAM WIPED!", 0.36, 0.70), ("ELIMINATION", 0.62, 0.31), ("ELIMINATION", 0.05, 0.9)]))
     assert sorted(got) == [("game", 0), ("kill", 8), ("wipe", 9)]
@@ -132,3 +133,27 @@ def test_the_finder_is_shown_the_events_and_a_passed_over_spot_becomes_a_moment(
     assert c["game"]["points"] == 9.0 and c["parts"]["game"] == 9.0 and c["score"] >= 65
     again = moments.from_game(game, [c], tr, CH)
     assert again == []                                          # already covered: not made twice
+
+
+def test_laughs_are_heard_and_shown_to_the_finder(tmp_path, monkeypatch):
+    """Connor, 2026-12-30: "the clipper should find funny moments too". Speech recognition writes no laughter down."""
+    from clipper import laughs, media
+    assert laughs.runs([0, 0, 0.2, 0.1, 0, 0, 0.05, 0, 0, 0, 0, 0.01, 0.3]) == [[2.0, 8.0, 0.35], [12.0, 14.0, 0.3]]
+    rate = 16000
+    x = np.zeros(rate * 30, np.float32)
+    x[rate * 10:rate * 13] = 0.5                              # the "laugh": the fake model scores loud windows
+    media.write_wav(tmp_path / "a.wav", x, rate)
+    got = laughs.find(tmp_path / "a.wav", score=lambda s, r: 0.4 if float(np.abs(s).mean()) > 0.2 else 0.0)
+    assert len(got) == 1 and 8.0 <= got[0][0] <= 10.0 and 13.0 <= got[0][1] <= 15.0
+    assert laughs.find(tmp_path / "missing.wav", score=lambda s, r: 1.0) == []
+    tr = _tr()
+    heard = [[72.0, 75.0, 0.6], [74.5, 77.0, 0.3], [140.0, 142.0, 0.2]]         # the last one: nobody near it speaks
+    lines = moments.transcript_lines(tr, signals={"laughs": heard}).splitlines()
+    assert "LAUGH" in lines[3] and not any("LAUGH" in ln for k, ln in enumerate(lines) if k != 3)
+    monkeypatch.setattr(moments.llm, "available", lambda: False)
+    cands, _ = moments.find(tr, CH, {}, max_clips=6, signals={"laughs": heard})
+    hit = [c for c in cands if c["start"] <= 72.0 <= c["end"] + 3.0]
+    assert hit and all(c["laughs"] == 2 for c in hit) and "LAUGH" in moments.PROMPT
+    plain = dict(hit[0])
+    plain.pop("laughs")
+    assert moments.score(dict(hit[0]), CH, {}) == pytest.approx(moments.score(plain, CH, {}) + 4.0)

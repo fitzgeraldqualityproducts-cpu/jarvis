@@ -91,6 +91,11 @@ def transcript_lines(tr, i0=0, i1=None, signals=None):
     multi = tr.get("speakers", 1) > 1
     loud = [t for t, _ in tr.get("loud", [])]
     chat = (signals or {}).get("chat", [])
+    laughed = set()                              # sentences at which laughter was heard (clipper/laughs.py)
+    for a, b, _ in (signals or {}).get("laughs") or []:
+        near = min(sents, key=lambda s: 0 if s["s"] <= a <= s["e"] else min(abs(s["s"] - a), abs(s["e"] - a)), default=None)
+        if near is not None and near["s"] - 6 <= a <= near["e"] + 6:
+            laughed.add(near["id"])
     game = (signals or {}).get("game") or {}
     shown = {}                                   # sentence -> what the game showed then (each event at one line only)
     for t, kind, _ in game.get("events", []):
@@ -104,6 +109,8 @@ def transcript_lines(tr, i0=0, i1=None, signals=None):
             tags.append(f"S{s['speaker'] + 1}")
         if any(s["s"] - 1 <= t <= s["e"] + 1 for t in loud):
             tags.append("LOUD")
+        if s["id"] in laughed:
+            tags.append("LAUGH")
         if shown.get(s["id"]):
             tags.append("GAME: " + "+".join(shown[s["id"]]))
         if game.get("watching") and any(a <= (s["s"] + s["e"]) / 2 <= b for a, b in game["watching"]):
@@ -128,6 +135,8 @@ Channel: {channel}. Niches: {niches}. Audience: {audience}. Video: "{title}" by 
 {priorities}
 {focus}
 Transcript: [sentence number] (time{speaker_note}) text. LOUD = loudness spike (laughing, shouting).
+LAUGH = laughter was heard there (it is never written down): the joke is usually in the 30-40 seconds BEFORE it, so
+read back, start the clip at the setup and end it just after the laugh. Two LAUGH lines close together are the best sign.
 PAUSE Ns = silence after the line. CHAT xN = viewers' chat went N times faster than usual.
 {lines}
 
@@ -229,6 +238,13 @@ def find(tr, channel, video, max_clips=5, signals=None, learned=None, progress=l
             report["rejected"].append({"title": f.get("title"), "start": f["start"], "end": f["end"], "why": f["reject"]})
         else:
             final.append(f)
+    heard = (signals or {}).get("laughs")
+    if heard:
+        from clipper import laughs
+        for c in final:
+            n = len(laughs.inside(heard, c["start"], c["end"] + 3.0))
+            if n:
+                c["laughs"] = n
     game = (signals or {}).get("game")
     if game:
         final += from_game(game, final, tr, channel)
@@ -520,6 +536,8 @@ def score(c, channel, learned=None):
             adj -= 4.0
         if m.get("loud"):
             adj += min(3.0, 1.0 * m["loud"])                         # laughing/shouting: real energy
+    if c.get("laughs"):
+        adj += 2.5 if c["laughs"] == 1 else 4.0                      # laughter was heard in it (clipper/laughs.py)
     if c.get("game"):
         adj += float(c["game"].get("points", 0.0))                   # what the game itself showed (clipper/gamewords.py)
     eyes = c.get("eyes") or {}
