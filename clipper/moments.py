@@ -272,11 +272,12 @@ def from_game(game, have, tr, channel, most=6):
     for spot in game.get("spots", []):
         if len(out) >= most:
             break
-        a, b = spot["start"], spot["end"] + 6.0                # and the reaction after it
+        a, b = spot["start"], spot.get("last", spot["end"] - 5.0) + 9.0      # and the reaction after the last event
         if b - a > hi:
             a = b - hi                                          # too long: keep the end, where the events are
-        if any(min(c["end"], b) - max(c["start"], a) > 0.5 * (b - a) for c in list(have) + out):
-            continue
+        last = spot.get("last", spot["end"] - 5.0)
+        if any(c["start"] <= spot["start"] + 9.0 and c["end"] >= last + 1.0 for c in list(have) + out):
+            continue                                            # a moment already shows it, lead-up included
         ids = [s["id"] for s in sents if s["e"] > a and s["s"] < b]
         if not ids:
             continue
@@ -286,11 +287,15 @@ def from_game(game, have, tr, channel, most=6):
                       "from_game": True}, tr, channel)
         if not c or c.get("reject"):
             continue
-        first = words[sents[c["start_id"]]["i0"]]
-        prev_end = words[sents[c["start_id"]]["i0"] - 1]["e"] if sents[c["start_id"]]["i0"] > 0 else 0.0
-        start = max(a, prev_end + 0.02)
-        if start < c["start"] and c["end"] - start <= float(channel["clip_hard_max"]) and start < first["s"]:
-            c["start"], c["duration"] = round(start, 3), round(c["end"] - start, 3)     # the action before he speaks
+        # Its times are the action's, not the sentences': a stream's sentences run on for a minute, and the clip
+        # must start before the first banner and stop soon after the last (cut between two words, never inside one).
+        start = next((w["s"] - 0.12 for w in words if w["s"] <= a < w["e"]), a)
+        end = min(c["end"], next((w["e"] + 0.2 for w in words if w["s"] <= b < w["e"]), b))
+        if end - start < 5.0:
+            continue
+        said = [w for w in words if w["s"] >= start - 0.05 and w["e"] <= end + 0.05]
+        c.update(start=round(max(0.0, start), 3), end=round(end, 3), duration=round(end - max(0.0, start), 3),
+                 transcript=" ".join(w["w"].strip() for w in said) or c["transcript"])
         out.append(c)
     return out
 

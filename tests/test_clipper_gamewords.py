@@ -17,6 +17,7 @@ def test_the_games_banners_are_understood_even_when_misread():
     assert gamewords.classify("#1 VICTORY ROYALE", "top") == ("win", 10)
     assert gamewords.classify("SPECTATING", "top") == ("watching", 0)
     assert gamewords.classify("WAITING TO BE REBOOTED", "mid") == ("watching", 0)
+    assert gamewords.classify("Boosted Sprite Chests", "mid") is None and gamewords.classify("REBOOT SQUAD", "mid") is None
     for text, area in (("ASSiST", "list"), ("SHIELD CRACKED", "list"), ("+1,000XP", "list"), ("HOMODEUXL", "top"),
                        ("NEW STORM PHASE", "top"), ("TREWHEY", "mid"), ("ELIMINATED BY", "mid"), ("", "top")):
         assert gamewords.classify(text, area) is None, text
@@ -31,7 +32,9 @@ def test_events_become_spots_that_start_before_the_banner():
     assert away == [[3990.0, 4006.0]]
     found = gamewords.spots(events, away)
     assert [s["start"] for s in found] == [852.0, 2986.0]           # the match end alone and the one he only watches: no spot
-    assert found[0]["end"] == 884.0 and found[0]["score"] == 25
+    assert found[0]["end"] == 884.0 and found[0]["score"] == 25 and found[0]["last"] == 879.0
+    alone = gamewords.spots([[500.0, "wipe", 9], [505.0, "placed", 2], [520.0, "placed", 2]])
+    assert alone[0]["score"] == 3 and alone[0]["what"] == "enemy team wiped (by team mates)" and alone[0]["end"] == 505.0
     assert found[0]["what"] == "a knock, 2 eliminations, enemy team wiped"
     assert found[1]["what"] == "an elimination, he is eliminated"
     game = {"events": events, "watching": away}
@@ -58,33 +61,39 @@ def test_only_the_banner_areas_are_read_and_a_line_keeps_its_area():
         return [("ELIMINATED BY", (10, rows["top"][0] + 5, 200, rows["top"][0] + 25), 0.95),
                 ("ENEMY TEAM WIPED!", (10, rows["mid"][0] + 5, 200, rows["mid"][0] + 25), 0.95),
                 ("KNOCKED", (10, rows["list"][0] + 5, 90, rows["list"][0] + 25), 0.95),
+                ("SE", (10, 5, 30, 20), 0.9), ("150", (60, 5, 90, 20), 0.9),
                 ("ELIMINATION", (10, rows["list"][0] + 30, 90, rows["list"][0] + 50), 0.4)]        # too unsure: ignored
     pic, rows = gamewords.canvas(_frame([], 1920, 1080))
     seen["rows"] = {name: (a, b) for name, a, b in rows}
     assert pic.shape[0] < 480 * 0.95 and pic.shape[1] < 852 * 0.5          # about a third of the picture
-    assert sorted(gamewords.read(_frame([], 1920, 1080), reader=reader)) == [("death", 5), ("knock", 5), ("wipe", 9)]
+    assert sorted(gamewords.read(_frame([], 1920, 1080), reader=reader)) == [("death", 5), ("game", 0), ("knock", 5), ("wipe", 9)]
+    assert gamewords.read(_frame([]), reader=lambda pic: [("SE", (10, 5, 30, 20), 0.9), ("150", (60, 5, 90, 20), 0.9)]) == [("game", 0)]
+    assert gamewords.read(_frame([]), reader=lambda pic: [("PLAY", (10, 5, 30, 20), 0.9), ("SHOP", (60, 5, 90, 20), 0.9)]) == []
 
 
 def test_a_video_is_scanned_into_events(tmp_path):
     import cv2
     path = tmp_path / "s.mp4"
     w = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), 10, (852, 480))
-    for k in range(600):                                   # 60 s; a "banner" (bright picture) from 30 s to 34 s
-        w.write(np.full((480, 852, 3), 200 if 300 <= k < 340 else 40, np.uint8))
+    for k in range(1800):                                  # 3 min: the game (grey) for 60 s with a "banner" (bright) from
+        w.write(np.full((480, 852, 3), 200 if 300 <= k < 340 else 90 if k < 600 else 10, np.uint8))    # 30 s to 34 s, then a lobby
     w.release()
 
     def reader(pic):
-        return [("ELIMINATION", (10, 300, 200, 320), 0.9)] if pic.mean() > 100 else []
+        if pic.mean() > 100:
+            return [("ELIMINATION", (10, 300, 200, 320), 0.9)]
+        return [("SE", (10, 5, 30, 20), 0.9), ("150", (60, 5, 90, 20), 0.9)] if pic.mean() > 50 else []
     game = gamewords.scan(path, reader=reader)
-    assert game["frames"] == 30 and len(game["events"]) == 1 and 29.0 <= game["events"][0][0] <= 31.0
+    assert len(game["events"]) == 1 and 29.0 <= game["events"][0][0] <= 31.0
     assert game["spots"][0]["start"] == pytest.approx(game["events"][0][0] - 14.0)
+    assert 30 + 15 + 6 <= game["frames"] <= 30 + 15 + 12       # every 2 s in the game, every 10 s once it has been gone 30 s
 
 
 def test_the_real_reader_reads_a_banner():
     if not gamewords.available():
         pytest.skip("rapidocr isn't installed here")
     got = gamewords.read(_frame([("ENEMY TEAM WIPED!", 0.36, 0.70), ("ELIMINATION", 0.62, 0.31), ("ELIMINATION", 0.05, 0.9)]))
-    assert sorted(got) == [("kill", 8), ("wipe", 9)]
+    assert sorted(got) == [("game", 0), ("kill", 8), ("wipe", 9)]
 
 
 def _tr():
@@ -117,7 +126,7 @@ def test_the_finder_is_shown_the_events_and_a_passed_over_spot_becomes_a_moment(
     assert len(mine) == 1
     c = mine[0]
     assert c["start"] == pytest.approx(48.0, abs=0.5)          # 14 s before the first banner, before he says a word
-    assert c["end"] >= 72.0 and c["category"] == "gameplay" and c["title"] == "A knock, an elimination, enemy team wiped"
+    assert 72.0 <= c["end"] <= 78.5 and c["category"] == "gameplay" and c["title"] == "A knock, an elimination, enemy team wiped"
     assert c["game"]["points"] == 9.0 and c["parts"]["game"] == 9.0 and c["score"] >= 65
     again = moments.from_game(game, [c], tr, CH)
     assert again == []                                          # already covered: not made twice

@@ -8,7 +8,9 @@ all real kills, knocks or deaths (the stream's sound, tried first, got 2 of 10).
 
 How: a small copy of the whole stream (480p, acquire.overview) is looked at every 2 seconds. Only the parts of the
 picture where the game writes its banners are read, with the free text reader Jarvis already has (RapidOCR on the
-processor, studio/screentext.py). No Claude call. scan() -> {"events", "spots", "watching"}:
+processor), set not to enlarge the picture first (that made the first version take 46 minutes for a 2h21m stream).
+While the game isn't on screen (no compass, no banner: a lobby, another game) it looks every 10 seconds only.
+No Claude call. scan() -> {"events", "spots", "watching"}:
   events    [[seconds, kind, weight]]   kind: win, wipe, kill, knock, death, placed
   spots     [{"start", "end", "score", "what"}]   events close together, starting ~14 s before the first banner
             (the banner comes after the action)
@@ -25,13 +27,16 @@ import time
 
 EVERY = 2.0               # seconds between looks (the team-wipe banner stays about 2 seconds)
 HEIGHT = 480              # the picture is read at this height: at 300 only the biggest banners could still be read
+SLOW = 5                  # while the game isn't on screen: one look in this many
+AWAY_AFTER = 30.0         # seconds without any sign of the game before looking slowly
+READ_SIDE = 480           # the reader's own size limit (its usual 736 enlarges these small cut-outs: twice the time)
 LEAD, TAIL = 14.0, 5.0    # a spot starts this long before its first event and ends this long after its last
 JOIN = 25.0               # events closer than this belong to one spot
 
 # Where the game writes (x0, y0, x1, y1 as shares of the picture) and what it writes there. Measured on Connor's
 # stream of 2026-12-29 (D:\Jarvis\Clips\_hud test 2026-12-30\stream_words.json on the old PC).
 GAMES = {"fortnite": {
-    "areas": {"top": (0.28, 0.0, 0.72, 0.42),       # ELIMINATED BY, SPECTATING, YOU PLACED, VICTORY ROYALE
+    "areas": {"top": (0.28, 0.0, 0.72, 0.34),       # the compass, ELIMINATED BY, SPECTATING, YOU PLACED, VICTORY ROYALE
               "mid": (0.28, 0.54, 0.72, 0.80),      # ENEMY TEAM WIPED!, ELIMINATION!, KNOCKED!, WAITING TO BE REBOOTED
               "list": (0.56, 0.22, 0.86, 0.40)},    # the points list: ELIMINATION X2, KNOCKED, ASSIST
 }}
@@ -72,7 +77,7 @@ def classify(text, area):
         if any(t.startswith("eliminated") or difflib.SequenceMatcher(None, t, "eliminated").ratio() >= 0.9 for t in tk):
             return "death", WEIGHT["death"]                    # "ELIMINATED BY" over the killer's name
         return None
-    if area == "mid" and _like(tk, "rebooted"):
+    if area == "mid" and _like(tk, "rebooted") and _like(tk, "waiting"):      # not "Boosted Sprite Chests", "REBOOT SQUAD"
         return "watching", 0
     if area == "mid" and _like(tk, "wiped"):
         return "wipe", WEIGHT["wipe"]
@@ -110,21 +115,42 @@ def canvas(frame, game="fortnite"):
     return np.vstack(parts), rows
 
 
+_ENGINE = []
+COMPASS = re.compile(r"^(N|NE|E|SE|S|SW|W|NW|\d{1,3})$")
+
+
+def _reader(pic):
+    """[(text, (x0, y0, x1, y1), score)] with Jarvis's text reader, at the picture's own size."""
+    if not _ENGINE:
+        import logging
+        from rapidocr import RapidOCR
+        logging.getLogger("RapidOCR").setLevel(logging.WARNING)
+        _ENGINE.append(RapidOCR(params={"Det.limit_side_len": READ_SIDE}))
+    r = _ENGINE[0](pic, use_cls=False)
+    txts, boxes, scores = getattr(r, "txts", None), getattr(r, "boxes", None), getattr(r, "scores", None)
+    if txts is None or boxes is None:
+        return []
+    return [(str(t), (float(min(p[0] for p in b)), float(min(p[1] for p in b)), float(max(p[0] for p in b)),
+                      float(max(p[1] for p in b))), float(s)) for t, b, s in zip(txts, boxes, scores)]
+
+
 def read(frame, game="fortnite", reader=None):
-    """[(kind, weight)] for one picture of the stream."""
-    if reader is None:
-        from studio import screentext
-        reader = screentext.upright
+    """[(kind, weight)] for one picture of the stream. ("game", 0) is added when the game is plainly on screen (its
+    compass at the top), whether or not anything happens."""
     pic, rows = canvas(frame, game)
-    out = []
-    for text, (_, y0, _, y1), score in reader(pic):
-        if score < 0.6 or len(str(text)) < 4:
-            continue
+    out, compass = [], 0
+    for text, (_, y0, _, y1), score in (reader or _reader)(pic):
         mid = (y0 + y1) / 2
         area = next((name for name, a, b in rows if a <= mid < b), None)
+        if area == "top" and mid < HEIGHT * 0.09 and COMPASS.match(str(text).strip().upper()):
+            compass += 1
+        if score < 0.6 or len(str(text)) < 4:
+            continue
         got = classify(text, area) if area else None
         if got:
             out.append(got)
+    if compass >= 2 or out:
+        out.append(("game", 0))
     return out
 
 
@@ -136,29 +162,42 @@ def scan(path, every=EVERY, game="fortnite", reader=None, progress=lambda f, d="
         fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
         total = (cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0) / fps
         step = max(1, int(round(every * fps)))
-        began, n, raw, watching = time.time(), 0, [], []
+        began, n, k, raw, watching, last_game, looks = time.time(), 0, 0, [], [], -1e9, []
         while not stop():
             ok, frame = cap.read()
             if not ok:
                 break
-            t = n * step / fps
+            t = k * step / fps
             for kind, weight in read(frame, game, reader):
+                last_game = t
                 if kind == "watching":
                     watching.append(round(t, 1))
-                else:
+                elif kind != "game":
                     raw.append((round(t, 1), kind, weight))
             n += 1
+            looks.append(t)
             if n % 30 == 0 and total:
                 progress(min(1.0, t / total), f"reading the game's words ({int(t // 60)} of {int(total // 60)} min)")
-            for _ in range(step - 1):                            # grab() passes a frame without making a picture of it
+            skip = step * (SLOW if t - last_game > AWAY_AFTER else 1)
+            for _ in range(skip - 1):                            # grab() passes a frame without making a picture of it
                 if not cap.grab():
                     break
+            k += skip // step
     finally:
         cap.release()
     events = merge(raw)
     away = spans(sorted(set(watching)), every)
     return {"game": game, "events": events, "spots": spots(events, away), "watching": away, "frames": n,
             "seconds": round(time.time() - began, 1)}
+
+
+def worth(events):
+    """(points, what) for events that belong together. A team wipe with no kill or knock of his own was most
+    likely a team mate's (he was gliding or running in both such spots on the test stream): 3 points, not 9."""
+    ev = [e for e in events if e[1] != "placed"]
+    own = any(k in ("kill", "knock", "win") for _, k, _ in ev)
+    pts = sum(3 if k == "wipe" and not own else w for _, k, w in ev)
+    return pts, describe(ev) + (" (by team mates)" if ev and not own and any(k == "wipe" for _, k, _ in ev) else "")
 
 
 def merge(raw, within=6.0):
@@ -206,13 +245,15 @@ def spots(events, away=(), most=30):
         kinds = [k for _, k, _ in g]
         if not any(k in ("win", "wipe", "kill", "knock") for k in kinds) and kinds.count("death") == 0:
             continue
-        start, end = max(0.0, g[0][0] - LEAD), g[-1][0] + TAIL
+        main = [e for e in g if e[1] != "placed"]              # the match-end screen comes later and adds nothing to watch
+        start, end = max(0.0, main[0][0] - LEAD), main[-1][0] + TAIL
         if set(kinds) <= {"death", "placed"}:
             start = max(0.0, g[0][0] - LEAD - 6.0)               # a death alone: what led to it is the clip
         if share_watching(away, start, end) > 0.5:
             continue
-        out.append({"start": round(start, 1), "end": round(end, 1), "score": min(30, sum(w for _, _, w in g)),
-                    "what": describe(g)})
+        pts, what = worth(g)
+        out.append({"start": round(start, 1), "end": round(end, 1), "score": min(30, pts), "what": what,
+                    "last": main[-1][0]})
     return sorted(out, key=lambda s: -s["score"])[:most]
 
 
@@ -237,9 +278,8 @@ def bonus(game, start, end):
     wins (at most +9), down when he is out and only watching (-8)."""
     if not game:
         return 0.0, ""
-    ev = [e for e in inside(game, start, end) if e[1] != "placed"]
-    pts = min(9.0, sum(w for _, _, w in ev) * 0.45)
-    note = describe(ev) if ev else ""
+    pts, note = worth(inside(game, start, end))
+    pts = min(9.0, pts * 0.45)
     away = share_watching(game.get("watching"), start, end)
     if away > 0.5:
         pts -= 8.0
