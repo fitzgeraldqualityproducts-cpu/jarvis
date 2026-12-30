@@ -18,7 +18,7 @@ import re
 import time
 from contextlib import contextmanager
 
-from builder import ask, blender, data_dir, db, moves, options
+from builder import ask, blender, data_dir, db, moves, options, stock
 
 KINDS = ("thing", "place", "person", "action", "touch")
 PASS = 7                        # a drawing under this isn't used
@@ -146,7 +146,7 @@ def _rows(kind, states):
 def _built_in(kind):
     """Every name that means something without learning. A thing may be called like a spot: the bathtub in the bathroom is part of the room, one on the lawn is a thing."""
     from builder import action, recorded, stage
-    words = {*stage.CAST, *stage.THINGS, *action.WALLED, *stage.DOES, *recorded.MOVES, *stage.PLACES, *(k.replace("_", " ") for k in stage.PLACES), "camera"}
+    words = {*stage.CAST, *stage.THINGS, *action.WALLED, *stage.DOES, *recorded.MOVES, *stock.MOVES, *stage.PLACES, *(k.replace("_", " ") for k in stage.PLACES), "camera"}
     if kind == "touch":
         return {*action.VERBS, *moves.OWN}
     return words if kind == "thing" else words | {s for p in stage.PLACES.values() for s in p["spots"]}

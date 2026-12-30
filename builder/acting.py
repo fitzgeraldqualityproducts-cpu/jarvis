@@ -6,7 +6,7 @@ problems()   the shots that are still wrong, as notes for the planner's second t
 The words are never touched. Standing still on purpose (a deadpan joke, a held breath) isn't counted as a missing animation."""
 import re
 
-from builder import action, bodies, feel, perform, recorded, stage
+from builder import action, bodies, feel, perform, recorded, stage, stock
 
 PASS = 6                         # a shot under this shows something else than its words
 MOST_ACTS = 14                   # actions that aren't performed, told to the planner at once
@@ -57,7 +57,7 @@ def _acts(c):
 def _doing(shot):
     """Everything somebody does in it, an action that touches something counted as the gestures it takes the place of."""
     body = {k for c in shot["cast"] for k in bodies.tidy(c.get("body"))} | {k for ks in bodies.told(shot.get("say") or "", [c["who"] for c in shot["cast"]]).values() for k in ks}      # what their body does on top of it
-    return {g for c in shot["cast"] for d in _acts(c) for g in recorded.gestures(d)} | action.gestures(shot) | ({"cry"} if "sob" in body else set()) | ({"shiver"} if "shiver" in body else set())
+    return {g for c in shot["cast"] for d in _acts(c) for g in (*recorded.gestures(d), *stock.gestures(d))} | action.gestures(shot) | ({"cry"} if "sob" in body else set()) | ({"shiver"} if "shiver" in body else set())
 
 
 def _shots(script):
@@ -67,7 +67,7 @@ def _shots(script):
 def told(say, before=""):
     """[(who, the actions that fit)]: what the words say somebody does right now. who = None when it isn't clear."""
     out, names = [], _names()
-    for rx, does in [*recorded.verbs(), *VERBS]:
+    for rx, does in [*recorded.verbs(), *VERBS, *stock.verbs()]:
         m = rx.search(say)
         if not m or NOT.search(say[:m.start()]):
             continue

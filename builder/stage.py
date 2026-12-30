@@ -8,7 +8,7 @@ import copy
 import math
 import re
 
-from builder import action, basics, bodies, moves, recorded, relations, perform
+from builder import action, basics, bodies, moves, recorded, relations, perform, stock
 from builder.feel import FEELS
 
 ROOM = {"middle": (0, -.1, 0), "left": (-.75, 0, 0), "right": (.75, -.1, 0), "front": (.1, -.75, 0), "back": (.1, .7, 0),
@@ -81,7 +81,7 @@ TURNS = {"camera": 0, "left": -55, "right": 55, "away": 170}
 def learned(kind):
     """{name: recipe} of what Jarvis taught himself to draw: kind = thing, place, person or action."""
     from builder import artist
-    return {**recorded.every(), **artist.known(kind)} if kind == "action" else artist.known(kind)
+    return {**recorded.every(), **stock.every(), **artist.known(kind)} if kind == "action" else artist.known(kind)
 
 
 def places():
@@ -111,14 +111,14 @@ def names():
     """Everything that can be drawn, by name only."""
     from builder import artist
     more = {k: list(artist.ready(k)) for k in artist.KINDS}
-    return (f"places: {', '.join([*PLACES, *more['place']])}. people: {', '.join([*CAST, *more['person']])}. actions: {', '.join([*DOES, *(recorded.MOVES if recorded.on() else ()), *more['action']])}. "
+    return (f"places: {', '.join([*PLACES, *more['place']])}. people: {', '.join([*CAST, *more['person']])}. actions: {', '.join([*DOES, *(recorded.MOVES if recorded.on() else ()), *(stock.MOVES if stock.on() else ()), *more['action']])}. "
             f"things: {', '.join([*THINGS, *more['thing']])}. actions that touch something (kind touch): {', '.join([*action.VERBS, *moves.offered()])}.")
 
 
 def menu(new=False):
     """The lists as the writer reads them, with what was learned since. new: it may also ask for something that isn't there yet (artist.INVITE)."""
     from builder import artist, gags, reportcard, showable
-    return _menu() + recorded.menu() + action.menu() + artist.menu() + gags.menu() + reportcard.menu() + (showable.refused() if new else "") + (artist.INVITE if new and artist.on() else "")
+    return _menu() + recorded.menu() + stock.menu() + action.menu() + artist.menu() + gags.menu() + reportcard.menu() + (showable.refused() if new else "") + (artist.INVITE if new and artist.on() else "")
 
 
 def _menu():
@@ -767,6 +767,8 @@ def _order(shot, place, night, seconds, out, seed=0):
     busy = {q for a in shot.get("action") or [] for q in (a.get("who"), a.get("to"))}
     shot = dict(shot, cast=[recorded.plain(c) if not recorded.on() or place == "space" or c["spot"] in {*beds, *ON_LADDER, *ON_EDGE, "ladder foot"} or c["who"] in busy or (len(shot["cast"]) > 1 and LEAVES.search(shot.get("say") or "")) or c.get("couch") or c.get("phone") or c["holds"] == "megaphone" else c
                             for c in shot["cast"]])                 # a movement of a whole body knows nothing about what's around it
+    if not stock.on():
+        shot = dict(shot, cast=[stock.plain(c) for c in shot["cast"]])
     shot = dict(shot, cast=[dict(c, does="sleep", next=None, awake=True, holds=None) if c["spot"] in beds and c["does"] in ("duck down", "kneel", "sit", "cry", "fall") else c
                             for c in shot["cast"]])                 # hiding, crying or dropping "in bed" is under the blanket, eyes open
     loud = lambda d: "announce" if d == "scream" else d                # who screams with a megaphone screams into it      # noqa: E731
