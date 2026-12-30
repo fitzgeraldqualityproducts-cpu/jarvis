@@ -620,7 +620,7 @@ BROKEN_DOOR = re.compile(r"\bdoor(?:way)? hole\b|\b(?:broken|smashed|fallen) doo
 def carry(scenes):
     """The scenes from stage.carry() with every thing that was moved, attached or broken still so in later shots. Each shot gets "world": the things that have a
     place and a state of their own in it, and its actions get "from": how things were when they began."""
-    from builder import acted, events, gestures, hauling, having, labels, lasting, stays
+    from builder import acted, aimed, events, gestures, hauling, having, labels, lasting, stays
     prior = last = None
     world, out, pose, scenes, wears = {}, [], {}, _two_of_them(scenes), {}
     bent, snug = {}, set()                                          # who can't stand upright any more, and who is wound up so tight that the arms are in it
@@ -638,6 +638,7 @@ def carry(scenes):
         if real:                                                    # a memory or a fear changes nothing in what comes after
             world, pose, wears = copy.deepcopy(real)
             gestures.before_it(world, s)
+            aimed.earlier(world, s)
         place, shots = s["place"], []
         acted.put_away(world, s)
         prior = prior if last == place else None                   # the shot before, when it was in here
@@ -652,7 +653,7 @@ def carry(scenes):
             prior = x = events.meant(x, prior, s["shots"][i + 1] if i + 1 < len(s["shots"]) else None)
             x = having.meant(hauling.meant(stays.meant(x, world, before, place), world, place), world, before, place)
             x = gestures.one_door(gestures.meant(x, place), world)
-            prior = x = having.ends(x)
+            prior = x = having.ends(aimed.meant(x, world, place))
             x = lasting.not_again(lasting.walks_in(x, (world.get("hole") or {}).get("place") == place), world, pose, place)
             for who in [w for w, when in (x.get("stoop") or {}).items() if when == "now"]:      # what they had falls down: both hands go to the back
                 for w in world.values():
@@ -799,7 +800,7 @@ def carry(scenes):
                 elif p["do"] == "hide behind" and (c and c["does"] not in perform.QUIET_THERE or not perform.HIDDEN.search(x["say"] + " " + str(x.get("shows"))) and c):
                     pose.pop(who)                                   # out they come
                 elif c:
-                    acts.insert(0, dict(p, kept=True, by=None))
+                    acts.insert(0, dict(p, kept=True, by=None, **({"slides": True} if under and aimed.gets_out(x) else {})))
             for c in cast:                                          # a hand on the heart doesn't get anybody up from the chair they're told to sit in
                 mine = [a for a in acts if a["who"] == c["who"]]
                 chair = next((t["kind"] for t in x["things"] if relations.seat(t["kind"]) and (t["spot"] == c["spot"] or len(cast) == 1)), None)
@@ -1369,7 +1370,7 @@ def direct(order, shot, seconds, spots, place):
     acts, world = shot.get("action") or [], [dict(w) for w in shot.get("world") or []]
     calling = {c["who"] for c in order["cast"] if c.get("phone")}
     world = [w for w in world if not (w["kind"] == "phone" and w.get("held") in calling)]      # it's at their ear, drawn with them
-    from builder import acted, events, gestures, hauling, having, lasting, stays
+    from builder import acted, aimed, events, gestures, hauling, having, lasting, stays
     if not acts and not world and not shot.get("stoop") and not any(shot.get(k) for k in events.MARKS):
         return order
     S = _Scene(order, shot, seconds, place)
@@ -1598,10 +1599,12 @@ def direct(order, shot, seconds, spots, place):
     events.held_high(S, shot)
     events.people_around(S, order, shot)
     events.under_hole(S, order, shot)
+    aimed.after(S, order, shot, acts)
     if S.decks:
         order["decks"] = S.decks
     order["contacts"] = [dict(q, t=min(q["t"], round(seconds - .02, 3))) for q in S.contacts]
     _camera(S, order, dict(shot, fix={}, view=None) if shot.get("street_clock") else shot, acts, place)
+    aimed.framed(S, order, shot)
     return order
 
 
@@ -2476,9 +2479,10 @@ def drag(S, a, t, end, place):
     from builder import acted
     if acted.by_the_collar(S, a, t, end):
         return
-    if to in S.cast:
+    person = to in S.cast
+    if person:                                                      # by the arm, at arm's length: with both hands on the chest it was a hug (tryout sheet, 2026-12-30)
         x, y = S.at(to)
-        half, z = .2, .95 * S.h(to)
+        half, z = .42 + moves.WIDE.get(to, 0) * S.cast[to].get("scale", 1), .98 * S.h(to)
     else:
         (x, y, z), half = _surface(S, to, None, place)
         y, z = y + size(to)[1] / 2, min(z, .9)
@@ -2488,11 +2492,13 @@ def drag(S, a, t, end, place):
     plan = fit([("go", .4, .1, True), ("grab", .35, .22, False), ("drag", 1.2, .55, False)], end - t)
     _path(S, who, stand, turn, t, t + plan["grab"][0] + .04, .6)
     at, stop = t + plan["grab"][1], t + plan["drag"][1]
-    far = min(.75, .8 * (stop - at))
+    far = min(1.0 if person else .75, .8 * (stop - at))
     S.go(who, [[at + .05, *stand, turn], [stop, stand[0] + k * far, y, turn]])
     for s, q in (("R", -.07), ("L", .07)):
-        goal = {"p": to, "at": [k * half * .9, q if k < 0 else -q, z]} if to in S.cast else _w(x + k * half, y + (q if k < 0 else -q), z)
-        S.hand(who, s, (t + plan["grab"][0], None), (at, goal), (stop, goal if to in S.cast else _w(x + k * half + k * far, y + (q if k < 0 else -q), z)))
+        goal = {"p": to, "at": [k * half * .9, (q if k < 0 else -q) - .12, z]} if person else _w(x + k * half, y + (q if k < 0 else -q), z)
+        S.hand(who, s, (t + plan["grab"][0], None), (at, goal), (stop, goal if person else _w(x + k * half + k * far, y + (q if k < 0 else -q), z)))
+    if person and not S.beats(to).get("R"):                         # the arm they're pulled by
+        S.hand(to, "R", (t + plan["grab"][0], None), (at, _w(x + k * half * .9, y - .12, z)), (stop, _w(x + k * half * .9 + k * far, y - .12, z)), (S.n, _w(x + k * half * .9 + k * far, y - .12, z)))
     S.beats(who)["lean"] = [[at, 0], [at + .25, -.3], [stop, -.26]]
     if to in S.cast:
         c = S.cast[to]
@@ -2919,7 +2925,7 @@ def kiss(S, a, t, end, place):
     wide, deep, high, mid = (v * S.objects[to]["size"] for v in size(to))
     h = S.h(who)
     lips = 1.31 * h
-    tall = {"hammer": .21, "knife": .12, "bottle": .1, "sign": .3, **({"paper": .32} if S.objects[to].get("text") else {})}.get(to, .02) * S.objects[to]["size"]      # from the hand to the part that gets the kiss
+    tall = {"hammer": .21, "knife": .12, "bottle": .1, "sign": .3, "paper": .1, "notice": .08}.get(to, .02) * S.objects[to]["size"]      # from the hand to the part that gets the kiss
     plan = fit([("lift", .5, .25, False), ("kiss", .7, .4, False), ("after", .3, .12, True)], end - t, None if a.get("at") is None else max(.2, min(end - t - .4, a["at"] - t + .35)))
     a0, a1, a2 = t + plan["lift"][0], t + plan["lift"][1], t + plan["kiss"][1]
     for s in ("R", "L") if hand == "both" else ("R",):
@@ -3014,7 +3020,7 @@ def land_on(S, a, t, end, place):
     x, y = S.at(to)
     x, y = max(-.5, min(.5, x)), min(y, -.35)
     c = S.cast[to]
-    at = .0 if a.get("kept") else t + max(.3, min(end - t - .5, (a["at"] - t) if a.get("at") is not None else (end - t) * .4))
+    at = .0 if a.get("kept") or a.get("arrives") else t + max(.3, min(end - t - .5, (a["at"] - t) if a.get("at") is not None else (end - t) * .4))
     if not big and size(kind)[1] < .06 and size(kind)[2] > .2:      # a sheet slaps flat onto the face, sticks there a moment and slides off (cartoon 46, shot 32)
         c["at"] = [round(x, 3), round(y, 3)]
         machine = S.objects.get("printer")
@@ -3069,7 +3075,7 @@ def land_on(S, a, t, end, place):
         else:
             S.event(had, at, "rest", at=spot, rot=[0, 0, 0])
         S.see.append((spot[0] + .12, spot[1], .3))
-    if a.get("kept"):
+    if a.get("kept") or a.get("arrives"):
         for k, q in S.objects.items():                              # a big thing that is brought to them comes up against the pile, it isn't inside it (cartoon 47, shot 33)
             if k not in (kind, had) and k not in WALLED and size(k)[2] > .5 and any(k in (b.get("to"), b.get("what")) for b in S.shot.get("action") or [] if not b.get("kept")) and abs(q["at"][0] - x) < wide / 2 + size(k)[0] / 2 and not q["events"]:
                 q["at"] = [round(min(1.15, x + wide / 2 + size(k)[0] * q["size"] / 2 + .12), 3), round(y - .05, 3), q["at"][2]]
@@ -3095,7 +3101,12 @@ def land_on(S, a, t, end, place):
         S.shake = True
         S.contacts.append({"t": round(min(S.n - .05, at + .3), 3), "who": to, "with": "seat", "what": kind, "at": None, "own": True})
     relations._rel(S, min(S.n - .05, at + .3), to, kind, "under", .25)
-    if a.get("wriggle"):                                            # they push and shake it, and it stays on them
+    from builder import aimed
+    if a.get("arrives"):
+        aimed.arrives(S, a)
+    elif a.get("slides"):
+        aimed.slides_out(S, a)
+    if a.get("wriggle") and not a.get("slides"):                                            # they push and shake it, and it stays on them
         u = .25
         while u < S.n - .2:
             S.event(kind, u, "hit", way=1 if int(u / .32) % 2 else -1)

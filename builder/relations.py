@@ -174,7 +174,8 @@ def _how(do, ends):
     e = str(ends or "").lower()
     if do == "get on":
         return "stand" if "stand" in e else "back" if re.search(r"back|piggy", e) else "shoulders"
-    return "shoulders" if "shoulders" in e else "back" if re.search(r"back|piggy", e) else "arms" if re.search(r"arm|bride|baby|cradl", e) else "over"
+    # with nothing said it's piggyback: thrown over the shoulder the carried one lay flat across the carrier's head and hid it (tryout sheet, 2026-12-30)
+    return "shoulders" if "shoulders" in e else "over" if re.search(r"\bover\b|shoulder|sack|slung", e) else "arms" if re.search(r"arm|bride|baby|cradl", e) else "back"
 
 
 def pair(a):
@@ -979,6 +980,11 @@ def fall_through(S, a, t, end, place):
     base = [w for w in S.cast if w not in S.rides]
     x = sum(S.at(w)[0] for w in base) / max(1, len(base)) if base else 0
     y, r = -.15, 1.35
+    for i, w in enumerate([w for w in base if w in (S.shot.get("stay_up") or [])]):      # it isn't about them: they stand at the edge and look down
+        S.cast[w].update(at=[round(x + (1.5 if (S.at(w)[0] >= x) != (i > 0) else -1.5), 3), .62], turn=0, then=["shocked", at])
+        S.look(w, (0, "camera"), (at, [x, y, 0]))
+        S.see.append((S.at(w)[0], .62, 1.6))
+    base = [w for w in base if w not in (S.shot.get("stay_up") or [])]
     for i, w in enumerate(base):                                    # everybody on that piece
         c = S.cast[w]
         if "beats" not in c:

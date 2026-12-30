@@ -109,7 +109,7 @@ def judge(shot, order, seen, acts):
             touched = {n for a in shot.get("action") or [] for n in (a.get("what"), a.get("to"), a.get("with"))}
             if by.startswith("prop") and any(p["kind"] == kind and p.get("face") for p in order.get("props") or []) or kind in touched:
                 continue                                            # it's meant to be there: in the mouth, or on top of them
-            fix = {"away": [kind]} if kind and not named(shot["say"], [kind]) and kind != "bed" else {}
+            fix = {"away": [kind]} if kind and not named(shot["say"], [kind]) and kind != "bed" and not _has_on(shot, kind) else {}
             out.append((f"{who}'s face is hidden" + (f" behind the {kind}" if kind else ""), .5 if not mine else 1 - r["free"], fix))
     for kind in wants(shot) + ([t["kind"] for t in shot["things"][:1]] if view == "thing" and not does else []):
         got = _best(things, kind)
@@ -145,6 +145,11 @@ def merged(fix, more):
         else:
             out[k] = v
     return out
+
+
+def _has_on(shot, kind):
+    """What somebody has on their head stays there: the cone was gone in every shot where it covered his face (cartoon 63, shot 31)."""
+    return any(w["kind"] == kind and w.get("on") in {c["who"] for c in shot["cast"]} for w in shot.get("world") or [])
 
 
 def cleared(shot):
