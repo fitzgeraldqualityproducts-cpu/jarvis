@@ -63,3 +63,42 @@ def test_a_kissed_sheet_stays_below_the_eyes():
     o = _order("kiss paper")
     high = max(k[1]["b"][2] for k in _hand(o, "gus", "R") if "b" in k[1])
     assert high < 1.31 * .98 - .05
+
+
+# ---- cartoon 64
+def test_hugging_a_leg_is_done_on_the_knees_beside_them():
+    o = _order("hug leg", "worker", "gus")
+    worker = next(c for c in o["cast"] if c["who"] == "worker")
+    assert worker["does"] == "kneel" and abs(worker["turn"]) <= 16, "nearly facing us, so the upturned face is seen"
+    assert all(k[1]["at"][2] < .7 for k in _hand(o, "worker", "R") if "at" in k[1]), "the arms are round the leg, not the belly"
+
+
+def test_dragged_on_by_the_ankles_when_only_the_picture_says_so():
+    drag = {"who": "boss", "do": "drag", "what": None, "to": "gus", "with": None, "ends": "by the ankles", "text": "", "word": ""}
+    raw = {"cast": [{"who": "gus", "spot": "middle", "does": "scream"}, {"who": "boss", "spot": "left", "does": "pull"}], "things": [], "action": [drag], "camera": {"shot": "wide", "move": "still", "on": "gus"}, "say": "and he drags you off by the ankles"}
+    x = stage.tidy(raw, "street")
+    assert x["action"][0]["ends"] == "by the ankles"
+    x = dict(x, say="You howl, I can't work,", joke="")
+    assert stage._as_said(dict(x, touch="the boss's hands still around Gus's ankles"))["action"][0]["ends"] == "by the ankles"
+    assert stage._as_said(dict(x, say="so you drag him out to see"))["action"][0]["ends"] == ""
+
+
+def test_dropped_out_of_the_arms_is_a_fall_not_a_hover():
+    def shot(say):
+        pose = {"gus": {"who": "neighbor", "do": "carry", "what": None, "to": "gus", "ends": "arms", "place": "street"}}
+        cast = [{"who": "neighbor", "does": "carry", "next": None, "holds": None}, {"who": "gus", "does": "carried", "next": None, "holds": None}]
+        x = {"say": say, "cast": cast, "camera": {"shot": "wide"}, "shows": "Gus hits the pavement at the old lady's feet.", "deed": "opens her arms"}
+        kept = relations.kept(pose, x, {c["who"]: c for c in cast}, "street", [])
+        return kept, {c["who"]: c["does"] for c in cast}
+    kept, does = shot("The old lady drops you,")
+    assert not kept and does == {"neighbor": "stand", "gus": "fall"}
+    kept, does = shot("and she puts you down again.")
+    assert not kept and does == {"neighbor": "stand", "gus": "stand"}
+
+
+def test_in_the_arms_of_somebody_small_the_hands_are_at_her_height():
+    place, say, cast, things, act = tryout.cases("neighbor", "gus")["carry"]
+    x = stage.tidy({"cast": cast, "things": things, "action": [dict(act, ends="arms")], "camera": {"shot": "medium", "move": "still", "on": None}, "say": say}, place)
+    x["say"] = say
+    o = stage.order(x, place, True, 3.0, "out")
+    assert max(k[1]["b"][2] for k in _hand(o, "neighbor", "R") if "b" in k[1]) < .9

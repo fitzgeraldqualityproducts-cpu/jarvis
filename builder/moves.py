@@ -351,12 +351,40 @@ def _in_hand(S, a, r, t, end):
     S.see += [(x - .4, y, 1.72 * S.h(who)), (x + .4, y - .4, .8)]
 
 
+def hug_leg(S, a, t, end):
+    """On their knees beside somebody, both arms round that leg, the face turned up to them. Bent over from standing, the face was buried in the other's belly (cartoon 64, shots 41 and 42)."""
+    from builder import action
+    who, to = a["who"], a["to"]
+    c, x, y = S.cast[who], *S.at(to)
+    k = action._side(S, who, x)
+    c.pop("beats", None), c.pop("next", None)
+    stand = (round(x + k * .6, 3), round(y - .02, 3))
+    c.update(does="kneel", at=list(stand), turn=action._yaw(stand, (x, y), 16))      # nearly facing us: it is their upturned face that tells it
+    if "beats" not in S.cast[to]:
+        S.cast[to]["turn"] = k * 14
+    high, at = .5 * S.h(to), min(end - .2, t + .45)
+    for s, dy in (("R", -.17), ("L", .15)):
+        hold = {"p": to, "at": [round(k * .14, 3), dy, round(high + (.06 if s == "R" else -.05), 3)]}
+        S.hand(who, s, (t, None), (at, hold), (S.n, hold))
+    S.beats(who)["lean"] = [[round(t, 3), 0], [round(at, 3), .08], [S.n, .08]]
+    S.touch(at, who, "both", to, on=to)
+    S.look(who, (0, "camera"), (at + .5, [x, y - .6, 1.75 * S.h(to)]))      # up at them, with the face still to us
+    S.look(to, (0, "camera"), (at, [x + k * .46, y - .2, .9]))
+    S.see += [(x - k * .35, y, 1.72 * S.h(to)), (x + k * .85, y, .9), (x, y, .05), (x + k * .6, y, .05)]
+    S.faces += [(x + k * .46, y - .3, .95)] if hasattr(S, "faces") else []
+
+
+LEGS = ("knee", "leg", "ankle", "foot", "shin", "thigh")
+
+
 def play(S, a, t, end, place):
     """One of these actions, from t to end."""
     from builder import action
     r, who, to = get(a["do"]), a["who"], a["to"]
     if to == who:
         return _on_myself(S, a, r, t, end)
+    if a["do"] == "hug" and to in S.cast and a.get("part") in LEGS and not (S.cast[to].get("beats") or {}).get("seat") and not S.has.get(who):
+        return hug_leg(S, a, t, end)
     person = to in S.cast
     if a["do"] == "shake" and to in S.objects and action.rattles(to):
         return action.rattle(S, a, t, end, place)

@@ -27,6 +27,7 @@ SAME = {"climb on": "get on", "ride on": "get on", "ride": "get on", "sit on sho
         "collapse": "fall through", "drop through": "fall through", "help walk": "support", "human tower": "get on", "shoulder carry": "carry"}
 KEPT = ("get on", "carry", "support", "rise", "stand on", "peek out", "hold on to", "haul up")      # still so in the next shot
 MATERIALS = {"toilet paper": ("#fbfaf4", "#ddd8ca"), "bandages": ("#f3e6cd", "#d9c7a4"), "duct tape": ("#b4bac6", "#959ca9"), "bubble wrap": ("#d3ecf7", "#b4d6e6"), "blankets": ("#d9776a", "#f0c9a0")}
+DROPPED = re.compile(r"\b(?:drops?|dropped|dumps?|dumped|lets? go of|tosses|throws?) (?:you|him|her|them|gus)\b|\blets? (?:you|him|her|them|gus) (?:go|fall|drop)\b", re.I)
 WOUND = re.compile(r"\b(?:mummy|mummies|cocoon|paper wrap|wrapped (?:in|like|up)|wound (?:in|up))\b", re.I)
 SITS = re.compile(r"\b(?:chair|seat|sofa|couch|bench|throne|stool|swing|saddle|armchair|recliner|wheelchair|scooter|toilet)\b", re.I)
 HATS, CAPES = re.compile(r"\b(?:hat|cap|helmet|crown|wig|mask|hood|headband|bonnet|lampshade|cone)\b", re.I), re.compile(r"\b(?:cape|robe|dress|apron|vest|armou?r|costume|suit|coat|jacket|gown|backpack|wings|sign board)\b", re.I)
@@ -520,8 +521,12 @@ def kept(pose, x, here, place, acts):
         off = DOWN.search(x.get("say") or "") and not labels.not_down(x) and (c or r and r[1] in here)
         if p["do"] == "rise" and any(a["do"] == "rise" and a["who"] == mine for a in acts):
             continue                                                # goes on from there: _after changes it
-        if ends or falls or off or p.get("place") != place or lasting.ride_over(p, x, mine, other, acts) or stays.lets_go(p, x, mine):
+        if ends or falls or off or p.get("place") != place or r and DROPPED.search(x.get("say") or "") or lasting.ride_over(p, x, mine, other, acts) or stays.lets_go(p, x, mine):
             pose.pop(key)
+            if r and p.get("place") == place:                       # put down or dropped, and the plan still wrote "carry" and "carried": he hung level in mid-air beside her (cartoon 64, shot 37)
+                for who, now in ((mine, "fall" if DROPPED.search(x.get("say") or "") else "stand"), (other, "stand")):
+                    for q in [q for q in (here.get(who), *cast) if q and q["who"] == who and q["does"] in ("carry", "carried")]:
+                        q.update(does=now, next=None)
             continue
         if any(a["do"] == "land on" and a.get("what") == p.get("to") for a in acts):
             pose.pop(key)                                           # his chair falls down with him
@@ -655,7 +660,7 @@ def ride(S, a, t, end, place):
     if S.has.get(by) or S.cast[by].get("does") in ARMS and S.cast[by].get("does") not in ("stand", "hold"):
         holds = {k: v for k, v in holds.items() if k == "L"} if S.cast[by].get("does") not in ("panic", "cheer", "scream") else {}
     for s, p in holds.items():                                      # and is held by the legs
-        S.hand(by, s, *([(max(0, when - .45), None)] if when else []), (max(.01, when - .1) if when else 0, _b(*p)))
+        S.hand(by, s, *([(max(0, when - .45), None)] if when else []), (max(.01, when - .1) if when else 0, _b(p[0], p[1], round(p[2] * (S.h(by) if how == "arms" else 1), 3))))
     S.beats(by).setdefault("root", [[0, *S.at(by), S.turn(by)]]) if by not in S.rides else None
     if by not in S.rides:                                           # the weight
         S.beats(by)["lean"] = [[max(0, when - .1), 0], [when + .12, .2], [when + .4, .1 if how != "back" else .26]] if when else [[0, .1 if how != "back" else .26]]
