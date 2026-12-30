@@ -503,8 +503,9 @@ def one_of_each(x, before=None):
 def kept(pose, x, here, place, acts):
     """The relationships that still hold in this shot, as actions that are kept; those that ended leave `pose`. Whoever is needed for one is brought into the picture."""
     from builder import lasting
-    from builder import hauling, stays
+    from builder import hauling, labels, stays
     hauling.goes_on(pose, x, place, acts)
+    labels.up_already(acts, pose, x)
     out, cast = [], x["cast"]
     busy = {n for a in acts for n in (a.get("who"), a.get("to")) if n in here}
     for key, p in list(pose.items()):
@@ -515,7 +516,7 @@ def kept(pose, x, here, place, acts):
         c = here.get(mine)
         ends = any(mine == a.get("who") and a["do"] in (*KEPT, "sit", "lie", "get stuck", "lean out", "pile on") and a["do"] != "rise" or mine == a.get("to") and a["do"] in ("lay", "push", "land on", "drag", "carry", "pile on", "run over", "wrap" if p["do"] == "peek out" else "land on") for a in acts)
         falls = c and {c["does"], (c.get("next") or {}).get("does")} & {"fall", "trip", "stand up", "fly", "climb", "sleep"} and p["do"] != "hold on to"
-        off = DOWN.search(x.get("say") or "") and (c or r and r[1] in here)
+        off = DOWN.search(x.get("say") or "") and not labels.not_down(x) and (c or r and r[1] in here)
         if p["do"] == "rise" and any(a["do"] == "rise" and a["who"] == mine for a in acts):
             continue                                                # goes on from there: _after changes it
         if ends or falls or off or p.get("place") != place or lasting.ride_over(p, x, mine, other, acts) or stays.lets_go(p, x, mine):

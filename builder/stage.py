@@ -459,6 +459,8 @@ def carry(scenes):
             left, dirty, held = copy.deepcopy(real)
         jump = nights.get(s["place"], s.get("night")) != s.get("night")
         nights[s["place"]] = s.get("night")
+        if not had and out and out[-1]["place"] != s["place"] and s["place"] in left:      # people don't stand there all night: who isn't in the plan again has gone home (cartoon 62, shots 33 to 44)
+            left[s["place"]]["things"] = {k: t for k, t in left[s["place"]]["things"].items() if k[0] not in ("crowd", "line")}
         fallen = set()                                              # who lies on the floor since an earlier shot
         bride = any(BRIDE.search(x.get("say") or "") for x in s["shots"])
         asleep = set()                                              # who lies there with closed eyes, or pretends to

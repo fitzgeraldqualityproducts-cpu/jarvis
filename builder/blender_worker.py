@@ -2058,7 +2058,7 @@ def thermostat(at, parent=None, rot=(0, 0, 0), color="#f7f2e6", words="72"):
     return e
 
 
-def notice(at, parent=None, rot=(0, 0, 0), color="#fff6df", words="OUT OF ORDER"):
+def notice(at, parent=None, rot=(0, 0, 0), color="#fff6df", words=""):
     """A hand-written sheet of card, without a stick: what gets taped to doors, walls and people. Its middle is its origin."""
     e = empty(at, parent, rot)
     box((.54, .014, .36), (0, 0, 0), mat(color, .85), e, bevel=.004)
@@ -4201,7 +4201,7 @@ def build(shot, job):
                 at, rot = (0, 0, min(at[1], -.1) - .06), (math.pi, 0, 0)
             elif c.get("does") == "call" or c.get("phone") and item == "phone":                      # flat to the camera, so it reads as a phone
                 rot = (0, 0, 0)
-            kw = {"words": c["text"]} if c.get("text") and (item in ("sign", "paper", "parcel") or item in OWN_THINGS) else {}
+            kw = {"words": c["text"]} if c.get("text") and (item in ("sign", "paper", "parcel", "notice") or item in OWN_THINGS) else {}
             if c.get("does") in ("type", "eat") and item in ("phone", "paper") and not c.get("phone"):
                 rot = (math.pi * .75, 0, 0)
             if item == "megaphone":                            # at the mouth, wherever the head turns

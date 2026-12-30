@@ -620,7 +620,7 @@ BROKEN_DOOR = re.compile(r"\bdoor(?:way)? hole\b|\b(?:broken|smashed|fallen) doo
 def carry(scenes):
     """The scenes from stage.carry() with every thing that was moved, attached or broken still so in later shots. Each shot gets "world": the things that have a
     place and a state of their own in it, and its actions get "from": how things were when they began."""
-    from builder import acted, events, gestures, hauling, having, lasting, stays
+    from builder import acted, events, gestures, hauling, having, labels, lasting, stays
     prior = last = None
     world, out, pose, scenes, wears = {}, [], {}, _two_of_them(scenes), {}
     bent, snug = {}, set()                                          # who can't stand upright any more, and who is wound up so tight that the arms are in it
@@ -644,6 +644,7 @@ def carry(scenes):
         last = place
         for i, x in enumerate(s["shots"]):
             relations.now_on(world, x.get("tv"))
+            labels.back_on(x, world, place)
             x = relations.one_box(relations.one_of_each(relations.dressed(x, wears), world), world)
             relations.whole_again(x, world)
             x = lasting.own_hands(acted.meant(lasting.stoops(x, bent) if not real else x))
@@ -659,6 +660,8 @@ def carry(scenes):
                         w.update(held=None, on=None, spot="floor")
                 x = dict(x, cast=[dict(c, holds=None) if c["who"] == who else c for c in x["cast"]])
             acts = [dict(a) for a in x.get("action") or []]
+            if any(a["do"] == "eat" for a in acts):                # what he eats goes to his mouth: not a cookie there as well (cartoon 62, shot 3)
+                x = dict(x, things=[t for t in x["things"] if t["spot"] != "in front of face"])
             on = ON_IT.search(x.get("say") or "")
             on = on and SAID_AS.get(on.group(1).lower(), on.group(1).lower())
             if on in FURNITURE.get(place, {}):                     # "waking up on your couch": on it, not on the floor in front of it
@@ -747,7 +750,7 @@ def carry(scenes):
                     _entry(world, "pizza slice", place, held=c["who"])
             for c in cast:                                         # the page he carried has words now that he shows it
                 w = world.get(c["holds"])
-                if w and c["holds"] in ("paper", "notice") and c.get("text") and w.get("held") in (None, c["who"]):
+                if w and c["holds"] in ("paper", "notice") and c.get("text") and (w.get("held") in (None, c["who"]) or w["held"] not in here and labels.words(c["text"]) != labels.words(w.get("text"))):
                     w["text"] = c["text"]
             for c in cast:                                         # a thing somebody holds isn't somewhere else too, and doesn't vanish from the hand
                 if c.get("phone"):
@@ -886,6 +889,9 @@ def _brought(pose, before, s):
     first = s["shots"][0] if s["shots"] else None
     if first and before == s["place"]:                              # nobody gets up between two shots to sit down in the same chair again
         out.update({who: p for who, p in pose.items() if who not in out and relations.stays(p, first)})
+    if first and before != s["place"]:                              # he takes him along up there: nobody climbs down and is hoisted up again on the way (cartoon 62, shot 16)
+        again = [relations.pair(a) for a in first.get("action") or [] if relations.pair(a)]
+        out.update({who: dict(p, place=s["place"]) for who, p in pose.items() if relations.pair(p) in again})
     if first and before and (before == "street") != (s["place"] == "street") and s["place"] not in ("town", "space", "rooftop") and not FREED.search(first.get("say") or ""):
         here = {c["who"]: c for c in first["cast"]}
         for who, p in pose.items():
@@ -964,7 +970,9 @@ def _after(a, world, pose, place, here):
         _entry(world, what, place, text=a["text"])
     if what in world:
         world[what].pop("over", None), world[what].pop("hidden", None)
-    if do in ("pick up", "tear off"):
+    if do == "tear off" and "fall" in str(a.get("ends")):
+        _entry(world, what, place, held=None, on=None, spot="floor")
+    elif do in ("pick up", "tear off"):
         _entry(world, what, place, held=who, on=None)
     elif do == "shake" and rattles(to):
         _entry(world, to, place, held=who, on=None)
@@ -1974,7 +1982,7 @@ def tear_off(S, a, t, end, place):
     if owner and not worn:
         return having.snatch(S, a, t, end, owner)
     if worn == who or S.has.get(who) == kind:                       # off their own chest
-        _has_off(S, who, kind, t, end)
+        _has_off(S, who, kind, t, end, "fall" in str(a.get("ends")) and S.n > 1.4, place)
         return
     grows = next((q for q in (*S.objects.values(), *S.props) if q["kind"] == a.get("of")), None) if not worn else None
     if grows:                                                       # it's still on the plant, on the side they stand: a leaf stood on the rug beside it (story 51)
@@ -1999,8 +2007,10 @@ def tear_off(S, a, t, end, place):
     S.has[who] = kind
 
 
-def _has_off(S, who, kind, t, end):
+def _has_off(S, who, kind, t, end, falls=False, place=""):
     x, y = S.at(who)
+    if falls:
+        fall = end = t + (end - t) * .55
     grab = t + (end - t) * .45
     S.go(who, [[0, x, y, 6]])
     S.hand(who, "R", (t, None), (grab, _b(-.1, -.32, .98)), (grab + .06, _b(-.1, -.32, .98)), (end, _b(-.34, -.4, 1.05)))
@@ -2008,6 +2018,8 @@ def _has_off(S, who, kind, t, end):
     S.touch(grab + .04, who, "R", kind, on=who)
     S.see += [(x, y, 1.6), (x, y, .7), (x - .8, y, 1), (x + .3, y, 1)]
     S.has[who] = kind
+    if falls:                                                       # ripped off and thrown on the floor, where it lies until somebody picks it up
+        drop(S, {"who": who, "do": "drop", "what": kind, "to": None, "ends": "", "word": ""}, fall, S.n - .05, place)
 
 
 def put_on(S, a, t, end, place):
@@ -2837,7 +2849,7 @@ def drop(S, a, t, end, place):
     side = 0 if hand == "both" else -.24 if hand == "R" else .24
     low = (.03 if size(kind)[3] else size(kind)[1] / 2 + .01) + _snow(S)
     spot = (x + side * 1.25, y - .52, low)
-    S.event(kind, go, "fly", to=[round(v, 3) for v in spot], secs=round(down - go, 3), arc=.03, spin=1.57, land=[round(v, 3) for v in (spot[0] - .06, spot[1] - .04, low)], flat=1.57 if size(kind)[2] < .5 else 0)
+    S.event(kind, go, "fly", to=[round(v, 3) for v in spot], secs=round(down - go, 3), arc=.03, spin=-1.45 if kind == "notice" else 1.57, land=[round(v, 3) for v in (spot[0] - .06, spot[1] - .04, low)], flat=-1.45 if kind == "notice" else 1.57 if size(kind)[2] < .5 else 0)      # with its words up
     if kind in ("glass", "bottle", "vase", "cake"):
         S.event(kind, down, "break", way=1)
     S.contacts.append({"t": round(max(.02, go - .04), 3), "who": who, "with": hand if hand != "both" else "R", "what": kind, "at": None, "own": True})
@@ -2907,7 +2919,7 @@ def kiss(S, a, t, end, place):
     wide, deep, high, mid = (v * S.objects[to]["size"] for v in size(to))
     h = S.h(who)
     lips = 1.31 * h
-    tall = {"hammer": .21, "knife": .12, "bottle": .1, "sign": .3}.get(to, .02) * S.objects[to]["size"]      # from the hand to the part that gets the kiss
+    tall = {"hammer": .21, "knife": .12, "bottle": .1, "sign": .3, **({"paper": .32} if S.objects[to].get("text") else {})}.get(to, .02) * S.objects[to]["size"]      # from the hand to the part that gets the kiss
     plan = fit([("lift", .5, .25, False), ("kiss", .7, .4, False), ("after", .3, .12, True)], end - t, None if a.get("at") is None else max(.2, min(end - t - .4, a["at"] - t + .35)))
     a0, a1, a2 = t + plan["lift"][0], t + plan["lift"][1], t + plan["kiss"][1]
     for s in ("R", "L") if hand == "both" else ("R",):
