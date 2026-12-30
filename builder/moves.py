@@ -307,15 +307,19 @@ def _in_hand(S, a, r, t, end):
     from builder import action
     who, kind = a["who"], a["to"]
     o = S.objects[kind]
-    o["events"] = [e for e in o["events"] if e.get("by") != who]
+    took = next((e["t"] for e in o["events"] if e.get("by") == who and e["t"] > .05), None)      # they were only just given it: this comes after that. "Give me that paper, I'll sign it": the giver kept it (cartoon 54, shot 33)
+    if took is None:
+        o["events"] = [e for e in o["events"] if e.get("by") != who]
     b = S.beats(who)
-    b.pop("R", None), b.pop("L", None)
+    if took is None:
+        b.pop("R", None), b.pop("L", None)
+    t = max(t, took + .2) if took else t
     both, extra, _ = action._grip(S, who, kind, "L")
     high, mid = (v * o["size"] for v in action.size(kind)[2:])
     big = both == "both"
-    S.event(kind, 0, "held", by=who, hand="L", **({**extra, "mode": "up", "off_by": [-.1, -.04, -mid]} if big else extra))
+    S.event(kind, t if took else 0, "held", by=who, hand="L", **({**extra, "mode": "up", "off_by": [-.1, -.04, -mid]} if big else extra))
     hold = action._b(.16, -.42, .98) if big else action._b(.1, -.42, 1.02)
-    S.hand(who, "L", (0, hold), (S.n, hold))
+    S.hand(who, "L", *([(t + .1, hold)] if took else [(0, hold)]), (S.n, hold))
     if not b.get("root") and not b.get("seat"):
         perform.still(S, who, min(end, t + .2))
     up = .1 if kind in ("paper", "notice") or not big and high > .3 else 0      # a sheet reaches up from the hand

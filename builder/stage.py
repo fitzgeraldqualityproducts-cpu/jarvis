@@ -478,7 +478,11 @@ def carry(scenes):
                 old = was["things"].get(key)
                 things.append(dict(t, before=min(old["size"], t["size"]) if old and t["kind"] == "papers" else old["size"] if old else 0, start=0 if old else .12))
                 seen.add(key)
+            planned = len(things)
             things += [dict(t, before=t["size"], start=0, enters="") for key, t in was["things"].items() if key not in seen]
+            things = lasting.hush(lasting.one_crowd(things, planned), before, was)
+            if any(t["kind"] in ("crowd", "line") for t in things[:planned]):      # they stand somewhere else now
+                was["things"] = {key: t for key, t in was["things"].items() if key[0] != "crowd"}
             for t in things:
                 if _stays(t["kind"]):
                     was["things"][(t["kind"], None if t["kind"] in WHOLE else t["spot"])] = t
@@ -766,7 +770,7 @@ def _order(shot, place, night, seconds, out, seed=0):
             p["scale"] = relations.TINY[c["size"]]
         if c.get("dressed"):                                        # wound in toilet paper since an earlier shot
             color, shade = relations.MATERIALS[c["dressed"]]
-            p["wraps"] = [{"kind": c["dressed"], "color": color, "shade": shade}]
+            p["wraps"] = [{"kind": c["dressed"], "color": color, "shade": shade, **({"tight": True} if c.get("snug") else {})}]
         r = relations.bulge(c.get("belly"))
         if r:                                                       # a dog up the hoodie: a big belly, seen from the side
             p["bump"] = {"r": r, "alive": bool(relations.ALIVE.search(c["belly"]))}
@@ -925,6 +929,8 @@ def _order(shot, place, night, seconds, out, seed=0):
                 p["size"] = PHONE if message else max(p["size"], .9) if t["kind"] in SMALL else min(p["size"], .8)
         if t["kind"] in fix.get("near", ()):
             p["size"] = round(p["size"] * 2.2, 3)
+        if t.get("quiet"):
+            p["quiet"] = True
         if t["enters"]:
             p[t["enters"]] = True if t["enters"] in ("drops", "pops", "escapes") else (-7.0 if spot[0] < 0 else 7.0)
         props.append(p)
@@ -1079,6 +1085,9 @@ def _order(shot, place, night, seconds, out, seed=0):
     busy = {q for a in shot.get("action") or [] for q in (a.get("who"), a.get("to"))} if place not in ("town", "space") else set()      # whoever takes part in an action stays: it brings its own camera
     if reads and view == "medium":
         hand = reads["at"][0]                                       # somebody right behind the page would only be half a person
+        for c in cast:                                              # who the page is for stands on its other side: Gus was gone from the shot in which he hears what he signed (cartoon 54, shot 37)
+            if c is not reads and c["who"] not in busy and c["who"] in (shot.get("must") or {}).get("people", []) and hand - 1.3 < c["at"][0] < hand:
+                c["at"][0], c["turn"] = round(hand + .95, 3), -38
         cast = [c for c in cast if c is reads or c["who"] in busy or not hand - 1.3 < c["at"][0] < hand]
         back, side = max(back, 1.15), -.2                           # the page is in the hand on the left of the picture
     beside = next((p for p in props if p["kind"] == "printer" and p["size"] > .5), None)

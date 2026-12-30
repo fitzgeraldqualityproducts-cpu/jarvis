@@ -14,6 +14,15 @@ WALKS = re.compile(r"\b(?:walk|step|stroll|come|came|climb|march|storm|sneak|tip
 BY_CAR = re.compile(r"\b(?:cars?|trucks?|vans?|driv\w*|drove|crash\w*|smash\w*|floors? it|ram\w*|plow\w*)\b", re.I)
 
 
+ELSEWHERE = re.compile(r"\b(?:rest|nursing|retirement|care|old folks'?) home\b|\b(?:hospital|hotel|motel|prison|jail|cell|cabin|shelter|(?:new|other|own|someone else's|neighbou?r's) (?:flat|apartment|house|home|place))\b", re.I)
+SET_DOWN = re.compile(r"\b(?:is |gets? |climbs? |jumps? |slides? |hops? |steps? |has (?:got|climbed|jumped) )?(?:down|off) (?:from |of )?(?:\w+'s |his |her |their |your )?(?:shoulders|back|arms)\b|\b(?:sets?|puts?|has set|has put|lowers?|drops?) (?:\w+ ){1,2}(?:back )?(?:down\b|on (?:his|her|their|your) (?:own )?feet)|\bback on (?:his|her|their) (?:own )?feet\b", re.I)
+RIDES_ON = ("stand", "walk", "run", "sneak", "stagger", "stumble", "carry", "hold", "hips", "carried", "sit", "scream", "gasp", "startle", "cry", "laugh")
+BENT = re.compile(r"\bbent (?:in half|over|double|in two)\b|\bhunch(?:ed|es|ing)?\b(?! (?:that|is|was))|\bdoubled over\b|\bback (?:goes|went|just went) (?:crack|pop|out|snap)\b|\b(?:crack|pop|snap) (?:goes|went) (?:your|his|her) back\b|\b(?:throws?|threw|puts?) (?:your|his|her) back out\b", re.I)
+CRACKS = re.compile(r"\b(?:crack|pop|snap|throws?|threw|goes|went)\b", re.I)
+UPRIGHT = re.compile(r"\b(?:straight(?:en\w*|s? up)|stands? (?:up )?(?:straight|tall)|good as new|fix(?:es|ed) (?:your|his|her) back|cracks? (?:it|you|him|her|(?:your|his|her) back) back|later|tomorrow|next (?:day|morning|week|month|year))\b", re.I)
+SWADDLED = re.compile(r"\b(?:tight\w*|tuck\w*|swaddl\w*|bundl\w*|burrito|cocoon|pinn?ed|like a baby|rolled up)\b", re.I)
+
+
 def _home(place):
     """The plain name of a room: "bare living room" is the living room."""
     return SAME_ROOM.sub("", str(place).replace("_", " ").strip())
@@ -23,13 +32,16 @@ def rooms(scenes):
     """The same scenes, with one look for one room. The bare one next to the furnished one is another flat for whoever watches."""
     from builder import stage
     known, first = stage.places(), {}
+    other = lambda s: s["place"].replace("_", " ") != _home(s["place"]) and any(ELSEWHERE.search(f"{x.get('say') or ''} {x.get('shows') or ''} {x.get('joke') or ''}") for x in s["shots"])      # noqa: E731    the bare room of the rest home isn't his living room (cartoon 54, shots 40 and 41)
     for s in scenes:                                                # the furnished one, when the story has it anywhere
+        if other(s):
+            continue
         name = _home(s["place"])
         if name not in first or s["place"].replace("_", " ") == name:
             first[name] = s["place"]
     out = []
     for s in scenes:
-        to = first[_home(s["place"])]
+        to = s["place"] if other(s) else first[_home(s["place"])]
         if to != s["place"] and to in known:
             spots = known[to]["spots"]
             s = dict(s, place=to, shots=[dict(x, cast=[dict(c, spot=c["spot"] if c["spot"] in spots else "middle") for c in x["cast"]],
@@ -125,3 +137,120 @@ def parked(o, S, spots, wide=.95):
     x, y = (S.wall["x"], action.WALL_Y) if S.wall else (spots.get("wall") or (-1.75, 1.93))[:2]
     long = action.size(o["kind"])[0] * o["size"]
     o["at"], o["rot"], o["in_wall"] = [round(x, 3), round(y + long / 2 - min(wide, long * .4), 3), 0], [0, 0, 1.5708], True
+
+
+def ride_over(p, x, mine, other, acts):
+    """Is somebody off the other one's back or out of their arms again? The plan had the builder down at the door, and he sat on Gus's shoulders for four more shots, on top of everything that happened there
+    (cartoon 54, shots 17 to 20). True when the plan's picture says so, when the one below or on top does something of their own that can't be done like that, or when the plan has only one of them in it."""
+    if p["do"] not in ("carry", "get on") or not other:
+        return False
+    here = {c["who"]: c for c in x["cast"]}
+    if SET_DOWN.search(x.get("shows") or ""):
+        return True
+    top, low = here.get(mine), here.get(other)
+    if low and not top and low["does"] not in RIDES_ON:
+        return True
+    if any(a.get("who") == mine and (a["do"] in ("open", "close", "slam", "kick", "push", "drag", "climb on") or a.get("to") not in (None, mine, other)) and a.get("to") not in here for a in acts):
+        return True
+    arms = p["do"] == "carry" and "shoulder" not in str(p.get("ends") or "") and "back" not in str(p.get("ends") or "")
+    return bool(arms and any(a.get("who") == other and a["do"] in ("unfold", "open", "wrap", "sit", "attach", "throw", "pour") for a in acts))
+
+
+def one_crowd(things, new):
+    """The crowd of this shot, once: the plan's when it has one here (new = how many of the things are the plan's), else the one from before. People who stand in line are that crowd. In cartoon 54 a crowd on
+    the left and another at the back piled up on top of the line, the door and the couch."""
+    mine = [t for t in things[:new] if t["kind"] in ("crowd", "line")]
+    if any(t["kind"] == "line" for t in mine):
+        return [t for t in things if t["kind"] != "crowd"]
+    if not mine:                                                    # the latest one
+        old = [t for t in things if t["kind"] == "crowd"]
+        mine = old[-1:]
+    keep = {id(t) for t in mine if t["kind"] == "crowd"} if len(mine) < 3 else {id(mine[0])}
+    return [t for t in things if t["kind"] != "crowd" or id(t) in keep]
+
+
+def stoops(x, bent):
+    """The shot with who is bent over in it, for as long as the words don't straighten them: bent = {who: ...} from before, changed here. {who: "now" or "still"} goes into x["stoop"]."""
+    say, cast = x.get("say") or "", x["cast"]
+    here = [c["who"] for c in cast]
+    if UPRIGHT.search(say):
+        bent.clear()
+    for a in x.get("action") or []:                                 # carried or in bed the back is straight again
+        if a["do"] in ("carry", "get on", "lay", "lie", "wrap") and not a.get("kept"):
+            bent.pop(a.get("to"), None), bent.pop(a.get("who"), None)
+    m = BENT.search(say)
+    fresh = None
+    if m and here:
+        who = "gus" if "gus" in here and (re.search(r"\byour?\b", say, re.I) or len(here) == 1) else action._whom(say, here) or here[0]
+        if who not in bent:
+            fresh = who if CRACKS.search(m.group(0)) else None      # it happens now; else they are so already
+            bent[who] = True
+    now = {w: "now" if w == fresh else "still" for w in here if w in bent}
+    if not now:
+        return x
+    low = lambda d: bool(d and re.search(r"\b(?:back|bent|bend|hunch|stoop)\w*\b", d) and d not in ("lean back",))      # noqa: E731    a drawing of the same thing would bend them twice
+    out = []
+    for c in cast:
+        if c["who"] in now:
+            then = c.get("next")
+            c = dict(c, does="stand" if low(c["does"]) else c["does"], next=None if then and low(then.get("does")) else then)
+        out.append(c)
+    acts = [a for a in x.get("action") or [] if not (a.get("who") in now and a.get("to") == a["who"] and a["do"] in ("rub", "feel", "clutch", "scratch", "pat", "hold"))]      # the hand is on the back already
+    return dict(x, cast=out, stoop=now, action=acts)
+
+
+def swaddled(x, a):
+    """Is it a blanket so tight that the arms are in it?"""
+    return bool(a.get("what") == "blankets" and SWADDLED.search(f"{x.get('say') or ''} {a.get('ends') or ''} {x.get('shows') or ''} {x.get('deed') or ''}"))
+
+
+QUIET = re.compile(r"\b(?:crew|crowd|everyone|everybody|room|party|guests?|neighbou?rs|street|office|friends|they(?: all)?)(?: \w+){0,2} (?:goes?|went|gets?|falls?|is|are) (?:quiet|silent|still|dead silent)\b|\b(?:nobody|no one) (?:says|moves|laughs|claps)\b", re.I)
+LOUD = re.compile(r"\b(?:cheer\w*|part(?:y|ies)|clap\w*|applau\w*|scream\w*|yell\w*|dance\w*|roar\w*|chant\w*|laugh\w*|sing\w*|goes? (?:wild|nuts|crazy))\b", re.I)
+
+
+def hush(things, say, was):
+    """The crowd that goes quiet has its arms down and stands still, and stays so until it's loud again. It went on cheering through "the crew goes quiet" (cartoon 54, shot 28)."""
+    was["quiet"] = bool(QUIET.search(say) or was.get("quiet") and not LOUD.search(say))
+    return [{**{k: v for k, v in t.items() if k != "quiet"}, **({"quiet": True} if was["quiet"] and t["kind"] == "crowd" else {})} for t in things]
+
+
+SLAPS_FACE = re.compile(r"\b(?:face|forehead)\b", re.I)
+
+
+def own_hands(x):
+    """What somebody does to themselves and the plan has twice: a slap in their own face is the facepalm (it came out as a salute), and with both hands between the knees nobody feels their head too."""
+    acts, cast, here = [], [dict(c) for c in x["cast"]], {c["who"] for c in x["cast"]}
+    for a in x.get("action") or []:
+        c = next((c for c in cast if c["who"] == a.get("who")), None)
+        if c and a.get("to") == a["who"] and a["do"] == "slap" and SLAPS_FACE.search(f"{x.get('shows') or ''} {x.get('deed') or ''} {x.get('say') or ''}"):
+            c["next"] = {"does": "facepalm", "mood": None, "word": a.get("word") or ""}
+            continue
+        if c and a["do"] in ("poke", "touch", "tap") and a.get("to") in here - {a["who"]} and re.search(r"\bpoint(?:s|ing)?\b", x.get("say") or "", re.I) and "point" in (c["does"], (c.get("next") or {}).get("does")):
+            continue                                                # he points at them from where he stands, without a finger in their belly
+        if c and a.get("what") and a["do"] == "clutch" and c["holds"] == a["what"] and "pee dance" in (c["does"], (c.get("next") or {}).get("does")):
+            continue
+        if c and a.get("to") == a["who"] and a["do"] in ("feel", "rub", "pat") and "pee dance" in (c["does"], (c.get("next") or {}).get("does")):
+            continue
+        acts.append(a)
+    return dict(x, cast=cast, action=acts) if len(acts) != len(x.get("action") or []) else x
+
+
+def takes_seat(x, pose, place):
+    """Who sits, and the couch is where the plan has them: on it, not on the floor in front of it (cartoon 54, shots 11 and 13). Returns the action for each."""
+    out = []
+    for c in x["cast"]:
+        if c["does"] != "sit" or c["who"] in pose or any(c["who"] == a.get("who") and a["do"] in ("sit", "lie", "get on") or c["who"] == a.get("to") and a["do"] in ("carry", "land on", "push", "drag", "lay") for a in x.get("action") or []):
+            continue
+        near = [t["kind"] for t in x["things"] if t["kind"] in action.FURNITURE.get(place, {}) and t["kind"] in ("couch", "toilet") and t["spot"] == c["spot"]]
+        said = re.search(r"\b(?:on|onto|into|in) (?:the|his|her|your|gus's) (couch|sofa|toilet)\b", str(x.get("shows") or ""), re.I)
+        to = near[0] if near else action.SAID_AS.get(said.group(1).lower(), said.group(1).lower()) if said and any(q["does"] == "sit" for q in x["cast"]) else None
+        if to in action.FURNITURE.get(place, {}):
+            out.append({"who": c["who"], "do": "sit", "what": None, "to": to, "with": None, "ends": "", "text": "", "word": "", "kept": True, "by": None})
+    return out
+
+
+def uses_hands(scenes, say, who):
+    """Whether somebody does or holds anything from this shot on: then their arms stay out of the blanket. In cartoon 37 he hugs his box in it."""
+    rows = [x for s in scenes for x in s["shots"]]
+    at = next((i for i, x in enumerate(rows) if x.get("say") == say), 0)
+    return any(a.get("who") == who and not a.get("kept") for x in rows[at:] for a in x.get("action") or []) or any(c["who"] == who and c["holds"] for x in rows[at:] for c in x["cast"])

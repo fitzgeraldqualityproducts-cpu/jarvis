@@ -24,7 +24,7 @@ SAYS = {k: re.compile(v, re.I) for k, v in {
 ENDS = {"shiver": re.compile(r"\bwarm(?:s|ed|ing)? (?:\w+ )?(?:up|again)\b|\bfinally warm\b|\bthaw\w*|\bhot (?:bath|shower|chocolate|cocoa)\b|\bby the fire\b", re.I), "sweat": re.compile(r"\bcool(?:s|ed)? (?:down|off)\b", re.I),
         "wet": re.compile(r"\b(?:dries|dried|dry again|towel\w*)\b", re.I)}
 GETS_UP = re.compile(r"\b(?:stand\w*|stood|gets? up|got up|jump\w*|leap\w*|r[ua]n\w*|walk\w*|ris(?:e|es)|rose|go|goes|went|storm\w*|leav\w*|left|chas\w*)\b", re.I)
-KNEELS = re.compile(r"\b(?:on|to|onto) (?P<whose>your|his|her|their|both) (?:hands and )?knees\b", re.I)
+KNEELS = re.compile(r"(?<!bouncing )(?<!bounces )(?<!bounce )(?<!wobbles )(?<!wobbling )(?<!hopping )\b(?:on|to|onto) (?P<whose>your|his|her|their|both) (?:hands and )?knees\b", re.I)
 DROPS = re.compile(r"\b(?:drop|fall|fell|sink|sank|go|goes|went|get|got|collaps|crash|slump)\w*(?: \w+){0,2} (?:to|on|onto) (?:your|his|her|their|both) (?:hands and )?knees\b", re.I)      # it happens now, and that is what's to be seen
 RUNS_DOWN = re.compile(r"\b(?:cake|frosting|icing|cream|sauce|syrup|sweat|tears?|water|rain|milk|snot|nose|makeup|mascara|paint|glue|soup|gravy|ketchup|mustard|it)(?: (?:is|are|was|just|still|slowly))* (?:runs?|running|ran|drips?|dripping) (?:down|off|into|from)\b", re.I)
 UPPER = ("wave", "panic", "scream", "pour", "hold", "raise", "point", "facepalm", "shrug", "call", "announce", "cry", "laugh", "think", "nod", "shake head", "type", "cut", "eat", "swat", "throw", "drop", "look around", "reach", "stand", "hips", "knock",
