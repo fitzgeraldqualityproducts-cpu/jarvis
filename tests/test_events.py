@@ -84,6 +84,9 @@ def test_what_is_held_high_is_up_there_and_a_jump_stays_a_jump(tmp_path):
     o = _orders(_story(("living_room", grab, x)), tmp_path)[1]
     e = _held(o, "hammer")
     assert len(e) == 1 and _one(o, "gus")["beats"][e[0]["hand"]][-1][1]["b"][2] > 1.5
+    x = dict(_shot("screaming, it was me", (("gus", "middle", "raise"),), [{"who": "gus", "do": "pat", "to": "gus", "part": "chest"}]), deed="pounds his chest, the hammer held high")
+    o = _orders(_story(("living_room", grab, x)), tmp_path)[1]
+    assert _one(o, "gus")["beats"][_held(o, "hammer")[0]["hand"]][-1][1]["b"][2] > 1.5
     x = dict(_shot("you jump up and down", (("gus", "middle", "jump"),)), deed="jumps and waves the hammer high over his head")
     assert _one(_orders(_story(("living_room", grab, x)), tmp_path)[1], "gus")["does"] == "jump"
 

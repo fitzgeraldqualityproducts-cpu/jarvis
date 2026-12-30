@@ -238,8 +238,8 @@ def held_high(S, shot):
         kind = next((k for k, o in S.objects.items() if any(e["do"] == "held" and e.get("by") == who for e in o["events"])), None)
         if not kind or who in (shot.get("behind") or {}) or action.size(kind)[2] >= .6 or {"seat", "ride"} & set(c.get("beats") or {}):
             continue
-        if {c["does"], c.get("was"), (c.get("next") or [None])[0], (c.get("was_next") or [None])[0]} - {None, "stand", "scream", "gasp", "laugh", "nod", "shake head", "hips"}:
-            continue                                                # the jump, the wave or the pouring has the arm already
+        if {c["does"], c.get("was"), (c.get("next") or [None])[0], (c.get("was_next") or [None])[0]} - {None, "stand", "scream", "gasp", "laugh", "nod", "shake head", "hips", "raise", "cheer"}:
+            continue                                                # the jump, the wave or the pouring has the arms already
         k = re.escape(kind)
         if not re.search(rf"\b{k}\b (?:\w+ ){{0,3}}(?:high|raised|over (?:his|her|your) head)\b|\b(?:raised|high) {k}\b|\b{k} up\b|\b(?:rais|hold|lift)\w* (?:\w+ ){{0,2}}{k} (?:\w+ ){{0,2}}(?:high|up)\b", text, re.I):
             continue
