@@ -40,8 +40,9 @@ NOISES = {
     "helicopter": ("helicopter-rotor", "long", 3.5), "airplane": ("pass-jet", "long", 3.5), "train horn": ("train-horn", "long", 2.2),
     "gong": ("gong-hit", "long", 2.5), "drum roll": ("drum-roll", "long", 2.0), "whistle": ("whistle-person", "hit", 1.0),
     "bite": ("apple-bite", "hit", .6), "typing": ("typing", "long", 2.0), "footstep": ("step-wood", "step", .4), "ladder step": ("step-metal", "step", .45),
+    "pop": (None, "hit", .15),
 }
-MENU = [k for k, v in NOISES.items() if v[1] != "step"]         # steps are put in by code, one per foot
+MENU = [k for k, v in NOISES.items() if v[1] != "step" and k != "pop"]      # steps and the little pop of a kiss are put in by code
 LEVEL = {"hit": -7.0, "long": -13.0, "bed": -21.0, "step": -15.0}      # dB against the narration
 UNDER = {"hit": -3.0, "long": -5.0, "bed": -3.0, "step": -2.0}         # and this much less while somebody is speaking
 AGAIN = 5.0                                                     # seconds before the same noise is heard again
@@ -127,7 +128,7 @@ def cues(shots):
         there = set(kinds)
         if x.get("lamp") == "falls":
             asked.append((2, a + .5, "light bulb break"))
-        asked += [(2, a + t, noise) for t, noise in action.heard(x)]
+        asked += [(2, a + t, noise) for t, noise in action.heard(x) if noise in NOISES]      # a noise that isn't there is left out: it once stopped a whole drawn cartoon (56)
         busy = {q.get("who") for q in x.get("action") or []}
         for c in x["cast"]:
             if c["who"] in busy:                                    # what they do is heard above
@@ -176,6 +177,12 @@ def _alarm():
     return sum(np.sin(2 * np.pi * 2048 * k * t) / k for k in (1, 3, 5)) * np.convolve(on, np.ones(96) / 96, "same")
 
 
+def _pop():
+    """A kiss, or something small that lands: a short round pop."""
+    t = np.arange(int(RATE * .12)) / RATE
+    return np.sin(2 * np.pi * (380 * t + 2600 * t ** 2)) * np.minimum(1, t / .004) * np.exp(-t / .03)
+
+
 def _loud(x, window=.05):
     """How loud its loudest moment is (RMS)."""
     n = max(1, int(RATE * window))
@@ -190,7 +197,7 @@ def clip(noise):
     from clipper import media
     name = NOISES[noise][0]
     if name is None:
-        x = _alarm()
+        x = _pop() if noise == "pop" else _alarm()
     else:
         try:
             with tempfile.TemporaryDirectory() as d:
