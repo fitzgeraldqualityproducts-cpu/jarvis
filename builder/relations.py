@@ -726,6 +726,8 @@ def unwrap(S, a, t, end, place):
         return
     for w in c.get("wraps") or []:
         w["until"] = at
+        if w["kind"] in ("toilet paper", "bandages", "duct tape", "bubble wrap") and S.n - at > .5 and to not in S.rides:      # down it slides and lies round the feet: it was all gone in one blink (cartoon 64, shot 38)
+            w["falls"] = round(min(.6, S.n - at - .15), 3)
     x, y = S.at(to)
     if who == to or who not in S.cast:
         for s, q in (("R", -1), ("L", 1)):

@@ -620,7 +620,7 @@ BROKEN_DOOR = re.compile(r"\bdoor(?:way)? hole\b|\b(?:broken|smashed|fallen) doo
 def carry(scenes):
     """The scenes from stage.carry() with every thing that was moved, attached or broken still so in later shots. Each shot gets "world": the things that have a
     place and a state of their own in it, and its actions get "from": how things were when they began."""
-    from builder import acted, aimed, events, gestures, hauling, having, labels, lasting, stays
+    from builder import acted, aimed, events, gestures, goeson, hauling, having, labels, lasting, stays
     prior = last = None
     world, out, pose, scenes, wears = {}, [], {}, _two_of_them(scenes), {}
     bent, snug = {}, set()                                          # who can't stand upright any more, and who is wound up so tight that the arms are in it
@@ -639,6 +639,7 @@ def carry(scenes):
             world, pose, wears = copy.deepcopy(real)
             gestures.before_it(world, s)
             aimed.earlier(world, s)
+            goeson.before_it(wears, s)
         place, shots = s["place"], []
         acted.put_away(world, s)
         prior = prior if last == place else None                   # the shot before, when it was in here
@@ -653,7 +654,7 @@ def carry(scenes):
             prior = x = events.meant(x, prior, s["shots"][i + 1] if i + 1 < len(s["shots"]) else None)
             x = having.meant(hauling.meant(stays.meant(x, world, before, place), world, place), world, before, place)
             x = gestures.one_door(gestures.meant(x, place), world)
-            prior = x = having.ends(aimed.meant(x, world, place))
+            prior = x = having.ends(goeson.meant(aimed.meant(x, world, place)))
             x = lasting.not_again(lasting.walks_in(x, (world.get("hole") or {}).get("place") == place), world, pose, place)
             for who in [w for w, when in (x.get("stoop") or {}).items() if when == "now"]:      # what they had falls down: both hands go to the back
                 for w in world.values():
@@ -1370,7 +1371,7 @@ def direct(order, shot, seconds, spots, place):
     acts, world = shot.get("action") or [], [dict(w) for w in shot.get("world") or []]
     calling = {c["who"] for c in order["cast"] if c.get("phone")}
     world = [w for w in world if not (w["kind"] == "phone" and w.get("held") in calling)]      # it's at their ear, drawn with them
-    from builder import acted, aimed, events, gestures, hauling, having, lasting, stays
+    from builder import acted, aimed, events, gestures, goeson, hauling, having, lasting, stays
     if not acts and not world and not shot.get("stoop") and not any(shot.get(k) for k in events.MARKS):
         return order
     S = _Scene(order, shot, seconds, place)
@@ -1600,11 +1601,13 @@ def direct(order, shot, seconds, spots, place):
     events.people_around(S, order, shot)
     events.under_hole(S, order, shot)
     aimed.after(S, order, shot, acts)
+    goeson.after(S, order, shot, acts)
     if S.decks:
         order["decks"] = S.decks
     order["contacts"] = [dict(q, t=min(q["t"], round(seconds - .02, 3))) for q in S.contacts]
     _camera(S, order, dict(shot, fix={}, view=None) if shot.get("street_clock") else shot, acts, place)
     aimed.framed(S, order, shot)
+    goeson.framed(S, order, shot)
     return order
 
 
