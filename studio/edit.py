@@ -203,7 +203,7 @@ def overlay(scene):
             else:
                 i["frac"] = round(max(0.015 if times else 0.04, i["v"] / top), 3)
             i["text"] = "" if i.pop("hide", False) else (
-                f"{_fmt(i['v'])} {unit.split()[0] if times else unit}".strip())        # hidden: a value nobody says
+                f"{_fmt(i['v'])} {unit.split()[0] if times else rules.unit_for(i['v'], unit)}".strip())        # hidden: a value nobody says
             i["top"] = i["v"] == top
         return {"kind": "bars", "items": items, "log": log, **OVERLAY,
                 "note": "log scale" if log and t != "scale" else ""}

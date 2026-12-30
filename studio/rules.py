@@ -924,6 +924,39 @@ def times_unit(unit):
     return re.match(r"(?:times|x)(?:\s|$)", _t(unit).lower()) is not None
 
 
+_ONE = {"feet": "foot", "people": "person", "men": "man", "women": "woman", "children": "child", "lives": "life",
+        "leaves": "leaf", "halves": "half", "teeth": "tooth", "mice": "mouse"}
+_NOT_PLURAL = {"times", "celsius", "always", "species", "series", "news", "hertz", "gas", "lens", "canvas", "perhaps"}
+
+
+def unit_for(value, unit):
+    """The unit as it reads after this value: "8 trips (about)" but "1 trip (about)" (Short 139, 2026-12-29: the card said
+    "1 trips"). Only the thing counted changes: "school buses" -> "school bus", "miles per hour" -> "mile per hour"."""
+    unit = _t(unit)
+    try:
+        if float(str(value).replace(",", "")) != 1:
+            return unit
+    except (TypeError, ValueError):
+        return unit
+    m = re.match(r"[A-Za-z][A-Za-z-]*(?: (?!(?:per|of|a|an|to|in|on|from|at|for|as|with|and|or|away|across|long|wide|tall|high|"
+                 r"deep|farther|further)\b)[A-Za-z][A-Za-z-]*)*", unit)
+    if not m:
+        return unit
+    head, _, last = m.group(0).rpartition(" ")
+    low = last.lower()
+    if low in _ONE:
+        one = _ONE[low]
+    elif low in _NOT_PLURAL or len(low) < 4 or not low.endswith("s") or low.endswith(("ss", "us", "is")):
+        return unit
+    elif low.endswith("ies") and len(low) > 5:
+        one = last[:-3] + "y"
+    elif low.endswith(("ches", "shes", "sses", "xes", "buses")):
+        one = last[:-2]
+    else:
+        one = last[:-1]
+    return f"{head} {one}".strip() + unit[m.end():]
+
+
 def heard_only(line, scene, before=""):
     """(scene, notes): the scene with every number the narrator hasn't said yet (in `line` or in `before`, the
     lines already heard) taken off the screen. A number card or equation whose answer isn't said becomes a plain
