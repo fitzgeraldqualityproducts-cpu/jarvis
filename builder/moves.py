@@ -23,6 +23,7 @@ NOW = tuple(dict.fromkeys(TO_THINGS + TO_PEOPLE))
 MOST_STEPS = 8
 ROUNDS = 6                      # times "again" goes round at most
 READY = {"me": [.24, .34, 1.1]}
+WIDE = {"brother": .16, "boss": .13, "astronaut": .1, "cop": .04, "worker": .04}      # how much further out than Gus's their front is, in metres (blender_worker's "belly" and "height")
 
 
 def _on(along, high, off=0.0):
@@ -62,7 +63,7 @@ OWN = {
     "slap": {"about": "a slap across the face", "said": "slaps", "after": "they stumble from the slap", "to": "person", "words": 3, "like": ["swat"],
              "steps": [{"secs": .4, "right": _me(.62, .1, 1.5), "lean": -6}, {"secs": .12, "right": _on(-.75, .9), "lean": 6, "now": "stumbles"}, {"secs": .4, "right": _me(-.2, .45, 1.2)}]},
     "shake hands with": {"about": "two people shake hands", "said": "shakes hands with", "after": "they shook on it", "to": "person", "words": 5, "like": ["reach"],
-                         "steps": [{"secs": .4, "right": _on(-.8, .6, .27)}, {"secs": .14, "right": _on(-.8, .66, .27)}, {"secs": .14, "right": _on(-.8, .55, .27)}], "again": [1, 2], "both": True, "far": .96},
+                         "steps": [{"secs": .4, "right": _on(-.8, .6, .2)}, {"secs": .14, "right": _on(-.8, .66, .2)}, {"secs": .14, "right": _on(-.8, .55, .2)}], "again": [1, 2], "both": True, "far": .86},
     "lean on": {"about": "holds a door, box or thing shut or up with both hands and all their weight", "said": "leans on", "after": "they push against it with all their weight", "to": "thing", "words": 4, "like": ["shove"],
                 "steps": [{"secs": .4, "right": _on(-.3, .66), "left": _on(-.8, .6), "lean": 14}, {"secs": .22, "lean": 18, "now": "hit"}, {"secs": .22, "lean": 12}], "again": [1, 2]},
     "lift": {"about": "lifts a thing with both arms, up over the head", "said": "lifts", "after": "they hold it up high", "to": "thing", "words": 5, "like": ["pick up", "raise", "carry"],
@@ -207,7 +208,7 @@ def _rounds(r, secs):
 HEADS = ("head", "forehead", "face", "cheek", "mouth", "ear", "neck")
 
 
-def _target(S, to, place, k, far, part=None, reference=.74):
+def _target(S, to, place, k, far, part=None, reference=.74, belly=True):
     """(a function from "on" to a hand key, where they stand, the middle of it, its half width)."""
     from builder import action
     if to in S.cast:
@@ -223,12 +224,12 @@ def _target(S, to, place, k, far, part=None, reference=.74):
             if part:                                                # "his forehead": there, and around it as the recipe moves
                 a, high = math.radians(90 * max(-1, min(1, perform.PARTS[part][2] + (along + .4) * .4))), perform.PARTS[part][1] + (high - reference) * .5
             r = .235 if high < .82 else .2
-            if S.cast[to].get("bump") and part in (None, "belly"):      # the belly is in the way, and it's what they mean
+            if belly and S.cast[to].get("bump") and part in (None, "belly"):      # the belly is in the way, and it's what they mean
                 a, high, r = 0, .58, .22 + S.cast[to]["bump"]["r"]
             return {"p": to, "at": [round(-k * math.sin(a) * (r + off), 3), round(-math.cos(a) * (r + off), 3), round(min(1.0, high) * h + down, 3)]}
         if seat and down:
             return on, (x + k * (.52 if seat["kind"] == "tub" else .76), y - (.72 if seat["kind"] == "tub" else .24)), (x, y, .8 * h + down), .2
-        return on, (x + k * (far + (.2 if S.cast[to].get("bump") and part in (None, "belly") else 0)), y - .02), (x, y, .8 * h), .2
+        return on, (x + k * (far + (.2 if belly and S.cast[to].get("bump") and part in (None, "belly") else 0)), y - .02), (x, y, .8 * h), .2
     (x, y, _), half = action._surface(S, to, .5, place)
     base = 0 if to in action.WALLED else S.objects[to]["at"][2] if to in S.objects else action.FURNITURE.get(place, {}).get(to, (0, 0, 0))[2]
     high = action.size(to)[2] * (S.objects[to]["size"] if to in S.objects else 1)
@@ -374,7 +375,10 @@ def play(S, a, t, end, place):
         _tucked(S, who)                                             # the finger that points isn't behind the letter in the same hand (cartoon 47, shot 47)
     k = action._side(S, who, x)
     where = a.get("part") or ("shoulder" if person and a["do"] in ("pat", "tap") and not S.cast[to].get("bump") and not (S.cast[to].get("beats") or {}).get("seat") else None)      # a pat landed on the mouth of whoever is smaller (cartoon 37, shot 35)
-    on, stand, middle, half = _target(S, to, place, k, r.get("far") or (.72 if where == "shoulder" else .66), where, next((s["right"]["on"][1] for s in r["steps"] if "on" in (s.get("right") if isinstance(s.get("right"), dict) else {}) and s["right"]["on"][2] <= .02), .74))
+    wide = WIDE.get(to, 0) * S.cast[to].get("scale", 1) if person and r.get("both") else 0
+    on, stand, middle, half = _target(S, to, place, k, (r.get("far") or (.72 if where == "shoulder" else .66)) + wide, where, next((s["right"]["on"][1] for s in r["steps"] if "on" in (s.get("right") if isinstance(s.get("right"), dict) else {}) and s["right"]["on"][2] <= .02), .74), belly=not r.get("both"))      # two hands that meet do so between them: with a big belly there his hand lay on it and no hand came (tryout sheet, 2026-12-30)
+    if wide:                                                        # in front of a big belly, not on it
+        plain, on = on, lambda along, high, off: plain(along, high, off + wide)
     if person and (S.cast[to].get("beats") or {}).get("seat"):
         k = 1
     long = {"hammer": .22, "pan": .3, "bottle": .2, "knife": .2}.get(tool, max(0.0, min(.6, max(action.size(tool)[:3]) * .5)) if tool else 0)
@@ -449,10 +453,14 @@ def play(S, a, t, end, place):
     if r.get("both") and person:                                    # the other one's hand comes to meet it
         S.beats(to)
         S.go(to, [[0, *S.at(to), k * 62]])
-        S.hand(to, "R", *[(q[0], {"w": [round(S.at(to)[0] + q[1]["at"][0] * .88, 3), round(S.at(to)[1] + q[1]["at"][1], 3), round(q[1]["at"][2], 3)]} if q[1] and "at" in q[1] else None) for q in keys["R"]])
+        S.hand(to, "R", *[(q[0], {"w": [round(S.at(to)[0] + q[1]["at"][0], 3), round(S.at(to)[1] + q[1]["at"][1], 3), round(q[1]["at"][2], 3)]} if q[1] and "at" in q[1] else None) for q in keys["R"]])
     if shifts and not gave and "beats" not in S.cast[to]:
         S.cast[to]["shift"] = [[round(max(0, shifts[0][0] - .15), 3), 0, 0], *shifts, [round(min(S.n, shifts[-1][0] + .25), 3), 0, 0]]
-        S.cast[to]["reel"] = [[r[0], -k * (.16 if abs(r[1]) > .06 else .04) if r[1] else 0] for r in S.cast[to]["shift"]]
+        if any(q.get("now") == "shake" for q in r["steps"]):         # shaken: back and forth under the hands. Leaning away the whole time, the hands hung in the air in front of them (cartoon 63, shots 36 and 37)
+            S.cast[to]["shift"] = [[q[0], q[1] * 1.6, 0] for q in S.cast[to]["shift"]]
+            S.cast[to]["reel"] = [[q[0], round(-k * q[1] * .9, 3)] for q in S.cast[to]["shift"]]
+        else:
+            S.cast[to]["reel"] = [[r[0], -k * (.16 if abs(r[1]) > .06 else .04) if r[1] else 0] for r in S.cast[to]["shift"]]
         S.see.append((middle[0] - k * .5, middle[1], 1.6 * S.h(to)))
         S.cast[to].setdefault("then", ["disbelief", round(shifts[0][0], 2)])
     S.look(who, (0, list(middle)))

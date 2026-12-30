@@ -2476,9 +2476,10 @@ def drag(S, a, t, end, place):
     from builder import acted
     if acted.by_the_collar(S, a, t, end):
         return
-    if to in S.cast:
+    person = to in S.cast
+    if person:                                                      # by the arm, at arm's length: with both hands on the chest it was a hug (tryout sheet, 2026-12-30)
         x, y = S.at(to)
-        half, z = .2, .95 * S.h(to)
+        half, z = .42 + moves.WIDE.get(to, 0) * S.cast[to].get("scale", 1), .98 * S.h(to)
     else:
         (x, y, z), half = _surface(S, to, None, place)
         y, z = y + size(to)[1] / 2, min(z, .9)
@@ -2488,11 +2489,13 @@ def drag(S, a, t, end, place):
     plan = fit([("go", .4, .1, True), ("grab", .35, .22, False), ("drag", 1.2, .55, False)], end - t)
     _path(S, who, stand, turn, t, t + plan["grab"][0] + .04, .6)
     at, stop = t + plan["grab"][1], t + plan["drag"][1]
-    far = min(.75, .8 * (stop - at))
+    far = min(1.0 if person else .75, .8 * (stop - at))
     S.go(who, [[at + .05, *stand, turn], [stop, stand[0] + k * far, y, turn]])
     for s, q in (("R", -.07), ("L", .07)):
-        goal = {"p": to, "at": [k * half * .9, q if k < 0 else -q, z]} if to in S.cast else _w(x + k * half, y + (q if k < 0 else -q), z)
-        S.hand(who, s, (t + plan["grab"][0], None), (at, goal), (stop, goal if to in S.cast else _w(x + k * half + k * far, y + (q if k < 0 else -q), z)))
+        goal = {"p": to, "at": [k * half * .9, (q if k < 0 else -q) - .12, z]} if person else _w(x + k * half, y + (q if k < 0 else -q), z)
+        S.hand(who, s, (t + plan["grab"][0], None), (at, goal), (stop, goal if person else _w(x + k * half + k * far, y + (q if k < 0 else -q), z)))
+    if person and not S.beats(to).get("R"):                         # the arm they're pulled by
+        S.hand(to, "R", (t + plan["grab"][0], None), (at, _w(x + k * half * .9, y - .12, z)), (stop, _w(x + k * half * .9 + k * far, y - .12, z)), (S.n, _w(x + k * half * .9 + k * far, y - .12, z)))
     S.beats(who)["lean"] = [[at, 0], [at + .25, -.3], [stop, -.26]]
     if to in S.cast:
         c = S.cast[to]
@@ -2919,7 +2922,7 @@ def kiss(S, a, t, end, place):
     wide, deep, high, mid = (v * S.objects[to]["size"] for v in size(to))
     h = S.h(who)
     lips = 1.31 * h
-    tall = {"hammer": .21, "knife": .12, "bottle": .1, "sign": .3, **({"paper": .32} if S.objects[to].get("text") else {})}.get(to, .02) * S.objects[to]["size"]      # from the hand to the part that gets the kiss
+    tall = {"hammer": .21, "knife": .12, "bottle": .1, "sign": .3, "paper": .1, "notice": .08}.get(to, .02) * S.objects[to]["size"]      # from the hand to the part that gets the kiss
     plan = fit([("lift", .5, .25, False), ("kiss", .7, .4, False), ("after", .3, .12, True)], end - t, None if a.get("at") is None else max(.2, min(end - t - .4, a["at"] - t + .35)))
     a0, a1, a2 = t + plan["lift"][0], t + plan["lift"][1], t + plan["kiss"][1]
     for s in ("R", "L") if hand == "both" else ("R",):
