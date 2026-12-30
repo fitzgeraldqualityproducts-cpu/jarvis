@@ -5,7 +5,7 @@ smashed door with a pink wall around it, "you run out" somebody hidden behind th
 words of the shot say what is meant, so everything here goes by them, for any story. No Claude calls."""
 import re
 
-from builder import acted, action, perform
+from builder import acted, action, aimed, perform
 
 POINTS = re.compile(r"\bpoint(?:s|ing)?\b|\b(?:jabs?|jerks?|thrusts?) (?:a|an|his|her|their|your|one) (?:\w+ )?(?:finger|thumb|arm)\b|\bthumb (?:over|toward)|\b(?:sweeps?|flings?|throws?|shoots?|swings?) (?:\w+ ){0,3}arms? (?:\w+ ){0,3}(?:out|at|toward|to)\b|\bpresent(?:s|ing)? (?:the|an?|somebody|someone|nobody)\b", re.I)
 BECKONS = re.compile(r"\bbeckon\w*|\bwav(?:es?|ing) (?:\S+ ){0,3}(?:in|over|closer|inside)\b|\bcalls? (?:\S+ ){1,3}(?:in|over)\b", re.I)
@@ -148,6 +148,8 @@ def acts(S, a, t, end, place):
         return False
     if a.get("aim") == "call" and a["to"] in S.cast:
         call_over(S, a, t, end)
+    elif a.get("aims_at"):
+        aimed.point(S, a, t, end)
     elif a.get("aim"):
         aim(S, a, t, end, place)
     elif a.get("way") and S.wall:

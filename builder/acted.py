@@ -313,7 +313,7 @@ def points_down(S, shot, doing):
     while t < S.n - .1 and len(rows) < 12:
         rows += [(t, dict(low, swing=1)), (t + .2, up)]
         t += .42
-    side = "R" if any(q.get("by") == who and q.get("hand") == "L" for o in S.objects.values() for q in o["events"]) else "L"      # the hand that has nothing in it
+    side = "R" if any(q.get("by") == who and q.get("hand") == "L" for o in S.objects.values() for q in o["events"]) or S.at(who)[0] > .5 else "L"      # the hand that has nothing in it, and is in the picture
     S.beats(who).pop(side, None)
     S.cast[who].update(does="stand", next=None)
     S.cast[who].pop("next")

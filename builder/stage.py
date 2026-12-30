@@ -452,11 +452,12 @@ def carry(scenes):
     out, left, before, nights = [], {}, "", {}
     held = {}                                                       # what everybody has in their arms, for when one hand takes a phone
     dirty = {}                                                      # who is covered in what, until they're washed or it's another day
-    from builder import lasting, relations
+    from builder import aimed, lasting, relations
     for s in relations.one_tv(relations.sliced(_on_the_lawn(_evening(lasting.settled(scenes))))):
         real, had = (left, dirty, held), aside(s)
         if had:                                                     # a memory or a fear: it changes nothing in what comes after
             left, dirty, held = copy.deepcopy(real)
+            aimed.before_smoke(left, s)
         jump = nights.get(s["place"], s.get("night")) != s.get("night")
         nights[s["place"]] = s.get("night")
         if not had and out and out[-1]["place"] != s["place"] and s["place"] in left:      # people don't stand there all night: who isn't in the plan again has gone home (cartoon 62, shots 33 to 44)
@@ -688,6 +689,8 @@ def order(shot, place, night, seconds, out, seed=0):
         made["without"] = sorted({*(made.get("without") or []), *hauling.ROOM_THINGS})
     if shot.get("gone"):                                            # he carried it away a moment ago
         made["without"] = sorted({*(made.get("without") or []), *shot["gone"]})
+    if shot.get("road_cone"):
+        made["road_cone"] = True
     hauling.unsaid(made, shot)
     stays.pages(made, shot)
     stays.walks_by(made, shot)

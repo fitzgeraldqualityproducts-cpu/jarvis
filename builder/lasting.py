@@ -5,11 +5,11 @@ the middle of the room, floated, was gone and came back; Gus was free, then the 
 with the wrong word on it. None of that is for the plan to decide, so it's settled here, before stage.carry() and action.carry() take over. No Claude calls."""
 import re
 
-from builder import action
+from builder import aimed, action
 
 SAME_ROOM = re.compile(r"^(?:bare|empty|emptied|cleared|messy|dark|small|big|tidy|clean|old|plain|gus's|your|the) ")
 CLEARED = re.compile(r"\b(?:tow\w*|drives? (?:off|away|out|home|back)|drove (?:off|away|out|home|back)|back\w* (?:it )?out|revers\w*|haul\w* (?:it )?(?:off|away)|repair\w*|patch\w*|fix\w*|plaster\w*|rebuil\w*|new wall|later|tomorrow|next (?:day|morning|week|month|year))\b", re.I)
-LIFTED = re.compile(r"\b(?:free|loose|lift\w*|pull\w* (?:you|him|her) out|get\w* (?:it |the \w+ )?off|got (?:it |the \w+ )?off|crawl\w* out|climb\w* out|stand\w* up|get\w* up|got up|roll\w* (?:it |the \w+ )off|dig\w* (?:you|him|her) out|later|tomorrow|next (?:day|morning|week))\b", re.I)
+LIFTED = re.compile(r"\b(?:free|loose|lift\w*|pull\w* (?:you|him|her) out|get\w* (?:it |the \w+ )?off|got (?:it |the \w+ )?off|crawl\w* out|climb\w* out|stand\w* up|get\w* up|got up|roll\w* (?:it |the \w+ )off|dig\w* (?:you|him|her) out|(?:wriggl|squirm|squeez|slip|worm|slid)\w* (?:\w+ )?out|later|tomorrow|next (?:day|morning|week))\b", re.I)
 WALKS = re.compile(r"\b(?:walk|step|stroll|come|came|climb|march|storm|sneak|tiptoe|wander)\w*(?: \w+){0,2} (?:in|inside|through|over|up)\b", re.I)
 BY_CAR = re.compile(r"\b(?:cars?|trucks?|vans?|driv\w*|drove|crash\w*|smash\w*|floors? it|ram\w*|plow\w*)\b", re.I)
 
@@ -93,7 +93,7 @@ def at_hole(scenes):
 
 def settled(scenes):
     from builder import events, hauling, labels, stays
-    return events.fallen(at_hole(one_page(rooms(hauling.settled(plain(stays.settled(labels.settled(scenes))))))))
+    return events.fallen(at_hole(one_page(rooms(hauling.settled(plain(stays.settled(labels.settled(aimed.settled(scenes)))))))))
 
 
 def walks_in(x, hole):
