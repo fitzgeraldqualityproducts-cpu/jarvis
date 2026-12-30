@@ -39,8 +39,8 @@ MOVES = {
              "loop": .8, "poses": [{"at": 0, "left_arm": {"forward": 128, "out": 52, "bend": 92}, "right_arm": {"forward": 128, "out": 52, "bend": 92}, "body": {"tilt": 10, "lean": 4}, "head": {"tilt": 8, "nod": -8}},
                                    {"at": .4, "body": {"tilt": -10, "lean": 4}, "head": {"tilt": -8, "nod": -8}}]},
     "wait": {"about": "arms crossed, one foot tapping, the head tilted: well? I'm waiting", "like": ["hips", "stand"], "body": True, "words": r"taps? (?:his|her|your|a|one) foot|waits? impatient\w*|arms crossed",
-             "loop": .44, "poses": [{"at": 0, "left_arm": {"forward": 38, "bend": 16, "fold": 112}, "right_arm": {"forward": 30, "bend": 16, "fold": 112}, "body": {"lean": -6, "tilt": 6}, "head": {"tilt": 12}, "right_leg": {"forward": 24, "out": 14, "bend": 4}},
-                                    {"at": .22, "right_leg": {"forward": 12, "out": 14, "bend": 22}}]},
+             "loop": .44, "poses": [{"at": 0, "left_arm": {"forward": 38, "bend": 16, "fold": 112}, "right_arm": {"forward": 30, "bend": 16, "fold": 112}, "body": {"lean": -2, "tilt": 6}, "head": {"tilt": 12}, "right_leg": {"forward": 5, "out": 12, "bend": 0}},      # the foot comes down between the taps: held out the whole time it was standing on one leg (cartoon 64, shot 23)
+                                    {"at": .22, "right_leg": {"forward": 16, "out": 12, "bend": 16}}]},
     "check watch": {"about": "brings a wrist up in front of the face and stares at it, then looks up shocked: it's late", "like": ["gasp", "think"], "words": r"(?:checks?|looks? at|glances? at|taps?) (?:his|her|your|the|a) (?:wrist ?)?watch\b",
                     "loop": 0, "poses": [{"at": 0, "left_arm": {"out": 10}},
                                          {"at": .4, "left_arm": {"forward": 62, "out": 0, "bend": 20, "fold": 88}, "head": {"nod": 26, "turn": 14}, "body": {"lean": 8}},
