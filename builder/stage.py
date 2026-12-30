@@ -490,7 +490,7 @@ def carry(scenes):
             for c in x["cast"]:
                 was_on = dirty.get(c["who"], (0, False))
                 dirty[c["who"]] = (max(was_on[0], c["mess"]), was_on[1] or bool(c.get("cream")))
-                cast.append(dict(c, mess=dirty[c["who"]][0], cream=dirty[c["who"]][1], **({"outfit": "wedding dress"} if bride and c["who"] == "wife" else {}), down=c["who"] in fallen and c["does"] == "fall"))
+                cast.append(dict(c, mess=dirty[c["who"]][0], cream=dirty[c["who"]][1], **({"outfit": "wedding dress"} if bride and c["who"] == "wife" else {}), down=c["who"] in fallen and c["does"] in ("fall", "trip")))
                 last = (c.get("next") or {}).get("does") or c["does"]
                 fallen = fallen | {c["who"]} if last in FLAT or recorded.flat(last) else fallen - {c["who"]}
             for a in x.get("action") or []:                         # who gets a cake in the face has it there from then on
@@ -788,6 +788,8 @@ def _order(shot, place, night, seconds, out, seed=0):
             p["body"] = c["body"]
         if c.get("knelt"):
             p["knelt"] = True
+        if c.get("down") and c["does"] == "trip":                   # lies there already
+            p["down"] = True
         if c.get("outfit"):
             p["outfit"] = c["outfit"]
         if c["who"] in piles:

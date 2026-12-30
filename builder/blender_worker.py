@@ -873,13 +873,13 @@ def act(p, does, n, room=1.0, stops=False):
         swing(H, 0, [(0, 0), (.18, -.2), (n * .6, -.2), (n * .75, -.5), (n, -.45)])
     elif does == "trip":        # one step too many, then flat on the face
         x0, y0, z0 = p.root.location
-        d = p.root.rotation_euler[2]
+        d, late = p.root.rotation_euler[2], 9 if p.spec.get("down") else 0      # lies there since an earlier shot
         for t, u, z, r in ((0, -1.3, 0, 0), (.22, -.95, 0, .1), (.4, -.75, .22, .75), (.56, -.6, .17, 1.52), (.66, -.55, .22, 1.42), (.76, -.53, .17, 1.52), (n + .7, -.53, .17, 1.52)):
-            key(p.root, "location", t, (x0 + math.sin(d) * u, y0 - math.cos(d) * u, z0 + z)), swing(p.root, 0, [(t, r)])
+            key(p.root, "location", t - (late if t < n else 0), (x0 + math.sin(d) * u, y0 - math.cos(d) * u, z0 + z)), swing(p.root, 0, [(t - (late if t < n else 0), r)])
         for s in "LR":
-            swing(A[s], 0, [(0, -.3 * x[s]), (.22, .4 * x[s]), (.45, -2.6), (n, -2.7)])
-            swing(p.leg[s], 0, [(0, .4 * x[s]), (.2, -.5 * x[s]), (.45, .5), (.6, .1), (n, .05)]), swing(p.shin[s], 0, [(0, .3), (.45, 1.0), (.7, .9 if s == "L" else .1), (1.1, .05), (n, .05)])
-        swing(H, 0, [(0, 0), (.4, -.5), (.56, -.45), (.62, -.2), (n, -.35)])
+            swing(A[s], 0, [(-late, -.3 * x[s]), (.22 - late, .4 * x[s]), (.45 - late, -2.6), (n, -2.7)])
+            swing(p.leg[s], 0, [(-late, .4 * x[s]), (.2 - late, -.5 * x[s]), (.45 - late, .5), (.6 - late, .1), (n, .05)]), swing(p.shin[s], 0, [(-late, .3), (.45 - late, 1.0), (.7 - late, .9 if s == "L" else .1), (1.1 - late, .05), (n, .05)])
+        swing(H, 0, [(-late, 0), (.4 - late, -.5), (.56 - late, -.45), (.62 - late, -.2), (n, -.35)])
     elif does == "knock":
         A["R"].rotation_euler = (-1.75, .1, 0)
         swing(F["R"], 0, [(k * .13, -.35 if k % 2 else -1.0) for k in range(int(n / .13) + 2)]), swing(S, 0, [(k * .13, .12 if k % 2 else .05) for k in range(int(n / .13) + 2)])
@@ -2853,6 +2853,8 @@ def choreograph(p, c, n, paths):
             lean += carried(p, ride, t, size, y)
         elif seat:
             u = _smooth((t - seat["t"]) / seat.get("quick", .45)) if seat["t"] > 0 else 1.0
+            if seat.get("until"):                                   # and out of it again
+                u *= 1 - _smooth((t - seat["until"][0]) / max(.05, seat["until"][1] - seat["until"][0]))
             (sx, sy, sz), kind = seat["at"], seat["kind"]
             if seat.get("with"):                                    # dragged along by whoever they hold on to
                 q = paths[seat["with"]]

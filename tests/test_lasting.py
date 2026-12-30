@@ -332,3 +332,71 @@ def test_a_noise_nobody_has_is_left_out(monkeypatch):
     monkeypatch.setattr(action, "heard", lambda x: [(0.5, "kazoo")])
     x = dict(_shot("he sighs"), place="living_room", night=False, seconds=2.5, from_=0.0)
     assert not noises.cues([x])
+
+
+# ------------------------------------------------------------------------------------- nobody stays in the hole (cartoon 56)
+OUT = {"who": "neighbor", "do": "peek out", "to": "hole"}
+HOLE = {"kind": "hole", "spot": "wall", "size": 1.5}
+
+
+def _hers(does="stand"):
+    return (("gus", "left", "stand"), ("neighbor", "middle", does))
+
+
+def _seen(say, shows, **k):
+    return dict(_shot(say, **k), shows=shows)
+
+
+def _in_hole(x):
+    return [a["who"] for a in x["action"] if a["do"] == "peek out"]
+
+
+def test_who_leaned_out_of_the_hole_isnt_in_it_for_the_rest_of_the_story(tmp_path):
+    out = _story(("living_room", _seen("her head pops out", "Her head comes out of the hole.", cast=_hers(), action=[OUT], things=[HOLE]),
+                  _seen("was that you?", "Her head is out of the hole.", cast=_hers(), things=[HOLE]),
+                  _seen("Your landlady smiles.", "She wears a wide smile.", cast=_hers()),
+                  _seen("Thank you, dear", "She pats his shoulder.", cast=_hers(), things=[HOLE])))[0]["shots"]
+    assert [_in_hole(x) for x in out] == [["neighbor"], ["neighbor"], [], []]
+
+
+def test_she_goes_back_through_the_hole_and_he_isnt_in_it(tmp_path):
+    out = _story(("living_room", _seen("her head pops out", "Her head comes out of the hole.", cast=_hers(), action=[OUT], things=[HOLE]),
+                  _seen("so she's coming over", "She nods and slides her head back through the wall. The hole is empty and Gus stands beside it.", cast=_hers(), things=[HOLE],
+                        action=[{"who": "neighbor", "do": "push", "to": "wall"}, dict(OUT, who="gus")]),
+                  _seen("There is no rest!", "Gus stands beside the empty hole.", things=[HOLE])))
+    second, third = out[0]["shots"][1:]
+    assert [(a["who"], a["do"], a.get("leaves")) for a in second["action"]] == [("neighbor", "peek out", True)] and not _in_hole(third)
+    seat = _one(_orders(out, tmp_path)[1], "neighbor")["beats"]["seat"]
+    assert 0 < seat["until"][0] < seat["until"][1] < 2.5
+
+
+def test_they_look_down_at_him_from_above(tmp_path):
+    out = _story(("living_room", _seen("they cheer", "The crowd leans over the edge above him.", cast=_hers(), action=[OUT], things=[HOLE])))
+    o = _orders(out, tmp_path)[0]
+    assert next(q for q in o["objects"] if q["kind"] == "hole")["at"][2] > 1.5
+
+
+def test_a_hammer_in_the_hand_doesnt_stop_the_jump_or_the_fall(tmp_path):
+    hold = {"who": "gus", "do": "pick up", "what": "hammer"}
+    out = _story(("living_room", _shot("you grab a hammer", action=[hold]), _shot("you jump", cast=(("gus", "middle", "jump"),)), _shot("you trip", cast=(("gus", "middle", "trip"),)), _shot("no, you say", cast=(("gus", "middle", "trip"),))))
+    got = [_one(o, "gus") for o in _orders(out, tmp_path)[1:]]
+    assert [g["does"] for g in got] == ["jump", "trip", "trip"] and [bool(g.get("down")) for g in got] == [False, False, True]
+
+
+def test_the_door_he_broke_is_the_door_that_lies_there(tmp_path):
+    run = {"who": "gus", "do": "break through", "to": "door"}
+    hole = {"kind": "door", "spot": "front door"}
+    out = _story(("street", _seen("It falls flat with you on top.", "Gus lies flat on the door, his belly on it.", cast=(("gus", "front door", "trip"),), action=[run]), _shot("Was that you?", things=[hole])))
+    first = _one(_orders(out, tmp_path)[0], "gus")
+    assert first["next"][0] == "trip" and first["shift"][0][2] > first["shift"][-1][2] == 0
+    assert action.BROKEN_DOOR.search("door hole") and action.BROKEN_DOOR.search("broken door") and not action.BROKEN_DOOR.search("front door")
+    x = dict(_shot("he lies there"), things=[dict(_thing("door hole", "front door"))])
+    world = _story(("street", _shot("you run through it", action=[run]), x))[0]["shots"][1]
+    assert not world["things"] and [w["state"] for w in world["world"] if w["kind"] == "door"] == ["broken"]
+
+
+def test_he_points_down_at_the_floor(tmp_path):
+    x = _seen("Downstairs, he's busy!", "He thrusts his finger down towards the floor.", cast=(("gus", "middle", "point"),))
+    hold = _shot("you grab a hammer", action=[{"who": "gus", "do": "pick up", "what": "hammer"}])
+    g = _one(_orders(_story(("living_room", hold, x)), tmp_path)[1], "gus")
+    assert min(row[1]["b"][2] for s in "RL" for row in g["beats"].get(s, []) if row[1] and "b" in row[1]) < .7

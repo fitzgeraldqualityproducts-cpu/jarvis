@@ -257,6 +257,12 @@ def _tucked(S, who):
         S.beats(who).pop("R", None), S.beats(who).pop("L", None)
         S.hand(who, "L", (0, action._b(.36, -.16, .8)), (S.n, action._b(.36, -.16, .8)))
         return
+    if kind in S.objects and action._grip(S, who, kind, "R")[0] != "both" and action.size(kind)[2] < .6 and S.objects[kind]["events"] and all(e["do"] == "held" and e.get("by") == who and e["t"] == 0 for e in S.objects[kind]["events"]):
+        S.objects[kind]["events"] = []                              # a hammer changes hands too: he beat his chest with it in front of his face (cartoon 56, shot 34)
+        S.event(kind, 0, "held", by=who, hand="L", **action._grip(S, who, kind, "L")[1])
+        S.beats(who).pop("R", None), S.beats(who).pop("L", None)
+        S.hand(who, "L", (0, action._b(.38, -.2, .85)), (S.n, action._b(.38, -.2, .85)))
+        return
     if kind not in S.objects or action._grip(S, who, kind, "R")[0] != "both" or action.size(kind)[2] > .5:
         return
     mid = action.size(kind)[3] * S.objects[kind]["size"]

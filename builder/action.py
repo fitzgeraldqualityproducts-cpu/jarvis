@@ -614,6 +614,9 @@ def problems(shot, place):
 
 
 # ------------------------------------------------------------------------------------------ where everything is
+BROKEN_DOOR = re.compile(r"\bdoor(?:way)? hole\b|\b(?:broken|smashed|fallen) door|\bhole in (?:the |a )?door\b|\bbroken doorway\b", re.I)
+
+
 def carry(scenes):
     """The scenes from stage.carry() with every thing that was moved, attached or broken still so in later shots. Each shot gets "world": the things that have a
     place and a state of their own in it, and its actions get "from": how things were when they began."""
@@ -690,6 +693,9 @@ def carry(scenes):
             for t in x["things"]:
                 kind = "notice" if (t["kind"] == "sign" or t["kind"] == "tag" and world.get("notice", {}).get("on") in here) and "notice" in world and (not t["text"] or t["text"] in ("SORRY", "NEW") or t["text"] == world["notice"].get("text")) else t["kind"]
                 kind = kind if kind == "sign" and t["text"] and world.get("notice", {}).get("on") in _everybody() and t["text"] != world["notice"].get("text") else SAID_AS.get(kind, kind) if SAID_AS.get(kind) in world or SAID_AS.get(kind) in touched else kind
+                if BROKEN_DOOR.search(kind) and world.get("door", {}).get("state") == "broken":      # it lies there already: not a second one, in another colour, with a hole in it (cartoon 56, shots 17 to 20)
+                    world["door"].update(place=place, new=True)
+                    continue
                 old = world.get(kind)
                 if old and kind in relations.MANY and t["size"] >= 1.6 * old["size"] and not old.get("held") and kind not in touched:
                     world.pop(kind)                                 # two boxes have become towers of them: the plan's heaps, not the little stack from before (cartoon 48, shot 20)
@@ -825,7 +831,7 @@ def carry(scenes):
                 elif w["place"] == place:
                     if k in VEHICLES and not w.get("in_wall") and not (k in touched or k in asks or x["camera"]["on"] == k or re.search(rf"\b{k}s?\b", said) or any(q.get("on") == k and n in touched for n, q in before.items())):
                         continue                                    # it drove on; a parked one only fills the picture
-                    about = k in touched or w.get("on") in touched or w.pop("new", False) or any(q in said for q in (k, "sign" if k == "notice" else k)) or x["camera"]["on"] == k
+                    about = k in touched or k == "door" and k in asks or w.get("on") in touched or w.pop("new", False) or any(q in said for q in (k, "sign" if k == "notice" else k)) or x["camera"]["on"] == k
                     if not on_wall or about:
                         show.append(w)
             for w in [w for w in show if w.get("on") in WALLED and w["on"] in before and before[w["on"]] not in show]:
@@ -1341,7 +1347,7 @@ def direct(order, shot, seconds, spots, place):
         at_door = any(a["do"] == "push" and not a.get("kept") and a.get("to") in _everybody() for a in acts)
     if at_door and not on_wall:
         on_wall = "door"
-    if gap and not on_wall and (re.search(r"\bhole\b", f"{shot.get('say') or ''} {shot.get('joke') or ''}", re.I) or shot.get("at_hole") and not any(w.get("in_wall") for w in world)):      # it's about the hole: the wall it's in is right behind them, not in a far corner of the room (story 49)
+    if gap and not on_wall and (re.search(r"\bhole\b", f"{shot.get('say') or ''} {shot.get('joke') or ''}", re.I) or shot.get("at_hole") and shot["camera"]["shot"] not in ("close", "face") and not any(w.get("in_wall") for w in world)):      # it's about the hole: the wall it's in is right behind them, not in a far corner of the room (story 49)
         on_wall, names = "wall", names | {"hole"}
         gap["size"] = max(HOLE * 1.15, gap.get("size") or 1)
     if any(a["do"] == "peek out" for a in acts):
@@ -1457,7 +1463,7 @@ def direct(order, shot, seconds, spots, place):
                 S.objects[kind].pop("fresh", None)
     begin = dict(S.has)
     for who, kind in begin.items():
-        if kind in S.objects and who in S.cast and who not in doing and {S.cast[who]["does"], (S.cast[who].get("next") or [None])[0]} & {"walk", "run", "sneak"} and size(kind)[2] < .6:
+        if kind in S.objects and who in S.cast and who not in doing and {S.cast[who]["does"], (S.cast[who].get("next") or [None])[0]} & ({"walk", "run", "sneak"} if _grip(S, who, kind, "R")[0] == "both" else acted.GOES_ALONG) and size(kind)[2] < .6:
             S.event(kind, 0, "held", by=who, hand="R", **_grip(S, who, kind, "R")[1])      # it swings along while they run
             S.objects[kind]["events"].sort(key=lambda e: e["t"])
         elif kind in S.objects and who in S.cast and not (who not in doing and who not in {a.get("to") for a in acts} and acted.free_hand(S, who, kind)):
@@ -1529,6 +1535,7 @@ def direct(order, shot, seconds, spots, place):
         order["decks"] = S.decks
     basics.stepped(S.cast, shot.get("fix"))
     _in_doorway(S, shot, acts)
+    acted.points_down(S, shot, doing)
     acted.at_the_window(S, order, shot)
     _over_head(S, shot)
     acted.beside_hole(S, shot, acts)
@@ -1979,6 +1986,7 @@ def put_on(S, a, t, end, place):
 
 def break_through(S, a, t, end, place):
     """They come through a shut door: it shakes, falls flat to our side, and they run in over it, whoever else runs in this shot behind them."""
+    from builder import acted
     who, x = a["who"], S.wall["x"]
     at = t + max(.3, min(end - t - .8, a["at"] - t if a.get("at") is not None else (end - t) * .32))
     many = re.search(r"\b(they|all|every\w*|party|crowd|whole|gang|people|guests|family|adults|both)\b", S.shot.get("say") or "", re.I)
@@ -2008,6 +2016,7 @@ def break_through(S, a, t, end, place):
         S.objects[kind]["events"] = []
         S.event(kind, 0, "drive", path=[[0, x, far, 0, 0], [round(at + .2, 3), x, far, 0, 0], [round(min(S.n - .06, at + .75), 3), x, near - .1, 0, .05], [round(min(S.n - .02, at + 1.15), 3), *to, 0, 0], [round(S.n + .2, 3), *to, 0, 0]])
         S.see += [(to[0] + big[0] / 2, to[1], big[2]), (to[0], to[1], .05)]
+    acted.rides_door(S, who, x, at)
     S.event("door", max(.02, at - .2), "hit", way=1)
     S.event("door", at, "down", way=1)
     S.shake = True

@@ -136,7 +136,7 @@ def cues(shots):
             two = c.get("next") or {}
             turn = c.get("next_at") or x["seconds"] * .45
             for does, at, until in ((c["does"], 0, turn if two else x["seconds"]), (two.get("does"), turn, x["seconds"])):
-                if does == "fall" and c.get("down"):                # lies there already
+                if does in ("fall", "trip") and c.get("down"):                # lies there already
                     continue
                 if does == "drop":
                     asked.append((2, a + at + .7, FALLS.get(c.get("holds"), "body fall")))
