@@ -46,6 +46,7 @@ def cases(who="gus", to="brother", size=""):
         "attach notice chest": ("living_room", "You slap a notice right on your brother's chest.", _two(who, to, size), [], _act(who, "attach", "notice", to, text="KEVIN")),
         "attach notice door": ("living_room", "You tape a notice right on the front door.", _one(who), [], _act(who, "attach", "notice", "door", text="KEEP OUT")),
         "hug": ("living_room", "You hug your brother with both arms.", _two(who, to, size), [], _act(who, "hug", to=to)),
+        "hug leg": ("street", "The builder throws himself down and hugs your leg.", _two(who, to, size), [], dict(_act(who, "hug", to=to), part="knee")),
         "shake hands": ("living_room", "You shake hands with your brother on it.", _two(who, to, size), [], _act(who, "shake hands with", to=to)),
         "poke": ("living_room", "You poke your brother in the chest hard.", _two(who, to, size), [], _act(who, "poke", to=to)),
         "tap": ("living_room", "You tap your brother on the shoulder twice.", _two(who, to, size), [], _act(who, "tap", to=to)),

@@ -3180,7 +3180,7 @@ def choreograph(p, c, n, paths):
 # how: where the hips are on the other one's back (from the bottom of the spine), how the body is turned, the legs (forward, apart), the knees, how far they lean
 RIDES = {"shoulders": ((0, .13, .69), (0, 0, 0), (-1.22, .5), 1.2, .06), "stand": ((0, .1, 1.1), (0, 0, 0), (0, .16), .0, .0),
          "back": ((0, .33, .24), (.12, 0, 0), (-1.15, .55), 1.0, .22), "over": ((-.15, -.02, .64), (2.1, 0, math.pi), (-1.2, .06), .35, .0),
-         "arms": ((.02, -.42, .3), (-.95, 0, math.pi / 2), (-1.1, .05), .9, .3)}
+         "arms": ((.02, -.42, .26), (-1.24, 0, math.pi / 2), (-.9, .05), .9, .3)}       # lying across the arms: half sitting up, the head of a grown man was above that of the old lady who carried him (cartoon 64, shot 29)
 
 
 def carried(p, ride, t, size, side=0.0):
