@@ -387,17 +387,24 @@ def verify(video_id):
 
 # ---------- pace ----------
 
+DAILY = (16, 24)      # min_hours_between in this range means "one a day" (see _daily_slot)
+
+
 def next_slot(now=None):
     """The time the next Short should go public: at the configured hour (Central time), at least
-    min_hours_between after the last one, and no more than posts_per_week in any 7 days."""
+    min_hours_between after the last one, and no more than posts_per_week in any 7 days. A pace of about a
+    day means one Short on every Central day, whatever the hour (_daily_slot)."""
     s = settings()
     now = now or time.time()
-    taken = sorted(float(r["publish_at"]) for r in db.q("SELECT publish_at FROM publish_jobs WHERE publish_at IS NOT NULL")
-                   if r["publish_at"])
+    # A Short YouTube refused never went public, so its day is free again
+    taken = sorted(float(r["publish_at"]) for r in db.q("SELECT publish_at FROM publish_jobs WHERE publish_at IS NOT NULL "
+                                                        "AND COALESCE(status, '')<>'failed'") if r["publish_at"])
     last = taken[-1] if taken else 0
     tz = datetime.timezone(datetime.timedelta(hours=-6))
     from studio import timing
     hour = timing.hour(now)                       # learned from this channel's own results (timing.py)
+    if DAILY[0] <= float(s["min_hours_between"]) <= DAILY[1]:
+        return _daily_slot(now, taken, hour, int(s["posts_per_week"]), tz)
     t = max(now + 3 * 3600, last + s["min_hours_between"] * 3600)
     for _ in range(60):
         d = datetime.datetime.fromtimestamp(t, tz)
@@ -410,3 +417,29 @@ def next_slot(now=None):
             return c
         t = c + 3600
     return t
+
+
+def _daily_slot(now, taken, hour, per_week, tz):
+    """One Short a day, never two on the same Central day and never a day left out because of the hour.
+
+    Counting hours skipped days (12-26 and 12-29 2026 had no Short): after 8 PM the noon slot is 16 hours away, less
+    than the 20 asked for, so it moved on a whole day. Here the day comes first, then the hour: the wanted one, or a
+    later posting hour when it's too late today for that one."""
+    from studio import config, timing
+    hours = [hour]
+    if config.general().get("learn_posting_time", True):
+        hours += sorted(h for h in timing.slots() if h > hour)
+    soonest = now + 3 * 3600
+    days = [datetime.datetime.fromtimestamp(x, tz).date() for x in taken]
+    first = datetime.datetime.fromtimestamp(soonest, tz).date()
+    if days:
+        first = max(first, days[-1] + datetime.timedelta(days=1))
+    for n in range(60):
+        day = first + datetime.timedelta(days=n)
+        if sum(1 for d in days if 0 <= (day - d).days < 7) >= per_week:
+            continue
+        for h in hours:
+            t = datetime.datetime(day.year, day.month, day.day, h, tzinfo=tz).timestamp()
+            if t >= soonest:
+                return t
+    return datetime.datetime(day.year, day.month, day.day, hour, tzinfo=tz).timestamp()
