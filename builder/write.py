@@ -17,6 +17,7 @@ from studio.jobs import Permanent, Transient
 
 IDEAS = 10
 REWRITES = 2
+MENDINGS = 2                    # a passed story with a hole a listener falls into gets a few words, at most this often (2 calls each)
 COACHED = 1                  # one more try, with coaching, for a script that is still stuck (2 calls: write and check)
 GLUE = .5                    # this share of sentences starting with "so" or "and" is polished (four stories that Connor liked had 40 to 60%)
 BREATH = 45                  # words in one sentence; more can't be said in a breath, and the voice loses its thread
@@ -864,6 +865,24 @@ def first_listen(draft, verdict, last=False):
     return dict(verdict, heard=heard, fixes=listener.wrong(heard, last), gaps=listener.small(heard) or verdict["gaps"])
 
 
+def _mended(p, bp, video_id, draft, verdict, last, beat):
+    """(draft, verdict) with the few spots closed at which a listener got lost, when a stranger can follow it now; otherwise None. 2 calls, at most MENDINGS times in one story."""
+    done = int(db.video(video_id)["meta"].get("mended") or 0)
+    if not listener.small_enough(verdict.get("heard"), last) or done >= MENDINGS or not ask.room(2)[0]:
+        return None
+    beat("Closing a gap in the story")
+    db.merge_meta(video_id, mended=done + 1)
+    old = best_opening(draft, verdict)["story"]                      # as it was heard
+    story = listener.mended(draft["title"], old, verdict["heard"], int(POLISHED * blueprint.numbers(bp)["words"]) - len(old.split()), MODEL)
+    if not story or story_problems(p, draft["title"], story, video_id, POLISHED):
+        return None
+    heard = listener.hear(draft["title"], story, MODEL)
+    if not heard or listener.wrong(heard, last):
+        return None
+    db.log(f"Closed a gap in \"{draft['title']}\" with a few words instead of another rewrite.", p["id"])
+    return _draft(draft["title"], story), dict(verdict, opening=0, heard=heard, fixes=[], gaps=listener.small(heard))
+
+
 def write(video_id, beat=lambda s: None):
     """The passed script for a video. Resumes: a plan, a draft or a passed story is never paid for twice."""
     v = db.video(video_id)
@@ -991,6 +1010,9 @@ def _story(video_id, p, idea, plot, draft, notes, verdict, tries, turn, beat):
             if not verdict["fixes"]:
                 beat("Listening to the story like a stranger")
                 verdict = seen = first_listen(draft, verdict, last=stuck)
+                if verdict["fixes"]:
+                    draft, verdict = _mended(p, bp, video_id, draft, verdict, stuck, beat) or (draft, verdict)
+                    seen, wrote = verdict, draft
             notes = why = verdict["fixes"]
             kept = db.video(video_id)["meta"].get("polished")
             if kept and (notes or verdict["average"] < kept["judge"]["average"]):      # polishing made it worse: the story that passed stands
