@@ -34,7 +34,7 @@ SIZES = {"notice": (.54, .02, .36, 0), "sign": (.56, .04, .84, .42), "paper": (.
          "cone": (.5, .5, .2, .1), "parcel": (.42, .34, .32, .16), "boxes": (.6, .5, .9, .45), "pizza boxes": (.45, .45, .6, .3), "printer": (.8, .6, 1.0, .5), "tv": (1.15, .42, 1.16, .58), "toilet": (.5, .75, .85, .42), "bathtub": (1.9, .94, .6, .3),
          "chair": (.7, .7, 1.1, .5), "stool": (.42, .42, .55, .28), "couch": (2.0, .85, .9, .45), "bed": (2.05, 1.0, .9, .4), "toast": (.14, .05, .14, .07), "megaphone": (.25, .4, .25, 0), "ladder": (.5, .3, 2.0, 1.0),
          "door": (.94, .08, 2.06, 1.0), "window": (.98, .1, .82, 1.36), "wall": (2.0, .1, 2.2, 1.35), "screen": (.6, .1, .5, .2), "fridge": (.78, .72, 1.9, .95), "water cooler": (.36, .36, 1.45, .7), "table": (.92, .92, .39, .2), "counter": (1.8, .66, .92, .46),
-         "car": (2.3, 1.06, 1.05, .5), "police car": (2.3, 1.06, 1.12, .5), "truck": (3.6, 1.3, 1.85, .9), "thermostat": (.42, .07, .46, 0), "curtain": (1.6, .2, 2.2, 1.2)}
+         "car": (2.3, 1.06, 1.05, .5), "police car": (2.3, 1.06, 1.12, .5), "truck": (3.6, 1.3, 1.85, .9), "thermostat": (.42, .07, .46, 0), "fingers": (.1, .04, .14, .05), "curtain": (1.6, .2, 2.2, 1.2)}
 VEHICLES = ("car", "police car", "truck")
 HOUSE = ("house", "living room", "kitchen", "garage", "building", "front of the house", "room", "office", "wall of the house", "side of the house")      # driven into: it's a wall that gives way
 WORN = "#8a5a33"                 # an old hammer or pan: brown
@@ -45,7 +45,7 @@ FURNITURE = {"bathroom": {"toilet": (1.75, 1.35, 0), "bathtub": (-1.0, 1.25, 0)}
 MOVABLE = ("toilet", "bathtub", "couch", "table", "fridge", "water cooler")                                    # drawn as things of their own when something happens to them
 SEAT = {"toilet": (0, -.16, .47), "couch": (.45, -.18, .56), "chair": (0, -.05, .5), "bathtub": (-.42, 0, .2), "bed": (.0, -.3, .44), "table": (0, 0, .39), "boxes": (0, 0, .9), "stool": (0, 0, .55)}
 FLOOR = ("floor", "ground")
-SAID_AS = {"closed curtain": "curtain", "curtains": "curtain", "drapes": "curtain", "shower curtain": "curtain", "red curtain": "curtain", "refrigerator": "fridge", "freezer": "fridge", "coffee table": "table", "sign": "notice", "note": "notice", "poster": "notice", "tub": "bathtub", "bath": "bathtub", "television": "tv", "sofa": "couch", "cushion": "pillow", "front door": "door", "bathroom door": "door", "controller": "remote", "flying couch": "couch", "falling couch": "couch", "van": "truck", "heat": "thermostat", "heating": "thermostat", "thermostat dial": "thermostat", "dial": "thermostat", "wall thermostat": "thermostat", "heater dial": "thermostat"}
+SAID_AS = {"doorbell": "door", "door bell": "door", "closed curtain": "curtain", "curtains": "curtain", "drapes": "curtain", "shower curtain": "curtain", "red curtain": "curtain", "refrigerator": "fridge", "freezer": "fridge", "coffee table": "table", "sign": "notice", "note": "notice", "poster": "notice", "tub": "bathtub", "bath": "bathtub", "television": "tv", "sofa": "couch", "cushion": "pillow", "front door": "door", "bathroom door": "door", "controller": "remote", "flying couch": "couch", "falling couch": "couch", "van": "truck", "heat": "thermostat", "heating": "thermostat", "thermostat dial": "thermostat", "dial": "thermostat", "wall thermostat": "thermostat", "heater dial": "thermostat"}
 ON_HEAD = ("bucket", "pan", "cone", "cake", "pizza", "slipper", "duck", "cat", "vase", "boxes", "parcel", "toast", "cookie", "money", "paper", "clock")      # what can be put on somebody's head, and stays there
 BREAKS = ("smash", "explode")
 HOLE = 2.4                       # a hole somebody makes in a wall: big enough to look through
@@ -620,7 +620,7 @@ BROKEN_DOOR = re.compile(r"\bdoor(?:way)? hole\b|\b(?:broken|smashed|fallen) doo
 def carry(scenes):
     """The scenes from stage.carry() with every thing that was moved, attached or broken still so in later shots. Each shot gets "world": the things that have a
     place and a state of their own in it, and its actions get "from": how things were when they began."""
-    from builder import acted, events, gestures, lasting
+    from builder import acted, events, gestures, having, lasting
     prior = last = None
     world, out, pose, scenes, wears = {}, [], {}, _two_of_them(scenes), {}
     bent, snug = {}, set()                                          # who can't stand upright any more, and who is wound up so tight that the arms are in it
@@ -647,8 +647,11 @@ def carry(scenes):
             x = relations.one_box(relations.one_of_each(relations.dressed(x, wears), world), world)
             relations.whole_again(x, world)
             x = lasting.own_hands(acted.meant(lasting.stoops(x, bent) if not real else x))
+            before = prior
             prior = x = events.meant(x, prior, s["shots"][i + 1] if i + 1 < len(s["shots"]) else None)
-            prior = x = gestures.one_door(gestures.meant(x, place), world)
+            x = having.meant(x, world, before, place)
+            x = gestures.one_door(gestures.meant(x, place), world)
+            prior = x = having.ends(x)
             x = lasting.not_again(lasting.walks_in(x, (world.get("hole") or {}).get("place") == place), world, pose, place)
             for who in [w for w, when in (x.get("stoop") or {}).items() if when == "now"]:      # what they had falls down: both hands go to the back
                 for w in world.values():
@@ -945,9 +948,14 @@ def _after(a, world, pose, place, here):
         a["from"] = {}
         return
     a["from"] = {k: dict(world[k]) for k in (what, to, a.get("with")) if k in world}
+    if a.get("bell"):
+        a["from"] = {}
+        return
     if a.get("aim") or a.get("own") or a.get("way") and (world.get("door") or {}).get("state") in ("broken", "loose"):
         if to and to not in here and to != "door":
             _entry(world, to, place)
+        if a.get("own") and a.get("with"):
+            _entry(world, a["with"], place, held=who, on=None)
         return                                                      # nothing was touched
     if a.get("comes_off") or a.get("falls"):
         _entry(world, "door", place, state="loose" if a.get("comes_off") else "broken")
@@ -995,7 +1003,7 @@ def _after(a, world, pose, place, here):
         if what:
             _entry(world, what, place, held=None, on=None, spot=None, **({"in_wall": True} if relations.inside(place) else {}))
     elif do == "put":
-        _entry(world, what, place, held=None, on=to if can(to) or to in FURNITURE.get(place, {}) else None, spot=to)
+        _entry(world, what, place, held=None, on=to if (can(to) or to in FURNITURE.get(place, {})) and (to not in WALLED or size(what)[1] < .1) else None, spot=to if to not in WALLED else "front door" if place == "street" else to)      # a parcel at a door stands on the ground in front of it: it hung in the middle of it (cartoon 59, shot 18)
     elif do == "give":
         _entry(world, what, place, held=to, on=None)
     elif do == "throw":
@@ -1062,7 +1070,7 @@ class _Scene:
     def __init__(self, order, shot, seconds, place):
         self.shot, self.n, self.place = shot, seconds, place
         self.cast = {c["who"]: c for c in order["cast"]}
-        self.objects, self.contacts, self.blasts, self.see = {}, [], [], []
+        self.objects, self.contacts, self.blasts, self.see, self.placed = {}, [], [], [], False
         self.wall, self.shake, self.has, self.hearts = None, False, {}, None
         self.rides, self.loads, self.floor, self.decks, self.faces, self.above = {}, {}, {}, [], [], 0      # who is on whom, how high somebody stands, what takes people along (relations.py)
         self.props = [p for p in order.get("props") or [] if "at" in p]
@@ -1192,7 +1200,7 @@ def _put_there(S, w, spots, place, cast_x):
     low = size(kind)[2] < .5
     if z < .05 and low:                                             # lies on the floor
         z = (deep / 2 if kind == "notice" else 0) + (high / 2 - mid if mid == 0 and kind != "notice" else 0) + .01
-    return (x, y, z), ((-1.45, 0, .2) if kind == "notice" else (0, 0, 0))
+    return (x, y, z), ((-1.45, 0, .2) if kind in ("notice", "paper") else (0, 0, 0))      # a page that was put down stood upright beside his leg (cartoon 59, shot 44)
 
 
 def _in_wall(S, spots):
@@ -1350,7 +1358,7 @@ def direct(order, shot, seconds, spots, place):
     acts, world = shot.get("action") or [], [dict(w) for w in shot.get("world") or []]
     calling = {c["who"] for c in order["cast"] if c.get("phone")}
     world = [w for w in world if not (w["kind"] == "phone" and w.get("held") in calling)]      # it's at their ear, drawn with them
-    from builder import acted, events, gestures, lasting
+    from builder import acted, events, gestures, having, lasting
     if not acts and not world and not shot.get("stoop") and not any(shot.get(k) for k in events.MARKS):
         return order
     S = _Scene(order, shot, seconds, place)
@@ -1487,6 +1495,8 @@ def direct(order, shot, seconds, spots, place):
             S.objects[kind]["events"].sort(key=lambda e: e["t"])
         elif kind in S.objects and who in S.cast and not (who not in doing and who not in {a.get("to") for a in acts} and acted.free_hand(S, who, kind)):
             _has(S, who, kind)
+    having.aside(S, shot)
+    having.at_the_door(S, place)
     folk = _everybody()
     acts = [a for a in acts if not any(a.get(k) in folk and a[k] not in S.cast for k in ("who", "to")) and not (a["do"] == "explode" and a["to"] not in S.objects or a["do"] == "kiss" and not {a["to"]} & {*S.objects, *S.cast})]      # who isn't in the picture can't do anything in it
     share = [1.0 if not a.get("kept") else 0 for a in acts]
@@ -1563,6 +1573,8 @@ def direct(order, shot, seconds, spots, place):
     _beside_couch(S, acts)
     _sign_seen(S, order, shot)
     _crowd_place(S, order, shot, acts)
+    having.laid(S, shot)
+    having.out_of_bath(S, shot)
     gestures.door_falls(S, acts)
     gestures.lean_close(S, shot)
     events.behind_back(S, shot)
@@ -1943,6 +1955,10 @@ def tear_off(S, a, t, end, place):
         return relations.unwrap(S, a, t, end, place)
     o, worn = S.objects[kind], None
     worn = next((e["by"] for e in o["events"] if e["do"] == "worn"), None)
+    from builder import having
+    owner = having.holder(S, who, kind)
+    if owner and not worn:
+        return having.snatch(S, a, t, end, owner)
     if worn == who or S.has.get(who) == kind:                       # off their own chest
         _has_off(S, who, kind, t, end)
         return
@@ -2400,13 +2416,18 @@ def by_the_feet(S, a, t, end):
     """They lie on the floor, on their back, the feet to whoever pulls."""
     who, to = a["who"], a["to"]
     c, tall = S.cast[to], .8 * S.h(to)
-    x, y = -.95, min(-.1, S.at(to)[1])
-    far = min(.6, .5 * (end - t))
+    x, y = -1.2, min(-.1, S.at(to)[1])
+    far = min(1.2, .8 * (end - t))                                  # far enough to see that it's him who moves (cartoon 59, shot 12)
+    for w in (who, to):                                             # both hands are needed: the parcel hung between his feet
+        kind = S.has.pop(w, None)
+        if kind in S.objects:
+            S.objects[kind].update(events=[], at=[-1.35, .9, S.objects[kind]["at"][2]])
+            S.beats(w).pop("R", None), S.beats(w).pop("L", None)
     c.pop("beats", None), c.pop("next", None)
     c.update(at=[x, y], does="fall", down=True, turn=0, then=["scream", round(t + .3, 2)])
     feet = x + tall + .02
     stand = (feet + .5, y + .02)
-    plan = fit([("go", .3, .1, True), ("grab", .4, .25, False), ("drag", 1.4, .6, False)], end - t)
+    plan = fit([("go", .15, .05, True), ("grab", .25, .15, False), ("drag", 1.6, .8, False)], end - t)
     at, stop = t + plan["grab"][1], t + plan["drag"][1]
     _path(S, who, stand, -82, t, t + plan["grab"][0] + .04, .35)
     S.go(who, [[at + .05, *stand, -82], [stop, stand[0] + far, stand[1], -82]])
@@ -2502,7 +2523,7 @@ def _comes_to_the_door(S, a, t, end):
     S.event("door", at, "open", was=0, deg=82, secs=.3)
     S.look(who, (0, "camera"))
     S.contacts.append({"t": round(min(S.n - .05, at + .6), 3), "who": who, "with": "seat", "what": "door", "at": None, "own": True})
-    for i, c in enumerate(c for w, c in S.cast.items() if w != who and "beats" not in c):      # whoever is outside stands beside it, not in front of it
+    for i, c in enumerate(c for w, c in S.cast.items() if w != who and not {"root", "seat", "ride"} & set(c.get("beats") or {})):      # whoever is outside stands beside it, not in front of it
         c["at"], c["turn"] = [round(x + (-1.05 if i % 2 == 0 else 1.05), 3), -.35], 55 if i % 2 == 0 else -55
         S.see += [(c["at"][0] - .32, c["at"][1], 1.6), (c["at"][0] + .32, c["at"][1], 1.6)]
     S.see += [(x - .4, WALL_Y, 2.0), (x + .5, WALL_Y, .5)]
@@ -3308,7 +3329,7 @@ def _camera(S, order, shot, acts, place):
     low = _hands(S, acts)
     if low:
         pts = [(p[0], p[1], max(p[2], low)) for p in pts]
-    if place != "rooftop":
+    if place != "rooftop" and not S.placed:
         x0, x1, sides = min(p[0] for p in pts), max(p[0] for p in pts), {}
         who_acts = [S.at(w)[0] for w in {a.get(k) for a in acts for k in ("who", "to")} if w in S.cast] or [(x0 + x1) / 2]
         near0, near1, busy = min(who_acts), max(who_acts), any(not a.get("kept") for a in acts)
