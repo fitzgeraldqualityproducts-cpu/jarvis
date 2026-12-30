@@ -154,3 +154,22 @@ def test_a_photo_with_a_number_printed_on_it_comes_last(tmp_path, monkeypatch):
     monkeypatch.setattr(space, "_written", lambda p: "57" in str(p))
     score = space.judge("Sun")
     assert score("clean.jpg") > score("with_57.jpg") > -9
+
+
+def test_one_of_a_thing_is_not_written_as_many():
+    """Short 139 (2026-12-29): the bar for one Moon trip read "1 trips (about)"."""
+    from studio import edit, rules
+    one = {"trips (about)": "trip (about)", "days": "day", "pages": "page", "school buses": "school bus", "feet": "foot",
+           "inches": "inch", "miles per hour": "mile per hour", "light years": "light year", "centuries": "century",
+           "Earths across": "Earth across", "times": "times", "hertz": "hertz", "degrees Celsius": "degrees Celsius",
+           "km": "km", "": "", "%": "%", "glass": "glass"}
+    assert {u: rules.unit_for(1, u) for u in one} == one
+    assert rules.unit_for(8, "trips (about)") == "trips (about)" and rules.unit_for(1.5, "days") == "days"
+    assert rules.unit_for(None, "days") == "days" and rules.unit_for(1, None) == ""
+    ov = edit.overlay({"type": "compare", "unit": "trips (about)", "items": [
+        {"label": "Earth to the Moon", "value": 1}, {"label": "Asteroid to asteroid", "value": 8}]})
+    assert [i["text"] for i in ov["items"]] == ["1 trip (about)", "8 trips (about)"]
+    from studio import video
+    for kind in ("compare", "scale"):                             # the plain look, without the animated bars
+        video.draw_scene({"type": kind, "unit": "trips", "items": [{"label": "A", "value": 1}, {"label": "B", "value": 8}]},
+                         video.palette())

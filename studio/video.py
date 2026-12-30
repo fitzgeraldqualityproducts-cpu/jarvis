@@ -1619,6 +1619,7 @@ def _fmtnum(v):
 def draw_scene(scene, pal, handle="", bg=None):
     """The scene as a PIL RGB image (1080x1920). Returns (image, bounding box of what was drawn). bg: an AI
     picture to draw on (see studio/art.py) instead of the plain background."""
+    from studio import rules
     from PIL import ImageDraw
     img = bg.copy() if bg is not None else background(pal)
     d = ImageDraw.Draw(img)
@@ -1677,7 +1678,7 @@ def draw_scene(scene, pal, handle="", bg=None):
                                 fill=amber if v == top else cyan)
             drawn.append((x0, yy + 70, x0 + bw, yy + 70 + min(90, row - 120)))
             if not it.get("hide"):
-                put((x0, yy + 80 + min(90, row - 120)), f"{_fmtnum(v)} {scene.get('unit', '')}".strip(), _font(42, False),
+                put((x0, yy + 80 + min(90, row - 120)), f"{_fmtnum(v)} {rules.unit_for(v, scene.get('unit'))}".strip(), _font(42, False),
                     muted, center=False)
     elif t == "scale":
         items = scene["items"][:3]
@@ -1691,7 +1692,7 @@ def draw_scene(scene, pal, handle="", bg=None):
             cx = x0 + cx_step * (k + 0.5)
             d.ellipse([cx - r, cy + rmax - 2 * r, cx + r, cy + rmax], outline=amber if v == top else cyan, width=8)
             drawn.append((cx - r, cy + rmax - 2 * r, cx + r, cy + rmax))
-            for j, s in enumerate((str(it["label"])[:16], "" if it.get("hide") else f"{_fmtnum(v)} {scene.get('unit', '')}".strip())):
+            for j, s in enumerate((str(it["label"])[:16], "" if it.get("hide") else f"{_fmtnum(v)} {rules.unit_for(v, scene.get('unit'))}".strip())):
                 f = _font(44 if j == 0 else 40, j == 0)
                 w = d.textlength(s, font=f)
                 d.text((cx - w / 2, cy + rmax + 40 + j * 56), s, font=f, fill=text if j == 0 else muted)
