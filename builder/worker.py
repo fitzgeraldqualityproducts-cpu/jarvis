@@ -10,7 +10,7 @@ import threading
 import time
 import uuid
 
-from builder import artist, ask, blender, check, clock, compose, concept, cover, db, diagnose, export, learn, make, options, quality, showable, stage, video_dir, write
+from builder import artist, ask, blender, check, clock, compose, concept, cover, db, diagnose, export, learn, make, options, quality, showable, stage, statusfile, video_dir, write
 
 TRIES = 4
 WAITS = (60, 600, 3600)
@@ -661,6 +661,7 @@ def start(busy=lambda: False):
     _stop.clear()
     _thread = threading.Thread(target=_loop, args=(busy,), daemon=True, name="cartoon-worker")
     _thread.start()
+    statusfile.start(_stop)
     return True
 
 
