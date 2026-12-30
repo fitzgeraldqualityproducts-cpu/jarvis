@@ -113,7 +113,7 @@ suspense, relatable situations, moments that make you need to see what happens n
 
 Length: let the content decide. Typical {lo}-{hi} seconds, up to {hard} only if the moment truly needs it.
 A great 20-second moment stays short; never pad. A great story is kept whole.
-Channel: {channel}. Niches: {niches}. Audience: {audience}. Video: "{title}" by {creator}.
+Channel: {channel}. Niches: {niches}. Audience: {audience}. Video: "{title}" by {creator}.{stream}
 {priorities}
 {focus}
 Transcript: [sentence number] (time{speaker_note}) text. LOUD = loudness spike (laughing, shouting).
@@ -138,6 +138,15 @@ Return ONLY a JSON array (best first, at most {n}), each:
  "weakness": "its biggest weakness in a few words, or empty if none",
  "highlight": ["up to 6 words said in the clip worth highlighting: punchline, names, emotional or surprising words"],
  "scores": {{{criteria}}}, "context_complete": 0-10, "title": "accurate, curious, under 70 characters"}}"""
+
+
+STREAM = """
+This is a live stream, most likely a game. You can't see the screen: the words are the streamer (and friends on
+voice chat) talking over what happens. Pick moments where the words show that something HAPPENED and how they took it:
+a fight, a kill, a death, a win, a fail, a scare, a joke that lands, a strong reaction (LOUD, CHAT). Leave out chatter
+while nothing happens, callouts only teammates would follow, and talk that needs the last ten minutes to make sense.
+Speech recognition is rough on streams: a line that reads like nonsense was probably misheard, so don't build a clip
+on it."""
 
 
 REVIEW = """You are checking YouTube Shorts clips before they're published, then writing their metadata.
@@ -252,6 +261,7 @@ def _ask_claude(tr, channel, video, want, signals, progress):
             lo=int(channel["clip_min"]), hi=int(channel["clip_max"]), hard=int(channel["clip_hard_max"]), channel=channel["name"],
             niches=", ".join(channel.get("niches") or []), audience=channel.get("audience", "general"),
             title=str(video.get("title") or "")[:150], creator=video.get("creator") or "unknown",
+            stream=STREAM if video.get("platform") == "twitch" else "",
             priorities=pri_text, focus=channel.get("preset_focus") or "", speaker_note=", speaker" if tr.get("speakers", 1) > 1 else "",
             lines=transcript_lines(tr, a, b, signals), n=per, hook_types=HOOK_TYPES, categories=CATEGORIES,
             criteria=", ".join(f'"{c}": 0-10' for c in CRITERIA))
@@ -384,6 +394,11 @@ def weaknesses(c, m):
         out.append(f"{m['fillers']} filler words")
     if c.get("context_complete", 6) < 6:
         out.append("may need more context")
+    eyes = c.get("eyes") or {}
+    if eyes.get("dead") or (eyes and eyes.get("visual", 5) <= 3):
+        out.append("little to watch on screen")
+    elif eyes.get("matches") is False:
+        out.append("the picture doesn't show what is said")
     if not re.search(r"[.!?…]['\")\]]*$", str(c.get("transcript", "")).strip()):
         out.append("ending may not land")
     return out[:5]
@@ -440,6 +455,11 @@ def score(c, channel, learned=None):
             adj -= 4.0
         if m.get("loud"):
             adj += min(3.0, 1.0 * m["loud"])                         # laughing/shouting: real energy
+    eyes = c.get("eyes") or {}
+    seen = 0.0
+    if eyes:                                                          # what was seen on screen (clipper/eyes.py)
+        seen = max(-8.0, min(8.0, (float(eyes.get("visual", 5.0)) - 5.0) * 1.6)) - (3.0 if eyes.get("matches") is False else 0.0)
+        adj += seen
     preset = max(-6.0, min(6.0, float((channel.get("category_bonus") or {}).get(c.get("category"), 0.0))))
     adj += preset                                                     # the preset's kind of moment
     bonus = 0.0
@@ -458,10 +478,14 @@ def score(c, channel, learned=None):
     total += adj + learn
     if not c.get("context_ok", True):
         total = min(total, 40.0)
+    if eyes.get("dead"):
+        total = min(total, 45.0)                                      # nothing to watch, whatever is said
     total = round(max(0.0, min(100.0, total)), 1)
     c["parts"] = {"hook": round(c["scores"]["hook"] * 10), "entertainment": round(c["scores"]["entertainment"] * 10),
                   "context": round(c.get("context_complete", 6.0) * 10), "content": round(base * 10, 1),
-                  "measured": round(adj - preset, 1), "preset": round(preset, 1), "learned": round(learn, 1)}
+                  "measured": round(adj - preset - seen, 1), "preset": round(preset, 1), "learned": round(learn, 1)}
+    if eyes:
+        c["parts"]["seen"] = round(seen, 1)
     return total
 
 

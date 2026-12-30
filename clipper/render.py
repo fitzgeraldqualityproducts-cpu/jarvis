@@ -286,6 +286,26 @@ def _window(frame, cx, cy, cw, ch, w, h):
     return cv2.resize(part, (w, h), interpolation=cv2.INTER_LINEAR if cw < w else cv2.INTER_AREA)
 
 
+def _cam_window(frame, p, top_h):
+    """The facecam for the top of a stack. With the camera's own box known (crop.cam_rect), only what is inside the box
+    is shown, as much of it as fits, with the face a little above the middle. Without it, a window sized from the face."""
+    import cv2
+    H, W = frame.shape[:2]
+    cx, cy, fw = p["cam"]
+    shape = OUT_W / top_h
+    box = p.get("rect")
+    if not box:
+        cw = min(W, fw * W * 3.4)
+        return _window(frame, cx * W, cy * H, cw, cw / shape, OUT_W, top_h)
+    x0, y0, x1, y1 = box[0] * W, box[1] * H, box[2] * W, box[3] * H
+    cw = min(x1 - x0, (y1 - y0) * shape, max(fw * W * 4.5, (x1 - x0) * 0.5))      # a far-away streamer is brought closer
+    ch = cw / shape
+    wx = min(max(cx * W - cw / 2, x0), x1 - cw)
+    wy = min(max(cy * H - ch * 0.45, y0), y1 - ch)
+    part = frame[int(round(wy)):int(round(wy + ch)), int(round(wx)):int(round(wx + cw))]
+    return cv2.resize(part, (OUT_W, top_h), interpolation=cv2.INTER_LINEAR if cw < OUT_W else cv2.INTER_AREA)
+
+
 def compose(frame, p, t, zoom=1.0, brand="#22d3ee"):
     """One finished 1080x1920 frame (before captions) for crop plan p at clip time t."""
     import cv2
@@ -311,13 +331,16 @@ def compose(frame, p, t, zoom=1.0, brand="#22d3ee"):
     if layout == "stack":
         top_h = int(OUT_H * p.get("top_share", 0.36))
         cx, cy, fw = p["cam"]
-        cw = min(W, fw * W * 3.4)
-        ch = cw * top_h / OUT_W
         out = np.empty((OUT_H, OUT_W, 3), np.uint8)
-        out[:top_h] = _window(frame, cx * W, cy * H, cw, ch, OUT_W, top_h)
+        out[:top_h] = _cam_window(frame, p, top_h)
         bot_h = OUT_H - top_h
         gw = min(W, H * OUT_W / bot_h)
         game_cx = W * (0.5 if 0.3 < cx < 0.7 else (0.42 if cx > 0.5 else 0.58))
+        box = p.get("rect")
+        if box:                                  # the game stays centred (crosshair in the middle), moved only as far
+            half = gw / W / 2                    # as it takes to keep the facecam's box out of it, and never far
+            push = (box[2] - (0.5 - half)) if cx < 0.5 else (box[0] - (0.5 + half))
+            game_cx = W * (0.5 + (min(0.08, max(0.0, push)) if cx < 0.5 else max(-0.08, min(0.0, push))))
         out[top_h:] = _window(frame, game_cx, H / 2, gw, H, OUT_W, bot_h)
         return out
     # fit / scale: the whole picture over a blurred copy

@@ -216,6 +216,23 @@ def _run(job, video, ch, folder):
         learned = selftune.merge_prefs(learned, selftune.preferences(ch["id"]))   # plus what Connor keeps / throws away
         rep = {}
         cands, method = moments.find(tr, ch, video, max_clips=job["max_clips"] * 2, learned=learned, progress=p, report=rep)
+        if method == "claude" and cands and g.get("look_at_moments", True):
+            p(0.95, "looking at what is on screen in the best moments")
+            try:                                             # their video is fetched now; the render uses the same files
+                from clipper import eyes
+                first = cands[:int(job["max_clips"]) + 3]
+                acquire.prefetch(src, folder, [(c["start"], c["end"]) for c in first])
+                if eyes.look(first, lambda a, b: acquire.section(src, folder, a, b), video, ch,
+                             log=lambda m: db.log(m, "warn", job_id=jid)):
+                    before = len(cands)
+                    cands = eyes.judge(cands, ch, learned, rep)
+                    db.log(f"Looked at the screen in {len([c for c in cands if c.get('eyes')])} moment(s)"
+                           + (f"; turned down {before - len(cands)} with nothing to watch" if before != len(cands) else "") + ".", job_id=jid)
+            except (Stop, Fatal, acquire.NotPermitted):
+                raise
+            except Exception as e:
+                db.log(f"Couldn't look at the moments ({type(e).__name__}: {str(e)[:160]}); ranked from the transcript alone.",
+                       "warn", job_id=jid)
         _stage(jid, "selecting", f"ranking {len(cands)} moments")
         top = cands[:int(job["max_clips"]) + 2]
         metadata.generate(top, video, ch)                    # usually free: the context check wrote them
@@ -354,6 +371,43 @@ def _rerender_all(jid, video, ch, folder, src, tr, edits_by_clip, g):
     return made
 
 
+STACK_CAPTION_Y = 0.45
+
+
+def _caption_placed(ch, edits):
+    """True when Connor chose where captions go himself (channel settings or this clip's edits)."""
+    return any(k in (o or {}) for o in (ch.get("caption_overrides"), edits.get("caption")) for k in ("position", "y"))
+
+
+def _facecam_key(ch, video):
+    return f"facecam:{ch.get('id')}:{video.get('creator_id') or video.get('creator') or video.get('kind') or ''}"
+
+
+def _facecam_hint(folder, ch, video):
+    """Where the streamer's camera was found before: in another clip of this video, else in the last video from the same
+    creator on this channel. crop.plan uses it only when this clip shows a small face at that very place."""
+    try:
+        hint = media.load(Path(folder) / "facecam.json") or db.get(_facecam_key(ch, video))
+        return hint if isinstance(hint, dict) and len(hint.get("cam") or []) == 3 else None
+    except Exception:
+        return None
+
+
+def _remember_facecam(folder, ch, video, plan):
+    """Keeps a facecam that was really seen in this clip (not one taken from memory), the clearest sighting winning."""
+    if plan.get("layout") != "stack" or plan.get("found") != "seen":
+        return
+    try:
+        old = media.load(Path(folder) / "facecam.json") or {}
+        if old and (bool(old.get("rect")), old.get("seen", 0)) >= (bool(plan.get("rect")), plan.get("seen", 0)):
+            return
+        hint = {"cam": plan["cam"], "rect": plan.get("rect"), "seen": plan.get("seen", 0), "t": time.time()}
+        media.dump(hint, Path(folder) / "facecam.json")
+        db.put(_facecam_key(ch, video), hint)
+    except Exception as e:
+        print(f"(clipper: couldn't remember where the facecam is: {e})")
+
+
 def _analysis(folder, path, start, dur, progress):
     """Face/motion analysis for a stretch of the source, reused when an edit only changes things
     inside a stretch already analysed (re-renders from the editor skip the slow part)."""
@@ -474,7 +528,9 @@ def _make_clip(jid, video, ch, folder, src, tr, c, g, p, k, total, existing=None
                 e["caption"] = {**fb["caption"], **(clip["edits"].get("caption") or {})}
             manual = e.get("crop") if isinstance(e.get("crop"), dict) else None
             layout_pref = e.get("layout") or (ch.get("layout") if ch.get("layout") not in (None, "auto") else learned.get("layout"))
-            plan = crop.plan(analysis, dur, ws, info["width"], info["height"], prefer=layout_pref, manual=manual)
+            plan = crop.plan(analysis, dur, ws, info["width"], info["height"], prefer=layout_pref, manual=manual,
+                             hint=_facecam_hint(folder, ch, video))
+            _remember_facecam(folder, ch, video, plan)
             if manual and manual.get("zoom") and plan.get("layout") == "track" and not plan.get("manual"):
                 plan["zoom"] = float(manual["zoom"])
             media.dump(plan, folder / f"plan_{cid}.json")
@@ -486,6 +542,8 @@ def _make_clip(jid, video, ch, folder, src, tr, c, g, p, k, total, existing=None
             run_ch["fixes"] = {**(ch.get("fixes") or {}), **((clip.get("extra") or {}).get("caption_fixes") or {})}
             style_name = e.get("caption_style") or captions.choose_style(ch, c.get("caption_style"), learned, c.get("category"))
             style = captions.resolve(style_name, ch, e.get("caption") or {})
+            if plan.get("layout") == "stack" and not _caption_placed(ch, e):
+                style["y"] = STACK_CAPTION_Y      # under the facecam, not over the middle of the game (the crosshair, the character)
             db.set_clip(cid, layout=plan["layout"] if not plan.get("gameplay") else "gameplay", caption_style=style["name"])
             p((k + 0.15) / total, f"rendering clip {k + 1}/{total}" + (" (safer settings)" if attempt else ""))
             _mark(jid, "rendering")

@@ -429,8 +429,11 @@ the audio first, then only the clip sections), faster-whisper (or Parakeet) make
 Claude (your plan, through Claude Code) picks moments with a setup and payoff, scores them on twelve
 things (hook, emotion, story, replay value...), then one review call double-checks each clip's context
 and writes its 5 titles, 3 descriptions, hashtags and pinned-comment ideas. Measured checks reject dead
-air, repetition and mostly-silent picks. OpenCV follows whoever's talking, the action in gameplay, or a
-facecam-over-gameplay layout, and FFmpeg renders with captions, jump cuts, optional noise reduction,
+air, repetition and mostly-silent picks. Then Claude looks at six frames from each of the best moments (one
+call for all of them): a moment with something to watch moves up, one where the screen is dead (a menu, a
+lobby) is turned down (`"look_at_moments": false` under "clipper" turns this off). OpenCV follows whoever's
+talking, the action in gameplay, or a facecam-over-gameplay layout (the facecam's own box is found, in a
+corner or on a side, and remembered for the rest of the stream; captions sit under it), and FFmpeg renders with captions, jump cuts, optional noise reduction,
 colour and sharpening (only when the picture needs it), music ducked under speech and -14 LUFS sound.
 Transcripts are cached, so the same video is never transcribed twice. Every clip passes a quality check before it can be uploaded.
 Jobs survive restarts and updates. Command line: `.venv/bin/python -m clipper --help`.

@@ -7,6 +7,7 @@ computers where 3D runs slowly.
 Other modules call display.update(...) to change what it shows. While the page is open,
 this module also keeps the weather and the "now playing" panel fresh by itself."""
 import gzip
+import hashlib
 import json
 import queue
 import secrets
@@ -234,6 +235,22 @@ def _team_version():
 AWAY = ("/cartoons", "/studio/v/")      # all that another device may open (builder/phone.py)
 
 
+def _close_databases():
+    """Closes this thread's connections to the studio's, the cartoon maker's and the clipper's database (only those
+    already in use: nothing is loaded for it)."""
+    for name in ("studio.db", "builder.db", "clipper.db"):
+        mod = sys.modules.get(name)
+        if mod is None:
+            continue
+        try:
+            for key in [k for k in list(mod._conns) if k[0] == threading.get_ident()]:
+                c = mod._conns.pop(key, None)
+                if c is not None:
+                    c.close()
+        except Exception:
+            pass
+
+
 class _Handler(BaseHTTPRequestHandler):
     def _away(self):
         """The address another of Connor's devices used (his phone, through Tailscale), or "" on this computer."""
@@ -356,14 +373,35 @@ class _Handler(BaseHTTPRequestHandler):
                 pass
         return True
 
+    def finish(self):
+        """Every request runs on a thread of its own, and the three databases keep one connection per thread: without
+        this, each page refresh left its connections open for good (a page left open refreshes every 3 seconds)."""
+        try:
+            super().finish()
+        finally:
+            _close_databases()
+
     def _send(self, code, body, ctype, small=False):
-        """small = pack it for a phone on mobile data."""
+        """small = pack it for a phone on mobile data. A page's data that hasn't changed since the page last asked isn't
+        sent again (the page says what it has with If-None-Match): the cartoon page's data is close to 1 MB."""
+        if code == 200 and ctype == "application/json" and len(body) > 200:
+            tag = '"' + hashlib.blake2b(body, digest_size=12).hexdigest() + '"'
+            if self.headers.get("If-None-Match") == tag:
+                self.send_response(304)
+                self.send_header("ETag", tag)
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                return
+        else:
+            tag = None
         small = small and "gzip" in self.headers.get("Accept-Encoding", "")
         if small:
             body = gzip.compress(body, 5)
         self.send_response(code)
         if small:
             self.send_header("Content-Encoding", "gzip")
+        if tag:
+            self.send_header("ETag", tag)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")

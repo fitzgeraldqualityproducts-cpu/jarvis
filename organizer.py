@@ -303,7 +303,7 @@ def _ring(timer):
             win.system_sound("alarm")
         else:
             subprocess.Popen(["afplay", "/System/Library/Sounds/Glass.aiff"])
-            subprocess.run(["osascript", "-e", f'display notification {_q(timer["message"])} with title "Jarvis"'])
+            subprocess.run(["osascript", "-e", f'display notification {_q(timer["message"])} with title "Jarvis"'], timeout=10)
     except Exception as e:
         print(f"(timer sound failed: {e})")
     import voice

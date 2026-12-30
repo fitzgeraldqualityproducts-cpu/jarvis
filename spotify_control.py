@@ -25,7 +25,10 @@ SCOPES = "user-read-private playlist-read-private user-read-playback-state user-
 # ---------- AppleScript layer ----------
 
 def _osa(script):
-    out = subprocess.run(["osascript", "-e", script], capture_output=True, text=True)
+    try:      # a Spotify that hangs used to hold this (and every command after it) for two minutes
+        out = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=15)
+    except subprocess.TimeoutExpired:
+        return ""
     return out.stdout.strip()
 
 
