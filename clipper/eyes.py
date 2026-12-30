@@ -34,6 +34,9 @@ For each moment say what a viewer would actually SEE, and judge it honestly:
 - matches: true if what is seen goes with what is said (they shout about a fight and the fight is on screen),
   false if the words are about something the picture doesn't show
 - dead: true only if the screen shows nothing worth watching for most of the moment
+A moment picked as funny (a joke, banter, a one-liner, a story) is carried by the words: ordinary play on screen, or
+the streamer laughing or reacting in the camera box, is enough for it (visual 5 or more, matches true). Only a dead
+screen counts against it.
 - note: a few words on why, or ""
 
 {clips}
@@ -92,7 +95,8 @@ def look(cands, section, video=None, channel=None, log=lambda m: None):
                 pic = None
             if not pic:
                 continue
-            blocks.append(f"MOMENT {len(images)} ({c['end'] - c['start']:.0f}s), picture {Path(pic).name}\n"
+            blocks.append(f"MOMENT {len(images)} ({c['end'] - c['start']:.0f}s, picked as: {c.get('category') or 'other'}), "
+                          f"picture {Path(pic).name}\n"
                           f"SAID: {str(c.get('transcript') or '')[:700]}")
             images.append(pic)
             seen.append(c)

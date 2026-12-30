@@ -44,6 +44,7 @@ DANGLING = re.compile(r"^(and|but|or|because|which|that's why|that is why|also|t
                       r"like i said|as i said|it|this|that|they|he|she|those|these|him|her|them)\b", re.I)
 FILLER = re.compile(r"^(um+|uh+|erm+|er|ah+|hmm+|mm+)[.,!?]*$", re.I)
 CHUNK_WORDS = 6000
+SPOKEN = ("funny", "one_liner", "story", "relatable", "opinion")     # kinds of moment the words carry, not the picture
 SORTS = {   # how the dashboard's filters order candidates
     "viral": lambda c: c.get("score", 0),
     "funny": lambda c: c["scores"].get("entertainment", 0) + 3 * (c.get("category") in ("funny", "one_liner", "fail")),
@@ -158,7 +159,11 @@ what the game itself wrote on the screen at that line (kill = the streamer elimi
 down, wipe = a whole enemy team gone, win, death = the streamer was eliminated, placed = the match ended). Those are
 the moments that are certain to show something: prefer them. The writing comes AFTER the action, so start such a clip
 10-15 seconds before the first GAME line and run through the reaction. OUT = the streamer is out of the game and only
-watching team mates: avoid, unless the reaction itself is the point. Leave out chatter
+watching team mates: avoid, unless the reaction itself is the point.
+Funny counts as much as action (Connor, 2026-12-30: "the clipper should find funny moments too"): a joke that lands,
+banter that makes them laugh (LOUD is often laughter), a ridiculous fail, a rant, an absurd thing said with a straight
+face. A funny moment needs no GAME line: the words and the laugh carry it. Give it category "funny" (or "one_liner",
+"fail", "reaction") and include the line that sets the joke up. Aim for a mix of both kinds. Leave out chatter
 while nothing happens, callouts only teammates would follow, and talk that needs the last ten minutes to make sense.
 Speech recognition is rough on streams: a line that reads like nonsense was probably misheard, so don't build a clip
 on it."""
@@ -457,7 +462,7 @@ def weaknesses(c, m):
     eyes = c.get("eyes") or {}
     if eyes.get("dead") or (eyes and eyes.get("visual", 5) <= 3):
         out.append("little to watch on screen")
-    elif eyes.get("matches") is False:
+    elif eyes.get("matches") is False and c.get("category") not in SPOKEN:
         out.append("the picture doesn't show what is said")
     if not re.search(r"[.!?…]['\")\]]*$", str(c.get("transcript", "")).strip()):
         out.append("ending may not land")
@@ -521,6 +526,8 @@ def score(c, channel, learned=None):
     seen = 0.0
     if eyes:                                                          # what was seen on screen (clipper/eyes.py)
         seen = max(-8.0, min(8.0, (float(eyes.get("visual", 5.0)) - 5.0) * 1.6)) - (3.0 if eyes.get("matches") is False else 0.0)
+        if seen < 0 and c.get("category") in SPOKEN and not eyes.get("dead"):
+            seen = max(-2.0, seen / 2)               # a joke is carried by the words: an ordinary screen costs it little
         adj += seen
     preset = max(-6.0, min(6.0, float((channel.get("category_bonus") or {}).get(c.get("category"), 0.0))))
     adj += preset                                                     # the preset's kind of moment
