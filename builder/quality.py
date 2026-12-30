@@ -13,6 +13,8 @@ import shutil
 from builder import audit, db, diagnose, perform, relations, video_dir
 
 LOOKED = (.12, .5, .92)                    # the three moments of a picture that are compared
+OVER = (.08, .95)                          # where in a shot anything is looked for: not in the cut itself
+SEEN = 14                                  # how many moments of a shot are held against each other to find those
 SEVERE = {"critical": 3, "failure": 2, "minor": 1, "style": 0, "alternative": 0}
 
 QUESTIONS = ("everybody and everything it needs is there", "they do the right thing", "one is really on, in, under or around the other", "hands and bodies touch where they should", "sizes fit each other",
@@ -21,6 +23,37 @@ FAILS = ((0, re.compile(r"can't be seen|out of the picture|nobody is seen|is mis
          (2, re.compile(r"isn't (?:on|in|under|above)|doesn't (?:wear|fall)|don't belong|are apart", re.I)), (3, re.compile(r"doesn't reach|aren't round|are apart|isn't (?:on|under)", re.I)), (4, re.compile(r"too small|too big|scale|giant|size", re.I)),
          (5, re.compile(r"are apart|isn't above|doesn't wear|there are two|second|duplicate|detached", re.I)), (6, re.compile(r"through the ceiling|goes through|inside (?:the|a|another)|stuck in", re.I)), (7, re.compile(r"hidden|covers|caption|out of the picture|too small|cut off", re.I)),
          (8, re.compile(r"there are two|before|again whole|continu|earlier", re.I)))
+
+
+def when(n=SEEN):
+    """The moments of a shot telling() is asked about, as shares of it."""
+    return [round(OVER[0] + (OVER[1] - OVER[0]) * k / (n - 1), 3) for k in range(n)]
+
+
+def telling(pictures, n=3):
+    """The numbers of the n pictures that differ most, of all those a shot was seen in: how it starts, how it ends, and what happens in between, when it happens.
+    Fixed moments fell between the jumps: in cartoon 56 Gus jumped and stomped, and the last check wrote "never jumps" (shots 23 and 33). The strip with the caption doesn't count, its words change all the time."""
+    import cv2
+    import numpy as np
+    small, last = [], len(pictures) - 1
+    if last < n or any(p is None for p in pictures):
+        return [round(last * k / (n - 1)) for k in range(n)]
+    for img in pictures:
+        t = cv2.GaussianBlur(cv2.resize(img, (54, 96), interpolation=cv2.INTER_AREA), (0, 0), 1.2).astype(np.float32)
+        small.append(np.concatenate([t[:50], t[69:]]))              # without the caption (export.STRIP)
+    apart = lambda i, j: round(float(np.abs(small[i] - small[j]).mean()), 2)      # noqa: E731
+    got = [0, last]
+    while len(got) < n:
+        got.append(max((i for i in range(last) if i not in got), key=lambda i: (min(apart(i, j) for j in got), -abs(i - last / 2))))
+    return sorted(got)
+
+
+def looks(files, n=3):
+    """The n of a shot's drawn frames that tell most (telling)."""
+    import cv2
+    import numpy as np
+    mine = [files[min(len(files) - 1, int(len(files) * u))] for u in when()] if files else []
+    return [mine[k] for k in telling([cv2.imdecode(np.fromfile(str(f), np.uint8), cv2.IMREAD_REDUCED_COLOR_8) for f in mine], n)] if mine else []
 
 
 def checks(trouble, problems=()):
@@ -110,7 +143,7 @@ def before(folder, numbers):
     for n in numbers:
         f = sorted((folder / "before" / f"{n - 1:03d}").glob("f*.jpg"))
         if f:
-            out[n] = [f[min(len(f) - 1, int(len(f) * u))] for u in LOOKED]
+            out[n] = looks(f)
     return out
 
 
@@ -168,7 +201,7 @@ def strip(folder, n, turn, which):
     import numpy as np
     src = folder / ("before" if which == "before" else "shots") / f"{n - 1:03d}"
     f = sorted(src.glob("f*.jpg"))
-    pics = [cv2.imdecode(np.fromfile(str(f[min(len(f) - 1, int(len(f) * u))]), np.uint8), cv2.IMREAD_COLOR) for u in LOOKED] if f else []
+    pics = [cv2.imdecode(np.fromfile(str(q), np.uint8), cv2.IMREAD_COLOR) for q in looks(f)]
     if not pics or any(p is None for p in pics):
         return None
     out = folder / "repairs" / f"shot-{n:03d}-try-{turn}-{which}.jpg"

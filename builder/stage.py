@@ -23,6 +23,8 @@ PLACES = {
                  "spots": dict(ROOM, bathtub=(-.95, 1.2, .62), toilet=(1.75, 1.2, .46), sink=(.55, 1.6, .9))},
     "office": {"about": "office: two desks with computers, water cooler, plant",
                "spots": dict(ROOM, **{"left desk": (-1.35, 1.05, .77), "right desk": (1.4, 1.05, .77), "water cooler": (-2.2, 1.3, 0)})},
+    "basement": {"about": "the basement under a house: bare concrete walls, no window, shelves with old boxes, a boiler with pipes, wooden stairs. Whoever falls through a floor of the house lands here, and those upstairs look down through the hole in the ceiling (peek out)",
+                 "spots": dict(ROOM, stairs=(1.9, .9, 0), shelves=(-1.7, 1.55, .9))},
     "store": {"about": "supermarket: full shelves and a checkout", "spots": dict(ROOM, shelves=(0, 1.3, .27), checkout=(1.55, -.15, .95))},
     "street": {"about": "street in front of your house: front door, sidewalk, road, trees, neighbours' houses",
                "spots": {"middle": (0, -.1, 0), "left": (-.95, -.1, 0), "right": (.95, -.1, 0), "far right": (1.95, .1, 0), "front": (.1, -.75, 0),
@@ -679,6 +681,7 @@ def _play(cast, props, shot, seconds, spots):
 
 def order(shot, place, night, seconds, out, seed=0):
     """The drawing order for blender_worker.py, with the choreography of its actions (action.py)."""
+    from builder import events
     shot = basics.cleared(shot)
     spots = places()[place]["spots"]
     known = lambda c: c if c["spot"] in spots else dict(c, spot="middle")      # a place that was drawn anew since may have lost a spot of its own ("heap", cartoon 37)      # noqa: E731
@@ -687,7 +690,7 @@ def order(shot, place, night, seconds, out, seed=0):
         first = next((w["kind"] for w in shot.get("world") or []), None) or next((a["to"] for a in shot.get("action") or [] if a["to"]), None)
         shot = dict(shot, camera=dict(shot["camera"], shot="wide", on=None), things=[_thing({"kind": first or "stool", "spot": "middle"}, spots)])
     made = _order(shot, place, night, seconds, out, seed)
-    if not (shot.get("action") or shot.get("world")):
+    if not (shot.get("action") or shot.get("world") or any(shot.get(k) for k in events.MARKS)):
         return _smoke_behind(_passes_behind(_together(made, shot)))
     if all(a.get("kept") for a in shot.get("action") or []):        # nobody does anything to a thing here, whatever they still hold
         made = _passes_behind(_together(made, dict(shot, action=[])))

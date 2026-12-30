@@ -18,7 +18,7 @@ from builder import action, artist, ask, audit, beats, continuity, db, diagnose,
 PASS = 6
 KIND_SAID = {"missing action": "the action isn't shown", "incorrect action": "another action is shown than the words tell", "incomplete action": "the action isn't shown to its end", "incorrect character": "the wrong character does it", "incorrect physical interaction": "they don't really touch or move it"}
 PART = 24                       # shots looked at in one call: with a whole video in one, the marks were hasty
-PROMPT = """These sheets show two or three stills from each shot of a finished 3D cartoon TikTok, in order: 3a is early in shot 3, 3b is later in it. The big
+PROMPT = """These sheets show two to four stills from each shot of a finished 3D cartoon TikTok, in order: 3a is early in shot 3, 3b is later in it. The big
 words on each still are a caption that changes with every spoken word. All its shots, with their words and what was meant:
 {shots}
 
@@ -27,8 +27,10 @@ Go through the shots one by one: does the picture show what the words say? Is th
 fits? Is it well framed: is the face or the action free and big enough? Do a and b differ, or does somebody stand frozen who shouldn't (a deadpan or stunned moment may be
 still)? Does it fit the shots around it (same place, same things, same mess)? A shot that shows the wrong action is a failure.
 "instruction" = what a viewer has to see in the shot, decided before any camera; "must_be_visible" = who and what for. The right people and things standing around isn't enough: it has to happen.
+The words decide, because they are all a viewer gets besides the picture. When the event the words tell is performed and can be seen, the shot has it, and a detail that only "instruction" or "must_happen" asks for (which finger, which hand, one more gesture before or
+after, a crumb of dust) is "minor" at most. When the words' own event isn't seen, or something else is, it's a failure, however many details are right.
 "must_happen" = the deed that has to be PERFORMED: somebody starts it, moves, touches the thing, and it changes. A character who is there, beside the right thing, with the right face, has not done it: then questions 3 and 7 are a no.
-A shot with "must_show" or "must_happen" has three stills: before, during and after an action. Look at them without the words first, then ask:
+A shot with "must_show" or "must_happen" has four stills, a to d: how it starts, two moments in between where the picture changes most, and how it ends. Look at them without the words first, then ask:
 {questions}
 "actions": every shot with "must_show" or "must_happen" where an answer is no, with the numbers of those questions. A caption or a pose caught halfway is no reason.
 {weight}
@@ -143,18 +145,33 @@ def _does(s):
     return any("action" in p for p in s.get("plan") or []) or bool((s.get("asks") or {}).get("must_happen"))
 
 
-def sheets(path, shots, folder, only=None, name="look", at=(.22, .82), acted=(.12, .5, .92)):
-    """Numbered stills out of the finished video, an early and a late one per shot and three of an action, 24 on a sheet. only = these shot numbers."""
+def _stills(cap, times):
+    """The pictures at these seconds, which come one after the other: jumping to each of them takes half a second in a video of this size."""
+    import cv2
+    fps, out = cap.get(cv2.CAP_PROP_FPS) or 30, []
+    cap.set(cv2.CAP_PROP_POS_MSEC, 1000 * times[0])
+    n, ok, f = 0, *cap.read()
+    for t in times:
+        while ok and n < round((t - times[0]) * fps):
+            ok, n = cap.grab(), n + 1
+            if ok and n == round((t - times[0]) * fps):
+                ok, f = cap.retrieve()
+        out.append(f.copy() if ok else None)
+    return out
+
+
+def sheets(path, shots, folder, only=None, name="look", at=(.22, .82), acted=4):
+    """Numbered stills out of the finished video, an early and a late one per shot and `acted` of an action, taken when it happens (quality.telling), 24 on a sheet. only = these shot numbers."""
     import cv2
     cap, tiles = cv2.VideoCapture(str(path)), []
     for i, s in enumerate(shots, 1):
         if only is not None and i not in only:
             continue
-        moments = acted if len(at) > 1 and _does(s) else at
-        for u, part in zip(moments, "abc" if len(moments) > 1 else " "):
-            cap.set(cv2.CAP_PROP_POS_MSEC, 1000 * (s["from"] + s["seconds"] * u))
-            ok, f = cap.read()
-            tiles.append(_tile(f if ok else None, f"{i}{part}".strip()))
+        moments = quality.when() if len(at) > 1 and _does(s) else at
+        pics = _stills(cap, [s["from"] + s["seconds"] * u for u in moments])
+        if moments is not at:
+            pics = [pics[k] for k in quality.telling(pics, acted)]
+        tiles += [_tile(f, f"{i}{part}".strip()) for f, part in zip(pics, "abcdef" if len(pics) > 1 else " ")]
     cap.release()
     return _pasted(tiles, folder, name) if tiles else []
 
@@ -171,7 +188,7 @@ def pairs(folder, old, turn):
     tiles = []
     for n, files in old.items():
         now, rows = export.frames(folder, n), []
-        both = {"old": list(files), "new": [now[min(len(now) - 1, int(len(now) * u))] for u in quality.LOOKED] if now else []}
+        both = {"old": list(files), "new": quality.looks(now)}
         for letter, which in zip("AB", sides(n, turn)):
             line = [_tile(cv2.imdecode(np.fromfile(str(f), np.uint8), cv2.IMREAD_COLOR), f"{n} {letter}", 90) for f in both[which]]
             for t in line:
