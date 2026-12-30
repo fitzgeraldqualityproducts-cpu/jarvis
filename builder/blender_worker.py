@@ -837,7 +837,11 @@ def act(p, does, n, room=1.0, stops=False):
         swing(H, 1, [(0, 0), (.35, .2), (n * .6, .2), (n, -.12)]), swing(H, 0, [(0, 0), (.35, -.08), (n, -.04)])
     elif does in ("nod", "shake head"):
         k = range(int(n / .17) + 2)
-        swing(H, 0 if does == "nod" else 2, [(i * .17, (.26 if i % 2 else -.06) if does == "nod" else (.42 if i % 2 else -.42)) for i in k])
+        if does == "nod":                                           # big and slow enough to be seen: the head goes right down and the chest goes with it (cartoon 63: a story about nodding, and nobody saw one)
+            deep = range(int(n / .26) + 2)
+            swing(H, 0, [(i * .26, .52 if i % 2 else -.12) for i in deep]), swing(S, 0, [(i * .26, .13 if i % 2 else -.02) for i in deep])
+        else:
+            swing(H, 2, [(i * .17, .42 if i % 2 else -.42) for i in k])
         for s in "LR":
             A[s].rotation_euler = (-.05, -x[s] * .28, 0)
         if does == "shake head":                                    # and waves it off

@@ -83,11 +83,11 @@ MOVES = {
 TRIED = {
     "clear": ("stand", "wave", "panic", "hips", "raise", "walk", "run", "facepalm", "fall", "sit", "sleep", "jump", "cheer", "gasp", "look around", "turn", "reach", "shove", "cry", "laugh", "think", "kneel",
               "duck down", "trip", "stand up", "eat", "sneak", "crawl", "wipe sweat", "shrug", "swat", "call", "announce", "type", "collapse", "faint", "get up", "limp", "zombie walk", "shuffle", "strut",
-              "punch", "victory", "startle", "belly laugh", "to the knees", "mope"),
+              "punch", "victory", "startle", "belly laugh", "to the knees", "mope", "nod"),      # nod since it was made big (blender_worker.act)
     "needs": ("pour", "hold", "carry", "carried", "hug", "pull", "drop", "knock", "cut", "climb", "hang", "pick up", "throw", "fly"),
     "weak": {"point": "aims at the camera, so the arm lies across the chest; give it somebody or something to point at", "stumble": "reads as leaning", "dance": "arms straight out, no steps: use groove, or cheer",
              "kick": "looks like a step unless something is kicked", "stomp": "hardly lifts the feet: use tantrum", "fan": "reads as a salute", "stagger": "reads as walking", "air guitar": "no guitar to see",
-             "bow": "the head leaves a close picture: only in a wide one", "flex": "reads as a wave", "nod": "small: fine as a second movement, not as the point of a shot", "shake head": "small: use refuse or give up when it's the point"},
+             "bow": "the head leaves a close picture: only in a wide one", "flex": "reads as a wave", "shake head": "small: use refuse or give up when it's the point"},
 }
 
 
