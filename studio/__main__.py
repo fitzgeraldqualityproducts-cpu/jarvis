@@ -1119,8 +1119,8 @@ def main(argv):
         if len(argv) < 2 or not argv[1].isdigit():
             print("usage: python -m studio pack <video id>")
         else:
-            from studio import script as _script
-            if not _script.latest(int(argv[1]), "passed"):
+            from studio import script as scripts    # not "_script": that name is the `script` command above, and a second
+            if not scripts.latest(int(argv[1]), "passed"):   # meaning anywhere in main() made `python -m studio script` crash
                 print(f"Short {argv[1]} has no passed script, so there's no pack (see: python -m studio story "
                       f"{argv[1]})")
             else:

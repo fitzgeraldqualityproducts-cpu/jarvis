@@ -412,7 +412,10 @@ function draw() {
 }
 async function load(now) {
   if (document.hidden && !now) return;
-  try { S = await (await fetch("/cartoons/state")).json(); }
+  try {      // data that hasn't changed isn't sent again (it is close to 1 MB, every few seconds)
+    const r = await fetch("/cartoons/state", load.tag ? {headers: {"If-None-Match": load.tag}} : {});
+    if (r.status !== 304) { S = await r.json(); load.tag = r.headers.get("ETag"); }
+  }
   catch { if (!S) $("page").textContent = "Jarvis isn't answering. Start him, then reload this page."; return; }
   if (now) for (const k in keys) if (!$(k).querySelector("video")) $(k).querySelectorAll(".sure").forEach(b => { b.className = "q"; });
   draw();

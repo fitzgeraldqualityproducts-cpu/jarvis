@@ -155,7 +155,14 @@ function say(t) {
   if (s.showPopover) { if (s.matches(":popover-open")) s.hidePopover(); s.showPopover(); }     // on top of an opened Short too
   requestAnimationFrame(() => s.classList.add("on")); clearTimeout(say.t); say.t = setTimeout(() => s.classList.remove("on"), 6000);
 }
-const get = async path => { const r = await fetch(path, {cache: "no-store"}), d = await r.json(); if (d.error) throw new Error(d.error); return d; };
+const got = {};      // what each address last answered: data that hasn't changed isn't sent again
+const get = async path => {
+  const had = got[path], r = await fetch(path, {cache: "no-store", headers: had ? {"If-None-Match": had.tag} : {}});
+  if (r.status === 304) return had.d;
+  const d = await r.json(); if (d.error) throw new Error(d.error);
+  const tag = r.headers.get("ETag"); if (tag) got[path] = {tag, d}; else delete got[path];
+  return d;
+};
 async function act(action, id, extra = {}) {
   let ok = false;
   try {

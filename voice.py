@@ -209,7 +209,7 @@ def _say_cmd(text):
         win.speak_to_file(text, path)
         return path
     path = _tmp(".aiff")
-    subprocess.run(["say", "-v", "Daniel", "-o", path, text], check=True)
+    subprocess.run(["say", "-v", "Daniel", "-o", path, text], check=True, timeout=120)
     return path
 
 

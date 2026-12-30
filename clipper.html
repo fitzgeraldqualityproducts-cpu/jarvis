@@ -1043,11 +1043,13 @@ details summary { cursor:pointer; color:var(--muted); font-weight:500; }
   // ---------- data ----------
   async function load() {
     try {
-      const r = await fetch("/clipper/state", { cache: "no-store" }); const j = await r.json();
+      const r = await fetch("/clipper/state", { cache: "no-store", headers: load.tag ? { "If-None-Match": load.tag } : {} });
+      if (r.status === 304) return;            // nothing changed since the last look: nothing to draw again
+      const j = await r.json(); load.tag = j.error ? null : r.headers.get("ETag");
       if (j.error) { $("statuspill").innerHTML = `<span class="dot bad"></span>${esc(j.error)}`; return; }
       S = j; token = S.token; if (page && S.page !== page) location.reload(); page = S.page;
       render();
-    } catch (e) { $("statuspill").innerHTML = `<span class="dot bad"></span>Jarvis offline`; }
+    } catch (e) { load.tag = null; $("statuspill").innerHTML = `<span class="dot bad"></span>Jarvis offline`; }
   }
   async function loadDetail(silent) {
     if (route.view !== "project") return;

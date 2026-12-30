@@ -160,3 +160,46 @@ def test_history_gives_one_reading_a_day():
     assert [x["subs"] for x in h] == [1000, 1100, 1200, 1284]          # last reading of each day; 40 days ago left out
     assert h[-1]["views"] == 412880 and all(x["live"] >= 0 for x in h)
     assert h[-1]["live"] == 1
+
+
+def test_page_refreshes_close_their_database_connections_and_unchanged_data_is_not_sent_again():
+    """Every request runs on its own thread and each database keeps one connection per thread: they used to stay open
+    for good (found 2026-12-29: 60 refreshes left 21 connections). And the same data isn't sent twice."""
+    import threading
+    import urllib.error
+    import urllib.request
+    import display
+    from builder import db as cartoons
+    from studio import db as shorts
+    server = display._QuietServer(("127.0.0.1", 0), display._Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+    try:
+        for _ in range(6):
+            for path in ("/studio/state", "/cartoons/state"):
+                t = threading.Thread(target=lambda p=path: urllib.request.urlopen(base + p, timeout=20).read())
+                t.start()
+                t.join()
+        me = threading.get_ident()
+        assert [k for k in list(shorts._conns) + list(cartoons._conns) if k[0] != me] == []
+        r = urllib.request.urlopen(base + "/cartoons/state", timeout=20)
+        tag, body = r.headers.get("ETag"), r.read()
+        assert tag and len(body) > 200
+        again = urllib.request.Request(base + "/cartoons/state", headers={"If-None-Match": tag})
+        try:
+            code = urllib.request.urlopen(again, timeout=20).status
+        except urllib.error.HTTPError as e:
+            code = e.code
+        assert code == 304
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_the_script_command_runs(monkeypatch):
+    """`python -m studio script` (the "Write a Test Script" file) crashed before it began: another command in main() used
+    the same name for something else, which made the name unknown everywhere in main()."""
+    import studio.__main__ as cli
+    called = []
+    monkeypatch.setattr(cli, "_script", lambda argv: called.append(argv) or 0)
+    assert cli.main(["script", "--fresh"]) == 0 and called == [["script", "--fresh"]]

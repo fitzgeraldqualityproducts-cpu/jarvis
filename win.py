@@ -377,7 +377,7 @@ def process_running(exe):
         return any((p.info.get("name") or "").lower() == exe.lower() for p in psutil.process_iter(["name"]))
     except Exception:
         out = subprocess.run(["tasklist", "/FI", f"IMAGENAME eq {exe}", "/NH"], capture_output=True, text=True,
-                             creationflags=NO_WINDOW)
+                             creationflags=NO_WINDOW, timeout=20)
         return exe.lower() in out.stdout.lower()
 
 
