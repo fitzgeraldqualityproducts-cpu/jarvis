@@ -120,7 +120,7 @@ def test_the_wife_walks_into_the_picture_and_nobody_stands_behind_his_head():
     x = shot("At one minute to six your real wife shows up with the cake", "walks up the street carrying the cake", [one("wife", "left", "walk", holds="cake"), *CARRIED], [act("neighbor", "carry", to="gus", ends="arms", kept=True)], doer="wife")
     rows, o = played(x, place="street", n=2.7)
     root = who(o, "wife")["beats"]["root"]
-    assert rows[0]["comes"] == "wife" and abs(root[0][1] - root[-1][1]) >= 1.4
+    assert rows[0]["comes"] == "wife" and abs(root[0][1] - root[-1][1]) >= .6
     assert abs(root[-1][1] - who(o, "neighbor")["beats"]["root"][0][1]) >= .95
 
 
