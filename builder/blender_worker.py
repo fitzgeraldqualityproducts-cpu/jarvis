@@ -2098,9 +2098,20 @@ def pillow(at, parent=None, rot=(0, 0, 0), color="#f7f4ee"):
     return e
 
 
+ROAD_CONE = []                   # filled while a story's cones are traffic cones (aimed.py)
+
+
 def cone(at, parent=None, rot=(0, 0, 0), color="#eaf3fb"):
     """The plastic cone from the vet, open to the top; its origin is where the neck goes through."""
     e = empty(at, parent, rot)
+    if ROAD_CONE:                                                   # the orange one from the street; it stands on its square foot
+        orange, white = mat("#ff6f1a", .55), mat("#ffffff", .5)
+        box((.4, .4, .035), (0, 0, .018), orange, e, bevel=.012)
+        lathe([(.155, .03), (.03, .52), (.0, .525)], (0, 0, 0), orange, e, smooth=0)
+        for a, b in ((.17, .26), (.34, .41)):
+            r = lambda z: .155 - (z - .03) * .125 / .49 + .004      # noqa: E731
+            lathe([(r(a), a), (r(b), b)], (0, 0, 0), white, e, smooth=0)
+        return e
     lathe([(.17, 0), (.355, .26), (.345, .265), (.16, .01)], (0, 0, 0), mat(color, .3, coat=.5), e, smooth=0)
     ring((0, 0, .263), .35, .012, mat("#4a90d9", .5), e, (0, 0, 0)), ring((0, 0, .004), .17, .016, mat("#4a90d9", .5), e, (0, 0, 0))
     return e
@@ -2301,6 +2312,8 @@ def shell(shot, wall, floor, boards=None, window=True):
     """Floor, ceiling, three walls and (maybe) a big window in the back wall. The front is open, for the camera."""
     w, trim = mat(wall, .9), mat("#f4efe4", .7)
     _is(box((7, 11, .1), (0, -2, -.05), mat(floor, .5), bevel=0), "floor"), _named(box((7, 7, .1), (0, 0, 3.05), mat("#f7efe0", .9), bevel=0), "ceiling")
+    if (shot.get("camera") or {}).get("back", 0) > 4.2 and not shot.get("overhead"):      # from that far back you look over the edge of the ceiling: that isn't the sky (cartoon 63, shot 25)
+        _named(box((16, .1, 6), (0, -3.4, 6.1), mat("#f7efe0", .9, glow=.6), bevel=0), "ceiling above")
     if boards == "wood":
         for i in range(18):
             _is(box((.012, 11, .004), (-3.5 + i * .4, -2, .001), mat("#9d6a3b", .7), bevel=0), "floor")
@@ -2397,7 +2410,7 @@ def overhead(shot, x):
         o = bpy.data.objects.new("above", me)
         s.collection.objects.link(o)
         o.data.materials.append(m)
-    look = mat("#b9b4ac", .95)
+    look = mat(x.get("color") or "#b9b4ac", .95)
     sheet([(a, b, z) for a, b in rim] + [(a, b, z) for a, b in out], [(k, n + k, n + (k + 1) % n, (k + 1) % n) for k in range(n)], look)
     for sx, sy in ((1, 1), (-1, 1), (-1, -1), (1, -1)):
         a, b = cx + sx * 5, cy + sy * 5
@@ -2409,6 +2422,16 @@ def overhead(shot, x):
         box((.05, .3, .04), (a, b, z - .02), mat("#a8713f", .8), rot=(r.uniform(-.3, .3), r.uniform(-.2, .2), k * math.tau / n + math.pi / 2), bevel=.005)
     box((9, .1, 5), (0, 4.6, z + 2.4), mat("#f3d9a6", .9, glow=.9), bevel=0)      # the lit room up there
     light("AREA", (cx, cy, z + .9), 150, "#ffe9c4", 1.3, (cx, cy - .5, 0))
+    if x.get("t"):                                                  # it was whole until then: it cracks open and comes down in pieces
+        whole = tube(radius * 1.45, .01, (cx, cy, z - .1), look)
+        key(whole, "scale", x["t"] - .03, (1, 1, 1)), key(whole, "scale", x["t"], (.001,) * 3)
+        for k in range(11):
+            a, far, low = k * 2.4, radius * r.uniform(.3, 1.0), x["t"] + r.uniform(.28, .5)
+            o = box((r.uniform(.16, .4), r.uniform(.12, .3), .05), (cx + math.cos(a) * far, cy + math.sin(a) * far, z), look, bevel=.01)
+            px, py = o.location.x, o.location.y
+            key(o, "scale", x["t"] - .03, (.001,) * 3), key(o, "scale", x["t"], (1, 1, 1))
+            key(o, "location", x["t"], (px, py, z)), key(o, "location", low, (px * 1.3, py - .1, .04))
+            key(o, "rotation_euler", x["t"], (0, 0, a)), key(o, "rotation_euler", low, (r.uniform(-.1, .1), r.uniform(-3, 3) // 3 * math.pi, a + 1))
 
 
 def kitchen(shot):
@@ -3774,7 +3797,7 @@ def act_out(x, people, paths, n, leaf):
             m = people[now["by"]].head.matrix_world @ Matrix.LocRotScale(Vector((0, -.3, .02)), Euler((-.06, 0, .12)), Vector((size * .85,) * 3))
         elif do == "worn" and now.get("at") == "head":              # on the head, and it goes wherever that goes
             q = people[now["by"]]
-            z, flip, big, tip = ON_HEAD.get(kind, (.47, 0, 1.0, 0))
+            z, flip, big, tip = (.4, 0, 1.0, .1) if kind == "cone" and ROAD_CONE else ON_HEAD.get(kind, (.47, 0, 1.0, 0))
             down, wider = _between(now["slide"], t) if now.get("slide") else (0, 1)      # pulled down over the face
             m = q.head.matrix_world @ Matrix.LocRotScale(Vector((0, .02 - down * .1, z - down)), Euler((flip - tip * (1 - down * 2), 0, 0)), Vector((size * big * wider, size * big * wider, size * big * (1 + (wider - 1) * 1.5))))
         elif do == "worn":
@@ -4133,7 +4156,8 @@ def camera(spec, people, n, W, H):
 # ------------------------------------------------------------------------------------------ one shot
 def build(shot, job):
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    MATS.clear(), SHAPES.clear()
+    MATS.clear(), SHAPES.clear(), ROAD_CONE.clear()
+    ROAD_CONE.extend([1] if shot.get("road_cone") else [])
     s = bpy.context.scene
     s.render.fps = int(job.get("fps", 30))
     n = float(shot["seconds"])
@@ -4255,6 +4279,11 @@ def build(shot, job):
                 snore(a[0], a[1] - .25, a[2] + 1.25, n)
         elif c["who"] in held:
             paths["joints"][c["who"]] = recorded(people[c["who"]], n)
+    for c in shot.get("cast") or []:                                # eyes squeezed shut, and they stay shut (aimed.py)
+        for side in "LR" if c.get("eyes_shut") else ():
+            shut = min(.3, n * .2)
+            for i in range(round(shut * fps()), round(n * fps()) + 2):      # every frame: a blink in between would open them
+                key(people[c["who"]].eye[side], "scale", i / fps(), .06, 2)
     objects = [_is(act_out(x, people, paths, n, leaf), "thing " + x["kind"]) for x in shot.get("objects") or []]
     for x in shot.get("decks") or []:
         rest = []
