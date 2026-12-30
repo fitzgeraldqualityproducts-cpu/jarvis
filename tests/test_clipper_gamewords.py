@@ -8,6 +8,8 @@ from clipper import gamewords, moments
 def test_the_games_banners_are_understood_even_when_misread():
     """Lines as the reader really gave them on Connor's stream of 2026-12-29."""
     assert gamewords.classify("ENEMV TEAM WIPEDI", "mid") == ("wipe", 9)
+    assert gamewords.classify("ENEMVTEAMWIPED!", "mid") == ("wipe", 9) and gamewords.classify("TEANWIPED!", "mid") == ("wipe", 9)
+    assert gamewords.classify("ANOCKED", "list") == ("knock", 5) and gamewords.classify("KNOCK TALLY SHOTGUN", "list") is None
     assert gamewords.classify("ELIMINATION", "list") == ("kill", 8)
     assert gamewords.classify("ELIMINATION X2", "list") == ("kill", 11)
     assert gamewords.classify("ELIMINATION!", "mid") == ("kill", 8)

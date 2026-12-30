@@ -79,7 +79,7 @@ def classify(text, area):
         return None
     if area == "mid" and _like(tk, "rebooted") and _like(tk, "waiting"):      # not "Boosted Sprite Chests", "REBOOT SQUAD"
         return "watching", 0
-    if area == "mid" and _like(tk, "wiped"):
+    if area == "mid" and (_like(tk, "wiped") or "wiped" in "".join(tk)):       # also "ENEMVTEAMWIPED!", "TEANWIPED!"
         return "wipe", WEIGHT["wipe"]
     more = 3 if re.search(r"x\s?[2-9]\b", str(text).lower()) else 0   # "ELIMINATION X2"
     for t in tk:                                                # his own: the points list and the centre banner
@@ -87,7 +87,7 @@ def classify(text, area):
             continue
         if t.startswith("eliminati") or difflib.SequenceMatcher(None, t, "elimination").ratio() >= 0.88:
             return "kill", WEIGHT["kill"] + more
-        if t in ("knocked", "knockedi") or difflib.SequenceMatcher(None, t, "knocked").ratio() >= 0.88:
+        if t in ("knocked", "knockedi") or difflib.SequenceMatcher(None, t, "knocked").ratio() >= 0.85:     # "ANOCKED"
             return "knock", WEIGHT["knock"] + more
     return None
 
