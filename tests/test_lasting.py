@@ -131,3 +131,81 @@ def test_the_page_he_carried_shows_its_words_when_he_holds_it_up(tmp_path):
     x["cast"][0].update(holds="paper", text="OFFICE CLOSED")
     out = _story(("living_room", _shot("he carries a page", [("boss", "middle", "stand")], [{"who": "boss", "do": "clutch", "what": "paper"}]), x))
     assert "OFFICE CLOSED" in str(_orders(out, tmp_path)[1])
+
+
+# ------------------------------------------------------------------------------------------ cartoon 54: a good plan, broken on the way from shot to shot
+def _crowds(x):
+    return [t["spot"] for t in x["things"] if t["kind"] == "crowd"]
+
+
+def _thing(kind, spot="middle", text="", size=1.0):
+    return {"kind": kind, "spot": spot, "text": text, "size": size, "color": "", "enters": "", "start": 1}
+
+
+def _ride(**k):
+    return {"who": "gus", "do": "carry", "to": "worker", "ends": "shoulders", **k}
+
+
+def test_the_ride_is_over_when_the_picture_says_so_or_he_opens_a_door():
+    x = {"say": "his friends come here.", "shows": "The builder is down from Gus's shoulders at the door.", "cast": [{"who": "worker", "does": "stand"}, {"who": "gus", "does": "stand"}]}
+    assert lasting.ride_over(_ride(), x, "worker", "gus", [])
+    assert lasting.ride_over(_ride(), dict(x, shows=""), "worker", "gus", [{"who": "worker", "do": "open", "to": "door"}])
+    assert lasting.ride_over(_ride(), dict(x, shows="", cast=[{"who": "gus", "does": "pee dance"}]), "worker", "gus", [])
+    assert not lasting.ride_over(_ride(), dict(x, shows="He lets go of one leg and waves at the door."), "worker", "gus", [])
+    assert lasting.SET_DOWN.search("The builder has set Gus on his feet near the sign")
+
+
+def test_one_crowd_and_a_line_is_the_crowd():
+    line, back, left = _thing("line"), _thing("crowd", "back"), _thing("crowd", "left")
+    assert [t["kind"] for t in lasting.one_crowd([line, back, left], 2)] == ["line"]
+    assert lasting.one_crowd([back, left], 1) == [back]
+    assert lasting.one_crowd([back, left], 0) == [left]
+
+
+def test_the_crew_goes_quiet_and_stays_so_until_it_is_loud():
+    was, crowd = {}, [_thing("crowd")]
+    assert lasting.hush(crowd, "The crew goes quiet,", was)[0]["quiet"]
+    assert lasting.hush(crowd, "and your son says, so gently,", was)[0]["quiet"]
+    assert "quiet" not in lasting.hush(crowd, "They all cheer!", was)[0]
+
+
+def test_whose_back_cracked_stays_bent_until_they_are_carried():
+    bent, x = {}, lambda say, does="stand", **k: {"say": say, "cast": [{"who": "gus", "does": does, "holds": None, "next": None}], "action": [], **k}
+    assert lasting.stoops(x("And your back goes crack.", "scream"), bent)["stoop"] == {"gus": "now"}
+    assert lasting.stoops(x("The crew goes quiet,", "back crack"), bent)["cast"][0]["does"] == "stand"
+    assert lasting.stoops(x("No kids?!"), bent)["stoop"] == {"gus": "still"}
+    assert "stoop" not in lasting.stoops(x("He carries you out", action=[{"who": "worker", "do": "carry", "to": "gus"}]), bent)
+    assert "stoop" not in lasting.stoops(x("Your back is killing you."), {})
+
+
+def test_a_slap_in_their_own_face_is_the_facepalm():
+    x = lasting.own_hands({"say": "until you remember", "shows": "his hand smacks onto his face", "cast": [{"who": "gus", "does": "flex", "next": None, "holds": None}], "action": [{"who": "gus", "do": "slap", "to": "gus", "word": "remember"}]})
+    assert x["action"] == [] and x["cast"][0]["next"]["does"] == "facepalm"
+
+
+def test_he_sits_on_the_couch_the_plan_has_there():
+    x = {"say": "you're grounded!", "shows": "", "cast": [{"who": "worker", "does": "sit", "spot": "right"}], "things": [_thing("couch", "right")], "action": []}
+    got = lasting.takes_seat(x, {}, "living_room")
+    assert [(a["who"], a["do"], a["to"], a["kept"]) for a in got] == [("worker", "sit", "couch", True)]
+    assert not lasting.takes_seat(dict(x, things=[]), {}, "living_room")
+
+
+def test_the_bare_room_of_the_rest_home_is_not_his_living_room():
+    shot = lambda shows: {"say": "He wraps you up.", "shows": shows, "cast": [], "things": []}      # noqa: E731
+    two = [{"place": "living_room", "shots": [shot("")]}, {"place": "bare living room", "shots": [shot("Gus is in the bare room of the rest home.")]}]
+    assert lasting.rooms(two)[1]["place"] == "bare living room"
+    two[1]["shots"][0]["shows"] = ""
+    assert lasting.rooms(two)[1]["place"] == "living_room"
+
+
+def test_a_tight_blanket_has_the_arms_in_it():
+    a = {"do": "wrap", "what": "blankets", "to": "gus", "ends": ""}
+    assert lasting.swaddled({"say": "He wraps you tight in a blanket"}, a)
+    assert not lasting.swaddled({"say": "You sit there in a blanket"}, a)
+
+
+def test_the_arms_stay_out_when_they_are_needed_later():
+    row = lambda say, acts=(), holds=None: {"say": say, "cast": [{"who": "gus", "holds": holds}], "action": list(acts)}      # noqa: E731
+    assert not lasting.uses_hands([{"shots": [row("a", holds="phone"), row("b"), row("c")]}], "b", "gus")
+    assert lasting.uses_hands([{"shots": [row("b"), row("c", holds="parcel")]}], "b", "gus")
+    assert lasting.uses_hands([{"shots": [row("b"), row("c", [{"who": "gus", "do": "hug"}])]}], "b", "gus")

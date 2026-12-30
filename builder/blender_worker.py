@@ -1903,7 +1903,7 @@ def papers(level, n, before=0.0, seconds_seed=6, wide=(6.0, 5.4, .2, -.7), count
         key(o, "rotation_euler", 0, a), key(o, "rotation_euler", n, [q + r.uniform(-1.5, 1.5) for q in a])
 
 
-def crowd(at, looks, rows=4, seed=2, n=2.0, line=False):
+def crowd(at, looks, rows=4, seed=2, n=2.0, line=False, quiet=False):
     """People far enough away to be simple, bouncing. A dozen are built and the rest are copies: building them all takes minutes.
     line: no crowd that cheers but people who wait, one behind the other: a row from the side that turns round at the end and comes back behind itself, hopping from one leg to the other."""
     r = random.Random(seed)
@@ -1919,6 +1919,8 @@ def crowd(at, looks, rows=4, seed=2, n=2.0, line=False):
             tube(.065, .38, (sx * .08, 0, .2), legs, e, bevel=0), ball((.07, .1, .045), (sx * .085, -.03, .035), shoes, e, seg=10)
             if line:                                                # hands pressed together in front
                 ball((.035, .035, .17), (sx * .13, -.13, .62), skin, e, (.75, sx * -.75, 0), seg=10)
+            elif quiet:                                             # arms down
+                ball((.035, .035, .2), (sx * .19, 0, .62), skin, e, (0, sx * -.12, 0), seg=10)
             else:
                 ball((.035, .035, .2), (sx * .2, 0, .95), skin, e, (0, sx * .35, 0), seg=10)
             ball((.015, .01, .02), (sx * .045, -.105, 1.07), eyes, e, seg=8)
@@ -1948,7 +1950,7 @@ def crowd(at, looks, rows=4, seed=2, n=2.0, line=False):
                     o.parent = e
             e.scale = (1.3, 1.3, 1.3 * r.uniform(.88, 1.1))           # as tall as the people in front of them: they looked like children
             ph = r.uniform(0, .3)
-            for k in range(int(n / .15) + 2):
+            for k in range(0 if quiet else int(n / .15) + 2):
                 key(e, "location", ph + k * .15, at[2] + (.12 if k % 2 else 0), 2)
 
 
@@ -3085,7 +3087,7 @@ def recorded(p, n):
     return rows
 
 
-def drape(p, m, edge, belly):
+def drape(p, m, edge, belly, tight=False):
     """A blanket around somebody: over the shoulders, held shut in front, down to the shins, in folds, with a light border. Wound in bands it looked like a coil of rope (cartoon 37)."""
     out, seg, k0 = [], 48, belly
     front = -math.pi / 2
@@ -3104,6 +3106,17 @@ def drape(p, m, edge, belly):
             u = 1 + deep * math.sin(fold * a + phase) + .05 * near
             v.co.x, v.co.y = v.co.x * u, v.co.y * u * .96
         return o
+    if tight:                                                       # rolled up in it like a baby, from the neck to the feet: with the arms out and a wide hem it was a dress (cartoon 54, shots 40 and 41)
+        out.append((1.0, cloth([(.1, .52, 0), (.19, .51, 0), (.27, .45, .0), (.315 * k0, .34, .004), (.33 * k0, .2, .006), (.33 * k0, .04, .006), (.3 * k0, -.05, .006)], p.spine, m, 5)))
+        out.append((.5, cloth([(.3 * k0, .1, .006), (.325 * k0, -.05, .008), (.3 * k0, -.2, .012), (.275 * k0, -.36, .014), (.25 * k0, -.5, .014), (.2, -.56, .014), (.03, -.57, 0)], p.hips, m, 5)))
+        out.append((1.1, ring((0, -.01, .485), .19, .05, edge, p.spine)))
+        for z, r, tip in ((.28, .325 * k0, .3), (.1, .335 * k0, -.28)):      # the end of it goes round him slantwise
+            o = ring((0, 0, z), 1, .5, edge, p.spine, (0, tip, 0))
+            for v in o.data.vertices:
+                a, d = math.atan2(v.co.y, v.co.x), math.hypot(v.co.x, v.co.y) - 1
+                v.co.x, v.co.y, v.co.z = math.cos(a) * (r + .012 + d * .02), math.sin(a) * (r * .96 + .012 + d * .02), v.co.z * .05
+            out.append((.9, o))
+        return out
     top = [(.1, .5, 0), (.2, .49, 0), (.265, .44, .01), (.3 * k0, .36, .015), (.325 * k0, .22, .02), (.33 * k0, .06, .025), (.31 * k0, -.02, .02)]
     low = [(.31 * k0, .1, .02), (.345 * k0, -.05, .035), (.365 * k0, -.2, .05), (.385 * k0, -.36, .065), (.36 * k0, -.37, .06)]
     out.append((1.0, cloth(top, p.spine, m, 9))), out.append((.5, cloth(low, p.hips, m, 9)))
@@ -3118,7 +3131,12 @@ def wrap(p, x, belly):
     r, m = random.Random(4), mat(x.get("color") or "#fbfaf4", .85)
     shade = mat(x.get("shade") or "#e4e0d4", .9)
     parts = x.get("parts") or ("head", "body", "arms", "legs")
-    made = drape(p, m, shade, belly) if x.get("kind") == "blankets" else []
+    made = drape(p, m, shade, belly, x.get("tight")) if x.get("kind") == "blankets" else []
+    if made and x.get("tight"):                                     # the arms are in it
+        t = x.get("t", 0) + x.get("secs", 0) * .8
+        for s in "LR":
+            for at, v in ((0, 1), (max(.01, t - .02), 1), (t + .05, .001)) if t else ((0, .001),):
+                key(p.arm[s], "scale", at, (v, v, v))
     if made:
         parts = ()
 
@@ -4162,7 +4180,7 @@ def build(shot, job):
         elif k == "jet":
             jet(x["at"], x.get("color") or "#4aa3df", n, x.get("size", 1))
         elif k == "crowd":
-            crowd(x["at"], looks, seed=2 + len(looks), n=n)           # everybody in their own colour: one for all looked undressed
+            crowd(x["at"], looks, seed=2 + len(looks), n=n, quiet=x.get("quiet"))           # everybody in their own colour: one for all looked undressed
         elif k == "line":
             crowd(x["at"], [], seed=5, n=n, line=True)
         elif k == "fire":

@@ -260,6 +260,8 @@ def unfold(S, a, t, end, place):
     """A folded sheet comes open between both hands, and what is on it can be read."""
     from builder import action
     who, kind = a["who"], a["what"]
+    if S.objects[kind].get("fresh") and kind not in S.has.values() and who not in S.has:      # he came with it: he bent down for it to the pavement (cartoon 54, shot 4)
+        action._has(S, who, kind)
     _, t = action._ready(S, who, kind, t, end, place, S.at(who)[0])
     x, y = S.at(who)
     S.go(who, [[round(max(0, t - .02), 3), x, y, max(-20, min(20, S.turn(who)))], [round(t + .15, 3), x, y, 0]])

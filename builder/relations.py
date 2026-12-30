@@ -501,6 +501,7 @@ def one_of_each(x, before=None):
 
 def kept(pose, x, here, place, acts):
     """The relationships that still hold in this shot, as actions that are kept; those that ended leave `pose`. Whoever is needed for one is brought into the picture."""
+    from builder import lasting
     out, cast = [], x["cast"]
     busy = {n for a in acts for n in (a.get("who"), a.get("to")) if n in here}
     for key, p in list(pose.items()):
@@ -514,7 +515,7 @@ def kept(pose, x, here, place, acts):
         off = DOWN.search(x.get("say") or "") and (c or r and r[1] in here)
         if p["do"] == "rise" and any(a["do"] == "rise" and a["who"] == mine for a in acts):
             continue                                                # goes on from there: _after changes it
-        if ends or falls or off or p.get("place") != place:
+        if ends or falls or off or p.get("place") != place or lasting.ride_over(p, x, mine, other, acts):
             pose.pop(key)
             continue
         if any(a["do"] == "land on" and a.get("what") == p.get("to") for a in acts):
@@ -690,7 +691,7 @@ def wrap(S, a, t, end, place):
     quick = end - t < .9
     t0, secs = (0, 0) if quick else (t + .1, max(.5, min(1.6, (end - t) * .6)))
     color, shade = MATERIALS[stuff]
-    c["wraps"] = [{"kind": stuff, "color": color, "shade": shade, "t": round(t0, 3), "secs": round(secs, 3)}]
+    c["wraps"] = [{"kind": stuff, "color": color, "shade": shade, "t": round(t0, 3), "secs": round(secs, 3), **({"tight": True} if a.get("tight") or c.get("snug") else {})}]
     x, y = S.at(to)
     if not quick and to not in S.rides:                              # round and round goes whoever gets wound up
         turn = S.turn(to)
