@@ -132,3 +132,18 @@ def test_only_small_gaps_are_mended_and_only_with_whole_sentences(monkeypatch):
         answer = nothing
         monkeypatch.setattr(ask, "data", lambda *a, **k: answer)
         assert listener.mended("T", STORY, _heard(lost=lost[:1])) is None
+
+
+def test_one_spot_quoted_twice_is_one_place():
+    """Cartoon 65: a story with 7.6 of 10 was thrown away, because its one surprise counted as two."""
+    step = _step("She sighs and reads you the note: not connected", follows=False)
+    twice = _heard(steps=[_step("you turn it up"), step], lost=[{"words": "not connected. It's a fucking ornament!", "why": "I had to guess"}], sense=8)
+    assert [len(x) for x in listener.places(twice)] == [1, 0]
+    assert listener.wrong(twice, last=True) == [] and listener.wrong(twice)
+    two = dict(twice, lost=[{"words": "the brother freezes", "why": "why?"}])
+    assert listener.wrong(two, last=True)
+
+
+@pytest.mark.parametrize("a,b,same", [("the note: not connected", "not connected, it's an ornament", True), ("not connected", "She reads the note: not connected!", True), ("the dog runs", "the cat sleeps", False), ("you open the door", "the neighbor wanders in", False)])
+def test_when_two_quotes_are_one_place(a, b, same):
+    assert listener._same_place(a, b) is same and listener._same_place(b, a) is same

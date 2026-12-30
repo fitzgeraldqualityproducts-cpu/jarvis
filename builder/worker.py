@@ -89,6 +89,9 @@ def _failed(table, row, err, project_id):
         return
     if table == "videos" and isinstance(err, MISTAKES) and not isinstance(err, jobs.StudioError) and _goes_on(r, err):
         return
+    if table == "videos" and isinstance(err, write.Dropped):
+        _dropped_story(db.video(row), err)
+        return
     tries = r["attempts"] + 1
     if kind == "permanent" or tries >= TRIES:
         db.run(f"UPDATE {table} SET owner=NULL, attempts=?, error=?, {'status' if table == 'tasks' else 'state'}='failed' WHERE id=?",
@@ -99,6 +102,18 @@ def _failed(table, row, err, project_id):
                (", status='queued'" if table == "tasks" else "") + " WHERE id=?",
                tries, str(err)[:500], time.time() + WAITS[min(tries, len(WAITS)) - 1], row)
         db.log(f"A step failed and will be tried again: {err}", project_id)
+
+
+def _dropped_story(v, err):
+    """A story that didn't pass its checks: the next idea is tried, at most showable.MOST_DROPPED stories in a row. Cartoons 58 and 65 ended here, and somebody had to press the button again."""
+    gone = [*(v["meta"].get("instead_of") or []), v["id"]]
+    db.update("videos", v["id"], owner=None, state="failed", attempts=v["attempts"] + 1, error=str(err)[:500], note=None)
+    nxt = len(gone) < showable.MOST_DROPPED
+    db.log(f"{v['title']} didn't work out: {err}." + (" The next idea gets its turn." if nxt else ""), v["project_id"], "error")
+    if nxt:
+        _instead(v, gone)
+    else:
+        db.log(f"{len(gone)} stories in a row didn't work out, so I made no cartoon.", v["project_id"], "tell")
 
 
 def _goes_on(r, err):

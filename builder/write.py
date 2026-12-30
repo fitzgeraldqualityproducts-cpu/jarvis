@@ -493,6 +493,10 @@ def waiting(project_id):
     return sorted(rows, key=lambda r: ((r["category"] == newest) - (IDEA_PASS if r["rating"] is None else r["rating"]), last.get(r["category"], 0), r["id"]))
 
 
+class Dropped(Permanent):
+    """This story is no good, and nothing else is wrong: the next idea gets its turn (worker._failed)."""
+
+
 def next_idea(project_id):
     """The idea to make next. One that needs something that can't be drawn (any more) is passed over; weed() drops it at the next rating."""
     return next((r for r in waiting(project_id) if not cannot(db.loads(r.get("needs"), []))), None)
@@ -866,9 +870,10 @@ def first_listen(draft, verdict, last=False):
 
 
 def _mended(p, bp, video_id, draft, verdict, last, beat):
-    """(draft, verdict) with the few spots closed at which a listener got lost, when a stranger can follow it now; otherwise None. 2 calls, at most MENDINGS times in one story."""
+    """(draft, verdict) with the few spots closed at which a listener got lost, when a stranger can follow it now; otherwise None. 2 calls, at most MENDINGS times in one story and
+    once more on its last try: cartoon 65 had used both up by then, and was thrown away over one sentence."""
     done = int(db.video(video_id)["meta"].get("mended") or 0)
-    if not listener.small_enough(verdict.get("heard"), last) or done >= MENDINGS or not ask.room(2)[0]:
+    if not listener.small_enough(verdict.get("heard"), last) or done >= MENDINGS + bool(last) or not ask.room(2)[0]:
         return None
     beat("Closing a gap in the story")
     db.merge_meta(video_id, mended=done + 1)
@@ -1046,7 +1051,7 @@ def _story(video_id, p, idea, plot, draft, notes, verdict, tries, turn, beat):
         if not notes:
             return draft
         db.log(f"Story \"{draft['title']}\" needs work: " + "; ".join(notes)[:300], p["id"])
-    raise Permanent(f"the story didn't pass its checks after {REWRITES} rewrites and a coached try: " + "; ".join(notes)[:400])
+    raise Dropped(f"the story didn't pass its checks after {REWRITES} rewrites and a coached try: " + "; ".join(notes)[:400])
 
 
 def judge(bp, draft, example, said=(), plot=None, asked=(), stuck=False):

@@ -100,6 +100,22 @@ def test_a_story_that_breaks_while_written_gives_the_next_idea_its_turn(monkeypa
     assert new["title"] == "Toast" and new["state"] == "writing" and json.loads(new["meta"])["instead_of"] == [vid]
 
 
+def test_a_story_that_fails_its_checks_gives_the_next_idea_its_turn_at_most_three_times(monkeypatch):
+    """Cartoon 65: one story was turned down and the night was over, with four good ideas on the list."""
+    pid, vid = _project()
+    db.run("UPDATE ideas SET status='used', video_id=?", vid)
+    db.insert("ideas", project_id=pid, title="Toast", hook="One toast", angle="a", category="kitchen")
+    monkeypatch.setattr(claude, "RUNNER", _brain([]))
+    v = _crash(vid, write.Dropped("the story didn't pass its checks"))
+    assert v["state"] == "failed" and "didn't pass" in v["error"]
+    new = db.one("SELECT * FROM videos WHERE id<>?", vid)
+    assert new["title"] == "Toast" and json.loads(new["meta"])["instead_of"] == [vid]
+    db.insert("ideas", project_id=pid, title="Soup", hook="One soup", angle="a", category="kitchen")
+    db.merge_meta(new["id"], instead_of=[98, 99])
+    _crash(new["id"], write.Dropped("no"))
+    assert not db.one("SELECT 1 FROM videos WHERE title='Soup'") and "3 stories in a row" in db.one("SELECT msg FROM log WHERE level='tell' ORDER BY id DESC LIMIT 1")["msg"]
+
+
 # ------------------------------------------------------------------------------------------ ideas
 def _undrawable(name="drill"):
     db.insert("drawings", kind="thing", name=name, state="failed", tries=2)
