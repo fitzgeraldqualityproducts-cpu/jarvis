@@ -382,8 +382,10 @@ class Captioner:
 
     HOOK_SECONDS = 2.8
 
-    def __init__(self, words, style, frame_w=1080, frame_h=1920, keywords=(), hook_text="", hook_color="#22d3ee"):
+    def __init__(self, words, style, frame_w=1080, frame_h=1920, keywords=(), hook_text="", hook_color="#22d3ee",
+                 hook_bottom=None):
         self.words, self.st, self.w, self.h = words, style, frame_w, frame_h
+        self.hook_bottom = hook_bottom       # share of the height the opening text ends at (None = near the top)
         self.pages = pages(words, style, frame_w - SAFE["left"] - SAFE["right"])
         self.keys = keywords
         self.cache = {}
@@ -449,7 +451,10 @@ class Captioner:
             page = {"words": list(range(len(words)))}
             arr = render_page(page, words, None, set(), st, self.w, alpha=key[1])
             x = int(SAFE["left"] + (self.w - SAFE["left"] - SAFE["right"]) / 2 - arr.shape[1] / 2)
-            self.cache[key] = (arr, (max(0, x), int(self.h * 0.15)))
+            y = int(self.h * 0.15)
+            if self.hook_bottom:             # two-part picture: across the join, under the streamer's chin, not on the face
+                y = max(int(self.h * 0.04), int(self.h * self.hook_bottom) - arr.shape[0])
+            self.cache[key] = (arr, (max(0, x), y))
         arr, (x, y) = self.cache[key]
         blend(frame, arr, x, y)
         return (x, y, arr.shape[1], arr.shape[0])

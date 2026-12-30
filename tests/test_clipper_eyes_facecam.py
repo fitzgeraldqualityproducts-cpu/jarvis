@@ -64,9 +64,39 @@ def test_no_look_changes_nothing(video, monkeypatch):
     assert "eyes" not in cands[0] and "transcript alone" in said[0]
 
 
-def test_the_only_moment_left_is_kept_even_when_dead():
+def test_a_dead_moment_is_never_made_even_when_it_is_the_only_one():
     c = _cand(0.0, eyes={"visual": 0, "dead": True, "sees": "a menu"})
-    assert eyes.judge([c], {}, {}, {}) == [c]
+    report = {}
+    assert eyes.judge([c], {}, {}, report) == [] and "nothing to watch" in report["rejected"][0]["why"]
+
+
+def test_a_moment_the_look_takes_under_the_pass_mark_is_turned_down():
+    """Connor's stream, 2026-12-30: two moments fell to 52 and 50 after the look (cut-off 55) and were made anyway."""
+    ch = {"min_score": 55}
+    good = _cand(0.0, eyes={"visual": 8, "matches": True, "sees": "a fight"})
+    poor = _cand(40.0, eyes={"visual": 3, "matches": False, "sees": "he looks down a scope"})
+    poor["scores"] = {k: 5.5 for k in moments.CRITERIA}
+    report = {}
+    kept = eyes.judge([poor, good], ch, {}, report)
+    assert [c["start"] for c in kept] == [0.0]
+    assert "under the 55 cut-off" in report["rejected"][0]["why"] and "scope" in report["rejected"][0]["why"]
+    # none passes: the best is offered, marked weak, only if there was something to watch in it
+    okay = _cand(80.0, eyes={"visual": 5, "matches": False, "sees": "he walks around"})
+    okay["scores"] = {k: 5.0 for k in moments.CRITERIA}
+    kept = eyes.judge([dict(poor), okay], ch, {}, {})
+    assert [c["start"] for c in kept] == [80.0] and kept[0]["weak"]
+    assert eyes.judge([dict(poor)], ch, {}, {}) == []
+
+
+def test_the_opening_text_sits_under_the_face_in_the_two_part_picture():
+    from clipper import captions
+    words = [{"w": "hello", "s": 0.0, "e": 0.5}]
+    frame = np.zeros((1920, 1080, 3), np.uint8)
+    top = captions.Captioner(words, captions.resolve("bold", {}, {}), hook_text="He never saw it coming")._hook(frame, 0.1)
+    low = captions.Captioner(words, captions.resolve("bold", {}, {}), hook_text="He never saw it coming", hook_bottom=0.375)._hook(frame, 0.1)
+    assert top[1] == int(1920 * 0.15)
+    assert low[1] + low[3] == int(1920 * 0.375) and low[1] > 1920 * 0.22        # ends just under the join, clear of the face
+
 
 
 # ---------- the facecam ----------
