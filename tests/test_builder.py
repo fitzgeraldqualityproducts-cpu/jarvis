@@ -35,7 +35,7 @@ def test_everything_the_writer_may_ask_for_can_be_drawn():
     assert set(stage.CAST) == _dict_keys("CAST")
     assert {*stage.MOODS, "laughing"} == _dict_keys("MOODS")      # laughing comes from the words (stage._laughs), no plan asks for it
     assert set(stage.PLACES) == _dict_keys("SETS")
-    assert set(stage.OBJECTS) == _dict_keys("THINGS")
+    assert {*stage.OBJECTS, "fingers"} == _dict_keys("THINGS")    # fingers come from the words (having.arm), no plan asks for them
     assert set(stage.HOLDS) == _dict_keys("HOLDS")
     drawn = set(re.findall(r'k == "(\w+)"', src))
     assert set(stage.THINGS) - set(stage.OBJECTS) <= drawn

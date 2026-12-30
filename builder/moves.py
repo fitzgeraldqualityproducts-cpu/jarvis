@@ -13,6 +13,7 @@ A recipe:
         now             "hit" (it shakes), "shake" (back and forth), "takes" (it's in their hands from here), "drops", "breaks", "tips over", "stumbles", "falls"
     again: [first step, last step]: these go round and round for as long as there's time"""
 import math
+import re
 
 from builder import perform
 
@@ -423,7 +424,7 @@ def play(S, a, t, end, place):
             continue
         if person:
             if now in ("stumbles", "falls"):
-                action._react(S, to, now, t, -k)
+                action._react(S, to, "falls" if re.search(r"\bfall|\bfloor|\bground", a.get("ends") or "") else now, t, -k)      # "so hard you fall over": he only staggered (cartoon 59, shot 21)
                 gave = True
             else:
                 shifts += [[round(t, 3), sign * .07 if now == "shake" else -k * (.1 if sign > 0 else .03), 0]]      # away from the one who does it, and back a little

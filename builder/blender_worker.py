@@ -1509,6 +1509,15 @@ def money(at, parent=None, rot=(0, 0, 0), color="#5fae62"):
     return e
 
 
+def fingers(at, parent=None, rot=(0, 0, 0), color="#f0c3a0", words="3"):
+    """So many fingers on top of a round hand: "a second try's three dollars" (cartoon 59, shot 9)."""
+    e, many = empty(at, parent, rot), max(1, min(5, int(words) if str(words).isdigit() else 3))
+    for k in range(many):
+        a = (k - (many - 1) / 2) * (.42 if many < 5 else .36)
+        tube(.026, .13, (math.sin(a) * .1, 0, math.cos(a) * .1), mat(color, .5), e, (0, a, 0)), ball(.026, (math.sin(a) * .165, 0, math.cos(a) * .165), mat(color, .5), e)
+    return e
+
+
 def cake(at, parent=None, rot=(0, 0, 0), color="#f59ab5"):
     e = empty(at, parent, rot)
     tube(.17, .13, (0, 0, .07), mat(color, .6), e, bevel=.03), tube(.115, .1, (0, 0, .18), mat("#fff3e2", .6), e, bevel=.025)
@@ -2215,6 +2224,8 @@ def outdoors(spec, color):
             u = x + k * 1.75
             box((1.0, .1, .98), (u, y, 1.5), trim, bevel=.02), box((.84, .11, .82), (u, y - .01, 1.5), mat("#a8d8ef", .15, coat=1), bevel=.01), box((.045, .12, .82), (u, y - .015, 1.5), trim, bevel=0)
         ball((.06, .06, .1), (x + wide / 2 + .22, y - .1, 1.8), mat("#fff0c0", .4, glow=3))
+    if spec.get("bell"):                                           # beside the door, where a finger can find it
+        box((.13, .04, .2), (x + wide / 2 + .24, y - .02, 1.22), mat("#fbf6ea", .4), bevel=.015), ball((.042, .03, .042), (x + wide / 2 + .24, y - .05, 1.22), mat("#f2b01e", .3, coat=.6, glow=.6))
     if spec.get("porch"):                                          # boards to the edge, a step, posts and a railing at the back
         wood, edge = mat("#b98a5a", .7), .72
         for i in range(9):
@@ -2256,7 +2267,7 @@ THINGS = {"bottle": bottle, "glass": glass, "slipper": slipper, "bucket": bucket
           "money": money, "cake": cake, "sign": sign, "boxes": boxes, "parcel": parcel, "pizza boxes": pizza_boxes, "ladder": ladder, "cat": cat, "duck": duck, "hole": hole, "car": car,
           "police car": police_car, "truck": truck, "toast": toast, "paper": paper, "screen": screen, "printer": printer,
           "megaphone": megaphone, "dog": dog, "beam": beam, "cookie": cookie, "chair": chair, "clock": clock, "thermostat": thermostat, "bed": bed, "knife": knife,
-          "curtain": curtain, "notice": notice, "remote": remote, "vase": vase, "cone": cone, "stool": stool, "tv": tv, "toilet": toilet, "bathtub": bathtub, "couch": loose_couch, "table": lambda *a, **k: coffee_table(*a, **k), "fridge": fridge, "water cooler": water_cooler, "pillow": pillow}
+          "curtain": curtain, "notice": notice, "remote": remote, "vase": vase, "fingers": fingers, "cone": cone, "stool": stool, "tv": tv, "toilet": toilet, "bathtub": bathtub, "couch": loose_couch, "table": lambda *a, **k: coffee_table(*a, **k), "fridge": fridge, "water cooler": water_cooler, "pillow": pillow}
 # how each is held: where it sits in the hand, and how it's turned
 HOLDS = {"parcel": ((0, -.12, -.1), (math.pi * .5, 0, 0)), "bottle": ((0, -.05, -.1), (math.pi * .5, 0, 0)), "glass": ((0, -.05, -.1), (math.pi * .5, 0, 0)),
          "slipper": ((0, -.02, -.17), (math.pi * .5, 0, math.pi)), "phone": ((0, -.055, -.05), (math.pi * .5, 0, 0)),
@@ -3695,7 +3706,9 @@ def act_out(x, people, paths, n, leaf):
                     for dt, v in ((0, 0), (.04, .05), (.1, -.02), (.18, 0)):
                         key(leaf, "rotation_euler", e["t"] + dt, a + v, 2)
         return None
-    kw = {**({"color": x["color"]} if x.get("color") else {}), **({"words": x["text"]} if x.get("text") and (kind in ("notice", "sign", "paper", "parcel", "phone", "clock", "truck", "printer", "thermostat") or kind in OWN_THINGS) else {}), **({k: True for k in ("flat", "two") if x.get(k)} if kind == "bed" else {})}
+    kw = {**({"color": x["color"]} if x.get("color") else {}), **({"words": x["text"]} if x.get("text") and (kind in ("notice", "sign", "paper", "parcel", "phone", "clock", "truck", "printer", "thermostat", "fingers") or kind in OWN_THINGS) else {}), **({k: True for k in ("flat", "two") if x.get(k)} if kind == "bed" else {})}
+    if x.get("of") in people:
+        kw["color"] = people[x["of"]].c["skin"]
     made = _maker(kind)((0, 0, 0), None, (0, 0, 0), **({} if kind == "glass" and not x.get("color") else {"wine": x["color"]} if kind == "glass" else kw))
     if x.get("fill") == "ice":
         r = random.Random(3)

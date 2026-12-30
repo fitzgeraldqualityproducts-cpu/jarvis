@@ -13,7 +13,7 @@ DOORWAY = re.compile(r"\bdoor(?:way|frame| hole)?\b|\boutside\b", re.I)
 GENTLE = ("tap", "feel", "hit", "push", "poke", "touch", "pat", "slap", "knock on", "lean on", "hug", "shake", "press", "stroke", "rub")      # what the plan writes for a gesture
 PULLS = ("drag", "pull", "hug", "push", "tap", "pat")
 GOES = r"(?:runs?|running|sprints?|rush(?:es)?|storms?|bolts?|dash(?:es)?|marches|walks?|steps?|sneaks?|flees?)"
-OUT = re.compile(rf"\b{GOES} (?:\w+ ){{0,3}}(?:out|outside)\b(?! of (?:breath|time|money|bed|patience|\w+$))|\b{GOES} (?:\w+ ){{0,2}}through the (?:\w+ ){{0,2}}door(?:way)?\b", re.I)
+OUT = re.compile(rf"\b{GOES} (?:\w+ ){{0,3}}(?:out|outside)\b(?! of (?!(?:the |your |his |her |their |that )?(?:own )?(?:front )?(?:door\w*|house|home|room|living room|kitchen|building|office|shop|store|place)\b))|\b{GOES} (?:\w+ ){{0,2}}through the (?:\w+ ){{0,2}}door(?:way)?\b", re.I)
 DIVES = re.compile(r"\b(?:hurl|throw|fling|launch|div|leap|jump)\w* (?:\w+ ){0,5}(?:out of|out|through) (?:the|your|his|her) (?:\w+ ){0,2}(?:door(?:way)?|house|home)\b", re.I)
 IN = re.compile(rf"\b{GOES} (?:\w+ ){{0,2}}back in(?:side)?\b|\b(?:{GOES}|bursts?|comes?) (?:\w+ ){{0,2}}in(?:side)? through the (?:\w+ ){{0,2}}door(?:way)?\b", re.I)
 OWN_CLOTHES = re.compile(r"\b(?:yank|pull|tug|grab|drag|haul|clutch|tear)\w* (?:\w+ ){0,5}(?:his|her|your|their) own (?:\w+ )?(?:hoodie|hood|shirt|collar|jacket|sweater|clothes|tie)\b", re.I)
@@ -136,6 +136,7 @@ def comes_off(x, a):
 # ------------------------------------------------------------------------------------------ the choreography
 def acts(S, a, t, end, place):
     """Plays an action that is another one here than its name says. True when it did."""
+    from builder import having
     who = a["who"]
     if who not in S.cast:
         return False
@@ -145,6 +146,10 @@ def acts(S, a, t, end, place):
         aim(S, a, t, end, place)
     elif a.get("way") and S.wall:
         doorway(S, a, t, end)
+    elif a.get("bell") and S.wall:
+        having.rings(S, a, t, end)
+    elif a.get("own") in ("up", "high", "wave", "palm", "me"):
+        having.arm(S, a, t, end)
     elif a.get("own") == "clothes":
         own_clothes(S, a, t, end)
     elif a.get("own") == "hand":
