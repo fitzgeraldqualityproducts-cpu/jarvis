@@ -92,8 +92,8 @@ def at_hole(scenes):
 
 
 def settled(scenes):
-    from builder import events, hauling
-    return events.fallen(at_hole(one_page(rooms(hauling.settled(plain(scenes))))))
+    from builder import events, hauling, stays
+    return events.fallen(at_hole(one_page(rooms(hauling.settled(plain(stays.settled(scenes)))))))
 
 
 def walks_in(x, hole):

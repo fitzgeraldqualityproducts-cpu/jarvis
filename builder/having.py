@@ -267,13 +267,14 @@ def arm(S, a, t, end):
     if kind in S.objects and not high:
         S.has[who] = kind
         under(S, who, "R" if side == "L" else "L")
+    near = .2 if other and abs(S.at(other)[0] - x) < 1.05 else 0     # the open hand ended in the other one's mouth (cartoon 61, shot 33)
     u = round(t + min(.4, (end - t) * .3), 3)
     S.beats(who).pop(side, None)
     turn = 0 if lies else k * (34 if how == "palm" else 12) + (-8 if how != "palm" else 0)
     if how == "wave":
         rows = [(u, action._b(-.46, -.12, 1.95))] + [(u + .16 * i, action._b(-.64 if i % 2 else -.3, -.12, 1.92)) for i in range(1, 1 + int(max(0, S.n - u) / .16))]
     elif how == "palm":
-        rows = [(u, action._b(m * .16, -.62, 1.12)), (u + .3, action._b(m * .16, -.68, 1.17)), (S.n, action._b(m * .16, -.66, 1.13))]
+        rows = [(u, action._b(m * .16, -.62 + near, 1.12 - near / 2)), (u + .3, action._b(m * .16, -.68 + near, 1.17 - near / 2)), (S.n, action._b(m * .16, -.66 + near, 1.13 - near / 2))]
     elif how == "at" and other:                                     # straight at the other one's face
         ox, oy = S.at(other)
         far = max(.01, action.math.hypot(ox - x, oy - y))

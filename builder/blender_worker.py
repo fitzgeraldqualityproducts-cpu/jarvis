@@ -1458,6 +1458,24 @@ def phone(at, parent=None, rot=(0, 0, 0), color="#22242c", words=""):
     return e
 
 
+def desk_phone(at, parent=None, rot=(0, 0, 0), color="#d8443a", words=""):
+    """A telephone that rings on a little table, big enough to be the point of the picture."""
+    e = empty(at, parent, rot)
+    tube(.3, .04, (0, 0, .62), mat("#8a5a34", .6), e), tube(.03, .62, (0, 0, .31), mat("#6b4427", .6), e), tube(.17, .03, (0, 0, .015), mat("#6b4427", .6), e)
+    red, dark, b = mat(color, .3, coat=.8), mat("#2b2f3a", .4), empty((0, 0, .64), e)
+    box((.36, .28, .12), (0, 0, .07), red, b, bevel=.04), box((.24, .18, .09), (0, .02, .16), red, b, bevel=.03)
+    tube(.085, .03, (0, -.09, .16), mat("#fffaf0", .5), b, (.9, 0, 0)), tube(.03, .036, (0, -.095, .164), dark, b, (.9, 0, 0))
+    top = empty((0, .02, .26), b)
+    box((.4, .07, .05), (0, 0, .02), red, top, bevel=.02)
+    for x in (-1, 1):
+        ball((.065, .06, .05), (x * .19, 0, -.01), red, top)
+    n = bpy.context.scene.frame_end / fps()
+    for i in range(int(n / .06) + 2):                               # it rings
+        on = (i * .06) % 1.0 < .6
+        key(top, "rotation_euler", i * .06, (.1 if i % 2 else -.1) * on, 1), key(top, "location", i * .06, .26 + (.03 if i % 2 and on else 0), 2)
+    return e
+
+
 def pan(at, parent=None, rot=(0, 0, 0), color="#2c2c33"):
     e = empty(at, parent, rot)
     lathe([(.001, 0), (.11, 0), (.135, .045), (.128, .045), (.105, .01), (.001, .01)], (0, 0, 0), mat(color, .35, .5), e, smooth=0)
@@ -2263,7 +2281,7 @@ def hallway(shot, spec):
 
 
 # what stands or lies somewhere: (maker, natural colour)
-THINGS = {"bottle": bottle, "glass": glass, "slipper": slipper, "bucket": bucket, "phone": phone, "pan": pan, "hammer": hammer, "pizza": pizza, "pizza slice": pizza_slice,
+THINGS = {"desk phone": desk_phone, "bottle": bottle, "glass": glass, "slipper": slipper, "bucket": bucket, "phone": phone, "pan": pan, "hammer": hammer, "pizza": pizza, "pizza slice": pizza_slice,
           "money": money, "cake": cake, "sign": sign, "boxes": boxes, "parcel": parcel, "pizza boxes": pizza_boxes, "ladder": ladder, "cat": cat, "duck": duck, "hole": hole, "car": car,
           "police car": police_car, "truck": truck, "toast": toast, "paper": paper, "screen": screen, "printer": printer,
           "megaphone": megaphone, "dog": dog, "beam": beam, "cookie": cookie, "chair": chair, "clock": clock, "thermostat": thermostat, "bed": bed, "knife": knife,
@@ -4274,6 +4292,8 @@ def build(shot, job):
                 kw["parent"] = people[x["face"]].head
             e = _maker(k)(x["at"], rot=tuple(x.get("rot", (0, 0, 0))), **({a: v for a, v in kw.items() if k != "glass" or a == "parent"}))
             _is(e, "prop " + k)
+            if x.get("pole"):                                       # a street clock on its post
+                tube(.045, x["at"][2], (x["at"][0], x["at"][1] + .03, x["at"][2] / 2), mat("#2f3440", .5))
             e.scale = (x.get("size", 1) if k not in ("screen", "pizza boxes") else 1,) * 3
             if x.get("drives"):
                 key(e, "location", 0, (x["at"][0] + x["drives"], x["at"][1], x["at"][2])), key(e, "location", min(n, .8), tuple(x["at"]))

@@ -228,7 +228,7 @@ def board(S, shot):
 
 
 LEANS = re.compile(r"\bleans? (?:\w+ ){0,3}(?:to|toward|in)\b|\breads?\b|\bbends?\b", re.I)
-HEAD_HELD = re.compile(r"\b(?:clutch\w*|grabs?|grips?|holds?|claps?) (?:his|her|your|their) (?:own )?head\b|\bhands? (?:on|at|to|against|around) (?:the sides of )?(?:his|her|your|their) (?:own )?head\b", re.I)
+HEAD_HELD = re.compile(r"\b(?:clutch\w*|grabs?|grips?|holds?|claps?) (?:his|her|your|their) (?:own )?(?:\w+ )?head\b|\bhands? (?:on|at|to|against|around) (?:the sides of )?(?:his|her|your|their) (?:own )?(?:\w+ )?head\b", re.I)
 POINTS_AT = re.compile(r"\bpoints? (?:\w+ ){0,2}at (?:his|her|your|the|gus)\b(?! (?:own|chest|clock|couch|door|parcel|box|sign|watch))", re.I)
 
 
