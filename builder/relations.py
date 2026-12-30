@@ -320,7 +320,7 @@ def dressed(x, wears, touched=()):
             c["holds"] = None                                       # it's around them, not in the hand
     acts = [a for a in acts if not (a["do"] == "wrap" and on.get(a["to"]) == a["what"] and wears.get(a["to"]) == a["what"])]      # wound up already: it didn't start from nothing once more (cartoon 53, shot 19)
     for a in acts:
-        if a["do"] == "wrap":
+        if a["do"] == "wrap" and not a.get("only"):
             wears[a["to"]] = a["what"]
         elif a["do"] == "tear off" and material(a.get("what")):
             off = [w for w, s in wears.items() if s == material(a["what"])]
@@ -503,7 +503,7 @@ def one_of_each(x, before=None):
 def kept(pose, x, here, place, acts):
     """The relationships that still hold in this shot, as actions that are kept; those that ended leave `pose`. Whoever is needed for one is brought into the picture."""
     from builder import lasting
-    from builder import hauling
+    from builder import hauling, stays
     hauling.goes_on(pose, x, place, acts)
     out, cast = [], x["cast"]
     busy = {n for a in acts for n in (a.get("who"), a.get("to")) if n in here}
@@ -518,7 +518,7 @@ def kept(pose, x, here, place, acts):
         off = DOWN.search(x.get("say") or "") and (c or r and r[1] in here)
         if p["do"] == "rise" and any(a["do"] == "rise" and a["who"] == mine for a in acts):
             continue                                                # goes on from there: _after changes it
-        if ends or falls or off or p.get("place") != place or lasting.ride_over(p, x, mine, other, acts):
+        if ends or falls or off or p.get("place") != place or lasting.ride_over(p, x, mine, other, acts) or stays.lets_go(p, x, mine):
             pose.pop(key)
             continue
         if any(a["do"] == "land on" and a.get("what") == p.get("to") for a in acts):
@@ -700,7 +700,7 @@ def wrap(S, a, t, end, place):
     quick = end - t < .9
     t0, secs = (0, 0) if quick else (t + .1, max(.5, min(1.6, (end - t) * .6)))
     color, shade = MATERIALS[stuff]
-    c["wraps"] = [{"kind": stuff, "color": color, "shade": shade, "t": round(t0, 3), "secs": round(secs, 3), **({"tight": True} if a.get("tight") or c.get("snug") else {})}]
+    c["wraps"] = [{"kind": stuff, "color": color, "shade": shade, "t": round(t0, 3), "secs": round(secs, 3), **({"tight": True} if a.get("tight") or c.get("snug") else {}), **({"parts": [a["only"]]} if a.get("only") else {})}]
     x, y = S.at(to)
     if not quick and to not in S.rides:                              # round and round goes whoever gets wound up
         turn = S.turn(to)
@@ -875,6 +875,10 @@ def _w(x, y, z):
     return {"w": [round(x, 3), round(y, 3), round(z, 3)]}
 
 
+GRIPS_ON = re.compile(r"^[^.]*\b(?:lies|lying|holding|holds|clings)\b", re.I)
+DROPS = re.compile(r"\b(?:throw|drop|dive|fling|fall)\w*\b", re.I)
+
+
 def hold_on(S, a, t, end, place):
     """Flat on the floor, both hands round somebody's ankle, dragged along wherever they go."""
     who, to = a["who"], a["to"]
@@ -901,9 +905,15 @@ def hold_on(S, a, t, end, place):
     b = S.beats(who)
     b["root"] = [[0, hip[0], hip[1], 90]]
     b["seat"] = {"at": [round(v, 3) for v in hip], "kind": "stuck", "tip": 1.46, "t": 0, "quick": .1, "with": to}
+    first = 0
+    if not a.get("kept") and S.n > 1.3 and not (GRIPS_ON.search(S.shot.get("shows") or "") and not DROPS.search(S.shot.get("say") or "")):      # he throws himself down there, he didn't lie there all along (cartoon 61, shot 8)
+        first = round(min(.7, S.n * .28), 3)
+        b["root"] = [[0, hip[0] - .25, hip[1], 62], [round(first - .12, 3), hip[0] - .1, hip[1], 62], [round(first + .2, 3), hip[0], hip[1], 90]]
+        b["seat"].update(t=first, quick=.3)
+        S.see.append((hip[0] - .2, hip[1], 1.7))
     c["does"] = "stand"
     for s, k in (("R", -.05), ("L", .05)):
-        S.hand(who, s, (0, {"j": to, "part": "ankle R", "at": [0, k, .02]}))
+        S.hand(who, s, *([(max(.02, first - .15), None)] if first else []), (first + .32 if first else 0, {"j": to, "part": "ankle R", "at": [0, k, .02]}))
     S.look(who, (0, "camera"))
     if c["mood"] in ("neutral", "happy"):
         c["mood"] = "scream"

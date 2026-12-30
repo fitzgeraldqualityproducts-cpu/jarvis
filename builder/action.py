@@ -620,7 +620,7 @@ BROKEN_DOOR = re.compile(r"\bdoor(?:way)? hole\b|\b(?:broken|smashed|fallen) doo
 def carry(scenes):
     """The scenes from stage.carry() with every thing that was moved, attached or broken still so in later shots. Each shot gets "world": the things that have a
     place and a state of their own in it, and its actions get "from": how things were when they began."""
-    from builder import acted, events, gestures, hauling, having, lasting
+    from builder import acted, events, gestures, hauling, having, lasting, stays
     prior = last = None
     world, out, pose, scenes, wears = {}, [], {}, _two_of_them(scenes), {}
     bent, snug = {}, set()                                          # who can't stand upright any more, and who is wound up so tight that the arms are in it
@@ -649,7 +649,7 @@ def carry(scenes):
             x = lasting.own_hands(acted.meant(lasting.stoops(x, bent) if not real else x))
             before = prior
             prior = x = events.meant(x, prior, s["shots"][i + 1] if i + 1 < len(s["shots"]) else None)
-            x = having.meant(hauling.meant(x, world, place), world, before, place)
+            x = having.meant(hauling.meant(stays.meant(x, world, before, place), world, place), world, before, place)
             x = gestures.one_door(gestures.meant(x, place), world)
             prior = x = having.ends(x)
             x = lasting.not_again(lasting.walks_in(x, (world.get("hole") or {}).get("place") == place), world, pose, place)
@@ -1361,7 +1361,7 @@ def direct(order, shot, seconds, spots, place):
     acts, world = shot.get("action") or [], [dict(w) for w in shot.get("world") or []]
     calling = {c["who"] for c in order["cast"] if c.get("phone")}
     world = [w for w in world if not (w["kind"] == "phone" and w.get("held") in calling)]      # it's at their ear, drawn with them
-    from builder import acted, events, gestures, hauling, having, lasting
+    from builder import acted, events, gestures, hauling, having, lasting, stays
     if not acts and not world and not shot.get("stoop") and not any(shot.get(k) for k in events.MARKS):
         return order
     S = _Scene(order, shot, seconds, place)
@@ -1576,6 +1576,10 @@ def direct(order, shot, seconds, spots, place):
     _beside_couch(S, acts)
     _sign_seen(S, order, shot)
     hauling.board(S, shot)
+    stays.street_clock(S, order, shot)
+    stays.phone_seen(S, order, shot)
+    stays.notice_big(S, shot)
+    stays.rubs_knees(S, shot)
     hauling.head_and_finger(S, shot)
     _crowd_place(S, order, shot, acts)
     having.laid(S, shot)
@@ -1589,7 +1593,7 @@ def direct(order, shot, seconds, spots, place):
     if S.decks:
         order["decks"] = S.decks
     order["contacts"] = [dict(q, t=min(q["t"], round(seconds - .02, 3))) for q in S.contacts]
-    _camera(S, order, shot, acts, place)
+    _camera(S, order, dict(shot, fix={}, view=None) if shot.get("street_clock") else shot, acts, place)
     return order
 
 
