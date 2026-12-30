@@ -37,6 +37,7 @@ GLOBAL_DEFAULTS = {
     "transcriber": "auto",        # auto | whisper | parakeet | mlx (Mac graphics chip, only when chosen)
     "caption_model": "turbo",     # each clip's captions get a second, careful listen with this model ("off" = don't)
     "llm_model": "",              # Claude model for analysis ("" = Claude Code's default)
+    "hear_the_action": True,      # the game's own sound (shots, hits) marks where something happens (clipper/action.py)
     "look_at_moments": True,      # Claude looks at frames of the best moments before any clip is made (clipper/eyes.py)
     "fps": 30,
     "x264_preset": "auto",          # auto = chosen from how fast this computer renders

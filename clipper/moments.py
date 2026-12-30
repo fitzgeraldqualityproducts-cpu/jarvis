@@ -90,6 +90,7 @@ def transcript_lines(tr, i0=0, i1=None, signals=None):
     multi = tr.get("speakers", 1) > 1
     loud = [t for t, _ in tr.get("loud", [])]
     chat = (signals or {}).get("chat", [])
+    runs = (signals or {}).get("action", [])
     lines = []
     for s in sents:
         tags = []
@@ -97,6 +98,8 @@ def transcript_lines(tr, i0=0, i1=None, signals=None):
             tags.append(f"S{s['speaker'] + 1}")
         if any(s["s"] - 1 <= t <= s["e"] + 1 for t in loud):
             tags.append("LOUD")
+        if any(a - 2 <= s["e"] and s["s"] <= b + 2 for a, b, _ in runs):
+            tags.append("ACTION")
         if s.get("pause_after", 0) >= 2.0:
             tags.append(f"PAUSE {s['pause_after']:.0f}s")
         hot = [n for t, n in chat if s["s"] - 5 <= t <= s["e"] + 10]
@@ -143,7 +146,9 @@ Return ONLY a JSON array (best first, at most {n}), each:
 STREAM = """
 This is a live stream, most likely a game. You can't see the screen: the words are the streamer (and friends on
 voice chat) talking over what happens. Pick moments where the words show that something HAPPENED and how they took it:
-a fight, a kill, a death, a win, a fail, a scare, a joke that lands, a strong reaction (LOUD, CHAT). Leave out chatter
+a fight, a kill, a death, a win, a fail, a scare, a joke that lands, a strong reaction (LOUD, CHAT). ACTION = the
+game itself is loud there (shots, hits, explosions): something is going on, so look there first, and when two moments
+are as good, take the one with ACTION. Talk with no ACTION anywhere near is often talk over a quiet screen. Leave out chatter
 while nothing happens, callouts only teammates would follow, and talk that needs the last ten minutes to make sense.
 Speech recognition is rough on streams: a line that reads like nonsense was probably misheard, so don't build a clip
 on it."""
@@ -209,6 +214,12 @@ def find(tr, channel, video, max_clips=5, signals=None, learned=None, progress=l
             report["rejected"].append({"title": f.get("title"), "start": f["start"], "end": f["end"], "why": f["reject"]})
         else:
             final.append(f)
+    if (signals or {}).get("action"):
+        from clipper import action
+        for c in final:
+            run = action.during(signals["action"], c["start"], c["end"])
+            if run:
+                c["action"] = run[2]
     for c in final:
         c["score"] = score(c, channel, learned)
     cands = dedupe(sorted(final, key=lambda c: -c["score"]))
@@ -455,6 +466,8 @@ def score(c, channel, learned=None):
             adj -= 4.0
         if m.get("loud"):
             adj += min(3.0, 1.0 * m["loud"])                         # laughing/shouting: real energy
+    if c.get("action"):
+        adj += 3.0                                                    # the game is loud here (clipper/action.py)
     eyes = c.get("eyes") or {}
     seen = 0.0
     if eyes:                                                          # what was seen on screen (clipper/eyes.py)

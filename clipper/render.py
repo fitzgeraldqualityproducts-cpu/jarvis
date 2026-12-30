@@ -457,7 +457,8 @@ def render(job_folder, clip, words, plan, source, channel, style, settings_globa
     audio = build_audio(src, offset, intervals, job_folder, name, channel, sfx_at=sfx, report=report)
     keys = captions.pick_keywords(ow, clip.get("highlight") or clip.get("keywords") or [])
     cap = captions.Captioner(ow, style, OUT_W, OUT_H, keys, hook_text=hook_text,
-                             hook_color=channel.get("brand", {}).get("color", "#22d3ee"))
+                             hook_color=channel.get("brand", {}).get("color", "#22d3ee"),
+                             hook_bottom=plan.get("top_share", 0.36) + 0.015 if plan.get("layout") == "stack" else None)
     lo, hi = intervals[0][0], intervals[-1][1]
     probe_frames = []                      # look at a few real frames before deciding on colour/sharpness fixes
     for i in (1, 2, 3):

@@ -7,7 +7,8 @@ with the Read tool only, on Connor's plan) says for each what is visibly going o
 whether the picture goes with the words, and whether the screen is dead (a menu, a loading screen, a still picture).
 
 What it changes: a moment with something to watch moves up, one with little moves down (at most 8 points either way,
-moments.score), and a dead one is turned down with the reason, unless it is the only one left. What Claude saw is
+moments.score), a dead one is turned down with the reason, and so is one the look takes under the channel's pass
+mark. If none is left, the best is still offered (marked weak) only when there was something to watch in it. What Claude saw is
 kept with the clip ("On screen: ...") and shown with the other reasons. One call per video. If Claude can't be
 asked, or the frames can't be read, nothing changes. "look_at_moments": false (config.json "clipper") turns it off."""
 import shutil
@@ -127,12 +128,27 @@ def judge(cands, channel, learned, report):
             if c["eyes"].get("sees"):               # shown with the clip's other reasons
                 c["check"] = (str(c.get("check") or "") + " On screen: " + c["eyes"]["sees"]).strip()[:500]
     cands = sorted(cands, key=lambda c: -c["score"])
-    keep = [c for c in cands if not (c.get("eyes") or {}).get("dead")] or cands[:1]
+    cut = moments.min_score(channel)
+
+    def why_not(c):
+        e = c.get("eyes") or {}
+        if e.get("dead"):
+            return "nothing to watch on screen: " + (e.get("sees") or e.get("note") or "a still screen")
+        if e and c["score"] < cut:            # the look took it under the pass mark (first real stream, 2026-12-30:
+            return (f"scored {c['score']:.0f} after a look at the screen, under the {cut:.0f} cut-off"   # two such clips were made anyway)
+                    + (": " + e["sees"] if e.get("sees") else ""))
+        return ""
+
+    keep = [c for c in cands if not why_not(c)]
+    if not keep:                              # one weak clip only when there was at least something to watch in it
+        best = [c for c in cands if not (c.get("eyes") or {}).get("dead") and (c.get("eyes") or {}).get("visual", 5) >= 5]
+        keep = [dict(best[0], weak=True)] if best else []
+        cands = [c for c in cands if not keep or c is not best[0]]
     for c in cands:
         if c not in keep:
             report.setdefault("rejected", []).append({
                 "title": c.get("title"), "start": c["start"], "end": c["end"], "score": c["score"],
-                "why": "nothing to watch on screen: " + ((c["eyes"].get("sees") or c["eyes"].get("note") or "a still screen"))})
+                "why": why_not(c) or "weaker than the others after a look at the screen"})
     for i, c in enumerate(keep):
         c["rank"] = i + 1
     return keep
