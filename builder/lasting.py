@@ -86,8 +86,13 @@ def plain(scenes):
                                 **({"action": [dict(a, what=name(a.get("what")), to=name(a.get("to"))) for a in x["action"]]} if x.get("action") else {})) for x in s["shots"]]) for s in scenes]
 
 
+def at_hole(scenes):
+    """The same scenes, where a shot whose own plan has the hole in it is marked: the wall it's in is what we look at there, and only there."""
+    return [dict(s, shots=[dict(x, at_hole=True) if any(t["kind"] == "hole" and t.get("start", 1) for t in x["things"]) else x for x in s["shots"]]) for s in scenes]
+
+
 def settled(scenes):
-    return one_page(rooms(plain(scenes)))
+    return at_hole(one_page(rooms(plain(scenes))))
 
 
 def walks_in(x, hole):
@@ -214,6 +219,7 @@ def hush(things, say, was):
     return [{**{k: v for k, v in t.items() if k != "quiet"}, **({"quiet": True} if was["quiet"] and t["kind"] == "crowd" else {})} for t in things]
 
 
+SMACKS_SELF = re.compile(r"\b(?:slap|smack|whack|hit|punch|bonk)\w*(?: \w+){0,5} (?:own )(?:\w+ )?(?:face|forehead|cheek|head)\b", re.I)
 SLAPS_FACE = re.compile(r"\b(?:face|forehead)\b", re.I)
 
 
@@ -222,8 +228,9 @@ def own_hands(x):
     acts, cast, here = [], [dict(c) for c in x["cast"]], {c["who"] for c in x["cast"]}
     for a in x.get("action") or []:
         c = next((c for c in cast if c["who"] == a.get("who")), None)
-        if c and a.get("to") == a["who"] and a["do"] == "slap" and SLAPS_FACE.search(f"{x.get('shows') or ''} {x.get('deed') or ''} {x.get('say') or ''}"):
-            c["next"] = {"does": "facepalm", "mood": None, "word": a.get("word") or ""}
+        if c and a.get("to") == a["who"] and a["do"] == "slap" and not a.get("part") and SLAPS_FACE.search(f"{x.get('shows') or ''} {x.get('deed') or ''} {x.get('say') or ''}"):
+            acts.append(dict(a, part=a.get("part") or ("forehead" if re.search(r"\bforehead\b", f"{x.get('say') or ''} {x.get('deed') or ''}", re.I) else "face")))
+            c["next"] = None if "facepalm" == (c.get("next") or {}).get("does") else c.get("next")
             continue
         if c and a["do"] in ("poke", "touch", "tap") and a.get("to") in here - {a["who"]} and re.search(r"\bpoint(?:s|ing)?\b", x.get("say") or "", re.I) and "point" in (c["does"], (c.get("next") or {}).get("does")):
             continue                                                # he points at them from where he stands, without a finger in their belly
@@ -232,7 +239,12 @@ def own_hands(x):
         if c and a.get("to") == a["who"] and a["do"] in ("feel", "rub", "pat") and "pee dance" in (c["does"], (c.get("next") or {}).get("does")):
             continue
         acts.append(a)
-    return dict(x, cast=cast, action=acts) if len(acts) != len(x.get("action") or []) else x
+    slapped = next((c for c in cast if "facepalm" in (c["does"], (c.get("next") or {}).get("does")) and not any(a.get("who") == c["who"] for a in acts)), None)
+    if slapped and SMACKS_SELF.search(f"{x.get('say') or ''} {x.get('deed') or ''}"):      # the plan has the hand on the forehead, and the words have it land there
+        slapped["does"], slapped["next"] = "stand", None
+        acts.append({"who": slapped["who"], "do": "slap", "what": None, "to": slapped["who"], "part": "forehead", "with": None, "ends": "", "text": "", "word": ""})
+        return dict(x, cast=cast, action=acts)
+    return dict(x, cast=cast, action=acts) if acts != (x.get("action") or []) else x
 
 
 def takes_seat(x, pose, place):

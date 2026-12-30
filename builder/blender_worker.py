@@ -2114,6 +2114,7 @@ WALLS = {"living_room": ("#6fb7ac", "#c98f56", "wood"), "kitchen": ("#f2c879", "
 WALL_Y = .95                     # where the wall with the door or window in it stands: right behind the people
 SILL, WINDOW = .95, (.98, .82)   # how high the window begins, and its size
 DOOR = (.94, 2.06)
+DOOR_COLOR = ("#d8443a", "#bf372f")      # the front door is the same one from the street, up close and from inside
 
 
 def front_wall(kind, x, color, trim="#f4efe4", behind="#3a3348"):
@@ -2140,10 +2141,10 @@ def front_wall(kind, x, color, trim="#f4efe4", behind="#3a3348"):
             for k in (0, .5, 1):
                 box((.045, .03, high - low), (wide * k, 0, 0), t, leaf, bevel=.008)
         else:
-            leaf, d = empty((x - wide / 2, y, 0)), mat("#c8693f", .5)
+            leaf, d = empty((x - wide / 2, y, 0)), mat(DOOR_COLOR[0], .5)
             box((wide, .06, high), (wide / 2, 0, high / 2), d, leaf, bevel=.012)
             for z, h in ((.55, .7), (1.48, .85)):
-                box((wide - .3, .012, h), (wide / 2, -.034, z), mat("#b55a33", .5), leaf, bevel=.01)
+                box((wide - .3, .012, h), (wide / 2, -.034, z), mat(DOOR_COLOR[1], .5), leaf, bevel=.01)
             ball(.042, (wide - .1, -.085, 1.0), mat("#e8c15a", .25, .8), leaf), tube(.03, .03, (wide - .1, -.045, 1.0), mat("#e8c15a", .25, .8), leaf, (math.pi / 2, 0, 0))
         box((wide + 1.6, .05, 3), (x, y + (1.3 if behind == "#3a3348" else .87), 1.5), mat(behind, .9, glow=.0 if behind == "#3a3348" else .5), bevel=0)      # the dark room behind, or the sky
     if not hole or not hole[1]:
@@ -4191,8 +4192,8 @@ def build(shot, job):
         elif k == "tag":
             on = people.get(x.get("wear"))
             e = empty((0, -.262 * on.c["belly"] - .012, .3), on.spine, (.12, 0, 0)) if on else empty(x["at"], rot=tuple(x.get("rot", (0, 0, 0))))
-            if on:
-                e.scale = (1.35,) * 3
+            if on or x.get("beside"):
+                e.scale = (1.35 if on else x.get("size", 1),) * 3
             box((.26, .012, .16), (0, 0, 0), mat("#d8322c", .6), e, bevel=.005), box((.235, .014, .135), (0, 0, 0), mat("#fff8e8", .7), e, bevel=.004)
             text(x["text"], .04, (0, -.01, 0), mat("#d8322c", .6), e, depth=.002)
             if on and x.get("size", 1) >= 2:                        # covered in them, chest, belly and arms

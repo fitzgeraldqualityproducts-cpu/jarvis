@@ -366,8 +366,8 @@ def play(S, a, t, end, place):
     if person and not tool:
         _tucked(S, who)                                             # the finger that points isn't behind the letter in the same hand (cartoon 47, shot 47)
     k = action._side(S, who, x)
-    where = a.get("part") or ("shoulder" if person and a["do"] == "pat" and not S.cast[to].get("bump") and not (S.cast[to].get("beats") or {}).get("seat") else None)      # a pat landed on the mouth of whoever is smaller (cartoon 37, shot 35)
-    on, stand, middle, half = _target(S, to, place, k, r.get("far") or .66, where, next((s["right"]["on"][1] for s in r["steps"] if "on" in (s.get("right") if isinstance(s.get("right"), dict) else {}) and s["right"]["on"][2] <= .02), .74))
+    where = a.get("part") or ("shoulder" if person and a["do"] in ("pat", "tap") and not S.cast[to].get("bump") and not (S.cast[to].get("beats") or {}).get("seat") else None)      # a pat landed on the mouth of whoever is smaller (cartoon 37, shot 35)
+    on, stand, middle, half = _target(S, to, place, k, r.get("far") or (.72 if where == "shoulder" else .66), where, next((s["right"]["on"][1] for s in r["steps"] if "on" in (s.get("right") if isinstance(s.get("right"), dict) else {}) and s["right"]["on"][2] <= .02), .74))
     if person and (S.cast[to].get("beats") or {}).get("seat"):
         k = 1
     long = {"hammer": .22, "pan": .3, "bottle": .2, "knife": .2}.get(tool, max(0.0, min(.6, max(action.size(tool)[:3]) * .5)) if tool else 0)
@@ -379,7 +379,7 @@ def play(S, a, t, end, place):
     if person and "beats" not in S.cast[to]:
         S.cast[to]["turn"] = k * (34 if not S.cast[to].get("bump") else 62)
     t += go
-    swap = not person and not tool and k < 0 and to in action.WALLED      # the hand next to the wall: the other one would be hidden behind their back
+    swap = not tool and (not person and k < 0 and to in action.WALLED or person and k > 0 and not r.get("both") and not any(s.get("left") for s in r["steps"]) and not S.beats(who).get("L"))      # the hand next to the wall, or on our side of them: the other one would be hidden behind their back (cartoon 55, shot 46)
     lean, here, touched, shifts, sign, gave = [[round(t, 3), 0]], list(stand), set(), [], 1, False
     keys = {"R": [(t, None if not tool else action._b(*action.HOLD_AT["R"]))], "L": [(t, None)]}
     for secs, s in _rounds(r, end - t):
