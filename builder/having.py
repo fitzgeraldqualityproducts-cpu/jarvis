@@ -5,7 +5,7 @@ the parcel out of your arms" the boss at an empty spot of the street, "nobody to
 and a verb; whether it's in somebody's hands by then, on the wall or on the floor is known here. No Claude calls."""
 import re
 
-from builder import acted, action, perform
+from builder import acted, action, goeson, perform
 
 GENTLE = ("tap", "feel", "touch", "pat", "stroke", "rub", "press", "poke")
 PICKS = re.compile(r"\b(?:pick\w*|grab\w*|snatch\w*|scoop\w*|tak(?:es?|ing) (?:the|a|an|it|his|her|your)|fetch\w*|collect\w*|gather\w*|reach\w* (?:down|for)|bends?|bending|stoops?|crouch\w*|(?:from|off|up from) the (?:floor|ground|table|street|sidewalk|rug)|lifts? (?:it|the|a|an|one|his|her) (?:\w+ ){0,3}(?:off|from|out)|lift\w* (?:\w+ ){0,4}(?:over|up|high)|pull\w* (?:\w+ ){0,4}(?:from|out of))\b", re.I)
@@ -71,6 +71,7 @@ def meant(x, world, before, place):
         by[doer].update(does="stomp" if re.search(r"storm|stomp|march", told, re.I) else "stand", next=None, spot="left")
     if place == "street" and 1 < len(by) < 4 and any(c.get("spot") == "front door" for c in cast):
         more["doorstep"], changed = True, True
+    changed = goeson.on_the_floor(x, by, before, doer, acts) or changed
     down = lying(x, by, before, doer, acts)
     if down:
         more["down"], changed = down, True
@@ -279,6 +280,8 @@ def arm(S, a, t, end):
         ox, oy = S.at(other)
         far = max(.01, action.math.hypot(ox - x, oy - y))
         q = lambda r, z=0: action._w(x + (ox - x) / far * r, y + (oy - y) / far * r - .08, 1.3 + z)      # noqa: E731
+        if lies:                                                    # up from the floor, at the face of whoever bends over them
+            q = lambda r, z=0: action._w(x + .36 + .8 * (r - .72), y - .12, .8 + z + .55 * (r - .72))      # noqa: E731
         rows = [(u, q(.72)), (u + .16, q(.62)), (u + .3, q(.74)), (S.n, q(.72))]
     elif how == "shrug":
         rows = [(u, action._b(-.52, -.34, 1.3)), (u + .35, action._b(-.56, -.36, 1.38)), (S.n, action._b(-.54, -.36, 1.34))]

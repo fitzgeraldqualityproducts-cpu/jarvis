@@ -8,6 +8,8 @@ import re
 from builder import action
 
 POINTS = re.compile(r"\b(?:points?|pointing)\b|\b(?:jabs?|stretches|throws?|swings?|thrusts?) (?:\w+ ){0,3}(?:arm|finger) (?:\w+ ){0,3}(?:at|up|down|to|toward\w*)\b", re.I)
+ON_ITSELF = re.compile(r"\b(?:(?:his|her|your|both|two) )?(?:\w+ )?(?:hands|palms) (?:are |still )?pressed together\b|\bpress\w* (?:his|her|your|both) (?:\w+ ){0,2}(?:hands|palms|lips) together\b|\bpress\w* (?:his|her|your) (?:\w+ )?lips\b", re.I)      # no hand on anything
+WAY_OUT = re.compile(r"\bway out\b|\bexit\b|\boutside\b", re.I)
 UP = re.compile(r"\b(?:ceiling|sky|upstairs|roof)\b|\bstraight up\b", re.I)
 DOWN = re.compile(r"\b(?:floor|ground|tiles|floorboards)\b|\bstraight down\b", re.I)
 WALL = re.compile(r"\bwall\b", re.I)
@@ -16,7 +18,7 @@ GENTLE = ("tap", "feel", "touch", "pat", "stroke", "rub", "press", "poke", "push
 HANDS = re.compile(r"\b(?:tap|touch|pat|feel|pok|jab|press|rub|strok|knock|slap|slam|hit|lay|laid|put|push|stab|prod|flick|grab|grip|hold|clutch|thrust|steer|wip|cover|scratch|point|clean|dab|clap|pound|bang|lean|cling|clasp|"
                    r"squeez(?!\w* shut)|smear|brush|finger|palm|fist|hands? (?:\w+ )?(?:on|to|over|at|against))\w*", re.I)
 BODY = (("shrug", re.compile(r"\bshrug\w*|\blifts? (?:his|her|your) shoulders\b", re.I)), ("nod", re.compile(r"\bnod(?:s|ding|ded)?\b", re.I)), ("shake head", re.compile(r"\bshak\w* (?:his|her|your) head\b", re.I)),
-        ("open arms", re.compile(r"\b(?:spread\w*|open\w*|throws?|flings?) (?:\w+ ){0,2}arms (?:\w+ )?(?:wide|open|out|apart)\b|\barms (?:spread|open|wide)\b", re.I)))
+        ("bow", re.compile(r"\bbow(?:s|ing|ed)?\b(?! tie)", re.I)), ("open arms", re.compile(r"\b(?:spread\w*|open\w*|throws?|flings?) (?:\w+ ){0,2}arms (?:\w+ )?(?:wide|open|out|apart)\b|\barms (?:spread|open|wide)\b", re.I)))
 ARRIVES = re.compile(r"\b(?:land\w*|crash\w*|slam\w*|hits?|drops?|falls?|fell) (?:\w+ ){0,3}(?:in|into|on|onto) (?:the|your|his|her|a) (?:\w+ ){0,2}(?:basement|cellar)\b", re.I)
 GETS_OUT = re.compile(r"\b(?:wriggl|crawl|climb|slip|squeez|squirm|worm|slid|scrambl|struggl)\w* (?:\w+ ){0,2}(?:out|free)\b", re.I)
 UPSTAIRS = re.compile(r"\b(?:runs?|walks?|climbs?|sneaks?|storms?|rush\w*|sprints?|races?|creeps?|stomps?|goes|dash\w*) (?:\w+ ){0,2}up (?:\w+ ){0,3}(?:stairs|steps)\b|\bup the (?:\w+ )?(?:stairs|steps)\b", re.I)
@@ -83,9 +85,9 @@ def meant(x, world, place):
             more["points_down"] = who
         else:
             acts.append({"who": who, "do": "tap", "what": None, "to": "wall" if aims == "wall" else who, "with": None, "ends": "", "text": "", "word": "", "aim": "point", "aims_at": aims})
-    elif free and gentle and not HANDS.search(deed) and deed:       # the plan wants a touch in every shot; the words tell what the body does
+    elif free and gentle and not HANDS.search(_bare(deed)) and deed:       # the plan wants a touch in every shot; the words tell what the body does
         does = next((d for d, rule in BODY if rule.search(deed) and _knows(d)), None)
-        own = all(a.get("to") in (who, None) for a in free) and not HANDS.search(f"{x.get('shows') or ''} {say}")
+        own = all(a.get("to") in (who, None) for a in free) and not HANDS.search(f"{x.get('shows') or ''} {say}") or bool(ON_ITSELF.search(deed) and not HANDS.search(_bare(f"{x.get('shows') or ''} {say}")))
         if does or own:
             acts = [a for a in acts if a not in free]
             if does and does not in (me["does"], (me.get("next") or {}).get("does")):
@@ -117,6 +119,11 @@ def meant(x, world, place):
     return dict(x, cast=cast, **more, **({"action": acts} if acts or "action" in x else {}))
 
 
+def _bare(text):
+    """The words without the hands, lips and eyes that somebody only presses together."""
+    return EYES_SHUT.sub("", ON_ITSELF.sub("", text))
+
+
 def _knows(does):
     from builder import stage
     return does in stage._does()
@@ -140,6 +147,8 @@ def _aims(deed, inside):
         return "wall"
     if DOWN.search(what):
         return "down"
+    if WAY_OUT.search(what):
+        return "there"
     return "there" if not inside and at and OVER_THERE.search(what) else None
 
 

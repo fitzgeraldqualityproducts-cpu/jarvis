@@ -3355,8 +3355,17 @@ def wrap(p, x, belly):
     if x.get("until") is not None:
         for _, o in made:
             full = tuple(o.scale) if not (t0 or secs) else (1, 1, 1)
-            for at, v in ((max(0, x["until"] - .02), 1), (x["until"], .0001)):
+            z = next(z for z, q in made if q is o)
+            off = x["until"] + x.get("falls", 0) * max(0, min(1, (1.66 - z) / 1.5))      # from the head down
+            for at, v in ((max(0, off - .02), 1), (off, .0001)):
                 key(o, "scale", at, tuple(v * q for q in full))
+        if x.get("falls"):                                          # and there it lies, round the feet
+            for i in range(7):
+                k, a = .2 + .05 * (i % 4), i * 1.9
+                o = ring((math.cos(a) * .07, math.sin(a) * .06 - .06, .035 + .03 * i), k, .03, shade if i % 3 == 2 else m, p.root, (r.uniform(-.14, .14), r.uniform(-.14, .14), a))
+                t = x["until"] + x["falls"] * (.2 + .13 * i)
+                for at, v in ((0, .0001), (max(.01, t - .02), .0001), (t + .06, 1)):
+                    key(o, "scale", at, (v, v, v * 1.6))
 
 
 def screw(top, parent, thick=.13):
