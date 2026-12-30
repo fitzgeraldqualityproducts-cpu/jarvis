@@ -7,7 +7,7 @@ import re
 
 from builder import action
 
-SAME_ROOM = re.compile(r"^(?:bare|empty|messy|dark|small|big|tidy|clean|old|plain|gus's|your|the) ")
+SAME_ROOM = re.compile(r"^(?:bare|empty|emptied|cleared|messy|dark|small|big|tidy|clean|old|plain|gus's|your|the) ")
 CLEARED = re.compile(r"\b(?:tow\w*|drives? (?:off|away|out|home|back)|drove (?:off|away|out|home|back)|back\w* (?:it )?out|revers\w*|haul\w* (?:it )?(?:off|away)|repair\w*|patch\w*|fix\w*|plaster\w*|rebuil\w*|new wall|later|tomorrow|next (?:day|morning|week|month|year))\b", re.I)
 LIFTED = re.compile(r"\b(?:free|loose|lift\w*|pull\w* (?:you|him|her) out|get\w* (?:it |the \w+ )?off|got (?:it |the \w+ )?off|crawl\w* out|climb\w* out|stand\w* up|get\w* up|got up|roll\w* (?:it |the \w+ )off|dig\w* (?:you|him|her) out|later|tomorrow|next (?:day|morning|week))\b", re.I)
 WALKS = re.compile(r"\b(?:walk|step|stroll|come|came|climb|march|storm|sneak|tiptoe|wander)\w*(?: \w+){0,2} (?:in|inside|through|over|up)\b", re.I)
@@ -92,8 +92,8 @@ def at_hole(scenes):
 
 
 def settled(scenes):
-    from builder import events
-    return events.fallen(at_hole(one_page(rooms(plain(scenes)))))
+    from builder import events, hauling
+    return events.fallen(at_hole(one_page(rooms(hauling.settled(plain(scenes))))))
 
 
 def walks_in(x, hole):
@@ -163,8 +163,9 @@ def ride_over(p, x, mine, other, acts):
         return not_in_hole(p, x)
     if p["do"] not in ("carry", "get on") or not other:
         return False
+    from builder import hauling
     here = {c["who"]: c for c in x["cast"]}
-    if SET_DOWN.search(x.get("shows") or ""):
+    if SET_DOWN.search(x.get("shows") or "") or hauling.let_go(p, x, mine, other, acts):
         return True
     top, low = here.get(mine), here.get(other)
     if low and not top and low["does"] not in RIDES_ON:

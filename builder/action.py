@@ -620,7 +620,7 @@ BROKEN_DOOR = re.compile(r"\bdoor(?:way)? hole\b|\b(?:broken|smashed|fallen) doo
 def carry(scenes):
     """The scenes from stage.carry() with every thing that was moved, attached or broken still so in later shots. Each shot gets "world": the things that have a
     place and a state of their own in it, and its actions get "from": how things were when they began."""
-    from builder import acted, events, gestures, having, lasting
+    from builder import acted, events, gestures, hauling, having, lasting
     prior = last = None
     world, out, pose, scenes, wears = {}, [], {}, _two_of_them(scenes), {}
     bent, snug = {}, set()                                          # who can't stand upright any more, and who is wound up so tight that the arms are in it
@@ -649,7 +649,7 @@ def carry(scenes):
             x = lasting.own_hands(acted.meant(lasting.stoops(x, bent) if not real else x))
             before = prior
             prior = x = events.meant(x, prior, s["shots"][i + 1] if i + 1 < len(s["shots"]) else None)
-            x = having.meant(x, world, before, place)
+            x = having.meant(hauling.meant(x, world, place), world, before, place)
             x = gestures.one_door(gestures.meant(x, place), world)
             prior = x = having.ends(x)
             x = lasting.not_again(lasting.walks_in(x, (world.get("hole") or {}).get("place") == place), world, pose, place)
@@ -1312,6 +1312,9 @@ def _path(S, who, to, turn, t0, t1, far=.8):
 
 def _has(S, who, kind, t=0.0):
     """The thing is in their hand from the start of the shot."""
+    from builder import hauling
+    if t == 0 and hauling.held_up(S, who, kind):
+        return
     side, how, rest = _grip(S, who, kind, "R")
     S.event(kind, 0, "held", by=who, hand=side, **how)
     S.objects[kind]["events"].sort(key=lambda e: e["t"])
@@ -1358,7 +1361,7 @@ def direct(order, shot, seconds, spots, place):
     acts, world = shot.get("action") or [], [dict(w) for w in shot.get("world") or []]
     calling = {c["who"] for c in order["cast"] if c.get("phone")}
     world = [w for w in world if not (w["kind"] == "phone" and w.get("held") in calling)]      # it's at their ear, drawn with them
-    from builder import acted, events, gestures, having, lasting
+    from builder import acted, events, gestures, hauling, having, lasting
     if not acts and not world and not shot.get("stoop") and not any(shot.get(k) for k in events.MARKS):
         return order
     S = _Scene(order, shot, seconds, place)
@@ -1475,7 +1478,7 @@ def direct(order, shot, seconds, spots, place):
                 c["at"] = [round(-1.15 - .5 * i, 3), -1.45]        # who watches stands beside it, not behind it
     for c in order["cast"]:                                         # what they hold at the start
         for k in list(c.get("holds") or {}):
-            kind = SAID_AS.get(k, k)
+            kind = k if k in names else SAID_AS.get(k, k)          # her sign is the sign she pushes in the ground, not a second one (cartoon 60, shot 36)
             if c.get("phone") and kind == "phone":
                 continue                                            # their own, at the ear
             mine = next((a for a in acts if kind in (a.get("what"), a.get("with")) and a.get("who") == c["who"]), None)
@@ -1572,6 +1575,8 @@ def direct(order, shot, seconds, spots, place):
     acted.clear_view(S, order, doing)
     _beside_couch(S, acts)
     _sign_seen(S, order, shot)
+    hauling.board(S, shot)
+    hauling.head_and_finger(S, shot)
     _crowd_place(S, order, shot, acts)
     having.laid(S, shot)
     having.out_of_bath(S, shot)
@@ -1794,7 +1799,12 @@ def pick_up(S, a, t, end, place):
     who, kind = a["who"], a["what"]
     if place == "kitchen" and S.has.get(who) != kind and size(kind)[2] < .6 and (S.objects[kind].get("cold") or re.search(r"\bfridge\b", " ".join(str(S.shot.get(k) or "") for k in ("say", "deed")), re.I)):
         return perform.open_fridge(S, a, t, end, place)
+    from builder import hauling
+    if hauling.out_of(S, a, t, end):
+        return
     owner = next((w for w, k in S.has.items() if k == kind and w in S.cast), None)
+    if hauling.wide(kind, S.objects[kind]["size"]) and S.has.get(who) != kind and place != "rooftop":
+        return hauling.heave(S, a, t, end, place)
     if owner not in (None, who) and end - t >= .7 and size(kind)[2] < .9:
         return give(S, dict(a, who=owner, to=who), t, end, place)
     if S.has.get(who) == kind:
@@ -2600,7 +2610,7 @@ def lie_in_bed(S, a, t, end, place):
 def _seated_too(a, pose):
     """Whether somebody who sits does it without getting up: a hand on their own body."""
     from builder import bodies
-    return pose["do"] in ("sit", "lie") and a["to"] == a["who"] and a["do"] in bodies.IN_PLACE
+    return pose["do"] in ("sit", "lie") and a["to"] in (a["who"], None) and a["do"] in bodies.IN_PLACE
 
 
 SEATED = ("cry", "wave", "panic", "scream", "point", "shrug", "gasp", "laugh", "facepalm", "think", "nod", "shake head", "raise", "cheer", "type", "look around")      # gestures that go on in a chair

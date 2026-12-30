@@ -15,7 +15,7 @@ PULLS = ("drag", "pull", "hug", "push", "tap", "pat")
 GOES = r"(?:runs?|running|sprints?|rush(?:es)?|storms?|bolts?|dash(?:es)?|marches|walks?|steps?|sneaks?|flees?)"
 OUT = re.compile(rf"\b{GOES} (?:\w+ ){{0,3}}(?:out|outside)\b(?! of (?!(?:the |your |his |her |their |that )?(?:own )?(?:front )?(?:door\w*|house|home|room|living room|kitchen|building|office|shop|store|place)\b))|\b{GOES} (?:\w+ ){{0,2}}through the (?:\w+ ){{0,2}}door(?:way)?\b", re.I)
 DIVES = re.compile(r"\b(?:hurl|throw|fling|launch|div|leap|jump)\w* (?:\w+ ){0,5}(?:out of|out|through) (?:the|your|his|her) (?:\w+ ){0,2}(?:door(?:way)?|house|home)\b", re.I)
-IN = re.compile(rf"\b{GOES} (?:\w+ ){{0,2}}back in(?:side)?\b|\b(?:{GOES}|bursts?|comes?) (?:\w+ ){{0,2}}in(?:side)? through the (?:\w+ ){{0,2}}door(?:way)?\b", re.I)
+IN = re.compile(rf"\b{GOES} (?:\w+ ){{0,2}}back in(?:side)?\b|\b(?:{GOES}|bursts?|comes?) (?:\w+ ){{0,1}}in(?:side)?(?=[.,!?]|$| and\b)|\b(?:{GOES}|bursts?|comes?) (?:\w+ ){{0,2}}(?:(?:in(?:side)?|into (?:the|your|his|her) (?:\w+ ){{0,3}}) ?through the (?:\w+ ){{0,2}}door(?:way)?\b|through the (?:\w+ ){{0,2}}door(?:way)? into (?:the|your|his|her|a) (?:\w+ ){{0,2}}(?:room|house|kitchen|home|flat|apartment|office)\b)", re.I)
 OWN_CLOTHES = re.compile(r"\b(?:yank|pull|tug|grab|drag|haul|clutch|tear)\w* (?:\w+ ){0,5}(?:his|her|your|their) own (?:\w+ )?(?:hoodie|hood|shirt|collar|jacket|sweater|clothes|tie)\b", re.I)
 OWN_HAND = re.compile(r"\bshak\w* (?:\w+ ){0,3}own (?:\w+ )?hand\b|\bgrabs? (?:his|her|your) own (?:\w+ )?hand\b|\bshak\w* hands with (?:him|her|your)self\b", re.I)
 OVER_FACE = re.compile(r"\b(?:down over|over) (?:his|her|your|their|the) (?:whole |own )?(?:face|eyes|head and face)\b", re.I)
@@ -52,7 +52,7 @@ def meant(x, place):
             acts = drop(GENTLE)
             still()
             acts.append(act(to=to, aim="beckon" if BECKONS.search(deed) else "thumb" if "thumb" in deed else "point"))
-    elif inside and all(a["do"] in ("hide", "tap") for a in mine) and (DIVES.search(said) or OUT.search(said) or IN.search(said)):
+    elif inside and all(a["do"] in ("hide", "tap") for a in mine) and (DIVES.search(said) or OUT.search(said) or IN.search(said)) and not _more_to_do(me, said):
         way = "dive" if DIVES.search(said) else "in" if IN.search(said) else "out"
         acts = drop(("tap",))
         still()
@@ -70,6 +70,12 @@ def meant(x, place):
         if a["do"] == "put" and a.get("to") in by and a.get("what") and OVER_FACE.search(f"{deed} {a.get('ends') or ''}"):
             acts[i] = dict(a, over_face=True)
     return _leans(x, cast, acts, more)
+
+
+def _more_to_do(me, said):
+    """"You walk in, and gasp": the walk is only how it starts, the door may stay out of it."""
+    m = IN.search(said)
+    return bool(m and "through" not in m.group(0) and "back" not in m.group(0) and not DIVES.search(said) and not OUT.search(said) and (me.get("next") or {}).get("does") not in (None, "stand", "look around", "stand up"))
 
 
 def _leans(x, cast, acts, more):
@@ -148,7 +154,7 @@ def acts(S, a, t, end, place):
         doorway(S, a, t, end)
     elif a.get("bell") and S.wall:
         having.rings(S, a, t, end)
-    elif a.get("own") in ("up", "high", "wave", "palm", "me"):
+    elif a.get("own") in ("up", "high", "wave", "palm", "me", "at", "shrug"):
         having.arm(S, a, t, end)
     elif a.get("own") == "clothes":
         own_clothes(S, a, t, end)
