@@ -310,3 +310,25 @@ def test_the_hand_that_is_laid_on_a_shoulder_stays_there():
     a = acted.meant(dict(_shot("buddy, it's a job.", cast=two, action=[tap]), deed="lays a hand on Gus's shoulder"))["action"][0]
     assert (a["do"], a["part"]) == ("feel", "shoulder")
     assert acted.meant(_shot("he taps you", cast=two, action=[tap]))["action"][0]["do"] == "tap"
+
+
+def test_every_noise_an_action_asks_for_is_there():
+    """Cartoon 56 was drawn to the end and then stopped, because the sound of its last kiss didn't exist."""
+    import inspect
+    import re
+
+    from builder import noises
+    asked = {n for n in re.findall(r'"([a-z ]+)"', inspect.getsource(action.heard).split("noise = ")[-1].split("}.get")[0])}
+    assert {"pop", "slap", "punch", "paper rip"} <= asked & set(noises.NOISES)
+    two = (("gus", "left", "stand"), ("wife", "right", "stand"))
+    x = _story(("living_room", _shot("she kisses your cheek", cast=two, action=[{"who": "wife", "do": "kiss", "to": "gus"}])))[0]["shots"][0]
+    x = dict(x, place="living_room", night=False, seconds=2.5, from_=0.0)
+    assert "pop" in [n for _, n in action.heard(x)] and "pop" in [c["noise"] for c in noises.cues([x])]
+    assert "pop" not in noises.MENU and len(noises.clip("pop"))
+
+
+def test_a_noise_nobody_has_is_left_out(monkeypatch):
+    from builder import noises
+    monkeypatch.setattr(action, "heard", lambda x: [(0.5, "kazoo")])
+    x = dict(_shot("he sighs"), place="living_room", night=False, seconds=2.5, from_=0.0)
+    assert not noises.cues([x])
