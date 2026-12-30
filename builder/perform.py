@@ -670,6 +670,9 @@ def _people():
 
 
 # ------------------------------------------------------------------------------------------ what a shot doesn't perform
+BODY = ("jump", "stomp", "kneel", "dance", "crawl", "climb", "faint", "fall", "trip", "stumble", "stagger", "duck down", "run", "sneak", "shiver")
+
+
 def lacks(x, place):
     """[why] this shot doesn't act out what the story says happens in it. Only who does it counts: a wife who cheers doesn't put the mother's sign in the lawn (cartoon 38, shot 27)."""
     from builder import action, beats, recorded
@@ -687,6 +690,9 @@ def lacks(x, place):
     held = thing in has or any(re.search(rf"\b{re.escape(c['holds'])}\b", x.get("touch") or "", re.I) for c in mine if c["holds"])
     bare = bool(thing) and thing in action.SIZES and not held       # they do something with a thing, and it isn't in the picture's hands
     said = action.asked(x["say"])
+    first = re.split(r",| and | while ", x["deed"])[0]
+    if any(re.search(rf"\b{re.escape(d.split()[0][:4])}", f"{x['say']} {first}", re.I) for d in moving if d in BODY):
+        return out                                                  # the act is the body's own, and the cast does it: "you stomp" needs nothing in the hands (cartoon 56, shots 23 and 33)
     if not moving or x.get("touch") and not held and (bare or not set(moving) & {"hug", "carry", "eat", "type", "call", "cut", "climb", "hang", "sleep", *recorded.MOVES}):
         what = ", ".join(dict.fromkeys(moving)) or "standing and gesturing"
         out.append(f"the story says \"{x['deed']}\"" + (f" ({x['touch']})" if x.get("touch") else "") + f", but {doer or 'nobody'} {'does not perform' if doer else 'performs'} it: there is only {what}" +

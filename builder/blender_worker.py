@@ -708,12 +708,12 @@ def act(p, does, n, room=1.0, stops=False):
             swing(A["L"], 1, [(t0, -.3), (t0 + .36, -1.0), (t0 + .85, -.4)]), swing(A["R"], 1, [(t0, .3), (t0 + .36, 1.0), (t0 + .85, .4)])
     elif does == "stomp":       # a tantrum: feet up and down, fists shaking
         z0 = p.root.location[2]
-        for k in range(int(n / .2) + 2):
+        for k in range(int(n / .27) + 2):
             for s in "LR":
                 up = (k + (s == "L")) % 2
-                swing(p.leg[s], 0, [(k * .2, -1.0 if up else 0)]), swing(p.shin[s], 0, [(k * .2, 1.35 if up else 0)])
-                swing(A[s], 0, [(k * .2, -.55 if up else .15)])
-            swing(S, 1, [(k * .2, .1 if k % 2 else -.1)]), key(p.root, "location", (k + .5) * .2, z0 + .045, 2), key(p.root, "location", k * .2, z0, 2)
+                swing(p.leg[s], 0, [(k * .27, -1.3 if up else 0)]), swing(p.shin[s], 0, [(k * .27, 1.6 if up else 0)])
+                swing(A[s], 0, [(k * .27, -.55 if up else .15)])
+            swing(S, 1, [(k * .27, .1 if k % 2 else -.1)]), key(p.root, "location", (k + .5) * .27, z0 + .045, 2), key(p.root, "location", k * .27, z0, 2)
         for s in "LR":
             A[s].rotation_euler[1], F[s].rotation_euler = -x[s] * .45, (-1.35, 0, 0)
         S.rotation_euler[0] = .16
@@ -1903,7 +1903,7 @@ def papers(level, n, before=0.0, seconds_seed=6, wide=(6.0, 5.4, .2, -.7), count
         key(o, "rotation_euler", 0, a), key(o, "rotation_euler", n, [q + r.uniform(-1.5, 1.5) for q in a])
 
 
-def crowd(at, looks, rows=4, seed=2, n=2.0, line=False, quiet=False):
+def crowd(at, looks, rows=4, seed=2, n=2.0, line=False, quiet=False, ring=None, press=0, comes=0):
     """People far enough away to be simple, bouncing. A dozen are built and the rest are copies: building them all takes minutes.
     line: no crowd that cheers but people who wait, one behind the other: a row from the side that turns round at the end and comes back behind itself, hopping from one leg to the other."""
     r = random.Random(seed)
@@ -1925,6 +1925,25 @@ def crowd(at, looks, rows=4, seed=2, n=2.0, line=False, quiet=False):
                 ball((.035, .035, .2), (sx * .2, 0, .95), skin, e, (0, sx * .35, 0), seg=10)
             ball((.015, .01, .02), (sx * .045, -.105, 1.07), eyes, e, seg=8)
 
+    if ring or comes:                                                # pressed in around one spot, or a bunch that comes up from the side
+        spots = [(math.sin(a) * d * 1.12, -math.cos(a) * d, a) for d, count, gap in ((ring, 8, .75), (ring + .5, 9, 1.35), (ring + 1.0, 10, 1.6)) for a in [gap + (math.tau - 2 * gap) * i / (count - 1) for i in range(count)]] if ring else \
+                [(-.5 * (i // 3) + r.uniform(-.06, .06), .42 * (i % 3) - .3 + r.uniform(-.08, .08), None) for i in range(9)]
+        for i, (dx, dy, a) in enumerate(spots):
+            e = empty((at[0] + dx, at[1] + dy, at[2]))
+            one(e)
+            looks.append(e)
+            low = 1.02 if a is not None and dy < -.1 else 1.3       # in front of him they come up to his chest: his face is what we look at
+            e.scale = (1.2, 1.2, low * r.uniform(.94, 1.06))
+            turn = math.atan2(-dx, dy) if a is not None else math.pi / 2 * .75
+            far = .75 if a is not None else 0
+            for k in range(int(n / .15) + 2):
+                t = r.uniform(0, .02) + k * .15
+                u = _smooth(t / press) if press else _smooth(t / comes) if comes else 1.0
+                away = far * (1 - u)
+                x, y = (at[0] + dx * (1 + away), at[1] + dy * (1 + away)) if a is not None else (at[0] + dx - 1.5 * (1 - u), at[1] + dy)
+                key(e, "location", t, (x, y, at[2] + (.09 if (k + i) % 2 else 0)))
+            e.rotation_euler[2] = turn
+        return
     if line:
         for i in range(12):
             back = i >= 6
@@ -2109,7 +2128,7 @@ def bathtub(at, parent=None, rot=(0, 0, 0), color="#ffffff"):
     return e
 
 
-WALLS = {"living_room": ("#6fb7ac", "#c98f56", "wood"), "kitchen": ("#f2c879", "#efe6d6", "tiles"), "bathroom": ("#9fd3e0", "#f2f2ee", "tiles"), "office": ("#a9b8d6", "#6e7486", None),
+WALLS = {"living_room": ("#6fb7ac", "#c98f56", "wood"), "kitchen": ("#f2c879", "#efe6d6", "tiles"), "bathroom": ("#9fd3e0", "#f2f2ee", "tiles"), "basement": ("#8b909c", "#6f727c", None), "office": ("#a9b8d6", "#6e7486", None),
          "store": ("#f4f0e4", "#dcd8cc", "tiles"), "street": ("#8fc0d9", "", None)}
 WALL_Y = .95                     # where the wall with the door or window in it stands: right behind the people
 SILL, WINDOW = .95, (.98, .82)   # how high the window begins, and its size
@@ -2199,7 +2218,7 @@ def hallway(shot, spec):
     else:
         (OWN_PLACES.get(place) or SETS[place])(shot)
         light("AREA", (.4, -3.2, 2.9), 120 if shot.get("night", True) else 40, "#fff0d8", 1.8, (0, .9, 1.1))
-    leaf = front_wall(spec["kind"], spec.get("x", 0), color, behind="#3a3348" if spec["kind"] != "window" or not floor else "#1d2a55" if shot.get("night") else "#a9d8f2")
+    leaf = front_wall(spec["kind"], spec.get("x", 0), color, behind="#9fd4ef" if spec.get("bright") else "#3a3348" if spec["kind"] != "window" or not floor else "#1d2a55" if shot.get("night") else "#a9d8f2")
     if spec["kind"] != "wall" and floor:                            # a picture, so it isn't a bare wall
         side = -1 if spec.get("x", 0) > .2 else 1
         box((.4, .03, .5), (spec.get("x", 0) + side * 1.02, WALL_Y - .02, 1.75), mat("#2c2a2a", .5), bevel=.01), box((.32, .035, .42), (spec.get("x", 0) + side * 1.02, WALL_Y - .022, 1.75), mat("#ef7f5a", .8), bevel=0)
@@ -2280,6 +2299,62 @@ def living_room(shot):
     lamp((-1.55, 1.0, 0), falls=shot.get("lamp_falls")), plant((1.45, 1.45))
     box((.03, .55, .7), (-2.53, .4, 1.75), mat("#2c2a2a", .5)), box((.035, .45, .6), (-2.52, .4, 1.75), mat("#fbf3e2", .8), bevel=0)
     ball((.012, .15, .15), (-2.5, .4, 1.83), mat("#ef7f5a", .7)), box((.04, .32, .05), (-2.5, .4, 1.58), mat("#2f6f73", .8), bevel=0)
+
+
+def basement(shot):
+    """Concrete, no window, one bulb."""
+    shell(shot, "#8b909c", "#6f727c", None, window=False)
+    seam, wood, pipe = mat("#767b88", .95), mat("#8a5f3c", .8), mat("#b5673c", .35, .8)
+    for i in range(1, 8):                                            # blocks
+        box((7, .012, .018), (0, 1.944, i * .38), seam, bevel=0)
+        for k in range(8):
+            box((.018, .012, .38), (-3.2 + k * .85 + (.42 if i % 2 else 0), 1.944, i * .38 - .19), seam, bevel=0)
+    for z in (.5, 1.15, 1.8):                                        # shelves with old boxes
+        box((1.25, .42, .05), (-1.75, 1.68, z), wood, bevel=.008)
+    for x in (-2.34, -1.16):
+        box((.06, .4, 2.0), (x, 1.68, 1.0), wood, bevel=.008)
+    for i, (x, z) in enumerate(((-2.05, .5), (-1.5, .5), (-1.95, 1.15), (-1.45, 1.15), (-1.75, 1.8))):
+        box((.42, .34, .34 + .06 * (i % 3)), (x, 1.66, z + .2 + .03 * (i % 3)), mat(("#c49a63", "#b0854f", "#a9733f")[i % 3], .9), bevel=.015)
+    tube(.3, 1.35, (1.05, 1.55, .78), mat("#d9dde2", .35, .3)), tube(.31, .06, (1.05, 1.55, .2), mat("#8b8f98", .4, .6))      # the boiler
+    for x, z, high in ((.95, 2.25, 1.6), (1.18, 2.25, 1.6)):
+        tube(.035, high, (x, 1.6, z), pipe)
+    tube(.035, 5.4, (0, 1.75, 2.72), pipe, rot=(0, math.pi / 2, 0))
+    for i in range(7):                                               # stairs up to the right
+        box((.75, .3, .06), (2.6, 1.75 - i * .32, 2.5 - i * .36), wood, bevel=.01)
+    light("AREA", (0, -.6, 2.8), 60, "#ffe2b0", .8, (0, .2, .6))
+
+
+def overhead(shot, x):
+    """The hole in the basement's ceiling that somebody came down through, with the bright room above it."""
+    r, s = random.Random(11), bpy.context.scene
+    (cx, cy), radius, z = x["at"], x["r"], 3.0
+    for o in [o for o in s.objects if o.name.startswith("ceiling")]:
+        bpy.data.objects.remove(o, do_unlink=True)
+    n = 28
+    rim = [(cx + math.cos(k * math.tau / n) * radius * r.uniform(.88, 1.1) * 1.25, cy + math.sin(k * math.tau / n) * radius * r.uniform(.88, 1.1)) for k in range(n)]
+    out = []
+    for a, b in rim:
+        d = max(abs(a - cx), abs(b - cy)) / 5.0
+        out.append((cx + (a - cx) / d, cy + (b - cy) / d))
+
+    def sheet(verts, faces, m):
+        me = bpy.data.meshes.new("above")
+        me.from_pydata(verts, [], faces)
+        o = bpy.data.objects.new("above", me)
+        s.collection.objects.link(o)
+        o.data.materials.append(m)
+    look = mat("#b9b4ac", .95)
+    sheet([(a, b, z) for a, b in rim] + [(a, b, z) for a, b in out], [(k, n + k, n + (k + 1) % n, (k + 1) % n) for k in range(n)], look)
+    for sx, sy in ((1, 1), (-1, 1), (-1, -1), (1, -1)):
+        a, b = cx + sx * 5, cy + sy * 5
+        near = sorted(range(n), key=lambda k: math.hypot(out[k][0] - a, out[k][1] - b))[:2]
+        sheet([(a, b, z), (*out[near[0]], z), (*out[near[1]], z)], [(0, 1, 2)], look)
+    sheet([(a, b, z) for a, b in rim] + [(a, b, z + .16) for a, b in rim], [(k, (k + 1) % n, n + (k + 1) % n, n + k) for k in range(n)], mat("#c98f56", .8))
+    for k in range(0, n, 3):                                         # broken boards round the edge
+        a, b = rim[k]
+        box((.05, .3, .04), (a, b, z - .02), mat("#a8713f", .8), rot=(r.uniform(-.3, .3), r.uniform(-.2, .2), k * math.tau / n + math.pi / 2), bevel=.005)
+    box((9, .1, 5), (0, 4.6, z + 2.4), mat("#f3d9a6", .9, glow=.9), bevel=0)      # the lit room up there
+    light("AREA", (cx, cy, z + .9), 150, "#ffe9c4", 1.3, (cx, cy - .5, 0))
 
 
 def kitchen(shot):
@@ -2574,7 +2649,7 @@ def house(at, color, night):
         box((.05, .07, .56), (x + dx, y - 1.02, z + 1.35), mat("#f4efe4", .7), bevel=0)
 
 
-SETS = {"living_room": living_room, "kitchen": kitchen, "bathroom": bathroom, "office": office, "store": store, "street": street, "rooftop": rooftop, "town": town, "space": space}
+SETS = {"living_room": living_room, "kitchen": kitchen, "bathroom": bathroom, "basement": basement, "office": office, "store": store, "street": street, "rooftop": rooftop, "town": town, "space": space}
 
 
 # ------------------------------------------------------------------------------------------ learned drawings
@@ -3995,6 +4070,8 @@ def build(shot, job):
     s.frame_start, s.frame_end = 1, max(1, round(n * s.render.fps))
     who = learn(shot)
     leaf = hallway(shot, shot["wall"]) if shot.get("wall") else (OWN_PLACES.get(shot["set"]) or SETS[shot["set"]])(shot) and None
+    if shot.get("overhead"):
+        overhead(shot, shot["overhead"])
     furniture = list(s.objects)
     people, looks, loose = {}, [], []
     paths = {c["who"]: _walked(c, n) for c in shot.get("cast") or []}      # where everybody is, for whoever touches them
@@ -4183,7 +4260,7 @@ def build(shot, job):
         elif k == "jet":
             jet(x["at"], x.get("color") or "#4aa3df", n, x.get("size", 1))
         elif k == "crowd":
-            crowd(x["at"], looks, seed=2 + len(looks), n=n, quiet=x.get("quiet"))           # everybody in their own colour: one for all looked undressed
+            crowd(x["at"], looks, seed=2 + len(looks), n=n, quiet=x.get("quiet"), **{k: x[k] for k in ("ring", "press", "comes") if x.get(k)})           # everybody in their own colour: one for all looked undressed
         elif k == "line":
             crowd(x["at"], [], seed=5, n=n, line=True)
         elif k == "fire":

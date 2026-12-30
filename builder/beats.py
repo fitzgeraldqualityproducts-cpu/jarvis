@@ -38,6 +38,9 @@ Cut the story into visual beats, in order. A beat is one thing that happens, one
 a new beat when the same thing goes on, and two important actions are never in one beat: "you grab the phone, call your wife, and she hangs up" is three. Most beats are 4 to 14 words.
 Treat the words as events to act out, never as topics to illustrate. Showing a phone isn't showing a call: a call is the hand taking the phone, the phone at the ear, and talking into it. "She catches him faking the snore" is him lying
 there pretending with one eye open, and her standing over him, looking right at him, her face changing. "He gets stuck in the window" is him halfway through the frame, held by it, legs kicking.
+A beat lasts as long as its words are spoken, about a third of a second each: five words are under two seconds. In that time a body does ONE thing. So "does" is one act, the one the words tell, done with the whole body or the whole arm so that
+it's seen on a phone. "start", "change" and "end" are that same act before, during and after, never three acts in a row. "so you're never admitting shit" is him pressing his lips shut and shaking his head; with a paper read, tapped and
+stuffed into a pocket as well, none of it is seen. Leave out small stage business the words don't tell: counting on the fingers, a tap with a handle, which hand, what somebody squints at, a crumb of dust.
 For each beat:
 - "words": its part of the story, copied exactly
 - "kind": action | reaction | consequence | problem (a new one) | transition (to another place) | talk (only somebody telling or thinking something)
@@ -56,7 +59,7 @@ For each beat:
 Keep track of the story while you go: where everybody is, what they hold and wear, what is broken, dirty, open or lost. A thing that was moved stays moved, somebody covered in cake stays covered, somebody stuck stays stuck until
 the words free them, and nobody is in a new place without having gone there. When the words jump to another place, the beat that gets them there is a transition. No reaction before what they react to, no result before its cause.
 Then the comedy, by beat number (the first beat is 1): the problem it starts with, the first joke, each step that makes it worse, the biggest joke, the worst consequence, the payoff at the end. Those get the most care. For each of them "joke": what the
-picture alone has to tell, under 20 words, showing the visual reason why it's funny. And "proof": two to four things that have to be seen in the finished picture, each one plain fact that is simply there or not, under 12 words:
+picture alone has to tell, under 20 words, showing the visual reason why it's funny. And "proof": two or three things that have to be seen in the finished picture for the words to be true, each one plain fact that is simply there or not, under 12 words:
 for drilling a hole the drill in his hand, its tip in the wall, and the hole; for riding on a car him on top of it, not beside it; for a whispered call the phone at his ear, not only in his hand.
 
 JSON: {{"beats": [{{"words", "kind", "who", "others": {{}}, "does", "object", "place", "feels": {{}}, "touch", "start", "change", "end", "must": [], "brings": [], "because", "on_phone": [], "when", "frame", "joke", "proof": []}}],

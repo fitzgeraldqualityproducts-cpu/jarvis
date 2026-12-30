@@ -620,7 +620,8 @@ BROKEN_DOOR = re.compile(r"\bdoor(?:way)? hole\b|\b(?:broken|smashed|fallen) doo
 def carry(scenes):
     """The scenes from stage.carry() with every thing that was moved, attached or broken still so in later shots. Each shot gets "world": the things that have a
     place and a state of their own in it, and its actions get "from": how things were when they began."""
-    from builder import acted, lasting
+    from builder import acted, events, lasting
+    prior = last = None
     world, out, pose, scenes, wears = {}, [], {}, _two_of_them(scenes), {}
     bent, snug = {}, set()                                          # who can't stand upright any more, and who is wound up so tight that the arms are in it
     crashed, lying = {}, {}                                         # place: what sticks in its wall; who: (place, what they lie under), for when the story comes back to them
@@ -638,11 +639,14 @@ def carry(scenes):
             world, pose, wears = copy.deepcopy(real)
         place, shots = s["place"], []
         acted.put_away(world, s)
-        for x in s["shots"]:
+        prior = prior if last == place else None                   # the shot before, when it was in here
+        last = place
+        for i, x in enumerate(s["shots"]):
             relations.now_on(world, x.get("tv"))
             x = relations.one_box(relations.one_of_each(relations.dressed(x, wears), world), world)
             relations.whole_again(x, world)
             x = lasting.own_hands(acted.meant(lasting.stoops(x, bent) if not real else x))
+            prior = x = events.meant(x, prior, s["shots"][i + 1] if i + 1 < len(s["shots"]) else None)
             x = lasting.not_again(lasting.walks_in(x, (world.get("hole") or {}).get("place") == place), world, pose, place)
             for who in [w for w, when in (x.get("stoop") or {}).items() if when == "now"]:      # what they had falls down: both hands go to the back
                 for w in world.values():
@@ -1333,9 +1337,9 @@ def direct(order, shot, seconds, spots, place):
     acts, world = shot.get("action") or [], [dict(w) for w in shot.get("world") or []]
     calling = {c["who"] for c in order["cast"] if c.get("phone")}
     world = [w for w in world if not (w["kind"] == "phone" and w.get("held") in calling)]      # it's at their ear, drawn with them
-    if not acts and not world and not shot.get("stoop"):
+    from builder import acted, events, lasting
+    if not acts and not world and not shot.get("stoop") and not any(shot.get(k) for k in events.MARKS):
         return order
-    from builder import acted, lasting
     S = _Scene(order, shot, seconds, place)
     names = {w["kind"] for w in world} | {n for a in acts for n in (a.get("what"), a.get("to"), a.get("with")) if n}
     on_wall = next((k for k in ("door", "window") if k in names), "wall" if names & {"wall", "thermostat", "curtain"} and (place not in ("street", "rooftop") or "wall" in names or "thermostat" in names) or any(w.get("on") == "wall" for w in world) else None)
@@ -1350,7 +1354,7 @@ def direct(order, shot, seconds, spots, place):
     if gap and not on_wall and (re.search(r"\bhole\b", f"{shot.get('say') or ''} {shot.get('joke') or ''}", re.I) or shot.get("at_hole") and shot["camera"]["shot"] not in ("close", "face") and not any(w.get("in_wall") for w in world)):      # it's about the hole: the wall it's in is right behind them, not in a far corner of the room (story 49)
         on_wall, names = "wall", names | {"hole"}
         gap["size"] = max(HOLE * 1.15, gap.get("size") or 1)
-    if any(a["do"] == "peek out" for a in acts):
+    if any(a["do"] == "peek out" for a in acts) and not shot.get("overhead"):
         on_wall = "wall"
     stuck = next((w for w in world if w.get("in_wall")), None) if gap else None
     shows = []
@@ -1469,7 +1473,7 @@ def direct(order, shot, seconds, spots, place):
         elif kind in S.objects and who in S.cast and not (who not in doing and who not in {a.get("to") for a in acts} and acted.free_hand(S, who, kind)):
             _has(S, who, kind)
     folk = _everybody()
-    acts = [a for a in acts if not any(a.get(k) in folk and a[k] not in S.cast for k in ("who", "to")) and not (a["do"] == "explode" and a["to"] not in S.objects)]      # who isn't in the picture can't do anything in it
+    acts = [a for a in acts if not any(a.get(k) in folk and a[k] not in S.cast for k in ("who", "to")) and not (a["do"] == "explode" and a["to"] not in S.objects or a["do"] == "kiss" and not {a["to"]} & {*S.objects, *S.cast})]      # who isn't in the picture can't do anything in it
     share = [1.0 if not a.get("kept") else 0 for a in acts]
     total, t0 = sum(share) or 1, 0.0
     for who, c in S.cast.items():                                   # who sits on the floor and hugs a suitcase doesn't get up for it (cartoon 48, shot 26)
@@ -1478,7 +1482,8 @@ def direct(order, shot, seconds, spots, place):
             sit(S, {"who": who, "do": "sit", "to": "floor", "kept": True, "ends": ""}, 0, S.n, place)
     for a, k in zip(acts, share):
         end = seconds - .22 if k and a is [x for x in acts if not x.get("kept")][-1] else t0 + (seconds - .22) * k / total
-        ACTS.get(a["do"], moves.play)(S, a, t0, max(t0 + .3, end) if k else 0.0, place)
+        if not events.acts(S, a, t0, max(t0 + .3, end) if k else 0.0, place):
+            ACTS.get(a["do"], moves.play)(S, a, t0, max(t0 + .3, end) if k else 0.0, place)
         t0 = end if k else t0
     for who, when in (shot.get("stoop") or {}).items():
         if who in S.cast:
@@ -1543,6 +1548,12 @@ def direct(order, shot, seconds, spots, place):
     _beside_couch(S, acts)
     _sign_seen(S, order, shot)
     _crowd_place(S, order, shot, acts)
+    events.behind_back(S, shot)
+    events.held_high(S, shot)
+    events.people_around(S, order, shot)
+    events.under_hole(S, order, shot)
+    if S.decks:
+        order["decks"] = S.decks
     order["contacts"] = [dict(q, t=min(q["t"], round(seconds - .02, 3))) for q in S.contacts]
     _camera(S, order, shot, acts, place)
     return order
@@ -2234,7 +2245,7 @@ def smash(S, a, t, end, place):
         fist = tuple(round(p - f * .135 * big - u * .27 * big, 3) for p, f, u in zip(spot, face, up))
         long, aim = .3 * big, spot
         aimed = {"face": list(face), "up": [round(v, 3) for v in up]}
-        if flat and aim[2] <= 1.15:                                 # beside where it lands, so it's seen
+        if flat and (aim[2] <= 1.15 or to == "wall"):                                 # beside where it lands, so it's seen
             stand = (aim[0] + k * .74, aim[1] - .36)
             turn = _yaw(stand, aim, 112)
         elif not flat:
@@ -3341,7 +3352,7 @@ def _camera(S, order, shot, acts, place):
         on[2] = round(on[2] - max(-.14, min(.14, fix["lift"])) * dist * 2 * HIGH, 3)
     order["camera"] = {"shot": "act", "move": move, "on": on, "angle": angle, "back": round(min(6.2, dist * (1.07 if move == "push" else 1)), 3), "side": fix.get("slide", 0), "past": None, "to": None, "level": 0, "hand": 0, "over": cam.get("over", 0), "up": 0, **({"above": S.above} if S.above else {})}
     x = on[0]                                                       # what stands between the camera and the action goes
-    order["props"] = [p for p in order["props"] if p.get("face") or p.get("wear") or p["kind"] in ("flood", "papers", "ducks", "smoke", "fire", "stain", "jet", "hole", "mosquito") or not (p["at"][1] < y0 - .1 and abs(p["at"][0] - x) < (x1 - x0) / 2 + .3)]
+    order["props"] = [p for p in order["props"] if p.get("face") or p.get("wear") or p["kind"] in ("flood", "papers", "ducks", "smoke", "fire", "stain", "jet", "hole", "mosquito") or p.get("ring") or p.get("comes") or not (p["at"][1] < y0 - .1 and abs(p["at"][0] - x) < (x1 - x0) / 2 + .3)]
 
 
 # ------------------------------------------------------------------------------------------ in words, and checked
