@@ -174,7 +174,8 @@ def _how(do, ends):
     e = str(ends or "").lower()
     if do == "get on":
         return "stand" if "stand" in e else "back" if re.search(r"back|piggy", e) else "shoulders"
-    return "shoulders" if "shoulders" in e else "back" if re.search(r"back|piggy", e) else "arms" if re.search(r"arm|bride|baby|cradl", e) else "over"
+    # with nothing said it's piggyback: thrown over the shoulder the carried one lay flat across the carrier's head and hid it (tryout sheet, 2026-12-30)
+    return "shoulders" if "shoulders" in e else "over" if re.search(r"\bover\b|shoulder|sack|slung", e) else "arms" if re.search(r"arm|bride|baby|cradl", e) else "back"
 
 
 def pair(a):
