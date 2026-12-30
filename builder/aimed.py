@@ -110,7 +110,7 @@ def meant(x, world, place):
         me.update(does="run" if re.search(r"\b(?:run|sprint|rac|rush|dash|storm)\w*", f"{say} {deed}", re.I) else "walk", next=None)
     if EYES_SHUT.search(f"{say} {deed}"):
         me["eyes_shut"] = more["eyes_shut"] = True
-    if NODS.search(f"{say} {deed}") and "nod" in (me["does"], (me.get("next") or {}).get("does")) and all(a.get("kept") and a.get("who") != who for a in acts) and not any(c["does"] in ("walk", "run") for c in cast):
+    if NODS.search(f"{say} {deed}") and "nod" in (me["does"], (me.get("next") or {}).get("does")) and all((a.get("kept") or a["do"] == "peek out") and a.get("who") != who for a in acts) and not any(c["does"] in ("walk", "run") for c in cast):
         more["nods"] = who
     if not more and cast == x["cast"] and acts == (x.get("action") or []):
         return x
@@ -226,6 +226,21 @@ def after(S, order, shot, acts):
     for c in shot["cast"]:
         if c.get("eyes_shut") and c["who"] in S.cast:
             S.cast[c["who"]]["eyes_shut"] = True
+    for who, c in S.cast.items():                                   # a shrug with a hammer in the hand: both arms out all the same, and the hammer goes along
+        b = c.get("beats") or {}
+        if "shrug" in (c.get("was"), c["does"]) and c["does"] in ("stand", "shrug") and set(b) & {"R", "L"} and not {"seat", "ride"} & set(b) and not any(who in (a.get("who"), a.get("to")) for a in acts) \
+                and not any(e.get("by") == who and e.get("hand") == "both" for o in S.objects.values() for e in o["events"]):
+            for side, k in (("R", -1), ("L", 1)):
+                rows, t, up = [(0, action._b(k * .3, -.3, .95))], .18, True
+                while t < S.n:
+                    rows.append((round(t, 3), action._b(k * (.62 if up else .5), -.24, 1.16 if up else 1.0)))
+                    t, up = t + (.5 if up else .3), not up
+                b.pop(side, None)
+                S.hand(who, side, *rows)
+            c.update(does="stand")
+            c["reel"] = [[0, 0], [round(min(.3, S.n * .3), 3), .1], [round(S.n, 3), .07]]
+            x, y = S.at(who)
+            S.see += [(x - .7, y, 1.2), (x + .7, y, 1.2)]
     who = shot.get("nods")
     if who in S.cast and "nod" not in (S.cast[who]["does"], (S.cast[who].get("next") or [None])[0]):              # flat on the floor with a tub on the back only the head is free: down, up, down
         (x, y), rows, t, i = S.at(who), [(0, "camera")], .15, 0
@@ -255,7 +270,7 @@ def framed(S, order, shot):
     seat = (c.get("beats") or {}).get("seat")
     if seat and any(a["do"] == "land on" and a.get("to") == who for a in shot.get("action") or []):
         x, y = S.at(who)
-        order["camera"] = dict(cam, shot="act", move="still", on=[round(x, 3), round(y - .4, 3), .52], angle=max(-10, min(10, cam.get("angle") or 0)), back=1.75, side=0, past=None, to=None, level=0, hand=0, over=0, up=0)
+        order["camera"] = dict(cam, shot="act", move="still", on=[round(x, 3), round(y - .4, 3), .52], angle=max(-10, min(10, cam.get("angle") or 0)), back=1.75, side=0, past=None, to=None, level=0, hand=0, over=0, up=0, above=0)
     elif not seat:
         x, free = S.at(who)[0], [w for w in S.cast if w != who and "beats" not in S.cast[w] and not S.cast[w].get("shift")]
         for i, w in enumerate(sorted(free, key=lambda w: S.at(w)[0])[:2]):      # the others are half in it, one on each side

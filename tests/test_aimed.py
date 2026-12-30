@@ -149,3 +149,10 @@ def test_wriggling_free_counts():
 def test_eyes_shut(told, shut):
     x = aimed.meant(shot("", told, acts=[{"do": "drink", "what": "glass"}]), {}, "kitchen")
     assert bool(x.get("eyes_shut")) is shut
+
+
+def test_a_shrug_with_a_hammer_in_the_hand():
+    rows = [shot("You grab the hammer,", "picks up the hammer", acts=[{"do": "pick up", "what": "hammer"}], people=("gus",)), shot("but new kitchens always do.", "shrugs with open hands", people=("gus",), each={"gus": {"does": "shrug", "holds": "hammer"}})]
+    x = stage.carry([{"place": "kitchen", "night": False, "shots": rows}])[0]["shots"][1]
+    b = stage.order(x, "kitchen", False, 1.6, Path("/x"))["cast"][0]["beats"]
+    assert max(p["b"][0] for _, p in b["L"]) > .55 and min(p["b"][0] for _, p in b["R"]) < -.55
