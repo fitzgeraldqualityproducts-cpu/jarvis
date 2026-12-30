@@ -368,7 +368,7 @@ def _as_said(x):
             x = dict(x, action=[dict(a, part=spot) if a.get("do") in PATS and a.get("to") in people and not a.get("part") else a for a in x["action"]])
     if re.search(r"\bshak(?:e|es|ing)\b", say, re.I) and any(a.get("do") == "pick up" and "shak" in str(a.get("ends") or "") and action.rattles(a.get("what")) for a in x.get("action") or []):
         x = dict(x, action=[dict(a, do="shake", to=a["what"], what=None) if a.get("do") == "pick up" and action.rattles(a.get("what")) else a for a in x["action"]])
-    if any(a.get("do") == "drag" and re.search(r"ankle|feet|foot|leg", str(a.get("ends") or "")) for a in x.get("action") or []) and not re.search(r"\b(?:ankles?|feet|foot|legs?|heels?)\b", f"{say} {x.get('joke') or ''}", re.I):
+    if any(a.get("do") == "drag" and re.search(r"ankle|feet|foot|leg", str(a.get("ends") or "")) for a in x.get("action") or []) and not re.search(r"\b(?:ankles?|feet|foot|legs?|heels?)\b", f"{say} {x.get('joke') or ''} {x.get('touch') or ''} {x.get('deed') or ''} {x.get('shows') or ''}", re.I):      # the picture's own words count too: dragged on by the ankles for two more shots, he stood there (cartoon 64, shots 25 and 26)
         x = dict(x, action=[dict(a, ends="") if a["do"] == "drag" else a for a in x["action"]])      # "so you drag him out to see": by the arm, on his feet
     x = _doer(_money_goes(_celebrates(x)))
     if ON_THEM.search(say):
