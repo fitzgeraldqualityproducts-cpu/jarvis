@@ -188,6 +188,27 @@ def acquire(video, folder, progress=lambda f, d="": None):
     return out
 
 
+OVERVIEW_FMT = "b[height=480]/b[height=360]/b[height=720]/w"     # small but readable (clipper/gamewords.py)
+
+
+def overview(source, folder):
+    """A small copy of the whole video, for looking through all of it (Twitch: 480p, about 0.6 GB an hour). The
+    video itself when it is already here. The caller removes a downloaded copy (remove_overview) when done."""
+    if source.get("video") and os.path.isfile(source["video"]):
+        return source["video"]
+    if not source.get("url"):
+        return None
+    return str(_download(source["url"], folder, {"format": OVERVIEW_FMT}, "overview"))
+
+
+def remove_overview(folder):
+    for f in Path(folder).glob("overview.*"):
+        try:
+            f.unlink()
+        except OSError:
+            pass
+
+
 _pending = {}                     # (folder, key) -> a background download of that section
 _lock = threading.Lock()
 

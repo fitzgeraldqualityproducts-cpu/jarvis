@@ -431,7 +431,10 @@ things (hook, emotion, story, replay value...), then one review call double-chec
 and writes its 5 titles, 3 descriptions, hashtags and pinned-comment ideas. Measured checks reject dead
 air, repetition and mostly-silent picks. Then Claude looks at six frames from each of the best moments (one
 call for all of them): a moment with something to watch moves up, one where the screen is dead (a menu, a
-lobby) is turned down (`"look_at_moments": false` under "clipper" turns this off). OpenCV follows whoever's
+lobby) is turned down (`"look_at_moments": false` under "clipper" turns this off). On a Twitch game stream
+the game's own on-screen words are read first, from a small copy of the stream and without Claude (Fortnite:
+eliminations, knocks, team wipes, deaths, wins), so action nobody talks about is found too, and clips of a
+game are no longer shortened at every pause (`"read_the_game": false` turns the reading off). OpenCV follows whoever's
 talking, the action in gameplay, or a facecam-over-gameplay layout (the facecam's own box is found, in a
 corner or on a side, and remembered for the rest of the stream; captions sit under it), and FFmpeg renders with captions, jump cuts, optional noise reduction,
 colour and sharpening (only when the picture needs it), music ducked under speech and -14 LUFS sound.
