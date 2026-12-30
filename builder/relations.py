@@ -535,7 +535,10 @@ def kept(pose, x, here, place, acts):
                 cast.append(q)
                 here[who] = q
         else:
-            out.append(dict(p, kept=True))
+            leaves = p["do"] == "peek out" and lasting.BACK_IN.search(f"{x.get('shows') or ''} {x.get('deed') or ''}")
+            out.append(dict(p, kept=True, **({"leaves": True} if leaves else {})))
+            if leaves:                                              # from the next shot on nobody is in it
+                pose.pop(key)
     return out
 
 
@@ -564,6 +567,9 @@ def after(a, pose, place, x):
         low = old.get("level", .5) if old and old["do"] == "rise" else .5
         a["from_level"] = low
         row["level"] = a["level"] = 9 if a["ends"] == "ceiling" else round(low + (.3 if a["ends"] == "a little" else .75), 2)
+    if do == "peek out":
+        from builder import lasting
+        a["above"] = row["above"] = bool(lasting.ABOVE.search(x.get("shows") or "")) and a["who"] != "gus"      # they look down at him from up there (cartoon 56, shot 26)
     if do == "haul up":
         a["riders"] = row["riders"] = [c["who"] for c in x["cast"] if c["who"] not in (a["who"],) and c["does"] == "sit"][:1] or [c["who"] for c in x["cast"] if c["who"] != a["who"]][:1]
     pose[r[0] if r else a["who"]] = dict(row, place=place)
@@ -813,7 +819,7 @@ def peek_out(S, a, t, end, place):
     who, legs = a["who"], a["ends"] == "in"
     s, x, wall = S.h(who), S.wall["x"], action.WALL_Y
     tiny = s < .7
-    z = 1.32 if tiny else .95
+    z = 1.32 if tiny else 1.95 if a.get("above") else .95
     if "hole" not in S.objects:
         action._add(S, action._entry({}, "hole", place), {}, place)
     o = S.objects["hole"]
@@ -831,6 +837,9 @@ def peek_out(S, a, t, end, place):
         if S.cast[who]["does"] == "stand":
             S.hand(who, "L", (0, _w(x + .17 * (s if tiny else 1.3), wall - .09, z - .2 * (1 if tiny else 1.8))))
             S.cast[who]["does"] = "wave"
+    if a.get("leaves") and not legs:                                # back into the room behind it: the hole is empty
+        gone = [round(S.n * .45, 3), round(min(S.n - .1, S.n * .45 + .5), 3)]
+        b["seat"]["until"], b["root"] = gone, [[0, x, wall + .3, 0], [gone[0], x, wall + .3, 0], [gone[1], x, wall + .9, 0]]
     others = [w for w in S.cast if w != who]
     for i, w in enumerate(w for w in others if (S.cast[w].get("beats") or {}).get("seat", {}).get("kind") != "stuck"):      # the others beside it, not in front
         c = S.cast[w]

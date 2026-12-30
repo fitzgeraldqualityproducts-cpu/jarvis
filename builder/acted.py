@@ -18,6 +18,11 @@ GLASS = re.compile(r"\b(?:through|at|behind|outside|against|in) (?:the|your|his|
 SHOVES_IN = re.compile(r"\b(?:shov\w*|push\w*|slid\w*|wheel\w*|haul\w*) (?:\w+ ){0,5}in(?:to|side)?\b", re.I)
 HAND_STAYS = re.compile(r"\b(?:lays?|laid|rests?|puts?|places?) (?:\w+ ){0,3}hands? (?:\w+ ){0,2}on (?:\S+ ){1,2}shoulder|\bhand rests on (?:\S+ ){1,2}shoulder", re.I)
 OPEN_HAND = ("wave", "point", "facepalm", "think", "shrug", "panic", "scream", "cheer", "laugh", "cry", "hips", "nod", "shake head", "gasp", "look around", "victory")
+GOES_ALONG = {"walk", "run", "sneak", "jump", "stomp", "dance", "trip", "fall", "stagger", "get up", "stand up", "lean in"}      # the whole body moves, and what is in the hand goes with it
+LIES = re.compile(r"\b(?:lies|lying|belly|flat|cheek|face(?:down| down)|face on the)\b", re.I)
+ON_TOP = re.compile(r"\bon top\b|\bbelly\b|\blies (?:\w+ ){0,2}on\b|\brid\w+ the \w* ?door\b", re.I)
+POINTS_DOWN = re.compile(r"\bfinger (?:\w+ ){0,2}down\b|\bpoints? (?:\w+ )?down\b", re.I)
+GUS_IN_HOLE = re.compile(r"\bGus(?:'s)?\b[^.]*\b(?:through|into|out of|in|inside) the (?:\w+ )?(?:hole|wall)\b", re.I)
 TOOLS = ("hammer", "pan", "knife", "megaphone", "slipper", "bucket", "rubber stamp", "remote", "bottle")
 
 
@@ -32,6 +37,10 @@ def meant(x):
     said = f"{x.get('say') or ''} {x.get('deed') or ''}"
     for a in x.get("action") or []:
         c, to = by.get(a.get("who")), a.get("to")
+        if a["do"] == "peek out" and a["who"] == "gus" and re.search(r"\bGus\b", x.get("shows") or "") and not GUS_IN_HOLE.search(x["shows"]):
+            continue                                                # he stands beside it, somebody else is in it (cartoon 56, shot 11: he was stuck there for five shots)
+        if a["do"] == "push" and to == "wall" and re.search(r"\bback (?:out of|through|into)\b", text):
+            continue                                                # she goes back through it
         if c and a["do"] == "hold on to" and "kneel" in (c["does"], (c.get("next") or {}).get("does")) and BEGS.search(text) and not ANKLE.search(re.sub(r"\bon (?:his|your|her) knees\b|\bknees\b", "", said)):
             continue                                                # on the knees with the hands together, not flat on the floor for five shots
         if c and a["do"] == "pick up" and c["holds"] == a.get("what") and UP_HIGH.search(said) and not re.search(r"\b(?:from|off) the (?:floor|ground|table|bed|couch)\b", said, re.I):
@@ -48,7 +57,10 @@ def meant(x):
                 c["next"] = {"does": "point", "mood": None, "word": ""} if c["does"] in ("sit", "stand") else c.get("next")
                 continue
         acts.append(a)
-    if len(acts) == len(x.get("action") or []) and all(a is b for a, b in zip(acts, x.get("action") or [])):
+    for c in cast:
+        if c["does"] in ("trip", "fall") and (c.get("next") or {}).get("does") in OPEN_HAND and LIES.search(f"{x.get('shows') or ''} {x.get('touch') or ''}"):
+            c["next"] = None                                        # he points from where he lies, and doesn't stand up for it
+    if len(acts) == len(x.get("action") or []) and cast == x["cast"] and all(a is b for a, b in zip(acts, x.get("action") or [])):
         return x
     return dict(x, cast=cast, action=acts)
 
@@ -287,3 +299,45 @@ def at_the_window(S, order, shot):
     order["props"] = [p for p in order["props"] if p["kind"] != "papers"]      # sheets in the air were in front of the face
     x = S.wall["x"]
     S.see = [(x - .5, action.WALL_Y, 1.85), (x + .5, action.WALL_Y, .95)] + [p for w, c in S.cast.items() if w not in out for p in ((*c["at"], 1.75), (*c["at"], .8))]
+
+
+def points_down(S, shot, doing):
+    """The finger goes down to the floor, again and again: with an arm straight out he pointed at whoever stood there (cartoon 56, shot 22)."""
+    from builder import action
+    if not POINTS_DOWN.search(f"{shot.get('deed') or ''} {shot.get('shows') or ''}"):
+        return
+    who = shot.get("doer") if shot.get("doer") in S.cast else next((w for w, c in S.cast.items() if "point" in (c["does"], (c.get("next") or [None])[0])), None)
+    if not who or who in doing or "point" not in (S.cast[who]["does"], S.cast[who].get("was"), (S.cast[who].get("next") or [None])[0]):
+        return
+    rows, t, up, low = [(0, action._b(.34, -.3, 1.1))], .25, action._b(.32, -.4, .98), action._b(.3, -.46, .66)
+    while t < S.n - .1 and len(rows) < 12:
+        rows += [(t, dict(low, swing=1)), (t + .2, up)]
+        t += .42
+    side = "R" if any(q.get("by") == who and q.get("hand") == "L" for o in S.objects.values() for q in o["events"]) else "L"      # the hand that has nothing in it
+    S.beats(who).pop(side, None)
+    S.cast[who].update(does="stand", next=None)
+    S.cast[who].pop("next")
+    S.hand(who, side, *[(u, dict(b, b=[-b["b"][0] if side == "R" else b["b"][0], *b["b"][1:]])) for u, b in rows])
+    S.beats(who)["lean"] = [[0, 0], [.25, .16], [S.n, .12]]
+    x, y = S.at(who)
+    S.cast[who]["turn"] = max(-25, min(25, S.cast[who]["turn"]))
+    S.look(who, (0, [x, y - .6, .1]), (S.n * .6, "camera"))
+    S.see += [(x, y, 1.75 * S.h(who)), (x, y, .1)]
+
+
+def rides_door(S, who, x, at):
+    """He comes down with the door and lies on it, when that's what is told, and doesn't run in over it (cartoon 56, shot 16)."""
+    from builder import action
+    c = S.cast[who]
+    if not ON_TOP.search(told(S.shot)) or not {"trip", "fall"} & {c.get("was"), (c.get("was_next") or [None])[0]}:
+        return
+    kind = S.has.get(who)
+    for k in ("beats", "next", "was_next"):
+        c.pop(k, None)
+    y, go = .2, round(max(.05, at - .1), 3)
+    c.update(at=[round(x, 3), y], turn=0, does="stand", next=["trip", go])
+    c["shift"] = [[0, 0, round(action.WALL_Y + .75 - y, 3)], [round(go - .02, 3), 0, round(action.WALL_Y + .75 - y, 3)], [go, 0, round(action.WALL_Y - .1 - y - 1.3, 3)], [round(go + .5, 3), 0, 0]]
+    if kind in S.objects:
+        S.objects[kind]["events"] = []
+        S.event(kind, 0, "held", by=who, hand="R", **action._grip(S, who, kind, "R")[1])
+    S.see += [(x, y - 1.5, .1), (x, y, .5)]

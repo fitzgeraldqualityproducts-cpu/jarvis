@@ -144,9 +144,22 @@ def parked(o, S, spots, wide=.95):
     o["at"], o["rot"], o["in_wall"] = [round(x, 3), round(y + long / 2 - min(wide, long * .4), 3), 0], [0, 0, 1.5708], True
 
 
+IN_HOLE = re.compile(r"\b(?:holes?|walls?)\b", re.I)
+BACK_IN = re.compile(r"\b(?:head|herself|himself|themselves)\b(?: \w+){0,2} back (?:through|into|out of|in)\b|\bleav\w+ the hole\b|\bback out of the hole\b", re.I)
+ABOVE = re.compile(r"\babove\b|\bceiling\b|\blook\w* up\b|\bcalls? down\b|\bdown (?:through|at|to)\b", re.I)
+
+
+def not_in_hole(p, x):
+    """Is whoever leaned out of the hole somewhere else by now? Without it the landlady stayed in the wall for half of cartoon 56, and the millionaire couldn't kiss her. The plan lists what is seen: no hole
+    in it and none in what it says is shown, then they stand in the room like everybody."""
+    return bool(x.get("shows")) and not x.get("at_hole") and not IN_HOLE.search(x["shows"])
+
+
 def ride_over(p, x, mine, other, acts):
     """Is somebody off the other one's back or out of their arms again? The plan had the builder down at the door, and he sat on Gus's shoulders for four more shots, on top of everything that happened there
     (cartoon 54, shots 17 to 20). True when the plan's picture says so, when the one below or on top does something of their own that can't be done like that, or when the plan has only one of them in it."""
+    if p["do"] == "peek out":
+        return not_in_hole(p, x)
     if p["do"] not in ("carry", "get on") or not other:
         return False
     here = {c["who"]: c for c in x["cast"]}
