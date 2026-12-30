@@ -93,11 +93,24 @@ def _free(deed, c, mine):
         return "up"
     if c.get("holds") in SMALL and UP.search(deed) and not IN_FACE.search(deed):
         return "high"
+    if not mine and big(c.get("holds")):                            # a hand comes free from the box for it (cartoon 60, shots 5, 16 and 17)
+        does = (c["does"], (c.get("next") or {}).get("does"))
+        if "point" in does or POINTS.search(deed):
+            return "at"
+        if "shrug" in does:
+            return "shrug"
+        if "wave" in does:
+            return "wave"
     if PALM.search(deed) and not LANDS.search(deed) and not any(a["do"] == "offer" for a in mine):
         return "palm"
     return None
 
 
+def big(kind):
+    return bool(kind and action.can(kind)) and kind in ("parcel", "boxes", "cake", "pizza boxes", "suitcase", "printer", "cat", "dog")
+
+
+POINTS = re.compile(r"\bpoints?\b", re.I)
 SMALL = ("money", "phone", "remote", "keys")
 
 
@@ -249,7 +262,7 @@ def arm(S, a, t, end):
     other = next((w for w in S.cast if w != who), None)
     k = 0 if not other else 1 if S.at(other)[0] >= x else -1
     high = how == "high" and kind in S.objects
-    side = "L" if lies or k > 0 and how in ("up", "palm", "high") else "R"      # the arm between the two of them, where it's seen and meant for the other one
+    side = "L" if lies or k > 0 and how in ("up", "palm", "high", "at") else "R"      # the arm between the two of them, where it's seen and meant for the other one
     m = -1 if side == "R" else 1
     if kind in S.objects and not high:
         S.has[who] = kind
@@ -261,6 +274,13 @@ def arm(S, a, t, end):
         rows = [(u, action._b(-.46, -.12, 1.95))] + [(u + .16 * i, action._b(-.64 if i % 2 else -.3, -.12, 1.92)) for i in range(1, 1 + int(max(0, S.n - u) / .16))]
     elif how == "palm":
         rows = [(u, action._b(m * .16, -.62, 1.12)), (u + .3, action._b(m * .16, -.68, 1.17)), (S.n, action._b(m * .16, -.66, 1.13))]
+    elif how == "at" and other:                                     # straight at the other one's face
+        ox, oy = S.at(other)
+        far = max(.01, action.math.hypot(ox - x, oy - y))
+        q = lambda r, z=0: action._w(x + (ox - x) / far * r, y + (oy - y) / far * r - .08, 1.3 + z)      # noqa: E731
+        rows = [(u, q(.72)), (u + .16, q(.62)), (u + .3, q(.74)), (S.n, q(.72))]
+    elif how == "shrug":
+        rows = [(u, action._b(-.52, -.34, 1.3)), (u + .35, action._b(-.56, -.36, 1.38)), (S.n, action._b(-.54, -.36, 1.34))]
     elif how == "me":
         rows = [(u, action._b(-.12, -.4, 1.2))] + [(u + .18 * i, action._b(-.12, -.27 if i % 2 else -.42, 1.17)) for i in range(1, 1 + int(max(0, min(1.0, S.n - u)) / .18))]
     elif lies:
@@ -278,12 +298,14 @@ def arm(S, a, t, end):
     if a.get("count"):
         S.objects["fingers"] = {"kind": "fingers", "at": [0, 0, -3], "rot": [0, 0, 0], "size": 1.0, "color": "", "text": str(a["count"]), "of": who, "events": []}
         S.event("fingers", max(.02, u - .12), "held", by=who, hand=side, mode="up", yaw=0, off_by=[0, -.01, .04])
-    if not lies:
+    if S.beats(who).get("seat"):
+        pass
+    elif not lies:
         if c["does"] != "jump":
             S.beats(who)["root"] = [[0, x, y, turn]]
         else:
             c["turn"] = turn
-        S.look(who, (0, [*S.at(other), 1.45] if other and how != "me" else "camera"))
+        S.look(who, (0, [*S.at(other), 1.45] if other and how not in ("me", "shrug") else "camera"))
     S.contacts.append({"t": u, "who": who, "with": "seat", "what": who, "at": None, "own": True})
     S.see += [(x + m * .5, y - .1, 2.1 if how in ("wave", "high") else 1.85), (x - m * .35, y, 1.8), (x, y, .5)]
 

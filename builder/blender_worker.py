@@ -2324,10 +2324,15 @@ def living_room(shot):
     tube(.02, 4.7, (.5, 1.83, 2.6), mat("#c79a4a", .3, .9), rot=(0, math.pi / 2, 0), bevel=0)
     if "couch" not in (shot.get("without") or []):
         couch((-.15, 1.1, 0))
-    lathe([(.001, 0), (1.45, 0), (1.5, .012), (1.45, .024), (.001, .024)], (0, -.35, 0), mat("#f3dcc4", .95), smooth=0, seg=64)
+    gone = shot.get("without") or []
+    if "rug" not in gone:
+        lathe([(.001, 0), (1.45, 0), (1.5, .012), (1.45, .024), (.001, .024)], (0, -.35, 0), mat("#f3dcc4", .95), smooth=0, seg=64)
     if "table" not in (shot.get("without") or []):
         coffee_table((1.02, -.07, 0))
-    lamp((-1.55, 1.0, 0), falls=shot.get("lamp_falls")), plant((1.45, 1.45))
+    if "lamp" not in gone:
+        lamp((-1.55, 1.0, 0), falls=shot.get("lamp_falls"))
+    if "plant" not in gone:
+        plant((1.45, 1.45))
     box((.03, .55, .7), (-2.53, .4, 1.75), mat("#2c2a2a", .5)), box((.035, .45, .6), (-2.52, .4, 1.75), mat("#fbf3e2", .8), bevel=0)
     ball((.012, .15, .15), (-2.5, .4, 1.83), mat("#ef7f5a", .7)), box((.04, .32, .05), (-2.5, .4, 1.58), mat("#2f6f73", .8), bevel=0)
 

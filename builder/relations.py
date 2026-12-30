@@ -449,7 +449,8 @@ FREED = re.compile(r"\b(?:out of|free|escapes?|climbs?|crawls? out|digs?|get up|
 def stays(p, x):
     """Whether somebody goes on sitting or lying there in this shot: the plan says so again."""
     return p["do"] in ("sit", "lie") and (any(a["who"] == p["who"] and a["do"] == p["do"] and a["to"] == p["to"] for a in x.get("action") or [])
-                                          or any(c["who"] == p["who"] and c["does"] in ("sit", "sleep") for c in x["cast"]) and any(t["kind"] == p["to"] for t in x["things"]))
+                                          or any(c["who"] == p["who"] and c["does"] in ("sit", "sleep") for c in x["cast"]) and any(t["kind"] == p["to"] for t in x["things"])
+                                          or any(c["who"] == p["who"] and c["does"] not in ("walk", "run", "sneak", "jump", "stand up") for c in x["cast"]) and bool(re.search(rf"\b(?:bottom|sits?|sitting|seated|from|lies|lying) (?:\w+ ){{0,2}}(?:on |in )?(?:the|his|her|their) {re.escape(str(p['to']))}\b", f"{x.get('deed') or ''} {x.get('touch') or ''}", re.I)))
 
 
 def whole_again(x, world):
@@ -502,6 +503,8 @@ def one_of_each(x, before=None):
 def kept(pose, x, here, place, acts):
     """The relationships that still hold in this shot, as actions that are kept; those that ended leave `pose`. Whoever is needed for one is brought into the picture."""
     from builder import lasting
+    from builder import hauling
+    hauling.goes_on(pose, x, place, acts)
     out, cast = [], x["cast"]
     busy = {n for a in acts for n in (a.get("who"), a.get("to")) if n in here}
     for key, p in list(pose.items()):

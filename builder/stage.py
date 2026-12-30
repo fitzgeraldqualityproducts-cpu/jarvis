@@ -680,6 +680,17 @@ def _play(cast, props, shot, seconds, spots):
 
 
 def order(shot, place, night, seconds, out, seed=0):
+    from builder import hauling
+    made = _acted_order(shot, place, night, seconds, out, seed)
+    if shot.get("emptied"):                                         # everything was carried out of it (cartoon 60, shots 30 to 35)
+        made["without"] = sorted({*(made.get("without") or []), *hauling.ROOM_THINGS})
+    if shot.get("gone"):                                            # he carried it away a moment ago
+        made["without"] = sorted({*(made.get("without") or []), *shot["gone"]})
+    hauling.unsaid(made, shot)
+    return made
+
+
+def _acted_order(shot, place, night, seconds, out, seed=0):
     """The drawing order for blender_worker.py, with the choreography of its actions (action.py)."""
     from builder import events
     shot = basics.cleared(shot)
