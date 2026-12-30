@@ -28,6 +28,7 @@ NOTE = 500                   # a note is never cut in the middle of a sentence: 
 SCORES = ("flow", "natural", "logic", "progression", "funny", "clarity", "hook", "ending")
 JOKE_CALLS = 7                 # a rewrite for jokes that can't be seen: write, check, listen, and the new story against the drawings
 JOKE_TRIES = 2                 # the first one on a real story came back with four notes, most of them about parts it hadn't touched (2026-12-26)
+TOLD = 150                   # this many of the channel's own stories are named when a new one is thought up, the last 12 of them with their plot
 LEFT = 2                     # Claude calls kept for the video when it learns to draw something: a second shot plan and the last check. A repair may wait for tomorrow's
 MODEL = "claude-opus-5-6"    # plans, writes and judges the stories; an older Claude Code falls back to its usual one
 IDEA_JUDGED = ("relatable", "rule", "ending", "drawable")
@@ -323,11 +324,14 @@ def _taken(project_id, video_id, dropped=()):
     # With the shape alone nobody could tell what a story is about: on 2026-12-23 burnt toast was rated the best new idea.
     out = [f"- \"{' '.join(story.split()[:35])} ... {' '.join(story.split()[-20:])}\" ({shape})" for shape, story in examples.STORIES]
     out.append("- one mosquito at night, a slipper and a broken lamp (the channel's first test clip)")
-    rows = db.q("SELECT id FROM videos WHERE project_id=? AND id<>? AND script IS NOT NULL AND state NOT IN ('failed','rejected') ORDER BY id DESC LIMIT 12",
+    rows = db.q(f"SELECT id FROM videos WHERE project_id=? AND id<>? AND script IS NOT NULL AND state NOT IN ('failed','rejected') ORDER BY id DESC LIMIT {TOLD}",
                 project_id, video_id)
     for n, r in enumerate(rows):
         v = db.video(r["id"])
         text, joke = spoken(v["script"]), learn.joke(v)
+        if n >= 12:                                         # the oldest in one line: without them "You Hold the Door..." was started five days after "You Held the Door..." was approved (cartoon 66)
+            out.append(f"- \"{v['title']}\": {joke or ' '.join(text.split()[:25])}")
+            continue
         if n >= 4:                                          # the newest ones whole, so their middle steps are known too
             text = " ".join(text.split()[:18]) + " ... " + " ".join(text.split()[-30:])
         out.append(f"- \"{v['title']}\"" + (f" ({joke})" if joke else "") + f": {text}")
@@ -418,7 +422,7 @@ def cannot(needs):
 def ideas(project_id):
     """Adds new ideas to the project's list; returns how many. One that can't do without something that can't be drawn never gets on the list."""
     p = db.project(project_id)
-    used = [r["title"] for r in db.q("SELECT title FROM ideas WHERE project_id=? ORDER BY id DESC LIMIT 60", project_id)]
+    used = [r["title"] for r in db.q("SELECT title FROM ideas WHERE project_id=? ORDER BY id DESC LIMIT 200", project_id)]
     ans = ask.data(IDEA_PROMPT.format(channel=concept.text(p), brief=blueprint.brief(p["blueprint"]), n=IDEAS, subject=p["blueprint"]["subject"] or "unknown", menu=stage.menu(new=True),
                                       learned=_learned(p), used="; ".join(used) or "nothing yet", taken=_taken(project_id, 0) + not_shown(project_id)), "ideas")
     n, out = 0, []
@@ -459,7 +463,7 @@ def rate(project_id):
     p, rows = db.project(project_id), db.q("SELECT * FROM ideas WHERE project_id=? AND status='new' AND video_id IS NULL ORDER BY id LIMIT 40", project_id)
     if not rows:
         return 0
-    used = [r["title"] for r in db.q("SELECT title FROM ideas WHERE project_id=? AND status<>'new' ORDER BY id DESC LIMIT 40", project_id)]
+    used = [r["title"] for r in db.q("SELECT title FROM ideas WHERE project_id=? AND status<>'new' ORDER BY id DESC LIMIT 200", project_id)]
     ans = ask.data(RATE_PROMPT.format(channel=concept.text(p), menu=stage.menu(new=True), taken=_taken(project_id, 0) + "\n- other used ideas: " + ("; ".join(used) or "none") + not_shown(project_id),
                                       ideas="\n".join(json.dumps({k: r[k] for k in ("id", "title", "hook", "angle", "category")}) for r in rows)), "idea rating", model=MODEL)
     got = {}
