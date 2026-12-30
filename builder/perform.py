@@ -59,7 +59,9 @@ def slap_self(S, a, t, end):
     who = a["who"]
     if not S.beats(who).get("root") and not S.beats(who).get("seat"):
         still(S, who, min(end, t + .2))
-    x, y, z = PARTS[a["part"] if a.get("part") in ("cheek", "forehead", "head", "ear", "mouth", "neck") else "cheek"][0]
+    if a.get("part") in ("forehead", "face"):
+        return slap_brow(S, a, t, end)
+    x, y, z = PARTS[a["part"] if a.get("part") in ("cheek", "head", "ear", "mouth", "neck") else "cheek"][0]
     hit = t + max(.3, min(.6, (end - t) * .4))
     rows = [(t, None), (hit - .16, {"b": [-.62, -.3, 1.45]}), (hit - .07, {"b": [-.62, -.3, 1.45]}), (hit, {"b": [x, y, z], "swing": 1})]
     if end - hit > .3:
@@ -71,6 +73,19 @@ def slap_self(S, a, t, end):
     S.cast[who].setdefault("reel", [[round(max(0, hit - .05), 3), 0], [round(hit + .08, 3), .16], [round(min(S.n, hit + .4), 3), 0]])
     S.cast[who].setdefault("then", ["shocked", round(hit, 2)])
     S.see += [(at[0] - .62, at[1], 1.72 * S.h(who)), (at[0] + .36, at[1], .9)]
+
+
+def slap_brow(S, a, t, end):
+    """The flat hand comes up in front of them and claps onto the forehead: the head is knocked back, stars, and the hand stays there. From the side it looked like a salute (cartoon 54), and slowly like scratching (55)."""
+    who, brow = a["who"], {"b": [-.03, -.27, 1.52 if a.get("part") == "forehead" else 1.44]}
+    hit = t + max(.4, min(.8, (end - t) * .45))
+    S.hand(who, "R", (t, None), (hit - .22, {"b": [-.2, -.66, 1.3]}), (hit - .1, {"b": [-.16, -.7, 1.4]}), (hit, dict(brow, swing=1)), (max(hit + .3, end - .05), brow))
+    S.contacts.append({"t": round(hit, 3), "who": who, "with": "R", "what": "own " + a["part"], "body": brow["b"]})
+    S.beats(who).setdefault("lean", [[round(max(0, hit - .22), 3), .1], [round(hit, 3), .06], [round(hit + .1, 3), -.3], [round(min(S.n, hit + .5), 3), -.1]])
+    S.stars.append({"t": round(hit, 3), "who": who})
+    S.cast[who].setdefault("then", ["shocked", round(hit, 2)])
+    at = S.at(who)
+    S.see += [(at[0] - .4, at[1], 1.85 * S.h(who)), (at[0] + .4, at[1], .95)]
 
 
 def still(S, who, t):
@@ -162,10 +177,18 @@ def offer(S, a, t, end, place):
     seated = (S.cast[to].get("beats") or {}).get("seat")
     if seated:
         x, y = seated["at"][:2]
+    from_outside = place != "street" and who != "gus" and action.AT_DOOR.search(S.shot.get("say") or "")
+    if (from_outside or S.objects[kind].get("fresh")) and S.has.get(who) != kind and kind not in S.has.values() and action.size(kind)[2] < .6:
+        action._has(S, who, kind)                                   # they came to show it, and don't pick it up from the floor first
     hand, t = action._ready(S, who, kind, t, end, place, x)
     k = action._side(S, who, x)
     plan = action.fit([("go", .5, .1, True), ("out", .4, .28, False), ("hold", .6, .3, False)], end - t)
     stand = (x + k * (1.0 if not seated else 1.25), y - (.1 if not seated else .5))
+    if S.wall and S.wall["kind"] == "door" and from_outside and not seated:      # in the open door from the start, the other one inside (cartoon 55, shot 6: Gus hid the boss)
+        stand, S.wall["open"] = (S.wall["x"], action.WALL_Y - .12), 82
+        x, y, k = round(S.wall["x"] + .95, 3), round(action.WALL_Y - .62, 3), -1
+        S.cast[to]["at"], S.cast[who]["at"] = [x, y], list(stand)
+        S.see += [(S.wall["x"] - .5, action.WALL_Y, 2.05), (S.wall["x"], action.WALL_Y, .1)]
     at, low = t + plan["out"][1], .92 if seated else 1.12
     S.beats(who)
     if S.cast[who]["does"] == "kneel" and abs(S.at(who)[0] - x) < 1.5:      # on their knees they beg from where they are (cartoon 48, shot 28)
@@ -448,7 +471,7 @@ def jump_off(S, a, t, end, place):
 HIDDEN = re.compile(r"\b(?:hid(?:e|es|den|ing)?|behind|bulge|peek\w*|shoes?)\b", re.I)
 QUIET_THERE = ("stand", "hold", "duck down", "sit", "look around", "shiver", "hips", "kneel", "sneak", "tremble")      # what somebody who hides can do without coming out
 WEAK = ("table", "chair", "stool", "boxes", "pizza boxes", "cake", "parcel", "printer", "tv")      # break under somebody
-FALLS_ON = {"table": .39, "couch": .5, "bed": .5, "chair": .5, "stool": .5, "boxes": .8, "pizza boxes": .5, "printer": .9, "tv": .7, "parcel": .3, "cake": .2, "cone": .2, "counter": .92}
+FALLS_ON = {"floor": 0, "ground": 0, "table": .39, "couch": .5, "bed": .5, "chair": .5, "stool": .5, "boxes": .8, "pizza boxes": .5, "printer": .9, "tv": .7, "parcel": .3, "cake": .2, "cone": .2, "counter": .92}
 
 
 def hide_behind(S, a, t, end, place):
@@ -522,7 +545,7 @@ def fall_onto(S, a, t, end, place):
     if to in S.objects:
         S.event(to, round(hit, 3), "break" if breaks else "hit", way=-k)
     for i, q in enumerate(q for w, q in S.cast.items() if w != who and "beats" not in q):      # the others are on the far side, nobody in between
-        q["at"], q["turn"] = [round(x - k * (1.2 + .62 * i), 3), round(max(.2, y + .3), 3)], k * 35
+        q["at"], q["turn"] = [round(x - k * ((1.2 if h else 1.5) + .62 * i), 3), round(max(.2, y + .3), 3)], k * 35
     S.shake = True
     S.contacts.append({"t": round(min(S.n - .05, hit + .05), 3), "who": who, "with": "seat", "what": to, "at": None, "own": True})
     S.keys.append(((x, y, .4), hit))

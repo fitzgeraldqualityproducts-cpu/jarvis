@@ -1,7 +1,7 @@
 """What happened stays so (builder/lasting.py): the causes cartoon 53 lost its pictures for."""
 import pytest
 
-from builder import db, gags, lasting, stage
+from builder import acted, action, db, gags, lasting, stage
 
 
 @pytest.fixture(autouse=True)
@@ -180,7 +180,9 @@ def test_whose_back_cracked_stays_bent_until_they_are_carried():
 
 def test_a_slap_in_their_own_face_is_the_facepalm():
     x = lasting.own_hands({"say": "until you remember", "shows": "his hand smacks onto his face", "cast": [{"who": "gus", "does": "flex", "next": None, "holds": None}], "action": [{"who": "gus", "do": "slap", "to": "gus", "word": "remember"}]})
-    assert x["action"] == [] and x["cast"][0]["next"]["does"] == "facepalm"
+    assert [(a["do"], a["to"], a["part"]) for a in x["action"]] == [("slap", "gus", "face")]
+    y = lasting.own_hands({"say": "You slap your own forehead.", "shows": "", "cast": [{"who": "gus", "does": "facepalm", "next": None, "holds": None}], "action": []})
+    assert [(a["do"], a["part"]) for a in y["action"]] == [("slap", "forehead")] and y["cast"][0]["does"] == "stand"
 
 
 def test_he_sits_on_the_couch_the_plan_has_there():
@@ -209,3 +211,102 @@ def test_the_arms_stay_out_when_they_are_needed_later():
     assert not lasting.uses_hands([{"shots": [row("a", holds="phone"), row("b"), row("c")]}], "b", "gus")
     assert lasting.uses_hands([{"shots": [row("b"), row("c", holds="parcel")]}], "b", "gus")
     assert lasting.uses_hands([{"shots": [row("b"), row("c", [{"who": "gus", "do": "hug"}])]}], "b", "gus")
+
+
+# ------------------------------------------------------------------------------ the act the words tell (cartoon 55)
+def _one(order, who):
+    return next(c for c in order["cast"] if c["who"] == who)
+
+
+def test_begging_on_the_knees_isnt_lying_at_somebodys_feet():
+    hold = {"who": "gus", "do": "hold on to", "to": "worker"}
+    two = (("gus", "left", "kneel"), ("worker", "right", "stand"))
+    assert not acted.meant(_shot("On your knees, you beg him,", cast=two, action=[hold]))["action"]
+    assert acted.meant(_shot("you beg him and grab his ankles", cast=two, action=[hold]))["action"]
+
+
+def test_what_is_held_up_isnt_picked_up_from_the_floor():
+    x = _shot("he holds up your clock", action=[{"who": "worker", "do": "pick up", "what": "clock"}], cast=(("worker", "middle", "hold"),))
+    x["cast"][0]["holds"] = "clock"
+    got = acted.meant(x)
+    assert not got["action"] and got["cast"][0]["does"] == "raise"
+
+
+def test_a_tool_nobody_needs_any_more_is_put_away():
+    world = {"hammer": {"kind": "hammer", "held": "gus"}, "letter": {"kind": "letter", "held": "gus"}}
+    acted.put_away(world, {"shots": [_shot("You smile")]})
+    assert list(world) == ["letter"]
+    world = {"hammer": {"kind": "hammer", "held": "gus"}}
+    acted.put_away(world, {"shots": [_shot("You drop the hammer")]})
+    assert world
+
+
+def test_the_hole_is_looked_at_only_where_the_plan_has_it(tmp_path):
+    hole = {"kind": "hole", "spot": "wall"}
+    smash = {"who": "gus", "do": "hit", "to": "wall", "with": "hammer", "ends": "a hole"}
+    out = _story(("living_room", _shot("you smash a hole in the wall", action=[smash], things=[hole]), _shot("and look at it", things=[hole]), _shot("Your boss sits down", cast=(("worker", "middle", "stand"),))))
+    assert [bool(x.get("at_hole")) for x in out[0]["shots"]] == [True, True, False]
+    last = _orders(out, tmp_path)[2]
+    assert "hole" not in [o["kind"] for o in last.get("objects") or []]
+
+
+def test_the_door_is_shut_in_her_face_from_the_inside(tmp_path):
+    x = _shot("he shuts the front door in her face", cast=(("wife", "left", "stand"), ("worker", "right", "stand")), action=[{"who": "worker", "do": "close", "to": "door"}], place="street")
+    o = _orders(_story(("street", x)), tmp_path)[0]
+    assert _one(o, "worker")["beats"]["root"][0][2] > action.WALL_Y > _one(o, "wife")["at"][1]
+    y = _shot("he locks up your house", cast=(("wife", "left", "stand"), ("worker", "right", "stand")), action=[{"who": "worker", "do": "close", "to": "door"}], place="street")
+    o = _orders(_story(("street", y)), tmp_path)[0]
+    assert all(row[2] < action.WALL_Y for row in _one(o, "worker")["beats"]["root"])
+
+
+def test_shoved_out_of_the_door_comes_through_an_open_door(tmp_path):
+    two = (("gus", "left", "stand"), ("worker", "right", "stand"))
+    x = _shot("he shoves you flying out the door", cast=two, action=[{"who": "worker", "do": "push", "to": "gus"}], place="street")
+    o = _orders(_story(("street", x)), tmp_path)[0]
+    assert o["wall"]["open"] and _one(o, "gus")["shift"][-1][2] < -1
+    y = _shot("he shoves you", cast=two, action=[{"who": "worker", "do": "push", "to": "gus"}], place="street")
+    assert not (_orders(_story(("street", y)), tmp_path)[0].get("wall") or {}).get("open")
+
+
+def test_dragged_by_the_hoodie_goes_backwards(tmp_path):
+    two = (("gus", "left", "stand"), ("worker", "right", "stand"))
+    x = _shot("he drags you back by your hoodie", cast=two, action=[{"who": "worker", "do": "drag", "to": "gus"}])
+    g = _one(_orders(_story(("living_room", x)), tmp_path)[0], "gus")
+    way = g["shift"][-1][1]
+    assert abs(way) > .4 and g["turn"] * way < 0 and g["next"][0] == "stumble"
+
+
+def test_stamping_so_fast_is_more_than_one_blow(tmp_path):
+    x = _shot("you stamp so fast it smokes", action=[{"who": "gus", "do": "hit", "to": "table"}], cast=(("gus", "middle", "stand"),))
+    o = _orders(_story(("living_room", x)), tmp_path)[0]
+    assert sum(1 for row in _one(o, "gus")["beats"]["R"] if row[1] and row[1].get("swing")) >= 3
+    assert _one(o, "gus")["does"] == "kneel"
+
+
+def test_who_looks_in_through_the_window_is_behind_it(tmp_path):
+    x = _shot("Your wife waves through the window", cast=(("wife", "middle", "wave"),), things=[{"kind": "window", "spot": "wall"}], shows="She stands outside and looks in.")
+    o = _orders(_story(("living_room", x)), tmp_path)[0]
+    assert _one(o, "wife")["at"][1] > action.WALL_Y
+
+
+def test_a_fall_on_the_ground_ends_on_the_ground(tmp_path):
+    x = _shot("you land on your ass", action=[{"who": "gus", "do": "fall onto", "to": "floor"}], place="street")
+    g = _one(_orders(_story(("street", x)), tmp_path)[0], "gus")
+    from builder import perform
+    assert perform.FALLS_ON["floor"] == perform.FALLS_ON["ground"] == 0 and g["shift"][-1][2] == 0
+
+
+def test_a_page_he_still_has_leaves_him_a_hand_to_point_with(tmp_path):
+    paper = _shot("he picks up the page", cast=(("worker", "middle", "stand"),), action=[{"who": "worker", "do": "pick up", "what": "paper"}])
+    out = _story(("living_room", paper, _shot("That's mine now!", cast=(("worker", "middle", "point"),))))
+    o = _orders(out, tmp_path)[1]
+    held = next(e for q in o["objects"] if q["kind"] == "paper" for e in q["events"] if e["do"] == "held")
+    assert held["hand"] == "L" and _one(o, "worker")["does"] == "point"
+
+
+def test_the_hand_that_is_laid_on_a_shoulder_stays_there():
+    two = (("gus", "left", "stand"), ("worker", "right", "stand"))
+    tap = {"who": "worker", "do": "tap", "to": "gus"}
+    a = acted.meant(dict(_shot("buddy, it's a job.", cast=two, action=[tap]), deed="lays a hand on Gus's shoulder"))["action"][0]
+    assert (a["do"], a["part"]) == ("feel", "shoulder")
+    assert acted.meant(_shot("he taps you", cast=two, action=[tap]))["action"][0]["do"] == "tap"

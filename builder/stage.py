@@ -896,6 +896,8 @@ def _order(shot, place, night, seconds, out, seed=0):
             p["at"] = [max(-.55, min(.55, spot[0])), 1.3, round(1.5 - {"sign": .68, "clock": .15}.get(t["kind"], 0) * p["size"], 3)]
         if t["kind"] in SMALL and not p.get("text") and shot["camera"]["shot"] == "thing" and shot["camera"]["on"] == t["spot"]:
             p["size"] = max(1.7, p["size"])                         # the thing it's about, not a speck on the road
+        if t["kind"] == "clock" and t["spot"] == "wall" and "table" in spots and place == "living_room":      # the back wall is all window there: it hung in the sky (cartoon 55, shot 10)
+            p["at"], p["size"] = [*spots["table"][:2], round(spots["table"][2] + .01, 3)], max(1.2, p["size"])
         if t["kind"] == "printer":                                  # as big as a person it would hide everybody
             _printer(p, t, cast)
         elif t["kind"] == "paper" and machine and spot[2] < .7:     # a page coming out of the printer's top, big enough to read
@@ -913,6 +915,8 @@ def _order(shot, place, night, seconds, out, seed=0):
             p.update(fly=t["spot"] in ("air", "in front of face"), size=1.6 * t["size"])
         if t["kind"] in ("flood", "papers", "ducks"):
             p["before"] = t.get("before", 0)
+        if t["kind"] == "papers" and place in ("living_room", "kitchen", "bathroom", "office", "store") and t["size"] <= .6:
+            p["size"], p["before"] = min(p["size"], LOW_HEAP), min(p["before"], LOW_HEAP)      # a few papers aren't a flood up to the knees (cartoon 55, shots 27 to 31)
         if t["kind"] == "papers" and any({"kneel", "crawl", "fall", "duck down"} & {c["does"], (c.get("next") or {}).get("does")} for c in shot["cast"]):
             p["size"], p["before"] = min(p["size"], LOW_HEAP), min(p["before"], LOW_HEAP)      # over their knees nobody can tell that they kneel (cartoon 46, shots 22 and 23)
         if t["kind"] in ("dog", "cat", "duck") and any(o["kind"] == "chair" and o["spot"] == t["spot"] for o in shot["things"]):
@@ -943,6 +947,10 @@ def _order(shot, place, night, seconds, out, seed=0):
             p["at"] = [lies["at"][0] - .3, lies["at"][1] - .36, .43]
             p["size"], moved[t["spot"]] = min(p["size"], .9), p["at"]
     basics.beside(props, cast, shot)
+    for p, t in zip(props, shot["things"]):                         # a tag on the couch hangs beside whoever sits there, not behind their back (cartoon 55, shot 1)
+        if t["kind"] == "tag" and t["spot"] == "on couch" and not p.get("wear") and any(c["does"] == "sit" or a.get("to") == "couch" and a.get("who") == c["who"] for c in shot["cast"] for a in shot.get("action") or [{}]):
+            p["at"], p["size"] = [round(p["at"][0] - .8, 3), .36, .62], 2.5
+            p["beside"] = True
     _in_the_tree(shot, place, cast, props)
     for p in props:                                                 # the line starts right behind whoever stands first in it, on the left
         if p["kind"] == "line":
