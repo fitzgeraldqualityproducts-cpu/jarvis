@@ -21,7 +21,7 @@ WHEN = ("now", "earlier", "imagined")
 KEEP = 4                        # calls the video still needs afterwards: shot plan, picture check, new pictures, last check
 MOST = 60                       # beats in one story
 BIG = 8                         # beats that get the most care
-KEYS = ("beat", "kind", "shows", "must", "on_phone", "when", "big", "joke", "proof", "deed", "touch", "doer", "object")      # what a beat puts on a shot, and what a new picture for that shot keeps
+KEYS = ("beat", "kind", "shows", "must", "on_phone", "when", "big", "joke", "proof", "deed", "full", "touch", "doer", "object")      # what a beat puts on a shot, and what a new picture for that shot keeps
 ARC = ("problem", "first_joke", "escalation", "biggest_joke", "consequence", "payoff")
 IDLE = ("stand", "hips", "hold", "point", "shrug", "look around", "wave", "nod", "shake head", "think")      # says nothing about what happens
 ALONE = ("face", "close", "thing")
@@ -45,7 +45,9 @@ For each beat:
 - "words": its part of the story, copied exactly
 - "kind": action | reaction | consequence | problem (a new one) | transition (to another place) | talk (only somebody telling or thinking something)
 - "who": the one it is about. "others": everybody else who is there and matters, with what they do: {{"wife": "stands over him, arms crossed"}}
-- "does": the one physical performance, exact enough for an actor: the body part, the movement and the thing ("walks to the thermostat, puts his hand on the dial and turns it up"; "shivers with hunched shoulders, arms pressed to his chest"), never a state ("is cold"), a topic or a place.
+- "full": the whole performance as an actor would be told it, in one sentence, with every part of it the words tell ("walks to the thermostat, puts his hand on the dial and turns it up")
+- "does": out of "full", the ONE act that has to be seen for the words to be true, with one verb: the body part, the movement and the thing ("turns the dial of the thermostat up with his hand"; "shivers with hunched shoulders"; "drags the mailman
+  outside by the sleeve"). No second act joined on with "and", "then" or "while": getting there, bending down and what the other arm holds belong to "start" or "others", and the face belongs to "feels" and "end". Never a state ("is cold"), a topic or a place.
   Only what the words say really happens, and never the opposite: "nobody shut the door" isn't somebody shutting it. For talk: what the speaker visibly does while the words are said, never just standing
 - "object": the thing it's done with or to, or empty. "place": where it is, one of the places. "feels": {{"person": "one mood"}}
 - "touch": what has to touch or be on, in or under what, exactly ("the phone at his ear", "her hand on his collar"), or empty
@@ -62,7 +64,7 @@ Then the comedy, by beat number (the first beat is 1): the problem it starts wit
 picture alone has to tell, under 20 words, showing the visual reason why it's funny. And "proof": two or three things that have to be seen in the finished picture for the words to be true, each one plain fact that is simply there or not, under 12 words:
 for drilling a hole the drill in his hand, its tip in the wall, and the hole; for riding on a car him on top of it, not beside it; for a whispered call the phone at his ear, not only in his hand.
 
-JSON: {{"beats": [{{"words", "kind", "who", "others": {{}}, "does", "object", "place", "feels": {{}}, "touch", "start", "change", "end", "must": [], "brings": [], "because", "on_phone": [], "when", "frame", "joke", "proof": []}}],
+JSON: {{"beats": [{{"words", "kind", "who", "others": {{}}, "full", "does", "object", "place", "feels": {{}}, "touch", "start", "change", "end", "must": [], "brings": [], "because", "on_phone": [], "when", "frame", "joke", "proof": []}}],
 "comedy": {{"problem": number, "first_joke": number, "escalation": [numbers], "biggest_joke": number, "consequence": number, "payoff": number}}}} (leave out what's empty)"""
 
 
@@ -104,6 +106,21 @@ def spans(story, rows):
     return list(zip(cuts, cuts[1:]))
 
 
+def _one(does, full):
+    """{"does", "full"}: a beat's one act and the whole performance it is taken from (2026-12-31). A shot shows one act, and the last look holds the picture against "does": on the scoreboard's
+    plans one "does" in six still had two acts in it ("clamps the parcel to his chest and drags the mailman outside"), and the shot failed for the one that wasn't drawn. So when the writer
+    joins two all the same, the last one stays (what somebody does comes after getting there, bending down or turning round), and the whole sentence is kept as "full" so a
+    picture can be judged against either. Option "one_act" (on); 0 leaves "does" as written."""
+    from builder import deeds
+    acts = deeds.acts(does) if options.all().get("one_act", 1) else []
+    if len(acts) < 2:
+        return {"does": does, "full": full or does}
+    best = acts[-1]
+    if re.search(r"\b(?:it|them|there)\b", best) or deeds.SELF.search(does) and not deeds.SELF.search(best):      # "yanks it out" names nothing alone; hands on the own body are read from these words (openhand.py)
+        return {"does": does, "full": full or does}
+    return {"does": best, "full": full or does}
+
+
 def tidy(ans, story):
     """{"story", "beats", "comedy"} with only names that exist and words that cover the story, or None."""
     people, places, words = stage._people(), stage.places(), story.split()
@@ -119,7 +136,7 @@ def tidy(ans, story):
         must = r.get("must") if isinstance(r.get("must"), list) else []
         moods = r.get("feels") if isinstance(r.get("feels"), dict) else {}
         out.append({"words": " ".join(words[a:b]), "at": [a, b], "kind": r["kind"] if r.get("kind") in KINDS else "action", "who": person(r.get("who")), "others": {person(k): _line(v, 100) for k, v in others.items() if person(k)},
-                    "does": _line(r.get("does"), 120), "object": _line(r.get("object"), 40), "place": r["place"] if r.get("place") in places else None, "feels": {person(k): v for k, v in moods.items() if person(k) and v in stage.MOODS},
+                    **_one(_line(r.get("does"), 120), _line(r.get("full"), 200)), "object": _line(r.get("object"), 40), "place": r["place"] if r.get("place") in places else None, "feels": {person(k): v for k, v in moods.items() if person(k) and v in stage.MOODS},
                     "touch": _line(r.get("touch"), 120), "start": _line(r.get("start")), "change": _line(r.get("change")), "end": _line(r.get("end")), "people": _names(must, person), "things": _names(must, _thing),
                     "brings": _names(r.get("brings"), _thing), "because": _line(r.get("because"), 100), "on_phone": _names(r.get("on_phone"), person), "when": r["when"] if r.get("when") in WHEN else "now",
                     "frame": r["frame"] if r.get("frame") in ("wide", "medium", "close", "follow") else "medium", "joke": _line(r.get("joke")), "proof": [_line(p, 90) for p in r.get("proof") or [] if _line(p)][:4] if isinstance(r.get("proof"), list) else []})
@@ -201,7 +218,7 @@ def into(script, sheet):
     for i, shots in mine.items():
         b = beats[i]
         for j, x in enumerate(shots):
-            x.update(beat=i + 1, kind=b["kind"], shows=_sees(b, j, len(shots)), must={"people": b["people"], "things": b["things"]}, on_phone=b["on_phone"], when=b["when"], deed=b["does"] if b["when"] == "now" else "", touch=b["touch"], doer=b["who"], object=b["object"])
+            x.update(beat=i + 1, kind=b["kind"], shows=_sees(b, j, len(shots)), must={"people": b["people"], "things": b["things"]}, on_phone=b["on_phone"], when=b["when"], deed=b["does"] if b["when"] == "now" else "", full=(b.get("full") or b["does"]) if b["when"] == "now" else "", touch=b["touch"], doer=b["who"], object=b["object"])
         if b.get("big") and not any(x.get("big") for x in shots):
             x = next((x for x in shots if any(not a.get("kept") for a in x.get("action") or [])), max(shots, key=lambda x: len(x["say"].split())))
             x.update(big=True, joke=x.get("joke") or b["joke"] or b["end"] or b["does"])

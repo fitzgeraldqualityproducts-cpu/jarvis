@@ -331,3 +331,16 @@ def test_a_beat_cut_over_two_shots_and_hands_on_the_own_body(monkeypatch):
     assert "the big one" in deeds.problems(script)[0]
     monkeypatch.setattr(deeds, "on", lambda: False)
     assert deeds.problems(script) == []
+
+
+def test_what_a_shot_has_to_show_is_one_act_and_the_whole_sentence_is_kept(monkeypatch):
+    from builder import beats
+    got = beats._one("clamps the parcel to his chest with one arm and drags the mailman outside by the sleeve", "")
+    assert got == {"does": "drags the mailman outside by the sleeve", "full": "clamps the parcel to his chest with one arm and drags the mailman outside by the sleeve"}
+    assert beats._one("turns the dial up", "walks to the thermostat and turns the dial up") == {"does": "turns the dial up", "full": "walks to the thermostat and turns the dial up"}
+    for whole in ("grips the sign with both hands and yanks it out of the lawn",            # "yanks it out" names nothing alone
+                  "lays her hand on her own chest and nods at Gus",                         # the hand on the own body is what the drawing reads
+                  "slaps his backside and feels nothing", "shivers with hunched shoulders"):
+        assert beats._one(whole, "")["does"] == whole
+    monkeypatch.setattr(beats.options, "all", lambda: {"one_act": 0})
+    assert beats._one("bends down and lowers Gus into the bathtub", "")["does"] == "bends down and lowers Gus into the bathtub"

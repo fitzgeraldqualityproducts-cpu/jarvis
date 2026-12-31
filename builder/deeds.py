@@ -19,7 +19,7 @@ SELF = re.compile(r"\b(?:hands?|palms?|fingers?|fists?|arms?)\b[^.;]*?\b(?:over|
                   r"(mouth|face|forehead|head|heart|chest|ears?|eyes?|backside|butt|belly|stomach|cheeks?|hair|neck|knees?|hips?)\b", re.I)
 THEN = re.compile(r",? and (?:then )?|,? then |; |,? while (?=\w+s\b)", re.I)
 ACTS = re.compile(r"^(?:\w+ly )?(\w+(?:s|es))\b(?! (?:is|are|was)\b)")      # a clause that starts with what somebody does: "drags the mailman out"
-PASSIVE = ("stands", "sits", "lies", "waits", "stays", "is", "has", "looks", "watches", "stares", "smiles", "grins", "frowns", "glares", "shivers", "talks", "says", "listens", "does", "goes", "keeps",
+PASSIVE = ("stands", "sits", "lies", "waits", "stays", "is", "has", "looks", "watches", "stares", "smiles", "grins", "frowns", "glares", "shivers", "talks", "says", "listens", "does", "goes", "keeps", "feels", "hears", "thinks", "knows", "realizes", "notices", "sees", "wants", "tries",
            "arms", "hands", "legs", "eyes", "tears", "shoulders", "knees", "fingers", "boxes", "cookies", "others", "guests", "neighbors", "plates", "papers", "its", "his", "this", "always")
 
 
