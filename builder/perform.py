@@ -12,9 +12,9 @@ import re
 
 # where on a body: (side, forward, up) in metres on somebody of normal height, and how high that is on somebody else (0 feet - 1 top), with how far round from their front
 PARTS = {"forehead": ((-.05, -.25, 1.55), .925, -.25), "head": ((-.13, -.12, 1.74), 1.02, -.4), "face": ((-.1, -.24, 1.42), .85, -.45), "cheek": ((-.16, -.2, 1.4), .84, -.6), "mouth": ((-.02, -.26, 1.33), .79, -.1), "ear": ((-.24, -.04, 1.46), .87, -1),
-         "neck": ((-.08, -.2, 1.2), .72, -.4), "shoulder": ((.2, -.14, 1.12), .72, -.9), "arm": ((.3, -.1, .95), .6, -1), "chest": ((.04, -.29, 1.1), .67, -.2), "belly": ((-.04, -.33, .84), .5, -.15), "back": ((-.2, .16, 1.0), .62, -1), "knee": ((-.12, -.18, .42), .26, -.3)}
+         "neck": ((-.08, -.2, 1.2), .72, -.4), "shoulder": ((.2, -.14, 1.12), .72, -.9), "arm": ((.3, -.1, .95), .6, -1), "chest": ((.04, -.29, 1.1), .67, -.2), "belly": ((-.04, -.33, .84), .5, -.15), "back": ((-.2, .16, 1.0), .62, -1), "knee": ((-.12, -.18, .42), .26, -.3), "backside": ((-.24, .2, .74), .43, -1)}
 SAME = {"brow": "forehead", "temple": "forehead", "hair": "head", "scalp": "head", "skull": "head", "cheeks": "cheek", "nose": "face", "eyes": "face", "eye": "face", "lips": "mouth", "ears": "ear", "throat": "neck", "shoulders": "shoulder", "arms": "arm", "hand": "arm", "elbow": "arm", "heart": "chest",
-        "stomach": "belly", "tummy": "belly", "gut": "belly", "bump": "belly", "lump": "belly", "bulge": "belly", "hoodie": "belly", "shirt": "belly", "pocket": "belly", "spine": "back", "knees": "knee", "leg": "knee", "thigh": "knee"}
+        "stomach": "belly", "tummy": "belly", "gut": "belly", "bump": "belly", "lump": "belly", "bulge": "belly", "hoodie": "belly", "shirt": "belly", "pocket": "belly", "spine": "back", "knees": "knee", "leg": "knee", "thigh": "knee", "butt": "backside", "ass": "backside", "bottom": "backside", "buttocks": "backside", "rear": "backside"}
 LABEL = re.compile(r"\b(?:name ?)?(?:tags?|badges?|labels?|stickers?)\b|\bpost-?its?\b|\bsticky notes?\b", re.I)
 OWN = re.compile(r"\b(?:own|self|himself|herself|yourself|themselves|themself)\b", re.I)
 ON_ONESELF = ("feel", "rub", "wipe", "scratch", "slap", "pat", "tap", "poke", "pour", "put")      # what somebody can do to their own body
@@ -54,9 +54,26 @@ def on_self(S, a, r):
     return on
 
 
+def slap_behind(S, a, t, end):
+    """On one's own backside: seen from the side, the arm swings back, the palm lands there and stays (cartoon 33, shot 32)."""
+    from builder import action
+    who, side = a["who"], "R"
+    x, y = S.at(who)
+    if not S.beats(who).get("root") and not S.beats(who).get("seat"):
+        S.go(who, [[0, x, y, 82], [S.n, x, y, 82]])
+    at = max(t + .3, min(a.get("at") or t + .4, end - .2, S.n - .3))
+    hit, off = action._b(-.25, .19, .73), action._b(-.62, .1, .84)
+    S.hand(who, side, (max(0, at - .42), None), (max(.02, at - .14), off), (at, hit), (at + .16, off), (at + .32, hit), (S.n, hit))
+    S.look(who, (0, "camera"))
+    S.touch(at, who, side, who, at=(x - .3, y - .1, .74))
+    S.see += [(x - .5, y, .3), (x + .35, y, 1.7)]
+
+
 def slap_self(S, a, t, end):
     """A slap in one's own face: the arm goes far out to the side, the palm lands on the cheek, the head flies round, and the hand stays there. With the movement for somebody else the arm pointed across the room (cartoon 43)."""
     who = a["who"]
+    if a.get("part") == "backside":
+        return slap_behind(S, a, t, end)
     if not S.beats(who).get("root") and not S.beats(who).get("seat"):
         still(S, who, min(end, t + .2))
     if a.get("part") in ("forehead", "face"):

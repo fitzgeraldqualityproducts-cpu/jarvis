@@ -34,6 +34,9 @@ HE_FALLS = re.compile(r"\b(?:you|he|she|gus) (?:\w+ )?(?:falls?|fell|trips?|coll
 TOOLS = ("hammer", "pan", "knife", "megaphone", "slipper", "bucket", "rubber stamp", "remote", "bottle")
 
 
+BACKSIDE = re.compile(r"\b(?:on|slaps|pats|rubs|feels|smacks|grabs) (?:to )?(?:his|her|their|your|gus's) (?:own )?(?:[\w-]+ ){0,2}(?:backside|butt|bottom|ass|rear)\b", re.I)
+
+
 def told(x):
     return " ".join(str(x.get(k) or "") for k in ("say", "deed", "touch", "shows", "joke"))
 
@@ -52,6 +55,8 @@ def meant(x):
         if c and OWN_CHEST.search(x.get("deed") or "") and x.get("doer") == a["who"] and to != a["who"] and a["do"] in ("hit", "tap", "pat", "press", "put", "push") and not a.get("kept") and not re.search(rf"\b{re.escape(str(a.get('what') or a.get('with') or to))}\b", x["deed"], re.I):
             a = dict(a, do="feel", what=None, to=a["who"], part="chest", ends="", **{"with": None})      # "I mailed it" was a rubber stamp on a parcel (cartoon 37, shot 35)
             c["holds"], to = None, a["who"]
+        if c and to == a["who"] and a.get("part") != "backside" and BACKSIDE.search(f"{x.get('deed') or ''} {x.get('touch') or ''}") and a["do"] in ("slap", "pat", "feel", "rub", "tap", "scratch"):
+            a = dict(a, part="backside")                            # his knee got it (cartoon 33, shot 32)
         if a["do"] == "peek out" and a["who"] == "gus" and re.search(r"\bGus\b", x.get("shows") or "") and not GUS_IN_HOLE.search(x["shows"]):
             continue                                                # he stands beside it, somebody else is in it (cartoon 56, shot 11: he was stuck there for five shots)
         if a["do"] == "push" and to == "wall" and re.search(r"\bback (?:out of|through|into)\b", text):

@@ -1650,6 +1650,7 @@ def direct(order, shot, seconds, spots, place):
     having.out_of_bath(S, shot)
     gestures.door_falls(S, acts)
     gestures.lean_close(S, shot)
+    gestures.ear_to_it(S, order, shot)
     events.behind_back(S, shot)
     events.held_high(S, shot)
     events.people_around(S, order, shot)
@@ -3457,6 +3458,26 @@ def _hands(S, acts):
     return max(.35, min(.78, low - .2)) if low > .45 else None
 
 
+def _come_near(S, acts, place):
+    """Nothing new happens to somebody who sits or lies there: the ones who stand by stand right by them, and everybody is big in the picture. On the couch and in the tub he was a small face at the edge while the others stood across the room (cartoon 33, shots 18 and 25)."""
+    sits = [a["who"] for a in acts if a.get("who") in S.cast and a["do"] in ("sit", "lie") and (S.cast[a["who"]].get("beats") or {}).get("seat")]
+    if not sits or S.wall or S.placed or place == "rooftop" or not all(a.get("kept") for a in acts):
+        return
+    seat, taken = S.cast[sits[0]]["beats"]["seat"], {}
+    sx, gap = seat["at"][0], .95 if seat["kind"] == "tub" else .78
+    for who, c in sorted(S.cast.items(), key=lambda q: abs(q[1]["at"][0] - sx)):
+        if {"root", "seat"} & set(c.get("beats") or {}) or c.get("shift") or c.get("seat") or c["does"] in ("walk", "run", "sneak", "fall", "sleep", "kneel") or who in [a.get(k) for a in acts for k in ("who", "to")]:
+            continue
+        side = 1 if seat["kind"] == "tub" or c["at"][0] >= sx else -1      # the tub stands in the corner: nobody fits on its other side
+        if seat["kind"] != "tub" and any(0 < (S.at(w)[0] - sx) * side < 1.3 and {"root", "seat"} & set(q.get("beats") or {}) for w, q in S.cast.items() if w not in (who, sits[0])):
+            side = -side                                              # somebody has come up to him on that side: not behind their back
+        want = gap + .08 * (S.h(who) > 1.04) + .56 * taken.get(side, 0)
+        taken[side] = taken.get(side, 0) + 1
+        if abs(c["at"][0] - sx) > want or taken[side] > 1:
+            c["at"][0] = round(sx + side * want, 3)
+        c["at"][1] = max(c["at"][1], .35 if seat["kind"] == "tub" else .3)      # as far from the camera as the seat: nearer, and seen from the side, they stood before the face
+
+
 def _camera(S, order, shot, acts, place):
     """A camera that has all of the action in the picture and nothing in front of it. A plan's own close-up is kept when nothing is touched in the shot."""
     cam, fix = order["camera"], shot.get("fix") or {}
@@ -3499,6 +3520,7 @@ def _camera(S, order, shot, acts, place):
                 c["at"][1] = round(max(c["at"][1], min(p[1] for p in pts) + .15 * sides[side]), 3) if not S.wall else c["at"][1]      # a step behind what happens
                 while any(w != who and abs(S.at(w)[0] - c["at"][0]) < .45 and abs(S.at(w)[1] - c["at"][1]) < .45 for w in S.cast) and abs(c["at"][0]) < 2.4:      # and not inside somebody who stands there (cartoon 33, shot 34)
                     c["at"][0] = round(c["at"][0] + side * .15, 3)
+    _come_near(S, acts, place)
     if S.wall and S.wall["kind"] in ("door", "window") and acts:   # who does something at a door isn't behind somebody who only stands there (cartoon 37, shot 15)
         doers = [S.at(a["who"]) for a in acts if a.get("who") in S.cast and not a.get("kept")]
         if doers:
