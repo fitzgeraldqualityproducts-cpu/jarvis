@@ -517,7 +517,7 @@ def _rehearse(shots, folder, beat=lambda s: None):
             left.append(i)
         todo = left + new
     if asked:
-        said = lambda i: "; ".join(dict.fromkeys(r[0] for r in best[i][2]))      # noqa: E731
+        said = lambda i: "; ".join(dict.fromkeys(r[0] for r in best[i][2] if basics.QUIET not in r[0]))      # noqa: E731
         known = _done(path, version, {**known, **{keys[i]: [best[i][1], any("face is hidden" in r[0] or "out of the picture" in r[0] for r in best[i][2]) and not does(shots[i]), said(i), best[i][3]] for i in asked}})
     mine = {i: known[k] for i, k in enumerate(keys) if k in known}
     got = {"fix": {str(i): r[0] for i, r in mine.items() if r[0]}, "hidden": [i + 1 for i, r in mine.items() if r[1]], "actions": {str(i + 1): r[2] for i, r in mine.items() if r[2]}}

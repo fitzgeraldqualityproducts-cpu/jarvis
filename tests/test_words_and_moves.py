@@ -72,3 +72,24 @@ def test_the_exam_can_hold_the_pictures_against_the_long_description_too(tmp_pat
     assert out["counts"]["both"] == [1, 1] and out["counts_full"]["both"] == [0, 1] and "wobble" not in out
     asked.clear()
     assert "counts_full" not in exam.run(tmp_path, beat=lambda m: None) and asked == ["nods"]
+
+
+def test_whoever_does_it_comes_in_from_the_edge_of_the_picture():
+    from builder import basics
+    row = lambda a, b: {"in": 1, "free": 1, "cut": 0, "span": [a, b], "half": 1.6}      # noqa: E731
+    shot = {"doer": "gus", "say": "You won!", "cast": [{"who": "gus"}, {"who": "wife"}], "things": [], "camera": {"shot": "wide", "move": "still", "on": "gus"}, "must": {"people": ["gus"]}}
+    order = {"cast": [{"who": "gus", "does": "cheer"}, {"who": "wife", "does": "stand"}], "camera": {}, "props": []}
+    fix = basics._inward(shot, {"gus": row(-.9, -.6), "wife": row(.1, .4)}, order, set(), ["gus"])
+    assert fix and fix["slide"] < -.5
+    must = basics._inward(shot, {"gus": row(-.9, -.6), "wife": row(.5, .8)}, order, set(), ["gus", "wife"])
+    assert must and fix["slide"] < must["slide"] < 0, "only as far as there is room for the one who has to be seen too"
+    assert basics._inward(shot, {"gus": row(-.9, -.6), "wife": row(.6, .93)}, order, set(), ["gus", "wife"]) is None
+    assert basics._inward(shot, {"gus": row(-.2, .2), "wife": row(.6, .9)}, order, set(), []) is None
+    assert any(basics.QUIET in t for t, *_ in basics.judge(shot, order, {"gus": row(-.9, -.6), "wife": row(.1, .4)}, None))
+
+
+def test_hands_on_the_own_body_count_as_something_done():
+    from builder import exam, openhand
+    x = {"palms": {"who": "gus", "part": "mouth", "hands": 2, "pats": False, "still": False}, "action": []}
+    assert exam.asks(x) and openhand.done(x)
+    assert not exam.asks({"palms": dict(x["palms"], still=True), "action": []})

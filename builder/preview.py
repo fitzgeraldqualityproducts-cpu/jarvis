@@ -7,7 +7,7 @@ import json
 
 import numpy as np
 
-from builder import action, artist, ask, audit, beats, blender, db, diagnose, feel, make, options, quality, stage, write
+from builder import action, artist, ask, audit, beats, blender, db, diagnose, feel, make, openhand, options, quality, stage, write
 from studio.jobs import Interrupted
 
 SIZE = (288, 512)            # the stills are for one look on a sheet
@@ -56,7 +56,7 @@ def moments(shot):
     secs = max(.1, shot["seconds"])
     if action.moments(shot):                                   # before, while it's touched, and how it ends
         return action.moments(shot)
-    if beats.happens(shot) and secs > .8:                      # something is done in it: is it seen, or does somebody only stand there?
+    if (beats.happens(shot) or openhand.done(shot)) and secs > .8:                      # something is done in it: is it seen, or does somebody only stand there?
         return [.2, .55, .9]
     turn = max([c.get("next_at") or secs * .45 for c in shot["cast"] if c.get("next")] or [0])
     if turn and secs > .8:

@@ -19,6 +19,8 @@ import re
 from builder import action, stage
 
 FIXES = ("away", "bring", "gather", "lower", "near", "step", "lift", "slide", "back", "aside", "still", "front")
+RIM, INNER = .58, .34           # whoever does it has their head further out than this (1 = the picture's edge), and where it is brought to
+QUIET = "does it at the edge of the picture"                        # worth moving the camera for, not a fault to report when it can't be helped
 TINY = .08                      # a thing the words and the camera are about fills at least this share of the picture's height
 FEW = .35                       # seen less than this share of the time doesn't count as seen
 CUT = .35                       # the edge of the picture goes through a head for more of the shot than this: cut off
@@ -119,6 +121,8 @@ def judge(shot, order, seen, acts):
             out.append((f"{by} is in front of {who}'s face", .45, _apart(shot, order, seen, who, by, busy)))
         if r.get("back", 0) > r["in"] * .5 and r["in"] >= FEW and view not in ALONE and len(seen) > 1 and who not in busy and _own_feet(next((q for q in order.get("cast") or [] if q["who"] == who), {})) and next((q.get("facing") for q in shot["cast"] if q["who"] == who), None) != "away" and who != (order.get("camera") or {}).get("past"):
             out.append((f"{who} has their back to us", .42, {"front": [who]}))      # nearer to us than whoever they talk to, so all there is to see is hair (scoreboard 4, cartoon 38, shot 41)
+    if not any("cut off at the edge" in t or "out of the picture" in t for t, *_ in out) and (fix := _inward(shot, seen, order, busy, must)):
+        out.append((f"{shot['doer']} {QUIET}", .42, fix))
     for kind in wants(shot) + ([t["kind"] for t in shot["things"][:1]] if view == "thing" and not does else []):
         got = _best(things, kind)
         if got is None and (kind in _planned(order) or kind in action.FURNITURE.get(order.get("set"), {})):
@@ -190,6 +194,25 @@ def aside(made, shot):
             c["at"] = [round(c["at"][0] + dx, 3), *c["at"][1:]]
             for r in (c.get("beats") or {}).get("root") or []:
                 r[1] = round(r[1] + dx, 3)
+
+
+def _inward(shot, seen, order, busy, must):
+    """{"slide"} that brings whoever the shot is about in from the edge of the picture, or None when they aren't at one or somebody who belongs in it would go over the other one.
+    The whole group was in the middle and the one who does it at the rim, small: six of the seven such shots of cartoon 37 were turned down (scoreboard 6)."""
+    who, row = shot.get("doer"), seen.get(shot.get("doer")) or {}
+    if not row.get("span") or row["in"] < FEW or len([n for n in seen if n]) < 2 or who == (order.get("camera") or {}).get("past") or shot["camera"]["move"] == "pan":
+        return None
+    mid = sum(row["span"]) / 2
+    if abs(mid) < RIM:
+        return None
+    way = 1 if mid > 0 else -1
+    need = abs(mid) - INNER
+    for n, r in seen.items():
+        if n and n != who and r.get("span") and r["in"] >= FEW and (n in busy or n in must):      # room until their head touches the other edge
+            need = min(need, (.97 + r["span"][0]) if way > 0 else (.97 - r["span"][1]))
+    if need < .12:
+        return None
+    return {"slide": round(max(-1.4, min(1.4, ((shot.get("fix") or {}).get("slide") or 0) + way * need * row["half"])), 3)}
 
 
 def _frame(shot, seen, order):

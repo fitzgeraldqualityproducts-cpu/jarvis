@@ -89,7 +89,8 @@ def replanned(script, beat=print):
 
 def asks(x):
     """Does somebody have to DO something in this shot?"""
-    return bool([a for a in x.get("action") or [] if not a.get("kept")]) or bool(x.get("deed") and x.get("kind") in ("action", "consequence", "problem"))
+    from builder import openhand
+    return openhand.done(x) or bool([a for a in x.get("action") or [] if not a.get("kept")]) or bool(x.get("deed") and x.get("kind") in ("action", "consequence", "problem"))
 
 
 def judge(x, wrong="", fault="", failed=""):
