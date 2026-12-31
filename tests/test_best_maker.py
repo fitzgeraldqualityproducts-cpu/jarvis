@@ -44,7 +44,7 @@ def test_a_step_no_bigger_than_the_looks_wobble_proves_nothing():
     b = dict(a, when="2026-12-31T10:00", counts=dict(a["counts"], both=[6, 10]))
     b.pop("wobble")
     assert "within its wobble" in exam.board([a, b])
-    assert exam.flips([row("a", 1), row("a", 2, ["x"]), row("a", 3)], [row("a", 1, ["y"]), row("a", 2, ["x"]), row("a", 3)]) == {"flipped": 1, "shots": 3}
+    assert exam.flips([row("a", 1), row("a", 2, ["x"]), row("a", 3)], [row("a", 1, ["y"]), row("a", 2, ["x"]), row("a", 3)]) == {"flipped": 1, "shots": 3, "which": [["a", 1, "nothing wrong", "y"]]}
 
 
 # ---- small stories
@@ -252,3 +252,32 @@ def test_a_tiktok_that_says_no_changes_nothing(monkeypatch):
     assert tiktok.daily() is True                                                       # tried, logged, nothing raised
     with pytest.raises(tiktok.TikTokError):
         tiktok.videos()
+
+
+def test_a_door_is_no_drawing_a_computer_can_lack_and_such_shots_are_marked():
+    shot = {"place": "living_room", "cast": [], "things": [], "world": [{"kind": "door", "place": "living room"}]}
+    assert exam.unknown(shot) == "" and "door" in exam.unknown(shot, walled=False)
+    assert "zeppelin" in exam.unknown(dict(shot, world=[{"kind": "zeppelin"}]))
+
+
+def test_two_looks_say_which_shots_changed_sides_and_the_board_keeps_only_the_count(tmp_path):
+    first, second = [row("a", 1), row("a", 2, ["no pour"])], [row("a", 1, glitch=["cut off"]), row("a", 2, ["no pour"])]
+    w = exam.flips(first, second)
+    assert (w["flipped"], w["shots"], w["which"]) == (1, 2, [["a", 1, "nothing wrong", "cut off"]])
+    rows = [row("a", 1), dict(row("a", 2), once_left=True)]
+    out = {"rows": rows, "counts": exam.counts(rows), "counts_as_before": exam.counts(rows[:1]), "looked": True, "fresh": True, "wobble": w}
+    line = exam.keep(tmp_path, out, "2026-12-31T04:00")
+    assert line["wobble"] == {"flipped": 1, "shots": 2} and line["counts_as_before"]["shots"] == 1
+    assert "the way runs before" in exam.told(out)
+
+
+def test_a_thing_that_is_gone_for_a_shot_and_back_is_told_to_the_planner(monkeypatch):
+    shot = lambda say, *kinds: {"say": say, "cast": [person("Gus")], "world": [{"kind": k, "place": "living_room", "spot": "back", "state": "whole"} for k in kinds]}      # noqa: E731
+    scenes = [{"place": "living_room", "shots": [shot("one", "box wall", "door"), shot("two"), shot("three", "box wall", "door")]}]
+    monkeypatch.setattr(stage, "carry", lambda s: s)
+    got = carryon.problems({"scenes": scenes})
+    assert len(got) == 1 and "box wall" in got[0] and "shot 3" in got[0]              # the door is part of the room: listed only where a shot is about it
+    scenes[0]["shots"][2]["world"][0]["state"] = "whole"
+    scenes[0]["shots"][0]["world"][0]["state"] = "tipped"
+    scenes[0]["shots"][1]["world"] = [dict(scenes[0]["shots"][0]["world"][0])]
+    assert any("whole again" in t for t in carryon.problems({"scenes": scenes}))

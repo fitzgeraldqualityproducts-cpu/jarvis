@@ -56,6 +56,10 @@ def _goes(c, shot):
     return bool(acts) or c.get("does") in MOVES or (c.get("next") or {}).get("does") in MOVES
 
 
+WALLED = ("door", "window", "wall")      # action.WALLED: part of the room, only listed in the shots that are about them
+BACK = 3                        # shots: a thing that is missing and back within so many shots of the same place never left
+
+
 def problems(script, most=3):
     """[what doesn't carry on, in words for whoever plans the shots] for a whole script; [] when it's off or nothing was found. Nothing in the script is changed."""
     from builder import stage
@@ -68,7 +72,23 @@ def problems(script, most=3):
         return []
     rows = [(s["place"], x) for s in scenes for x in s["shots"]]
     out = []
+    seen, gone = {}, {}                                             # per place: {kind: (shot, its entry)} as last seen there; {kind: (shot it was last in, shot it was first missing in)}
     for n, (place, x) in enumerate(rows, 1):
+        here = {t["kind"]: t for t in x.get("world") or [] if isinstance(t, dict) and t.get("kind")}
+        last, lost = seen.setdefault(place, {}), gone.setdefault(place, {})
+        touched = {a.get(k) for a in x.get("action") or [] if isinstance(a, dict) for k in ("what", "to")}
+        for kind, t in here.items():
+            if kind in lost and n - lost[kind][1] <= BACK:          # cartoon 68: the wall of boxes was gone for one shot, then stood there again
+                out.append(f"shot {n} (\"{x['say'][:40]}\"): the {kind} was there in shot {lost[kind][0]}, is missing from shot {lost[kind][1]} and is back now. Name it in the things of every shot in that place until somebody takes it away")
+            was = last.get(kind)
+            if was and was[1].get("state") not in (None, "whole") and t.get("state") == "whole" and kind not in touched:
+                out.append(f"shot {n} (\"{x['say'][:40]}\"): the {kind} was {was[1]['state']} in shot {was[0]} and is whole again, and nobody mended it. Keep it {was[1]['state']}")
+            lost.pop(kind, None)
+        for kind, (m, t) in list(last.items()):
+            if kind not in here and kind not in lost and kind not in WALLED and not t.get("held") and t.get("on") not in {c["who"] for c in x.get("cast") or []} and kind not in touched:
+                lost[kind] = (m, n)
+        for kind, t in here.items():
+            last[kind] = (n, t)
         out += [f"shot {n} (\"{x['say'][:40]}\"): {t}. Leave the first thing in their hand and give the new one to whoever it is for, or let the words of an earlier shot hand it on" for t in x.get("slips") or []]
         if n == 1:
             continue
