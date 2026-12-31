@@ -349,19 +349,19 @@ def test_what_a_shot_has_to_show_is_one_act_and_the_whole_sentence_is_kept(monke
 # ---- lessons for actions that couldn't be drawn
 def test_an_action_that_could_not_be_drawn_is_written_down_once_per_kind(tmp_path):
     from builder import lessons
-    assert lessons.name(deed="wife pushes the box wall") == "push the box wall" and lessons.name(deed="gus hugs brother") == "hug somebody"
+    assert lessons.name(deed="wife pushes the box wall") == "push box wall" and lessons.name(deed="gus hugs brother") == "hug somebody"
     assert lessons.name("drag", to="brother") == lessons.name("drag", to="wife") == "drag -> somebody"
     pid = db.insert("projects", name="Gus")
     shots = [{"say": "the whole pile tips,", "plan": [{"action": "wife pushes the box wall"}]}, {"say": "and you wave.", "plan": []}, {"say": "it tips again,", "plan": [{"action": "gus pushes the box wall"}]}]
     vid = db.insert("videos", project_id=pid, key="k", state="held", title="Birthday", meta=json.dumps({"shots": shots}))
     report = {"problems": [{"shot": 1, "ok": False, "kind": "acting", "wrong": "the pile never tips"}, {"shot": 2, "ok": False, "kind": "acting", "wrong": "no wave"},
                            {"shot": 3, "ok": False, "kind": "camera", "wrong": "cut off"}]}
-    assert lessons.from_video(vid, report) == ["push the box wall"] and lessons.from_video(vid, report) == ["push the box wall"]
+    assert lessons.from_video(vid, report) == ["push box wall"] and lessons.from_video(vid, report) == ["push box wall"]
     row = lessons.waiting()[0]
     assert (row["wanted"], len(row["examples"]), row["examples"][0]["why"]) == (1, 1, "the pile never tips")       # the same shot twice is one wish
     assert lessons.from_story(vid, [{"words": "you juggle the cats", "do": "juggle", "what": "cat"}, {"words": "you sit", "do": "sit"}], lambda r: r["do"] == "sit") == ["juggle cat"]
     assert lessons.main([str(tmp_path)]) == 0 and "juggle cat" in (tmp_path / "lessons.txt").read_text(encoding="utf-8") and len(json.loads((tmp_path / "lessons.json").read_text(encoding="utf-8"))) == 2
-    assert lessons.taught("juggle cat") and [r["name"] for r in lessons.waiting()] == ["push the box wall"]
+    assert lessons.taught("juggle cat") and [r["name"] for r in lessons.waiting()] == ["push box wall"]
     lessons.note("last look", vid, "Birthday", "again you juggle", "juggle", "cat")                              # wanted again: the lesson didn't hold
     assert len(lessons.waiting()) == 2
 
@@ -408,3 +408,22 @@ def test_an_act_sent_to_the_wrong_person_in_the_picture_goes_to_the_one_the_beat
     assert [x["action"][0]["to"] for x in got] == ["mailman", "mailman"] and got[0]["mended"] == ["done to mailman"] and "mended" not in got[1]
     kept = dict(shot("gus"), deed="pushes Gus toward the mailman")
     assert deeds.aimed({"scenes": [{"place": "street", "shots": [kept]}]})["scenes"][0]["shots"][0]["action"][0]["to"] == "gus"
+
+
+def test_a_move_of_the_body_alone_that_was_not_seen_is_a_lesson_too_and_names_drop_the_small_words(tmp_path, monkeypatch):
+    monkeypatch.setenv("JARVIS_STUDIO_DATA", str(tmp_path))
+    from builder import db, lessons
+    assert lessons.name(deed="boss presses to the chest: the suitcase") == "press to chest suitcase" and lessons.name(deed="shakes his head hard at the boss") == "shake their head hard at somebody"
+    pid = db.insert("projects", name="Gus")
+    shots = [{"say": "so you say no,", "plan": [], "asks": {"must_happen": "shakes his head hard at the boss"}}, {"say": "and you wave.", "plan": []}]
+    vid = db.insert("videos", project_id=pid, key="k2", state="held", title="Itch", meta=json.dumps({"shots": shots}))
+    report = {"problems": [{"shot": 1, "ok": False, "kind": "acting", "wrong": "he only stands"}, {"shot": 2, "ok": False, "kind": "acting", "wrong": "no wave"}]}
+    assert lessons.from_video(vid, report) == ["shake their head hard at somebody"]
+
+
+def test_the_planner_is_told_what_somebody_wears_and_that_size_is_for_the_whole_story():
+    from builder import beats
+    b = {"words": "She comes in.", "kind": "action", "place": None, "who": "wife", "others": {}, "does": "walks in", "touch": "", "start": "", "change": "", "end": "", "feels": {}, "people": ["wife"], "things": [], "wears": {"wife": "blankets"},
+         "brings": [], "on_phone": [], "frame": "medium", "joke": "", "when": "now"}
+    told = beats.told({"story": "She comes in.", "beats": [b], "comedy": {}})
+    assert '"wears": {"wife": "blankets"}' in told and "the same in every shot" in told
