@@ -1512,12 +1512,12 @@ def hammer(at, parent=None, rot=(0, 0, 0), color="#d8382c"):
 
 
 def pizza(at, parent=None, rot=(0, 0, 0), color="#f3c14b"):
-    e = empty(at, parent, rot)
-    lathe([(.001, 0), (.19, 0), (.2, .015), (.18, .03), (.165, .018), (.001, .018)], (0, 0, 0), mat("#d08a3f", .8), e, smooth=1)
+    e, burnt = empty(at, parent, rot), max(rgb(color)[:3]) < .05
+    lathe([(.001, 0), (.19, 0), (.2, .015), (.18, .03), (.165, .018), (.001, .018)], (0, 0, 0), mat("#2b1d16" if burnt else "#d08a3f", .8), e, smooth=1)
     tube(.166, .008, (0, 0, .021), mat(color, .5), e)
     for k in range(8):
         a, d = k * 2.4, .05 + .012 * k
-        tube(.026, .008, (d * math.cos(a), d * math.sin(a), .027), mat("#b8322a", .5), e, seg=20)
+        tube(.026, .008, (d * math.cos(a), d * math.sin(a), .027), mat("#3b1512" if burnt else "#b8322a", .5), e, seg=20)
     return e
 
 
@@ -1921,16 +1921,22 @@ def truck(at, parent=None, rot=(0, 0, 0), color="#3f7fbf", words=""):
 
 
 def smoke(at, size, n, seed=1, color="#8b8892"):
-    r = random.Random(seed)
-    for i in range(12):
-        o, t0 = ball(.15 * size, at, mat(color, 1), seg=18), -r.uniform(0, 1.6)
-        for k in range(int((n + 1.8) / .4) + 1):
+    """A thick plume that goes up from one spot and gets wider. Twelve balls with air between them hung in the sky like balloons (scoreboard 3, cartoon 37, shots 1 and 30)."""
+    r, many = random.Random(seed), 44
+    dark, m = rgb(color), []
+    for k in (0, .1, .22):
+        m.append(mat("#" + "".join(f"{round(255 * min(1, (max(0, v) ** (1 / 2.2)) * (1 - k) + .75 * k)):02x}" for v in dark[:3]), 1))
+    for i in range(many):
+        o, off = ball(.1 * size, at, m[i % 3], seg=14), (i + r.uniform(-.3, .3)) / many
+        way, out, fat = r.uniform(0, 6.283), r.uniform(.2, 1), r.uniform(.85, 1.2)
+        for k in range(int((n + .4) / .4) + 1):
             t = k * .4
-            u = ((t - t0) % 1.7) / 1.7
-            if u < .24 and k:
+            u = (off + t / 2.6) % 1
+            if u < .4 / 2.6 and k:                                  # back down at the source, too small to be seen on the way
                 key(o, "scale", max(0, t - .02), (0, 0, 0))
-            key(o, "scale", t, (.35 + 1.1 * u,) * 3)
-            key(o, "location", t, (at[0] + math.sin(i * 2.2 + u * 2) * .16 * size, at[1] + math.cos(i * 1.7) * .1 * size, at[2] + u * 1.5 * size))
+            w = (.03 + .2 * u) * size * out
+            key(o, "scale", t, (fat * (.3 + 1.15 * u),) * 3)
+            key(o, "location", t, (at[0] + math.cos(way) * w + math.sin(u * 4 + seed) * .07 * size * u, at[1] + math.sin(way) * w * .6, at[2] + u * 1.6 * size))
 
 
 def jet(at, color, n, size=1.0, seed=5):
@@ -1950,7 +1956,7 @@ def flood(level, color, n, before=0.0, z=0.0, wide=(14, 18)):
     """Liquid rising over the whole floor, from `before` to `level` metres deep."""
     before = max(before, .03)                                       # never level with the floor: the two would flicker black
     y = 3.9 - wide[1] / 2 if wide[1] < 20 else -.6                  # stops at the back wall indoors, runs past the camera in front
-    o = box((*wide, 1), (0, y, z - .5 + before), mat(color, .08, coat=1), bevel=0)
+    o = box((*wide, 1), (0, y, z - .5 + before), mat(color, .08, coat=1) if min(rgb(color)[:3]) < .75 else mat(color, .95), bevel=0)      # white = snow
     key(o, "location", 0, (0, y, z - .5 + before)), key(o, "location", n, (0, y, z - .5 + level))
     r = random.Random(4)
     for i in range(26):
@@ -1994,6 +2000,9 @@ def papers(level, n, before=0.0, seconds_seed=6, wide=(6.0, 5.4, .2, -.7), count
         key(o, "rotation_euler", 0, a), key(o, "rotation_euler", n, [q + r.uniform(-1.5, 1.5) for q in a])
 
 
+PARTY = []                       # filled while the crowd of this shot are guests at a party
+
+
 def crowd(at, looks, rows=4, seed=2, n=2.0, line=False, quiet=False, ring=None, press=0, comes=0, cold=False, open=False, seen=0):
     """People far enough away to be simple, bouncing. A dozen are built and the rest are copies: building them all takes minutes.
     seen: from which side the camera looks, so the gap in the ring is on that side (cartoon 37, shot 31: somebody's back stood before him).
@@ -2007,6 +2016,9 @@ def crowd(at, looks, rows=4, seed=2, n=2.0, line=False, quiet=False, ring=None, 
         legs, shoes, eyes = mat(c.choice(("#2f3d63", "#3a3a44", "#5b4a3a")), .8), mat("#2a2a30", .6), mat("#15120f", .3)
         lathe([(.02, .34), (.16, .35), (.175, .48), (.15, .8), (.05, .92), (.01, .93)], (0, 0, 0), top, e, smooth=1, seg=14)
         ball((.12, .11, .15), (0, 0, 1.05), skin, e, seg=16), ball((.124, .115, .1), (0, .02, 1.12), hair, e, seg=16)
+        if PARTY and len(looks) % 3 != 2:                          # guests of a party: a paper hat on most of them
+            lathe([(.075, 0), (.045, .11), (.004, .22)], (0, .01, 1.19), mat(("#f0b93a", "#e0559a", "#4ab3d0", "#8a62c8")[len(looks) % 4], .7), e, smooth=0, seg=14)
+            ball((.028, .028, .028), (0, .01, 1.41), mat("#fff6e0", .8), e, seg=8)
         for sx in (-1, 1):
             tube(.065, .38, (sx * .08, 0, .2), legs, e, bevel=0), ball((.07, .1, .045), (sx * .085, -.03, .035), shoes, e, seg=10)
             if line or cold:                                        # hands pressed together in front
@@ -3328,6 +3340,46 @@ def recorded(p, n):
     return rows
 
 
+def plaid(color, shade):
+    """A woollen blanket's checks: broad stripes round it and down it, darker where they cross. In one plain colour it was a pink dress (scoreboard 3, cartoon 37, shots 5 and 31)."""
+    key_ = ("plaid", color, shade)
+    if key_ in MATS:
+        return MATS[key_]
+    m = bpy.data.materials.new("plaid")
+    m.use_nodes = True
+    nodes, links = m.node_tree.nodes, m.node_tree.links
+    b = next(n for n in nodes if n.type == "BSDF_PRINCIPLED")
+    b.inputs["Roughness"].default_value = .95
+    where, parts, turn = nodes.new("ShaderNodeTexCoord"), nodes.new("ShaderNodeSeparateXYZ"), nodes.new("ShaderNodeMath")
+    links.new(where.outputs["Object"], parts.inputs[0])
+    turn.operation = "ARCTAN2"
+    links.new(parts.outputs["Y"], turn.inputs[0]), links.new(parts.outputs["X"], turn.inputs[1])
+
+    def stripes(value, times, wide):
+        """1 on the stripe, 0 beside it."""
+        many, rest, on = (nodes.new("ShaderNodeMath") for _ in range(3))
+        many.operation, rest.operation, on.operation = "MULTIPLY", "WRAP", "LESS_THAN"
+        links.new(value, many.inputs[0]), links.new(many.outputs[0], rest.inputs[0]), links.new(rest.outputs[0], on.inputs[0])
+        many.inputs[1].default_value, rest.inputs[1].default_value, rest.inputs[2].default_value, on.inputs[1].default_value = times, 1, 0, wide
+        return on.outputs[0]
+    both, thin, mix, line = nodes.new("ShaderNodeMath"), nodes.new("ShaderNodeMath"), nodes.new("ShaderNodeMix"), nodes.new("ShaderNodeMix")
+    both.operation, thin.operation = "ADD", "MAXIMUM"
+    links.new(stripes(turn.outputs[0], 9 / 6.2832, .45), both.inputs[0]), links.new(stripes(parts.outputs["Z"], 5.5, .45), both.inputs[1])
+    half = nodes.new("ShaderNodeMath")
+    half.operation = "MULTIPLY"
+    half.inputs[1].default_value = .5
+    links.new(both.outputs[0], half.inputs[0])
+    links.new(stripes(turn.outputs[0], 9 / 6.2832, .06), thin.inputs[0]), links.new(stripes(parts.outputs["Z"], 5.5, .06), thin.inputs[1])
+    mix.data_type = line.data_type = "RGBA"
+    dark = tuple(v * .3 for v in rgb(color)[:3]) + (1,)
+    mix.inputs[6].default_value, mix.inputs[7].default_value = rgb(color), dark
+    links.new(half.outputs[0], mix.inputs[0]), links.new(thin.outputs[0], line.inputs[0]), links.new(mix.outputs[2], line.inputs[6])
+    line.inputs[7].default_value = rgb(shade)
+    links.new(line.outputs[2], b.inputs["Base Color"])
+    MATS[key_] = m
+    return m
+
+
 def drape(p, m, edge, belly, tight=False):
     """A blanket around somebody: over the shoulders, held shut in front, down to the shins, in folds, with a light border. Wound in bands it looked like a coil of rope (cartoon 37)."""
     out, seg, k0 = [], 48, belly
@@ -3375,7 +3427,7 @@ def wrap(p, x, belly):
     r, m = random.Random(4), mat(x.get("color") or "#fbfaf4", .85)
     shade = mat(x.get("shade") or "#e4e0d4", .9)
     parts = x.get("parts") or ("head", "body", "arms", "legs")
-    made = drape(p, m, shade, belly, x.get("tight")) if x.get("kind") == "blankets" else []
+    made = drape(p, plaid(x.get("color") or "#c8463c", x.get("shade") or "#f0c9a8"), shade, belly, x.get("tight")) if x.get("kind") == "blankets" else []
     if made and x.get("tight"):                                     # the arms are in it
         t = x.get("t", 0) + x.get("secs", 0) * .8
         for s in "LR":
@@ -3998,7 +4050,7 @@ def act_out(x, people, paths, n, leaf):
         elif now.get("mode") in ("across", "halves"):               # held out in both hands, its long side from one to the other
             q = people[now["by"]]
             turn = Euler((0, 0, q.root.rotation_euler[2])).to_matrix().to_4x4()
-            m = Matrix.Translation(_mid(q)) @ turn @ ALONG[now["long"]].to_4x4() @ Matrix.Diagonal((size, size, size, 1)) @ Matrix.Translation(-core)
+            m = Matrix.Translation(_mid(q) + Vector(now.get("off_by") or (0, 0, 0))) @ turn @ ALONG[now["long"]].to_4x4() @ Matrix.Diagonal((size, size, size, 1)) @ Matrix.Translation(-core)
             if now["mode"] == "halves":
                 split.append((i, [q.hand[k].matrix_world.translation.copy() for k in "RL"], turn))
         elif do == "with":                                          # dragged or pushed along
@@ -4567,6 +4619,7 @@ def build(shot, job):
         elif k == "jet":
             jet(x["at"], x.get("color") or "#4aa3df", n, x.get("size", 1))
         elif k == "crowd":
+            PARTY[:] = [1] if shot.get("party") else []
             crowd(x["at"], looks, seed=2 + len(looks), n=n, quiet=x.get("quiet"), **{k: x[k] for k in ("ring", "press", "comes", "cold", "open") if x.get(k)}, seen=math.radians((shot.get("camera") or {}).get("angle") or 0))           # everybody in their own colour: one for all looked undressed
         elif k == "line":
             crowd(x["at"], [], seed=5, n=n, line=True)

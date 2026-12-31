@@ -30,6 +30,7 @@ RUNS_DOWN = re.compile(r"\b(?:cake|frosting|icing|cream|sauce|syrup|sweat|tears?
 UPPER = ("wave", "panic", "scream", "pour", "hold", "raise", "point", "facepalm", "shrug", "call", "announce", "cry", "laugh", "think", "nod", "shake head", "type", "cut", "eat", "swat", "throw", "drop", "look around", "reach", "stand", "hips", "knock",
          "shiver", "wipe sweat", "fan")                             # gestures that leave the legs alone, as in blender_worker.UPPER
 STILL = ("stand", "hold", "hips", "look around", "carry", "kneel", "hug", "sit")      # says nothing about the legs: somebody on their knees stays there
+FACES = ("gasp", "give up", "refuse", "wait", "listen", "present", "startle", "disbelief", "double take", "fret", "nod", "hold")      # the same, but only the face of it is left (cartoon 37: he gasped on his knees and was standing for the rest of the story)
 IN_PLACE = ("hide", "shake", "drop", "pat", "rub", "wipe", "feel", "poke", "tap", "clutch", "snap", "kiss", "offer", "stroke")      # actions somebody on their knees does without getting up
 
 
@@ -66,6 +67,13 @@ def told(say, cast, before=""):
 def _soaked(x):
     """Who gets wet in this shot."""
     return {a.get("to") if a["do"] == "pour" else a.get("who") for a in x.get("action") or [] if a["do"] == "pour" and a.get("what") in ("glass", "bucket", "bottle") or a["do"] in ("lie", "sit") and a.get("to") == "bathtub"} | {a.get("to") for a in x.get("action") or [] if a["do"] == "lay" and a.get("what") == "bathtub"}
+
+
+def pictured(x, who):
+    """The picture has them on their knees, and nobody gets up in it."""
+    from builder import openhand
+    pic, name = f"{x.get('shows') or ''} {x.get('touch') or ''}", openhand.NAMES.get(who, re.escape(who))
+    return bool(re.search(rf"\bkneeling (?:{name})\b|\b(?:{name}) (?:still |is still |is )?kneel(?:s|ing)\b", pic, re.I)) and not re.search(r"\b(?:stands? up|gets? up|(?:gets?|climbs?|rises?) (?:back )?to (?:his|her) feet)\b", pic, re.I)
 
 
 def _kneeler(x, say, here):
@@ -118,7 +126,11 @@ def carry(scenes):
                 down = who in knees
                 if who == _kneeler(x, say, here) and c["does"] in (*STILL, *UPPER):      # "you confess on your knees" (cartoon 45, shot 37): the plan only had him scream
                     knees.add(who)
-                if who in knees and (GETS_UP.search(say) and who == "gus" or who in busy or c["does"] not in (*STILL, *UPPER) or then in ("stand up", *stage.GOES, *stage.FLAT)):
+                shown = pictured(x, who) and who not in busy and c["does"] in (*STILL, *UPPER, *FACES) and then not in ("stand up", *stage.GOES, *stage.FLAT)
+                if shown:
+                    down = down or not DROPS.search(f"{say} {x.get('deed') or ''} {x.get('shows') or ''}")      # from the start: the picture says so
+                    knees.add(who)
+                if who in knees and not shown and (GETS_UP.search(say) and who == "gus" or who in busy or c["does"] not in (*STILL, *UPPER, *FACES) or then in ("stand up", *stage.GOES, *stage.FLAT)):
                     knees.discard(who)
                 if who in knees and c["does"] != "kneel":
                     c = dict(c, does="kneel", next=c.get("next") if then in UPPER else {"does": c["does"], "mood": None, "word": ""} if c["does"] in UPPER else None)

@@ -131,6 +131,8 @@ def lying(x, by, before, doer, acts):
         words = x.get("deed") or "" if who == doer else ""
         if who == doer and LIES.search(words) and not re.search(r"\b(?:couch|sofa|bed|bathtub|desk|table)\b", words, re.I) and not UPRIGHT.search(words):
             out.append(who)
+        elif who in was and who != doer and x.get("shows") and c["does"] in ("stand", "wait", "gasp", "hold") and not (c.get("next") or {}).get("does") and not re.search(rf"\b{re.escape(who)} (?:\w+ )?(?:stands?|sits?|gets? up|kneels?|walks?|runs?|jumps?)\b", x.get("shows") or "", re.I) and not re.search(r"\b(?:stands?|gets?|got|jumps?) up\b|\bon (?:your|his|her) feet\b", x.get("say") or "", re.I):
+            out.append(who)                                         # nobody got up: he stood there again while she knelt down beside him (scoreboard 3, cartoon 33, shots 29 and 31)
         elif who in was and c["does"] != "trip" and (c["does"] in FALLEN or c["does"] in ("stand", "laugh", "belly laugh") and re.search(rf"\b{re.escape(who)},? who lies\b|\b{re.escape(who)} lies\b", x.get("shows") or "", re.I)) and not re.search(r"\b(?:again|falls?|fell|collaps\w*|faint\w*|drops?)\b", x.get("say") or "", re.I):
             out.append(who)
     return out
@@ -140,6 +142,7 @@ def ends(x):
     """Remembers who is on the floor when the shot is over."""
     down = [c["who"] for c in x["cast"] if c["who"] in (x.get("down") or ()) or ((c.get("next") or {}).get("does") or c["does"]) in FALLEN]
     down += [a["to"] for a in x.get("action") or [] if not a.get("kept") and a["do"] in action.JOLTS and a.get("to") and re.search(r"fall|floor|fl(?:y|ies)|ground", a.get("ends") or "")]
+    down += [a["to"] for a in x.get("action") or [] if not a.get("kept") and a["do"] == "drag" and a.get("to") and re.search(r"\b(?:ankles?|feet|legs?)\b", f"{a.get('ends') or ''} {x.get('say') or ''}", re.I)]
     return dict(x, ends_down=down) if down else x
 
 
@@ -215,6 +218,18 @@ def laid(S, shot):
             S.look(w, (0, [x, y, .3])) if q.get("beats") is not None else q.update(looks=[[0, [x, y, .3]]])
             S.see.append((q["at"][0], q["at"][1], 1.75 * S.h(w)))
         S.see += [(x - .15, y, .1), (x + 1.5, y, .1), (x, y, .7)]
+
+
+def framed(made, shot):
+    """Who lies there and who stands or kneels beside them, both all the way in the picture: only his boots were (scoreboard 3, cartoon 33, shot 31)."""
+    if not shot.get("down"):
+        return
+    cast, cam = made["cast"], made["camera"]
+    flat = next((c for c in cast if c["who"] in (shot.get("down") or ())), None)
+    if flat and len(cast) > 1 and cam["shot"] in ("medium", "two", "close", "face", "low", "shoulder"):
+        xs = [flat["at"][0] - .8, flat["at"][0] + 1.35, *(c["at"][0] + k for c in cast if c is not flat for k in (-.3, .3))]
+        wide = max(xs) - min(xs)
+        cam.update(shot="act", move="still", on=[round((max(xs) + min(xs)) / 2, 3), flat["at"][1], .8], angle=0, back=round(max(3.4, wide * 1.85), 3), side=0, past=None, to=None, level=0, hand=0, over=0, up=0)
 
 
 def snatch(S, a, t, end, owner):

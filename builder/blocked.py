@@ -18,7 +18,7 @@ LOCKED = re.compile(r"\blocked (?:\w+ )?in(?:side)?\b|\b(?:can't|cannot|couldn't
 FLIPS = re.compile(r"\b(?:flip|fli|fly|flew|land|pop|bounc|jump|splat|shoot|shot|toss|catapult)\w* (?:\w+ ){0,3}(?:on|onto|over|upon) (?:top of )?(?:your|his|her) (?:own )?head\b", re.I)
 BANGS = re.compile(r"\b(?:bang|pound|hammer|slam|knock|kick|thump|shak)\w*\b", re.I)
 ON_THE_DOOR = ("lean on", "feel", "tap", "push", "listen at", "hold", "support", "touch", "poke", "pat", "knock", "knock on", "bang on", "hit")
-UP_TO_NECK = re.compile(rf"\b{STUFF} (?:\w+ ){{0,4}}up to (?:\w+ )?(?:neck|chin|chest|ears|shoulders)\b|\bhead (?:\w+ ){{0,3}}(?:sticks?|sticking|pokes?|poking|peeks?) (?:up )?(?:out of|above|over|from) (?:the |all the )?{STUFF}\b|\b{STUFF} (?:\w+ ){{0,2}}packed (?:\w+ ){{0,2}}around\b", re.I)
+UP_TO_NECK = re.compile(rf"\b{STUFF} (?:\w+ ){{0,4}}up to (?:\w+ )?(?:neck|chin|chest|ears|shoulders)\b|\bhead (?:\w+ ){{0,3}}(?:sticks?|sticking|pokes?|poking|peeks?) (?:up )?(?:out of|above|over|from) (?:the |all the )?{STUFF}\b|\b{STUFF} (?:\w+ ){{0,2}}packed (?:\w+ ){{0,2}}around\b|\bwedged (?:\w+ ){{0,3}}(?:middle|between|in|among) (?:of )?(?:it|them|the (?:pile|heap|boxes))\b", re.I)
 WIDE, DEEP, HIGH = 1.3, .45, 1.75                                   # the wall of boxes, in metres
 
 
@@ -97,6 +97,30 @@ def meant(x, world, place):
     return x
 
 
+FREE = re.compile(r"\b(?:crawl|climb|wriggl|dig|dug|squirm|burst|break|pull|get|come)\w* (?:\w+ ){0,3}(?:out|free|loose)\b(?! his| her| your)|\bstands? free\b", re.I)
+
+
+def still_in(x, packed, place):
+    """Whoever is in the boxes up to the neck stays in them, shot after shot, until they get out or the boxes are carried off: two shots later he stood next to the pile (scoreboard 3, cartoon 38, shots 31, 34 and 35). packed = {who: place}."""
+    here = {c["who"] for c in x["cast"]}
+    if x.get("buried"):
+        packed[x["buried"]] = place
+        return x
+    for who, where in list(packed.items()):
+        said = f"{x.get('say') or ''} {x.get('deed') or ''}"
+        if where != place or AWAY.search(said) or who in here and FREE.search(said) or any(_a_pile(g) for g in x.get("gone") or []):
+            if where == place:
+                packed.pop(who)
+            continue
+        if who not in here or any(a["do"] in ("carry", "drag", "throw", "land on", "push") and a.get("to") == who and not a.get("kept") for a in x.get("action") or []):
+            continue
+        acts = [a for a in x.get("action") or [] if a.get("who") != who and not (a.get("to") == who and a["do"] in ("hug", "lean on"))]
+        cast = [dict(c, does=c["does"] if c["does"] in ("shake head", "nod", "scream", "look around") else "stand", next=None, holds=None) if c["who"] == who else c for c in x["cast"]]
+        arm = x.get("doer") == who and re.search(r"\b(?:arm|hand) (?:\w+ ){0,3}(?:up |out )?(?:out of|from|through|between) the (?:boxes|pile)\b|\barm (?:\w+ ){0,2}out\b", f"{x.get('deed') or ''} {x.get('touch') or ''}", re.I)
+        return dict(x, buried=who, action=acts, cast=cast, things=[t for t in x["things"] if not _a_pile(t["kind"])], **({"arm_out": True} if arm else {}))
+    return x
+
+
 def flip(S, a, t, end, place):
     """It jumps out of the hands, turns over in the air and comes down on the head; nobody put it there."""
     who, kind = a["who"], a["what"]
@@ -154,18 +178,74 @@ def packed_in(S, order, shot):
     order["props"] = [p for p in order["props"] if not _a_pile(p["kind"]) and not (p["kind"] == "parcel" and abs(p["at"][0] - x) < 1.2)]
     S.loose += [{"kind": "box wall", "at": [round(x + dx, 3), round(y + dy, 3), 0], "rot": [0, 0, turn], "size": round(size * h, 3), "color": "#c89355", "text": "", "events": []}
                 for dx, dy, size, turn in ((0, -.47, .66, 0), (-.8, -.2, .6, .2), (.82, -.14, .7, -.15), (-.42, .5, .74, 0), (.5, .55, .66, 0), (-1.35, .2, .42, .1), (1.4, .25, .46, 0))]
+    laid, tossed, sides = None, None, []
     for a in shot.get("action") or []:                              # who comes in with something stands there with it
         o = S.cast.get(a.get("who"))
-        if o and a["who"] != who and a["do"] in ("put", "pick up", "clutch", "offer") and a.get("what") in S.objects and not {"seat", "ride"} & set(o.get("beats") or {}) and a.get("to") not in S.cast:
+        if o and a["who"] != who and a["do"] == "put" and _a_pile(a.get("to") or "") and a.get("what") in S.objects and not {"seat", "ride"} & set(o.get("beats") or {}):
+            laid = a
+        elif o and a["who"] != who and a["do"] in ("throw", "put") and _a_pile(a.get("what") or "") and not {"seat", "ride"} & set(o.get("beats") or {}):
+            tossed = a
+        elif o and a["who"] != who and a["do"] in ("put", "pick up", "clutch", "offer") and a.get("what") in S.objects and not {"seat", "ride"} & set(o.get("beats") or {}) and a.get("to") not in S.cast:
             S.objects.pop(a["what"])
             o.pop("beats", None)
             o.update(holds={a["what"]: "R"}, does="stand")
             S.contacts[:] = [q for q in S.contacts if q["who"] != a["who"]]
     for w, o in S.cast.items():                                     # nobody else stands in them
         if w != who and not {"root", "seat", "ride"} & set(o.get("beats") or {}) and abs(o["at"][0] - x) < 1.75:
-            o["at"] = [round(x + (1.02 if o["at"][0] >= x else -1.02), 3), round(y - .95, 3)]      # in front of them, not behind: only her head looked out (scoreboard 2, cartoon 38, shot 32)
+            k = 1 if o["at"][0] >= x else -1
+            k = -k if k in sides else k                             # one on each side of them
+            sides.append(k)
+            o["at"] = [round(x + k * 1.02, 3), round(y - .95, 3)]      # in front of them, not behind: only her head looked out (scoreboard 2, cartoon 38, shot 32)
             o["turn"] = -44 if o["at"][0] >= x else 44
             S.see += [(o["at"][0], o["at"][1], 1.6), (o["at"][0] + (.3 if o["at"][0] >= x else -.3), o["at"][1], .6)]
+    for k, o in S.objects.items():                                  # what lay on the pile lies on these boxes now, not in the air
+        if laid and k == laid["what"]:
+            continue
+        if any(w.get("on") and _a_pile(w["on"]) and w["kind"] == k for w in shot.get("world") or []) and not o["events"]:
+            o["at"] = [round(x + .28, 3), round(y - .5, 3), round(.66 * h * HIGH + .01, 3)]
+    if laid:                                                        # down on the box in front of his nose
+        o, w = S.cast[laid["who"]], laid["who"]
+        k = 1 if o["at"][0] >= x else -1
+        u, top = round(S.n * .45, 3), [round(x + k * .3, 3), round(y - .52, 3), round(.66 * h * HIGH + .01, 3)]
+        o.pop("beats", None), o.pop("next", None)
+        o.update(does="stand", at=[round(x + k * .98, 3), round(y - .72, 3)], turn=k * -70)
+        S.objects[laid["what"]].update(events=[], size=1.7)
+        side = "L" if k > 0 else "R"
+        S.event(laid["what"], 0, "held", by=w, hand=side)
+        S.event(laid["what"], u, "rest", at=top, rot=[0, 0, 0])
+        S.hand(w, side, (0, action._b((-1 if side == "R" else 1) * .2, -.42, 1.05)), (round(u - .22, 3), action._w(top[0], top[1], top[2] + .35)), (u, action._w(top[0], top[1], top[2] + .04)), (round(u + .25, 3), action._w(top[0], top[1], top[2] + .1)), (S.n, None))
+        S.look(w, (0, who))
+        S.look(who, (0, w), (u, [*top]))
+        S.contacts[:] = [q for q in S.contacts if q["who"] != w]
+        S.has.pop(w, None)
+    if tossed:                                                      # one more box, from his arms up onto the others
+        w, o = tossed["who"], S.cast[tossed["who"]]
+        k = 1 if o["at"][0] >= x else -1
+        o.pop("beats", None), o.pop("next", None)
+        o.update(does="stand", at=[round(x + k * 1.45, 3), round(y - .75, 3)], turn=k * -58)
+        S.contacts[:] = [q for q in S.contacts if q["who"] != w]
+        S.has.pop(w, None)
+        S.objects.pop("parcel", None)
+        action._add(S, action._entry({}, "parcel", S.place), {}, S.place)
+        S.objects["parcel"].update(size=1.25, events=[], color="#c89355")
+        action._has(S, w, "parcel")
+        u, to = round(max(.45, S.n * .4), 3), [round(x + k * .78, 3), round(y - .16, 3), round(.6 * h * HIGH + .16, 3)]
+        for s, m in (("R", -1), ("L", 1)):
+            S.hand(w, s, (round(u - .25, 3), action._b(m * .2, -.4, .8)), (u, action._b(m * .22, -.46, 1.45)), (round(u + .5, 3), action._b(m * .26, -.4, 1.2)), (S.n, None))
+        S.event("parcel", u, "fly", to=to, secs=.4, arc=.45, spin=0)
+        S.event("parcel", round(u + .4, 3), "rest", at=to, rot=[0, 0, 0])
+        S.has.pop(w, None)
+        S.look(who, (0, w), (u, to))
+        S.look(w, (0, to))
+        S.see += [(o["at"][0] + k * .3, o["at"][1], 1.7 * S.h(w)), (o["at"][0], o["at"][1], .1)]
+    if shot.get("arm_out"):                                         # one arm comes up between them and points at the one he means
+        to = next((w for w in S.cast if w == "wife"), next((w for w in S.cast if w != who), None))
+        k = 1 if to and S.at(to)[0] >= x else -1
+        side, u = "L" if k > 0 else "R", round(min(.5, S.n * .35), 3)
+        S.hand(who, side, (0, action._b(k * .3, -.2, .9)), (u, action._b(k * .5, -.3, 1.5)), (S.n, action._b(k * .55, -.34, 1.42)))
+        if to:
+            S.look(who, (0, "camera"), (u, to))
+        S.see.append((x + k * .7, y, 1.5))
     order["objects"] = [*S.objects.values(), *S.loose]
     S.see += [(x - .75, y, .2), (x + .75, y, .2), (x, y, 1.8 * h)]
     S.faces += [(x, y - .3, 1.45 * h)] if hasattr(S, "faces") else []

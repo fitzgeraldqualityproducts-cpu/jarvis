@@ -30,6 +30,8 @@ ALL_OF_THEM = re.compile(r"\b(?:everybody|everyone|both|all of (?:you|them|us)|t
 NOT_THERE = re.compile(r"\b(?:clock|sign|doors?|doorway|hole|car|truck|lamp|picture|gus|him|her|you|them|me)\b", re.I)
 STANDS = ("stand", "point", "raise", "hold", "nod", "wave", "look around", "lean in", "hips", "shrug", "gasp", "talk", "call", "think", "stroke", "reach", "refuse", "tell off", "demand", "limp")
 EYES_SHUT = re.compile(r"\beyes (?:(?:are|still|squeezed|pressed|tightly|firmly|both) ){0,2}(?:shut|closed)\b|\b(?:shuts?|clos(?:es|ing)|squeez(?:es|ing)) (?:(?:his|her|your|their|both|own) ){1,2}eyes\b", re.I)
+LUGGAGE = ("suitcase", "bag", "backpack", "box", "parcel", "bucket")      # stands on the floor while both hands, or the pointing one, are needed
+BOTH_HANDS = re.compile(r"\bclaps?\b|\bclapping\b|\b(?:both|two) (?:\w+ )?(?:arms|hands|palms)\b|\b(?:hands|palms) (?:\w+ )?together\b|\barms (?:\w+ ){0,2}(?:wide|apart)\b", re.I)
 SHEETS = ("notice", "paper", "sign", "tag")
 ON_HEAD = lambda w, folk: w.get("spot") == "head" and w.get("on") in folk      # noqa: E731
 
@@ -75,7 +77,14 @@ def meant(x, world, place):
     free = [a for a in acts if a["who"] == who and not a.get("kept") and not a.get("aim") and not a.get("own") and not a.get("bell")]
     gentle = all(a["do"] in GENTLE for a in free) and not any(a.get("aim") or a.get("own") for a in acts if a["who"] == who)
     aims = _aims(deed, inside) if POINTS.search(deed) and gentle and not under and me["does"] in STANDS and not x.get("down") else None
-    if aims:
+    whom = _at_whom(x, who, by, deed) if not aims and not any(a["who"] == who and a.get("own") == "at" for a in acts) and POINTS.search(deed) and all(a["do"] in GENTLE for a in acts if a["who"] == who and not a.get("kept")) and not under and me["does"] in (*STANDS, "present") and not x.get("down") else None
+    if whom:
+        acts = [a for a in acts if a["who"] != who or a.get("kept")]
+        me.update(does="stand", next=None)
+        if me.get("holds") in LUGGAGE or me.get("holds") in SHEETS and not str(me.get("text") or "").strip():
+            me["holds"] = None
+        acts.append({"who": who, "do": "tap", "what": None, "to": who, "with": None, "ends": "", "text": "", "word": "", "aim": "point", "aims_at": "at " + whom})
+    elif aims:
         acts = [a for a in acts if a not in free]
         me.update(does="stand", next=None)
         if me.get("holds") in SHEETS and not str(me.get("text") or (world.get(me["holds"]) or {}).get("text") or "").strip():
@@ -133,6 +142,21 @@ def _under(who, world):
     return next((k for k, w in world.items() if w.get("over") == who), None)
 
 
+def _at_whom(x, who, by, deed):
+    """Who the finger is pointed at, when nothing says that it touches them: it was a poke in the mouth (scoreboard 3, cartoon 37, shots 38 and 42)."""
+    from builder import openhand
+    m = POINTS.search(deed)
+    at = m and re.search(r"\b(?:at|to|toward\w*) (?:the )?(.+)", re.split(r"\band\b|,", deed[m.start():], maxsplit=1)[0])
+    if not at or len(by) < 2:
+        return None
+    names = {w: openhand.NAMES.get(w, re.escape(w)) for w in by if w != who}
+    to = next((w for w, rx in names.items() if re.match(rf"(?:{rx})\b(?!')", at.group(1), re.I)), None)
+    touch = x.get("touch") or ""
+    if not to and len(names) == 1 and re.match(r"(?:him|her)\b(?! \w+(?:$|,))", at.group(1), re.I):
+        to = next(iter(names))
+    return to if to and not re.search(r"\b(?:finger\w*|fist|palm|hand) (?:\w+ ){0,2}(?:on|in|against|into|touching)\b", touch, re.I) else None
+
+
 def _aims(deed, inside):
     """Where the arm goes: "up", "down", "wall", "there", or None when it's a thing (gestures.py finds those)."""
     m = POINTS.search(deed)
@@ -152,11 +176,22 @@ def _aims(deed, inside):
     return "there" if not inside and at and OVER_THERE.search(what) else None
 
 
+def sets_down(x, kind):
+    """Both hands, or the pointing one, are the picture, and nothing says that they still have the suitcase."""
+    deed = x.get("deed") or ""
+    return bool((BOTH_HANDS.search(deed) or POINTS.search(deed)) and not re.search(rf"\b(?:{re.escape(kind)}|bag|case)\b", f"{deed} {x.get('touch') or ''} {x.get('shows') or ''}", re.I))
+
+
 def gets_out(x):
     """Out from under it, by themselves: in this shot, and from then on they're free."""
     if re.search(r"\bout from under\b", x.get("deed") or "", re.I) and re.search(r"\bThen: (?:he|she|gus) stands\b", str(x.get("shows") or ""), re.I):      # the picture's own words have them up at the end of it (cartoon 70, shot 11)
         return True
     return bool(GETS_OUT.search(x.get("say") or "") and not re.search(r"\b(?:can't|cannot|won't|try|tries|trying|almost|nearly)\b", x.get("say") or "", re.I))
+
+
+def still_under(x, who):
+    """The picture has them flat under it for the whole shot."""
+    return bool(re.search(r"\b(?:flat|pinned|stuck|lies|lying) (?:\w+ ){0,5}(?:under|beneath)\b|\b(?:sticks?|sticking) out (?:from )?(?:under|beneath|of)\b", f"{x.get('deed') or ''}. {x.get('shows') or ''}", re.I)) and not gets_out(x)
 
 
 def up_again(x, who):
@@ -170,6 +205,8 @@ def point(S, a, t, end):
     """A straight arm at something nobody can touch from there: the ceiling, the wall at the back, the house over there."""
     who, how = a["who"], a["aims_at"]
     from builder import gestures
+    if how.startswith("at "):
+        return _point_at(S, a, t, end, how[3:])
     x, y = S.at(who)
     others = [w for w in S.cast if w != who and not {"root", "seat", "ride"} & set(S.cast[w].get("beats") or {}) and w not in S.rides]
     k = (-1 if S.at(others[0])[0] >= x else 1) if others else (1 if x <= 0 else -1)      # away from the others: nobody gets poked
@@ -199,6 +236,35 @@ def point(S, a, t, end):
     for w in others:
         S.look(w, (0, who), (round(min(S.n - .1, u + .15), 3), target))
     S.see += [(x, y, 1.78 * S.h(who)), (x, y, .35)]
+    S.contacts.append({"t": u, "who": who, "with": "seat", "what": a["to"], "at": None, "own": True})
+
+
+def _point_at(S, a, t, end, whom):
+    """A straight arm at somebody, and air between the finger and them: both faces stay free."""
+    who = a["who"]
+    (x, y), (ox, oy) = S.at(who), S.at(whom)
+    low = "kneel" in (S.cast[whom]["does"],) or S.cast[whom].get("knelt") or (S.cast[whom].get("beats") or {}).get("seat")
+    k = 1 if ox >= x else -1
+    x, y = round(ox - k * 1.3, 3), round(oy - .12, 3)
+    for w, c in S.cast.items():                                     # nobody between them
+        if w not in (who, whom) and not {"root", "seat", "ride"} & set(c.get("beats") or {}) and w not in S.rides and min(x, ox) - .4 < c["at"][0] < max(x, ox) + .4:
+            c["at"] = [round(ox + k * .85, 3), round(oy + .1, 3)]
+            S.go(w, [[0, *c["at"], -k * 40]])                       # and stays there
+            S.see.append((c["at"][0], c["at"][1], 1.7))
+    side, u = "R" if k < 0 else "L", round(t + min(.45, (end - t) * .3), 3)
+    S.go(who, [[0, x, y, k * 30], [max(.05, u - .1), x, y, k * 52], [S.n, x, y, k * 52]])
+    S.beats(who).pop(side, None)
+    z = .95 if low else 1.3
+    seen = action._w(x + k * .74, y - .1, z)
+    rows, v, i = [(max(.03, u - .3), None), (u, seen)], u + .45, 0
+    while v < S.n - .1:
+        rows.append((round(v, 3), action._w(x + k * (.74 if i % 2 else .66), y - .1, z)))
+        v, i = v + .22, i + 1
+    S.hand(who, side, *rows)
+    S.aims = {**getattr(S, "aims", {}), who: side}
+    S.look(who, (0, whom))
+    S.look(whom, (0, who if low else "camera"), (round(min(S.n - .1, u + .15), 3), who))
+    S.see += [(x, y, 1.78 * S.h(who)), (x, y, .35), (ox, oy, 1.2 if low else 1.75), (ox + k * .3, oy, .4)]
     S.contacts.append({"t": u, "who": who, "with": "seat", "what": a["to"], "at": None, "own": True})
 
 

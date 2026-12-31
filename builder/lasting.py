@@ -74,6 +74,7 @@ def one_page(scenes):
     return out
 
 
+A_NOTE = re.compile(r"^(?:folded|crumpled|torn|open|small|little|handwritten|white) (?:\w+ )?(?:note|paper|letter|sheet)$")
 FLIES = re.compile(r"^(?:flying|falling|fallen|floating|landed|dropped) ")
 
 
@@ -81,9 +82,13 @@ def plain(scenes):
     """The same scenes, where a "flying couch" is the couch. As a thing of its own it hung in the air while the real one stood in the room."""
     def name(k):
         n = FLIES.sub("", k) if isinstance(k, str) else k
+        if isinstance(k, str) and A_NOTE.search(k):                 # a "folded note" learned as a thing of its own had no writing on it when she opened it (scoreboard 3, cartoon 33, shot 36)
+            return "paper"
         return n if n != k and action.can(n) else k
-    return [dict(s, shots=[dict(x, things=[dict(t, kind=name(t["kind"])) for t in x["things"]], gone=[name(k) for k in x.get("gone") or []],
-                                **({"action": [dict(a, what=name(a.get("what")), to=name(a.get("to"))) for a in x["action"]]} if x.get("action") else {})) for x in s["shots"]]) for s in scenes]
+    def must(x):
+        return {"must": dict(x["must"], things=[name(k) for k in x["must"].get("things") or []])} if x.get("must") else {}
+    return [dict(s, shots=[dict(x, things=[dict(t, kind=name(t["kind"])) for t in x["things"]], gone=[name(k) for k in x.get("gone") or []], cast=[dict(c, holds=name(c["holds"])) if c.get("holds") else c for c in x["cast"]], **must(x),
+                                **({"action": [dict(a, what=name(a.get("what")), to=name(a.get("to")), **({"with": name(a["with"])} if a.get("with") else {})) for a in x["action"]]} if x.get("action") else {})) for x in s["shots"]]) for s in scenes]
 
 
 def at_hole(scenes):
@@ -91,8 +96,73 @@ def at_hole(scenes):
     return [dict(s, shots=[dict(x, at_hole=True) if any(t["kind"] == "hole" and t.get("start", 1) for t in x["things"]) else x for x in s["shots"]]) for s in scenes]
 
 
+SNOW = re.compile(r"\b(?:in|into|through|across|on|onto|from) the (?:\w+ ){0,2}snow\b|\bsnowy\b|\bcovered in snow\b|\bknee-deep snow\b", re.I)
+
+
+def snowed(scenes):
+    """A story in the snow has snow on the street, in every shot out there from the first one that tells of it: they dragged him over a dry pavement "into the snow" (scoreboard 3, cartoon 33, shot 28)."""
+    out, lies = [], False
+    for s in scenes:
+        if s["place"] != "street":
+            out.append(s)
+            continue
+        lies = lies or any(SNOW.search(f"{x.get('say') or ''}. {x.get('deed') or ''}. {x.get('shows') or ''}. {x.get('touch') or ''}") for x in s["shots"])
+        white = {"kind": "flood", "spot": "road", "size": .45, "color": "#f3f7fc", "text": "", "enters": "", "before": .45, "start": 0}
+        out.append(s if not lies else dict(s, shots=[x if any(t["kind"] == "flood" for t in x["things"]) else dict(x, things=[*x["things"], dict(white)]) for x in s["shots"]]))
+    return out
+
+
+BURNS = re.compile(r"\bburn(?:s|t|ed|ing)?\b|\bblack(?:ened|er)?\b|\bcharred\b|\bon fire\b", re.I)
+BLOWS_UP = re.compile(r"\b(?:explod\w*|explosion|blows? up|blew up|bursts?)\b", re.I)
+PARTY = re.compile(r"\bpart(?:y|ies)\b|\bbirthday\b", re.I)
+
+
+def in_it_already(x):
+    """"You're locked out in a blanket": it's around him from the first picture on, he doesn't wind it round himself there (scoreboard 3, cartoon 37, shot 2)."""
+    first = f"{str(x.get('shows') or '').split('Then:')[0]} {x.get('say') or ''}"
+    mine = [a for a in x.get("action") or [] if a["do"] == "wrap" and a.get("what") == "blankets" and a["who"] == a.get("to")]
+    if not mine or not re.search(r"\bin (?:only |just |nothing but )?(?:a|his|her|your|the) (?:\w+ )?blanket\b", first, re.I) or re.search(r"\b(?:wrap|wind|roll|pull|throw|grab)\w*\b", f"{x.get('say') or ''} {x.get('deed') or ''}".replace("wrapped around", ""), re.I):
+        return x
+    who = {a["to"] for a in mine}
+    return dict(x, action=[a for a in x["action"] if a not in mine], cast=[dict(c, wears="blankets") if c["who"] in who else c for c in x["cast"]])
+
+
+ALL_GONE = re.compile(r"\b(?:they(?:'re| are)|it(?:'s| is)|everything(?:'s| is)|boxes are) (?:\w+ )?gone\b", re.I)
+STRETCHED = re.compile(r"\bstretch\w* (?:himself |herself )?out\b|\blies down\b|\bsprawl\w*\b|\b(?:whole )?body (?:is )?lying\b", re.I)
+
+
+def gone_too(x):
+    """"By morning they're all gone", and one box still stood on the doormat (scoreboard 3, cartoon 38, shot 15)."""
+    pic = str(x.get("shows") or "")
+    if not ALL_GONE.search(x.get("say") or "") or not re.search(r"\bbox(?:es)?\b|\bparcels?\b|\bdoorsteps?\b", pic, re.I) or not re.search(r"\b(?:empty|bare|no|not one|not a single)\b", pic, re.I):
+        return x
+    return dict(x, gone=list(dict.fromkeys([*(x.get("gone") or []), "parcel", "boxes", "box pile"])))
+
+
+def lies_down(x):
+    """Who stretches out on the couch lies on it (scoreboard 3, cartoon 38, shots 46 and 47: he only sat there)."""
+    if not STRETCHED.search(f"{x.get('deed') or ''}. {x.get('touch') or ''}"):
+        return x
+    who = x.get("doer")
+    return dict(x, action=[dict(a, do="lie") if a["do"] == "sit" and a.get("to") in ("couch", "bed") and a.get("who") == who else a for a in x["action"]]) if x.get("action") else x
+
+
+def burnt(x):
+    """A pizza that burns is black, and it doesn't blow up unless the story says so (scoreboard 3, cartoon 37, shot 1)."""
+    told = f"{x.get('say') or ''} {x.get('deed') or ''}"
+    if not re.search(r"\bpizza\b", f"{told} {x.get('shows') or ''}", re.I) or not BURNS.search(told) or not ("pizza" in [t["kind"] for t in x["things"]] or any("pizza" in (a.get("what"), a.get("to")) for a in x.get("action") or [])):
+        return x
+    acts = [a for a in x.get("action") or [] if not (a["do"] == "explode" and a.get("to") == "pizza" and not BLOWS_UP.search(told))]
+    things = [dict(t, color="#1f1613") if t["kind"] == "pizza" else t for t in x["things"]]
+    if len(acts) != len(x.get("action") or []) and not any(t["kind"] == "pizza" for t in things):
+        things.insert(0, {"kind": "pizza", "spot": "stove" if x.get("stove") else "middle", "size": 1.6, "color": "#1f1613", "text": "", "enters": "", "before": 1.6, "start": 0})
+    return dict(x, things=things, tint={**(x.get("tint") or {}), "pizza": ("#1f1613", "whole")}, **({"action": acts} if x.get("action") is not None else {}))
+
+
 def settled(scenes):
     from builder import events, hauling, labels, stays
+    party = any(PARTY.search(f"{x.get('say') or ''} {x.get('shows') or ''}") for s in scenes for x in s["shots"])
+    scenes = [dict(s, shots=[dict(in_it_already(lies_down(gone_too(burnt(x)))), **({"party": True} if party else {})) for x in s["shots"]]) for s in snowed(scenes)]
     return events.fallen(at_hole(one_page(rooms(hauling.settled(plain(stays.settled(labels.settled(aimed.settled(scenes)))))))))
 
 

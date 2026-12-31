@@ -12,10 +12,12 @@ BECKONS = re.compile(r"\bbeckon\w*|\bwav(?:es?|ing) (?:\S+ ){0,3}(?:in|over|clos
 DOORWAY = re.compile(r"\bdoor(?:way|frame| hole)?\b|\boutside\b", re.I)
 GENTLE = ("tap", "feel", "hit", "push", "poke", "touch", "pat", "slap", "knock on", "lean on", "hug", "shake", "press", "stroke", "rub")      # what the plan writes for a gesture
 PULLS = ("drag", "pull", "hug", "push", "tap", "pat")
-GOES = r"(?:runs?|running|sprints?|rush(?:es)?|storms?|bolts?|dash(?:es)?|marches|walks?|steps?|sneaks?|flees?)"
+GOES = r"(?:runs?|running|sprints?|rush(?:es)?|storms?|bolts?|dash(?:es)?|marches|walks?|steps?|sneaks?|flees?|trudges?|strolls?|struts?|shuffles?|stomps?|strides?)"
 OUT = re.compile(rf"\b{GOES} (?:\w+ ){{0,3}}(?:out|outside)\b(?! of (?!(?:the |your |his |her |their |that )?(?:own )?(?:front )?(?:door\w*|house|home|room|living room|kitchen|building|office|shop|store|place)\b))|\b{GOES} (?:\w+ ){{0,2}}through the (?:\w+ ){{0,2}}door(?:way)?\b", re.I)
 DIVES = re.compile(r"\b(?:hurl|throw|fling|launch|div|leap|jump)\w* (?:\w+ ){0,5}(?:out of|out|through) (?:the|your|his|her) (?:\w+ ){0,2}(?:door(?:way)?|house|home)\b", re.I)
 IN = re.compile(rf"\b{GOES} (?:\w+ ){{0,2}}back in(?:side)?\b|\b(?:{GOES}|bursts?|comes?) (?:\w+ ){{0,1}}in(?:side)?(?=[.,!?]|$| and\b)|\b(?:{GOES}|bursts?|comes?) (?:\w+ ){{0,2}}(?:(?:in(?:side)?|into (?:the|your|his|her) (?:\w+ ){{0,3}}) ?through the (?:\w+ ){{0,2}}door(?:way)?\b|through the (?:\w+ ){{0,2}}door(?:way)? into (?:the|your|his|her|a) (?:\w+ ){{0,2}}(?:room|house|kitchen|home|flat|apartment|office)\b)", re.I)
+IN_DOORWAY = re.compile(r"\b(?:in|on|at) the (?:\w+ )?(?:doorway|threshold)\b", re.I)
+CARRIES_OUT = re.compile(r"\b(?:carr(?:y|ies|ying)|haul\w*|lug\w*|tak(?:es|ing)|drag\w*|wheel\w*|heav\w*) (?:\w+ ){1,7}(?:out (?:through|of) the (?:\w+ )?(?:door(?:way)?|house|room)|outside)\b", re.I)
 OWN_CLOTHES = re.compile(r"\b(?:yank|pull|tug|grab|drag|haul|clutch|tear)\w* (?:\w+ ){0,5}(?:his|her|your|their) own (?:\w+ )?(?:hoodie|hood|shirt|collar|jacket|sweater|clothes|tie)\b", re.I)
 OWN_HAND = re.compile(r"\bshak\w* (?:\w+ ){0,3}own (?:\w+ )?hand\b|\bgrabs? (?:his|her|your) own (?:\w+ )?hand\b|\bshak\w* hands with (?:him|her|your)self\b", re.I)
 OVER_FACE = re.compile(r"\b(?:down over|over) (?:his|her|your|their|the) (?:whole |own )?(?:face|eyes|head and face)\b", re.I)
@@ -53,6 +55,23 @@ def meant(x, place):
             acts = drop(GENTLE)
             still()
             acts.append(act(to=to, aim="beckon" if BECKONS.search(deed) else "thumb" if "thumb" in deed else "point"))
+    elif inside and not x.get("walled") and me["does"] in ("stand", "walk", "turn", "look around", "hips", "wait", "talk", "wave", "stop", "present") and _stays_there(x, who, deed) and all(a["do"] in ("hide", "tap", "clutch") and a.get("to") in (None, who, "door", "floor") for a in mine) and not any(a["do"] in ("sit", "lie", "open", "close", "slam") and not a.get("kept") for a in acts):      # who stops in the doorway stood in the middle of the room (scoreboard 3, cartoon 38, shot 40)
+        way = "stop" if re.search(r"\bstops?\b|\bon (?:his|her) way out\b", said, re.I) else "stay"
+        acts = drop(("tap", "clutch"))
+        still()
+        acts.insert(0, act(do="open", to="door", way=way))
+    elif inside and CARRIES_OUT.search(deed) and len(mine) == 1 and mine[0]["do"] in ("pick up", "clutch", "carry", "drag") and action.can(mine[0].get("what") or ""):      # the driver only picked them up (shot 37)
+        acts = drop((mine[0]["do"],))
+        still()
+        me["holds"] = mine[0]["what"]
+        acts.insert(0, act(do="open", to="door", way="out", what=mine[0]["what"]))
+    elif inside and IN.search(deed) and re.search(r"\bdoor", deed, re.I) and len(mine) == 1 and mine[0]["do"] == "put" and mine[0].get("to") == "floor" and (me.get("holds") == mine[0].get("what") or not me.get("holds") and mine[0].get("what") in ("box pile", "boxes")):      # walking in with the suitcase is the picture, not setting it down (shot 32)
+        acts = drop(("put",))
+        still()
+        pile = "boxes" if mine[0]["what"] in ("box pile", "boxes") else None      # the tower is in her arms, not on the rug before she came (shot 11)
+        if pile:
+            me["holds"] = pile
+        acts.insert(0, act(do="open", to="door", way="in", what=pile))
     elif inside and all(a["do"] in ("hide", "tap") for a in mine) and (DIVES.search(said) or OUT.search(said) or IN.search(said)) and not _more_to_do(me, said):
         way = "dive" if DIVES.search(said) else "in" if IN.search(said) else "out"
         acts = drop(("tap",))
@@ -76,6 +95,13 @@ def meant(x, place):
         if a["do"] == "put" and a.get("to") in by and a.get("what") and OVER_FACE.search(f"{deed} {a.get('ends') or ''}"):
             acts[i] = dict(a, over_face=True)
     return _leans(x, cast, acts, more)
+
+
+def _stays_there(x, who, deed):
+    """Whoever the shot is about is in the doorway: by the deed, or by the first look at it."""
+    from builder import openhand
+    name = openhand.NAMES.get(who, re.escape(who))
+    return bool(IN_DOORWAY.search(deed) or re.search(rf"^\W*(?:{name}|her mom|his mom)\b[^.]{{0,24}}\bstands? in the (?:\w+ )?doorway\b", str(x.get("shows") or ""), re.I))
 
 
 def _more_to_do(me, said):
@@ -264,6 +290,11 @@ def doorway(S, a, t, end):
         go = [[0, x, far + 1.1, 0], [max(.1, S.n * .12), x, far + .8, 0], [max(.35, S.n * .38), x, far - .4, 0], [max(.5, S.n * .55), x + k * .3, -.45, k * 14], [S.n, x + k * .3, -.45, k * 14]]
         S.look(who, (0, "camera"))
         S.see += [(x + k * .3, -.45, 1.75), (x + k * .3, -.45, .05)]
+    elif a["way"] in ("stay", "stop"):                              # on the threshold, all of the shot, or with the back to us until the head comes round
+        at = round(min(.9, S.n * .4), 3)
+        go = [[0, x, far - .05, k * 10], [S.n, x, far - .05, k * 10]] if a["way"] == "stay" else [[0, x + k * .15, far - .75, 180], [at, x, far - .05, 180], [round(at + .3, 3), x, far - .05, 180 - k * 125], [S.n, x, far - .05, 180 - k * 135]]
+        S.look(who, (0, "camera") if a["way"] == "stay" else (0, [x, far + 1, 1.3]), (round(at + .3, 3), "camera"))
+        S.see += [(x, far, 2.06), (x, far - .1, .05)]
     elif a["way"] == "out":
         go = [[0, x + k * .55, -.6, 180 + k * 30], [.08, x + k * .55, -.6, 180 + k * 30], [max(.4, S.n * .5), x, far - .1, 180], [max(.7, S.n * .8), x - k * .1, far + .95, 180], [S.n, x - k * 1.3, far + 1.25, 180 + k * 80]]
         S.look(who, (0, [x, far, 1.3]))
