@@ -405,6 +405,55 @@ def _together(order, shot):
 CROWDED = re.compile(r"\b(?:every(?:body|one)|crowd|(?:whole|entire) (?:street|block|town|neighbou?rhood|office|room)|neighbou?rs|people|they all|all of them|guests|mourners|line|queue)\b", re.I)
 
 
+AT_SOMEBODY = ("tell off", "demand")      # drawn with one arm straight out to the left of the picture
+
+
+def _arm_at(order, shot):
+    """An arm that jabs at somebody goes to where that one is: turned to him, her arm went out past him into the room (scoreboard 2, cartoon 33, shot 5)."""
+    where = lambda c: (((c.get("beats") or {}).get("seat") or {}).get("at") or ((c.get("beats") or {}).get("root") or [[0, *c["at"][:2]]])[-1][1:])[0]      # noqa: E731
+    for c in order.get("cast") or []:
+        if not {c["does"], (c.get("next") or [""])[0]} & set(AT_SOMEBODY) or {"root", "seat", "ride", "R", "L"} & set(c.get("beats") or {}):
+            continue
+        at = next((q.get("looks") for q in shot["cast"] if q["who"] == c["who"]), None)
+        others = [o for o in order["cast"] if o is not c]
+        to = next((o for o in others if o["who"] == at), None) or min(others, key=lambda o: abs(where(o) - c["at"][0]), default=None)
+        if to:
+            right = where(to) > c["at"][0]
+            c["turn"] = 14 if right else -14
+            if right:
+                c["mirror"] = True
+    return order
+
+
+COMES_IN = re.compile(r"\b(?:in (?:walks?|comes?|marches|strolls|trudges|storms)|(?:walks?|comes?|marches|marching|strolls?|trudges|storms|steps?) (?:right |back |straight )?(?:in|inside|into|through the (?:door|doorway|open door))|enters?)\b", re.I)
+
+
+def _walks_in(order, shot, seconds):
+    """Who walks in comes from the edge of the picture and stops in front of the others, with a gap: he walked right through Gus, pillow first (scoreboard 2, cartoon 38, shot 45)."""
+    walks = [c for c in order.get("cast") or [] if c["does"] == "walk" and not c.get("next") and not c.get("on") and not c.get("shift") and not {"root", "seat", "ride"} & set(c.get("beats") or {})]
+    if len(walks) != 1 or len(order["cast"]) < 2 or order.get("wall") or not COMES_IN.search(f"{shot.get('say') or ''} {shot.get('deed') or ''}"):
+        return order
+    c, way = walks[0], 1 if walks[0]["turn"] >= 0 else -1
+    ahead = [o["at"][0] for o in order["cast"] if o is not c and not {"root", "seat", "ride"} & set(o.get("beats") or {})]
+    if not ahead:
+        return order
+    size = c.get("scale", 1)
+    to = max(ahead) if way < 0 else min(ahead)
+    if len(ahead) > 1 and max(ahead) - min(ahead) > 1.3 * size + .4:      # there is room between them
+        to = min(ahead) if way < 0 else max(ahead)
+    stop, y = round(to - way * (.72 + .3 * size), 3), round(min(c["at"][1], min(o["at"][1] for o in order["cast"]) - .1, -.3), 3)
+    c["at"] = [stop, y]
+    c["does"] = "stand"
+    if len(c.get("holds") or {}) == 1:                              # in the hand on our side
+        c["holds"] = {k: "R" if way > 0 else "L" for k in c["holds"]}
+    c.setdefault("beats", {})["root"] = [[0, round(stop - way * 1.25, 3), y, 80 * way], [round(min(seconds * .6, 1.5), 3), stop, y, 80 * way], [round(seconds, 3), stop, y, 52 * way]]
+    xs = [*ahead, stop]
+    if order["camera"]["shot"] in ("wide", "two", "medium", "high", "act", "low"):
+        half = (max(xs) - min(xs)) / 2 + .42 * size
+        order["camera"].update(shot="two", on=[round((max(xs) + min(xs)) / 2, 3), y, max(1.0, .92 * size)], back=round(max(.86 * size, half / .298 * 1.08 / DISTANCE["two"]), 3), angle=max(-12, min(12, order["camera"].get("angle") or 0)), move="still")
+    return order
+
+
 RICH = re.compile(r"\b(?:every (?:last )?(?:\w+ )?(?:cent|penny|dollar)|all (?:of )?(?:her|his|your|their|the|my) (?:money|cash|savings)|life savings|a fortune|(?:wads?|stacks?|piles?|bundles?) of (?:cash|money|bills)|\$? ?\d{1,3},\d{3})", re.I)      # money that has to look like a lot
 BY_FACE = ("gasp", "facepalm", "cry", "laugh", "scream", "yawn", "beg", "plead", "blush", "gulp", "sob", "kiss")
 
@@ -791,7 +840,7 @@ def _acted_order(shot, place, night, seconds, out, seed=0):
             if "money" in (c.get("holds") or {}):
                 c["rich"] = True
     if not (shot.get("action") or shot.get("world") or any(shot.get(k) for k in events.MARKS)):
-        return _smoke_behind(_passes_behind(_run_together(_nearer_than_the_crowd(_face_side(_together(made, shot)), shot), shot)))
+        return _smoke_behind(_walks_in(_arm_at(_passes_behind(_run_together(_nearer_than_the_crowd(_face_side(_together(made, shot)), shot), shot)), shot), shot, seconds))
     if all(a.get("kept") for a in shot.get("action") or []):        # nobody does anything to a thing here, whatever they still hold
         made = _passes_behind(_run_together(_nearer_than_the_crowd(_face_side(_together(made, dict(shot, action=[]))), shot), shot))
     made = action.direct(made, shot, seconds, spots, place)
@@ -807,7 +856,7 @@ def _acted_order(shot, place, night, seconds, out, seed=0):
     if mine:                                                        # a learned thing that takes part in an action needs its recipe too
         got = made.get("learned") or {}
         made["learned"] = dict(got, thing={**(got.get("thing") or {}), **mine})
-    return _out_of_the_truck(_smoke_behind(made), place)
+    return _out_of_the_truck(_smoke_behind(_walks_in(_arm_at(made, shot), shot, seconds)), place)
 
 
 def _out_of_the_truck(made, place):

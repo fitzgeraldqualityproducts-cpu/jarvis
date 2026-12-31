@@ -73,8 +73,9 @@ def meant(x, world, place):
     say, words, here = x.get("say") or "", told(x), {c["who"] for c in x["cast"]}
     if UP_TO_NECK.search(words) and relations.inside(place) and ("gus" in here or len(here) == 1):      # he stood free beside the pile (cartoon 38, shots 28 to 33)
         who = "gus" if "gus" in here else next(iter(here))
-        if not any(who in (a.get("who"), a.get("to")) and not a.get("kept") for a in x.get("action") or []):
-            return dict(x, buried=who, things=[t for t in x["things"] if not _a_pile(t["kind"])], cast=[dict(c, does="stand" if c["does"] not in ("shake head", "nod", "scream", "look around") else c["does"], next=None, holds=None) if c["who"] == who else c for c in x["cast"]])
+        push = [a for a in x.get("action") or [] if a.get("who") == who and any(_a_pile(a.get(k) or "") for k in ("to", "what")) and a["do"] in ("push", "pull", "tap", "pat", "lean on", "shake", "touch", "feel")]      # packed in, he can't push the pile from outside (scoreboard 2, cartoon 38, shot 29)
+        if not any(who in (a.get("who"), a.get("to")) and not a.get("kept") and a not in push for a in x.get("action") or []):
+            return dict(x, buried=who, action=[a for a in x.get("action") or [] if a not in push], things=[t for t in x["things"] if not _a_pile(t["kind"])], cast=[dict(c, does="stand" if c["does"] not in ("shake head", "nod", "scream", "look around") else c["does"], next=None, holds=None) if c["who"] == who else c for c in x["cast"]])
     acts = [dict(a) for a in x.get("action") or []]
     for a in acts:
         if a["do"] == "put" and a.get("who") and a["who"] == a.get("to") and a.get("part") in (None, "head") and FLIPS.search(say) and not a.get("kept"):
@@ -153,9 +154,18 @@ def packed_in(S, order, shot):
     order["props"] = [p for p in order["props"] if not _a_pile(p["kind"]) and not (p["kind"] == "parcel" and abs(p["at"][0] - x) < 1.2)]
     S.loose += [{"kind": "box wall", "at": [round(x + dx, 3), round(y + dy, 3), 0], "rot": [0, 0, turn], "size": round(size * h, 3), "color": "#c89355", "text": "", "events": []}
                 for dx, dy, size, turn in ((0, -.47, .66, 0), (-.8, -.2, .6, .2), (.82, -.14, .7, -.15), (-.42, .5, .74, 0), (.5, .55, .66, 0), (-1.35, .2, .42, .1), (1.4, .25, .46, 0))]
+    for a in shot.get("action") or []:                              # who comes in with something stands there with it
+        o = S.cast.get(a.get("who"))
+        if o and a["who"] != who and a["do"] in ("put", "pick up", "clutch", "offer") and a.get("what") in S.objects and not {"seat", "ride"} & set(o.get("beats") or {}) and a.get("to") not in S.cast:
+            S.objects.pop(a["what"])
+            o.pop("beats", None)
+            o.update(holds={a["what"]: "R"}, does="stand")
+            S.contacts[:] = [q for q in S.contacts if q["who"] != a["who"]]
     for w, o in S.cast.items():                                     # nobody else stands in them
         if w != who and not {"root", "seat", "ride"} & set(o.get("beats") or {}) and abs(o["at"][0] - x) < 1.75:
-            o["at"] = [round(x + (1.8 if o["at"][0] >= x else -1.8), 3), o["at"][1]]
+            o["at"] = [round(x + (1.02 if o["at"][0] >= x else -1.02), 3), round(y - .95, 3)]      # in front of them, not behind: only her head looked out (scoreboard 2, cartoon 38, shot 32)
+            o["turn"] = -44 if o["at"][0] >= x else 44
+            S.see += [(o["at"][0], o["at"][1], 1.6), (o["at"][0] + (.3 if o["at"][0] >= x else -.3), o["at"][1], .6)]
     order["objects"] = [*S.objects.values(), *S.loose]
     S.see += [(x - .75, y, .2), (x + .75, y, .2), (x, y, 1.8 * h)]
     S.faces += [(x, y - .3, 1.45 * h)] if hasattr(S, "faces") else []

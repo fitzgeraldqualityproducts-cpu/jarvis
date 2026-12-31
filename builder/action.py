@@ -2673,7 +2673,7 @@ def door(S, a, t, end, place):
     who, to, do = a["who"], a["to"], a["do"]
     if a.get("holds"):
         return holdopen.draw(S, a, t, end)
-    if to == "door" and acted.shut_out(S, a, t, end):
+    if to == "door" and (acted.shuts_behind(S, a, t, end) or acted.shut_out(S, a, t, end)):
         return
     x, k = S.wall["x"], 1                                           # from the side of the handle, so the door can be seen
     if do == "open" and to == "door" and place == "street" and who != "gus" and len(S.cast) > 1 and "beats" not in S.cast[who] and not S.wall["open"]:
@@ -2930,6 +2930,11 @@ def _spilled(S, a, t, end, does, at, hand, rest):
 
 def drop(S, a, t, end, place):
     who, kind = a["who"], a["what"]
+    if not S.objects[kind].get("inside") and any(q["who"] == who and q.get("belly") == kind for q in S.shot["cast"]):      # the lump under the hoodie is the thing itself: it was in his hand first (scoreboard 2, cartoon 33, shot 42)
+        S.objects[kind].update(inside=who, events=[])
+        S.has.pop(who, None)
+        for s in "RL":
+            S.beats(who).pop(s, None)
     if S.objects[kind].get("inside") == who:                        # out of the hoodie it was hidden in
         x, y = S.at(who)
         if "root" not in S.beats(who):
@@ -3481,6 +3486,8 @@ def _come_near(S, acts, place):
 def _camera(S, order, shot, acts, place):
     """A camera that has all of the action in the picture and nothing in front of it. A plan's own close-up is kept when nothing is touched in the shot."""
     cam, fix = order["camera"], shot.get("fix") or {}
+    if not S.above and any(((c.get("beats") or {}).get("seat") or {}).get("kind") == "tub" for c in S.cast.values()):
+        S.above = 1.5 if any(a["do"] == "lay" for a in acts) else .8      # over the rim: from the side it was an empty white tub (scoreboards 1 and 2, cartoon 33)
     pts = [p for p in S.see if p]
     if not pts:                                                     # only things left from before: the planned camera, on the people
         if S.wall and cam["shot"] in ("wide", "far", "high", "top"):

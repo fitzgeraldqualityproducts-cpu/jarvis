@@ -522,7 +522,7 @@ def act(p, does, n, room=1.0, stops=False):
         t += .6
     x = {"L": 1, "R": -1}
     if does in OWN_MOVES:
-        return lifelike(p, OWN_MOVES[does], n, room, stops) if "recorded" in OWN_MOVES[does] else moves(p, OWN_MOVES[does], n)
+        return lifelike(p, OWN_MOVES[does], n, room, stops) if "recorded" in OWN_MOVES[does] else moves(p, mirrored(OWN_MOVES[does]) if getattr(p, "mirror", False) else OWN_MOVES[does], n)
     if does == "wave":
         swing(A["R"], 1, [(0, .22), (.2, 2.6)])
         swing(F["R"], 1, [(k * .16, (.5 if k % 2 else -.3)) for k in range(int(n / .16) + 1)])
@@ -1129,6 +1129,7 @@ def perform(p, c, n, seed=0, space=False, room=1.0):
     when]). On top of both comes what makes a body look alive: weight, follow-through, a wandering look and small shifts."""
     global TAKE
     does, nxt = c.get("does", "stand"), c.get("next")
+    p.mirror = bool(c.get("mirror"))
     names = {o.name: o for o in p.joints}
     base = {(o.name, w, i): getattr(o, w)[i] for o in p.joints for w in ("location", "rotation_euler", "scale") for i in range(3)}
     z0, takes, home = p.root.location[2], [], None
@@ -2222,12 +2223,12 @@ def bathtub(at, parent=None, rot=(0, 0, 0), color="#ffffff"):
         box((1.9, .1, .52), (0, y, .32), white, e, bevel=.045, seg=5)
     for x in (-.9, .9):
         box((.1, .9, .52), (x, 0, .32), white, e, bevel=.045, seg=5)
-    box((1.8, .8, .1), (0, 0, .11), white, e, bevel=.03), box((1.76, .8, .02), (0, 0, .46), mat("#8ed3ea", .05, coat=1), e, bevel=0)
+    box((1.8, .8, .1), (0, 0, .11), white, e, bevel=.03), box((1.76, .8, .02), (0, 0, .52), mat("#5cbfe8", .05, coat=1), e, bevel=0)
     for x in (-.75, .75):
         for y in (-.32, .32):
             ball(.06, (x, y, .05), mat("#d5d8de", .15, 1.0), e, seg=16)
     for i in range(9):
-        ball(.07 + .02 * (i % 3), (-.2 + i * .11, -.2 + .13 * (i % 4), .47), mat("#fbfdff", .6), e, seg=14)
+        ball(.07 + .02 * (i % 3), (-.2 + i * .11, -.2 + .13 * (i % 4), .53), mat("#fbfdff", .6), e, seg=14)
     return e
 
 
@@ -2899,6 +2900,13 @@ def learned_place(recipe):
     return make
 
 
+def mirrored(recipe):
+    """The same poses with left and right the other way round: an arm that goes out to the left of the picture goes out to the right."""
+    other = {"left_arm": "right_arm", "right_arm": "left_arm", "left_leg": "right_leg", "right_leg": "left_leg"}
+    turned_round = ("tilt", "twist", "turn", "side", "spin")
+    return dict(recipe, poses=[{other.get(k, k): {w: -v if w in turned_round and k not in other else v for w, v in q.items()} if isinstance(q, dict) else q for k, q in pose.items()} for pose in recipe["poses"]])
+
+
 def moves(p, recipe, n):
     """A learned action: poses in seconds, over and over when it loops. What a pose leaves out stays as it was. The feet stay on the floor by themselves."""
     x, s = {"L": 1, "R": -1}, p.root.scale[2]
@@ -3354,6 +3362,9 @@ def drape(p, m, edge, belly, tight=False):
     out.append((1.0, cloth(top, p.spine, m, 9))), out.append((.5, cloth(low, p.hips, m, 9)))
     for (z, r), f in (((-.27, .381), .057), ((-.31, .387), .06)):
         out.append((.35, cloth([(r * k0, z + .017, f), (r * k0 + .006, z, f), (r * k0, z - .017, f)], p.hips, edge, 9)))
+    for side in "LR":                                               # and over the upper arms like a cape, the forearms come out from under it: with the sleeves of the hoodie showing it was an apron (scoreboards 1 and 2, cartoon 37)
+        out.append((.9, cloth([(.02, .115, 0), (.1, .1, 0), (.142, .04, .01), (.152, -.06, .03), (.17, -.2, .05), (.188, -.31, .07), (.17, -.315, .06)], p.arm[side], m, 7)))
+        out.append((.4, cloth([(.186, -.285, .06), (.194, -.3, .065), (.188, -.318, .06)], p.arm[side], edge, 7)))
     out.append((1.1, ring((0, -.01, .47), .19, .035, m, p.spine)))  # bunched up round the neck
     return out
 
@@ -4068,20 +4079,20 @@ def act_out(x, people, paths, n, leaf):
     if x.get("tipped") or any(e["do"] == "tip" for e in events):
         t0 = next((e["t"] for e in events if e["do"] == "tip"), -1)
         way = next((e.get("way", way) for e in events if e["do"] == "tip"), way)
-        box = [Vector(v) for o in (made, *made.children_recursive) if o.type == "MESH" for v in (made.matrix_world.inverted() @ o.matrix_world @ Vector(q) for q in o.bound_box)]
-        lo, hi = [min((v[k] for v in box), default=0) for k in range(3)], [max((v[k] for v in box), default=0) for k in range(3)]
+        corners = [Vector(v) for o in (made, *made.children_recursive) if o.type == "MESH" for v in (made.matrix_world.inverted() @ o.matrix_world @ Vector(q) for q in o.bound_box)]
+        lo, hi = [min((v[k] for v in corners), default=0) for k in range(3)], [max((v[k] for v in corners), default=0) for k in range(3)]
         tall = hi[2] - lo[2] > .5 and hi[2] - lo[2] > .75 * (hi[0] - lo[0])      # over onto its side, about its bottom edge; what is low and wide only leans
         front = way == "front"                                     # towards us
-        turned = (lambda v: Euler((v, 0, 0))) if front else (lambda v: Euler((0, way * v, 0)))
+        leans = (lambda v: Euler((v, 0, 0))) if front else (lambda v: Euler((0, way * v, 0)))
         edge = Matrix.Translation((0, lo[1], lo[2]) if front else (hi[0] if way > 0 else lo[0], 0, lo[2]))
         for i in range(frames):
             s = i / f - t0
             if tall:
                 u = 1 if t0 < 0 else min(1, max(0, s) / .5) ** 2.2
                 u -= .05 * math.sin(math.pi * min(1, (s - .5) / .2)) if t0 >= 0 and s > .5 else 0
-                rows[i] = rows[i] @ edge @ turned(1.54 * u).to_matrix().to_4x4() @ edge.inverted()
+                rows[i] = rows[i] @ edge @ leans(1.54 * u).to_matrix().to_4x4() @ edge.inverted()
             else:
-                rows[i] = rows[i] @ turned(.16 * (_smooth(s / .3) if t0 >= 0 else 1)).to_matrix().to_4x4()
+                rows[i] = rows[i] @ leans(.16 * (_smooth(s / .3) if t0 >= 0 else 1)).to_matrix().to_4x4()
     if break_t is not None:
         at = rows[min(frames - 1, max(0, round(break_t * f)))]
         made.matrix_basis = at
@@ -4106,10 +4117,10 @@ def act_out(x, people, paths, n, leaf):
             o.keyframe_insert("scale", frame=1 + i)
     if taken < 1 or any("mouth" in e for e in events if e["do"] == "bite"):
         eaten(made, kind, kw, rows, [(-1, taken)] + [(e["t"], e["left"]) for e in events if e["do"] == "bite"], bite)
-    turned = next((e for e in events if e["do"] == "reads"), None)
-    if turned:                                                      # a dial: the old number until then, the new one after it
-        k = max(2, 1 + round(turned["t"] * f))
-        new = _maker(kind)((0, 0, 0), None, (0, 0, 0), **{**kw, "words": turned.get("text") or ""})
+    dial = next((e for e in events if e["do"] == "reads"), None)
+    if dial:                                                        # a dial: the old number until then, the new one after it
+        k = max(2, 1 + round(dial["t"] * f))
+        new = _maker(kind)((0, 0, 0), None, (0, 0, 0), **{**kw, "words": dial.get("text") or ""})
         new["jv"] = f"thing {kind}"
         for i, m in enumerate(rows):
             there = 1 + i >= k

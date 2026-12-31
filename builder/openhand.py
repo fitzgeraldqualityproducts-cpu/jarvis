@@ -101,6 +101,8 @@ def reach(S, who, how, t, end):
     if other and gap < room and not {"root", "seat", "ride"} & set(c.get("beats") or {}):      # room for the hand between the two
         x = round(S.at(other)[0] - k * room, 3)
         c["at"] = [x, y]
+    if other and (c.get("beats") or {}).get("seat") and not {"root", "seat", "ride"} & set(S.cast[other].get("beats") or {}):      # who asks sits: the other one stands beside the hand, not in front of it (scoreboard 2, cartoon 38, shot 47)
+        S.cast[other]["at"] = [round(x + (k or 1) * 1.32, 3), round(y - .1, 3)]
     if other:
         S.asked = other                                             # and it stays: the camera doesn't bring the other one nearer (action._camera)
         ox, oy = S.at(other)

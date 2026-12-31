@@ -58,6 +58,9 @@ def meant(x, place):
         acts = drop(("tap",))
         still()
         acts.insert(0, act(do="open", to="door", way=way))
+    elif FANS.search(deed):                                         # before "one flat hand", which put it on the chest (scoreboard 2, cartoon 33, shot 8)
+        acts = drop(GENTLE)
+        mine = [a for a in acts if a["who"] == who and not a.get("kept")]
     elif OWN_HAND.search(deed) or OWN_CLOTHES.search(said) and all(a["do"] in GENTLE + PULLS for a in mine):
         acts = drop(GENTLE + PULLS)
         still()

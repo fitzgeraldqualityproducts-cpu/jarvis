@@ -34,6 +34,8 @@ HE_FALLS = re.compile(r"\b(?:you|he|she|gus) (?:\w+ )?(?:falls?|fell|trips?|coll
 TOOLS = ("hammer", "pan", "knife", "megaphone", "slipper", "bucket", "rubber stamp", "remote", "bottle")
 
 
+PAPERY = re.compile(r"\b(?:note|letter|paper|sheet|contract|ticket|bill|receipt|lease|photo|picture|card|form|flyer|list)\b", re.I)
+RIPS = re.compile(r"\b(?:rips?|ripped|ripping|tears?|tore|tearing|shreds?)\b", re.I)
 BACKSIDE = re.compile(r"\b(?:on|slaps|pats|rubs|feels|smacks|grabs) (?:to )?(?:his|her|their|your|gus's) (?:own )?(?:[\w-]+ ){0,2}(?:backside|butt|bottom|ass|rear)\b", re.I)
 
 
@@ -57,6 +59,11 @@ def meant(x):
             c["holds"], to = None, a["who"]
         if c and to == a["who"] and a.get("part") != "backside" and BACKSIDE.search(f"{x.get('deed') or ''} {x.get('touch') or ''}") and a["do"] in ("slap", "pat", "feel", "rub", "tap", "scratch"):
             a = dict(a, part="backside")                            # his knee got it (cartoon 33, shot 32)
+        sheet = next((a.get(k) for k in ("to", "what") if PAPERY.search(str(a.get(k) or ""))), None)
+        if c and sheet and a["do"] in ("smash", "break", "hit", "tear off", "pull", "tap") and RIPS.search(said):      # ripped in two and not smashed: a whole sheet with a crack lay on the ground (scoreboard 2, cartoon 33, shot 37)
+            a = dict(a, do="snap", what="paper", to=None, ends="breaks", **{"with": None})
+            if c.get("holds") and PAPERY.search(c["holds"]):
+                c["holds"] = "paper"
         if a["do"] == "peek out" and a["who"] == "gus" and re.search(r"\bGus\b", x.get("shows") or "") and not GUS_IN_HOLE.search(x["shows"]):
             continue                                                # he stands beside it, somebody else is in it (cartoon 56, shot 11: he was stuck there for five shots)
         if a["do"] == "push" and to == "wall" and re.search(r"\bback (?:out of|through|into)\b", text):
@@ -250,6 +257,37 @@ def shut_out(S, a, t, end):
     S.look(who, (0, [*S.cast[others[0]]["at"], 1.45]))
     S.shake = S.shake or a["do"] == "slam"
     S.see += [(x - .5, y, 2.05), (x + .5, y, .1)]
+    return True
+
+
+SHUTS_BEHIND = re.compile(r"\b(?:shuts?|closes?|closed|falls? shut|clicks?|swings?|slams?)\b[^.]{0,30}\bbehind (?:him|her|you|them|gus|his back|her back|your back)\b|\b(?:swings?|falls?|clicks?) shut (?:on its own|by itself)\b", re.I)
+
+
+def shuts_behind(S, a, t, end):
+    """The door falls shut behind somebody who has come out: they stand before it with their back to it and hear it click. She bent down to the handle and shut herself out (scoreboard 2, cartoon 37, shots 11 and 17)."""
+    from builder import action
+    who = a["who"]
+    if a["do"] not in ("close", "slam") or who not in S.cast or not S.wall or S.wall["kind"] != "door" or not SHUTS_BEHIND.search(told(S.shot)):
+        return False
+    x, y = S.wall["x"], action.WALL_Y
+    S.wall["open"] = 78
+    shut = t + max(.6, min(end - t - .7, (end - t) * .5))
+    S.event("door", shut - .4, "open", was=78, deg=0, secs=.4, slam=a["do"] == "slam")
+    c = S.cast[who]
+    for k in ("beats", "next"):
+        c.pop(k, None)
+    S.go(who, [[0, x + .34, y - .62, 4], [S.n, x + .34, y - .62, 4]])
+    for s, k in (("R", -1), ("L", 1)):                              # stiff, the hands up at the click
+        if not S.has.get(who):
+            S.hand(who, s, (shut, None), (min(S.n - .02, shut + .16), action._b(k * .36, -.34, 1.16)), (S.n, action._b(k * .34, -.34, 1.12)))
+    S.beats(who)["lean"] = [[0, .04], [round(shut, 3), .04], [round(min(S.n - .01, shut + .14), 3), -.16], [S.n, -.06]]
+    c["then"] = ["shocked", round(shut, 2)]
+    S.look(who, (0, "camera"))
+    S.contacts.append({"t": round(shut, 3), "who": who, "with": "R", "what": "door", "at": None, "own": True})
+    for i, w in enumerate(w for w in S.cast if w != who and not {"root", "seat", "ride"} & set(S.cast[w].get("beats") or {})):
+        S.cast[w].update(at=[round(x - .82 - .62 * i, 3), round(y - .75, 3)], turn=48)
+        S.see += [(x - .95 - .62 * i, y - .75, 1.7)]
+    S.see += [(x - .5, y, 2.05), (x + .62, y - .6, .1), (x + .34, y - .6, 1.7)]
     return True
 
 
