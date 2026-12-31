@@ -71,3 +71,64 @@ def test_what_burns_at_the_window_burns_behind_the_glass():
     assert o["wall"]["kind"] == "window" and not any(p["kind"] == "pizza" for p in o["props"])
     fire = next(p for p in o["props"] if p["kind"] == "fire")
     assert fire["at"][1] > .95 and _who(o, "gus")["at"][0] < o["wall"]["x"] - .5
+
+
+def test_no_drawing_function_hides_a_builder_it_calls():
+    """A local "box" in act_out() hid the function box(): a bucket of ice couldn't be drawn, and the brother offered nothing (scoreboard 2, cartoon 33, shot 25)."""
+    import ast
+    from pathlib import Path
+    tree = ast.parse((Path(stage.__file__).parent / "blender_worker.py").read_text(encoding="utf-8"))
+    top = {n.name for n in tree.body if isinstance(n, ast.FunctionDef)}
+    for f in (n for n in tree.body if isinstance(n, ast.FunctionDef)):
+        own = {x.id for x in ast.walk(f) if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Store)}
+        calls = {x.func.id for x in ast.walk(f) if isinstance(x, ast.Call) and isinstance(x.func, ast.Name)}
+        assert not own & calls & top, f.name
+
+
+# ---- the second scoreboard: why the big jokes didn't read (2026-12-31)
+def test_an_arm_that_jabs_goes_to_where_somebody_is():
+    for spot, mirror in (("right", True), ("left", None)):
+        x, = carried(shot("whoever did it pays!", [person("wife", does="tell off", looks="gus"), person("gus", spot)]), place="living_room")
+        assert _who(drawn(x, "living_room"), "wife").get("mirror") is mirror
+
+
+def test_who_fans_himself_does_not_pat_his_chest():
+    x, = carried(shot("and say, me? I'm boiling!", [person("gus")], deed="fans his face fast with one flat hand, with a big fake grin"), place="living_room")
+    assert not x["action"] and x["cast"][0]["does"] == "fan"
+
+
+def test_a_note_that_is_ripped_is_in_two_halves():
+    x, = carried(shot("so she rips it up,", [person("wife", holds="paper")], acts=[{"who": "wife", "do": "smash", "to": "note", "ends": "breaks"}]), place="street")
+    assert (x["action"][0]["do"], x["action"][0]["what"]) == ("snap", "paper")
+
+
+def test_what_was_under_the_hoodie_falls_out_of_it_and_not_out_of_the_hand():
+    x, = carried(shot("And the remote falls out of your hoodie.", [person("gus", belly="remote")], acts=[{"who": "gus", "do": "drop", "what": "remote"}]), place="street")
+    x["cast"][0]["belly"] = "remote"
+    remote = thing(drawn(x, "street"), "remote")
+    assert remote["inside"] == "gus" and not any(e["do"] == "held" for e in remote["events"])
+
+
+def test_a_bath_is_seen_from_above_the_rim():
+    x, = carried(shot("I've never felt better!", [person("gus")], acts=[{"who": "gus", "do": "lie", "to": "bathtub", "kept": True}]), place="bathroom")
+    assert drawn(x, "bathroom")["camera"].get("above", 0) > .5
+
+
+def test_a_door_that_shuts_behind_her_is_behind_her():
+    x, = carried(shot("and her door clicks shut behind her.", [person("neighbor", "front door"), person("gus", "right")], acts=[{"who": "neighbor", "do": "close", "to": "door"}]), place="street")
+    o = drawn(x, "street")
+    she = _who(o, "neighbor")
+    assert abs(she["beats"]["root"][-1][3]) < 20 and she["beats"]["root"][-1][2] < thing(o, "door")["at"][1] - .4
+    assert any(e["do"] == "open" and e["deg"] == 0 for e in thing(o, "door")["events"])
+
+
+def test_up_to_the_neck_wins_over_a_push_at_the_pile():
+    x, = carried(shot("the boxes are up to your neck,", [person("gus")], acts=[{"who": "gus", "do": "push", "to": "boxes"}]), place="living_room")
+    assert x.get("buried") == "gus" and not x["action"]
+
+
+def test_who_walks_in_stops_before_the_others():
+    x, = carried(shot("In walks her son with his pillow,", [person("brother", does="walk", holds="pillow", facing="left", size="big"), person("gus", "left")]), place="living_room")
+    o = drawn(x, "living_room")
+    rows = _who(o, "brother")["beats"]["root"]
+    assert rows[0][1] > rows[-1][1] > _who(o, "gus")["at"][0] + .8
