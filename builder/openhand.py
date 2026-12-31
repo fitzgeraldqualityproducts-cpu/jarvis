@@ -140,6 +140,11 @@ def meant(x, world, place, before=None):
     return dict(x, cast=cast, **more, **({"action": acts} if acts or "action" in x else {}))
 
 
+def done(shot):
+    """Do the hands do something here that stands in the shot itself and not among its actions? Such a shot counts as one where something is done, and is looked at more than once."""
+    return any(shot.get(k) for k in ("prays", "gasps", "flings", "roars")) or bool(shot.get("palms") and not shot["palms"].get("still"))
+
+
 def action_ways():
     return ("run", "walk", "sneak", "stomp", "strut", "limp", "zombie walk")
 

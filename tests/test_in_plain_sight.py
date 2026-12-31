@@ -30,9 +30,9 @@ def test_a_face_behind_somebody_else_is_noticed_and_they_step_apart():
 
 def test_an_arm_across_the_mouth_counts():
     x, = carried(shot("and she'll get you another one, only bigger.", [person("wife", "left"), person("gus")]), place="living_room")
-    got = judged(x, {"wife": sees([-.9, -.4]), "gus": sees([-.1, .5], shut=.5, by="who wife"), "": {}})
+    got = judged(x, {"wife": sees([-.7, -.4]), "gus": sees([-.1, .5], shut=.5, by="who wife"), "": {}})
     assert any("in front of gus's face" in r[0] for r in got)
-    assert not judged(x, {"wife": sees([-.9, -.4]), "gus": sees([-.1, .5]), "": {}})
+    assert not judged(x, {"wife": sees([-.7, -.4]), "gus": sees([-.1, .5]), "": {}})
 
 
 def test_who_turns_their_back_on_us_turns_round():

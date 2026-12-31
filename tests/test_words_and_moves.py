@@ -49,3 +49,47 @@ def test_the_couch_of_the_room_is_not_missing():
     assert basics.wants(x) == ["couch"]
     out = basics.judge(x, {"set": "living_room", "cast": [], "camera": {}}, {"": {}}, [])
     assert not any("couch" in r[0] for r in out)
+
+
+def test_the_exam_can_hold_the_pictures_against_the_long_description_too(tmp_path, monkeypatch):
+    from builder import ask, exam, make, preview
+    monkeypatch.setattr(exam, "cases", lambda only=None: [("c", {"title": "t", "scenes": []}, [1])])
+    x = {"say": "a", "deed": "nods", "full": "nods and waves", "cast": [], "things": [], "camera": {}, "kind": "action"}
+    monkeypatch.setattr(exam, "shots", lambda *a, **k: [dict(x)])
+    monkeypatch.setattr(exam, "unknown", lambda *a, **k: "")
+    monkeypatch.setattr(exam, "judge", lambda x, wrong, faults, failed: {"performed": [wrong] if wrong else [], "clean": []})
+    monkeypatch.setattr(make, "rehearse", lambda xs, work: (xs, 0))
+    monkeypatch.setattr(preview, "stills", lambda xs, work, beat: (["f"], {}))
+    monkeypatch.setattr(ask, "room", lambda: (True, ""))
+    asked = []
+
+    def look(xs, pictures, work, name):
+        asked.append(xs[0]["deed"])
+        return ({1: "no wave"} if "waves" in xs[0]["deed"] else {}), None, {}
+    monkeypatch.setattr(preview, "look", look)
+    out = exam.run(tmp_path, beat=lambda m: None, full=True)
+    assert asked == ["nods", "nods and waves"]
+    assert out["counts"]["both"] == [1, 1] and out["counts_full"]["both"] == [0, 1] and "wobble" not in out
+    asked.clear()
+    assert "counts_full" not in exam.run(tmp_path, beat=lambda m: None) and asked == ["nods"]
+
+
+def test_whoever_does_it_comes_in_from_the_edge_of_the_picture():
+    from builder import basics
+    row = lambda a, b: {"in": 1, "free": 1, "cut": 0, "span": [a, b], "half": 1.6}      # noqa: E731
+    shot = {"doer": "gus", "say": "You won!", "cast": [{"who": "gus"}, {"who": "wife"}], "things": [], "camera": {"shot": "wide", "move": "still", "on": "gus"}, "must": {"people": ["gus"]}}
+    order = {"cast": [{"who": "gus", "does": "cheer"}, {"who": "wife", "does": "stand"}], "camera": {}, "props": []}
+    fix = basics._inward(shot, {"gus": row(-.9, -.6), "wife": row(.1, .4)}, order, set(), ["gus"])
+    assert fix and fix["slide"] < -.5
+    must = basics._inward(shot, {"gus": row(-.9, -.6), "wife": row(.5, .8)}, order, set(), ["gus", "wife"])
+    assert must and fix["slide"] < must["slide"] < 0, "only as far as there is room for the one who has to be seen too"
+    assert basics._inward(shot, {"gus": row(-.9, -.6), "wife": row(.6, .93)}, order, set(), ["gus", "wife"]) is None
+    assert basics._inward(shot, {"gus": row(-.2, .2), "wife": row(.6, .9)}, order, set(), []) is None
+    assert any(basics.QUIET in t for t, *_ in basics.judge(shot, order, {"gus": row(-.9, -.6), "wife": row(.1, .4)}, None))
+
+
+def test_hands_on_the_own_body_count_as_something_done():
+    from builder import exam, openhand
+    x = {"palms": {"who": "gus", "part": "mouth", "hands": 2, "pats": False, "still": False}, "action": []}
+    assert exam.asks(x) and openhand.done(x)
+    assert not exam.asks({"palms": dict(x["palms"], still=True), "action": []})
