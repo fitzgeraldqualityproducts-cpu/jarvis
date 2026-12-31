@@ -31,7 +31,7 @@ ALONE = ("explode", "run over", "land on", "drive through", *relations.ALONE)   
 SIZES = {"notice": (.54, .02, .36, 0), "sign": (.56, .04, .84, .42), "paper": (.36, .02, .44, .16), "phone": (.08, .02, .15, 0), "remote": (.07, .03, .2, .03), "hammer": (.27, .13, .44, .07), "pan": (.27, .45, .05, .02),
          "bottle": (.09, .09, .35, .17), "glass": (.08, .08, .2, .1), "vase": (.25, .25, .37, .18), "pillow": (.52, .2, .36, .18), "bucket": (.25, .25, .22, .11), "cake": (.3, .3, .25, .12), "pizza": (.4, .4, .03, .02), "pizza slice": (.36, .04, .3, 0), "money": (.18, .1, .04, .02),
          "slipper": (.14, .32, .1, .03), "cookie": (.16, .16, .03, .01), "knife": (.03, .04, .3, .07), "duck": (.25, .3, .28, .14), "cat": (.3, .45, .45, .22), "dog": (.35, .5, .5, .25), "clock": (.28, .12, .36, .17),
-         "cone": (.5, .5, .2, .1), "parcel": (.42, .34, .32, .16), "boxes": (.6, .5, .9, .45), "pizza boxes": (.45, .45, .6, .3), "printer": (.8, .6, 1.0, .5), "tv": (1.15, .42, 1.16, .58), "toilet": (.5, .75, .85, .42), "bathtub": (1.9, .94, .6, .3),
+         "cone": (.5, .5, .2, .1), "parcel": (.42, .34, .32, .16), "boxes": (.6, .5, .9, .45), "box wall": (1.3, .45, 1.75, .9), "pizza boxes": (.45, .45, .6, .3), "printer": (.8, .6, 1.0, .5), "tv": (1.15, .42, 1.16, .58), "toilet": (.5, .75, .85, .42), "bathtub": (1.9, .94, .6, .3),
          "chair": (.7, .7, 1.1, .5), "stool": (.42, .42, .55, .28), "couch": (2.0, .85, .9, .45), "bed": (2.05, 1.0, .9, .4), "toast": (.14, .05, .14, .07), "megaphone": (.25, .4, .25, 0), "ladder": (.5, .3, 2.0, 1.0),
          "door": (.94, .08, 2.06, 1.0), "window": (.98, .1, .82, 1.36), "wall": (2.0, .1, 2.2, 1.35), "screen": (.6, .1, .5, .2), "fridge": (.78, .72, 1.9, .95), "water cooler": (.36, .36, 1.45, .7), "table": (.92, .92, .39, .2), "counter": (1.8, .66, .92, .46),
          "car": (2.3, 1.06, 1.05, .5), "police car": (2.3, 1.06, 1.12, .5), "truck": (3.6, 1.3, 1.85, .9), "thermostat": (.42, .07, .46, 0), "fingers": (.1, .04, .14, .05), "hand": (.18, .2, .2, .05), "curtain": (1.6, .2, 2.2, 1.2)}
@@ -1227,11 +1227,13 @@ def _in_wall(S, spots):
 
 
 def _add(S, w, spots, place):
-    from builder import meals
+    from builder import blocked, meals
     if w["kind"] in S.objects:
         return S.objects[w["kind"]]
     at, rot = _put_there(S, w, spots, place, None) if w["kind"] != "hole" or w.get("spot") != "wall" else (_in_wall(S, spots), (0, 0, 0))
     o = S.objects[w["kind"]] = {"kind": w["kind"], "at": [round(v, 3) for v in at], "rot": list(rot), "size": w.get("size") or 1.0, "color": w.get("color") or "", "text": w.get("text") or "", "events": []}
+    if w["kind"] == "box wall" and S.wall and not o["events"]:      # right in front of the door (blocked.py)
+        o["at"] = blocked.spot(S)
     if w.get("spot") == "fridge" and place == "kitchen" and size(w["kind"])[2] < .6 and not w.get("held"):
         o["cold"], o["at"] = True, [2.33, 1.45, .72]
     if w["kind"] in WALLED or w["kind"] in ("tv", "toilet", "bathtub", "notice"):
@@ -1626,6 +1628,7 @@ def direct(order, shot, seconds, spots, place):
     _camera(S, order, dict(shot, fix={}, view=None) if shot.get("street_clock") else shot, acts, place)
     aimed.framed(S, order, shot)
     goeson.framed(S, order, shot)
+    blocked.framed(S, order, shot, acts)
     return order
 
 

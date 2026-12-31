@@ -45,6 +45,9 @@ def meant(x, world, place, after=None):
     for a in acts:
         if a.get("do") != "eat" or a.get("what") not in perform.FOOD or a.get("kept") or a.get("who") not in here:
             continue
+        has_on = next((c["who"] for c in cast if c.get("wears") == a["what"] and c["who"] != a["who"]), None)
+        if has_on and not world.get(a["what"]):                     # the plan says whose head the cake is on: that's the one she eats, not a second one (story 68)
+            action._entry(world, a["what"], place, on=has_on, spot="head")
         if hangs and a["what"] in ("pizza", "pizza slice"):
             a.update(what="pizza slice", hangs=True)
         same = next((b for b in (after or {}).get("action") or [] if b.get("do") == "eat" and b.get("what") == a["what"] and b.get("who") == a["who"]), None)

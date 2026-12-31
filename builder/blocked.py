@@ -30,21 +30,23 @@ def _a_pile(kind):
 def settled(scenes):
     """Boxes piled up in front of a door stay there in every shot of that room, until they come down."""
     from builder import relations
-    out, up = [], {}
+    out, up, gifts = [], {}, any(GIFTS.search(x.get("say") or "") for s in scenes for x in s["shots"])
     for s in scenes:
         shots = []
         for x in s["shots"]:
             words, place = told(x), s["place"]
             if TOPPLES.search(x.get("say") or "") or place in (x.get("gone") or []):
-                up.pop(place, None)
-            elif relations.inside(place) and PILE.search(words) and IN_WAY.search(words) and DOOR.search(words) and place != "bathroom":
+                if up.pop(place, None):
+                    x = dict(x, gone=[*(x.get("gone") or []), "box wall"])
+            elif relations.inside(place) and PILE.search(words) and IN_WAY.search(words) and DOOR.search(words) and place != "bathroom" or any(t["kind"] == "box wall" for t in x["things"]):
                 new = place not in up
-                up[place] = {"gifts": bool(GIFTS.search(words)) or (up.get(place) or {}).get("gifts", False)}
+                up[place] = {"gifts": gifts}
                 x = dict(x, walled=dict(up[place], new=new))
             if place in up and not x.get("walled"):
                 x = dict(x, walled=dict(up[place]))
             if x.get("walled"):                                     # the plan's own tower of them, somewhere else in the room, is this one
-                x["things"] = [t for t in x["things"] if not _a_pile(t["kind"])]
+                x["things"] = [t for t in x["things"] if not _a_pile(t["kind"])] + [{"kind": "box wall", "spot": "back", "size": 1.0, "color": "#d8382c" if gifts else "#c89355", "text": "", "enters": "", "before": 1.0, "start": 0}]
+                x["action"] = [dict(a, to="box wall") if a.get("to") and _a_pile(a["to"]) else a for a in x.get("action") or []]
             shots.append(x)
         out.append(dict(s, shots=shots))
     return out
@@ -102,6 +104,17 @@ def _door(S):
     return S.objects.get("door") or action._add(S, action._entry({}, "door", S.place), {}, S.place)
 
 
+def spot(S):
+    return [S.wall["x"], round(action.WALL_Y - DEEP / 2 - .06, 3), 0]
+
+
+def framed(S, order, shot, acts):
+    """The first look at it has all of it, the top of the door and whoever stands beside it."""
+    if (shot.get("walled") or {}).get("new") and S.wall and S.wall["kind"] == "door" and S.cast and not any(not a.get("kept") for a in acts):
+        xs = [S.wall["x"] - WIDE / 2, S.wall["x"] + WIDE / 2, *(c["at"][0] + k for c in S.cast.values() for k in (-.5, .4))]
+        order["camera"] = {**order["camera"], "shot": "act", "move": "still", "on": [round((min(xs) + max(xs)) / 2, 3), .3, 1.0], "angle": 0, "back": round(max(3.4, (max(xs) - min(xs)) * 1.75), 3), "side": 0, "past": None, "to": None, "level": 0, "over": 0, "up": 0}
+
+
 def after(S, order, shot):
     if not S.wall or S.wall["kind"] != "door":
         return
@@ -136,7 +149,9 @@ def after(S, order, shot):
         S.shake = True
     wall = shot.get("walled")
     if wall and not shot.get("locked"):
-        order["box_wall"] = {"at": [x, round(y - DEEP / 2 - .06, 3), 0], "gifts": wall["gifts"], "size": [WIDE, DEEP, HIGH]}
+        order["props"] = [p for p in order["props"] if p["kind"] != "box wall"]
+        if "box wall" not in S.objects:
+            action._add(S, dict(action._entry({}, "box wall", S.place), color="#d8382c" if wall["gifts"] else "#c89355"), {}, S.place)
         for i, c in enumerate(c for c in S.cast.values() if not {"root", "seat", "ride"} & set(c.get("beats") or {})):
             if abs(c["at"][0] - x) < .95 and (wall.get("new") or c["at"][1] > -.2):      # beside it, so it's seen whole
                 c["at"] = [round(x + (-1.0 if x > 0 else 1.0) * (1 + .6 * i), 3), min(.15, c["at"][1])]

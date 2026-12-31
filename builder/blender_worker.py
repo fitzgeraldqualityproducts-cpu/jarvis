@@ -1652,25 +1652,26 @@ def megaphone(at, parent=None, rot=(0, 0, 0), color="#e8402f"):
     return e
 
 
-def box_wall(x):
+def box_wall(at, parent=None, rot=(0, 0, 0), color="#c89355"):
     """Boxes or presents piled up right in front of a shut door, nearly as high as the door (blocked.py)."""
-    (wide, deep, high), e, r = x["size"], empty(x["at"]), random.Random(4)
-    paint = ("#d8382c", "#2f6fd0", "#f2b632", "#3fa866", "#8a4fc0") if x.get("gifts") else ("#c89355", "#b98044", "#d3a468")
+    wide, deep, high, gifts, e, r = 1.3, .45, 1.75, color == "#d8382c", empty(at, parent, rot), random.Random(4)
+    paint = ("#d8382c", "#2f6fd0", "#f2b632", "#3fa866", "#8a4fc0") if gifts else ("#c89355", "#b98044", "#d3a468")
     rows, z, k = 5, 0, 0
     for row in range(rows):
         many, h = 3 if row % 2 == 0 else 2, high / rows
         for i in range(many):
             w = wide / many
             at, c = ((i - (many - 1) / 2) * w + r.uniform(-.015, .015), r.uniform(-.03, .03), z + h / 2), paint[k % len(paint)]
-            b = _is(box((w - .015, deep - r.uniform(0, .06), h - .01), at, mat(c, .7), e, (0, 0, r.uniform(-.05, .05)), .014), "box wall")
-            tape = mat("#fff3dc" if x.get("gifts") else "#e8cf9f", .5)
-            for size, off in (((.06, deep + .01, h - .004), 0), *((((w - .01, deep + .01, .05), 0),) if x.get("gifts") else ())):
+            box((w - .015, deep - r.uniform(0, .06), h - .01), at, mat(c, .7), e, (0, 0, r.uniform(-.05, .05)), .014)
+            tape = mat("#fff3dc" if gifts else "#e8cf9f", .5)
+            for size, off in (((.06, deep + .01, h - .004), 0), *((((w - .01, deep + .01, .05), 0),) if gifts else ())):
                 box(size, (at[0] + off, at[1], at[2]), tape, e, bevel=.003)
-            if x.get("gifts"):
+            if gifts:
                 for s in (-1, 1):
                     ball((.055, .03, .035), (at[0] + s * .05, at[1] - deep / 2 - .02, at[2] + .02), tape, e, (0, s * .5, 0), seg=16)
             k += 1
         z += h
+    return e
 
 
 def boxes(at, parent=None, rot=(0, 0, 0), color="#c89355"):
@@ -2355,7 +2356,7 @@ def hallway(shot, spec):
 
 # what stands or lies somewhere: (maker, natural colour)
 THINGS = {"desk phone": desk_phone, "bottle": bottle, "glass": glass, "slipper": slipper, "bucket": bucket, "phone": phone, "pan": pan, "hammer": hammer, "pizza": pizza, "pizza slice": pizza_slice,
-          "money": money, "cake": cake, "sign": sign, "boxes": boxes, "parcel": parcel, "pizza boxes": pizza_boxes, "ladder": ladder, "cat": cat, "duck": duck, "hole": hole, "car": car,
+          "money": money, "cake": cake, "sign": sign, "boxes": boxes, "box wall": box_wall, "parcel": parcel, "pizza boxes": pizza_boxes, "ladder": ladder, "cat": cat, "duck": duck, "hole": hole, "car": car,
           "police car": police_car, "truck": truck, "toast": toast, "paper": paper, "screen": screen, "printer": printer,
           "megaphone": megaphone, "dog": dog, "beam": beam, "cookie": cookie, "chair": chair, "clock": clock, "thermostat": thermostat, "bed": bed, "knife": knife,
           "curtain": curtain, "notice": notice, "remote": remote, "vase": vase, "fingers": fingers, "hand": hand, "cone": cone, "stool": stool, "tv": tv, "toilet": toilet, "bathtub": bathtub, "couch": loose_couch, "table": lambda *a, **k: coffee_table(*a, **k), "fridge": fridge, "water cooler": water_cooler, "pillow": pillow}
@@ -4476,8 +4477,6 @@ def build(shot, job):
             burst(x["at"], x["t"], n)
         else:
             blast(x["at"], x["t"], n)
-    if shot.get("box_wall"):
-        box_wall(shot["box_wall"])
     for x in shot.get("stars") or []:
         stars(people[x["who"]], x["t"], n)
     if shot.get("hearts"):
