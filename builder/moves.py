@@ -267,10 +267,17 @@ def _tucked(S, who):
         S.beats(who).pop("R", None), S.beats(who).pop("L", None)
         S.hand(who, "L", (0, action._b(.38, -.2, .85)), (S.n, action._b(.38, -.2, .85)))
         return
-    if kind not in S.objects or action._grip(S, who, kind, "R")[0] != "both" or action.size(kind)[2] > .5:
+    if kind not in S.objects or action._grip(S, who, kind, "R")[0] != "both" or action.size(kind)[2] * S.objects[kind]["size"] > .8:
         return
     mid = action.size(kind)[3] * S.objects[kind]["size"]
     S.objects[kind]["events"] = [e for e in S.objects[kind]["events"] if e.get("by") != who]
+    if action.size(kind)[2] > .5:                                   # too big for under the arm: it hangs from the left hand at the side, like a suitcase (cartoon 71, shot 29: it went up in front of his face with the hand that scratched)
+        high = action.size(kind)[2] * S.objects[kind]["size"]
+        S.event(kind, 0, "held", by=who, hand="L", mode="up", yaw=1.5708, off_by=[0, 0, -high - .02])
+        for s in ("R", "L"):
+            S.beats(who).pop(s, None)
+        S.hand(who, "L", (0, action._b(.4, -.06, .8)), (S.n, action._b(.4, -.06, .8)))
+        return
     S.event(kind, 0, "held", by=who, hand="L", mode="up", off_by=[.02, .02, -mid])
     for s in ("R", "L"):
         S.beats(who).pop(s, None)

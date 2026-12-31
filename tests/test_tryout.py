@@ -183,3 +183,28 @@ def test_in_a_car_one_sits_inside_and_it_drives_off_with_them_when_the_words_say
         c = next(c for c in o["cast"] if c["who"] == "gus")
         assert ("seat" in c["beats"]) == sits
         assert any(e["do"] == "drive" for t in o["objects"] if t["kind"] == "car" for e in t["events"]) == moves_
+
+
+# ---- lessons from cartoon 71
+def test_pressed_to_the_chest_it_comes_up_under_the_chin_with_both_arms_around_it():
+    o = _order("clutch")
+    hands = {s: [k[1]["b"] for k in _hand(o, "gus", s) if "b" in k[1]] for s in "RL"}
+    assert max(b[2] for b in hands["R"]) > 1.05, "up at the chest, not carried in front of the belly"
+    assert min(abs(b[0]) for b in hands["R"][1:]) < .12, "the arms go around it"
+    assert max(b[0] for b in hands["R"][1:]) - min(b[0] for b in hands["R"][1:]) > .1, "and it's rocked"
+
+
+def test_a_thing_too_big_for_under_the_arm_hangs_at_the_side_when_a_hand_goes_to_the_head(monkeypatch):
+    from builder import action
+    was = action.size
+    monkeypatch.setattr(action, "size", lambda kind: (.63, .22, .58, .29) if kind == "parcel" else was(kind))      # as big as the suitcase the PC drew
+    place, say, cast, things, act = tryout.cases()["scratch head, parcel in the hands"]
+    cam = {"shot": "medium", "move": "still", "on": None}
+    first = {"cast": [dict(cast[0], holds=None)], "things": [{"kind": "parcel", "spot": "right"}], "action": [{"who": "gus", "do": "pick up", "what": "parcel"}], "camera": cam, "say": "You pick up the parcel."}
+    shots = [dict(stage.tidy(dict(q), place), say=q["say"]) for q in (first, {"cast": cast, "things": things, "action": [act], "camera": cam, "say": say})]
+    x = stage.carry([{"place": place, "night": True, "shots": shots}])[0]["shots"][1]
+    o = stage.order(x, place, True, 3.0, "out")
+    held = [e for t in o["objects"] if t["kind"] == "parcel" for e in t["events"] if e["do"] == "held"]
+    assert held and all(e["hand"] == "L" for e in held), "in the other hand: it doesn't go up with the one that scratches"
+    assert held[-1]["off_by"][2] < -.5, "hanging from it"
+    assert max(k[1]["b"][2] for k in _hand(o, "gus", "R") if "b" in k[1]) > 1.5
