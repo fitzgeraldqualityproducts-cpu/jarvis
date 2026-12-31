@@ -25,6 +25,7 @@ def told(x):
 
 def settled(scenes):
     """The same scenes. Each shot says in "worn" who has which label on them when it begins."""
+    scenes = [dict(s, shots=[said_on_it(x) for x in s["shots"]]) for s in scenes]
     rows = [x for s in scenes for x in s["shots"]]
     main = next((words(a.get("text")) for x in rows for a in x.get("action") or [] if a["do"] == "attach" and a.get("what") in ("notice", "tag") and a.get("to") in _folk() and words(a.get("text"))), "")
     if not main:
@@ -37,6 +38,20 @@ def settled(scenes):
             shots.append(x)
         out.append(dict(s, shots=shots))
     return out
+
+
+IT_SAYS = re.compile(r"\b(?:it|paper|note|letter|sheet|card|page|ticket)(?:'s| is)? (?:just |only |all )?(?:says?|saying|reads?),? ([A-Za-z0-9$'][\w$' ]{1,22}?)[.!?,]?$", re.I)
+
+
+def said_on_it(x):
+    """"And it says Hawaii": then that is what stands on the sheet, not lines too small to read (scoreboard 3, cartoon 33, shot 36)."""
+    from builder import lasting
+    m = IT_SAYS.search((x.get("say") or "").strip())
+    if not m or len(m.group(1).split()) > 3:
+        return x
+    text = m.group(1).strip().upper()
+    fill = lambda q, k: dict(q, text=text) if (q.get(k) in SHEETS or lasting.A_NOTE.search(str(q.get(k) or ""))) and not str(q.get("text") or "").strip() else q      # noqa: E731
+    return dict(x, cast=[fill(c, "holds") for c in x["cast"]], things=[fill(t, "kind") for t in x["things"]], **({"action": [fill(a, "what") for a in x["action"]]} if x.get("action") else {}))
 
 
 def _folk():

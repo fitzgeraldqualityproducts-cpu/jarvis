@@ -805,7 +805,7 @@ def _play(cast, props, shot, seconds, spots):
 
 
 def order(shot, place, night, seconds, out, seed=0):
-    from builder import hauling, meals, stays
+    from builder import hauling, having, meals, stays
     made = meals.tables(_acted_order(shot, place, night, seconds, out, seed), shot)
     if shot.get("emptied"):                                         # everything was carried out of it (cartoon 60, shots 30 to 35)
         made["without"] = sorted({*(made.get("without") or []), *hauling.ROOM_THINGS})
@@ -813,9 +813,12 @@ def order(shot, place, night, seconds, out, seed=0):
         made["without"] = sorted({*(made.get("without") or []), *shot["gone"]})
     if shot.get("road_cone"):
         made["road_cone"] = True
+    if shot.get("party") and any(p["kind"] == "crowd" for p in made["props"]):
+        made["party"] = True
     hauling.unsaid(made, shot)
     stays.pages(made, shot)
     stays.walks_by(made, shot)
+    having.framed(made, shot)
     return made
 
 

@@ -124,6 +124,14 @@ def reach(S, who, how, t, end):
         ox, oy = S.at(other)
         S.see.append((ox, oy, 1.5 * S.h(other)))
     low = -.22 if other and (S.cast[other].get("knelt") or S.cast[other]["does"] in ("kneel", "sit")) else 0      # not into the face of who is on their knees
+    seat = (c.get("beats") or {}).get("seat") or {}
+    if how == "palm" and seat.get("kind") == "tub":                 # stretched out on the couch: the arm goes out over the knees to whoever stands at the feet
+        sx, sy, _ = seat["at"]
+        rows, v, i = [(u, action._w(sx + .82, sy - .2, 1.12))], u + .3, 0
+        while v < S.n - .1:
+            rows.append((round(v, 3), action._w(sx + .82, sy - .2, 1.2 if i % 2 == 0 else 1.1)))
+            v, i = v + .22, i + 1
+        return "R", 80, rows, {"kind": "hand", "text": how, "yaw": 80}
     if how in ("thumb", "finger"):
         z = 1.3 if how == "thumb" else 1.42
         rows = [(u, action._b(m * .42, -.42, z)), (round(u + .15, 3), action._b(m * .42, -.5, z + .06)), (S.n, action._b(m * .42, -.46, z + .02))]

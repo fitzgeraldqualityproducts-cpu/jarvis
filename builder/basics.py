@@ -53,6 +53,8 @@ def wants(shot):
     """The things in the shot that its words name, when it's meant to show them."""
     if any(a["do"] in ("hide", "snap") for a in shot.get("action") or []):
         return []
+    if shot.get("buried"):                                          # the pile is drawn as the boxes around them
+        shot = dict(shot, world=[w for w in shot.get("world") or [] if "box" not in w["kind"]], things=[t for t in shot["things"] if "box" not in t["kind"]], must=dict(shot.get("must") or {}, things=[k for k in (shot.get("must") or {}).get("things", []) if "box" not in k]))
     mine, cam = stage.learned("thing"), shot["camera"]
     aimed = [t["kind"] for t in shot["things"] if t["spot"] in (cam.get("on"), cam.get("to")) and t["kind"] in stage.HOLDS]      # the camera goes there for it
     if UNSEEN.search(shot["say"]) and shot["cast"]:
