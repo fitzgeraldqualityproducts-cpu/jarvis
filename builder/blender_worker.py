@@ -4430,6 +4430,8 @@ def build(shot, job):
                     made.scale = (.5,) * 3
                 if item == "clock":                                # as big as a face it would hide one
                     made.scale = (.62,) * 3
+                if item == "money" and c.get("rich"):              # all she has is a wad, not one bill (cartoon 38, shot 30)
+                    made.scale = (2.1, 2.1, 5)
                 if p.grab is not None or p.lets_go is not None:
                     loose.append((p, item, made, kw))
         if c.get("cream"):                                     # a cake went in this face: the eyes stay free

@@ -395,6 +395,34 @@ def holds_door(S, who):
     S.see += [(x - .5, action.WALL_Y, 2.05), (ex + .7, ey, 1.75), (ex + .4, ey, .05)]
 
 
+EAR_ON = re.compile(r"\bears? (?:is |are |lies |pressed |flat |right |still )*(?:up )?(?:on|to|against|at) (?:the |his |her |its |that |a )?(?:\w+ ){0,2}?(?:parcel|package|box|present|gift|envelope|bag)\b", re.I)
+
+
+def ear_to_it(S, order, shot):
+    """An ear on the box they hold: it's lifted to the side of the head with both hands. He held it before his stomach, and nobody could tell that he heard it jingle, the last joke of the story (cartoon 37, shot 42)."""
+    if not EAR_ON.search(" ".join(str(shot.get(k) or "") for k in ("say", "deed", "touch"))):
+        return
+    for who, c in S.cast.items():
+        kind = next((k for k, o in S.objects.items() if k in ("parcel", "boxes") and any(e.get("do") == "held" and e.get("by") == who for e in o["events"])), None)
+        if not kind or c.get("was") not in ("listen", None) and c["does"] != "listen" or {"root", "seat", "ride"} & set(c.get("beats") or {}):
+            continue
+        up, y = min(.45, S.n * .25), S.at(who)[1]
+        c.setdefault("beats", {}).pop("R", None), c["beats"].pop("L", None)
+        c["turn"], order["camera"]["angle"] = 8, 6                 # seen from the front, the box beside the face and not before it
+        S.hand(who, "R", (0, action._b(-.4, -.4, 1.0)), (up, action._b(-.8, -.14, 1.4)), (S.n, action._b(-.8, -.14, 1.4)))
+        S.hand(who, "L", (0, action._b(.1, -.42, 1.0)), (up, action._b(-.36, -.42, 1.2)), (S.n, action._b(-.36, -.42, 1.2)))
+        S.objects[kind]["events"] = [dict(e, off_by=[-.06, .08, -.06]) if e.get("do") == "held" and e.get("by") == who else e for e in S.objects[kind]["events"]]      # beside the head, not before the face
+        S.look(who, (0, "camera"))
+        x = S.at(who)[0]
+        S.see += [(x - .7, y, 1.5), (x + .4, y, 1.75), (x, y, .35)]
+        S.touch(up, who, "R", kind, at=(x - .4, y - .3, 1.4))
+        near = sorted((w for w, q in S.cast.items() if w != who and not {"root", "seat", "ride"} & set(q.get("beats") or {})), key=lambda w: abs(S.at(w)[0] - x))
+        for i, w in enumerate(near):                                # the others lean in on the side that is free
+            S.cast[w]["at"] = [round(x + .72 + .5 * i, 3), round(y + .1 + .2 * i, 3)]
+            S.cast[w]["turn"] = -48
+        return
+
+
 def lean_close(S, shot):
     """Bent forward to the other's ear, a hand beside the mouth when it's a whisper."""
     for who, whispers in (shot.get("leans") or {}).items():
@@ -402,7 +430,8 @@ def lean_close(S, shot):
         if not c or {"root", "seat", "ride"} & set(c.get("beats") or {}):
             continue
         x, y = S.at(who)
-        other = min((w for w in S.cast if w != who), key=lambda w: abs(S.at(w)[0] - x), default=None)
+        at = next((q.get("looks") for q in shot.get("cast") or [] if q["who"] == who), None)
+        other = at if at in S.cast and at != who else min((w for w in S.cast if w != who), key=lambda w: abs(S.at(w)[0] - x), default=None)      # to the one they look at: the brother bent down to the wife, right in front of Gus's belly (cartoon 33, shot 20)
         if not other:
             continue
         ox, oy = S.at(other)

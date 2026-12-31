@@ -396,6 +396,51 @@ def _together(order, shot):
             on[0] = round(mid + (on[0] - mid) * most / wide, 3)
         if view in ("wide", "high") and not any(t["kind"] == "crowd" for t in shot["things"]):
             order["camera"]["back"] = round(order["camera"]["back"] * .82, 3)
+    if view in ("two", "wide", "high") and not any(t["kind"] == "crowd" for t in shot["things"]) and isinstance(order["camera"]["on"], list) and not order["camera"].get("up") and not any("raise" in (c["does"], (c.get("next") or [""])[0]) for c in cast):      # no further away than it takes to have them all in: half of the picture was floor and ceiling (cartoon 38, shot 10)
+        need = (max(abs(c["at"][0] - order["camera"]["on"][0] - order["camera"].get("side", 0)) for c in cast) + .32) / (.298 if view == "two" else .337)
+        order["camera"]["back"] = round(min(order["camera"]["back"], max(2.6 if view == "two" else 3.2, need * (1.08 if view == "two" else 1.3)) / DISTANCE[view]), 3)
+    return order
+
+
+CROWDED = re.compile(r"\b(?:every(?:body|one)|crowd|(?:whole|entire) (?:street|block|town|neighbou?rhood|office|room)|neighbou?rs|people|they all|all of them|guests|mourners|line|queue)\b", re.I)
+
+
+RICH = re.compile(r"\b(?:every (?:last )?(?:\w+ )?(?:cent|penny|dollar)|all (?:of )?(?:her|his|your|their|the|my) (?:money|cash|savings)|life savings|a fortune|(?:wads?|stacks?|piles?|bundles?) of (?:cash|money|bills)|\$? ?\d{1,3},\d{3})", re.I)      # money that has to look like a lot
+BY_FACE = ("gasp", "facepalm", "cry", "laugh", "scream", "yawn", "beg", "plead", "blush", "gulp", "sob", "kiss")
+
+
+def _face_side(order):
+    """Of two who look at each other, the one whose face tells it is seen from the front: the camera is on the other one's side (cartoon 38, shot 10: her hands flew to her cheeks and we saw the back of her head)."""
+    cam, cast = order["camera"], order["cast"]
+    if cam["shot"] not in ("two", "wide", "medium", "high", "low") or abs(cam.get("angle") or 0) < 8 or len(cast) != 2 or any(c.get("beats") for c in cast):
+        return order
+    one, other = sorted(cast, key=lambda c: c["does"] not in BY_FACE)
+    if one["does"] in BY_FACE and other["does"] not in BY_FACE and abs(one["turn"]) > 30 and (one["turn"] < 0) == (cam["angle"] > 0) and (one["at"][0] > other["at"][0]) == (one["turn"] < 0):
+        cam["angle"] = -cam["angle"]
+    return order
+
+
+def _nearer_than_the_crowd(order, shot):
+    """A crowd that only stands there and isn't what the words are about is behind them; the ones it is about are big (cartoon 37, shot 39: three small people who point at each other before a street full of heads)."""
+    if order["camera"]["shot"] in ("wide", "high") and any(p["kind"] == "crowd" and p.get("quiet") for p in order["props"]) and 1 <= len(order["cast"]) <= 3 and not CROWDED.search(str(shot.get("say") or "")):
+        order["camera"]["back"] = round(min(order["camera"]["back"], 1.12), 3)
+    return order
+
+
+def _run_together(order, shot):
+    """Two who walk or run the same way, one after the other, are next to each other and both in the picture: across the road he ran out of it on one side while the old lady came in on the other (cartoon 37, shot 12)."""
+    cast = order["cast"]
+    go = [c for c in cast if _goes(c["does"]) and c["does"] not in ("sneak",)]
+    if len(go) != 2 or len(cast) != 2 or any(c.get("on") or c.get("z") or c.get("beats") for c in go) or go[0]["turn"] * go[1]["turn"] <= 0 or abs(go[0]["at"][0] - go[1]["at"][0]) <= .95:
+        return order
+    if order["camera"].get("move") == "track" or re.search(r"\b(?:chas|follow|after (?:you|him|her|them)\b|behind|away from|catch)", f"{shot.get('say')} {shot.get('deed')}", re.I):
+        return order
+    way = 1 if go[0]["turn"] > 0 else -1
+    ahead, back = sorted(go, key=lambda c: -c["at"][0] * way)
+    mid = (ahead["at"][0] + back["at"][0]) / 2
+    ahead["at"], back["at"] = [round(mid + way * .1, 3), ahead["at"][1]], [round(mid - way * .7, 3), round(ahead["at"][1] + .25, 3)]
+    if isinstance(order["camera"]["on"], list):
+        order["camera"].update(on=[round(mid + way * .1, 3), *order["camera"]["on"][1:]], back=round(min(order["camera"]["back"], 1.15), 3))
     return order
 
 
@@ -735,12 +780,28 @@ def _acted_order(shot, place, night, seconds, out, seed=0):
     if any(k in shot for k in ("action", "world")) and not shot["cast"] and not shot["things"]:      # only the thing itself: a toilet that explodes
         first = next((w["kind"] for w in shot.get("world") or []), None) or next((a["to"] for a in shot.get("action") or [] if a["to"]), None)
         shot = dict(shot, camera=dict(shot["camera"], shot="wide", on=None), things=[_thing({"kind": first or "stool", "spot": "middle"}, spots)])
+    inside = [t for t in shot["things"] if t["spot"] == "window" and t["kind"] in ("smoke", "fire")] if place == "street" and 1 <= len(shot["cast"]) <= 2 and not shot.get("action") else []
+    if inside and shot["camera"]["shot"] not in ("far", "wide", "high"):      # it burns in there: seen through the window right behind whoever stands outside; the pizza lay on the pavement and the smoke was out of the picture (cartoon 37, shot 1)
+        shot = dict(shot, things=[t for t in shot["things"] if t["spot"] != "window"], world=[*(shot.get("world") or []), {"kind": "window", "spot": "back", "state": "whole", "on": None, "held": None}])
+    else:
+        inside = []
     made = _order(shot, place, night, seconds, out, seed)
+    if RICH.search(" ".join(str(shot.get(k) or "") for k in ("say", "deed", "shows"))):
+        for c in made["cast"]:
+            if "money" in (c.get("holds") or {}):
+                c["rich"] = True
     if not (shot.get("action") or shot.get("world") or any(shot.get(k) for k in events.MARKS)):
-        return _smoke_behind(_passes_behind(_together(made, shot)))
+        return _smoke_behind(_passes_behind(_run_together(_nearer_than_the_crowd(_face_side(_together(made, shot)), shot), shot)))
     if all(a.get("kept") for a in shot.get("action") or []):        # nobody does anything to a thing here, whatever they still hold
-        made = _passes_behind(_together(made, dict(shot, action=[])))
+        made = _passes_behind(_run_together(_nearer_than_the_crowd(_face_side(_together(made, dict(shot, action=[]))), shot), shot))
     made = action.direct(made, shot, seconds, spots, place)
+    if inside and (made.get("wall") or {}).get("kind") == "window":
+        x = made["wall"]["x"]
+        made["props"] += [{"kind": k, "at": at, "size": size, "seed": i, "color": "#4a4a4a" if k == "smoke" else "", "start": 0} for i, (k, at, size) in enumerate((("fire", [round(x + .05, 3), 1.12, .95], .62), ("smoke", [round(x + .1, 3), .84, 1.45], .7)))]
+        for i, c in enumerate(made["cast"]):
+            if not c.get("beats"):
+                c["at"], c["turn"] = [round(x - .82 - .62 * i, 3), -.05], 34
+        made["camera"].update(shot="two", on=[round(x - .2 - .3 * (len(made["cast"]) - 1), 3), 0, 1.0], angle=-6, back=.9)
     own, kinds = learned("thing"), {o["kind"] for o in made.get("objects") or []}
     mine = {k: own[k] for k in own if k in kinds}
     if mine:                                                        # a learned thing that takes part in an action needs its recipe too

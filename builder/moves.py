@@ -218,6 +218,8 @@ def _target(S, to, place, k, far, part=None, reference=.74, belly=True):
         if seat and seat["kind"] in ("sit", "tub"):                 # they sit: lower, and one has to bend over the rim
             x, y, down = *seat["at"][:2], seat["at"][2] - .6
             k = 1
+        elif not seat:                                              # on the floor: a pat on the chest landed on top of the head (cartoon 33, shot 29)
+            down = {"sit": -.46, "kneel": -.25}.get(S.cast[to]["does"], 0)
 
         def on(along, high, off):
             a = math.radians(90 * along)                            # 0 = the middle of the front, -90 = the side next to whoever does it
@@ -227,7 +229,7 @@ def _target(S, to, place, k, far, part=None, reference=.74, belly=True):
             if belly and S.cast[to].get("bump") and part in (None, "belly"):      # the belly is in the way, and it's what they mean
                 a, high, r = 0, .58, .22 + S.cast[to]["bump"]["r"]
             return {"p": to, "at": [round(-k * math.sin(a) * (r + off), 3), round(-math.cos(a) * (r + off), 3), round(min(1.0, high) * h + down, 3)]}
-        if seat and down:
+        if seat and seat["kind"] in ("sit", "tub") and down:
             return on, (x + k * (.52 if seat["kind"] == "tub" else .76), y - (.72 if seat["kind"] == "tub" else .24)), (x, y, .8 * h + down), .2
         return on, (x + k * (far + (.2 if belly and S.cast[to].get("bump") and part in (None, "belly") else 0)), y - .02), (x, y, .8 * h), .2
     (x, y, _), half = action._surface(S, to, .5, place)
