@@ -838,7 +838,8 @@ def _off_the_furniture(made):
             x, y = (.38, y) if any(q.get("bed") for q in made["cast"]) else (x, .44)      # somebody sleeps on the couch: beside the table then, not against the couch
         if "couch" not in without and -1.35 < x < 1.05 and .5 < y < 1.5:
             y = .5
-        if [x, y] != list(c["at"][:2]):
+        taken = any(abs(p["at"][0] - x) < .9 and abs(p["at"][1] - y) < .4 for p in [*(made.get("props") or []), *(made.get("objects") or [])] if len(p.get("at") or []) >= 2 and not p.get("start") and p["kind"] not in ("smoke", "drop"))      # a treadmill stands there
+        if [x, y] != list(c["at"][:2]) and not taken:
             c["at"] = [x, y, *c["at"][2:]]
 
 
