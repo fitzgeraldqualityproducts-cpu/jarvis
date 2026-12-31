@@ -19,6 +19,7 @@ IN = re.compile(rf"\b{GOES} (?:\w+ ){{0,2}}back in(?:side)?\b|\b(?:{GOES}|bursts
 OWN_CLOTHES = re.compile(r"\b(?:yank|pull|tug|grab|drag|haul|clutch|tear)\w* (?:\w+ ){0,5}(?:his|her|your|their) own (?:\w+ )?(?:hoodie|hood|shirt|collar|jacket|sweater|clothes|tie)\b", re.I)
 OWN_HAND = re.compile(r"\bshak\w* (?:\w+ ){0,3}own (?:\w+ )?hand\b|\bgrabs? (?:his|her|your) own (?:\w+ )?hand\b|\bshak\w* hands with (?:him|her|your)self\b", re.I)
 OVER_FACE = re.compile(r"\b(?:down over|over) (?:his|her|your|their|the) (?:whole |own )?(?:face|eyes|head and face)\b", re.I)
+FANS = re.compile(r"\bfan(?:s|ning)? (?:\w+ ){0,2}(?:face|himself|herself|yourself)\b", re.I)
 CRIES = re.compile(r"\b(?:cry|cries|crying|sob\w*|weep\w*|bawl\w*|tears)\b", re.I)
 WHISPERS = re.compile(r"\bwhisper\w*|\bbehind (?:his|her|a|the) (?:raised )?hand\b", re.I)
 COMES_OFF = re.compile(r"\b(?:came|comes?|coming) (?:right |clean )?(?:off|out|away|loose)\b", re.I)
@@ -61,10 +62,12 @@ def meant(x, place):
         acts = drop(GENTLE + PULLS)
         still()
         acts.append(act(to=who, part="chest", own="hand" if OWN_HAND.search(deed) else "clothes"))
+    if FANS.search(deed) and me["does"] in ("wave", "stand", "sit", "talk") and not mine:      # a flat hand in front of the face, not a hello (cartoon 33, shot 7)
+        me.update(does="fan", next=None if (me.get("next") or {}).get("does") in ("wave", "fan") else me.get("next"))
     if CRIES.search(said) and "cry" in (me["does"], (me.get("next") or {}).get("does")) and not re.search(r"\bwip\w*\b", said, re.I):      # a hand at the cheek hid the tears
         acts = [a for a in acts if not (a["who"] == who and a.get("to") == who and a["do"] in (*GENTLE, "wipe"))]
-        then = (me.get("next") or {}).get("does")
-        me.update(does="cry", next=me["next"] if then and then != "cry" and perform.told_by(x.get("say") or "", then) else None,      # "you're crying, you're dancing"
+        then, low = (me.get("next") or {}).get("does"), "kneel" in (me["does"], (me.get("next") or {}).get("does")) or me.get("knelt")
+        me.update(does="kneel" if low else "cry", next=me["next"] if then and then != "cry" and perform.told_by(x.get("say") or "", then) else None,      # "you're crying, you're dancing"
                   body={**(me["body"] if isinstance(me.get("body"), dict) else dict.fromkeys(me.get("body") or [], 1.0)), "sob": 1.0})
     for i, a in enumerate(acts):
         if a["do"] == "put" and a.get("to") in by and a.get("what") and OVER_FACE.search(f"{deed} {a.get('ends') or ''}"):

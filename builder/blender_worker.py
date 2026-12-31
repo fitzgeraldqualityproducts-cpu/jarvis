@@ -1993,7 +1993,7 @@ def papers(level, n, before=0.0, seconds_seed=6, wide=(6.0, 5.4, .2, -.7), count
         key(o, "rotation_euler", 0, a), key(o, "rotation_euler", n, [q + r.uniform(-1.5, 1.5) for q in a])
 
 
-def crowd(at, looks, rows=4, seed=2, n=2.0, line=False, quiet=False, ring=None, press=0, comes=0):
+def crowd(at, looks, rows=4, seed=2, n=2.0, line=False, quiet=False, ring=None, press=0, comes=0, cold=False, open=False):
     """People far enough away to be simple, bouncing. A dozen are built and the rest are copies: building them all takes minutes.
     line: no crowd that cheers but people who wait, one behind the other: a row from the side that turns round at the end and comes back behind itself, hopping from one leg to the other."""
     r = random.Random(seed)
@@ -2007,7 +2007,7 @@ def crowd(at, looks, rows=4, seed=2, n=2.0, line=False, quiet=False, ring=None, 
         ball((.12, .11, .15), (0, 0, 1.05), skin, e, seg=16), ball((.124, .115, .1), (0, .02, 1.12), hair, e, seg=16)
         for sx in (-1, 1):
             tube(.065, .38, (sx * .08, 0, .2), legs, e, bevel=0), ball((.07, .1, .045), (sx * .085, -.03, .035), shoes, e, seg=10)
-            if line:                                                # hands pressed together in front
+            if line or cold:                                        # hands pressed together in front
                 ball((.035, .035, .17), (sx * .13, -.13, .62), skin, e, (.75, sx * -.75, 0), seg=10)
             elif quiet:                                             # arms down
                 ball((.035, .035, .2), (sx * .19, 0, .62), skin, e, (0, sx * -.12, 0), seg=10)
@@ -2016,7 +2016,7 @@ def crowd(at, looks, rows=4, seed=2, n=2.0, line=False, quiet=False, ring=None, 
             ball((.015, .01, .02), (sx * .045, -.105, 1.07), eyes, e, seg=8)
 
     if ring or comes:                                                # pressed in around one spot, or a bunch that comes up from the side
-        spots = [(math.sin(a) * d * 1.12, -math.cos(a) * d, a) for d, count, gap in ((ring, 8, .75), (ring + .5, 9, 1.35), (ring + 1.0, 10, 1.6)) for a in [gap + (math.tau - 2 * gap) * i / (count - 1) for i in range(count)]] if ring else \
+        spots = [(math.sin(a) * d * 1.12, -math.cos(a) * d, a) for d, count, gap in ((ring, 8, .75), (ring + .5, 9, 1.35), (ring + 1.0, 10, 1.6)) for gap in [gap + (.75 if open else 0)] for a in [gap + (math.tau - 2 * gap) * i / (count - 1) for i in range(count)]] if ring else \
                 [(-.5 * (i // 3) + r.uniform(-.06, .06), .42 * (i % 3) - .3 + r.uniform(-.08, .08), None) for i in range(9)]
         for i, (dx, dy, a) in enumerate(spots):
             e = empty((at[0] + dx, at[1] + dy, at[2]))
@@ -2031,7 +2031,7 @@ def crowd(at, looks, rows=4, seed=2, n=2.0, line=False, quiet=False, ring=None, 
                 u = _smooth(t / press) if press else _smooth(t / comes) if comes else 1.0
                 away = far * (1 - u)
                 x, y = (at[0] + dx * (1 + away), at[1] + dy * (1 + away)) if a is not None else (at[0] + dx - 1.5 * (1 - u), at[1] + dy)
-                key(e, "location", t, (x, y, at[2] + (.09 if (k + i) % 2 else 0)))
+                key(e, "location", t, (x, y, at[2] + (.09 if (k + i) % 2 and (not quiet or u < .98) else 0)))
             e.rotation_euler[2] = turn
         return
     if line:
@@ -2059,6 +2059,8 @@ def crowd(at, looks, rows=4, seed=2, n=2.0, line=False, quiet=False, ring=None, 
                     o.parent = e
             e.scale = (1.3, 1.3, 1.3 * r.uniform(.88, 1.1))           # as tall as the people in front of them: they looked like children
             ph = r.uniform(0, .3)
+            for k in range(int(n / .08) + 2 if cold else 0):        # trembling, each in their own time
+                key(e, "location", ph * .2 + k * .08, e.location[0] + (.012 if k % 2 else -.012), 0)
             for k in range(0 if quiet else int(n / .15) + 2):
                 key(e, "location", ph + k * .15, at[2] + (.12 if k % 2 else 0), 2)
 
@@ -4551,7 +4553,7 @@ def build(shot, job):
         elif k == "jet":
             jet(x["at"], x.get("color") or "#4aa3df", n, x.get("size", 1))
         elif k == "crowd":
-            crowd(x["at"], looks, seed=2 + len(looks), n=n, quiet=x.get("quiet"), **{k: x[k] for k in ("ring", "press", "comes") if x.get(k)})           # everybody in their own colour: one for all looked undressed
+            crowd(x["at"], looks, seed=2 + len(looks), n=n, quiet=x.get("quiet"), **{k: x[k] for k in ("ring", "press", "comes", "cold", "open") if x.get(k)})           # everybody in their own colour: one for all looked undressed
         elif k == "line":
             crowd(x["at"], [], seed=5, n=n, line=True)
         elif k == "fire":

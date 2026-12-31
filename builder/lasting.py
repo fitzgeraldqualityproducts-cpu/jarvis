@@ -225,13 +225,20 @@ def swaddled(x, a):
 
 
 QUIET = re.compile(r"\b(?:crew|crowd|everyone|everybody|room|party|guests?|neighbou?rs|street|office|friends|they(?: all)?)(?: \w+){0,2} (?:goes?|went|gets?|falls?|is|are) (?:quiet|silent|still|dead silent)\b|\b(?:nobody|no one) (?:says|moves|laughs|claps)\b", re.I)
-LOUD = re.compile(r"\b(?:cheer\w*|part(?:y|ies)|clap\w*|applau\w*|scream\w*|yell\w*|dance\w*|roar\w*|chant\w*|laugh\w*|sing\w*|goes? (?:wild|nuts|crazy))\b", re.I)
+LOUD = re.compile(r"\b(?:cheer\w*|part(?:y|ies)\b(?! (?:clothes|hats?|dress\w*))|clap\w*|applau\w*|scream\w*|yell\w*|dance\w*|roar\w*|chant\w*|laugh\w*|sing\w*|goes? (?:wild|nuts|crazy))\b", re.I)
 
 
-def hush(things, say, was):
+COLD = re.compile(r"\b(?:shiver\w*|freez\w*|huddl\w*)\b", re.I)
+MANY = re.compile(r"\b(?:crowd|crew|guests?|people|everyone|everybody|neighbou?rs|audience|they|all)\b", re.I)
+
+
+def hush(things, say, was, shows=""):
     """The crowd that goes quiet has its arms down and stands still, and stays so until it's loud again. It went on cheering through "the crew goes quiet" (cartoon 54, shot 28)."""
-    was["quiet"] = bool(QUIET.search(say) or was.get("quiet") and not LOUD.search(say))
-    return [{**{k: v for k, v in t.items() if k != "quiet"}, **({"quiet": True} if was["quiet"] and t["kind"] == "crowd" else {})} for t in things]
+    told = " ".join(p for p in re.split(r"(?<=[.!?])\s+", str(shows or "")) if MANY.search(p))      # what the story has them do: forty guests who shiver, or close in on him, waved their arms as at a party (cartoon 37, shots 30 to 42)
+    loud = LOUD.search(say) or LOUD.search(told)
+    was["quiet"] = bool(QUIET.search(say) or was.get("quiet") and not loud or told and not loud)
+    cold = was["quiet"] and COLD.search(f"{say} {told}")
+    return [{**{k: v for k, v in t.items() if k not in ("quiet", "cold")}, **({"quiet": True, **({"cold": True} if cold else {})} if was["quiet"] and t["kind"] == "crowd" else {})} for t in things]
 
 
 SMACKS_SELF = re.compile(r"\b(?:slap|smack|whack|hit|punch|bonk)\w*(?: \w+){0,5} (?:own )(?:\w+ )?(?:face|forehead|cheek|head)\b", re.I)
