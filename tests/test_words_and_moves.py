@@ -49,3 +49,26 @@ def test_the_couch_of_the_room_is_not_missing():
     assert basics.wants(x) == ["couch"]
     out = basics.judge(x, {"set": "living_room", "cast": [], "camera": {}}, {"": {}}, [])
     assert not any("couch" in r[0] for r in out)
+
+
+def test_the_exam_can_hold_the_pictures_against_the_long_description_too(tmp_path, monkeypatch):
+    from builder import ask, exam, make, preview
+    monkeypatch.setattr(exam, "cases", lambda only=None: [("c", {"title": "t", "scenes": []}, [1])])
+    x = {"say": "a", "deed": "nods", "full": "nods and waves", "cast": [], "things": [], "camera": {}, "kind": "action"}
+    monkeypatch.setattr(exam, "shots", lambda *a, **k: [dict(x)])
+    monkeypatch.setattr(exam, "unknown", lambda *a, **k: "")
+    monkeypatch.setattr(exam, "judge", lambda x, wrong, faults, failed: {"performed": [wrong] if wrong else [], "clean": []})
+    monkeypatch.setattr(make, "rehearse", lambda xs, work: (xs, 0))
+    monkeypatch.setattr(preview, "stills", lambda xs, work, beat: (["f"], {}))
+    monkeypatch.setattr(ask, "room", lambda: (True, ""))
+    asked = []
+
+    def look(xs, pictures, work, name):
+        asked.append(xs[0]["deed"])
+        return ({1: "no wave"} if "waves" in xs[0]["deed"] else {}), None, {}
+    monkeypatch.setattr(preview, "look", look)
+    out = exam.run(tmp_path, beat=lambda m: None, full=True)
+    assert asked == ["nods", "nods and waves"]
+    assert out["counts"]["both"] == [1, 1] and out["counts_full"]["both"] == [0, 1] and "wobble" not in out
+    asked.clear()
+    assert "counts_full" not in exam.run(tmp_path, beat=lambda m: None) and asked == ["nods"]

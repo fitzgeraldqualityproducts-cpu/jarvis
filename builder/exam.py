@@ -20,6 +20,7 @@ time, so only the counts are compared, not shot against shot, and its results ar
 
     python -m builder.exam [folder] [--fresh] [--no-look] [--only 33,37] [--twice]
     python -m builder.exam --fresh --kept          the plans of the last --fresh run, drawn and looked at with today's code
+    python -m builder.exam --fresh --full          the same pictures looked at a second time, against each shot's long description ("full") in place of its one act ("deed")
     python -m builder.exam --board [--fresh]
 
 THE SCOREBOARD (Connor's pick, 2026-12-30): every run with a look at all the cartoons is kept as one line in history.jsonl beside its results, with the day and the code it ran on, and --board
@@ -170,7 +171,7 @@ def flips(first, second):
     return {"flipped": len(which), "shots": len(both), "which": which}
 
 
-def run(folder, only=None, look=True, beat=print, fresh=False, twice=False, kept=False):
+def run(folder, only=None, look=True, beat=print, fresh=False, twice=False, kept=False, full=False):
     """Takes the exam. Returns {"rows": [...], "counts": {...}, "looked": bool} and writes it to folder/exam.json (the run before becomes exam-before.json)."""
     from builder import ask, make, preview
     folder = Path(folder)
@@ -210,12 +211,14 @@ def run(folder, only=None, look=True, beat=print, fresh=False, twice=False, kept
         else:
             sheets += preview.sheets(pictures, folder, name)
         wrong2, faults2 = {}, {}
-        if look and twice:                                          # the same pictures once more: what differs is the look, not the drawing
+        more = twice or full
+        rich = [dict(x, deed=x["full"]) if x.get("full") and x.get("deed") else x for x in fixed] if full else fixed      # held against the long description too: a shorter "deed" makes the test easier, not the drawing better
+        if look and more:                                          # the same pictures once more: what differs is the look, not the drawing
             for k in range(0, len(numbers), PART):
                 if not ask.room()[0]:
                     raise RuntimeError("today's Claude calls ran out in the middle of the second look: run it again tomorrow, without --twice if need be")
                 beat(f"Exam: looking at shots {k + 1} to {min(k + PART, len(numbers))} a second time")
-                w, _, f = preview.look(fixed, {n: pictures[n] for n in numbers[k:k + PART]}, work, f"exam-again-{k // PART + 1}")
+                w, _, f = preview.look(rich, {n: pictures[n] for n in numbers[k:k + PART]}, work, f"exam-again-{k // PART + 1}")
                 wrong2.update(w), faults2.update(f)
         for i, x in enumerate(planned):
             row = {"case": name, "shot": i + 1, "say": x["say"], "asks": asks(x), "big": bool(x.get("big"))}
@@ -227,11 +230,11 @@ def run(folder, only=None, look=True, beat=print, fresh=False, twice=False, kept
             n = here.index(i) + 1
             found = judge(fixed[n - 1], wrong.get(n, ""), faults.get(n, ""), failed.get(n, ""))
             rows.append(dict(row, sheet=n, **found, asks=row["asks"] or bool(found["performed"])))
-            if look and twice:
-                again_rows.append(dict(row, **judge(fixed[n - 1], wrong2.get(n, ""), faults2.get(n, ""), failed.get(n, ""))))
+            if look and more:
+                again_rows.append(dict(row, **judge(rich[n - 1], wrong2.get(n, ""), faults2.get(n, ""), failed.get(n, ""))))
     old = [r for r in rows if not r.get("once_left")]
     out = {"rows": rows, "counts": counts(rows), **({"counts_as_before": counts(old)} if len(old) < len(rows) else {}), "looked": bool(look), "fresh": bool(fresh), **({"kept": True} if fresh and kept else {}), "sheets": [str(f) for f in sheets], **({"only": sorted(only)} if only else {}),
-           **({"wobble": flips(rows, again_rows)} if look and twice else {})}
+           **({"counts_full": counts(again_rows)} if look and full else {"wobble": flips(rows, again_rows)} if look and twice else {})}
     now, before = folder / "exam.json", folder / "exam-before.json"
     if now.exists():
         now.replace(before)
@@ -307,10 +310,13 @@ def main(argv):
     if db.one("SELECT id FROM videos WHERE state='making' LIMIT 1"):
         print("A cartoon is being made right now. The exam waits until it's done.")
         return 1
-    out = run(folder, only, "--no-look" not in argv, fresh=fresh, twice="--twice" in argv, kept="--kept" in argv)
+    out = run(folder, only, "--no-look" not in argv, fresh=fresh, twice="--twice" in argv, kept="--kept" in argv, full="--full" in argv)
     before = folder / "exam-before.json"
     was = json.loads(before.read_text(encoding="utf-8")) if before.exists() and not only else None
     text = told(out, was if was and was.get("looked", True) == out["looked"] and bool(was.get("fresh")) == fresh else None)
+    if out.get("counts_full"):                                      # whatever moved here too is the drawing; what moved only above is a shorter description
+        c = out["counts_full"]
+        text += "\n\nThe same pictures against the long descriptions (\"full\"): " + ", ".join(f"{k} {c[v][0]} of {c[v][1]}" for k, v in (("nothing wrong", "both"), ("actions", "performed"), ("no glitch", "clean"), ("big jokes", "big"))) + "."
     if out.get("wobble"):
         text += f"\n\nTwo looks at the same pictures disagreed on {out['wobble']['flipped']} of {out['wobble']['shots']} shots." + "".join(
             f"\n  {c} shot {n}: first \"{x}\", then \"{y}\"" for c, n, x, y in out["wobble"].get("which") or [])
