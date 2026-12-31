@@ -254,6 +254,13 @@ def _step(vid, beat):
             told = quality.told(quality.report(vid))
         except Exception as e:                                 # the video is finished either way
             db.log(f"No report on \"{v['title']}\": {type(e).__name__}: {e}", v["project_id"])
+        try:
+            from builder import lessons
+            wanted = lessons.from_video(vid, quality.report(vid)) if seen else []
+            if wanted:
+                db.log(f"Written down for a lesson, {len(wanted)} action{'s' if len(wanted) != 1 else ''} I couldn't draw in \"{v['title']}\": " + "; ".join(wanted)[:300] + ".", v["project_id"])
+        except Exception as e:                                 # the list is a help for later: the video is finished either way
+            db.log(f"The lessons list wasn't written: {type(e).__name__}: {e}", v["project_id"])
         ruled = verdict.decide(vid, not bad) if seen and told else None      # 8 of 10 shots and most big jokes (Connor, 2026-12-30): nobody has to decide a held one
         ok = ok or bool(ruled and ruled[0])
         db.update("videos", vid, state="ready" if ok else "held", checks=notes, note=None, error=None)

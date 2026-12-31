@@ -294,3 +294,90 @@ def test_the_kept_plans_are_drawn_again_and_compared_shot_by_shot(tmp_path, monk
     monkeypatch.setattr(exam, "replanned", lambda *a: pytest.fail("planned again"))
     with pytest.raises(RuntimeError, match="no kept plan"):
         exam.run(tmp_path / "x", fresh=True, kept=True, look=False)
+
+
+# ---- a plan that contradicts its own deed
+def planned(deed, action=(), does="stand", then=None, kind="action", **more):
+    return {"say": "and then it happens to you", "deed": deed, "kind": kind, "doer": "gus", "things": [], "action": list(action),
+            "cast": [person("gus", does=does, holds=None, **({"next": {"does": then}} if then else {}))], **more}
+
+
+def test_a_deed_and_the_action_ordered_for_it_have_to_be_the_same_act():
+    from builder import deeds
+    kick = planned("kicks the bathroom door open with one straight leg", [{"who": "gus", "do": "bang on", "to": "door"}])
+    assert any('"kick"' in t and '"bang on"' in t for t in deeds.of(kick, "bathroom"))
+    assert deeds.of(planned("kicks the bathroom door open", [{"who": "gus", "do": "kick", "to": "door"}]), "bathroom") == []
+    assert deeds.of(planned("screams across the lawn at the open door", does="scream"), "street") == []          # an open door is no opening
+    assert deeds.of(dict(kick, kind="reaction"), "bathroom") == [] and deeds.of(dict(kick, deed=""), "bathroom") == []
+
+
+def test_two_acts_in_one_deed_need_two_orders():
+    from builder import deeds
+    deed = "clamps the parcel to his chest with one arm and drags the mailman outside by the sleeve"
+    assert len(deeds.acts(deed)) == 2 and deeds.acts("lies flat under the pile, only his head and arms sticking out") == []
+    assert any("2 acts" in t for t in deeds.of(planned(deed, [{"who": "gus", "do": "drag", "to": "mailman"}]), "street"))
+    assert deeds.of(planned(deed, [{"who": "gus", "do": "drag", "to": "mailman"}, {"who": "gus", "do": "clutch", "what": "parcel"}]), "street") == []
+    assert deeds.of(planned("jerks back and gasps at the sight of the boss", does="back off", then="gasp"), "street") == []
+
+
+def test_a_beat_cut_over_two_shots_and_hands_on_the_own_body(monkeypatch):
+    from builder import deeds
+    first = planned("pushes the couch against the door", [{"who": "gus", "do": "push", "what": "couch", "to": "door"}])
+    assert any("shot before" in t for t in deeds.of(planned("pushes the couch against the door"), "living_room", first))
+    own = planned("clamps both hands over his mouth", does="fret")
+    assert any("own mouth" in t for t in deeds.of(own, "living_room"))
+    assert deeds.of(dict(own, action=[{"who": "gus", "do": "cover", "to": "gus"}]), "living_room") == []
+    script = {"scenes": [{"place": "living_room", "shots": [own, dict(own, big=True, say="the big one")]}]}
+    assert "the big one" in deeds.problems(script)[0]
+    monkeypatch.setattr(deeds, "on", lambda: False)
+    assert deeds.problems(script) == []
+
+
+def test_what_a_shot_has_to_show_is_one_act_and_the_whole_sentence_is_kept(monkeypatch):
+    from builder import beats
+    got = beats._one("clamps the parcel to his chest with one arm and drags the mailman outside by the sleeve", "")
+    assert got == {"does": "drags the mailman outside by the sleeve", "full": "clamps the parcel to his chest with one arm and drags the mailman outside by the sleeve"}
+    assert beats._one("turns the dial up", "walks to the thermostat and turns the dial up") == {"does": "turns the dial up", "full": "walks to the thermostat and turns the dial up"}
+    for whole in ("grips the sign with both hands and yanks it out of the lawn",            # "yanks it out" names nothing alone
+                  "lays her hand on her own chest and nods at Gus",                         # the hand on the own body is what the drawing reads
+                  "slaps his backside and feels nothing", "shivers with hunched shoulders"):
+        assert beats._one(whole, "")["does"] == whole
+    monkeypatch.setattr(beats.options, "all", lambda: {"one_act": 0})
+    assert beats._one("bends down and lowers Gus into the bathtub", "")["does"] == "bends down and lowers Gus into the bathtub"
+
+
+# ---- lessons for actions that couldn't be drawn
+def test_an_action_that_could_not_be_drawn_is_written_down_once_per_kind(tmp_path):
+    from builder import lessons
+    assert lessons.name(deed="wife pushes the box wall") == "push the box wall" and lessons.name(deed="gus hugs brother") == "hug somebody"
+    assert lessons.name("drag", to="brother") == lessons.name("drag", to="wife") == "drag -> somebody"
+    pid = db.insert("projects", name="Gus")
+    shots = [{"say": "the whole pile tips,", "plan": [{"action": "wife pushes the box wall"}]}, {"say": "and you wave.", "plan": []}, {"say": "it tips again,", "plan": [{"action": "gus pushes the box wall"}]}]
+    vid = db.insert("videos", project_id=pid, key="k", state="held", title="Birthday", meta=json.dumps({"shots": shots}))
+    report = {"problems": [{"shot": 1, "ok": False, "kind": "acting", "wrong": "the pile never tips"}, {"shot": 2, "ok": False, "kind": "acting", "wrong": "no wave"},
+                           {"shot": 3, "ok": False, "kind": "camera", "wrong": "cut off"}]}
+    assert lessons.from_video(vid, report) == ["push the box wall"] and lessons.from_video(vid, report) == ["push the box wall"]
+    row = lessons.waiting()[0]
+    assert (row["wanted"], len(row["examples"]), row["examples"][0]["why"]) == (1, 1, "the pile never tips")       # the same shot twice is one wish
+    assert lessons.from_story(vid, [{"words": "you juggle the cats", "do": "juggle", "what": "cat"}, {"words": "you sit", "do": "sit"}], lambda r: r["do"] == "sit") == ["juggle cat"]
+    assert lessons.main([str(tmp_path)]) == 0 and "juggle cat" in (tmp_path / "lessons.txt").read_text(encoding="utf-8") and len(json.loads((tmp_path / "lessons.json").read_text(encoding="utf-8"))) == 2
+    assert lessons.taught("juggle cat") and [r["name"] for r in lessons.waiting()] == ["push the box wall"]
+    lessons.note("last look", vid, "Birthday", "again you juggle", "juggle", "cat")                              # wanted again: the lesson didn't hold
+    assert len(lessons.waiting()) == 2
+
+
+def test_an_act_that_needs_nobody_else_is_a_picture_of_the_doer_alone(monkeypatch):
+    from builder import beats
+    names = ("gus", "wife", "brother")
+    beat = lambda who, does, **k: {"who": who, "does": does, "touch": "", "object": "", "on_phone": [], "when": "now", "kind": "action", "people": ["gus", "wife"], "frame": "wide",      # noqa: E731
+                                   "start": "Gus sits shaking on the couch and the wife looks at him.", "change": "His forearm sweeps across his forehead.", "end": "He grins, still trembling, and the wife raises an eyebrow.", **k}
+    got = beats._alone(beat("gus", "wipes his dry forehead with a big sweep of his forearm"), names)
+    assert (got["people"], got["frame"], got["start"], got["end"]) == (["gus"], "medium", "Gus sits shaking on the couch.", "He grins, still trembling.")
+    for who, does in (("wife", "bends down and bites into the cake on his head"), ("gus", "pats the wife on the shoulder"), ("gus", "screams at her"), ("wife", "gives him a thumbs-up")):
+        assert "alone" not in beats._alone(beat(who, does), names)                    # somebody else's head, shoulder or face is in it
+    assert beats._alone(beat("gus", "jumps to his feet and throws both arms up"), names)["frame"] == "wide"       # a whole body needs room
+    assert "alone" not in beats._alone(beat("gus", "wipes his forehead", when="imagined"), names)
+    b = dict(beat("gus", "wipes his forehead"), touch="his forearm on his forehead")
+    assert beats._sees(b, 0, 1, words=5).count("Then:") == 1 and beats._sees(b, 0, 1, words=12).count("Then:") == 2
+    monkeypatch.setattr(beats.options, "all", lambda: {"alone": 0})
+    assert "alone" not in beats._alone(beat("gus", "wipes his forehead"), names) and beats._sees(b, 0, 1, words=5).count("Then:") == 2
