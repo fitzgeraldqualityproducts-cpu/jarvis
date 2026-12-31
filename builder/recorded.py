@@ -31,6 +31,15 @@ MOVES = {
 }
 
 
+# Drawn by poses and not by the recording: with both forearms up in front of the eyes nobody saw who was frightened (scoreboard 7: cartoon 33 shot 19, 37 shots 14 and 28, 38 shot 9). The arms fly out beside the body.
+DRAWN = {
+    "startle": {"loop": 0, "poses": [{"at": 0, "left_arm": {"out": 14, "bend": 20}, "right_arm": {"out": 14, "bend": 20}, "head": {"nod": 4}},
+                                     {"at": .14, "left_arm": {"out": 74, "bend": 40}, "right_arm": {"out": 74, "bend": 40}, "left_leg": {"out": 16}, "right_leg": {"out": 16}, "body": {"lean": -12}, "head": {"nod": -8}, "whole": {"jump": .12}},
+                                     {"at": .32, "left_arm": {"out": 62, "bend": 66}, "right_arm": {"out": 62, "bend": 66}, "left_leg": {"out": 10}, "right_leg": {"out": 10}, "body": {"lean": -16}, "head": {"nod": -2}, "whole": {"jump": 0}},
+                                     {"at": .9, "left_arm": {"out": 56, "bend": 70}, "right_arm": {"out": 56, "bend": 70}, "body": {"lean": -13}, "head": {"nod": 2}}]},
+}
+
+
 def on():
     from builder import options
     return bool(options.all()["body_moves"])
@@ -38,7 +47,7 @@ def on():
 
 def every():
     """{name: recipe} for the drawing step, in the form of a learned action."""
-    return {k: {"about": m["about"], "recorded": k.replace(" ", "_"), "body": True, **{f: True for f in ("flat", "goes", "floor") if m.get(f)}} for k, m in MOVES.items()}
+    return {k: {"about": m["about"], **(DRAWN.get(k) or {"recorded": k.replace(" ", "_")}), "body": True, **{f: True for f in ("flat", "goes", "floor") if m.get(f)}} for k, m in MOVES.items()}
 
 
 def instead(does):

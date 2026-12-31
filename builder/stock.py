@@ -66,9 +66,9 @@ MOVES = {
                                       {"at": .2, "left_arm": {"forward": 20, "out": 34, "bend": 20}, "right_arm": {"forward": 20, "out": 34, "bend": 20}, "left_leg": {"forward": 0, "bend": 0, "out": 12}, "right_leg": {"forward": 0, "bend": 0, "out": 12},
                                        "whole": {"jump": 0}, "body": {"lean": 16}, "head": {"nod": 14}}]},
     "yawn": {"about": "stretches both arms up and out with the head tipped back in a huge yawn", "like": ["raise", "stand"], "words": r"yawn(?:s|ed|ing)?\b",
-             "loop": 0, "poses": [{"at": 0, "left_arm": {"forward": 10, "out": 50, "bend": 110}, "right_arm": {"forward": 10, "out": 50, "bend": 110}},
-                                  {"at": .7, "left_arm": {"forward": 168, "out": 30, "bend": 6}, "right_arm": {"forward": 168, "out": 30, "bend": 6}, "body": {"lean": -10}, "head": {"nod": -12}},
-                                  {"at": 1.6, "left_arm": {"forward": 168, "out": 52, "bend": 6}, "right_arm": {"forward": 168, "out": 52, "bend": 6}, "body": {"lean": -12}, "head": {"nod": -14}},
+             "loop": 0, "poses": [{"at": 0, "left_arm": {"forward": 0, "out": 40, "bend": 30}, "right_arm": {"forward": 0, "out": 40, "bend": 30}},      # out and up at the sides: in front of the body the arms crossed before the yawning face (scoreboard 7, cartoon 37, shot 13)
+                                  {"at": .5, "left_arm": {"forward": 0, "out": 128, "bend": 10}, "right_arm": {"forward": 0, "out": 128, "bend": 10}, "body": {"lean": -8}, "head": {"nod": -8}},
+                                  {"at": 1.6, "left_arm": {"forward": 0, "out": 142, "bend": 6}, "right_arm": {"forward": 0, "out": 142, "bend": 6}, "body": {"lean": -10}, "head": {"nod": -10}},
                                   {"at": 2.2, "left_arm": {"forward": 20, "out": 20, "bend": 20}, "right_arm": {"forward": 20, "out": 20, "bend": 20}, "body": {"lean": 4}, "head": {"nod": 6}}]},
     "back off": {"about": "both palms up in front of the chest, edging away sideways: easy now, not me", "like": ["gasp", "sneak"], "body": True, "words": r"backs? (?:off|away)\b|edges? away\b",
                  "loop": 0, "poses": [{"at": 0, "left_arm": {"forward": 48, "out": 34, "bend": 84}, "right_arm": {"forward": 48, "out": 34, "bend": 84}, "body": {"lean": -12}, "head": {"nod": -6}},

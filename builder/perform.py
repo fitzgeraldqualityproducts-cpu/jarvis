@@ -227,7 +227,7 @@ def offer(S, a, t, end, place):
         x, y, k = round(S.wall["x"] + .95, 3), round(action.WALL_Y - .62, 3), -1
         S.cast[to]["at"], S.cast[who]["at"] = [x, y], list(stand)
         S.see += [(S.wall["x"] - .5, action.WALL_Y, 2.05), (S.wall["x"], action.WALL_Y, .1)]
-    at, low = t + plan["out"][1], .92 if seated else 1.12 if not far else round(1.06 * S.h(who), 3)
+    at, low = t + plan["out"][1], .92 if seated else (.94 if kind in ("paper", "notice") else 1.12) if not far else round(1.06 * S.h(who), 3)      # a sheet stands up from the hand: at 1.12 it was in front of both faces (scoreboard 7, cartoon 33, shot 38)
     S.beats(who)
     if S.cast[who]["does"] == "kneel" and abs(S.at(who)[0] - x) < 1.5:      # on their knees they beg from where they are (cartoon 48, shot 28)
         stand, low = S.at(who), .98
@@ -382,7 +382,7 @@ def plant(S, a, t, end, place):
     x, y = S.at(who)
     k = 1 if x <= .1 else -1
     spot = (max(-.75, min(.75, x + k * .6)), LAWN if place == "street" else min(y, .3) - .1)
-    stand, turn = (spot[0] - k * .56, spot[1] + .1), k * 48
+    stand, turn = (spot[0] - k * .68, spot[1] - .1), k * 48      # beside the board and a little nearer to us: it covered her mouth (scoreboard 7, cartoon 38, shot 29)
     S.go(who, [[0, *stand, turn], [round(t + .1, 3), *stand, turn]])
     plan = action.fit([("aim", .5, .15, True), ("shove", .9, .6, False), ("dust", .9, .3, True)], end - t, action._word(S, a, t, end))
     a0, a1 = t + plan["shove"][0], t + plan["shove"][1]

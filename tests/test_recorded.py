@@ -27,7 +27,7 @@ def _order(x, tmp_path, place="living_room"):
 
 
 def test_every_movement_has_a_whole_file_and_a_plain_gesture():
-    assert recorded.MOVES and {f"{r['recorded']}.json" for r in recorded.every().values()} == {f.name for f in FOLDER.glob("*.json")}
+    assert recorded.MOVES and {f"{k.replace(chr(32), chr(95))}.json" for k in recorded.MOVES} == {f.name for f in FOLDER.glob("*.json")}
     for name, m in recorded.MOVES.items():
         d = json.loads((FOLDER / f"{name.replace(' ', '_')}.json").read_text(encoding="utf-8"))
         rows = len(d["way"])
@@ -42,7 +42,7 @@ def test_a_movement_is_on_the_lists_and_reaches_the_drawing_step(name, tmp_path)
     assert name in stage.names() and name in stage.menu()
     x = _shot(name)
     o = _order(x, tmp_path)
-    assert x["cast"][0]["does"] == name and o["cast"][0]["does"] == name and o["learned"]["action"][name]["recorded"]
+    assert x["cast"][0]["does"] == name and o["cast"][0]["does"] == name and (o["learned"]["action"][name]["poses"] if name in recorded.DRAWN else o["learned"]["action"][name]["recorded"])
 
 
 def test_where_it_cannot_work_the_plain_gesture_does_it(tmp_path):
