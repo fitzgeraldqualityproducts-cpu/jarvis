@@ -1119,6 +1119,17 @@ def test_the_best_idea_stays_even_when_all_are_weak_and_no_rating_changes_nothin
     assert write.rate(pid) == 1 and write.next_idea(pid)["id"] == b
 
 
+def test_an_old_story_is_still_taken_after_twelve_newer_ones():
+    """Cartoon 66: "You Hold the Door for One Person" was started five days after "You Held the Door One Second Too Long" was approved. Only the last twelve were looked at."""
+    pid, vid = _project()
+    script = {"scenes": [{"say": "you held the door one second too long", "shots": []}]}
+    db.update("videos", vid, title="You Held the Door One Second Too Long", state="ready", script=script)
+    for n in range(20):
+        db.insert("videos", project_id=pid, key=f"n{n}", state="ready", title=f"Story {n}", script={"scenes": [{"say": f"something else {n}", "shots": []}]})
+    taken = write._taken(pid, 0)
+    assert "You Held the Door One Second Too Long" in taken and all(f'"Story {n}"' in taken for n in range(20))
+
+
 def test_the_rating_and_the_plan_know_what_the_example_stories_are_about(monkeypatch):
     pid, vid = _project()
     a = db.insert("ideas", project_id=pid, title="A", hook="h", angle="a", category="c")

@@ -65,7 +65,7 @@ It's then shown from beginning to end: they get there, the hand closes on it, it
   thing, wall or window) | smash (to: the thing; with: hammer, pan or empty for the fist; it breaks and stays broken) | hit (to: person or thing; with) | kick (to; ends "opens" for a door) | push (to: person or thing) | break through (to: door; with: a thing they bring in, like a fridge; they crash through the shut door, it falls flat and whoever else runs in the shot comes in behind) |
   drive through (what: car, police car or truck, to: wall; who = the driver, or empty; it comes crashing through the wall into the room and a big hole stays; leave "what" empty and somebody runs through the wall themselves) |
   pile on (to: person; everybody else in the shot lands on top of them, in a heap on the floor) | drag (to: person or thing; a person is pulled along upright by the arm; only when the words say ankles or feet, ends "by the ankles") |
-  give (what, to: person) | open, close, slam (to: door or window; open with ends "kicked": the foot does it) | sit (to: toilet, bathtub, couch, chair, bed, stool) | lie (to: bathtub or bed) | get stuck (to: window; ends "legs" shows only the kicking legs from inside,
+  give (what, to: person) | open, close, slam (to: door or window; open with ends "kicked": the foot does it; ends "held": they stay beside the open door with a hand on it, in every later shot too until the words let go of it or shut it) | sit (to: toilet, bathtub, couch, chair, bed, stool) | lie (to: bathtub or bed) | get stuck (to: window; ends "legs" shows only the kicking legs from inside,
   else head and arms from outside) | pour (what: bucket, bottle or glass, to: person or thing) | press (to: a thing or button; with: remote) | explode (to: the thing; nobody does it, leave "who" empty) |
   drop (what they hold, or hid in their clothes: it slips out; money goes bill by bill: ends "out of the pocket", or "flies away" when it's lost or paid) | hide (what: a thing up to the size of a pan goes up their own hoodie or shirt) | snap (what: hammer, pan, knife, remote, notice, paper: breaks in two in their hands) | kiss (to: a thing they hold up, or a person) |
   lean out (to: window; out of a window to wave, yell or look) | run over (what: car, police car or truck, to: person; its wheel ends up on their foot; "who" empty) |
@@ -620,7 +620,7 @@ BROKEN_DOOR = re.compile(r"\bdoor(?:way)? hole\b|\b(?:broken|smashed|fallen) doo
 def carry(scenes):
     """The scenes from stage.carry() with every thing that was moved, attached or broken still so in later shots. Each shot gets "world": the things that have a
     place and a state of their own in it, and its actions get "from": how things were when they began."""
-    from builder import acted, aimed, events, gestures, goeson, hauling, having, labels, lasting, stays
+    from builder import acted, aimed, events, gestures, goeson, hauling, having, holdopen, labels, lasting, stays
     prior = last = None
     world, out, pose, scenes, wears = {}, [], {}, _two_of_them(scenes), {}
     bent, snug = {}, set()                                          # who can't stand upright any more, and who is wound up so tight that the arms are in it
@@ -654,7 +654,7 @@ def carry(scenes):
             prior = x = events.meant(x, prior, s["shots"][i + 1] if i + 1 < len(s["shots"]) else None)
             x = having.meant(hauling.meant(stays.meant(x, world, before, place), world, place), world, before, place)
             x = gestures.one_door(gestures.meant(x, place), world)
-            prior = x = having.ends(goeson.meant(aimed.meant(x, world, place)))
+            prior = x = holdopen.meant(having.ends(goeson.meant(aimed.meant(x, world, place))), before, world, place)
             x = lasting.not_again(lasting.walks_in(x, (world.get("hole") or {}).get("place") == place), world, pose, place)
             for who in [w for w, when in (x.get("stoop") or {}).items() if when == "now"]:      # what they had falls down: both hands go to the back
                 for w in world.values():
@@ -2565,8 +2565,10 @@ def _comes_to_the_door(S, a, t, end):
 
 
 def door(S, a, t, end, place):
-    from builder import acted
+    from builder import acted, holdopen
     who, to, do = a["who"], a["to"], a["do"]
+    if a.get("holds"):
+        return holdopen.draw(S, a, t, end)
     if to == "door" and acted.shut_out(S, a, t, end):
         return
     x, k = S.wall["x"], 1                                           # from the side of the handle, so the door can be seen

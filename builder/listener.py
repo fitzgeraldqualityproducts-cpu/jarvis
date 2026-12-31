@@ -80,18 +80,34 @@ def jumps(heard):
     return [x for x in heard["steps"][1:] if not x["follows"]]
 
 
+def places(heard):
+    """(steps nothing caused, other spots where a listener had to guess), each place once. In cartoon 65 one surprise was counted twice, as "reads you the note: not connected" and "not connected. It's a
+    fucking ornament!", and that second place threw the whole story away."""
+    gone = jumps(heard)
+    return gone, [x for x in heard["lost"] if not any(_same_place(x["words"], g["words"]) for g in gone)]
+
+
+def _same_place(a, b):
+    """Two quotes for one spot: one is in the other, or they share at least two words in a row where one ends and the other begins."""
+    a, b = _bare(a), _bare(b)
+    if not a or not b:
+        return False
+    inside = lambda q, p: any(p[i:i + len(q)] == q for i in range(len(p) - len(q) + 1))      # noqa: E731
+    return inside(a, b) or inside(b, a) or any(a[-n:] == b[:n] or b[-n:] == a[:n] for n in range(2, min(len(a), len(b)) + 1))
+
+
 def wrong(heard, last=False):
     """Why the story goes back, as notes for the writer ([] = it makes sense). last = there's no other try after this one."""
     if not heard:
         return []
-    out, gone = [], jumps(heard)
+    out, (gone, lost) = [], places(heard)
     if len(heard["others"]) > MORE:
         out.append(f"only one thing may go wrong, and here it's \"{heard['problem']}\". Take these other problems out completely, with everything that hangs on them, and let the first one get bigger instead: " +
                    "; ".join(heard["others"][:3]))
     pile = [x["words"] for x in heard["steps"] if x["wrong_at_once"] > 1]
     if len(pile) > 1 or any(x["wrong_at_once"] >= PILE for x in heard["steps"]):
         out.append("several things go wrong at the same moment; keep the one that is the main problem getting worse and cut the rest: " + "; ".join(f'"{w}"' for w in pile[:3]))
-    if len(gone) + len([x for x in heard["lost"] if x["words"] not in [g["words"] for g in gone]]) > LOST or heard["sense"] < (LAST if last else SENSE):
+    if len(gone) + len(lost) > LOST or heard["sense"] < (LAST if last else SENSE):
         rows = [f"\"{x['words']}\" (nothing said why it happens)" for x in gone] + [f"\"{x['words']}\" ({x['why']})" for x in heard["lost"]]
         out.append("somebody who hears it once can't follow it here, so give the reason in plain words before it happens, or cut it: " + "; ".join(rows[:5]) if rows else
                    "somebody who hears it once can't retell it; tell fewer things, each with its reason. They understood: " + heard["retold"][:300])
@@ -153,7 +169,7 @@ def small_enough(heard, last=False):
     if not heard:
         return False
     notes = wrong(heard, last)
-    return len(notes) == 1 and notes[0].startswith("somebody who hears it once can't follow") and 0 < len(jumps(heard)) + len(heard["lost"]) <= MENDS
+    return len(notes) == 1 and notes[0].startswith("somebody who hears it once can't follow") and 0 < sum(map(len, places(heard))) <= MENDS
 
 
 def mended(title, story, heard, room=12, model=None):

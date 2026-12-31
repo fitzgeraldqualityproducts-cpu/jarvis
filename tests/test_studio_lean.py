@@ -123,7 +123,7 @@ def test_sources_are_checked_in_parallel_and_in_order(monkeypatch):
         with lock:
             active[0] += 1
             peak[0] = max(peak[0], active[0])
-        time.sleep(0.05)
+        time.sleep(0.2)
         with lock:
             active[0] -= 1
         return 200 if "good" in url else 404
@@ -131,7 +131,7 @@ def test_sources_are_checked_in_parallel_and_in_order(monkeypatch):
     facts = [{"claim": f"c{i}", "url": f"https://{'good' if i % 2 else 'bad'}.example/{i}"} for i in range(8)]
     t = time.time()
     out = topics.check_all(facts)
-    assert time.time() - t < 0.3 and peak[0] > 1
+    assert time.time() - t < 1.2 and peak[0] > 1       # one after the other takes 1.6 s; a busy machine may lose a moment
     assert [o["claim"] for o in out] == [f"c{i}" for i in range(8)]
     assert [o["http_status"] for o in out] == [404, 200] * 4
 
