@@ -20,6 +20,8 @@ time, so only the counts are compared, not shot against shot, and its results ar
 
     python -m builder.exam [folder] [--fresh] [--no-look] [--only 33,37] [--twice]
     python -m builder.exam --fresh --kept          the plans of the last --fresh run, drawn and looked at with today's code
+                                                   (a shot whose test pictures came out the same as when it was last looked at keeps that verdict: fewer calls and none of
+                                                   the look's own wobble; --look-all looks at every shot again)
     python -m builder.exam --fresh --full          the same pictures looked at a second time, against each shot's long description ("full") in place of its one act ("deed")
     python -m builder.exam --board [--fresh]
 
@@ -172,12 +174,51 @@ def flips(first, second):
     return {"flipped": len(which), "shots": len(both), "which": which}
 
 
-def run(folder, only=None, look=True, beat=print, fresh=False, twice=False, kept=False, full=False):
+SMALL = (96, 170)                # a test picture made small to compare it with the one that was looked at
+MOVED = (12, 5)                 # a still is another one when 5 of its small points differ by more than 12 of 255: a tear or a key in a hand is that small, and an unchanged drawing comes out the same to the pixel
+
+
+def thumb(files):
+    """The test pictures of one shot as one small grey picture, or None."""
+    import cv2
+    import numpy as np
+    got = [cv2.imread(str(f), cv2.IMREAD_GRAYSCALE) for f in files]
+    if not got or any(g is None for g in got):
+        return None
+    return np.concatenate([cv2.resize(g, SMALL, interpolation=cv2.INTER_AREA) for g in got], axis=1)
+
+
+def same(a, b):
+    """Whether two small pictures show the same drawing: the same size, and in no still more than a few points that moved."""
+    import numpy as np
+    if a is None or b is None or a.shape != b.shape:
+        return False
+    far = np.abs(a.astype(np.int16) - b.astype(np.int16)) > MOVED[0]
+    return all(int(far[:, k:k + SMALL[0]].sum()) < MOVED[1] for k in range(0, far.shape[1], SMALL[0]))      # still by still
+
+
+def seen(work):
+    """{shot number: small picture} of the pictures the last look saw for this cartoon."""
+    import numpy as np
+    try:
+        with np.load(work / "looked.npz") as z:
+            return {int(k): z[k] for k in z.files}
+    except (OSError, ValueError):
+        return {}
+
+
+def run(folder, only=None, look=True, beat=print, fresh=False, twice=False, kept=False, full=False, all_again=False):
     """Takes the exam. Returns {"rows": [...], "counts": {...}, "looked": bool} and writes it to folder/exam.json (the run before becomes exam-before.json)."""
     from builder import ask, make, preview
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     rows, sheets, again_rows = [], [], []
+    try:                                                            # the run before: with the kept plans, a shot whose pictures didn't change keeps what was said about it
+        was = json.loads((folder / "exam.json").read_text(encoding="utf-8"))
+        last = {(r["case"], r["shot"]): r for r in was["rows"] if "left" not in r} if was.get("looked") and was.get("fresh") else {}
+    except (OSError, ValueError, KeyError):
+        last = {}
+    reuse = bool(fresh and kept and look and not twice and not full and not all_again)
     for name, script, seconds in cases(only):
         beat(f"Exam: {script['title']}")
         work = folder / name
@@ -202,6 +243,10 @@ def run(folder, only=None, look=True, beat=print, fresh=False, twice=False, kept
         files, failed = preview.stills(fixed, work, beat)
         pictures = {n: f for n, f in enumerate(files, 1) if f}
         wrong, faults, numbers = {}, {}, sorted(pictures)
+        small = {n: thumb(pictures[n]) for n in numbers} if look else {}
+        before = seen(work) if reuse else {}
+        still = {n for n in numbers if (name, here[n - 1] + 1) in last and same(small[n], before.get(here[n - 1] + 1))}      # drawn as it was when it was last looked at
+        numbers = [n for n in numbers if n not in still]
         if look:
             for k in range(0, len(numbers), PART):
                 if not ask.room()[0]:
@@ -209,6 +254,8 @@ def run(folder, only=None, look=True, beat=print, fresh=False, twice=False, kept
                 beat(f"Exam: looking at shots {k + 1} to {min(k + PART, len(numbers))}")
                 w, _, f = preview.look(fixed, {n: pictures[n] for n in numbers[k:k + PART]}, work, f"exam-{k // PART + 1}")
                 wrong.update(w), faults.update(f)
+            import numpy as np
+            np.savez_compressed(work / "looked.npz", **{str(n): g for n, g in {**before, **{here[n - 1] + 1: small[n] for n in numbers}}.items() if g is not None})      # an unchanged shot keeps the picture it was judged on, so small steps can't add up unseen
         else:
             sheets += preview.sheets(pictures, folder, name)
         wrong2, faults2 = {}, {}
@@ -229,12 +276,17 @@ def run(folder, only=None, look=True, beat=print, fresh=False, twice=False, kept
             if unknown(x, walled=False):                            # counted since 2026-12-31: marked, so the lines before it still compare
                 row["once_left"] = True
             n = here.index(i) + 1
+            if n in still:
+                old_row = last[(name, i + 1)]
+                rows.append(dict(row, sheet=n, performed=old_row.get("performed", []), clean=old_row.get("clean", []), asks=bool(old_row.get("asks")), same=True))
+                continue
             found = judge(fixed[n - 1], wrong.get(n, ""), faults.get(n, ""), failed.get(n, ""))
             rows.append(dict(row, sheet=n, **found, asks=row["asks"] or bool(found["performed"])))
             if look and more:
                 again_rows.append(dict(row, **judge(rich[n - 1], wrong2.get(n, ""), faults2.get(n, ""), failed.get(n, ""))))
     old = [r for r in rows if not r.get("once_left")]
     out = {"rows": rows, "counts": counts(rows), **({"counts_as_before": counts(old)} if len(old) < len(rows) else {}), "looked": bool(look), "fresh": bool(fresh), **({"kept": True} if fresh and kept else {}), "sheets": [str(f) for f in sheets], **({"only": sorted(only)} if only else {}),
+           **({"drawn_again": [sum(1 for r in rows if "left" not in r and not r.get("same")), sum(1 for r in rows if "left" not in r)]} if reuse else {}),
            **({"counts_full": counts(again_rows)} if look and full else {"wobble": flips(rows, again_rows)} if look and twice else {})}
     now, before = folder / "exam.json", folder / "exam-before.json"
     if now.exists():
@@ -273,6 +325,9 @@ def told(out, before=None):
     lines = [*([] if out.get("looked", True) else ["NOBODY LOOKED AT THE PICTURES: only what the rehearsal measured is counted. The sheets are for you to look at."]), f"PRACTICE EXAM{', planned afresh' if out.get('fresh') else ''}: {c['shots']} shots of {len({r['case'] for r in out['rows']})} past cartoons",
              f"Actions performed: {c['performed'][0]} of {c['performed'][1]}", f"Shots without a glitch: {c['clean'][0]} of {c['clean'][1]}",
              f"Big jokes performed and clean: {c['big'][0]} of {c['big'][1]}", f"Shots with nothing wrong at all: {c['both'][0]} of {c['both'][1]}"]
+    if out.get("drawn_again"):
+        d = out["drawn_again"]
+        lines.append(f"Drawn differently from last time: {d[0]} of {d[1]} shots. The other {d[1] - d[0]} have the same pictures and keep what was said about them (--look-all looks at every shot again)")
     skipped = sum("left" in r for r in out["rows"])
     if skipped:
         lines.append(f"Left out: {skipped} shots with a place or thing this computer has no drawing of")
@@ -311,7 +366,7 @@ def main(argv):
     if db.one("SELECT id FROM videos WHERE state='making' LIMIT 1"):
         print("A cartoon is being made right now. The exam waits until it's done.")
         return 1
-    out = run(folder, only, "--no-look" not in argv, fresh=fresh, twice="--twice" in argv, kept="--kept" in argv, full="--full" in argv)
+    out = run(folder, only, "--no-look" not in argv, fresh=fresh, twice="--twice" in argv, kept="--kept" in argv, full="--full" in argv, all_again="--look-all" in argv)
     before = folder / "exam-before.json"
     was = json.loads(before.read_text(encoding="utf-8")) if before.exists() and not only else None
     text = told(out, was if was and was.get("looked", True) == out["looked"] and bool(was.get("fresh")) == fresh else None)
