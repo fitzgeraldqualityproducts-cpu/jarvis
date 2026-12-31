@@ -452,7 +452,7 @@ def carry(scenes):
     out, left, before, nights = [], {}, "", {}
     held = {}                                                       # what everybody has in their arms, for when one hand takes a phone
     dirty = {}                                                      # who is covered in what, until they're washed or it's another day
-    from builder import aimed, lasting, meals, relations
+    from builder import aimed, blocked, lasting, meals, relations
     for s in relations.one_tv(relations.sliced(_on_the_lawn(_evening(lasting.settled(scenes))))):
         real, had = (left, dirty, held), aside(s)
         if had:                                                     # a memory or a fear: it changes nothing in what comes after
@@ -506,7 +506,7 @@ def carry(scenes):
         out.append(dict(s, shots=shots))
         if had:
             left, dirty, held = real
-    return action.carry(meals.grown(bodies.carry(out)))
+    return action.carry(blocked.settled(meals.grown(bodies.carry(out))))
 
 
 def _num(v, default):

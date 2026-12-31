@@ -1652,6 +1652,27 @@ def megaphone(at, parent=None, rot=(0, 0, 0), color="#e8402f"):
     return e
 
 
+def box_wall(x):
+    """Boxes or presents piled up right in front of a shut door, nearly as high as the door (blocked.py)."""
+    (wide, deep, high), e, r = x["size"], empty(x["at"]), random.Random(4)
+    paint = ("#d8382c", "#2f6fd0", "#f2b632", "#3fa866", "#8a4fc0") if x.get("gifts") else ("#c89355", "#b98044", "#d3a468")
+    rows, z, k = 5, 0, 0
+    for row in range(rows):
+        many, h = 3 if row % 2 == 0 else 2, high / rows
+        for i in range(many):
+            w = wide / many
+            at, c = ((i - (many - 1) / 2) * w + r.uniform(-.015, .015), r.uniform(-.03, .03), z + h / 2), paint[k % len(paint)]
+            b = _is(box((w - .015, deep - r.uniform(0, .06), h - .01), at, mat(c, .7), e, (0, 0, r.uniform(-.05, .05)), .014), "box wall")
+            tape = mat("#fff3dc" if x.get("gifts") else "#e8cf9f", .5)
+            for size, off in (((.06, deep + .01, h - .004), 0), *((((w - .01, deep + .01, .05), 0),) if x.get("gifts") else ())):
+                box(size, (at[0] + off, at[1], at[2]), tape, e, bevel=.003)
+            if x.get("gifts"):
+                for s in (-1, 1):
+                    ball((.055, .03, .035), (at[0] + s * .05, at[1] - deep / 2 - .02, at[2] + .02), tape, e, (0, s * .5, 0), seg=16)
+            k += 1
+        z += h
+
+
 def boxes(at, parent=None, rot=(0, 0, 0), color="#c89355"):
     e = empty(at, parent, rot)
     for x, y, z, a in ((-.22, 0, .19, .1), (.2, .05, .19, -.15), (0, 0, .55, .25)):
@@ -4455,6 +4476,8 @@ def build(shot, job):
             burst(x["at"], x["t"], n)
         else:
             blast(x["at"], x["t"], n)
+    if shot.get("box_wall"):
+        box_wall(shot["box_wall"])
     for x in shot.get("stars") or []:
         stars(people[x["who"]], x["t"], n)
     if shot.get("hearts"):

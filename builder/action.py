@@ -620,7 +620,7 @@ BROKEN_DOOR = re.compile(r"\bdoor(?:way)? hole\b|\b(?:broken|smashed|fallen) doo
 def carry(scenes):
     """The scenes from stage.carry() with every thing that was moved, attached or broken still so in later shots. Each shot gets "world": the things that have a
     place and a state of their own in it, and its actions get "from": how things were when they began."""
-    from builder import acted, aimed, events, gestures, goeson, hauling, having, holdopen, labels, lasting, meals, openhand, stays
+    from builder import acted, aimed, blocked, events, gestures, goeson, hauling, having, holdopen, labels, lasting, meals, openhand, stays
     prior = last = None
     world, out, pose, scenes, wears = {}, [], {}, _two_of_them(scenes), {}
     bent, snug = {}, set()                                          # who can't stand upright any more, and who is wound up so tight that the arms are in it
@@ -652,7 +652,7 @@ def carry(scenes):
             x = lasting.own_hands(acted.meant(lasting.stoops(x, bent) if not real else x))
             before = prior
             prior = x = events.meant(x, prior, s["shots"][i + 1] if i + 1 < len(s["shots"]) else None)
-            x = openhand.meant(meals.meant(x, world, place, s["shots"][i + 1] if i + 1 < len(s["shots"]) else None), world, place, before)
+            x = openhand.meant(meals.meant(blocked.meant(x, world, place), world, place, s["shots"][i + 1] if i + 1 < len(s["shots"]) else None), world, place, before)
             x = having.meant(hauling.meant(stays.meant(x, world, before, place), world, place), world, before, place)
             x = gestures.one_door(gestures.meant(x, place), world)
             prior = x = holdopen.meant(having.ends(goeson.meant(aimed.meant(x, world, place))), before, world, place)
@@ -1381,7 +1381,7 @@ def direct(order, shot, seconds, spots, place):
     acts, world = shot.get("action") or [], [dict(w) for w in shot.get("world") or []]
     calling = {c["who"] for c in order["cast"] if c.get("phone")}
     world = [w for w in world if not (w["kind"] == "phone" and w.get("held") in calling)]      # it's at their ear, drawn with them
-    from builder import acted, aimed, events, gestures, goeson, hauling, having, lasting, meals, openhand, stage, stays
+    from builder import acted, aimed, blocked, events, gestures, goeson, hauling, having, lasting, meals, openhand, stage, stays
     if not acts and not world and not shot.get("stoop") and not any(shot.get(k) for k in events.MARKS):
         return order
     S = _Scene(order, shot, seconds, place)
@@ -1394,6 +1394,8 @@ def direct(order, shot, seconds, spots, place):
     if not at_door and place == "street" and acts and acted.THROWN_OUT.search(acted.told(shot)):      # out of the front door, so there has to be one
         at_door = any(a["do"] == "push" and not a.get("kept") and a.get("to") in _everybody() for a in acts)
     if at_door and not on_wall:
+        on_wall = "door"
+    if not on_wall and relations.inside(place) and any(shot.get(k) for k in ("walled", "locked", "banged")):
         on_wall = "door"
     if gap and not on_wall and (re.search(r"\bhole\b", f"{shot.get('say') or ''} {shot.get('joke') or ''}", re.I) or shot.get("at_hole") and shot["camera"]["shot"] not in ("close", "face") and not any(w.get("in_wall") for w in world)):      # it's about the hole: the wall it's in is right behind them, not in a far corner of the room (story 49)
         on_wall, names = "wall", names | {"hole"}
@@ -1617,6 +1619,7 @@ def direct(order, shot, seconds, spots, place):
     goeson.after(S, order, shot, acts)
     openhand.after(S, order, shot)
     meals.after(S, order, shot)
+    blocked.after(S, order, shot)
     if S.decks:
         order["decks"] = S.decks
     order["contacts"] = [dict(q, t=min(q["t"], round(seconds - .02, 3))) for q in S.contacts]
@@ -2045,6 +2048,9 @@ def _has_off(S, who, kind, t, end, falls=False, place=""):
 
 def put_on(S, a, t, end, place):
     """A thing goes on somebody's head, their own or another's, and stays on."""
+    if a.get("flips"):
+        from builder import blocked
+        return blocked.flip(S, a, t, end, place)
     who, kind, to = a["who"], a["what"], a["to"]
     x, y = S.at(to)
     hand, t = _ready(S, who, kind, t, end, place, x)

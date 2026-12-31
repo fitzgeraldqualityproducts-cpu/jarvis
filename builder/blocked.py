@@ -1,0 +1,145 @@
+"""A shut door: what stands in front of it, who hammers on it from the inside, and what flies up from a bang on it.
+
+Story 68 ("Your Wife Yelled 'Get Me...' and the Toilet Flushed") was dropped before it was drawn: "a wall of boxes is blocking her whole goddamn door" was a tower the camera stood in, without a door;
+"she's been locked in all day" a woman who leans on a door with her back to us; and the cake that "flips onto your head" when she bangs was put there calmly by himself. Everything here goes by the words
+of the shot, for any story. No Claude calls."""
+import re
+
+from builder import action
+
+STUFF = r"(?:box|boxes|presents?|gifts?|parcels?|packages?|crates?|furniture|cardboard)"
+PILE = re.compile(rf"\b(?:wall|pile|stack|tower|mountain|heap|barricade) of (?:\w+ ){{0,2}}{STUFF}\b|\b{STUFF} (?:wall|pile|stack|tower)\b", re.I)
+IN_WAY = re.compile(r"\b(?:block\w*|barricad\w*|cover\w*|bur(?:y|ies|ied)|hid(?:es|ing|den)|in front of|against|walled? (?:\w+ )?(?:in|off|up)|seal\w*)\b", re.I)
+DOOR = re.compile(r"\b(?:door|doorway)\b", re.I)
+GIFTS = re.compile(r"\b(?:presents?|gifts?|birthday|christmas|wrapped)\b", re.I)
+TOPPLES = re.compile(r"\b(?:crash\w*|burst\w*|break\w*|smash\w*) (?:\w+ ){0,2}through\b|\b(?:pile|wall|stack|tower|boxes|presents|gifts) (?:\w+ ){0,2}(?:tips?|tipp\w*|fall\w*|fell|toppl\w*|collaps\w*|comes? down|cav\w*|crash\w*)\b", re.I)
+LOCKED = re.compile(r"\blocked (?:\w+ )?in(?:side)?\b|\b(?:can't|cannot|couldn't) get out\b|\btrapped (?:\w+ )?(?:in|inside|behind)\b|\bstuck (?:in|inside|behind) (?:the|her|his|your|a|that) (?:\w+ )?(?:bathroom|room|closet|toilet|door)\b", re.I)
+FLIPS = re.compile(r"\b(?:flip|fli|fly|flew|land|pop|bounc|jump|splat|shoot|shot|toss|catapult)\w* (?:\w+ ){0,3}(?:on|onto|over|upon) (?:top of )?(?:your|his|her) (?:own )?head\b", re.I)
+BANGS = re.compile(r"\b(?:bang|pound|hammer|slam|knock|kick|thump|shak)\w*\b", re.I)
+WIDE, DEEP, HIGH = 1.3, .45, 1.75                                   # the wall of boxes, in metres
+
+
+def told(x):
+    return " ".join(str(x.get(k) or "") for k in ("say", "joke", "deed", "shows"))
+
+
+def _a_pile(kind):
+    return bool(re.search(rf"\b{STUFF}\b", kind, re.I) and re.search(r"\b(?:wall|pile|stack|tower)\b", kind, re.I)) or kind == "boxes"
+
+
+def settled(scenes):
+    """Boxes piled up in front of a door stay there in every shot of that room, until they come down."""
+    from builder import relations
+    out, up = [], {}
+    for s in scenes:
+        shots = []
+        for x in s["shots"]:
+            words, place = told(x), s["place"]
+            if TOPPLES.search(x.get("say") or "") or place in (x.get("gone") or []):
+                up.pop(place, None)
+            elif relations.inside(place) and PILE.search(words) and IN_WAY.search(words) and DOOR.search(words) and place != "bathroom":
+                new = place not in up
+                up[place] = {"gifts": bool(GIFTS.search(words)) or (up.get(place) or {}).get("gifts", False)}
+                x = dict(x, walled=dict(up[place], new=new))
+            if place in up and not x.get("walled"):
+                x = dict(x, walled=dict(up[place]))
+            if x.get("walled"):                                     # the plan's own tower of them, somewhere else in the room, is this one
+                x["things"] = [t for t in x["things"] if not _a_pile(t["kind"])]
+            shots.append(x)
+        out.append(dict(s, shots=shots))
+    return out
+
+
+def meant(x, world, place):
+    """Somebody locked in, and a thing that flies out of the hands and onto the head."""
+    from builder import relations
+    say, words, here = x.get("say") or "", told(x), {c["who"] for c in x["cast"]}
+    acts = [dict(a) for a in x.get("action") or []]
+    for a in acts:
+        if a["do"] == "put" and a.get("who") and a["who"] == a.get("to") and a.get("part") in (None, "head") and FLIPS.search(say) and not a.get("kept"):
+            a["flips"] = True
+            if BANGS.search(say) and relations.inside(place):       # from the bang on the door he stands in front of
+                acts = [b for b in acts if not (b["do"] in ("hit", "bang on", "knock", "shake") and b.get("to") == "door")]
+                return dict(x, action=acts, banged=a["who"], things=[t for t in x["things"] if t["kind"] != "door"])
+            return dict(x, action=acts)
+    mine = [a for a in acts if a.get("to") == "door" and a["do"] not in ("break through", "open") and a.get("who") in here]
+    if LOCKED.search(say) and relations.inside(place) and (mine or any(t["kind"] == "door" for t in x["things"]) or place == "bathroom"):
+        who = mine[0]["who"] if mine else next(iter(here)) if len(here) == 1 else x.get("doer") if x.get("doer") in here else None
+        if who:
+            acts = [a for a in acts if a.get("who") != who]
+            return dict(x, action=acts, locked=who, things=[t for t in x["things"] if t["kind"] != "door"], cast=[dict(c, does="stand", next=None, holds=None) if c["who"] == who else c for c in x["cast"]])
+    return x
+
+
+def flip(S, a, t, end, place):
+    """It jumps out of the hands, turns over in the air and comes down on the head; nobody put it there."""
+    who, kind = a["who"], a["what"]
+    x, y = S.at(who)
+    h = S.h(who)
+    if S.has.get(who) != kind:
+        action._has(S, who, kind)
+    rest = action._grip(S, who, kind, "R")[2]
+    go = round(max(t + .45, min(end - 1.15, action._word(S, a, t, end - .9) or t + .7)), 3)
+    lands = round(go + .5, 3)
+    for s in ("R", "L"):
+        k = -1 if s == "R" else 1
+        at = rest.get(s) or (k * .2, -.4, .98)
+        S.hand(who, s, (0, action._b(*at)), (go - .06, action._b(at[0], at[1], at[2] - .05)), (go + .1, action._b(k * .42, -.4, 1.42)), (lands, action._b(k * .5, -.3, 1.3)), (min(S.n, lands + .5), None))
+    S.event(kind, go, "fly", to=[round(x, 3), round(y - .02, 3), round(1.72 * h, 3)], secs=.5, arc=.55, spin=6.28)
+    S.event(kind, lands, "worn", by=who, at="head")
+    S.cast[who]["shift"] = [[round(max(0, go - .02), 3), 0, 0, 0], [round(go + .1, 3), 0, .06, .06], [round(go + .26, 3), 0, .06, 0], [round(lands + .02, 3), 0, .06, 0], [round(lands + .1, 3), 0, .06, -.09], [round(lands + .28, 3), 0, .06, 0]]
+    S.cast[who]["mood"], S.cast[who]["then"] = "shocked" if go < .8 else S.cast[who]["mood"], ["dead inside", round(lands + .1, 2)]
+    S.look(who, (0, "camera"), (go + .05, [x, y - .3, 2.4]), (lands + .1, "camera"))
+    S.see += [(x, y, 1.72 * h + .75), (x - .5, y, .5), (x + .5, y, .5)]
+    S.contacts.append({"t": lands, "who": who, "with": "seat", "what": kind, "at": None, "own": True})
+    S.has.pop(who, None)
+    S.shake = True
+    S.flipped = go
+
+
+def _door(S):
+    """The shut door on the back wall as something that can shake."""
+    return S.objects.get("door") or action._add(S, action._entry({}, "door", S.place), {}, S.place)
+
+
+def after(S, order, shot):
+    if not S.wall or S.wall["kind"] != "door":
+        return
+    x, y = S.wall["x"], action.WALL_Y
+    who = shot.get("banged")
+    if who in S.cast and getattr(S, "flipped", None):
+        _door(S)
+        S.event("door", max(.02, round(S.flipped - .05, 3)), "hit", way=1), S.event("door", round(S.flipped + .2, 3), "hit", way=1)
+        S.see += [(x - .5, y, 2.0), (x + .5, y, .1)]
+    who = shot.get("locked")
+    if who in S.cast:
+        c, h, n = S.cast[who], S.h(who), S.n
+        at = (round(x + .84, 3), round(y - .52, 3))
+        c.pop("beats", None), c.pop("next", None), c.pop("shift", None)
+        c.update(does="stand", at=[*at], turn=-62, mood="scream" if c["mood"] in ("neutral", "happy", "smug", "excited") else c["mood"])
+        S.go(who, [[0, *at, -62]])
+        _door(S)
+        shake, t = [(0, action._w(x + .37, y - .12, .95))], .1      # the left hand rattles the handle
+        while t < n:
+            shake.append((round(t, 3), action._w(x + .37 + (.05 if len(shake) % 2 else -.03), y - .12 - (.05 if len(shake) % 2 else 0), .95)))
+            t += .09
+        S.hand(who, "L", *shake)
+        fist, t = [(0, action._w(x + .42, y - .5, 1.62 * h))], .22      # the right one hammers
+        while t < n - .1:
+            fist += [(round(t, 3), action._w(x + .16, y - .07, 1.42 * h)), (round(t + .2, 3), action._w(x + .4, y - .52, 1.66 * h))]
+            S.event("door", round(t, 3), "hit", way=1)
+            t += .4
+        S.hand(who, "R", *fist)
+        S.touch(.22, who, "R", "door", at=(x + .16, y - .07, 1.42 * h))
+        S.look(who, (0, [x + .1, y, 1.4]), (n * .3, "camera"), (n * .55, [x + .1, y, 1.4]), (n * .75, "camera"))
+        S.see += [(x - .5, y, 2.05), (x - .5, y, .1), (at[0] + .3, at[1], 1.75 * h)]
+        S.shake = True
+    wall = shot.get("walled")
+    if wall and not shot.get("locked"):
+        order["box_wall"] = {"at": [x, round(y - DEEP / 2 - .06, 3), 0], "gifts": wall["gifts"], "size": [WIDE, DEEP, HIGH]}
+        for i, c in enumerate(c for c in S.cast.values() if not {"root", "seat", "ride"} & set(c.get("beats") or {})):
+            if abs(c["at"][0] - x) < .95 and (wall.get("new") or c["at"][1] > -.2):      # beside it, so it's seen whole
+                c["at"] = [round(x + (-1.0 if x > 0 else 1.0) * (1 + .6 * i), 3), min(.15, c["at"][1])]
+        if wall.get("new"):
+            S.see += [(x - WIDE / 2, y, 2.1), (x + WIDE / 2, y, .05)]
+    order["objects"] = [*S.objects.values(), *S.loose]
