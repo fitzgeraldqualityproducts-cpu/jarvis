@@ -4619,6 +4619,7 @@ def measure(shot, people):
     marks = [1 + round((s.frame_end - 1) * u) for u in (.08, .2, .32, .44, .56, .68, .8, .94)]
     seen = {who: {"in": 0, "free": 0, "moves": 0.0, "size": 0.0, "held": 0, "cut": 0} for who in people}
     spans = {who: [] for who in people}
+    rows, faces = {}, {who: [] for who in people}                   # how far down the picture things and faces are (0 = top): the caption's line is chosen by them (words.py)
     last, over = {}, {who: [] for who in people}
     named = [o for o in s.objects if "jv" in o and not o["jv"].startswith("who ")]
     things = {o["jv"]: {"in": 0, "free": 0, "size": 0.0} for o in named}
@@ -4631,6 +4632,9 @@ def measure(shot, people):
             inside = q.z > 0 and .04 < q.x < .96 and .1 < q.y < .97
             got["in"] += inside / len(marks)
             top = view(s, cam, p.head.matrix_world @ Vector((0, 0, .45)))
+            if inside:
+                chin = view(s, cam, p.head.matrix_world @ Vector((0, -.2, -.02)))
+                faces[who] += [1 - top.y, 1 - chin.y]
             got["size"] = max(got["size"], abs(top.y - q.y) * 2)
             mid = p.head.matrix_world @ Vector((0, 0, .2))
             near, wide = view(s, cam, mid), .3 * p.head.matrix_world.to_scale().x
@@ -4663,6 +4667,7 @@ def measure(shot, people):
                 a, b = view(s, cam, Vector((mid.x, mid.y, lo.z))), view(s, cam, Vector((mid.x, mid.y, hi.z)))
                 c, d = view(s, cam, Vector((lo.x, mid.y, mid.z))), view(s, cam, Vector((hi.x, mid.y, mid.z)))
                 things[e["jv"]]["size"] = max(things[e["jv"]]["size"], abs(a.y - b.y), abs(c.x - d.x) * .5625)
+                rows.setdefault(e["jv"], []).extend((1 - a.y, 1 - b.y))
             free = 0
             for q in at:
                 hit, _, _, _, o, _ = s.ray_cast(dep, eye, (q - eye).normalized(), distance=(q - eye).length + .5)
@@ -4673,8 +4678,9 @@ def measure(shot, people):
             things[name]["in"] += inside / len(marks)
             things[name]["free"] += free / len(marks)
     out = {who: {**{a: round(v, 3) for a, v in got.items()}, "span": [round(min(a for a, _, _ in spans[who]), 3), round(max(b for _, b, _ in spans[who]), 3)] if spans[who] else None,
-                 "half": round(sum(h for _, _, h in spans[who]) / len(spans[who]), 3) if spans[who] else 0, "over": max(set(over[who]), key=over[who].count) if over[who] else ""} for who, got in seen.items()}
-    return {**out, "": {k: {a: round(v, 3) for a, v in r.items()} for k, r in things.items()}}
+                 "half": round(sum(h for _, _, h in spans[who]) / len(spans[who]), 3) if spans[who] else 0, "over": max(set(over[who]), key=over[who].count) if over[who] else "",
+                 **({"rows": [round(max(0, min(faces[who])), 3), round(min(1, max(faces[who])), 3)]} if faces[who] else {})} for who, got in seen.items()}
+    return {**out, "": {k: {**{a: round(v, 3) for a, v in r.items()}, **({"rows": [round(max(0, min(rows[k])), 3), round(min(1, max(rows[k])), 3)]} if rows.get(k) else {})} for k, r in things.items()}}
 
 
 def render(shot, job):

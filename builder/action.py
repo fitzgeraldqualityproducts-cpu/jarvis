@@ -620,7 +620,7 @@ BROKEN_DOOR = re.compile(r"\bdoor(?:way)? hole\b|\b(?:broken|smashed|fallen) doo
 def carry(scenes):
     """The scenes from stage.carry() with every thing that was moved, attached or broken still so in later shots. Each shot gets "world": the things that have a
     place and a state of their own in it, and its actions get "from": how things were when they began."""
-    from builder import acted, aimed, blocked, events, gestures, goeson, hauling, having, holdopen, labels, lasting, meals, openhand, stays
+    from builder import acted, aimed, blocked, carryon, events, gestures, goeson, hauling, having, holdopen, labels, lasting, meals, openhand, stays
     prior = last = None
     world, out, pose, scenes, wears = {}, [], {}, _two_of_them(scenes), {}
     bent, snug = {}, set()                                          # who can't stand upright any more, and who is wound up so tight that the arms are in it
@@ -772,9 +772,9 @@ def carry(scenes):
                     if acting or held["kind"] in touched or place == held["place"] and {c["does"], (c.get("next") or {}).get("does")}.isdisjoint(HANDS_ON_FACE):
                         c["holds"], c["text"], c["still_has"] = held["kind"], c.get("text") or held.get("text") or "", True
                     else:                                          # both hands are needed: it was put down
-                        held.update(held=None, on=None, spot="floor")      # where they had it last: a plate from the living room doesn't lie in the street (cartoon 38)
+                        carryon.displaced(world, held, x, c["who"])      # where they had it last: a plate from the living room doesn't lie in the street (cartoon 38). A letter or money is put away instead (carryon.py)
                 elif held and c["holds"] != held["kind"]:
-                    held.update(held=None, on=None, spot="floor")
+                    carryon.displaced(world, held, x, c["who"])
                 if held and held.get("held") == c["who"]:
                     held["place"] = place                          # it came along
             again = {a["who"] for a in acts if a["do"] in ("sit", "lie") and (pose.get(a["who"]) or {}).get("do") == a["do"] and pose[a["who"]].get("to") == a["to"]}      # they sit there already: up and down again looked like a second time

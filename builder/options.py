@@ -27,10 +27,16 @@ DEFAULTS = {
     "only_shown": 1,                # a story whose main object can't be drawn, or whose big jokes mostly can't be seen, isn't made: the next idea is (Connor, 2026-12-27)
     "report_card": 1,               # the lists stories are written from say how each action and thing really came out in the latest cartoons (no calls; Connor, 2026-12-28)
     "gags": 1,                      # stories are built on pictures that were tried out beforehand (gags.py; no calls)
+    "simple": 1,                    # stories the drawing can already do: gus and two others at most, about thirty shots, no movement that reads badly alone (simple.py; Connor, 2026-12-30)
+    "voice_lean": 1,                # a line whose first take is already right isn't recorded two more times (delivery.weak); 0 = three takes of every line, as before
+    "pass_rule": 1,                 # a finished cartoon is ready when 8 of 10 shots are right and most big jokes are clear; else it stays held, unposted, and the next idea is made (verdict.py; Connor, 2026-12-30)
+    "carry_check": 1,               # the plan is checked for things that don't carry on from shot to shot, and a letter or money that leaves a hand is put away instead of lying on the ground (carryon.py; no calls)
+    "closeup": 1,                   # a broken shot no new plan mends gets a close look at what can be shown (the note, or the face of whoever it happens to), kept only when it tells the words better (closeup.py; no calls)
+    "caption_moves": 1,             # a caption that would cover what its shot is about stands a little lower or higher for that shot (words.py; no calls)
     "caption_words": 3,             # words on screen at once; 3 = phrases that turn yellow (Connor picked them, 2026-12-22)
 }
 LIMITS = {"videos_per_day": (0, 3), "claude_per_day": (0, 400), "studio_reserve": (0, 40), "min_seconds": (10, 180), "max_seconds": (15, 180),
-          "draw_fps": (8, 30), "draw_height": (320, 1920), "draw_samples": (1, 128), "music": (0, 1), "rehearse": (0, 1), "preview": (0, 1), "preview_again": (0, 1), "repair": (0, 1), "repair_rounds": (0, 2), "own_calls": (0, 1), "story_check": (0, 1), "beats": (0, 1), "learn_new": (0, 1), "learn_calls": (0, 20), "joke_check": (0, 1), "body_moves": (0, 1), "only_shown": (0, 1), "report_card": (0, 1), "gags": (0, 1), "caption_words": (1, 4)}
+          "draw_fps": (8, 30), "draw_height": (320, 1920), "draw_samples": (1, 128), "music": (0, 1), "rehearse": (0, 1), "preview": (0, 1), "preview_again": (0, 1), "repair": (0, 1), "repair_rounds": (0, 2), "own_calls": (0, 1), "story_check": (0, 1), "beats": (0, 1), "learn_new": (0, 1), "learn_calls": (0, 20), "joke_check": (0, 1), "body_moves": (0, 1), "only_shown": (0, 1), "report_card": (0, 1), "gags": (0, 1), "simple": (0, 1), "voice_lean": (0, 1), "pass_rule": (0, 1), "carry_check": (0, 1), "closeup": (0, 1), "caption_moves": (0, 1), "caption_words": (1, 4)}
 
 
 LEAN = "lean_2026_12_28"         # the second look was a saved 1 on Connor's PC: switched off there once, and after that the page's word counts again

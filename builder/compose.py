@@ -84,18 +84,28 @@ def phrase(words, said, color="#ffc928", size=104):
     return np.asarray(im)
 
 
-def _paste(frame, pic, scale):
+def _paste(frame, pic, scale, line=CAPTION_Y):
     """pic onto the BGR frame, centred on the caption line."""
     import cv2
     if scale != 1:
         pic = cv2.resize(pic, None, fx=scale, fy=scale, interpolation=cv2.INTER_LINEAR)
     h, w = pic.shape[:2]
-    y, x = int(H * CAPTION_Y - h / 2), (W - w) // 2
+    y, x = max(0, min(H - h, int(H * line - h / 2))), (W - w) // 2
     if x < 0:
         pic, w, x = pic[:, -x:-x + W], W, 0
     a = pic[:, :, 3:].astype(np.uint16)
     part = frame[y:y + h, x:x + w]
     part[:] = ((pic[:, :, 2::-1] * a + part * (255 - a)) // 255).astype(np.uint8)
+
+
+def line_at(shots, t):
+    """The caption's line in the shot that is on screen at second t (make.py puts "caption_y" in a shot whose own line would cover what it's about)."""
+    at = 0.0
+    for s in shots:
+        at += s["seconds"]
+        if t < at - 1e-6:
+            return s.get("caption_y") or CAPTION_Y
+    return (shots[-1].get("caption_y") if shots else None) or CAPTION_Y
 
 
 def video(shots, words, sound, out, fps=30, key_color="#ffa928", group=1):
@@ -104,10 +114,10 @@ def video(shots, words, sound, out, fps=30, key_color="#ffa928", group=1):
     import cv2
     from clipper import media
     if group > 1:                                              # (from, to, picture, pops in?): only a phrase's first word pops
-        pics = [(w[0], g[i + 1][0] if i + 1 < len(g) else w[1], phrase([x[2] for x in g], i + 1), i == 0)
+        pics = [(w[0], g[i + 1][0] if i + 1 < len(g) else w[1], phrase([x[2] for x in g], i + 1), i == 0, line_at(shots, g[0][0]))      # a phrase keeps the line it began on
                 for g in phrases(words, group) for i, w in enumerate(g)]
     else:
-        pics = [(a, b, caption(w, key_color if strong else "#ffffff"), True) for a, b, w, strong in words]
+        pics = [(a, b, caption(w, key_color if strong else "#ffffff"), True, line_at(shots, a)) for a, b, w, strong in words]
     part = Path(str(out) + ".part.mp4")
     wr = media.FrameWriter(part, W, H, fps, audio=sound)
     done, t0 = False, 0.0
@@ -122,9 +132,9 @@ def video(shots, words, sound, out, fps=30, key_color="#ffa928", group=1):
                 if f != last:
                     img, last = cv2.resize(cv2.imread(str(f)), (W, H), interpolation=cv2.INTER_CUBIC), f
                 frame, t = img.copy(), (round(t0 * fps) + i) / fps
-                pic = next(((a, p, pops) for a, b, p, pops in pics if a <= t < b and p is not None), None)
+                pic = next(((a, p, pops, y) for a, b, p, pops, y in pics if a <= t < b and p is not None), None)
                 if pic:
-                    _paste(frame, pic[1], (.8, 1.1, 1.04)[int((t - pic[0]) * fps)] if pic[2] and t - pic[0] < 3 / fps else 1)
+                    _paste(frame, pic[1], (.8, 1.1, 1.04)[int((t - pic[0]) * fps)] if pic[2] and t - pic[0] < 3 / fps else 1, pic[3])
                 wr.write(frame)
             t0 += s["seconds"]
         done = True

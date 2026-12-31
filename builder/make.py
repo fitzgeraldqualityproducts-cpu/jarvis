@@ -7,7 +7,7 @@ import time
 
 import numpy as np
 
-from builder import action, basics, blender, compose, db, delivery, feel, noises, options, perform, stage, video_dir
+from builder import action, basics, blender, compose, db, delivery, feel, noises, options, perform, stage, video_dir, words
 
 VOICE = {"am_liam": .75, "am_fenrir": .25}  # Kokoro voices and how much of each
 SPEED, PITCH = 1.05, 1.0                 # pitch 1.06 = 6% higher, at the same speed
@@ -87,7 +87,8 @@ def _directed(script, act, folder):
     from clipper import media
     from studio import narration, voicecheck
     lines, marks, most, note = feel.voice_lines(script), feel.marks(script), feel.commas(script), folder / "voice.json"
-    key = _digest(["directed 5", lines, marks, sorted(most.items()), act["sound"], SOUND_CLIP, act["seed"], TAKES])
+    lean = bool(options.all().get("voice_lean", 1))
+    key = _digest(["directed 5", lines, marks, sorted(most.items()), act["sound"], SOUND_CLIP, act["seed"], TAKES, *(["lean"] if lean else [])])
     got = _done(note, key)
     if got and (folder / "voice.wav").exists():
         return got
@@ -113,10 +114,11 @@ def _directed(script, act, folder):
             seen[i].append(dict(r, unclear=unclear, bad=round(r["bad"] + 3 * unclear, 2)))
             tails += cut
 
+    again = range(len(lines))
     for n in range(max(1, TAKES)):
         began = time.time()
         try:
-            record(range(len(lines)), act["seed"] + 12 * n)
+            record(again, act["seed"] + 12 * n)
         except Exception as e:                                  # the first take has to work; the others are a choice
             if not n:
                 raise
@@ -124,6 +126,11 @@ def _directed(script, act, folder):
             break
         if time.time() - began > SLOW:
             break
+        if n == 0 and lean:                                     # only the lines whose first take leaves something to wish for are said again
+            again = delivery.weak([row[0] for row in seen], lines)
+            print(f"(cartoon voice: {len(lines) - len(again)} of {len(lines)} lines were right the first time)", flush=True)
+            if not again:
+                break
         if n == 0:                                              # what was wrong gets a nudge the other way in the next takes
             for s, row in zip(segments, seen):
                 if "rushed" in row[0]["faults"]:
@@ -458,13 +465,13 @@ def _rehearse(shots, folder, beat=lambda s: None):
     fps, w, h = o["draw_fps"], 270, 480
     plan = lambda x, i: stage.order(x, x["place"], x["night"], x["seconds"], folder / "rehearsal", seed=i)      # noqa: E731
     keys = [_digest([x["say"], {k: v for k, v in plan(x, i).items() if k != "out"}, fps]) for i, x in enumerate(shots)]
-    path, version = folder / "rehearsal.json", "shots 5 " + _worker_version()
+    path, version = folder / "rehearsal.json", "shots 6 " + _worker_version()
     known = _done(path, version) or {}                         # {a shot's key: [its fix, still hidden, what's still wrong]}: after new pictures only those are rehearsed again
     around = [{"back": 1.25}, {"turn": 24}, {"turn": -24}, {"turn": 40, "back": 1.1}]        # for a shot with an action: look at it from somewhere else
     tries = [{"back": 1.25}, {"shot": "medium", "back": 1.15}, {"shot": "wide"}, {"turn": 28}, {"turn": -28}]
     does = lambda x: action.moments(x) is not None      # noqa: E731
     asked = [i for i, x in enumerate(shots) if (x["cast"] or x["things"]) and keys[i] not in known]
-    best = {i: (-9, None, []) for i in asked}                  # {shot: (how good, its fix, what's wrong)}
+    best = {i: (-9, None, [], None) for i in asked}            # {shot: (how good, its fix, what's wrong, where what it's about is in the picture)}
     sure, cams, now, todo = {i: {} for i in asked}, {i: 0 for i in asked}, {i: None for i in asked}, list(asked)
     for turn in range(TURNS):
         if not todo:
@@ -486,14 +493,14 @@ def _rehearse(shots, folder, beat=lambda s: None):
             if s is None:                                           # this one can't be built: a simpler picture of it, and the others go on
                 y = _simpler(shots[i], i, folder / "rehearsal", acts)
                 if y:
-                    shots[i], keys[i], now[i], best[i] = y, None, None, (-9, None, [])
+                    shots[i], keys[i], now[i], best[i] = y, None, None, (-9, None, [], None)
                     keys[i] = _digest([y["say"], {k: v for k, v in plan(y, i).items() if k != "out"}, fps])
                     new.append(i)
                 continue
             wrong = [r for r in basics.judge(x, order, s, acts) if r[1] > 1 - SEEN]
             good = -sum(r[1] for r in wrong)
             if good > best[i][0] + .1:
-                best[i] = good, now[i], wrong
+                best[i] = good, now[i], wrong, words.matter(x, s, acts)
             if not wrong:
                 continue
             more = {}
@@ -511,10 +518,11 @@ def _rehearse(shots, folder, beat=lambda s: None):
         todo = left + new
     if asked:
         said = lambda i: "; ".join(dict.fromkeys(r[0] for r in best[i][2]))      # noqa: E731
-        known = _done(path, version, {**known, **{keys[i]: [best[i][1], any("face is hidden" in r[0] or "out of the picture" in r[0] for r in best[i][2]) and not does(shots[i]), said(i)] for i in asked}})
+        known = _done(path, version, {**known, **{keys[i]: [best[i][1], any("face is hidden" in r[0] or "out of the picture" in r[0] for r in best[i][2]) and not does(shots[i]), said(i), best[i][3]] for i in asked}})
     mine = {i: known[k] for i, k in enumerate(keys) if k in known}
     got = {"fix": {str(i): r[0] for i, r in mine.items() if r[0]}, "hidden": [i + 1 for i, r in mine.items() if r[1]], "actions": {str(i + 1): r[2] for i, r in mine.items() if r[2]}}
-    return [dict(x, **({"fix": got["fix"][str(i)]} if str(i) in got["fix"] else {}), **({"trouble": t} if (t := "; ".join([*([f"it can't be drawn as planned, left out: {x['skipped']}"] if x.get("skipped") else []), *([mine[i][2]] if i in mine and mine[i][2] else []), *missing(x)])) else {})) for i, x in enumerate(shots)], got
+    stand = words.lines([mine[i][3] if i in mine and len(mine[i]) > 3 else None for i in range(len(shots))])
+    return [dict(x, **({"fix": got["fix"][str(i)]} if str(i) in got["fix"] else {}), **({"caption_y": stand[i]} if stand[i] != words.HOME else {}), **({"trouble": t} if (t := "; ".join([*([f"it can't be drawn as planned, left out: {x['skipped']}"] if x.get("skipped") else []), *([mine[i][2]] if i in mine and mine[i][2] else []), *missing(x)])) else {})) for i, x in enumerate(shots)], got
 
 
 def _aside(folder, out):
@@ -713,12 +721,12 @@ def make(video_id, beat=lambda s: None):
         wav, note = soundtrack(script, shots, said, folder, video_id)
     beat("Putting the video together")
     with timed("putting together"):
-        out = compose.video([{"frames": f, "seconds": x["seconds"], "fps": o["draw_fps"]} for f, x in zip(folders, shots)],
+        out = compose.video([{"frames": f, "seconds": x["seconds"], "fps": o["draw_fps"], "caption_y": words.of(x)} for f, x in zip(folders, shots)],
                             captions(script, said), wav, folder / "video.mp4", group=o["caption_words"])
     db.update("videos", video_id, path=str(out), seconds=said["seconds"])
     if feel.directed(script):
         from builder import acting
         db.merge_meta(video_id, acting=acting.relevance(script), delivery=said.get("delivery"), rehearsal=seen or None)
     db.merge_meta(video_id, sound=note, timing=said["how"], shots=[{"from": x["from_"], "seconds": x["seconds"], "say": x["say"],
-                                                                    "place": x["place"], "feel": x.get("feel"), **_told(x), **{k: x[k] for k in ("big", "joke", "skipped", "beat", "kind", "refused") if x.get(k)}} for x in shots])
+                                                                    "place": x["place"], "feel": x.get("feel"), **({"caption_y": words.of(x)} if words.of(x) != words.HOME else {}), **_told(x), **{k: x[k] for k in ("big", "joke", "skipped", "beat", "kind", "refused") if x.get(k)}} for x in shots])
     return out

@@ -39,9 +39,15 @@ def _small(img):
     return cv2.resize(img, (W, H), interpolation=cv2.INTER_AREA).astype(np.int16)
 
 
-def _apart(a, b):
+def strip_of(shots):
+    """Where words can be in this video: the usual strip, wider when a caption left its line for what a shot is about (words.py)."""
+    ys = [s["caption_y"] for s in shots or [] if isinstance(s, dict) and s.get("caption_y")]
+    return (min(STRIP[0], min(ys) - .09), max(STRIP[1], max(ys) + .09)) if ys else STRIP
+
+
+def _apart(a, b, strip=STRIP):
     """How different two small pictures are where no words are."""
-    lo, hi = int(STRIP[0] * H), int(STRIP[1] * H)
+    lo, hi = int(strip[0] * H), int(strip[1] * H)
     d = np.abs(a - b)
     return float((d[:lo].sum() + d[hi:].sum()) / (d[:lo].size + d[hi:].size))
 
@@ -74,6 +80,7 @@ def verify(path, folder, shots, fps, words=()):
             out.append(f"shot {n} is missing drawn pictures")
         cut[n] = files
     pics, black, swapped, late, strips = {}, [], {}, [], []
+    where = strip_of(shots)
 
     def pic(n, k):
         f = cut[n][min(len(cut[n]) - 1, max(0, k))]
@@ -96,11 +103,11 @@ def verify(path, folder, shots, fps, words=()):
             if t >= meant or not cut[n]:
                 continue
             f, k = _small(raw), round((t - shots[n - 1]["from"]) * fps)
-            own = min(_apart(f, pic(n, q)) for q in (k, k - 1, k + 1))
+            own = min(_apart(f, pic(n, q), where) for q in (k, k - 1, k + 1))
             seen[n] += 1
-            strips.append((t, _strip(f, pic(n, k))))
+            strips.append((t, _strip(f, pic(n, k), where)))
             if own > SAME:
-                before = n > 1 and k == 0 and cut[n - 1] and _apart(f, pic(n - 1, 10 ** 6)) <= SAME      # one picture of rounding at a cut
+                before = n > 1 and k == 0 and cut[n - 1] and _apart(f, pic(n - 1, 10 ** 6), where) <= SAME      # one picture of rounding at a cut
                 if not before:
                     wrong[n] += 1
             if f.mean() < BLACK and pic(n, k).mean() >= BLACK:
@@ -121,8 +128,8 @@ def verify(path, folder, shots, fps, words=()):
         cap.set(cv2.CAP_PROP_POS_MSEC, 1000 * (s["from"] + s["seconds"] / 2))
         good, raw = cap.read()
         cap.release()
-        there = min(firsts, key=lambda q: _apart(_small(raw), firsts[q])) if good and firsts else None
-        late.append(f"shot {n} shows other pictures than the ones that were approved" + (f" (those of shot {there})" if there and there != n and _apart(_small(raw), firsts[there]) <= SAME else ""))
+        there = min(firsts, key=lambda q: _apart(_small(raw), firsts[q], where)) if good and firsts else None
+        late.append(f"shot {n} shows other pictures than the ones that were approved" + (f" (those of shot {there})" if there and there != n and _apart(_small(raw), firsts[there], where) <= SAME else ""))
     out += late
     if black:
         out.append("black pictures in " + ", ".join(f"shot {n}" for n in sorted(set(black))))
@@ -138,10 +145,10 @@ def verify(path, folder, shots, fps, words=()):
     return {"ok": not out, "problems": out, "shots": {str(n): v for n, v in ok.items()}, "width": p["width"], "height": p["height"], "fps": round(p["fps"], 2), "seconds": round(p["duration"], 2), "captions": share}
 
 
-def _strip(a, b):
+def _strip(a, b, strip=STRIP):
     """The share of the words' strip that differs from the drawing: above 0 when words are on it."""
-    lo, hi = int(STRIP[0] * H), int(STRIP[1] * H)
-    share = float((np.abs(a[lo:hi] - b[lo:hi]).max(axis=2) > 60).mean())
+    lo, hi = int(strip[0] * H), int(strip[1] * H)
+    share = float((np.abs(a[lo:hi] - b[lo:hi]).max(axis=2) > 60).mean()) * (strip[1] - strip[0]) / (STRIP[1] - STRIP[0])      # as a share of the usual strip, however wide this one is
     return share if share > .004 else 0
 
 
