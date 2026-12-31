@@ -452,7 +452,7 @@ def carry(scenes):
     out, left, before, nights = [], {}, "", {}
     held = {}                                                       # what everybody has in their arms, for when one hand takes a phone
     dirty = {}                                                      # who is covered in what, until they're washed or it's another day
-    from builder import aimed, lasting, relations
+    from builder import aimed, lasting, meals, relations
     for s in relations.one_tv(relations.sliced(_on_the_lawn(_evening(lasting.settled(scenes))))):
         real, had = (left, dirty, held), aside(s)
         if had:                                                     # a memory or a fear: it changes nothing in what comes after
@@ -506,7 +506,7 @@ def carry(scenes):
         out.append(dict(s, shots=shots))
         if had:
             left, dirty, held = real
-    return action.carry(bodies.carry(out))
+    return action.carry(meals.grown(bodies.carry(out)))
 
 
 def _num(v, default):
@@ -683,8 +683,8 @@ def _play(cast, props, shot, seconds, spots):
 
 
 def order(shot, place, night, seconds, out, seed=0):
-    from builder import hauling, stays
-    made = _acted_order(shot, place, night, seconds, out, seed)
+    from builder import hauling, meals, stays
+    made = meals.tables(_acted_order(shot, place, night, seconds, out, seed), shot)
     if shot.get("emptied"):                                         # everything was carried out of it (cartoon 60, shots 30 to 35)
         made["without"] = sorted({*(made.get("without") or []), *hauling.ROOM_THINGS})
     if shot.get("gone"):                                            # he carried it away a moment ago
@@ -770,6 +770,7 @@ def _laughs(shot):
 
 def _order(shot, place, night, seconds, out, seed=0):
     """The drawing order without what people do to things. shot["fix"] (from make.rehearse) = a camera that shows more, when somebody was out of the picture."""
+    from builder import meals
     fix = shot.get("fix") or {}
     if fix.get("shot"):
         shot = dict(shot, camera=dict(shot["camera"], shot=fix["shot"], move="push"))
@@ -814,6 +815,10 @@ def _order(shot, place, night, seconds, out, seed=0):
         if r:                                                       # a dog up the hoodie: a big belly, seen from the side
             p["bump"] = {"r": r, "alive": bool(relations.ALIVE.search(c["belly"]))}
             p["turn"] = p["turn"] if r < .15 or abs(p["turn"]) >= 30 else -36 if p["at"][0] > .3 else 36
+        elif c.get("round"):                                        # eaten that round (meals.py)
+            p["bump"] = meals.bump(c, seconds)
+            if c["round"][0] != c["round"][1] and abs(p["turn"]) < 30:
+                p["turn"] = -34 if p["at"][0] > .3 else 34
         if z < 0:
             p["z"] = round(z, 3)
         if c["spot"] in ON_LADDER + ON_EDGE:

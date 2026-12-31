@@ -620,7 +620,7 @@ BROKEN_DOOR = re.compile(r"\bdoor(?:way)? hole\b|\b(?:broken|smashed|fallen) doo
 def carry(scenes):
     """The scenes from stage.carry() with every thing that was moved, attached or broken still so in later shots. Each shot gets "world": the things that have a
     place and a state of their own in it, and its actions get "from": how things were when they began."""
-    from builder import acted, aimed, events, gestures, goeson, hauling, having, holdopen, labels, lasting, openhand, stays
+    from builder import acted, aimed, events, gestures, goeson, hauling, having, holdopen, labels, lasting, meals, openhand, stays
     prior = last = None
     world, out, pose, scenes, wears = {}, [], {}, _two_of_them(scenes), {}
     bent, snug = {}, set()                                          # who can't stand upright any more, and who is wound up so tight that the arms are in it
@@ -652,7 +652,7 @@ def carry(scenes):
             x = lasting.own_hands(acted.meant(lasting.stoops(x, bent) if not real else x))
             before = prior
             prior = x = events.meant(x, prior, s["shots"][i + 1] if i + 1 < len(s["shots"]) else None)
-            x = openhand.meant(x, world, place, before)
+            x = openhand.meant(meals.meant(x, world, place, s["shots"][i + 1] if i + 1 < len(s["shots"]) else None), world, place, before)
             x = having.meant(hauling.meant(stays.meant(x, world, before, place), world, place), world, before, place)
             x = gestures.one_door(gestures.meant(x, place), world)
             prior = x = holdopen.meant(having.ends(goeson.meant(aimed.meant(x, world, place))), before, world, place)
@@ -1048,6 +1048,8 @@ def _after(a, world, pose, place, here):
     elif do == "eat":
         if what in perform.FOOD:
             world.pop(what, None)                                   # eaten
+            if a.get("leaves"):                                     # or what he left of it (meals.py)
+                _entry(world, what, place, held=who, on=None, left=a["leaves"], all=a.get("all"))
         else:
             _entry(world, what, place, held=who, on=None)
     elif do == "plant":
@@ -1225,6 +1227,7 @@ def _in_wall(S, spots):
 
 
 def _add(S, w, spots, place):
+    from builder import meals
     if w["kind"] in S.objects:
         return S.objects[w["kind"]]
     at, rot = _put_there(S, w, spots, place, None) if w["kind"] != "hole" or w.get("spot") != "wall" else (_in_wall(S, spots), (0, 0, 0))
@@ -1233,6 +1236,10 @@ def _add(S, w, spots, place):
         o["cold"], o["at"] = True, [2.33, 1.45, .72]
     if w["kind"] in WALLED or w["kind"] in ("tv", "toilet", "bathtub", "notice"):
         o["size"] = 1.0
+    if w["kind"] in perform.FOOD:
+        o["size"] = max(o["size"], meals.giant(w["kind"], S.shot))
+        if w.get("left", 1) < 1:
+            o["left"] = w["left"]
     if w.get("state") == "broken":
         o["broken"] = True
     if w.get("state") == "tipped":
@@ -1273,7 +1280,7 @@ def _grip(S, who, kind, side):
     if wide > BOTH or kind in ("parcel", "tv", "boxes", "printer", "toilet", "chair", "cat", "dog", "cake"):
         w = min(.3, wide / 2)
         z = .72 if kind == "dog" else .95                            # it sits up: any higher and its head is in front of theirs
-        return "both", {"mode": "up", "off_by": [0, -.02 - deep * .2, -mid]}, {"R": (-w, -.4, z), "L": (w, -.4, z)}
+        return "both", {"mode": "up", "off_by": [0, -.02 - deep * .2, -mid], **({"tilt": .95} if kind == "pizza" else {})}, {"R": (-w, -.4, z), "L": (w, -.4, z)}      # flat in the hands a pizza is only an edge (cartoon 69, shots 31 to 35)
     return "R", {"mode": "tool" if kind in stage.HOLDS or kind in stage.learned("thing") else "up", "off_by": [0, 0, -mid]}, {"R": (-.36, -.34, .9) if kind == "hammer" else HOLD_AT["R"]}
 
 
@@ -1374,7 +1381,7 @@ def direct(order, shot, seconds, spots, place):
     acts, world = shot.get("action") or [], [dict(w) for w in shot.get("world") or []]
     calling = {c["who"] for c in order["cast"] if c.get("phone")}
     world = [w for w in world if not (w["kind"] == "phone" and w.get("held") in calling)]      # it's at their ear, drawn with them
-    from builder import acted, aimed, events, gestures, goeson, hauling, having, lasting, openhand, stage, stays
+    from builder import acted, aimed, events, gestures, goeson, hauling, having, lasting, meals, openhand, stage, stays
     if not acts and not world and not shot.get("stoop") and not any(shot.get(k) for k in events.MARKS):
         return order
     S = _Scene(order, shot, seconds, place)
@@ -1609,6 +1616,7 @@ def direct(order, shot, seconds, spots, place):
     aimed.after(S, order, shot, acts)
     goeson.after(S, order, shot, acts)
     openhand.after(S, order, shot)
+    meals.after(S, order, shot)
     if S.decks:
         order["decks"] = S.decks
     order["contacts"] = [dict(q, t=min(q["t"], round(seconds - .02, 3))) for q in S.contacts]
@@ -2837,7 +2845,7 @@ def drop(S, a, t, end, place):
         if "root" not in S.beats(who):
             S.go(who, [[0, x, y, 0]])
         go = t + max(.15, min(end - t - .9, (a["at"] - t) if a.get("at") is not None else (end - t) * .3))
-        if S.cast[who].get("bump"):
+        if (S.cast[who].get("bump") or {}).get("alive") is not None:
             S.cast[who]["bump"]["until"] = round(go + .12, 3)
         low = (.03 if size(kind)[3] else size(kind)[1] / 2 + .01) + _snow(S)
         if size(kind)[2] < .35:                                     # the last joke of cartoon 33 was a speck on the snow
