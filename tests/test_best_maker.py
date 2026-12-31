@@ -427,3 +427,47 @@ def test_the_planner_is_told_what_somebody_wears_and_that_size_is_for_the_whole_
          "brings": [], "on_phone": [], "frame": "medium", "joke": "", "when": "now"}
     told = beats.told({"story": "She comes in.", "beats": [b], "comedy": {}})
     assert '"wears": {"wife": "blankets"}' in told and "the same in every shot" in told
+
+
+def test_with_the_kept_plans_a_shot_whose_pictures_did_not_change_keeps_its_verdict(tmp_path, monkeypatch):
+    import cv2
+    import numpy as np
+    from builder import ask, make, preview
+    work = tmp_path / "a"
+    work.mkdir()
+    (work / "fresh-plan.json").write_text("{}", encoding="utf-8")
+    rng = np.random.default_rng(1)
+    base = [rng.integers(0, 255, (340, 192), dtype=np.uint8) for _ in range(2)]
+    def draw(changed=()):                                          # noqa: E306
+        files = []
+        for i, g in enumerate(base):
+            g = g.copy()
+            if i in changed:
+                g[100:200, 50:150] = 255                            # a hand somewhere else
+            cv2.imwrite(str(work / f"s{i}.png"), g)
+            files.append([work / f"s{i}.png"])
+        return files
+    looks, state = [], {"changed": ()}
+    monkeypatch.setattr(exam, "cases", lambda only=None: [("a", {"title": "A", "scenes": []}, [1.0, 1.0])])
+    monkeypatch.setattr(exam, "shots", lambda script, seconds, planned=None: [{"say": "one", "deed": "waves", "kind": "action"}, {"say": "two", "deed": "jumps", "kind": "action"}])
+    monkeypatch.setattr(exam, "unknown", lambda x, walled=True: None)
+    monkeypatch.setattr(make, "rehearse", lambda shots, work: (shots, {}))
+    monkeypatch.setattr(preview, "stills", lambda shots, work, beat: (draw(state["changed"]), {}))
+    monkeypatch.setattr(ask, "room", lambda n=1: (True, ""))
+    def look(shots, pictures, work, name):                         # noqa: E306
+        looks.append(sorted(pictures))
+        return {n: f"wrong at look {len(looks)}" for n in pictures}, None, {n: "acting" for n in pictures}
+    monkeypatch.setattr(preview, "look", look)
+    first = exam.run(tmp_path, fresh=True, kept=True)
+    assert looks == [[1, 2]] and "drawn_again" in first and first["drawn_again"] == [2, 2]
+    second = exam.run(tmp_path, fresh=True, kept=True)             # nothing changed: nobody looks, every verdict stays
+    assert looks == [[1, 2]] and second["drawn_again"] == [0, 2] and [r["performed"] for r in second["rows"]] == [["wrong at look 1"]] * 2 and all(r["same"] for r in second["rows"])
+    state["changed"] = (1,)
+    third = exam.run(tmp_path, fresh=True, kept=True)              # only the shot that was drawn differently is looked at
+    assert looks[-1] == [2] and third["drawn_again"] == [1, 2] and [r["performed"] for r in third["rows"]] == [["wrong at look 1"], ["wrong at look 2"]]
+    assert "Drawn differently from last time: 1 of 2 shots" in exam.told(third)
+    exam.run(tmp_path, fresh=True, kept=True, all_again=True)
+    assert looks[-1] == [1, 2]
+    one, tear = np.zeros((170, 192), np.uint8), np.zeros((170, 192), np.uint8)
+    tear[10:13, 100:102] = 200                                      # six points in the second still: a tear
+    assert exam.same(one, one.copy()) and not exam.same(one, tear) and not exam.same(one, one[:, :96])
