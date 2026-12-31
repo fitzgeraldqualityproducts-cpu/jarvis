@@ -1172,6 +1172,8 @@ class _Scene:
         self.contacts.append({"t": round(t, 3), "who": who, "with": hand, "what": what, **({"on": on} if on else {"at": [round(v, 3) for v in at]}), **({"tool": tool} if tool else {})})
 
     def event(self, kind, t, do, **k):
+        if kind == "sign" and do == "held" and k.get("hand") != "both" and k.get("mode") == "up":      # in one hand it's held by its post, under the board
+            k["off_by"] = [0, 0, -size(kind)[3] * self.objects[kind]["size"]]
         self.objects[kind]["events"].append({"t": round(t, 3), "do": do, **k})
 
 
@@ -1305,7 +1307,7 @@ def _grip(S, who, kind, side):
         return side, {"mode": "up", "yaw": 0, "off_by": [-k * .0, -.05, .1]}, {side: (k * .2, -.4, .98)}
     if kind == "pizza slice":                                       # by the crust, the tip to the middle and the topping to us
         return "R", {"mode": "up", "yaw": 0, "off_by": [0, -.05, 0]}, {"R": (-.4, -.42, 1.04)}
-    if kind == "sign" and high > .9:                                # a board on its post, out of the ground: by its two sides, before the chest. At the height of a box it hid her whole face (cartoon 38, shot 36)
+    if kind == "sign" and high > .6:                                # a board on its post, out of the ground: by its two sides, before the chest. At the height of a box it hid her whole face (cartoon 38, shot 36)
         return "both", {"mode": "up", "off_by": [0, 0, -.68 * S.objects[kind]["size"]]}, {q: (k * min(.42, wide * .5), -.4, round(1.17 - .15 * S.objects[kind]["size"], 3)) for q, k in (("R", -1), ("L", 1))}
     if wide > BOTH or kind in ("parcel", "tv", "boxes", "printer", "toilet", "chair", "cat", "dog", "cake"):
         w = min(.3, wide / 2)
@@ -1850,7 +1852,7 @@ def _take(S, who, kind, t0, t1, place, side=None):
     w, d, h, mid = (v * o["size"] for v in size(kind))
     k = _side(S, who, x)
     stand = (x + k * (.42 + (w / 2 if w > BOTH else 0)), min(y, .55) - .06 + (.24 if k > 0 and w <= BOTH else 0))      # from the right the arm is behind the body: a step back shows the hand
-    if kind == "sign" and h > .9:                                   # at arm's length: closer their head is in front of the words
+    if kind == "sign" and h > .6:                                   # at arm's length: closer their head is in front of the words
         stand = (x + k * .74, y + .02)
     turn = _yaw(stand, (x, y), 80)
     t_go = t0 + (t1 - t0) * .3 if math.hypot(S.at(who)[0] - stand[0], S.at(who)[1] - stand[1]) > .15 else t0 + .02
@@ -1864,7 +1866,7 @@ def _take(S, who, kind, t0, t1, place, side=None):
         side_x, side_y = math.cos(r), math.sin(r)                  # their own left, in the room
         half = min(.3, w / 2)
         pts = {"L": (x + side_x * half, y + side_y * half, z + mid), "R": (x - side_x * half, y - side_y * half, z + mid)}
-        if kind == "sign" and h > .9:                               # one hand above the other round the post, and the whole board in the picture
+        if kind == "sign" and h > .6:                               # one hand above the other round the post, and the whole board in the picture
             pts = {"L": (x + k * .02, y - .04, z + h * .88), "R": (x + k * .02, y - .04, z + h * .6)}
             S.see += [(x + q * w * .6, y, z + h) for q in (-1, 1)]
     else:
