@@ -233,8 +233,10 @@ def offer(S, a, t, end, place):
         stand, low = S.at(who), .98
         S.go(who, [[0, *stand, action._yaw(stand, (x, y), 50)]])
     else:
-        action._path(S, who, stand, action._yaw(stand, (x, y), 66), t, t + plan["out"][0] + .05, .6)
+        action._path(S, who, stand, action._yaw(stand, (x, y), 66 if kind not in ("paper", "notice") else 48), t, t + plan["out"][0] + .05, .6)
     p = (x + k * (.5 + far), y - .22 - (.3 if seated else 0), low)
+    if kind in ("paper", "notice") and not seated and low != .98:   # a sheet with words on it is for us as well: at the belly, clear of both faces (scoreboard 9, cartoon 33, shot 38)
+        p = (p[0], p[1] - .06, .8)
     if low == .98:
         p = (stand[0] - k * .36, stand[1] - .3, low)
     for i, s in enumerate(("R", "L") if hand == "both" else (hand,)):

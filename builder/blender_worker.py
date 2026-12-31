@@ -1122,7 +1122,7 @@ def bodily(p, c, n, seed=0):
             while t < n:                                            # breath in the cold air
                 for i in range(3):
                     o, side = ball(.05, (0, -.3, .08), mat("#f3f8ff", .9), p.head, seg=12), (i - 1) * .05
-                    for dt, u, y, z, k in ((-.02, .07, 0, 0, .001), (.05, .1, .02, 0, .4), (.35, .24, .1, .02, .9), (.7, .36, .14, .1, .001)):      # out of the corner of the mouth and away to the side: straight ahead it lay on the mouth like cotton wool (scoreboard 7, cartoon 33, shots 1, 6, 12 and 14)
+                    for dt, u, y, z, k in ((-.02, .12, 0, 0, .001), (.05, .17, .02, .03, .3), (.35, .3, .08, .12, .6), (.7, .42, .1, .26, .001)):      # out of the corner of the mouth and away to the side: straight ahead it lay on the mouth like cotton wool (scoreboard 7, cartoon 33, shots 1, 6, 12 and 14)
                         key(o, "location", max(0, t + dt + i * .05), (u + side, -.27 - y, .03 + z)), key(o, "scale", max(0, t + dt + i * .05), (k,) * 3)
                 t += 1.25
     if body.get("sob") and "cry" not in (c.get("does"), (c.get("next") or [None])[0]):      # on their knees, or with something in the hands: it's still seen that they cry (scoreboard 8, cartoon 33, shot 28)
@@ -2036,7 +2036,7 @@ def papers(level, n, before=0.0, seconds_seed=6, wide=(6.0, 5.4, .2, -.7), count
 PARTY = []                       # filled while the crowd of this shot are guests at a party
 
 
-def crowd(at, looks, rows=4, seed=2, n=2.0, line=False, quiet=False, ring=None, press=0, comes=0, cold=False, open=False, seen=0):
+def crowd(at, looks, rows=4, seed=2, n=2.0, line=False, quiet=False, ring=None, press=0, comes=0, cold=False, open=False, out=None, seen=0):
     """People far enough away to be simple, bouncing. A dozen are built and the rest are copies: building them all takes minutes.
     seen: from which side the camera looks, so the gap in the ring is on that side (cartoon 37, shot 31: somebody's back stood before him).
     line: no crowd that cheers but people who wait, one behind the other: a row from the side that turns round at the end and comes back behind itself, hopping from one leg to the other."""
@@ -2062,6 +2062,24 @@ def crowd(at, looks, rows=4, seed=2, n=2.0, line=False, quiet=False, ring=None, 
                 ball((.035, .035, .2), (sx * .2, 0, .95), skin, e, (0, sx * .35, 0), seg=10)
             ball((.015, .01, .02), (sx * .045, -.105, 1.07), eyes, e, seg=8)
 
+    if out:                                                          # one after another through a door, and onto the lawn on both sides of it: (x of the door, y of the wall, when the first one goes)
+        dx, wall, go = out
+        lawn = [(1.0, .1), (-.55, .45), (1.55, .45), (.85, .62), (1.5, -.15), (-1.15, .6), (2.05, .1), (.35, .5), (2.0, .6), (-1.65, .35)]
+        gap = min(.3, max(.1, (n - go - 1.0) / len(lawn)))
+        for i, (ax, ay) in enumerate(lawn):
+            e = empty((dx, wall + .7, at[2]))
+            one(e)
+            looks.append(e)
+            e.scale = (1.2, 1.2, 1.25 * r.uniform(.94, 1.06))
+            t0 = go + i * gap
+            stops = [(0, dx + r.uniform(-.12, .12), wall + .75 + .22 * i), (max(.05, t0 - .1), dx + r.uniform(-.1, .1), wall + .5), (t0 + .2, dx, wall - .15), (t0 + .85, dx + ax, ay)]
+            for (ta, xa, ya), (tb, xb, yb) in zip(stops, stops[1:]):
+                for k in range(max(1, round((tb - ta) / .13)) + 1):
+                    u = min(1.0, k * .13 / max(.05, tb - ta))
+                    key(e, "location", ta + u * (tb - ta), (xa + (xb - xa) * u, ya + (yb - ya) * u, at[2] + (.07 if k % 2 and u < 1 else 0)))
+            e.rotation_euler[2] = 0
+            key(e, "rotation_euler", t0 + .2, math.atan2(ax, wall - ay) * .8, 2), key(e, "rotation_euler", t0 + .9, -.35 if ax > 0 else .2, 2)
+        return
     if ring or comes:                                                # pressed in around one spot, or a bunch that comes up from the side
         spots = [(math.sin(a) * d * 1.12, -math.cos(a) * d, a) for d, count, gap in ((ring, 8, .75), (ring + .5, 9, 1.35), (ring + 1.0, 10, 1.6)) for gap in [gap + (.75 if open else 0)] for a in [seen + gap + (math.tau - 2 * gap) * i / (count - 1) for i in range(count)]] if ring else \
                 [(-.5 * (i // 3) + r.uniform(-.06, .06), .42 * (i % 3) - .3 + r.uniform(-.08, .08), None) for i in range(9)]
@@ -4659,7 +4677,7 @@ def build(shot, job):
             jet(x["at"], x.get("color") or "#4aa3df", n, x.get("size", 1))
         elif k == "crowd":
             PARTY[:] = [1] if shot.get("party") else []
-            crowd(x["at"], looks, seed=2 + len(looks), n=n, quiet=x.get("quiet"), **{k: x[k] for k in ("ring", "press", "comes", "cold", "open") if x.get(k)}, seen=math.radians((shot.get("camera") or {}).get("angle") or 0))           # everybody in their own colour: one for all looked undressed
+            crowd(x["at"], looks, seed=2 + len(looks), n=n, quiet=x.get("quiet"), **{k: x[k] for k in ("ring", "press", "comes", "cold", "open", "out") if x.get(k)}, seen=math.radians((shot.get("camera") or {}).get("angle") or 0))           # everybody in their own colour: one for all looked undressed
         elif k == "line":
             crowd(x["at"], [], seed=5, n=n, line=True)
         elif k == "fire":

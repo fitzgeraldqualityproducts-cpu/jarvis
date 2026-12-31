@@ -152,11 +152,35 @@ def _built_in(kind):
     return words if kind == "thing" else words | {s for p in stage.PLACES.values() for s in p["spots"]}
 
 
+DISH = re.compile(r"\b(?:plates?|dish|bowl|saucer|tray)\b")
+LIES = 12                                                           # degrees a plate is tipped towards us
+
+
+def _laid(name, r):
+    """A plate lies there. The one he learned leaned on a stand, like in a shop window, to be looked at: on the table it was a wheel standing on its edge, in every scoring (cartoon 38, shots 8 to 10)."""
+    parts = r.get("parts") or []
+    lean = next(((p.get("rot") or [0])[0] for p in parts if p["shape"] in ("turned", "tube")), 0)
+    if not DISH.search(name) or not 25 <= lean <= 90:
+        return r
+    a, out = math.radians(LIES - lean), []
+    for p in parts:
+        rot = p.get("rot") or [0, 0, 0]
+        if abs(rot[0] - lean) > 5 and p["shape"] == "box" or p.get("repeat"):      # the stand
+            continue
+        x, y, z = p["at"]
+        out.append(dict(p, at=[x, round(y * math.cos(a) - z * math.sin(a), 4), round(y * math.sin(a) + z * math.cos(a), 4)], rot=[round(rot[0] + LIES - lean, 2), *rot[1:]]))
+    spans = _size(out)
+    for p in out:
+        p["at"] = [p["at"][0], round(p["at"][1] - sum(spans[1]) / 2, 4), round(p["at"][2] - spans[2][0], 4)]
+    w, d, h = (round(b - a, 3) for a, b in _size(out))
+    return dict(r, parts=out, box=[w, d, h], **({"grip": [round(.48 * w * (-1 if r["grip"][0] <= 0 else 1), 3), 0, round(h * .45, 3)]} if r.get("grip") else {}))
+
+
 def known(kind):
     """{name: recipe} of everything there's a good drawing of, also what Connor took off the lists: an older script may still use it."""
     out = {r["name"]: json.loads(r["recipe"]) for r in _rows(kind, ("ready", "off"))}
     out.update({name: r for (k, name), r in TRYING.items() if k == kind})
-    return out
+    return {name: _laid(name, r) for name, r in out.items()} if kind == "thing" else out
 
 
 def ready(kind):

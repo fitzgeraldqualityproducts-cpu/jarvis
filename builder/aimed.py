@@ -23,6 +23,7 @@ ARRIVES = re.compile(r"\b(?:land\w*|crash\w*|slam\w*|hits?|drops?|falls?|fell) (
 GETS_OUT = re.compile(r"\b(?:wriggl|crawl|climb|slip|squeez|squirm|worm|slid|scrambl|struggl)\w* (?:\w+ ){0,2}(?:out|free)\b", re.I)
 UPSTAIRS = re.compile(r"\b(?:runs?|walks?|climbs?|sneaks?|storms?|rush\w*|sprints?|races?|creeps?|stomps?|goes|dash\w*) (?:\w+ ){0,2}up (?:\w+ ){0,3}(?:stairs|steps)\b|\bup the (?:\w+ )?(?:stairs|steps)\b", re.I)
 NODS = re.compile(r"\bnod(?:s|ding|ded)?\b", re.I)
+SHAKES = re.compile(r"\bsh(?:ak\w*|ook) (?:his|her|your|their) head\b", re.I)
 VET = re.compile(r"\b(?:vet|vet's|veterinar\w*|cone of shame|dog'?s? cone|plastic (?:cone|collar)|collar|stitches|lick\w*|surgery)\b", re.I)
 ROAD = re.compile(r"\b(?:traffic|road|orange|safety|parking|construction|street) cones?\b|\bbuilders?\b|\bhelmets?\b|\bhard hats?\b|\bconstruction\b|\broadworks?\b|\bpark(?:s|ed|ing)?\b", re.I)
 THROUGH_CEILING = re.compile(r"\b(?:upstairs|ceiling|roof)\b", re.I)
@@ -123,6 +124,9 @@ def meant(x, world, place):
         me["eyes_shut"] = more["eyes_shut"] = True
     if NODS.search(f"{say} {deed}") and "nod" in (me["does"], (me.get("next") or {}).get("does")) and all((a.get("kept") or a["do"] == "peek out") and a.get("who") != who for a in acts) and not any(c["does"] in ("walk", "run") for c in cast):
         more["nods"] = who
+    if SHAKES.search(deed) and me["does"] in ("shake head", "refuse") and not re.search(r"\barms\b", deed, re.I) and all(a.get("kept") for a in acts) and not any(c["does"] in ("walk", "run") for c in cast):
+        more["shakes"] = who
+        me["does"] = "shake head"                                   # both palms say no as well, and nothing is told about crossed arms
     if not more and cast == x["cast"] and acts == (x.get("action") or []):
         return x
     return dict(x, cast=cast, **more, **({"action": acts} if acts or "action" in x else {}))
@@ -331,6 +335,9 @@ def after(S, order, shot, acts):
             rows.append((round(t, 3), [x, y - 1.0, -.55] if i % 2 == 0 else [x, y - 1.2, 1.5]))
             t, i = t + .24, i + 1
         S.look(who, *rows)
+    who = shot.get("shakes")
+    if who in S.cast and not S.cast[who].get("beats"):
+        S.cast[who]["looks"] = [[0, "camera"]]                      # a glance at the other one swallowed half of the shaking
     fell = next((a for a in acts if a.get("through")), None)
     if fell and fell.get("to") in S.cast:
         x, _ = S.at(fell["to"])
@@ -345,8 +352,8 @@ def _lands(S, a):
 
 
 def framed(S, order, shot):
-    """A nod is what this shot is about: near enough to see the head go down."""
-    who, cam = shot.get("nods"), order["camera"]
+    """A nod, or a head shaken for no, is what this shot is about: near enough to see the head move. From across the room a hard no was taken for fretting (cartoon 71, shot 4)."""
+    who, cam = shot.get("nods") or shot.get("shakes"), order["camera"]
     from builder import stage
     if who not in S.cast or cam["shot"] == "far" and any(p["kind"] in stage.BIG for p in order["props"]):
         return                                                      # from near, the camera stood inside the truck he nods from (cartoon 66, shot 21)

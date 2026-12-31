@@ -28,7 +28,7 @@ MOVES = {
                                      {"at": .5, "left_arm": {"out": 4, "bend": 0, "forward": 14}, "right_arm": {"out": 4, "bend": 0, "forward": 14}, "body": {"lean": 15}, "head": {"nod": 20, "turn": 0}},
                                      {"at": .95, "head": {"nod": 20, "turn": 36}}, {"at": 1.4, "head": {"nod": 22, "turn": -36}}, {"at": 1.85, "head": {"nod": 22, "turn": 32}}, {"at": 2.3, "head": {"nod": 24, "turn": 0}}]},
     "refuse": {"about": "crosses both arms in front and shakes the head hard: no, never", "like": ["shake head"], "words": r"refus(?:es|ed|ing)\b|crosses (?:his|her|your|their) arms",
-               "loop": .56, "poses": [{"at": 0, "left_arm": {"forward": 42, "bend": 70, "fold": 95}, "right_arm": {"forward": 36, "bend": 70, "fold": 95}, "body": {"lean": -8}, "head": {"turn": 44, "nod": -6}},
+               "loop": .56, "poses": [{"at": 0, "left_arm": {"forward": 42, "out": -8, "bend": 14, "fold": 104}, "right_arm": {"forward": 30, "out": -8, "bend": 14, "fold": 96}, "body": {"lean": -8}, "head": {"turn": 44, "nod": -6}},
                                       {"at": .28, "head": {"turn": -44, "nod": -6}}]},
     "hop": {"about": "hops from one foot to the other with the knees together and the hands pressed to the lap: has to pee, or the floor is hot", "like": ["jump", "dance"], "body": True,
             "words": r"hop(?:s|ped|ping)?\b|pee dance|from foot to foot|from one foot to the other",
