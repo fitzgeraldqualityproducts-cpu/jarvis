@@ -12,7 +12,7 @@ import difflib
 import json
 import re
 
-from builder import acting, action, artist, ask, beats, blueprint, carryon, concept, continuity, db, deeds, diagnose, drawable, examples, feel, jokes, learn, listener, noises, original, showable, simple, stage
+from builder import acting, action, artist, ask, beats, blueprint, carryon, concept, continuity, db, deeds, diagnose, drawable, examples, feel, jokes, learn, listener, noises, options, original, showable, simple, stage
 from studio.jobs import Permanent, Transient
 
 IDEAS = 10
@@ -754,6 +754,7 @@ def shots(p, title, story, plot, beat=lambda s: None, video_id=None, moments=(),
         fix = "\n\nYour last answer had these problems, so fix them:\n- " + "\n- ".join(notes)
     if bad:
         db.log(f"The pictures for \"{title}\" aren't perfect: " + "; ".join(bad)[:300], p["id"])
+    best = again(best, beat)
     best = deeds.aimed(best)
     first = best["scenes"][0]["shots"]
     first[0] = stage.opening(first[0])
@@ -780,6 +781,33 @@ keep what was right. The same picture again is no answer. "must_happen" = the de
 
 JSON: {{"shots": [{{"shot": number, "camera": {{"shot", "move", "on"}}, "feel", "cast": [{{"who", "spot", "does", "mood", "then": {{"does", "mood", "word"}}, "holds", "looks", "facing", "text", "body": []}}],
 {action}, "things": [{{"kind", "spot", "size", "color", "text", "enters"}}], "gone": []}}]}}"""
+
+
+def again(script, beat=lambda s: None):
+    """The plan with one more try at only the shots that can't show what their beat says is done (deeds.flagged): one call. A new picture is kept only where it now performs the deed."""
+    wrong = deeds.flagged(script) if options.all().get("deed_again", 1) else {}
+    if not wrong or not ask.room()[0]:
+        return script
+    beat("Planning again the pictures that lost their action")
+    try:
+        new = reshoot(script, wrong)
+    except Exception as e:                                          # a help: the plan there is stays
+        db.log(f"The shots that lost their action couldn't be planned again ({type(e).__name__}: {e})")
+        return script
+    if not new:
+        return script
+    old, got, kept = [x for s in script["scenes"] for x in s["shots"]], [x for s in new["scenes"] for x in s["shots"]], 0
+    if len(old) != len(got):
+        return script
+    k = 0
+    for s in script["scenes"]:
+        for i in range(len(s["shots"])):
+            k += 1
+            if k in wrong and not deeds.lost(got[k - 1]):
+                s["shots"][i] = got[k - 1]
+                kept += 1
+    db.log(f"{len(wrong)} pictures had lost their action and were planned again; {kept} of them show it now")
+    return script
 
 
 def _later(script, scene, shot):

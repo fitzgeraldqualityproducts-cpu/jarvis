@@ -474,3 +474,51 @@ def test_with_the_kept_plans_a_shot_whose_pictures_did_not_change_keeps_its_verd
     one, tear = np.zeros((170, 192), np.uint8), np.zeros((170, 192), np.uint8)
     tear[10:13, 100:102] = 200                                      # six points in the second still: a tear
     assert exam.same(one, one.copy()) and not exam.same(one, tear) and not exam.same(one, one[:, :96])
+
+
+def lost_shot(**more):
+    return {"say": "and kicks it in,", "kind": "action", "when": "now", "deed": "kicks the door open with her foot", "doer": "wife", "cast": [{"who": "wife", "does": "run"}], **more}
+
+
+def test_a_plan_that_cannot_show_the_deed_is_caught():
+    from builder import deeds
+    assert "order it as an action" in deeds.lost(lost_shot())
+    assert deeds.lost(lost_shot(action=[{"who": "wife", "do": "kick", "to": "door"}])) == ""
+    assert "nobody is in the picture" in deeds.lost(lost_shot(cast=[])) and "isn't in the cast" in deeds.lost(lost_shot(cast=[{"who": "brother", "does": "call"}]))
+    assert "only stands there, while somebody else acts" in deeds.lost(lost_shot(deed="throws both arms wide open", doer="gus", cast=[{"who": "gus", "does": "stand"}], action=[{"who": "brother", "do": "offer", "to": "gus"}]))
+    for deed, does in (("shakes his head hard at the boss", "refuse"), ("talks into the phone at her ear", "stand"), ("drops to his knees", "kneel"), ("stomps his foot at the worker", "tantrum")):
+        assert deeds.lost(lost_shot(deed=deed, cast=[{"who": "wife", "does": does}])) == "", deed
+    assert deeds.lost(lost_shot(kind="transition")) == "" and deeds.lost(lost_shot(when="imagined")) == ""
+    script = {"scenes": [{"place": "hall", "shots": [lost_shot(), lost_shot(action=[{"who": "wife", "do": "kick", "to": "door"}]), lost_shot(cast=[]),
+                                                    lost_shot(cast=[], big=True, deed="slams the door behind her")]}]}
+    assert list(deeds.flagged(script)) == [4, 1]                    # shot 3 is the second shot of a beat whose first shot shows it and deeds.problems(script, most=9)[0].startswith("shot \"and kicks it in,\": ")
+
+
+def test_only_the_shots_that_lost_their_action_are_planned_again_and_a_new_one_is_kept_only_if_it_shows_it(monkeypatch):
+    from builder import ask, write
+    script = {"scenes": [{"place": "hall", "shots": [lost_shot(), lost_shot(action=[{"who": "wife", "do": "kick", "to": "door"}]), lost_shot(cast=[], deed="slams the door behind her")]}]}
+    asked = []
+    def reshoot(s, wrong):                                         # noqa: E306
+        asked.append(sorted(wrong))
+        new = json.loads(json.dumps(s))
+        new["scenes"][0]["shots"][0] = lost_shot(action=[{"who": "wife", "do": "kick", "to": "door"}], new=True)       # this one is right now
+        new["scenes"][0]["shots"][2] = lost_shot(cast=[{"who": "gus", "does": "stand"}], deed="slams the door behind her", new=True)                    # this one still isn't
+        return new
+    monkeypatch.setattr(write, "reshoot", reshoot)
+    monkeypatch.setattr(ask, "room", lambda n=1: (True, ""))
+    monkeypatch.setattr(write.db, "log", lambda *a, **k: None)
+    got = write.again(script)["scenes"][0]["shots"]
+    assert asked == [[1, 3]] and got[0].get("new") and not got[2].get("new") and got[2]["cast"] == []
+    monkeypatch.setattr(ask, "room", lambda n=1: (False, "used up"))
+    write.again({"scenes": [{"place": "hall", "shots": [lost_shot()]}]})
+    monkeypatch.setattr(write, "reshoot", lambda s, wrong: pytest.fail("nothing is wrong"))
+    monkeypatch.setattr(ask, "room", lambda n=1: (True, ""))
+    write.again({"scenes": [{"place": "hall", "shots": [lost_shot(action=[{"who": "wife", "do": "kick", "to": "door"}])]}]})
+    assert asked == [[1, 3]]
+
+
+def test_a_one_person_beat_does_not_offer_its_bystanders_to_the_planner():
+    from builder import beats
+    b = {"words": "You wipe it.", "kind": "action", "place": None, "who": "gus", "others": {"wife": "watches, arms crossed"}, "does": "wipes his forehead", "touch": "", "start": "", "change": "", "end": "", "feels": {}, "people": ["gus"],
+         "things": [], "brings": [], "on_phone": [], "frame": "medium", "joke": "", "when": "now"}
+    assert "arms crossed" in beats.told({"story": "x", "beats": [b], "comedy": {}}) and "arms crossed" not in beats.told({"story": "x", "beats": [dict(b, alone=True)], "comedy": {}})
