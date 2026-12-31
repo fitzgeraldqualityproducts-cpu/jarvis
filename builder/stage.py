@@ -805,7 +805,7 @@ def _play(cast, props, shot, seconds, spots):
 
 
 def order(shot, place, night, seconds, out, seed=0):
-    from builder import hauling, having, meals, stays
+    from builder import hauling, having, meals, openhand, stays
     made = meals.tables(_acted_order(shot, place, night, seconds, out, seed), shot)
     if shot.get("emptied"):                                         # everything was carried out of it (cartoon 60, shots 30 to 35)
         kept = {*((shot.get("must") or {}).get("things") or []), *(a.get("to") for a in shot.get("action") or [])}      # only what this picture is about still stands there (scoreboard 4, cartoon 38, shot 6: "will not leave her couch")
@@ -820,6 +820,7 @@ def order(shot, place, night, seconds, out, seed=0):
     stays.pages(made, shot)
     stays.walks_by(made, shot)
     having.framed(made, shot)
+    openhand.calls(made, shot)
     basics.aside(made, shot)
     return made
 
