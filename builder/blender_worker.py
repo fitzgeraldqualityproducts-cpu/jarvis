@@ -4524,7 +4524,7 @@ def build(shot, job):
         elif k == "stain":
             stain(x["at"], x.get("r", .2), mat(x["color"], .25, coat=.6) if x.get("color") else wine, start=x.get("start", 0), rot=tuple(x.get("rot", (0, 0, 0))))
         elif k == "splash":
-            splash(x["at"], x["to"], wine, start=x.get("start", 0), last=x.get("last", .5), n=x.get("n", 26))
+            splash(x["at"], x["to"], mat(x["color"], .1, coat=1) if x.get("color") else wine, start=x.get("start", 0), last=x.get("last", .5), n=x.get("n", 26))
         elif k == "smoke":
             smoke(x["at"], x.get("size", 1), n, x.get("seed", 1), x.get("color") or "#8b8892")
         elif k == "flood":
