@@ -419,6 +419,9 @@ def test_a_move_of_the_body_alone_that_was_not_seen_is_a_lesson_too_and_names_dr
     vid = db.insert("videos", project_id=pid, key="k2", state="held", title="Itch", meta=json.dumps({"shots": shots}))
     report = {"problems": [{"shot": 1, "ok": False, "kind": "acting", "wrong": "he only stands"}, {"shot": 2, "ok": False, "kind": "acting", "wrong": "no wave"}]}
     assert lessons.from_video(vid, report) == ["shake their head hard at somebody"]
+    eg = lessons.waiting()[0]["examples"][0]
+    assert eg["shot"] == 1 and eg["story"] == "shakes his head hard at the boss"
+    assert lessons.main([str(tmp_path)]) == 0 and f"cartoon {vid} shot 1:" in (tmp_path / "lessons.txt").read_text(encoding="utf-8")
 
 
 def test_the_planner_is_told_what_somebody_wears_and_that_size_is_for_the_whole_story():

@@ -57,7 +57,7 @@ def name(do=None, to=None, what=None, deed=""):
     return " ".join(p for p in (do, kind(what), ("-> " + kind(to)) if to else "") if p).strip()
 
 
-def note(source, video_id=None, title="", say="", do=None, what=None, to=None, deed="", why=""):
+def note(source, video_id=None, title="", say="", do=None, what=None, to=None, deed="", why="", shot=None, story=""):
     """Writes one wanted action down. Returns its name, or "" when there is nothing to call it by. Never raises."""
     try:
         key = name(do, to, what, deed)
@@ -69,7 +69,8 @@ def note(source, video_id=None, title="", say="", do=None, what=None, to=None, d
             return key                                              # the same shot, looked at again
         row.update(wanted=row["wanted"] + 1, last=time.time(), videos=[*dict.fromkeys([*row["videos"], video_id])][-20:] if video_id else row["videos"])
         row.pop("taught", None)                                     # wanted again and wrong again: the lesson didn't hold
-        row["examples"] = [*row["examples"], {"source": source, "video": video_id, "title": str(title or "")[:80], "say": str(say or "")[:160], "deed": str(deed or "")[:200], "why": str(why or "")[:240]}][-EXAMPLES:]
+        row["examples"] = [*row["examples"], {"source": source, "video": video_id, "title": str(title or "")[:80], "say": str(say or "")[:160], "deed": str(deed or "")[:200], "why": str(why or "")[:240],
+                                              **({"shot": shot} if shot else {}), **({"story": str(story)[:300]} if story else {})}][-EXAMPLES:]      # story = what the beat sheet wanted seen: the ordered action isn't always that
         rows[key] = row
         if len(rows) > MOST:                                        # the least wanted, oldest go first
             for k in sorted(rows, key=lambda k: (rows[k].get("taught") is None, rows[k]["wanted"], rows[k].get("last", 0)))[:len(rows) - MOST]:
@@ -100,12 +101,13 @@ def from_video(video_id, report):
         if p.get("ok") or p.get("kind") not in KINDS or not isinstance(n, int) or not 0 < n <= len(shots):
             continue
         s = shots[n - 1]
+        wanted = " / ".join(t for t in (str((s.get("asks") or {}).get("must_happen") or ""), str(s.get("shows") or "")) if t)
         for a in s.get("plan") or []:
             if isinstance(a, dict) and a.get("action"):
-                out.append(note("last look", video_id, v["title"], s.get("say"), deed=a["action"] if not a.get("do") else "", do=a.get("do"), what=a.get("what"), to=a.get("to"), why=p.get("wrong")))
+                out.append(note("last look", video_id, v["title"], s.get("say"), deed=a["action"] if not a.get("do") else "", do=a.get("do"), what=a.get("what"), to=a.get("to"), why=p.get("wrong"), shot=n, story=wanted))
         deed = str((s.get("asks") or {}).get("must_happen") or "")
         if not any(isinstance(a, dict) and a.get("action") for a in s.get("plan") or []) and _verb(deed):        # a move of the body alone that no action was ordered for: "shakes his head hard"
-            out.append(note("last look", video_id, v["title"], s.get("say"), deed=deed, why=p.get("wrong")))
+            out.append(note("last look", video_id, v["title"], s.get("say"), deed=deed, why=p.get("wrong"), shot=n, story=wanted))
     return [k for k in dict.fromkeys(out) if k]
 
 
@@ -131,7 +133,7 @@ def told(rows=None):
     out = [f"ACTIONS WAITING FOR A LESSON: {len(rows)}", ""]
     for r in rows:
         out.append(f"{r['name']}   (wanted {r['wanted']} time{'s' if r['wanted'] != 1 else ''}, in {len(r['videos'])} cartoon{'s' if len(r['videos']) != 1 else ''})")
-        out += [f"    \"{e['say']}\"" + (f" | to show: {e['deed']}" if e.get("deed") else "") + (f" | seen: {e['why']}" if e.get("why") else "") + f" [{e['source']}]" for e in r["examples"]]
+        out += [f"    " + (f"cartoon {e['video']} shot {e['shot']}: " if e.get("shot") and e.get("video") else "") + f"\"{e['say']}\"" + (f" | to show: {e['deed']}" if e.get("deed") else "") + (f" | the story wants: {e['story']}" if e.get("story") else "") + (f" | seen: {e['why']}" if e.get("why") else "") + f" [{e['source']}]" for e in r["examples"]]
     return "\n".join(out)
 
 
