@@ -28,10 +28,11 @@ SAME = {"climb on": "get on", "ride on": "get on", "ride": "get on", "sit on sho
 KEPT = ("get on", "carry", "support", "rise", "stand on", "peek out", "hold on to", "haul up")      # still so in the next shot
 MATERIALS = {"toilet paper": ("#fbfaf4", "#ddd8ca"), "bandages": ("#f3e6cd", "#d9c7a4"), "duct tape": ("#b4bac6", "#959ca9"), "bubble wrap": ("#d3ecf7", "#b4d6e6"), "blankets": ("#d9776a", "#f0c9a0")}
 DROPPED = re.compile(r"\b(?:drops?|dropped|dumps?|dumped|lets? go of|tosses|throws?) (?:you|him|her|them|gus)\b|\blets? (?:you|him|her|them|gus) (?:go|fall|drop)\b", re.I)
+ALONG = re.compile(r"\bcarr(?:y|ies|ied|ying) (?:\w+ ){0,3}?(?:home|away|off|out|along|across|down the|up the|through|into|back|to the|over to)\b|\bwalks? (?:along|off|away|home)\b", re.I)      # the one who carries is on the way with them (cartoon 69, shot 30: "carries you home", and he stood still)
 WOUND = re.compile(r"\b(?:mummy|mummies|cocoon|paper wrap|wrapped (?:in|like|up)|wound (?:in|up))\b", re.I)
 SITS = re.compile(r"\b(?:chair|seat|sofa|couch|bench|throne|stool|swing|saddle|armchair|recliner|wheelchair|scooter|toilet)\b", re.I)
 HATS, CAPES = re.compile(r"\b(?:hat|cap|helmet|crown|wig|mask|hood|headband|bonnet|lampshade|cone)\b", re.I), re.compile(r"\b(?:cape|robe|dress|apron|vest|armou?r|costume|suit|coat|jacket|gown|backpack|wings|sign board)\b", re.I)
-TOPS = {"table": .39, "chair": .5, "stool": .55, "boxes": .9, "bed": .44, "couch": .5, "counter": .92, "toilet": .47, "parcel": .32, "printer": 1.0, "car": 1.05, "police car": 1.05, "fridge": 1.9, "bathtub": .6}
+TOPS = {"box wall": 1.75, "table": .39, "chair": .5, "stool": .55, "boxes": .9, "bed": .44, "couch": .5, "counter": .92, "toilet": .47, "parcel": .32, "printer": 1.0, "car": 1.05, "police car": 1.05, "fridge": 1.9, "bathtub": .6}
 SIT_ON_TOP = {"counter": (0, -.2, .92), "printer": (0, 0, 1.0), "parcel": (0, 0, .32), "fridge": (0, -.1, 1.9), "car": (-.1, 0, 1.05), "police car": (-.1, 0, 1.05)}
 TINY = {"tiny": .46, "small": .62, "normal": 1.0, "big": 1.22, "giant": 1.5}      # how big a person is drawn
 CEILING = 3.0
@@ -371,6 +372,31 @@ def tucked(acts, cast, world):
     return out
 
 
+ON_TOP = re.compile(r"\b(?:on top|onto|on to|up on)\b", re.I)
+
+
+def on_top(acts, x):
+    """Something big is picked up and the words say it goes on top: it's put on the other big thing there, not held over the head (story 68: the couch heaved on top of the wall of boxes)."""
+    if not ON_TOP.search(" ".join(str(x.get(k) or "") for k in ("say", "deed", "shows"))):
+        return acts
+    for i, a in enumerate(acts):
+        under = [t["kind"] for t in x.get("things") or [] if t["kind"] in TOPS and t["kind"] != a.get("what")]
+        if a["do"] == "pick up" and a.get("who") and a.get("what") in TOPS and len(under) == 1 and not any(b["do"] == "put" for b in acts):
+            acts[i] = dict(a, do="put", to=under[0])
+    return acts
+
+
+def off_the_head(acts, world, cast):
+    """Whoever eats what somebody else has on the head takes it off that head first, in front of us (story 68: she went behind the couch he lay under, and the cake came from nowhere)."""
+    out, people = [], {c["who"] for c in cast}
+    for a in acts:
+        w = world.get(a.get("what")) or {}
+        if a["do"] == "eat" and a.get("who") and not a.get("to") and w.get("on") in people - {a["who"]} and w.get("spot") == "head" and not any(b.get("what") == a["what"] for b in out):
+            out.append(dict(a, do="tear off", to=None, ends="", word=""))
+        out.append(a)
+    return out
+
+
 TV = re.compile(r"(?:^| )(?:tv|television)$", re.I)
 
 
@@ -635,12 +661,14 @@ def ride(S, a, t, end, place):
         low["at"] = [round(max(-.45, min(.45, x)), 3), round(min(.2, y), 3)]
         low["turn"] = {"over": 58, "back": 52, "arms": 0}.get(how, max(-24, min(24, low["turn"])))
     x, y = S.at(base)
-    walks = low.get("does") in ("walk", "run", "sneak") or low.get("was") in ("walk", "run", "sneak")
-    quick = a.get("kept") or end - t < .7
+    along = a["do"] == "carry" and bool(ALONG.search(" ".join(str(S.shot.get(k) or "") for k in ("say", "deed", "shows"))))
+    walks = low.get("does") in ("walk", "run", "sneak") or low.get("was") in ("walk", "run", "sneak") or along
+    quick = a.get("kept") or end - t < .7 or along                  # on the way: they're up there from the start
     at = 0 if quick else t + min(end - t - .25, a["at"] - t if a.get("at") is not None and a["at"] - t > .4 else (end - t) * .55)
     if walks and "root" not in S.beats(base) and S.floor.get(base) is None:
-        S.go(base, [[0, x - .4, y, 50], [S.n, x + .4, y, 50]])
-        S.see += [(x - .5, y, .1), (x + .75, y, .1)]
+        to = 22 if how == "arms" else 50                           # in the arms they lie across the front: turned further, they'd hide both faces
+        S.go(base, [[0, x - .4, y, to], [S.n, x + .4, y, to]])
+        S.see += [(x - .5, y, .1), (x + .75, y, .1)] + ([(x - 1.3, y, 1.3 * S.h(base)), (x + 1.3, y, 1.3 * S.h(base))] if how == "arms" else [])
     was = (S.cast[up].get("holds"), S.cast[up].get("mood"))
     for k in ("shift", "reel", "z", "lift", "late", "down", "on"):
         S.cast[up].pop(k, None)

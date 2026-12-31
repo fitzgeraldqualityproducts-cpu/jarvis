@@ -662,7 +662,7 @@ def carry(scenes):
                     if w.get("held") == who:
                         w.update(held=None, on=None, spot="floor")
                 x = dict(x, cast=[dict(c, holds=None) if c["who"] == who else c for c in x["cast"]])
-            acts = [dict(a) for a in x.get("action") or []]
+            acts = relations.off_the_head(relations.on_top([dict(a) for a in x.get("action") or []], x), world, x["cast"])
             if any(a["do"] == "eat" for a in acts):                # what he eats goes to his mouth: not a cookie there as well (cartoon 62, shot 3)
                 x = dict(x, things=[t for t in x["things"] if t["spot"] != "in front of face"])
             on = ON_IT.search(x.get("say") or "")
@@ -2202,7 +2202,7 @@ def put(S, a, t, end, place):
     if to in S.objects and to not in WALLED or to in FURNITURE.get(place, {}):
         base = S.objects[to]["at"] if to in S.objects else FURNITURE[place][to]
         front = base[1] - size(to)[1] / 2
-        spot = (base[0], min(base[1] - .05, front + .16), base[2] + (SEAT[to][2] if to in ("couch", "bed", "toilet", "chair") else size(to)[2]))      # a dog on a chair sits on the seat, not on top of its back (story 34)
+        spot = (base[0], min(base[1] - .05, front + .16), base[2] + (SEAT[to][2] if to in ("couch", "bed", "toilet", "chair") else min(2.0, size(to)[2] * (S.objects[to]["size"] if to in S.objects and high >= .6 else 1))))      # something big goes on top of all of a big pile, not into it (story 68: the couch on the wall of boxes); a dog on a chair sits on the seat, not on top of its back (story 34)
         if to == "bed":                                             # in the middle, or on the belly of whoever lies there, and it's put there from behind: from in front their back is all there is to see
             spot = (base[0] + (.3 if _abed(S) else .1), base[1] - .08, base[2] + (IN_BED if _abed(S) else .5))
     else:
@@ -2235,7 +2235,7 @@ def put(S, a, t, end, place):
     if t + plan["off"][1] - down > .2:                              # and out of the way, so it's seen where it is now
         S.go(who, [[down + .1, *stand, turn], [t + plan["off"][1], stand[0] + k * .22, stand[1] - .1, turn * .5]])
     S.look(who, (t, [spot[0], spot[1], rest_z + .2]), (down + .1, [spot[0], spot[1], rest_z + .2]), (end, "camera"))
-    S.see += [spot, (spot[0], spot[1], spot[2] + high), (*stand, 1.55), (*S.at(who), 1.0)]
+    S.see += [spot, (spot[0], spot[1], spot[2] + high), (*stand, 1.55), (*S.at(who), 1.0)] + ([(spot[0] - wide / 2, spot[1], spot[2] + high / 2), (spot[0] + wide / 2, spot[1], spot[2] + high / 2)] if high >= .6 else [])      # all of a couch up there
     S.has.pop(who, None)
 
 
