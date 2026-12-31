@@ -446,6 +446,33 @@ def _on_the_lawn(scenes):
     return out
 
 
+def _apart(scenes):
+    """A memory in the middle of a scene is a scene of its own while things are carried on, or it puts the wall of presents back for good (story 68, shot 38). "part" = the scene it belongs to."""
+    out = []
+    for i, s in enumerate(scenes):
+        now = [x.get("when", "now") == "now" for x in s["shots"]]
+        if all(now) or not any(now):
+            out.append(s)
+            continue
+        for k, x in enumerate(s["shots"]):
+            if k and now[k] == now[k - 1]:
+                out[-1]["shots"].append(x)
+            else:
+                out.append(dict(s, shots=[x], part=i))
+    return out
+
+
+def _joined(scenes):
+    """The parts of a scene as one again."""
+    out = []
+    for s in scenes:
+        if out and "part" in s and out[-1].get("part") == s["part"] and out[-1]["place"] == s["place"]:
+            out[-1] = dict(out[-1], shots=[*out[-1]["shots"], *s["shots"]])
+        else:
+            out.append(s)
+    return [{k: v for k, v in s.items() if k != "part"} for s in out]
+
+
 def carry(scenes):
     """The same scenes with damage carried on: a fire, flood or fallen lamp is still there in the next shot of that place, unless
     the shot says it's gone. Shots seen again show it as it was left (no second falling lamp, no flood rising from nothing)."""
@@ -453,7 +480,7 @@ def carry(scenes):
     held = {}                                                       # what everybody has in their arms, for when one hand takes a phone
     dirty = {}                                                      # who is covered in what, until they're washed or it's another day
     from builder import aimed, blocked, lasting, meals, relations
-    for s in relations.one_tv(relations.sliced(_on_the_lawn(_evening(lasting.settled(scenes))))):
+    for s in relations.one_tv(relations.sliced(_on_the_lawn(_evening(lasting.settled(_apart(scenes)))))):
         real, had = (left, dirty, held), aside(s)
         if had:                                                     # a memory or a fear: it changes nothing in what comes after
             left, dirty, held = copy.deepcopy(real)
@@ -506,7 +533,7 @@ def carry(scenes):
         out.append(dict(s, shots=shots))
         if had:
             left, dirty, held = real
-    return action.carry(blocked.settled(meals.grown(bodies.carry(out))))
+    return _joined(action.carry(blocked.settled(meals.grown(bodies.carry(out)))))
 
 
 def _num(v, default):

@@ -97,7 +97,7 @@ def before_it(world, s):
     if not any(x.get("when") == "earlier" for x in s["shots"]):
         return
     used = {("door" if action.BROKEN_DOOR.search(str(k)) else k) for x in s["shots"] for a in x.get("action") or [] for k in (a.get("what"), a.get("to")) if k}
-    for k in used:
+    for k in used | {"door"}:                                        # nobody remembers a day on which the door was broken already (story 68, shot 38)
         if (world.get(k) or {}).get("state") in ("broken", "loose", "tipped"):
             world[k].update(state="whole", open=0)
 

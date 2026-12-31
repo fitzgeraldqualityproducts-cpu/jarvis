@@ -37,7 +37,7 @@ def about(kind, x):
 def meant(x, world, place, after=None):
     """The shot, with how much is eaten of what and what sticks in whose mouth. world: what was bitten before keeps its bites, and is gone once the story is somewhere else."""
     for k in [k for k in perform.FOOD if (world.get(k) or {}).get("left", 1) < 1]:
-        if world[k]["place"] != place or not about(k, x):           # nobody holds the crust through a hug and into the next scene
+        if world[k]["place"] != place or not about(k, x) and not any(c.get("wears") == k and world[k].get("off") == c["who"] for c in x["cast"]):           # nobody holds the crust through a hug and into the next scene
             world.pop(k)
     stuck = {w["mouth"]: k for k, w in world.items() if k in perform.FOOD and w.get("mouth")}
     here, acts, cast, mouth = {c["who"] for c in x["cast"]}, [dict(a) for a in x.get("action") or []], [dict(c) for c in x["cast"]], {}
