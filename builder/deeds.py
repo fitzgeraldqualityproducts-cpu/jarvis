@@ -23,6 +23,50 @@ PASSIVE = ("stands", "sits", "lies", "waits", "stays", "is", "has", "looks", "wa
            "arms", "hands", "legs", "eyes", "tears", "shoulders", "knees", "fingers", "boxes", "cookies", "others", "guests", "neighbors", "plates", "papers", "its", "his", "this", "always")
 
 
+SPEAK = ("talk", "say", "tell", "ask", "yell", "shout", "scream", "whisper", "cry", "wail", "call", "answer", "beg", "sob", "laugh", "sing", "mutter", "explain", "announce", "order", "look", "stare", "watch", "smile", "grin", "frown", "glare",
+         "stand", "sit", "wait", "hold", "keep", "stay", "listen", "think", "realize", "notice", "feel", "hear", "see", "want", "try", "go", "get", "start", "begin", "turn", "freeze", "stop")      # no order by that name is needed to show it
+
+
+OWN = re.compile(r"^\W*\w+ (?:\w+ )?(?:to |onto |on |with |up |out |down )?(?:his|her|their|its|both|one|an?) (?:own )?(?:head|arms?|hands?|fists?|feet|foot|legs?|knees|shoulders|eyes|mouth|lips|hips|body|back|face|finger|fingers)\b", re.I)      # "shakes his head", "drops to his knees": a move of one's own body, not an action on something ("kicks the door with her foot" is one)
+
+
+def _known():
+    """The first word of every action that is done to something or somebody (action.VERBS)."""
+    from builder import action
+    return {str(k).split()[0] for k in action.VERBS}
+
+
+def lost(x):
+    """Why the plan of this shot can't show its deed at all, or "": nobody there, the one who does it not there, that one only standing while others act, or an act that can be ordered by its own name and wasn't."""
+    from builder import lessons
+    deed, doer = str(x.get("deed") or "").strip(), x.get("doer")
+    if not deed or not doer or x.get("when", "now") != "now" or x.get("kind") == "transition":
+        return ""
+    cast = [c for c in x.get("cast") or [] if isinstance(c, dict)]
+    me = next((c for c in cast if c.get("who") == doer), None)
+    if not cast:
+        return f"nobody is in the picture. {doer} has to be seen there: {deed}"
+    if me is None:
+        return f"{doer} isn't in the cast, and it is {doer} who does it: {deed}. Put {doer} in (instead of whoever the words don't name) with that act"
+    mine = [a for a in _does(x) if a.get("who") == doer]
+    moves = [m for m in (me.get("does"), (me.get("next") or {}).get("does")) if m not in IDLE]
+    verb = lessons._verb(deed)
+    if not mine and not moves and verb not in SPEAK:
+        return f"{doer} only stands there" + (", while somebody else acts" if _does(x) else "") + f". {doer} has to do it: {deed}"
+    if verb and verb not in SPEAK and not mine and verb in _known() and verb not in {str(m).split()[0] for m in moves} and not OWN.match(deed):          # something is done to a thing or a person, and only a move of the body was ordered
+        return f"what has to be seen is \"{verb}\" ({deed}), and {doer} only has the move \"{moves[0] if moves else 'stand'}\": order it as an action, with what it is done to"
+    return ""
+
+
+def flagged(script, most=8):
+    """{shot number from 1: what its plan lacks} for the shots whose plan can't show their deed, the big ones first. For one more try at just those shots."""
+    if not on():
+        return {}
+    shots = [x for s in script.get("scenes") or [] for x in s.get("shots") or []]
+    rows = [(n, x, why) for n, x in enumerate(shots, 1) if (why := lost(x)) and not (n > 1 and (shots[n - 2].get("deed") or "") == (x.get("deed") or "") and not lost(shots[n - 2]))]
+    return {n: f"The plan doesn't perform it. {why}" for n, x, why in sorted(rows, key=lambda r: (not r[1].get("big"), r[0]))[:most]}
+
+
 def on():
     from builder import options
     return bool(options.all().get("deed_check", 1))
@@ -48,6 +92,8 @@ def of(x, place, before=None):
     have, out, label = _does(x), [], f"shot \"{x['say'][:40]}\" has to show: {deed[:110]}."
     if before is not None and (before.get("deed") or "") == deed and not have and _does(before):
         return [f"{label} The shot before shows the same and has the action; this one has none. Give it the action that is the second half of it or its result, or cut these words as one shot"]
+    if lost(x) and not (before is not None and (before.get("deed") or "") == deed and not lost(before)):      # the second shot of a beat may show what it led to
+        return [f"shot \"{x['say'][:40]}\": {lost(x)}"]
     plain = STATE.sub(" ", deed)
     try:
         missing = [m.group(1) for t in action.problems(dict(x, say=plain), place) if (m := re.search(r'does "([^"]+)"', t))]

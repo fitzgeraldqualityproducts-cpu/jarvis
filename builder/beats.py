@@ -49,6 +49,7 @@ For each beat:
 - "full": the whole performance as an actor would be told it, in one sentence, with every part of it the words tell ("walks to the thermostat, puts his hand on the dial and turns it up")
 - "does": out of "full", the ONE act that has to be seen for the words to be true, with one verb: the body part, the movement and the thing ("turns the dial of the thermostat up with his hand"; "shivers with hunched shoulders"; "drags the mailman
   outside by the sleeve"). No second act joined on with "and", "then" or "while": getting there, bending down and what the other arm holds belong to "start" or "others", and the face belongs to "feels" and "end". Never a state ("is cold"), a topic or a place.
+  When the words themselves say what this person does ("who yawns", "kicks the door"), "does" is that very act with that verb, not another gesture you find fitting.
   Only what the words say really happens, and never the opposite: "nobody shut the door" isn't somebody shutting it. For talk: what the speaker visibly does while the words are said, never just standing
   Somebody with both arms around a thing (hugging a suitcase, carrying a box) has no hand free: an act of theirs that needs a hand is told with the thing put down in "start", or is an act of the head, the face or the feet
 - "object": the thing it's done with or to, or empty. "place": where it is, one of the places. "feels": {{"person": "one mood"}}
@@ -244,7 +245,7 @@ def told(sheet):
     if not sheet:
         return ""
     keys = ("words", "kind", "place", "who", "others", "does", "touch", "start", "change", "end", "feels", "people", "things", "wears", "brings", "on_phone", "frame", "joke")
-    rows = [json.dumps({"beat": n, **{k: b[k] for k in keys if b.get(k)}, **({"when": b["when"]} if b["when"] != "now" else {}), **({"most_important": True} if b.get("big") else {})}) for n, b in enumerate(sheet["beats"], 1)]
+    rows = [json.dumps({"beat": n, **{k: b[k] for k in keys if b.get(k) and not (k == "others" and b.get("alone"))}, **({"when": b["when"]} if b["when"] != "now" else {}), **({"most_important": True} if b.get("big") else {})}) for n, b in enumerate(sheet["beats"], 1)]
     return ("\nWHAT HAS TO BE SEEN, beat by beat. This is the instruction, your shots carry it out: a viewer without sound must see \"does\" really happen, from \"start\" to \"end\", with everybody in \"people\" and everything in \"things\" visible. "
             "A shot belongs to one beat; never put parts of two beats in one shot unless one of them is only two or three words. A beat with more than about nine words, or in which something changes that one picture can't show, gets two shots: "
             "it begins in the first and ends in the second, from another distance, without repeating the start. Don't cut a beat in pieces for no reason. \"brings\": never in a shot before that beat. \"wears\": that person has it on (\"wears\" in the cast) in every shot of that beat. A person's \"size\" is how big they are in the whole story, the same in every shot: never make somebody small or big for one shot to get a thing over a head or into the picture; move the camera or the thing. \"on_phone\": they hold the phone at the ear in every shot of that beat. "
