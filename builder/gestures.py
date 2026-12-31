@@ -156,7 +156,7 @@ def acts(S, a, t, end, place):
         doorway(S, a, t, end)
     elif a.get("bell") and S.wall:
         having.rings(S, a, t, end)
-    elif a.get("own") in ("up", "high", "wave", "palm", "me", "at", "shrug"):
+    elif a.get("own") in ("up", "high", "wave", "palm", "stop", "thumb", "finger", "me", "at", "shrug"):
         having.arm(S, a, t, end)
     elif a.get("own") == "clothes":
         own_clothes(S, a, t, end)

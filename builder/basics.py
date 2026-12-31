@@ -178,7 +178,10 @@ def beside(props, cast, shot):
         side = -1 if any(c is not near and 0 < c["at"][0] - near["at"][0] < 1.2 for c in cast) else 1
         small = p["kind"] in stage.SMALL
         p["at"] = [round(near["at"][0] + side * ((.42 if small else .85) + .3 * i), 3), round(near["at"][1] - (.2 if small else 0), 3), 1.2 if small else 0]
-        if small:
+        if small and p.get("text"):                                 # one with a message on it is a big one already: at that size it was as tall as Gus and hid him and his thumb (cartoon 67, shot 1)
+            p["at"], p["size"] = [round(near["at"][0] + side * (.72 + .3 * i), 3), round(near["at"][1] + .1, 3), .8], .95
+            p["beside_who"] = near["who"]
+        elif small:
             p["size"] = max(1.7, p.get("size", 1))
 
 

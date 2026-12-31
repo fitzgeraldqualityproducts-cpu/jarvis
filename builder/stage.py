@@ -970,7 +970,7 @@ def _order(shot, place, night, seconds, out, seed=0):
         if (t["spot"] == "air" or message) and (t["kind"] in OBJECTS or "box" in p) and shot["camera"]["shot"] != "thing":      # it floats beside a head, not across the mouth
             near = min((c for c in cast if "z" not in c), key=lambda c: abs(c["at"][0] - p["at"][0]), default=None) if message else next((c for c in cast if abs(c["at"][0] - p["at"][0]) < .4 and abs(c["at"][1] - p["at"][1]) < 1 and "z" not in c), None)
             if near:
-                p["at"] = [round(near["at"][0] - (.5 if message else .27), 3), round(near["at"][1] - (.3 if message else .2), 3), 1.0 if message else 1.7]
+                p["at"] = [round(near["at"][0] - (.72 if message else .27), 3), round(near["at"][1] + (.12 if message else -.2), 3), 1.0 if message else 1.7]      # beside them: the phone was over his face and his thumb (cartoon 67, shot 1)
                 p["size"] = PHONE if message else max(p["size"], .9) if t["kind"] in SMALL else min(p["size"], .8)
         if t["kind"] in fix.get("near", ()):
             p["size"] = round(p["size"] * 2.2, 3)
@@ -1217,9 +1217,23 @@ def _order(shot, place, night, seconds, out, seed=0):
         side = .22                                                  # the ladder is in the story too
     if place == "rooftop":
         move = "push" if view == "house" and move not in ("still", "pull", "shake") else move
+    for p in props:                                                 # the people have moved together since: the phone goes along, on the side where nobody stands
+        near = next((c for c in cast if c["who"] == p.pop("beside_who", None)), None)
+        if near:
+            k = 1 if any(c is not near and c["at"][0] < near["at"][0] for c in cast) else -1
+            p["at"][0] = round(near["at"][0] + k * .62, 3)
+            if len(cast) > 1 and k * near["at"][0] > 0:             # and there's room for it in the picture
+                for c in cast:
+                    c["at"][0] = round(c["at"][0] - k * .25, 3)
+                p["at"][0] = round(p["at"][0] - k * .25, 3)
+            if view == "two" and not isinstance(focus, str):        # and near enough to read it
+                for c in cast:
+                    c["at"][0] = max(near["at"][0] - 1.05, min(near["at"][0] + 1.05, c["at"][0]))
+                xs = [p["at"][0] - .2, *(c["at"][0] + .3 for c in cast), *(c["at"][0] - .3 for c in cast)] + [p["at"][0] + .2]
+                focus, back = [round((min(xs) + max(xs)) / 2, 3), *focus[1:]], round(min(back, .62 * (max(xs) - min(xs))), 3)
     level = next((p.get("z", 0) for p in cast if p["who"] == focus), 0) if isinstance(focus, str) else cast[0].get("z", 0) if cast and view in ("two", "wide", "high", "down", "medium") else 0
     back = round(back * fix.get("back", 1), 3)
-    out = {**({"lawn": True} if shot.get("lawn") and place == "street" else {}), "set": place, "night": night, "seconds": seconds, "out": str(out), "cast": cast, "props": props, "seed": seed,
+    out = {**({q: True for q in ("lawn", "door_open") if shot.get(q) and place == "street"}), "set": place, "night": night, "seconds": seconds, "out": str(out), "cast": cast, "props": props, "seed": seed,
            "camera": {"shot": view, "move": move, "on": focus, "angle": angle, "back": back, "side": round(side + fix.get("slide", 0), 3), "past": past, "to": to, "level": level,
                       "hand": .005 if shot.get("feel") in ("panic", "suspense") and move in ("push", "still", "pan") and view in ("medium", "close", "low", "two", "face") else 0,
                       "over": round(.36 * heap + .55, 3) if heap else 0,

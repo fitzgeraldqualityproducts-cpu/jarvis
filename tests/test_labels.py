@@ -50,7 +50,7 @@ def test_what_is_stuck_on_a_chest_stays_there_until_it_is_torn_off():
     later = _has(_shot("I had one sandwich", TWO, [{"who": "gus", "do": "tap", "to": "notice", "text": "KEVIN"}], doer="gus", deed="throws his arm up with one finger raised"), "gus", "notice", "KEVIN")
     rip = _shot("you rip off the wrapper", TWO, [{"who": "gus", "do": "tear off", "what": "notice", "ends": "falls", "text": "KEVIN"}], doer="gus", deed="tears it off")
     x = _flat(_slap(), later, _shot("she cries", TWO), rip, _shot("he whispers", TWO))
-    assert not _acts(x[1]) and _one(x[1], "gus")["holds"] is None and _one(x[1], "gus")["does"] == "raise"
+    assert [a["own"] for a in x[1]["action"]] == ["finger"] and _one(x[1], "gus")["holds"] is None      # one finger up (openhand.py), and no hand on the wrapper
     assert [_world(x[i])["on"] for i in (1, 2)] == ["gus", "gus"]
     assert _world(x[4])["on"] is None and _world(x[4])["held"] is None and _world(x[4])["spot"] == "floor"
 

@@ -34,7 +34,7 @@ SIZES = {"notice": (.54, .02, .36, 0), "sign": (.56, .04, .84, .42), "paper": (.
          "cone": (.5, .5, .2, .1), "parcel": (.42, .34, .32, .16), "boxes": (.6, .5, .9, .45), "pizza boxes": (.45, .45, .6, .3), "printer": (.8, .6, 1.0, .5), "tv": (1.15, .42, 1.16, .58), "toilet": (.5, .75, .85, .42), "bathtub": (1.9, .94, .6, .3),
          "chair": (.7, .7, 1.1, .5), "stool": (.42, .42, .55, .28), "couch": (2.0, .85, .9, .45), "bed": (2.05, 1.0, .9, .4), "toast": (.14, .05, .14, .07), "megaphone": (.25, .4, .25, 0), "ladder": (.5, .3, 2.0, 1.0),
          "door": (.94, .08, 2.06, 1.0), "window": (.98, .1, .82, 1.36), "wall": (2.0, .1, 2.2, 1.35), "screen": (.6, .1, .5, .2), "fridge": (.78, .72, 1.9, .95), "water cooler": (.36, .36, 1.45, .7), "table": (.92, .92, .39, .2), "counter": (1.8, .66, .92, .46),
-         "car": (2.3, 1.06, 1.05, .5), "police car": (2.3, 1.06, 1.12, .5), "truck": (3.6, 1.3, 1.85, .9), "thermostat": (.42, .07, .46, 0), "fingers": (.1, .04, .14, .05), "curtain": (1.6, .2, 2.2, 1.2)}
+         "car": (2.3, 1.06, 1.05, .5), "police car": (2.3, 1.06, 1.12, .5), "truck": (3.6, 1.3, 1.85, .9), "thermostat": (.42, .07, .46, 0), "fingers": (.1, .04, .14, .05), "hand": (.18, .2, .2, .05), "curtain": (1.6, .2, 2.2, 1.2)}
 VEHICLES = ("car", "police car", "truck")
 HOUSE = ("house", "living room", "kitchen", "garage", "building", "front of the house", "room", "office", "wall of the house", "side of the house")      # driven into: it's a wall that gives way
 WORN = "#8a5a33"                 # an old hammer or pan: brown
@@ -620,7 +620,7 @@ BROKEN_DOOR = re.compile(r"\bdoor(?:way)? hole\b|\b(?:broken|smashed|fallen) doo
 def carry(scenes):
     """The scenes from stage.carry() with every thing that was moved, attached or broken still so in later shots. Each shot gets "world": the things that have a
     place and a state of their own in it, and its actions get "from": how things were when they began."""
-    from builder import acted, aimed, events, gestures, goeson, hauling, having, holdopen, labels, lasting, stays
+    from builder import acted, aimed, events, gestures, goeson, hauling, having, holdopen, labels, lasting, openhand, stays
     prior = last = None
     world, out, pose, scenes, wears = {}, [], {}, _two_of_them(scenes), {}
     bent, snug = {}, set()                                          # who can't stand upright any more, and who is wound up so tight that the arms are in it
@@ -652,6 +652,7 @@ def carry(scenes):
             x = lasting.own_hands(acted.meant(lasting.stoops(x, bent) if not real else x))
             before = prior
             prior = x = events.meant(x, prior, s["shots"][i + 1] if i + 1 < len(s["shots"]) else None)
+            x = openhand.meant(x, world, place, before)
             x = having.meant(hauling.meant(stays.meant(x, world, before, place), world, place), world, before, place)
             x = gestures.one_door(gestures.meant(x, place), world)
             prior = x = holdopen.meant(having.ends(goeson.meant(aimed.meant(x, world, place))), before, world, place)
@@ -863,7 +864,9 @@ def carry(scenes):
                 show = [dict(w, color=color) if w["kind"] == kind else w for w in show]
                 if who and kind not in [w["kind"] for w in show]:   # only for this picture
                     show.append(_entry({}, kind, place, held=who, color=color, state=state))
-            shots.append(dict(x, cast=cast, things=things, action=acts, world=show))
+            left = before.get("door") if place == "street" else None
+            wide_open = {"door_open": True} if left and left.get("open") and left["place"] == place and left.get("state") == "whole" and left not in show else {}      # behind them the house still has its door open (cartoon 67, shot 29)
+            shots.append(dict(x, cast=cast, things=things, action=acts, world=show, **wide_open))
             for who, p in list(pose.items()):                       # it's lifted off in this shot: from the next one on they're free
                 if p["do"] == "land on" and lasting.LIFTED.search(x.get("say") or "") and not any(a["do"] == "land on" and not a.get("kept") for a in acts):
                     pose.pop(who)
@@ -1371,7 +1374,7 @@ def direct(order, shot, seconds, spots, place):
     acts, world = shot.get("action") or [], [dict(w) for w in shot.get("world") or []]
     calling = {c["who"] for c in order["cast"] if c.get("phone")}
     world = [w for w in world if not (w["kind"] == "phone" and w.get("held") in calling)]      # it's at their ear, drawn with them
-    from builder import acted, aimed, events, gestures, goeson, hauling, having, lasting, stage, stays
+    from builder import acted, aimed, events, gestures, goeson, hauling, having, lasting, openhand, stage, stays
     if not acts and not world and not shot.get("stoop") and not any(shot.get(k) for k in events.MARKS):
         return order
     S = _Scene(order, shot, seconds, place)
@@ -1605,6 +1608,7 @@ def direct(order, shot, seconds, spots, place):
     events.under_hole(S, order, shot)
     aimed.after(S, order, shot, acts)
     goeson.after(S, order, shot, acts)
+    openhand.after(S, order, shot)
     if S.decks:
         order["decks"] = S.decks
     order["contacts"] = [dict(q, t=min(q["t"], round(seconds - .02, 3))) for q in S.contacts]
@@ -1701,7 +1705,7 @@ def _apart(S, doing):
         for k in [k for k, o in S.objects.items() if home and k != a["to"] and k not in WALLED and k not in (a.get("what"), a.get("with")) and not o["events"] and o["at"][2] < .1 and o["at"][1] < home[1]
                   and abs(o["at"][0] - home[0]) < (size(k)[0] + size(a["to"])[0]) / 2]:
             S.objects.pop(k)
-    busy = [S.at(w) for w in doing if w in S.cast] + [(p["at"][0], p["at"][1]) for p in S.objects.values() if p["kind"] not in WALLED and p["at"][2] < .1 and not any(e["do"] in ("held", "worn") and e["t"] < .1 for e in p["events"])]
+    busy = [S.at(w) for w in doing if w in S.cast] + [(p["at"][0], p["at"][1]) for p in S.objects.values() if p["kind"] not in WALLED and -1 < p["at"][2] < .1 and not any(e["do"] in ("held", "worn") and e["t"] < .1 for e in p["events"])]
     for who, c in S.cast.items():
         if who in doing or c.get("shift") or "beats" in c or who in S.floor:
             continue
@@ -2539,6 +2543,9 @@ def give(S, a, t, end, place):
     at = t + plan["take"][1]
     own = {"both": ("R", "L")}.get(hand, (hand,))
     h2, how, rest = _grip(S, to, kind, "R")
+    if h2 == "R" and S.has.get(to) not in (None, kind) and S.has[to] in S.objects and _grip(S, to, S.has[to], "R")[0] == "R":
+        from builder import having
+        having.under(S, to, "L")                                    # her bucket goes to the other hand: it hung on the money she took (cartoon 67, shot 17)
     for i, s in enumerate(own):
         q = (mid[0] + k * .05, mid[1] + (0 if len(own) == 1 else (.12 if i else -.12)), mid[2])
         S.hand(who, s, (t + plan["offer"][0], _b(*(_grip(S, who, kind, "R")[2].get(s) or HOLD_AT[s]))), (t + plan["offer"][1], _w(*q)), (at + .05, _w(*q)), (min(S.n, at + .4), None))
@@ -3379,7 +3386,7 @@ def _camera(S, order, shot, acts, place):
         who_acts = [S.at(w)[0] for w in {a.get(k) for a in acts for k in ("who", "to")} if w in S.cast] or [(x0 + x1) / 2]
         near0, near1, busy = min(who_acts), max(who_acts), any(not a.get("kept") for a in acts)
         for who, c in S.cast.items():                               # who has to be seen with them comes near enough to be big in the same picture
-            still = "beats" not in c and not c.get("shift") and not c.get("seat") and c["does"] not in ("walk", "run", "sneak")
+            still = "beats" not in c and not c.get("shift") and not c.get("seat") and c["does"] not in ("walk", "run", "sneak") and who != getattr(S, "asked", None)
             front = busy and still and not S.wall and x0 - .35 < c["at"][0] < x1 + .35 and c["at"][1] < min(p[1] for p in pts) + .1 and who not in [a.get(k) for a in acts for k in ("who", "to")]      # with their back to us, right before what happens (cartoon 33, shot 16)
             watches = who not in [a.get(k) for a in acts for k in ("who", "to")] and (who in must or shot.get("big") and len(S.cast) < 4)
             if front or busy and watches and still and not S.wall and (c["at"][0] < near0 - .8 or c["at"][0] > near1 + .8) or who in must and still and S.wall and (c["at"][0] < x0 - .75 or c["at"][0] > x1 + .75):
