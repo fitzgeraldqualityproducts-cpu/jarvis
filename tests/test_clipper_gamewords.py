@@ -1,4 +1,6 @@
 """The clipper reads the words the game writes on the screen (kills, knocks, team wipes, deaths) to find the action."""
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -192,3 +194,15 @@ def test_a_strong_fight_is_kept_when_the_talk_over_it_is_messy(monkeypatch):
     died = [[62.0, "knock", 5], [70.0, "death", 5]]
     c = moments.from_game({"events": died, "watching": [], "spots": gamewords.spots(died)}, [], tr, CH)[0]
     assert c["end"] <= 75.3
+
+
+def test_the_last_word_of_a_clip_is_still_shown_when_words_share_a_start_time():
+    from clipper import captions
+    words = [{"w": "that", "s": 0.0, "e": 0.3}, {"w": "is", "s": 1.0, "e": 1.2}, {"w": "a", "s": 1.0, "e": 1.2}, {"w": "kill.", "s": 1.0, "e": 1.3}]
+    frame = np.zeros((1920, 1080, 3), np.uint8)
+    for name in ("bold", next(k for k, v in captions.STYLES.items() if v.get("words_per_line") == 1)):
+        cap = captions.Captioner(words, captions.resolve(name, {}, {}))
+        for k in range(int(1.3 * 30)):                       # the clip ends when the last word does
+            cap.draw(frame, k / 30)
+        assert len(cap.shown_words) == 4, name
+    assert "AbortController" in (Path(__file__).resolve().parent.parent / "clipper.html").read_text(encoding="utf-8")

@@ -1042,14 +1042,18 @@ details summary { cursor:pointer; color:var(--muted); font-weight:500; }
 
   // ---------- data ----------
   async function load() {
-    try {
-      const r = await fetch("/clipper/state", { cache: "no-store", headers: load.tag ? { "If-None-Match": load.tag } : {} });
+    if (load.busy) return;                     // the last look is still out: don't pile requests up behind it
+    load.busy = true;
+    const gone = new AbortController(), timer = setTimeout(() => gone.abort(), 8000);   // a request that never answers left
+    try {                                                                              // the page on "Connecting" for good
+      const r = await fetch("/clipper/state", { cache: "no-store", signal: gone.signal, headers: load.tag ? { "If-None-Match": load.tag } : {} });
       if (r.status === 304) return;            // nothing changed since the last look: nothing to draw again
       const j = await r.json(); load.tag = j.error ? null : r.headers.get("ETag");
       if (j.error) { $("statuspill").innerHTML = `<span class="dot bad"></span>${esc(j.error)}`; return; }
       S = j; token = S.token; if (page && S.page !== page) location.reload(); page = S.page;
       render();
-    } catch (e) { load.tag = null; $("statuspill").innerHTML = `<span class="dot bad"></span>Jarvis offline`; }
+    } catch (e) { load.tag = null; $("statuspill").innerHTML = `<span class="dot bad"></span>${e && e.name === "AbortError" ? "Jarvis isn't answering, trying again" : "Jarvis offline"}`; }
+    finally { clearTimeout(timer); load.busy = false; }
   }
   async function loadDetail(silent) {
     if (route.view !== "project") return;

@@ -389,6 +389,12 @@ class Captioner:
             if w["s"] < prev["s"] + 0.1:            # gets its own moment, or a one-word caption for it is never shown
                 w["s"] = prev["s"] + 0.1
                 w["e"] = max(w["e"], w["s"] + 0.05)
+        if words:                                   # ...but never pushed past the end: the last word of a clip was lost
+            limit = max(w["e"] for w in words) - 0.3
+            for w in reversed(words):
+                if w["s"] <= limit:
+                    break
+                w["s"], limit = max(0.0, limit), limit - 0.1
         self.words, self.st, self.w, self.h = words, style, frame_w, frame_h
         self.hook_bottom = hook_bottom       # share of the height the opening text ends at (None = near the top)
         self.pages = pages(words, style, frame_w - SAFE["left"] - SAFE["right"])
