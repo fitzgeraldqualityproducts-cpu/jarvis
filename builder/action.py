@@ -1235,6 +1235,8 @@ def _put_there(S, w, spots, place, cast_x):
     kind, (wide, deep, high, mid) = w["kind"], size(w["kind"])
     if kind in WALLED:
         return (S.wall["x"], WALL_Y, 0), (0, 0, 0)
+    if kind == "thermostat" and S.wall and not w.get("held"):       # it stood on the floor like a clock that had come down (scoreboard 10, cartoon 33, shot 1)
+        return (S.wall["x"] + (.45 if S.wall["kind"] == "wall" else 1.0), WALL_Y - .06, 1.36 - mid * w["size"]), (0, 0, 0)
     if w.get("on") in WALLED:
         return (S.wall["x"], WALL_Y - (.05 if w["on"] == "door" else .06), 1.36 - mid * w["size"] if kind != "notice" else 1.36), (0, 0, 0)
     if w.get("on") and w["on"] in S.objects:
@@ -1434,6 +1436,8 @@ def direct(order, shot, seconds, spots, place):
     acts, world = shot.get("action") or [], [dict(w) for w in shot.get("world") or []]
     calling = {c["who"] for c in order["cast"] if c.get("phone")}
     world = [w for w in world if not (w["kind"] == "phone" and w.get("held") in calling)]      # it's at their ear, drawn with them
+    if not any("thermostat" in (a.get("what"), a.get("to"), a.get("with")) for a in acts) and "thermostat" not in " ".join(str(shot.get(k) or "") for k in ("say", "deed", "touch")).lower():
+        world = [w for w in world if w["kind"] != "thermostat"]     # it hangs on the wall behind us: once turned up it had every later shot before a bare wall, 21 of them without the couch he sat on (scoreboard 10, cartoon 33)
     from builder import acted, aimed, blocked, events, gestures, goeson, hauling, having, lasting, meals, openhand, stage, stays
     if not acts and not world and not shot.get("stoop") and not any(shot.get(k) for k in events.MARKS):
         return order
@@ -1540,6 +1544,8 @@ def direct(order, shot, seconds, spots, place):
             if k == "thermostat":
                 w.update(on=S.wall["kind"] if S.wall else None, text=perform.number_before(a, shot["say"]))
             _add(S, w, spots, place)
+            if k == "thermostat" and S.wall and not a.get("kept"):
+                S.see.append((S.objects[k]["at"][0] + .34, WALL_Y, 1.4))
             if k == a.get("to") and k not in FURNITURE.get(place, {}) and k not in WALLED and k != "thermostat":
                 S.objects[k]["at"] = [.35 if size(k)[0] < 1.0 else .3, .25 if size(k)[1] < .6 else .4, 0]
             elif k == a.get("what"):
@@ -1810,6 +1816,18 @@ def _beside_couch(S, acts):
                 if abs(c["turn"]) < 80 and c["does"] == "point":
                     c["turn"] = -k * 55
                 S.see.append((*c["at"], 1.7))
+
+
+def _off_what_comes_down(S, acts):
+    """Nobody stands right before what is put on the floor in this shot (cartoon 71, shot 14: the suitcase came down behind Gus)."""
+    new = {a["what"]: a["who"] for a in acts if not a.get("kept") and a["do"] in ("put", "drop", "lay") and a.get("what") in S.objects and a.get("who") in S.cast}
+    for kind, doer in new.items():
+        w = size(kind)[0] * S.objects[kind]["size"]
+        for x, y in [e["at"][:2] for e in S.objects[kind]["events"] if e["do"] == "rest" and e["at"][2] < .1]:
+            for who, c in S.cast.items():
+                if who != doer and who not in S.rides and not {"root", "seat", "ride"} & set(c.get("beats") or {}) and c["at"][1] < y + .2 and abs(c["at"][0] - x) < w / 2 + .25:
+                    root = ((S.cast[doer].get("beats") or {}).get("root") or [[0, S.at(doer)[0]]])[-1][1]
+                    c["at"][0] = round(x + (1 if x >= root else -1) * (w / 2 + .38), 3)
 
 
 CROWD_OUT = re.compile(r"\b(?:guests?|crowd|people|everybody|everyone|they|family|staff|neighbou?rs)\b[^.]{0,30}\b(?:out|outside)\b", re.I)
@@ -2771,6 +2789,9 @@ def _comes_to_the_door(S, a, t, end):
         S.see += [(x + .3, -.55, 1.75 * S.h(who)), (x + .3, -.55, .05), (x + .75, -.4, 1.0)]
         S.shot = dict(S.shot, came_out=round(at + .5, 3))
     S.go(who, way)
+    then = (S.cast[who].get("was_next") or [None])[0]
+    if not out and then in ("yawn", "shrug", "shake head", "nod", "laugh", "gasp", "scream", "cry", "facepalm", "refuse", "cheer", "wave") and way[-1][0] < S.n - .5:
+        S.cast[who]["next"] = [then, round(way[-1][0], 3)]          # and does there what the words say: the mailman who yawns only stood in his door (scoreboard 10, cartoon 37, shot 14)
     S.event("door", at, "open", was=0, deg=82, secs=.3)
     S.look(who, (0, "camera"))
     S.contacts.append({"t": round(min(S.n - .05, at + .6), 3), "who": who, "with": "seat", "what": "door", "at": None, "own": True})
@@ -2780,7 +2801,7 @@ def _comes_to_the_door(S, a, t, end):
     S.see += [(x - .4, WALL_Y, 2.0), (x + .5, WALL_Y, .5)]
 
 
-WINTRY = re.compile(r"\bsnow\w*|\bblizzard\b|\bice-?cold wind\b", re.I)
+WINTRY = re.compile(r"\bsnow\w*|\bblizzard\b|\bice-?cold\b|\b(?:january|february|december|winter|freez\w*|frost\w*|icy)\b", re.I)
 
 
 def door(S, a, t, end, place):
@@ -3714,7 +3735,7 @@ def _camera(S, order, shot, acts, place):
         pts = [(p[0], p[1], max(p[2], low)) for p in pts]
     if place != "rooftop" and not S.placed:
         x0, x1, sides = min(p[0] for p in pts), max(p[0] for p in pts), {}
-        who_acts = [S.at(w)[0] for w in {a.get(k) for a in acts for k in ("who", "to")} if w in S.cast] or [(x0 + x1) / 2]
+        who_acts = [S.at(w)[0] for w in {a.get(k) for a in acts for k in ("who", "to")} | {str(a.get("aims_at") or "")[3:] for a in acts} if w in S.cast] or [(x0 + x1) / 2]
         who_acts += [q["at"][0] for q in S.contacts if q.get("at") and q.get("who") in S.cast and q["at"][1] > min(p[1] for p in pts) + .3]      # and what they do it to, further back: he stood right before the sign she sticks on the couch (cartoon 70, shot 4)
         near0, near1, busy = min(who_acts), max(who_acts), any(not a.get("kept") for a in acts)
         for who, c in S.cast.items():                               # who has to be seen with them comes near enough to be big in the same picture
@@ -3730,6 +3751,7 @@ def _camera(S, order, shot, acts, place):
                 while any(w != who and abs(S.at(w)[0] - c["at"][0]) < .45 and abs(S.at(w)[1] - c["at"][1]) < .45 for w in S.cast) and abs(c["at"][0]) < 2.4:      # and not inside somebody who stands there (cartoon 33, shot 34)
                     c["at"][0] = round(c["at"][0] + side * .15, 3)
     _come_near(S, acts, place)
+    _off_what_comes_down(S, acts)
     if S.wall and S.wall["kind"] in ("door", "window") and acts:   # who does something at a door isn't behind somebody who only stands there (cartoon 37, shot 15)
         doers = [S.at(a["who"]) for a in acts if a.get("who") in S.cast and not a.get("kept")]
         if doers:

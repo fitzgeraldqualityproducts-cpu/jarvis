@@ -589,7 +589,7 @@ def act(p, does, n, room=1.0, stops=False):
         swing(H, 0, [(0, 0), (.35, -.14), (n, -.1)])
     elif does == "fan":         # a flat hand in front of the face, for air
         for i in range(int(n / .13) + 2):
-            _reach(p, "R", ((-.2 if i % 2 else -.4), (-.38 if i % 2 else -.3), .66), .12 + i * .13)      # wide: small and beside the eye it was a salute
+            _reach(p, "R", ((-.03 if i % 2 else -.3), (-.42 if i % 2 else -.38), (.56 if i % 2 else .66)), .12 + i * .13)      # before the chin and the cheek: out at the side it was a wave (scoreboard 9 and 10, cartoon 33)
         swing(H, 0, [(0, 0), (.2, -.16), (n, -.13)]), swing(H, 1, [(0, 0), (.2, .12), (n, .1)])
     elif does == "hold":
         A["R"].rotation_euler = (-.45, .5, 0)
@@ -2395,6 +2395,23 @@ def outdoors(spec, color):
         box((3.1, .14, .16), (x - .5, y - 1.4, 2.82), trim, bevel=.02)
 
 
+def drapes(x, opens, n):
+    """Curtains on both sides of the window. Open, the wind blows them far into the room: that is what an open window looks like from in front (cartoon 33, shot 11: nobody saw it open)."""
+    wide, high, cloth = WINDOW[0], SILL + WINDOW[1] + .2, mat("#ecd0bf", .9)
+    tube(.018, wide + 1.4, (x + .15, WALL_Y - .1, high), mat("#c79a3f", .35, .8), None, (0, math.pi / 2, 0))
+    for k in (-1, 1):
+        for i in range(5):                                          # five folds, each swinging from the rail
+            e = empty((x + k * (wide / 2 + (.1 if k < 0 else .42) + .075 * i), WALL_Y - .1, high))
+            lathe([(.02, 0), (.045, -.02), (.052, -.7), (.06, -1.42), (.001, -1.43)], (0, 0, 0), cloth, e, smooth=1, seg=10)
+            if opens is None:
+                continue
+            t = 0.0
+            while t < n + .2:
+                u = (_smooth((t - opens) / .4) if opens else 1.0) * (1 if k < 0 else .25)      # whoever opens it stands on the right
+                key(e, "rotation_euler", t, -u * (.62 + .16 * math.sin(t * 7 + i * .8) + .07 * (4 - i)), 0), key(e, "rotation_euler", t, k * u * .12 * math.sin(t * 5 + i), 1)
+                t += .12
+
+
 def hallway(shot, spec):
     """The place seen straight at one of its walls: the floor and light it always has, without its furniture. Returns the part that opens."""
     place, recipe = shot["set"], ((shot.get("learned") or {}).get("place") or {}).get(shot["set"])
@@ -2409,6 +2426,8 @@ def hallway(shot, spec):
     if spec["kind"] != "wall" and floor:                            # a picture, so it isn't a bare wall
         side = -1 if spec.get("x", 0) > .2 else 1
         box((.4, .03, .5), (spec.get("x", 0) + side * 1.02, WALL_Y - .02, 1.75), mat("#2c2a2a", .5), bevel=.01), box((.32, .035, .42), (spec.get("x", 0) + side * 1.02, WALL_Y - .022, 1.75), mat("#ef7f5a", .8), bevel=0)
+    if spec["kind"] == "window" and floor:
+        drapes(spec.get("x", 0), next((e["t"] for o in shot.get("objects") or [] if o["kind"] == "window" for e in o.get("events") or [] if e["do"] == "open" and e["deg"] > e["was"]), 0 if spec.get("open") else None), shot.get("seconds", 2))
     if not floor:
         outdoors(spec, color)
     if leaf:
@@ -4031,7 +4050,9 @@ def act_out(x, people, paths, n, leaf):
                         key(leaf, "location", a, leaf.location[i], i), key(leaf, "location", b, v, i)
                     key(leaf, "rotation_euler", a, 0, 2), key(leaf, "rotation_euler", b, e["to"][2], 2)
                 elif e["do"] == "hit":
-                    a = leaf.rotation_euler[2]
+                    if any(o["do"] in ("open", "down", "break", "off") and -.05 <= o["t"] - e["t"] < .3 for o in events):
+                        continue                                    # it gives way: the shudder of a door that stays shut closed it again, so no kicked door ever stood open (cartoon 33, shot 3, in every scoring)
+                    a = math.radians(next((o["deg"] for o in reversed(events) if o["do"] == "open" and o["t"] < e["t"]), math.degrees(leaf.rotation_euler[2])))
                     for dt, v in ((0, 0), (.04, .05), (.1, -.02), (.18, 0)):
                         key(leaf, "rotation_euler", e["t"] + dt, a + v, 2)
         return None

@@ -140,3 +140,48 @@ def test_what_is_in_his_hands_by_the_words_is_there_and_on_the_side_of_who_looks
                     acts=[], things=[{"kind": "parcel", "spot": "table"}], doer="wife"))
     gus = next(c for c in x["cast"] if c["who"] == "gus")
     assert gus["holds"] == "parcel" and not x["things"]
+
+
+def test_nobody_stands_before_what_is_put_on_the_floor():
+    x, = carry(shot("The boss puts the parcel down.", [person("boss", "left", holds="parcel"), person("gus", "middle")], "puts the parcel on the floor", acts=[{"who": "boss", "do": "put", "what": "parcel", "to": "floor"}], doer="boss"), place="office")
+    o = drawn(x, "office")
+    spot, gus = next(e for e in thing(o, "parcel")["events"] if e["do"] == "rest")["at"], who(o, "gus")["at"]
+    assert gus[1] > spot[1] + .15 or abs(gus[0] - spot[0]) > .4
+
+
+def test_a_finger_at_somebodys_belly_points_and_doesnt_poke():
+    x, = carry(shot("she thinks you ate them!", [person("neighbor", "left"), person("gus", "right")], "points at Gus's belly with a stretched arm", acts=[{"who": "neighbor", "do": "poke", "to": "gus", "part": "belly"}], doer="neighbor"))
+    assert [a.get("aims_at") for a in x["action"]] == ["at gus"]
+    x, = carry(shot("she thinks you ate them!", [person("neighbor", "left"), person("gus", "right")], "points at Gus's plate", acts=[{"who": "neighbor", "do": "poke", "to": "gus"}], doer="neighbor"))
+    assert not any(a.get("aims_at") == "at gus" for a in x["action"])
+
+
+def test_who_only_watches_doesnt_come_between_a_finger_and_whom_it_points_at():
+    x, = carry(shot("You love my daughter?", [person("neighbor", "left"), person("wife", "middle"), person("gus", "right")], "points at the wife with a stretched arm", doer="neighbor", acts=[]))
+    x["must"] = {"people": ["neighbor", "wife", "gus"], "things": []}
+    o = drawn(x, "living_room")
+    assert who(o, "gus")["at"][0] > who(o, "wife")["at"][0] > who(o, "neighbor")["beats"]["root"][-1][1]
+
+
+def test_a_thermostat_from_before_doesnt_take_the_couch_away_and_a_new_one_hangs_on_the_wall():
+    warm = {"kind": "thermostat", "spot": "wall", "text": "68"}
+    a, b = carry(shot("One degree up.", [person("gus", "middle", holds="remote")], "aims the remote at the thermostat", acts=[{"who": "gus", "do": "press", "to": "thermostat", "with": "remote"}], things=[warm]),
+                 shot("You're freezing.", [person("gus", "middle", "shiver")], "shivers all over"))
+    o = drawn(a, "living_room")
+    assert thing(o, "thermostat")["at"][2] > .9
+    assert not drawn(b, "living_room").get("wall")
+
+
+def test_who_opens_the_door_and_yawns_does_both_and_who_leans_down_to_somebody_bends():
+    x, = carry(shot("who yawns and says come back tomorrow.", [person("mailman", "front door", next={"does": "yawn", "mood": "sleepy", "word": "yawns"}), person("gus", "left")], "waves Gus away", acts=[{"who": "mailman", "do": "open", "to": "door"}], doer="mailman"), place="street")
+    assert who(drawn(x, "street"), "mailman")["next"][0] == "yawn"
+    x, = carry(shot("and says, I mailed it to the most responsible person I know.", [person("boss", "left"), person("gus", "right", "kneel")], "leans down to Gus, talking", doer="boss"), place="street")
+    assert who(drawn(x, "street"), "boss")["beats"]["lean"][-1][1] > .5
+
+
+def test_a_kicked_door_stays_open():
+    import re
+    from pathlib import Path
+    src = Path(stage.__file__).with_name("blender_worker.py").read_text(encoding="utf-8")
+    hit = src[src.index('elif e["do"] == "hit":'):][:400]
+    assert re.search(r'o\["do"\] in \("open"', hit) and "continue" in hit      # the shudder of a door that gives way may not close it again

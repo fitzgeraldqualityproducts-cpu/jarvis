@@ -154,7 +154,7 @@ def _at_whom(x, who, by, deed):
     if not at or len(by) < 2:
         return None
     names = {w: openhand.NAMES.get(w, re.escape(w)) for w in by if w != who}
-    to = next((w for w, rx in names.items() if re.match(rf"(?:{rx})\b(?!')", at.group(1), re.I)), None)
+    to = next((w for w, rx in names.items() if re.match(rf"(?:{rx})\b(?!'(?!s (?:big |round |full )?(?:belly|stomach|tummy|chest|face|head|nose|mouth|feet|back)\b))", at.group(1), re.I)), None)
     touch = x.get("touch") or ""
     if not to and len(names) == 1 and re.match(r"(?:him|her)\b(?! \w+(?:$|,))", at.group(1), re.I):
         to = next(iter(names))

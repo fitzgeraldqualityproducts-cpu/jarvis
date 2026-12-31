@@ -220,6 +220,9 @@ def _full(kind):
     return acted._two_hands(kind)
 
 
+FACE_TO_FACE = re.compile(r"\bface (?:\w+ ){0,2}(?:up |close )?(?:to|into|in|against) (?:his|her|the|\w+'s)\b|\binto (?:his|her|the \w+'s|\w+'s) face\b|\bnose to nose\b", re.I)
+
+
 def _roar(S, who, shot):
     """A scream with the whole body: a breath with the head back, then forward at whoever or whatever it's for, again and again, and what is in the arms goes along."""
     c, n, deed = S.cast[who], S.n, shot.get("deed") or ""
@@ -236,6 +239,8 @@ def _roar(S, who, shot):
             other = S.at(w) if other and k * (other[0] - x) > 0 else other
             S.see.append((q["at"][0], q["at"][1], 1.75))
     room = .22 if not other or abs(other[0] - x) > 1.0 else 0
+    if other and FACE_TO_FACE.search(deed):                         # nose to nose, as far as the box between them lets them (scoreboard 10, cartoon 37, shot 15)
+        room = max(room, round(abs(other[0] - x) - (.86 if c.get("holds") == {} else .62), 3))
     if "seat" not in b:
         b.pop("root", None)
         S.go(who, [[0, x, y, turn], [.24, x - k * .04, y, turn], [.42, round(x + k * room, 3), y, turn], [round(max(n, .5), 3), round(x + k * room, 3), y, turn]])
@@ -357,15 +362,15 @@ def _on_their_own(S, on):
     if on["part"] == "fan":                                         # the flat hand flaps beside the face, fast
         rows, t, up = [(.05, None)], .2, True
         while t < S.n:
-            rows.append((round(t, 3), action._b(-.25 if up else -.37, -.4, 1.3 if up else 1.4)))
+            rows.append((round(t, 3), action._b(-.06 if up else -.32, -.46, 1.2 if up else 1.32)))
             t, up = t + .13, not up
         S.hand(who, "R", *rows)
         S.look(who, (0, "camera"))
         return
     if on["part"] == "backside":
         if not seat:
-            S.go(who, [[0, x, y, 122], [S.n, x, y, 122]])               # half from behind, looking back over the shoulder: from the side the hand was behind the hip
-        spot, off = (-.25, .19, .73), (-.6, .1, .84)
+            S.go(who, [[0, x, y, 138], [S.n, x, y, 138]])               # half from behind, looking back over the shoulder: from the side the hand was behind the hip
+        spot, off = (-.16, .25, .74), (-.66, .02, 1.12)                # a big swing: beside the hip nobody saw a slap (scoreboard 9 and 10, cartoon 33)
         spots, sides = {"R": (spot, off)}, ("R",)
     else:
         a, b, c = SPOTS[on["part"]]
@@ -384,7 +389,7 @@ def _on_their_own(S, on):
         t = hit + .3
         while on["pats"] and t + .3 < min(S.n, 1.9):
             rows += [(round(t, 3), off if on["part"] == "backside" else action._b(*(p + (q - p) * .35 for p, q in zip(*spots[s])))), (round(t + .14, 3), to)]
-            t += .4
+            t += .4 if on["part"] != "backside" else .55
         S.hand(who, s, *rows, (max(S.n, rows[-1][0] + .05), to))
     a = action.math.radians(S.turn(who))                            # the head stays straight above the body, or the hand lands beside the mouth
     S.look(who, (0, "camera" if on["part"] in ("backside", "belly", "chest") or seat else [round(x + 3 * action.math.sin(a), 3), round(y - 3 * action.math.cos(a), 3), 1.5]))

@@ -311,12 +311,18 @@ def clutch(S, a, t, end, place):
     w, d, h, mid = (v * S.objects[kind]["size"] for v in action.size(kind))
     at, wide, out = t + max(.25, (end - t) * .35), min(.2, max(.09, w / 2)), -.3 - d * .5
     S.event(kind, t + .05, "held", by=who, hand="both", mode="up", off_by=[0, .02, -mid])
+    big = h >= .3                                                   # a suitcase, a parcel: up to the chest, both arms around it, rocked like a baby (cartoon 71, shots 8 and 18: he only carried it in front of the belly)
     for s, k in (("R", -1), ("L", 1)):
-        z = 1.0 + .05 * k
-        S.hand(who, s, (t + .05, action._b(k * wide, -.4, .95)), (at, action._b(k * wide, out, z)), *[(at + .22 * i, action._b(k * (wide - .015 * (i % 2)), out + .025 * (i % 2), z)) for i in range(1, 1 + max(1, int((S.n - at) / .22)))])
+        z = (max(.9, min(1.2, (1.17 if h > .45 else 1.3) * S.h(who) - h / 2)) if big else 1.0) + .05 * k      # its top under the chin, the handle of a suitcase too: the face stays free
+        grip = wide * .4 if big else wide
+        rock = lambda i: .07 * (1 if i % 2 else -1) if big else 0   # noqa: E731
+        every = .34 if big else .22
+        S.hand(who, s, (t + .05, action._b(k * wide, -.4, .95)), (at, action._b(k * grip, out, z)), *[(at + every * i, action._b(k * (grip - .015 * (i % 2)) + rock(i), out + .025 * (i % 2), z + abs(rock(i)) * .3)) for i in range(1, 1 + max(1, int((S.n - at) / every)))])
     S.beats(who)["lean"] = [[round(t, 3), 0], [round(at, 3), .2], [S.n, .16]]
+    if big:
+        S.look(who, (t, "camera"), (at, [x, y - .4, 1.0]), (min(S.n, at + .9), "camera"))
     S.contacts.append({"t": round(at, 3), "who": who, "with": "both", "what": kind, "at": None, "own": True})
-    S.see += [(x - .35, y, 1.65 * S.h(who)), (x + .35, y, .75)]
+    S.see += [(x - max(.35, w / 2 + .18), y, 1.65 * S.h(who)), (x + max(.35, w / 2 + .18), y, .75)]
 
 
 def unfold(S, a, t, end, place):

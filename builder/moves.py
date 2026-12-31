@@ -267,10 +267,17 @@ def _tucked(S, who):
         S.beats(who).pop("R", None), S.beats(who).pop("L", None)
         S.hand(who, "L", (0, action._b(.38, -.2, .85)), (S.n, action._b(.38, -.2, .85)))
         return
-    if kind not in S.objects or action._grip(S, who, kind, "R")[0] != "both" or action.size(kind)[2] > .5:
+    if kind not in S.objects or action._grip(S, who, kind, "R")[0] != "both" or action.size(kind)[2] * S.objects[kind]["size"] > .8:
         return
     mid = action.size(kind)[3] * S.objects[kind]["size"]
     S.objects[kind]["events"] = [e for e in S.objects[kind]["events"] if e.get("by") != who]
+    if action.size(kind)[2] > .5:                                   # too big for under the arm: it hangs from the left hand at the side, like a suitcase (cartoon 71, shot 29: it went up in front of his face with the hand that scratched)
+        high = action.size(kind)[2] * S.objects[kind]["size"]
+        S.event(kind, 0, "held", by=who, hand="L", mode="up", yaw=1.5708, off_by=[0, 0, -high - .02])
+        for s in ("R", "L"):
+            S.beats(who).pop(s, None)
+        S.hand(who, "L", (0, action._b(.4, -.06, .8)), (S.n, action._b(.4, -.06, .8)))
+        return
     S.event(kind, 0, "held", by=who, hand="L", mode="up", off_by=[.02, .02, -mid])
     for s in ("R", "L"):
         S.beats(who).pop(s, None)
@@ -483,7 +490,7 @@ def play(S, a, t, end, place):
     k = action._side(S, who, x)
     where = a.get("part") or ("shoulder" if person and a["do"] in ("pat", "tap") and not S.cast[to].get("bump") and not (S.cast[to].get("beats") or {}).get("seat") else None)      # a pat landed on the mouth of whoever is smaller (cartoon 37, shot 35)
     wide = WIDE.get(to, 0) * S.cast[to].get("scale", 1) if person and r.get("both") else 0
-    on, stand, middle, half = _target(S, to, place, k, (r.get("far") or (.72 if where == "shoulder" else .66)) + wide, where, next((s["right"]["on"][1] for s in r["steps"] if "on" in (s.get("right") if isinstance(s.get("right"), dict) else {}) and s["right"]["on"][2] <= .02), .74), belly=not r.get("both"))      # two hands that meet do so between them: with a big belly there his hand lay on it and no hand came (tryout sheet, 2026-12-30)
+    on, stand, middle, half = _target(S, to, place, k, (r.get("far") or (.72 if where == "shoulder" else .8 if where == "belly" else .66)) + wide, where, next((s["right"]["on"][1] for s in r["steps"] if "on" in (s.get("right") if isinstance(s.get("right"), dict) else {}) and s["right"]["on"][2] <= .02), .74), belly=not r.get("both"))      # two hands that meet do so between them: with a big belly there his hand lay on it and no hand came (tryout sheet, 2026-12-30)
     if wide:                                                        # in front of a big belly, not on it
         plain, on = on, lambda along, high, off: plain(along, high, off + wide)
     if person and (S.cast[to].get("beats") or {}).get("seat"):

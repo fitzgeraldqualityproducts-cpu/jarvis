@@ -112,8 +112,15 @@ def _more_to_do(me, said):
 
 def _leans(x, cast, acts, more):
     """"Leans in" is towards somebody; the drawing bent over sideways, away from the one it was meant for."""
+    from builder import openhand
     if len(cast) > 1:
         lean = {c["who"]: bool(WHISPERS.search(acted.told(x))) for c in cast if "lean in" in (c["does"], (c.get("next") or {}).get("does")) and not any(a["who"] == c["who"] and not a.get("kept") for a in acts)}
+        doer, deed = x.get("doer"), x.get("deed") or ""
+        me = next((c for c in cast if c["who"] == doer), None)
+        if me and doer not in lean and me["does"] in ("stand", "talk", "hips") and not any(a["who"] == doer and not a.get("kept") for a in acts):      # "leans down to Gus": he stood upright before him (scoreboard 10, cartoon 37, shot 38)
+            whom = next((c["who"] for c in cast if c is not me and re.search(rf"\b(?:leans?|bends?|stoops?|bows?) (?:\w+ ){{0,3}}(?:to|towards?|over|at|into) (?:the )?(?:{openhand.NAMES.get(c['who'], re.escape(c['who']))})\b", deed, re.I)), None)
+            if whom:
+                lean[doer], me["looks"] = False, whom
         for c in cast:
             if c["who"] in lean:
                 c.update(does="stand" if c["does"] in ("lean in", "stand") else c["does"], next=None)
@@ -472,7 +479,8 @@ def lean_close(S, shot):
         k = 1 if x >= ox else -1
         nx, u = round(ox + k * (.66 if whispers else .85), 3), min(.6, S.n * .3)
         S.go(who, [[0, nx + k * .15, oy - .12, -k * 68], [u, nx, oy - .12, -k * 68], [S.n, nx, oy - .12, -k * 68]])
-        S.beats(who)["lean"] = [[0, 0], [u, .24], [S.n, .3]]
+        deep = .55 if S.cast[other].get("knelt") or S.cast[other]["does"] == "kneel" else .24      # down to somebody on their knees
+        S.beats(who)["lean"] = [[0, 0], [u, deep], [S.n, deep + .06]]
         if whispers and not {"R", "L"} <= set(S.beats(who)):       # with both arms around a suitcase no hand is free: it came up in front of his face (cartoon 71, shot 19)
             S.hand(who, "L" if k > 0 else "R", (max(.02, u - .3), None), (u, action._b((.2 if k > 0 else -.2), -.42, 1.38)), (S.n, action._b((.2 if k > 0 else -.2), -.42, 1.38)))
         if "beats" not in S.cast[other]:
