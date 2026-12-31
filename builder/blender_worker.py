@@ -330,9 +330,10 @@ class Person:
     def _bump(self, x, b, cloth):
         """A big round belly under the clothes: something is up the hoodie. {"r", "t": when it goes in, "until", "alive": it moves}"""
         r, r0 = x["r"], random.Random(3)
-        o = ball((r * 1.02, r, r * 1.04), (0, -.21 * b, .16), cloth, self.spine)
+        o = ball((r * 1.02, r, r * 1.04), (0, -.21 * b, .16 - max(0, r - .24) * .5), cloth, self.spine)
         full, t0, end = tuple(o.scale), x.get("t"), x.get("until")
-        at = [(0, 1.0)] if not t0 else [(0, .0001), (max(.01, t0 - .02), .0001), (t0 + .1, 1.12), (t0 + .22, 1.0)]
+        k0 = x.get("from", 0) / r
+        at = [(0, k0), (t0, k0), (t0 + .16, 1.1), (t0 + .3, .96), (t0 + .42, 1.0)] if x.get("full") and t0 else [(0, 1.0)] if not t0 else [(0, .0001), (max(.01, t0 - .02), .0001), (t0 + .1, 1.12), (t0 + .22, 1.0)]
         if x.get("alive"):                                          # it kicks
             u = (t0 or 0) + .5
             while u < (end or 12) - .3:
@@ -1046,6 +1047,19 @@ def shaken(p, body, ph):
     return out
 
 
+def chews(p, when, n):
+    """A mouth full of food: both cheeks bulge out, one after the other."""
+    skin, a = mat(_warm(p.c["skin"]), .5), when[0]
+    for k, x in enumerate((1, -1)):
+        o = ball((.075, .07, .07), (x * .13, -.125, .085), skin, p.head, seg=20)
+        full, t, i = tuple(o.scale), a, 0
+        key(o, "scale", 0, (.0001,) * 3), key(o, "scale", max(.001, a - .01), (.0001,) * 3)
+        while t < min(when[1], n) + .2:
+            s = 1.0 if (i + k) % 2 else .72
+            key(o, "scale", t + .06, tuple(v * s for v in full))
+            t, i = t + .2, i + 1
+
+
 def bodily(p, c, n, seed=0):
     """What can be seen on a body: blue lips and frosty breath, drops down a red face, water that drips off."""
     body, r = c.get("body") or {}, random.Random(seed + 11)
@@ -1635,6 +1649,28 @@ def megaphone(at, parent=None, rot=(0, 0, 0), color="#e8402f"):
     e = empty(at, parent, rot)
     tube(.045, .2, (0, -.1, 0), mat("#f4f4f0", .5), e, (math.pi / 2, 0, 0)), tube(.05, .24, (0, -.3, 0), mat(color, .4), e, (math.pi / 2, 0, 0), r2=.17)
     ball((.13, .02, .13), (0, -.415, 0), mat("#2b2f3a", .6), e), box((.035, .05, .13), (0, -.12, -.09), mat("#2b2f3a", .5), e, bevel=.01)
+    return e
+
+
+def box_wall(at, parent=None, rot=(0, 0, 0), color="#c89355"):
+    """Boxes or presents piled up right in front of a shut door, nearly as high as the door (blocked.py)."""
+    wide, deep, high, gifts, e, r = 1.3, .45, 1.75, color == "#d8382c", empty(at, parent, rot), random.Random(4)
+    paint = ("#d8382c", "#2f6fd0", "#f2b632", "#3fa866", "#8a4fc0") if gifts else ("#c89355", "#b98044", "#d3a468")
+    rows, z, k = 5, 0, 0
+    for row in range(rows):
+        many, h = 3 if row % 2 == 0 else 2, high / rows
+        for i in range(many):
+            w = wide / many
+            at, c = ((i - (many - 1) / 2) * w + r.uniform(-.015, .015), r.uniform(-.03, .03), z + h / 2), paint[k % len(paint)]
+            box((w - .015, deep - r.uniform(0, .06), h - .01), at, mat(c, .7), e, (0, 0, r.uniform(-.05, .05)), .014)
+            tape = mat("#fff3dc" if gifts else "#e8cf9f", .5)
+            for size, off in (((.06, deep + .01, h - .004), 0), *((((w - .01, deep + .01, .05), 0),) if gifts else ())):
+                box(size, (at[0] + off, at[1], at[2]), tape, e, bevel=.003)
+            if gifts:
+                for s in (-1, 1):
+                    ball((.055, .03, .035), (at[0] + s * .05, at[1] - deep / 2 - .02, at[2] + .02), tape, e, (0, s * .5, 0), seg=16)
+            k += 1
+        z += h
     return e
 
 
@@ -2320,7 +2356,7 @@ def hallway(shot, spec):
 
 # what stands or lies somewhere: (maker, natural colour)
 THINGS = {"desk phone": desk_phone, "bottle": bottle, "glass": glass, "slipper": slipper, "bucket": bucket, "phone": phone, "pan": pan, "hammer": hammer, "pizza": pizza, "pizza slice": pizza_slice,
-          "money": money, "cake": cake, "sign": sign, "boxes": boxes, "parcel": parcel, "pizza boxes": pizza_boxes, "ladder": ladder, "cat": cat, "duck": duck, "hole": hole, "car": car,
+          "money": money, "cake": cake, "sign": sign, "boxes": boxes, "box wall": box_wall, "parcel": parcel, "pizza boxes": pizza_boxes, "ladder": ladder, "cat": cat, "duck": duck, "hole": hole, "car": car,
           "police car": police_car, "truck": truck, "toast": toast, "paper": paper, "screen": screen, "printer": printer,
           "megaphone": megaphone, "dog": dog, "beam": beam, "cookie": cookie, "chair": chair, "clock": clock, "thermostat": thermostat, "bed": bed, "knife": knife,
           "curtain": curtain, "notice": notice, "remote": remote, "vase": vase, "fingers": fingers, "hand": hand, "cone": cone, "stool": stool, "tv": tv, "toilet": toilet, "bathtub": bathtub, "couch": loose_couch, "table": lambda *a, **k: coffee_table(*a, **k), "fridge": fridge, "water cooler": water_cooler, "pillow": pillow}
@@ -3762,6 +3798,92 @@ def hearts(at, t, n):
         key(e, "location", max(0, t0), at), key(e, "location", t0 + 1.3, (at[0] + (.18, -.05, .3)[i], at[1], at[2] + .55 + .12 * i))
 
 
+def _in_mouth(q, kind, size, t, roll=0):
+    """Where food is that hangs out of somebody's mouth; it bobs a little while they stare at us."""
+    if kind == "pizza slice":                                       # its tip is at x = .36: that end goes up
+        turn, tip = Euler((0, -math.pi / 2, 0)).to_matrix().to_4x4(), Vector((-.33 * size, 0, 0))
+    else:
+        turn, tip = Euler((math.pi / 2, 0, 0)).to_matrix().to_4x4(), Vector((0, -.07 * size, 0))
+    return q.head.matrix_world.normalized() @ Matrix.Translation((0, -.235, .05)) @ Euler((-.16 + .05 * math.sin(t * 7), roll, .05 * math.sin(t * 5))).to_matrix().to_4x4() @ turn @ Matrix.Translation(tip) @ Matrix.Diagonal((size, size, size, 1))
+
+
+def _bitten(kind, kw, left, toward):
+    """A new one of a thing with a bite out of it on the side of the mouth: round tooth marks, and nothing beyond them once more than a bite is gone."""
+    whole = _maker(kind)((0, 0, 0), None, (0, 0, 0), **kw)
+    bpy.context.view_layer.update()
+    graph, parts = bpy.context.evaluated_depsgraph_get(), [o for o in whole.children_recursive if o.type in ("MESH", "CURVE", "FONT")]
+    made, solid = empty((0, 0, 0)), []
+    for o in parts:
+        me = bpy.data.meshes.new_from_object(o.evaluated_get(graph))
+        me.transform(whole.matrix_world.inverted() @ o.matrix_world)
+        solid.append(me)
+    points = [v.co for me in solid for v in me.vertices]
+    lo, hi = Vector([min(p[i] for p in points) for i in range(3)]), Vector([max(p[i] for p in points) for i in range(3)])
+    side = hi - lo
+    thin = 1 if kind in ("pizza slice", "cake") else min(range(3), key=lambda i: side[i])      # the way we look at it: the bite goes right through
+    axis = Vector([1.0 if i == thin else 0.0 for i in range(3)])
+    d = Vector((1, 0, 0)) if kind == "pizza slice" else Vector((.9, 0, .8) if left > .7 else (.3, 0, 1)) if kind == "cake" else Vector(toward or (0, 1, 0)) - (lo + hi) / 2
+    d -= axis * d.dot(axis)
+    d = d.normalized() if d.length > 1e-4 else Vector([1.0 if i == (thin + 1) % 3 else 0.0 for i in range(3)])
+    e, mid = axis.cross(d), (lo + hi) / 2
+    along = [p.dot(d) for p in points]
+    a, b = min(along), max(along)
+    edge, r, wide = a + (b - a) * left, (b - a) * .15, max(abs((p - mid).dot(e)) for p in points)
+    one = left > .7 and kind != "pizza slice"
+    if one:
+        edge = b - (b - a) * (.42 if kind == "cake" else .3)
+    cutters, deep = [], side[thin] * 3 + .1
+    frame = lambda at: Matrix.Translation(at) @ Matrix((d, e, axis)).transposed().to_4x4()      # noqa: E731
+    spot = lambda s, w: mid + e * w + d * (s - mid.dot(d))          # noqa: E731
+    many = 3 if one else max(3, math.ceil(2 * wide / (r * 1.5)) + 1)
+    for i in range(many):
+        w = (i - (many - 1) / 2) * r * 1.5
+        o = tube(r, deep, (0, 0, 0), mat("#e9c48a", .8), None)
+        o.matrix_world = frame(spot(edge + r * (.9 + .12 * (i % 2)) + (abs(w) * .45 if one else 0), w)) @ Matrix.Diagonal((*o.scale, 1))
+        cutters.append(o)
+    o = box((b - a, 2 * (r * 1.6 if one else wide + r), deep), (0, 0, 0), mat("#e9c48a", .8), None, bevel=0)
+    o.matrix_world = frame(spot(edge + r + (b - a) / 2, 0)) @ Matrix.Diagonal((*o.scale, 1))
+    cutters.append(o)
+    built = []
+    for me in solid:
+        q = bpy.data.objects.new("bitten", me)
+        bpy.context.collection.objects.link(q)
+        for c in cutters:
+            m = q.modifiers.new("bite", "BOOLEAN")
+            m.operation, m.object, m.solver = "DIFFERENCE", c, "EXACT"
+        built.append(q)
+    bpy.context.view_layer.update()
+    graph = bpy.context.evaluated_depsgraph_get()
+    for q in built:
+        me = bpy.data.meshes.new_from_object(q.evaluated_get(graph))
+        if me.vertices:
+            n = bpy.data.objects.new("bitten", me)
+            bpy.context.collection.objects.link(n)
+            n.parent = made
+    for o in [*built, *cutters, *parts, whole]:
+        bpy.data.objects.remove(o, do_unlink=True)
+    return made
+
+
+def eaten(made, kind, kw, rows, bites, toward):
+    """What is eaten gets smaller by bites: the whole one until the first, then one with a bite out of it, and so on. bites = [(when, how much is left)]."""
+    f = fps()
+    now = [next(left for t, left in reversed(bites) if t <= i / f + 1e-6) for i in range(len(rows))]
+    for left in sorted(set(now)):
+        if left <= .02:
+            continue
+        o = made if left >= 1 else _bitten(kind, kw, left, toward)
+        o["jv"] = f"thing {kind}"
+        for i, m in enumerate(rows):
+            o.location, o.rotation_euler, o.scale = m.translation, m.to_euler("XYZ", o.rotation_euler), m.to_scale() if now[i] == left else (.0001,) * 3
+            for w in ("location", "rotation_euler", "scale"):
+                o.keyframe_insert(w, frame=1 + i)
+    if 1 not in now:
+        for i in range(len(rows)):
+            made.scale = (.0001,) * 3
+            made.keyframe_insert("scale", frame=1 + i)
+
+
 def act_out(x, people, paths, n, leaf):
     """One thing with a story of its own in this shot: where it is and what holds it in every frame, and when it breaks."""
     s, f, frames = bpy.context.scene, fps(), max(2, round(n * fps()) + 1)
@@ -3819,6 +3941,7 @@ def act_out(x, people, paths, n, leaf):
     lo, hi = _bounds(made)
     core, split = (rest.inverted() @ ((lo + hi) / 2)), []
     core = Vector((0, 0, core.z)) if kind != "pan" else core
+    bite, taken = None, x.get("left", 1)
     rows, now, pouring, taped = [], {"do": "rest", "at": x["at"], "rot": x.get("rot") or (0, 0, 0), "t": -1, "tape": x.get("taped")}, [], []
     for i in range(frames):
         s.frame_set(1 + i)
@@ -3837,6 +3960,8 @@ def act_out(x, people, paths, n, leaf):
             m = on.matrix_world @ Matrix.LocRotScale(Vector((0, now["y"] * (q.c["belly"] if on is q.spine else 1), now["z"])), Euler((0, 0, 0)), Vector((now["big"],) * 3))
         elif do == "worn" and now.get("at") == "face":              # a sheet flat on it
             m = people[now["by"]].head.matrix_world @ Matrix.LocRotScale(Vector((0, -.3, .02)), Euler((-.06, 0, .12)), Vector((size * .85,) * 3))
+        elif do == "worn" and now.get("at") == "mouth":             # a slice hangs out of it: the tip between the teeth, the crust down (cartoon 69, shot 3)
+            m = _in_mouth(people[now["by"]], kind, size, t, now.get("roll", 0))
         elif do == "worn" and now.get("at") == "head":              # on the head, and it goes wherever that goes
             q = people[now["by"]]
             z, flip, big, tip = (.4, 0, 1.0, .1) if kind == "cone" and ROAD_CONE else ON_HEAD.get(kind, (.47, 0, 1.0, 0))
@@ -3844,7 +3969,10 @@ def act_out(x, people, paths, n, leaf):
             m = q.head.matrix_world @ Matrix.LocRotScale(Vector((0, .02 - down * .1, z - down)), Euler((flip - tip * (1 - down * 2), 0, 0)), Vector((size * big * wider, size * big * wider, size * big * (1 + (wider - 1) * 1.5))))
         elif do == "worn":
             q = people[now["by"]]
-            m = q.spine.matrix_world @ Matrix.LocRotScale(Vector((0, -.262 * q.c["belly"] - .02, .3)), Euler((.12, 0, 0)), Vector((size * .78,) * 3))
+            out, r = 0, (q.spec.get("bump") or {}).get("r", 0) if (q.spec.get("bump") or {}).get("full") else 0
+            if r:                                                   # on top of the round belly, not inside it
+                out = max(0, .21 * q.c["belly"] + math.sqrt(max(0, r * r - .2 ** 2)) - .262 * q.c["belly"] + .02)
+            m = q.spine.matrix_world @ Matrix.LocRotScale(Vector((0, -.262 * q.c["belly"] - .02 - out, .3 + (.04 if r else 0))), Euler((.12 - (.35 if r else 0), 0, 0)), Vector((size * .78,) * 3))
         elif do == "drive":                                         # goes its own way: [t, x, y, z, tilt]...
             a, b, u = _span(now["path"], t)
             if now.get("sharp") and b[0] > a[0]:                    # falling: ever faster, and a hard stop
@@ -3884,7 +4012,7 @@ def act_out(x, people, paths, n, leaf):
             if side == "both" or now.get("mode") == "up":
                 turn = math.radians(now["yaw"]) if "yaw" in now else q.root.rotation_euler[2]
                 at = (_mid(q) if side == "both" else q.hand[side].matrix_world @ Vector((0, 0, -.03))) + Euler((0, 0, turn)).to_matrix() @ Vector(now.get("off_by") or (0, 0, 0))
-                m = Matrix.LocRotScale(at, Euler((0, 0, turn)), Vector((size,) * 3))
+                m = Matrix.LocRotScale(at, Euler((now["tilt"], 0, 0)) if now.get("tilt") else Euler((0, 0, turn)), Vector((size,) * 3))
             else:
                 at, rot = OWN_HOLDS.get(kind) or HOLDS.get(kind, ((0, -.08, -.08), (math.pi * .5, 0, 0)))
                 m = q.hand[side].matrix_world.normalized() @ Matrix.LocRotScale(Vector(at), Euler(rot), Vector((size,) * 3))
@@ -3915,7 +4043,11 @@ def act_out(x, people, paths, n, leaf):
                 u = t - e["t"]
                 m = Matrix.Translation(Vector((e.get("way", 1) * .05 * math.exp(-u * 8), 0, 0))) @ m @ Euler((0, e.get("way", 1) * .22 * math.exp(-u * 9) * math.sin(u * 34), 0)).to_matrix().to_4x4()
         left = next((e["left"] for e in reversed(events) if e["do"] == "bite" and e["t"] <= t), 1)      # how much of it isn't eaten yet
-        m = m @ Matrix.Diagonal((*[max(.0001, left)] * 3, 1)) if left < 1 else m
+        for e in events:
+            if e["do"] == "bite" and "mouth" in e and bite is None and e["t"] <= t:
+                bite = m.inverted() @ people[e["mouth"]].mouth.matrix_world.translation
+        real = any("mouth" in e for e in events if e["do"] == "bite") or "left" in x
+        m = m @ Matrix.Diagonal((*[max(.0001, left)] * 3, 1)) if left < 1 and not real else m
         gone = next((e["t"] for e in events if e["do"] == "appear"), 0) > t      # a hole that isn't there before the blow
         m = m @ Matrix.Diagonal((.0001, .0001, .0001, 1)) if gone else m
         taped.append(bool(now.get("tape")) or do == "worn" and now.get("at") != "head")
@@ -3958,6 +4090,8 @@ def act_out(x, people, paths, n, leaf):
         for o in tape:
             o.scale = (1 if taped[i] else .0001,) * 3
             o.keyframe_insert("scale", frame=1 + i)
+    if taken < 1 or any("mouth" in e for e in events if e["do"] == "bite"):
+        eaten(made, kind, kw, rows, [(-1, taken)] + [(e["t"], e["left"]) for e in events if e["do"] == "bite"], bite)
     turned = next((e for e in events if e["do"] == "reads"), None)
     if turned:                                                      # a dial: the old number until then, the new one after it
         k = max(2, 1 + round(turned["t"] * f))
@@ -4253,6 +4387,8 @@ def build(shot, job):
                 key(p.eye[side], "scale", max(0, t - .04), z, 2), key(p.eye[side], "scale", t + .05, z * .15, 2), key(p.eye[side], "scale", t + .13, z, 2)
         if c.get("body"):
             bodily(p, c, n, len(people))
+        if c.get("chews"):
+            chews(p, c["chews"], n)
         for item, side in (c.get("holds") or {}).items():
             made = None
             if item == "megaphone" and "announce" not in (c.get("does"), (c.get("next") or [""])[0]):      # hanging from the hand: the face stays free

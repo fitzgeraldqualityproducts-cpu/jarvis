@@ -19,7 +19,8 @@ TOWARD_HOME = re.compile(r"\b(?:runs?|walks?|rush\w*|sprints?|storms?|dash\w*|hu
 SHAKES = re.compile(r"\bshak\w* (?:his|her|your) head\b", re.I)
 KNEELS = re.compile(r"\b(?:still kneeling|kneeling still|still on (?:his|her|your) knees|(?:he|she|gus) kneels)\b", re.I)
 KNEES_ON = re.compile(r"\bknees (?:\w+ ){0,2}(?:on|in) the\b", re.I)
-BOTH_ARMS = re.compile(r"\b(?:throws?|flings?|spreads?|stretch\w*|opens?) (?:out )?(?:both |his |her )+(?:arms|hands)\b", re.I)
+BOTH_ARMS = re.compile(r"\b(?:throws?|flings?|spreads?|stretch\w*|opens?) (?:out )?(?:both |his |her )+(?:arms|hands)\b|\barms (?:\w+ )?(?:flung|thrown|spread|stretched) (?:\w+ )?(?:out|wide|open|up)\b", re.I)
+GASPS = re.compile(r"\bgasp\w*|\bhands? (?:\w+ ){0,2}(?:to|on|over) (?:both |his |her )+(?:cheeks|mouth)\b", re.I)
 HUGS = re.compile(r"\b(?:hug|clutch|chest|press|cuddl|squeez)\w*", re.I)
 OTHER_HAND = re.compile(r"\bthe (?:\w+ )?([\w]+(?: slice| boxes)?) (?:\w+ ){0,4}(?:on|in) (?:[\w']+ ){0,4}other (?:hand|arm)\b", re.I)
 NAMES = {"worker": "worker|builder|workman", "gus": "gus|you|your", "neighbor": "neighbou?r"}
@@ -63,6 +64,11 @@ def meant(x, world, place, before=None):
         me.update(does="kneel", next=None)
         if BOTH_ARMS.search(deed):
             more["flings"] = who
+    if "sit" in does and all(a["do"] == "feel" and a.get("to") in (None, who) for a in mine):      # sitting down doesn't tie anybody's arms (cartoon 69, shots 33 and 35)
+        how = "flings" if BOTH_ARMS.search(deed) else "gasps" if GASPS.search(deed) else None
+        if how and not me.get("holds"):
+            more[how] = who
+            acts = [a for a in acts if a not in mine]
     for a in mine:
         if a["do"] == "clutch" and a.get("what") == "pizza" and not HUGS.search(deed) and a in acts:
             acts.remove(a)                                          # flat against the belly nobody sees what it is
@@ -138,6 +144,12 @@ def after(S, order, shot):
                 t, up = t + .3, not up
             S.hand(who, side, *rows)
         S.see += [(x - .7, y, .8), (x + .7, y, .8)]
+    who = shot.get("gasps")
+    if who in S.cast and not {"R", "L"} & set(S.cast[who].get("beats") or {}):
+        S.cast[who]["then"] = ["shocked", .1]
+        for side, k in (("R", -1), ("L", 1)):
+            S.hand(who, side, (.08, None), (.26, action._b(k * .27, -.24, 1.4)), (S.n, action._b(k * .25, -.24, 1.38)))
+        S.beats(who)["lean"] = [[0, 0], [.22, -.2], [round(S.n, 3), -.1]]
     who = shot.get("goes_home")
     if who in S.cast and not (S.cast[who].get("beats") or {}) and not S.wall:
         c, n = S.cast[who], S.n

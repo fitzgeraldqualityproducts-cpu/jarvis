@@ -61,7 +61,7 @@ MOODS = ("neutral", "happy", "smug", "worried", "shocked", "angry", "dead inside
 HOLDS = ("bottle", "glass", "slipper", "phone", "bucket", "pan", "hammer", "money", "pizza", "pizza slice", "cake", "sign", "duck", "cat", "paper", "megaphone", "dog", "cookie", "clock", "knife", "parcel", "notice", "remote", "vase", "cone", "pillow")
 OBJECTS = ("bottle", "glass", "slipper", "bucket", "phone", "pan", "hammer", "pizza", "pizza slice", "money", "cake", "sign", "boxes", "pizza boxes", "ladder", "cat",
            "duck", "hole", "curtain", "car", "police car", "truck", "toast", "paper", "screen", "printer", "megaphone", "dog", "beam", "cookie", "chair", "clock", "bed", "knife", "parcel",
-           "notice", "remote", "vase", "cone", "stool", "tv", "toilet", "bathtub", "couch", "table", "fridge", "water cooler", "thermostat", "pillow")
+           "notice", "remote", "vase", "cone", "stool", "tv", "toilet", "bathtub", "couch", "table", "fridge", "water cooler", "thermostat", "pillow", "box wall")
 THINGS = OBJECTS + ("papers", "stain", "fire", "smoke", "mosquito", "tag", "flood", "crowd", "jet", "paint", "ducks", "line")
 STAYS = ("stain", "fire", "smoke", "hole", "flood", "boxes", "pizza boxes", "ladder", "truck", "police car", "crowd", "jet", "papers", "printer", "paint", "ducks", "beam", "bed")   # damage doesn't undo itself
 ENTERS = ("drops", "drives", "pops", "escapes")
@@ -126,7 +126,7 @@ def _menu():
     return (f"PLACES:\n{places}\nPEOPLE: " + "; ".join(f"{k} ({v})" for k, v in CAST.items()) +
             f"\nACTIONS: {', '.join(DOES)}\nMOODS: {', '.join(MOODS)}\nCAN HOLD: {', '.join(HOLDS)}"
             f"\nTHINGS: {', '.join(THINGS)}. Each takes size 0.5-3 and color #hex. flood = liquid of any colour over the whole floor, size = "
-            f"how deep; papers = loose sheets piling up over the whole floor, size = how deep (3 = up to the neck); boxes = moving boxes, pizza boxes = stacks of them (size = how many); hole = smashed wall (spot wall); jet = liquid bursting from it (same spot); sign, tag, truck, paper and screen show \"text\" (12 letters). screen = the email on an office computer (left desk or right desk, camera thing on that desk). tag = a name tag on the chest of whoever stands in the same spot, \"text\" = the name, size 2-3 = covered in them; crawl = on all fours, also like a cat or a dog; duck down = on the knees with both hands on the cheeks, scared; sleep = lies asleep with Zzz, on the bed when there's one in the same spot; clock = a ringing alarm clock; bed = a whole bed (set it up in any room to make a bedroom); a phone among the THINGS with \"text\" is a big phone showing that message (camera thing); carried = hangs limp in the arms of the other person in the shot; fly = launched through the air. parcel = one box to deliver, carried in both arms with the action carry, \"text\" = the name on it. Someone who holds a sign or paper gets \"text\" too; a paper leaves the face free, a sign covers it. A pizza, cookie or cake in the spot \"in front of face\" is in the mouth of whoever the camera is on. cone = the white plastic cone a vet puts round a neck: with \"put\" to a person, or with the words \"wearing a cone\", they have it on. printer = an office printer gone mad, throwing pages (its \"text\" = a big red button that says that). paint = \"text\" painted on every roof (town) or across the Earth (space). ducks = a crowd of hopping rubber ducks over the whole floor, size = how many; line = a long line of people waiting one behind the other, hopping from one leg to the other. dog = a small fluffy white dog, wagging (\"text\" hoodie or tie dresses him, cookie puts one in his mouth). chair = the boss's big swivel chair; a dog, cat or duck in the same spot sits in it. beam = a low wooden beam across the room at forehead height, \"text\" on its sign. megaphone is held with the action announce. Town signs go on roof left, roof right, roof near and far.  enters: drops (falls in), "
+            f"how deep; papers = loose sheets piling up over the whole floor, size = how deep (3 = up to the neck); boxes = moving boxes, pizza boxes = stacks of them (size = how many); box wall = boxes or presents (color #d8382c) piled up right in front of the shut door, as high as the door; hole = smashed wall (spot wall); jet = liquid bursting from it (same spot); sign, tag, truck, paper and screen show \"text\" (12 letters). screen = the email on an office computer (left desk or right desk, camera thing on that desk). tag = a name tag on the chest of whoever stands in the same spot, \"text\" = the name, size 2-3 = covered in them; crawl = on all fours, also like a cat or a dog; duck down = on the knees with both hands on the cheeks, scared; sleep = lies asleep with Zzz, on the bed when there's one in the same spot; clock = a ringing alarm clock; bed = a whole bed (set it up in any room to make a bedroom); a phone among the THINGS with \"text\" is a big phone showing that message (camera thing); carried = hangs limp in the arms of the other person in the shot; fly = launched through the air. parcel = one box to deliver, carried in both arms with the action carry, \"text\" = the name on it. Someone who holds a sign or paper gets \"text\" too; a paper leaves the face free, a sign covers it. A pizza, cookie or cake in the spot \"in front of face\" is in the mouth of whoever the camera is on. cone = the white plastic cone a vet puts round a neck: with \"put\" to a person, or with the words \"wearing a cone\", they have it on. printer = an office printer gone mad, throwing pages (its \"text\" = a big red button that says that). paint = \"text\" painted on every roof (town) or across the Earth (space). ducks = a crowd of hopping rubber ducks over the whole floor, size = how many; line = a long line of people waiting one behind the other, hopping from one leg to the other. dog = a small fluffy white dog, wagging (\"text\" hoodie or tie dresses him, cookie puts one in his mouth). chair = the boss's big swivel chair; a dog, cat or duck in the same spot sits in it. beam = a low wooden beam across the room at forehead height, \"text\" on its sign. megaphone is held with the action announce. Town signs go on roof left, roof right, roof near and far.  enters: drops (falls in), "
             f"drives (rolls in), pops (jumps up, like toast), escapes (flies out through the window). Stay until \"gone\" lists them: {', '.join(STAYS)}."
             f"\nLAMP: \"lamp_falls\": true in a living_room shot knocks the lamp over; it stays down."
             f"\nCAMERA: {', '.join(CAMERAS)} (thing = a close look at one thing; far = the whole street, or the town from much higher up); moves: {', '.join(MOVES)}"
@@ -452,7 +452,7 @@ def carry(scenes):
     out, left, before, nights = [], {}, "", {}
     held = {}                                                       # what everybody has in their arms, for when one hand takes a phone
     dirty = {}                                                      # who is covered in what, until they're washed or it's another day
-    from builder import aimed, lasting, relations
+    from builder import aimed, blocked, lasting, meals, relations
     for s in relations.one_tv(relations.sliced(_on_the_lawn(_evening(lasting.settled(scenes))))):
         real, had = (left, dirty, held), aside(s)
         if had:                                                     # a memory or a fear: it changes nothing in what comes after
@@ -506,7 +506,7 @@ def carry(scenes):
         out.append(dict(s, shots=shots))
         if had:
             left, dirty, held = real
-    return action.carry(bodies.carry(out))
+    return action.carry(blocked.settled(meals.grown(bodies.carry(out))))
 
 
 def _num(v, default):
@@ -683,8 +683,8 @@ def _play(cast, props, shot, seconds, spots):
 
 
 def order(shot, place, night, seconds, out, seed=0):
-    from builder import hauling, stays
-    made = _acted_order(shot, place, night, seconds, out, seed)
+    from builder import hauling, meals, stays
+    made = meals.tables(_acted_order(shot, place, night, seconds, out, seed), shot)
     if shot.get("emptied"):                                         # everything was carried out of it (cartoon 60, shots 30 to 35)
         made["without"] = sorted({*(made.get("without") or []), *hauling.ROOM_THINGS})
     if shot.get("gone"):                                            # he carried it away a moment ago
@@ -770,6 +770,7 @@ def _laughs(shot):
 
 def _order(shot, place, night, seconds, out, seed=0):
     """The drawing order without what people do to things. shot["fix"] (from make.rehearse) = a camera that shows more, when somebody was out of the picture."""
+    from builder import meals
     fix = shot.get("fix") or {}
     if fix.get("shot"):
         shot = dict(shot, camera=dict(shot["camera"], shot=fix["shot"], move="push"))
@@ -814,6 +815,10 @@ def _order(shot, place, night, seconds, out, seed=0):
         if r:                                                       # a dog up the hoodie: a big belly, seen from the side
             p["bump"] = {"r": r, "alive": bool(relations.ALIVE.search(c["belly"]))}
             p["turn"] = p["turn"] if r < .15 or abs(p["turn"]) >= 30 else -36 if p["at"][0] > .3 else 36
+        elif c.get("round"):                                        # eaten that round (meals.py)
+            p["bump"] = meals.bump(c, seconds)
+            if c["round"][0] != c["round"][1] and abs(p["turn"]) < 30:
+                p["turn"] = -34 if p["at"][0] > .3 else 34
         if z < 0:
             p["z"] = round(z, 3)
         if c["spot"] in ON_LADDER + ON_EDGE:
