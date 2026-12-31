@@ -272,7 +272,10 @@ def shuts_behind(S, a, t, end):
     x, y = S.wall["x"], action.WALL_Y
     S.wall["open"] = 78
     shut = t + max(.6, min(end - t - .7, (end - t) * .5))
-    S.event("door", shut - .4, "open", was=78, deg=0, secs=.4, slam=a["do"] == "slam")
+    if shut > end - .2:                                             # half a second is all there is for "and, click.": it stood ajar at the end (scoreboard 4, cartoon 37, shot 17)
+        shut = t + (end - t) * .55
+    takes = round(min(.4, max(.1, shut - .02)), 3)
+    S.event("door", round(shut - takes, 3), "open", was=78, deg=0, secs=takes, slam=a["do"] == "slam")
     c = S.cast[who]
     for k in ("beats", "next"):
         c.pop(k, None)

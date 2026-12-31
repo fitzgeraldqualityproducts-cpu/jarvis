@@ -808,7 +808,8 @@ def order(shot, place, night, seconds, out, seed=0):
     from builder import hauling, having, meals, stays
     made = meals.tables(_acted_order(shot, place, night, seconds, out, seed), shot)
     if shot.get("emptied"):                                         # everything was carried out of it (cartoon 60, shots 30 to 35)
-        made["without"] = sorted({*(made.get("without") or []), *hauling.ROOM_THINGS})
+        kept = {*((shot.get("must") or {}).get("things") or []), *(a.get("to") for a in shot.get("action") or [])}      # only what this picture is about still stands there (scoreboard 4, cartoon 38, shot 6: "will not leave her couch")
+        made["without"] = sorted({*(made.get("without") or []), *(k for k in hauling.ROOM_THINGS if k not in kept)})
     if shot.get("gone"):                                            # he carried it away a moment ago
         made["without"] = sorted({*(made.get("without") or []), *shot["gone"]})
     if shot.get("road_cone"):
@@ -819,6 +820,7 @@ def order(shot, place, night, seconds, out, seed=0):
     stays.pages(made, shot)
     stays.walks_by(made, shot)
     having.framed(made, shot)
+    basics.aside(made, shot)
     return made
 
 
@@ -1191,6 +1193,8 @@ def _order(shot, place, night, seconds, out, seed=0):
             view = "medium"                                         # from above there'd only be a roof in the picture
         if view == "medium" and any(p["who"] == focus for p in up_there):
             cam = dict(cam, tight=True)
+    if view == "shoulder" and len(cast) > 1 and any(p["who"] == focus and p["does"] in ("kneel", "beg") for p in cast):      # past somebody who stands, down at somebody on their knees: a back as big as a wall (scoreboard 4, cartoon 37, shot 34)
+        view = "two"
     if view == "shoulder":                                          # two people who face each other, or it's just a close look
         b = next((p for p in cast if p["who"] == focus), cast[-1] if cast else None)
         a = next((p for p in cast if p is not b), None)
@@ -1260,6 +1264,12 @@ def _order(shot, place, night, seconds, out, seed=0):
             for c in cast:
                 c["at"][0] = round(mid + (c["at"][0] - mid) * squeeze, 3)
             xs = [c["at"][0] for c in cast]
+        if fix.get("gather") and max(c["at"][1] for c in cast) - min(c["at"][1] for c in cast) > .6 and not any(c.get("z") or c.get("on") for c in cast):      # nor so far in front of each other that the nearest one is a back, or out of the picture altogether (scoreboard 4, cartoon 37, shots 25 and 26)
+            deep = next((c["at"][1] for c in cast if c["who"] == cam["on"]), cast[0]["at"][1])
+            row = sorted(cast, key=lambda c: c["at"][0])
+            for i, c in enumerate(row):
+                c["at"] = [round(sum(xs) / len(xs) + (i - (len(row) - 1) / 2) * .74, 3), round(deep + (.06 if i % 2 else 0), 3), *c["at"][2:]]
+            xs = [c["at"][0] for c in cast]
         xs += [p["at"][0] for p in props if p["kind"] == "printer" and abs(p["at"][1] - cast[0]["at"][1]) < .7]      # it's one of them
         view, focus = "two" if view != "wide" else "wide", [sum(xs) / len(xs), cast[0]["at"][1], 1.0 if view != "wide" else .8]
         back = min(1.6, max(1.0, (max(xs) - min(xs) + 1.1) / (1.75 if view == "two" else 2.35)))      # both of them fit, arms and all
@@ -1311,6 +1321,10 @@ def _order(shot, place, night, seconds, out, seed=0):
         if curb and view not in ("thing", "screen") and cast and all(c["at"][1] < CURB - .8 for c in cast):      # parked behind the people: the words are about it
             mid = sum(c["at"][0] for c in cast) / len(cast)
             curb["at"][:2] = [round(mid + (.75 if len(cast) < 2 else .1), 3), CURB]
+            if curb["kind"] == "truck" and "truck" in ((shot.get("must") or {}).get("things") or []) and not shot.get("action"):      # the joke is the truck: all of it, with what's written on it, and not "COOK" (scoreboard 4, cartoon 38, shot 18)
+                curb["at"][0], curb["size"], view, back = round(mid - .1, 3), min(curb["size"], 1.15), "wide", max(back, 1.42)
+                if not isinstance(focus, str):
+                    focus = [round(mid, 3), focus[1], 1.0]
             props.append(curb)
     big = [p for p in props if p["kind"] in BIG]
     if big and view == "far":                                       # one vehicle at a time, with the people beside it, not behind it

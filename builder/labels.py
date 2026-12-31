@@ -25,7 +25,7 @@ def told(x):
 
 def settled(scenes):
     """The same scenes. Each shot says in "worn" who has which label on them when it begins."""
-    scenes = [dict(s, shots=[said_on_it(x) for x in s["shots"]]) for s in scenes]
+    scenes = [dict(s, shots=[said_on_it(x) for x in _not_yet(s["shots"])]) for s in scenes]
     rows = [x for s in scenes for x in s["shots"]]
     main = next((words(a.get("text")) for x in rows for a in x.get("action") or [] if a["do"] == "attach" and a.get("what") in ("notice", "tag") and a.get("to") in _folk() and words(a.get("text"))), "")
     if not main:
@@ -43,6 +43,17 @@ def settled(scenes):
 IT_SAYS = re.compile(r"\b(?:it|paper|note|letter|sheet|card|page|ticket)(?:'s| is)? (?:just |only |all )?(?:says?|saying|reads?),? ([A-Za-z0-9$'][\w$' ]{1,22}?)[.!?,]?$", re.I)
 
 
+def _not_yet(shots):
+    """What the sheet says is read when the words get there: she unfolded it a shot before, and HAWAII stood there already (scoreboard 4, cartoon 33, shot 35)."""
+    out = list(shots)
+    for i, x in enumerate(out[:-1]):
+        m = IT_SAYS.search((out[i + 1].get("say") or "").strip())
+        if m and not IT_SAYS.search((x.get("say") or "").strip()):
+            same = lambda q: words(q.get("text")) == words(m.group(1))      # noqa: E731
+            out[i] = dict(x, cast=[dict(c, text="") if same(c) else c for c in x["cast"]], things=[dict(t, text="") if same(t) else t for t in x["things"]], **({"action": [dict(a, text="") if same(a) else a for a in x["action"]]} if x.get("action") else {}))
+    return out
+
+
 def said_on_it(x):
     """"And it says Hawaii": then that is what stands on the sheet, not lines too small to read (scoreboard 3, cartoon 33, shot 36)."""
     from builder import lasting
@@ -51,6 +62,9 @@ def said_on_it(x):
         return x
     text = m.group(1).strip().upper()
     fill = lambda q, k: dict(q, text=text) if (q.get(k) in SHEETS or lasting.A_NOTE.search(str(q.get(k) or ""))) and not str(q.get("text") or "").strip() else q      # noqa: E731
+    who = next((a["who"] for a in x.get("action") or [] if a["do"] == "offer" and (a.get("what") in SHEETS or lasting.A_NOTE.search(str(a.get("what") or "")))), None)
+    if who:                                                         # held out to him from the side it was a white wall in front of her face: she shows it to us (scoreboard 4, cartoon 33, shot 36)
+        x = dict(x, action=[a for a in x["action"] if not (a["do"] == "offer" and a["who"] == who)], cast=[dict(c, does="hold", next=None, facing="camera", looks="camera", holds=c.get("holds") or "paper", text=text) if c["who"] == who else c for c in x["cast"]])
     return dict(x, cast=[fill(c, "holds") for c in x["cast"]], things=[fill(t, "kind") for t in x["things"]], **({"action": [fill(a, "what") for a in x["action"]]} if x.get("action") else {}))
 
 

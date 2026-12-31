@@ -305,7 +305,7 @@ def tidy(rows, cast, things, place, spots, people, refused=None):
         if do in ("open", "close", "slam") and to not in ("door", "window") or do == "get stuck" and to != "window" or do in ("sit", "lie") and not relations.seat(to) and to not in FLOOR:
             no(asked_for, f"it can't be done to {to}")
             continue
-        if do == "lie" and to not in ("bathtub", "bed") or do in ("give",) and to not in people:
+        if do == "lie" and to not in ("bathtub", "bed") and not _abed_kind(to) or do in ("give",) and to not in people:
             no(asked_for, f"it can't be done to {to}")
             continue
         if do in ("smash", "explode") and (to in people or to in FLOOR or to in spots and not can(to)):
@@ -444,7 +444,11 @@ def _on_the_couch(x, acts, pose, before):
     text = ". ".join(str(x.get(k) or "") for k in ("say", "deed", "touch", "shows"))      # each on its own: "eyes on Gus" + "she is sitting on the couch" sat Gus down in her lap (cartoon 70, shots 19 to 21)
     for c in x["cast"]:
         who = c["who"]
-        if (pose.get(who) or {}).get("to") == "couch" or any(who in (a.get("who"), a.get("to")) and not (a["who"] == who and a["do"] in (*bodies.IN_PLACE, "pour", "drink", "eat", "press") and a.get("to") in (None, who) or a["who"] != who and who in before and a["do"] in ("pat", "feel", "tap", "poke", "touch", "stroke", "wipe", "offer")) for a in acts) or c["does"] not in (*bodies.UPPER, "sit", "stand", "scream", "talk", "wave"):
+        if c["does"] == "sleep" and (pose.get(who) or {}).get("to") != "couch" and not any(a["who"] == who for a in acts) and re.search(rf"\b{who}\b[^.]{{0,20}}\b(?:lies|lying|asleep|sleeps|sprawled|stretched)\b[^.]{{0,20}}\bon (?:the|his|her|your|gus's) (?:couch|sofa)\b|\bon (?:the|his|her|your|gus's) (?:couch|sofa)\b", text, re.I):
+            acts.insert(0, {"who": who, "do": "lie", "what": None, "to": "couch", "with": None, "ends": "", "text": "", "word": "", "kept": True, "by": None})      # her grown son lay on the bare floor (scoreboard 4, cartoon 38, shot 6)
+            pose[who] = {"who": who, "do": "lie", "what": None, "to": "couch", "with": None, "ends": "", "text": "", "word": ""}
+            continue
+        if (pose.get(who) or {}).get("to") == "couch" or any(who in (a.get("who"), a.get("to")) and not (a["who"] == who and a["do"] in (*bodies.IN_PLACE, "pour", "drink", "eat", "press") and (a.get("to") in (None, who) or a["do"] == "press" and a.get("with")) or a["who"] != who and who in before and a["do"] in ("pat", "feel", "tap", "poke", "touch", "stroke", "wipe", "offer")) for a in acts) or c["does"] not in (*bodies.UPPER, "sit", "stand", "scream", "talk", "wave"):
             continue
         if re.search(rf"\b{who}\b[^.]{{0,40}}?\b(?:sits?|sitting|sat)\b[^.]{{0,30}}\bon the (?:couch|sofa)\b|\b{who} sitting on the (?:couch|sofa)\b", text, re.I) or c["does"] == "sit" and (who in before or not any(a["who"] == who for a in acts)) and not re.search((rf"\b{who}\b[^.,]{{0,40}}" if who in before else "") + r"\b(?:on|in|onto|against|under) (?:the|his|her|your|an?) (?:\w+ )?(?:floor|ground|rug|carpet|chair|armchair|stool|table|box|boxes|toilet|bed|lap)\b", text, re.I) and not any(relations.seat(t["kind"]) for t in x["things"]):
             acts.insert(0, {"who": who, "do": "sit", "what": None, "to": "couch", "with": None, "ends": "", "text": "", "word": "", "kept": True, "by": None})
@@ -1657,6 +1661,7 @@ def direct(order, shot, seconds, spots, place):
     acted.beside_hole(S, shot, acts)
     acted.clear_view(S, order, doing)
     _beside_couch(S, acts)
+    _pulls_lying(S, acts)
     _sign_seen(S, order, shot)
     hauling.board(S, shot)
     stays.street_clock(S, order, shot)
@@ -1836,6 +1841,9 @@ def _apart(S, doing):
         home = FURNITURE.get(S.place, {}).get(a.get("to"))
         for k in [k for k, o in S.objects.items() if home and k != a["to"] and k not in WALLED and k not in (a.get("what"), a.get("with")) and not o["events"] and o["at"][2] < .1 and o["at"][1] < home[1]
                   and abs(o["at"][0] - home[0]) < (size(k)[0] + size(a["to"])[0]) / 2]:
+            if size(k)[2] > .5 and any(k == b.get("to") and not b.get("kept") for b in S.shot.get("action") or []):      # the heater he turns up from there stands beside it (cartoon 33, shot 1)
+                S.objects[k]["at"] = [round(home[0] + (size(a["to"])[0] + size(k)[0]) / 2 + .15, 3), round(home[1] - .1, 3), 0]
+                continue
             S.objects.pop(k)
     busy = [S.at(w) for w in doing if w in S.cast] + [(p["at"][0], p["at"][1]) for p in S.objects.values() if p["kind"] not in WALLED and -1 < p["at"][2] < .1 and not any(e["do"] in ("held", "worn") and e["t"] < .1 for e in p["events"])]
     for who, c in S.cast.items():
@@ -2744,6 +2752,9 @@ def _comes_to_the_door(S, a, t, end):
     S.see += [(x - .4, WALL_Y, 2.0), (x + .5, WALL_Y, .5)]
 
 
+WINTRY = re.compile(r"\bsnow\w*|\bblizzard\b|\bice-?cold wind\b", re.I)
+
+
 def door(S, a, t, end, place):
     from builder import acted, holdopen
     who, to, do = a["who"], a["to"], a["do"]
@@ -2777,6 +2788,9 @@ def door(S, a, t, end, place):
     S.hand(who, s, (t + plan["reach"][0], None), (a0, hold(was)), (a0 + .05, hold(was)), ((a0 + a1) / 2, hold((was + deg) / 2)), (a1, hold(deg)), (min(S.n, a1 + .3), None))
     S.event(to, a0 + .05, "open", was=was, deg=deg, secs=round(a1 - a0 - .05, 3), slam=do == "slam")
     S.touch(a0, who, s, to, at=hold(was)["w"])
+    if do == "open" and to == "window" and WINTRY.search(" ".join(str(S.shot.get(k) or "") for k in ("say", "deed", "shows"))):      # the cold comes in with it (scoreboard 4, cartoon 33, shot 11)
+        at = [round(x, 3), round(WALL_Y - .12, 3), 1.7]
+        S.wet = getattr(S, "wet", []) + [{"kind": "splash", "at": at, "to": [round(x + u, 3), round(WALL_Y - 1.1 - .25 * (i % 2), 3), .6 + .25 * (i % 3)], "start": round(a1 - .15 + .28 * i, 3), "last": .5, "n": 16, "color": "#ffffff"} for i, u in enumerate((-.5, .1, -.9, -.3, -.6, 0, -.8, -.2)) if a1 + .28 * i < S.n]
     if do == "slam":
         S.shake = True
         S.go(who, [[a1 + .1, *stand, turn], [min(S.n, a1 + .5), stand[0], stand[1] - .1, -k * 25]])
@@ -2817,10 +2831,42 @@ def lie_in_bed(S, a, t, end, place):
 def _seated_too(a, pose):
     """Whether somebody who sits does it without getting up: a hand on their own body."""
     from builder import bodies
-    return pose["do"] in ("sit", "lie") and (a["to"] in (a["who"], None) and a["do"] in bodies.IN_PLACE or bool(a["to"]) and a["to"] == pose.get("to") and a["do"] in ("pat", "tap", "touch", "feel", "rub"))      # or pats the seat beside them (cartoon 70, shot 39)
+    return pose["do"] in ("sit", "lie") and (a["do"] == "press" and bool(a.get("with")) or a["to"] in (a["who"], None) and a["do"] in bodies.IN_PLACE or bool(a["to"]) and a["to"] == pose.get("to") and a["do"] in ("pat", "tap", "touch", "feel", "rub"))      # or pats the seat beside them (cartoon 70, shot 39)
 
 
 SEATED = ("cry", "wave", "panic", "scream", "point", "shrug", "gasp", "laugh", "facepalm", "think", "nod", "shake head", "raise", "cheer", "type", "look around", "shiver", "wipe sweat", "fan")      # gestures that go on in a chair
+
+
+def _pulls_lying(S, acts):
+    """Shakes or pulls somebody who lies stretched out: from beside their head, both hands on their arm, and pulling back with the whole body. They had their hands in the air above his legs (scoreboard 4, cartoon 38, shot 6)."""
+    for a in acts:
+        who, to = a.get("who"), a.get("to")
+        seat = ((S.cast.get(to) or {}).get("beats") or {}).get("seat") if to else None
+        if a.get("kept") or a["do"] not in ("shake", "pull", "drag") or who not in S.cast or who == to or not (seat or {}).get("flat"):
+            continue
+        x, y, z = seat["at"]
+        stand, arm = (x - 1.42 * S.h(to), y - .42), (x - .62 * S.h(to), y - .3, z + .3)
+        b = S.beats(who)
+        for k in ("R", "L", "lean", "seat"):
+            b.pop(k, None)
+        b["root"] = [[0, *stand, 72]]
+        when = [round(S.n * u, 3) for u in (.12, .3, .45, .62, .78, 1)]
+        b["lean"] = [[when[0], .5], [when[1], -.12], [when[2], .3], [when[3], -.16], [when[4], .25], [when[5], -.12]]
+        for side, dy in (("R", -.05), ("L", .07)):
+            S.hand(who, side, *[(t, _w(arm[0] - (.1 if i % 2 else 0), arm[1] + dy, arm[2])) for i, t in enumerate((0, *when))])
+        S.look(who, (0, to))
+        S.contacts = [q for q in S.contacts if q.get("who") != who]
+        S.see += [(stand[0] - .3, stand[1], 1.7 * S.h(who)), (stand[0], stand[1], .1)]
+
+
+def _abed_kind(kind):
+    """A bed that isn't the built-in one: "ice bed", "hospital bed"."""
+    return bool(kind) and kind != "bed" and re.search(r"\bbed$", str(kind)) is not None
+
+
+def _told_to_lie(shot, who):
+    """The picture has them lie on it, though the plan only knew "sit" (scoreboard 4, cartoon 33, shot 41)."""
+    return re.search(rf"\b{who}\b[^.,]{{0,30}}\b(?:lies|lying|stretched out|flat on (?:his|her) back)\b|\b{who}'s back (?:flat )?on\b", ". ".join(str(shot.get(k) or "") for k in ("deed", "touch", "shows")), re.I) is not None
 
 
 def sit(S, a, t, end, place):
@@ -2841,9 +2887,9 @@ def sit(S, a, t, end, place):
         if to == "bed" and _abed(S):                                 # at the foot end, not on whoever lies there
             dx = .8
         at, kind = (base[0] + dx, base[1] + dy, base[2] + z), "tub" if to == "bathtub" else "sit"
-    flat = do == "lie" and to == "couch"                            # stretched out along it, the legs up on the seat
+    flat = do == "lie" and to == "couch" or _abed_kind(to) and (do == "lie" or _told_to_lie(S.shot, who))      # stretched out along it, the legs up on the seat
     if flat:
-        at, kind = (at[0] - .42 * S.h(who), at[1] - .06, at[2]), "tub"
+        at, kind = (at[0] - .32 * S.h(who), at[1] - .06, at[2]) if to == "couch" else (base[0] + .12, base[1] - .1, at[2]), "tub"
     turn = 0 if kind != "tub" else 80
     front = (at[0], at[1] - (.35 if kind != "tub" else .75))
     if a.get("kept") or end - t < .7:
@@ -2854,7 +2900,7 @@ def sit(S, a, t, end, place):
         when = max(.05, t + plan["down"][0])
         S.see.append((*front, 1.72 * S.h(who)))                    # they stand there first
         S.contacts.append({"t": round(min(S.n - .05, when + .5), 3), "who": who, "with": "seat", "what": to, "at": None, "own": True})
-    b["seat"] = {"at": [round(v, 3) for v in at], "kind": "tub" if kind == "tub" else "sit", "t": round(when, 3)}
+    b["seat"] = {"at": [round(v, 3) for v in at], "kind": "tub" if kind == "tub" else "sit", "t": round(when, 3), **({"flat": True} if flat else {})}
     if to not in FLOOR and to not in WALLED:
         relations._rel(S, min(S.n - .05, when + .5), who, to, "on", .3)
     c = S.cast[who]
@@ -3423,7 +3469,21 @@ def press(S, a, t, end, place):
         k = _side(S, who, mark[0])
         x, y = S.at(who)
         stand = (mark[0] + k * 1.0, min(y, mark[1] - .3))
-        _path(S, who, stand, _yaw(stand, mark, 72), t, t + (end - t) * .3, .4)
+        if (S.cast[who].get("beats") or {}).get("seat"):            # from where they sit: that's what a remote is for (cartoon 33, shot 1)
+            home = FURNITURE.get(place, {}).get("couch")
+            if to in S.objects and to != "tv" and home and not S.objects[to]["events"]:
+                S.objects[to]["at"] = [round(home[0] + (2.0 + size(to)[0]) / 2 + .1, 3), round(home[1] - .15, 3), 0]
+                mark, _ = _surface(S, to, None, place)
+            for r in S.cast[who]["beats"].get("root") or []:
+                r[3] = 38 if mark[0] >= x else -38
+            at = t + (end - t) * .5
+            S.hand(who, "R", (0, _b(-.2, -.4, .95)), (t + (end - t) * .15, _b(-.2, -.4, .95)), (at, _b(.02, -.62, 1.02)), (at + .06, _b(.02, -.57, 1.0)), (at + .12, _b(.02, -.62, 1.02)), (S.n, _b(.02, -.62, 1.02)))
+            S.contacts.append({"t": round(at, 3), "who": who, "with": "R", "what": tool, "at": None, "own": True})
+            S.look(who, (0, list(mark)), (min(S.n - .1, at + .4), "camera"))
+            S.see += [(mark[0] + .2, mark[1], mark[2] + .3), (mark[0], mark[1], .5)]
+            return
+        else:
+            _path(S, who, stand, _yaw(stand, mark, 72), t, t + (end - t) * .3, .4)
         at = t + (end - t) * .55
         S.hand(who, "R", (t + (end - t) * .2, _b(*HOLD_AT["R"])), (at, _b(-.12, -.56, 1.2)), (at + .06, _b(-.12, -.52, 1.17)), (at + .12, _b(-.12, -.56, 1.2)), (S.n, _b(-.12, -.56, 1.2)))
         S.contacts.append({"t": round(at, 3), "who": who, "with": "R", "what": tool, "at": None, "own": True})
@@ -3646,6 +3706,9 @@ def _camera(S, order, shot, acts, place):
         angle = fix["turn"] if not S.wall or len(S.cast) < 2 else max(-14, min(14, fix["turn"]))      # beside a wall whoever is on that side would stand in front of the other one (story 49)
     if calm and len(S.cast) > 1:                                    # from the side whoever is nearer to us would be cut off
         angle = max(-8, min(8, angle))
+    if any(a.get("slides") for a in acts) and not fix.get("turn"):  # from in front he was a head and two hands (scoreboard 4, cartoon 38, shot 22)
+        angle = 46
+        dist = max(dist, 3.4)
     move = "shake" if S.shake else cam["move"] if cam["move"] in ("still", "push", "arc") else "push"
     if move == "arc":
         move = "still"

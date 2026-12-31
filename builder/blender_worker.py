@@ -1143,7 +1143,7 @@ def perform(p, c, n, seed=0, space=False, room=1.0):
             p.root.location[i] = v
         TAKE = {"joints": names, "keys": {}, "from": since}
         try:
-            act(p, what, length, room, bool(nxt))
+            act(p, what, length, room, bool(nxt or p.spec.get("arrives")))
             if c.get("phone"):                                      # in the middle of a call: whatever else they do, that hand stays at the ear
                 own = {p.arm["R"].name, p.fore["R"].name}
                 for k in [k for k in TAKE["keys"] if k[0] in own]:
@@ -3127,7 +3127,9 @@ def choreograph(p, c, n, paths):
                 for side, k in (("L", 1), ("R", -1)):
                     p.leg[side].rotation_euler = (-1.5 * u, 0, k * (.12 if kind == "tub" else .18) * u)
                     p.shin[side].rotation_euler = ((1.45 if kind == "sit" and sz > .3 else .15) * u, 0, 0)
-                lean += (-.42 if kind == "tub" else 0) * u
+                lean += (-1.28 if seat.get("flat") else -.42 if kind == "tub" else 0) * u
+                if seat.get("flat"):                                # stretched out on a couch, the head propped up on its end: half upright he hung over it (scoreboard 4, cartoon 38, shots 46 and 47)
+                    p.neck.rotation_euler[0] += .55 * u
                 if seat.get("bent") is not None and t >= seat["bent"]:      # the head against the ceiling
                     v = min(1.0, (t - seat["bent"]) / .2) if seat["bent"] else 1.0
                     p.neck.rotation_euler[1], p.head.rotation_euler[1] = .42 * v, .25 * v
@@ -4287,6 +4289,8 @@ def touching(shot, people, objects, n):
             q = min(limbs, key=lambda q: math.hypot(q.x - to.x, q.y - to.y))
             gap = math.hypot(q.x - to.x, q.y - to.y) - .24 - c.get("tool", 0)
             off = [to.x - q.x, to.y - q.y, 0]
+            skull = people[c["on"]].head.matrix_world                # who sits or leans has their head somewhere else than over their feet: a hand on his forehead was "17 cm away" (scoreboard 4, cartoon 33, shots 18 and 19)
+            gap = min(gap, min((q - skull @ Vector((0, 0, .2))).length for q in limbs) - .28 * skull.to_scale().x - c.get("tool", 0))
         elif c.get("body"):                                         # a spot on their own body
             to = p.root.matrix_world @ Vector(c["body"])
             q = min(limbs, key=lambda q: (q - to).length)
@@ -4692,16 +4696,16 @@ def leave(loose, n, throws):
 
 def measure(shot, people):
     """What the camera really sees, without drawing anything: for everybody, how often the face is in the picture and free, and how
-    much moves, how often what they hold is in front of the face ("held") and what hides it most ("over"). "cut" = how often the edge of the
+    much moves, how often what they hold is in front of the face ("held") and what hides it most ("over"), how often somebody else is in front of the mouth ("shut") and who ("by"), how often they have their back to us ("back"). "cut" = how often the edge of the
     picture goes through the head, "span" = from where to where the head is in it, sideways (-1 = the left edge, 1 = the right one), and "half" = how many metres half the picture is there. Under "" how often each thing is seen, by its name.
     Asked before a shot is drawn (make.rehearse)."""
     from bpy_extras.object_utils import world_to_camera_view as view
     s, cam = bpy.context.scene, bpy.context.scene.camera
     marks = [1 + round((s.frame_end - 1) * u) for u in (.08, .2, .32, .44, .56, .68, .8, .94)]
-    seen = {who: {"in": 0, "free": 0, "moves": 0.0, "size": 0.0, "held": 0, "cut": 0} for who in people}
+    seen = {who: {"in": 0, "free": 0, "moves": 0.0, "size": 0.0, "held": 0, "cut": 0, "shut": 0, "back": 0} for who in people}
     spans = {who: [] for who in people}
     rows, faces = {}, {who: [] for who in people}                   # how far down the picture things and faces are (0 = top): the caption's line is chosen by them (words.py)
-    last, over = {}, {who: [] for who in people}
+    last, over, front = {}, {who: [] for who in people}, {who: [] for who in people}
     named = [o for o in s.objects if "jv" in o and not o["jv"].startswith("who ")]
     things = {o["jv"]: {"in": 0, "free": 0, "size": 0.0} for o in named}
     for k in marks:
@@ -4732,6 +4736,15 @@ def measure(shot, people):
                 while hit and o is not None and o != p.root:
                     o = o.parent
                 got["free"] += (not hit or o == p.root) / len(marks)
+                got["back"] += ((p.head.matrix_world.to_3x3() @ Vector((0, -1, 0))).normalized().dot((eye - face).normalized()) < .06) / len(marks)
+                for at in ((0, -.02, 0), (.07, -.02, 0), (-.07, -.02, 0), (0, -.03, -.06)):      # somebody's arm, or half of their head, in front of the mouth (scoreboard 4, cartoon 38, shots 4, 16 and 23)
+                    lips = p.mouth.matrix_world @ Vector(at)
+                    hit, _, _, _, o, _ = s.ray_cast(dep, eye, (lips - eye).normalized(), distance=max(.01, (lips - eye).length - .03))
+                    name = _name(o) if hit else ""
+                    if name.startswith("who ") and name != "who " + who:
+                        got["shut"] += 1 / len(marks)
+                        front[who].append(name)
+                        break
             spots = [view(s, cam, j.matrix_world.translation) for j in (p.head, p.hand["L"], p.hand["R"], p.hips, p.shin["L"], p.shin["R"])]
             if who in last:
                 got["moves"] += sum(math.hypot((a.x - b.x) * .5625, a.y - b.y) for a, b in zip(spots, last[who])) / 6
@@ -4759,7 +4772,7 @@ def measure(shot, people):
             things[name]["in"] += inside / len(marks)
             things[name]["free"] += free / len(marks)
     out = {who: {**{a: round(v, 3) for a, v in got.items()}, "span": [round(min(a for a, _, _ in spans[who]), 3), round(max(b for _, b, _ in spans[who]), 3)] if spans[who] else None,
-                 "half": round(sum(h for _, _, h in spans[who]) / len(spans[who]), 3) if spans[who] else 0, "over": max(set(over[who]), key=over[who].count) if over[who] else "",
+                 "half": round(sum(h for _, _, h in spans[who]) / len(spans[who]), 3) if spans[who] else 0, "over": max(set(over[who]), key=over[who].count) if over[who] else "", "by": max(set(front[who]), key=front[who].count) if front[who] else "",
                  **({"rows": [round(max(0, min(faces[who])), 3), round(min(1, max(faces[who])), 3)]} if faces[who] else {})} for who, got in seen.items()}
     return {**out, "": {k: {**{a: round(v, 3) for a, v in r.items()}, **({"rows": [round(max(0, min(rows[k])), 3), round(min(1, max(rows[k])), 3)]} if rows.get(k) else {})} for k, r in things.items()}}
 
