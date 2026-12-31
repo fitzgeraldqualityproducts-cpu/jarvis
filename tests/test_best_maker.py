@@ -364,3 +364,20 @@ def test_an_action_that_could_not_be_drawn_is_written_down_once_per_kind(tmp_pat
     assert lessons.taught("juggle cat") and [r["name"] for r in lessons.waiting()] == ["push the box wall"]
     lessons.note("last look", vid, "Birthday", "again you juggle", "juggle", "cat")                              # wanted again: the lesson didn't hold
     assert len(lessons.waiting()) == 2
+
+
+def test_an_act_that_needs_nobody_else_is_a_picture_of_the_doer_alone(monkeypatch):
+    from builder import beats
+    names = ("gus", "wife", "brother")
+    beat = lambda who, does, **k: {"who": who, "does": does, "touch": "", "object": "", "on_phone": [], "when": "now", "kind": "action", "people": ["gus", "wife"], "frame": "wide",      # noqa: E731
+                                   "start": "Gus sits shaking on the couch and the wife looks at him.", "change": "His forearm sweeps across his forehead.", "end": "He grins, still trembling, and the wife raises an eyebrow.", **k}
+    got = beats._alone(beat("gus", "wipes his dry forehead with a big sweep of his forearm"), names)
+    assert (got["people"], got["frame"], got["start"], got["end"]) == (["gus"], "medium", "Gus sits shaking on the couch.", "He grins, still trembling.")
+    for who, does in (("wife", "bends down and bites into the cake on his head"), ("gus", "pats the wife on the shoulder"), ("gus", "screams at her"), ("wife", "gives him a thumbs-up")):
+        assert "alone" not in beats._alone(beat(who, does), names)                    # somebody else's head, shoulder or face is in it
+    assert beats._alone(beat("gus", "jumps to his feet and throws both arms up"), names)["frame"] == "wide"       # a whole body needs room
+    assert "alone" not in beats._alone(beat("gus", "wipes his forehead", when="imagined"), names)
+    b = dict(beat("gus", "wipes his forehead"), touch="his forearm on his forehead")
+    assert beats._sees(b, 0, 1, words=5).count("Then:") == 1 and beats._sees(b, 0, 1, words=12).count("Then:") == 2
+    monkeypatch.setattr(beats.options, "all", lambda: {"alone": 0})
+    assert "alone" not in beats._alone(beat("gus", "wipes his forehead"), names) and beats._sees(b, 0, 1, words=5).count("Then:") == 2
