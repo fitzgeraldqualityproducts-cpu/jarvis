@@ -1598,6 +1598,8 @@ def direct(order, shot, seconds, spots, place):
         order["hearts"] = S.hearts
     if S.blasts:
         order["blasts"] = S.blasts
+    if getattr(S, "wet", None):                                    # water that jumps (moves.flush)
+        order["props"] = order["props"] + S.wet
     if S.decks:
         order["decks"] = S.decks
     basics.stepped(S.cast, shot.get("fix"))
@@ -2690,6 +2692,8 @@ def sit(S, a, t, end, place):
     who, to, do = a["who"], a["to"], a["do"]
     if do == "lie" and to == "bed" and to in S.objects:
         return lie_in_bed(S, a, t, end, place)
+    if to in VEHICLES and do == "sit" and moves.in_car(S, a, t, end):      # in it, not on its roof
+        return
     b = S.beats(who)
     if to in FLOOR:
         x, y = S.at(who)
@@ -3255,6 +3259,8 @@ def press(S, a, t, end, place):
     who, to, tool = a["who"], a["to"], a.get("with")
     if S.has.get(who) == to and not tool:                           # the phone in their own hand: he bent down to the floor to press it (cartoon 54, shot 1)
         return moves.play(S, dict(a, do="poke"), t, end, place)
+    if to == "toilet" and not tool and moves.flush(S, a, t, end, place):      # the flush is on top of its tank
+        return
     if to in S.cast:
         x, y = S.at(to)
         mark = (x, y - .1, 1.2)
@@ -3478,7 +3484,7 @@ def _camera(S, order, shot, acts, place):
         on[2] = round(on[2] - max(-.14, min(.14, fix["lift"])) * dist * 2 * HIGH, 3)
     order["camera"] = {"shot": "act", "move": move, "on": on, "angle": angle, "back": round(min(6.2, dist * (1.07 if move == "push" else 1)), 3), "side": fix.get("slide", 0), "past": None, "to": None, "level": 0, "hand": 0, "over": cam.get("over", 0), "up": 0, **({"above": S.above} if S.above else {})}
     x = on[0]                                                       # what stands between the camera and the action goes
-    order["props"] = [p for p in order["props"] if p.get("face") or p.get("wear") or p["kind"] in ("flood", "papers", "ducks", "smoke", "fire", "stain", "jet", "hole", "mosquito") or p.get("ring") or p.get("comes") or not (p["at"][1] < y0 - .1 and abs(p["at"][0] - x) < (x1 - x0) / 2 + .3)]
+    order["props"] = [p for p in order["props"] if p.get("face") or p.get("wear") or p["kind"] in ("flood", "papers", "ducks", "smoke", "fire", "stain", "splash", "jet", "hole", "mosquito") or p.get("ring") or p.get("comes") or not (p["at"][1] < y0 - .1 and abs(p["at"][0] - x) < (x1 - x0) / 2 + .3)]
 
 
 # ------------------------------------------------------------------------------------------ in words, and checked
