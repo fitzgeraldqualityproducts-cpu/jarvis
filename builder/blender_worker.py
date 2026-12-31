@@ -622,7 +622,8 @@ def act(p, does, n, room=1.0, stops=False):
             A[s].rotation_euler, F[s].rotation_euler = (-.75, x[s] * .12, 0), (-.85, 0, x[s] * -.25)
         swing(S, 0, [(0, -.1), (n / 2, -.06), (n, -.1)])
     elif does == "call":
-        A["R"].rotation_euler, F["R"].rotation_euler = (-.25, 1.0, 0), (0, 2.5, 0)
+        ear, k = ("L", -1) if p.spec.get("calls") == "L" else ("R", 1)      # the one we see
+        A[ear].rotation_euler, F[ear].rotation_euler = (-.25, k * 1.0, 0), (0, k * 2.5, 0)
         swing(H, 1, [(0, -.1), (n / 2, -.16), (n, -.1)])
     elif does == "announce":    # the hand up at the mouth, for a megaphone
         A["R"].rotation_euler, F["R"].rotation_euler = (-1.25, .1, 0), (-1.15, 0, -.35)
@@ -1145,10 +1146,11 @@ def perform(p, c, n, seed=0, space=False, room=1.0):
         try:
             act(p, what, length, room, bool(nxt or p.spec.get("arrives")))
             if c.get("phone"):                                      # in the middle of a call: whatever else they do, that hand stays at the ear
-                own = {p.arm["R"].name, p.fore["R"].name}
+                ear, k = ("L", -1) if c.get("calls") == "L" else ("R", 1)
+                own = {p.arm[ear].name, p.fore[ear].name}
                 for k in [k for k in TAKE["keys"] if k[0] in own]:
                     del TAKE["keys"][k]
-                p.arm["R"].rotation_euler, p.fore["R"].rotation_euler = (-.25, 1.0, 0), (0, 2.5, 0)
+                p.arm[ear].rotation_euler, p.fore[ear].rotation_euler = (-.25, k * 1.0, 0), (0, k * 2.5, 0)
             if c.get("on"):
                 aloft(p, c["on"], what, length, what in ("climb", "walk", "run", "sneak"), seed)
             elif space:
