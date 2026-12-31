@@ -347,7 +347,7 @@ def _on_their_own(S, on):
     if on["part"] == "fan":                                         # the flat hand flaps beside the face, fast
         rows, t, up = [(.05, None)], .2, True
         while t < S.n:
-            rows.append((round(t, 3), action._b(-.26 if up else -.46, -.42, 1.36 if up else 1.44)))
+            rows.append((round(t, 3), action._b(-.25 if up else -.37, -.4, 1.3 if up else 1.4)))
             t, up = t + .13, not up
         S.hand(who, "R", *rows)
         S.look(who, (0, "camera"))
@@ -360,7 +360,7 @@ def _on_their_own(S, on):
     else:
         a, b, c = SPOTS[on["part"]]
         if S.cast[who].get("bump") and on["part"] == "belly":
-            a, b, c = .08, -.3 - S.cast[who]["bump"]["r"], .86
+            a, b, c = -.02 if seat else .08, -.3 - S.cast[who]["bump"]["r"], .86      # in front of the lump, not beside it
         if not seat and S.cast[who]["does"] == "kneel":
             c -= .3
         spots = {s: ((k * a, b, c), (k * (a + .12), b - .2, c + .06)) for s, k in (("R", -1), ("L", 1))}
@@ -373,7 +373,7 @@ def _on_their_own(S, on):
         rows = [(0, to)] if on["still"] else [(.05, None), (round(max(.08, hit - .12), 3), off), (hit, to)]
         t = hit + .3
         while on["pats"] and t + .3 < min(S.n, 1.9):
-            rows += [(round(t, 3), off if on["part"] == "backside" else action._b(*(p + (q - p) * .6 for p, q in zip(*spots[s])))), (round(t + .14, 3), to)]
+            rows += [(round(t, 3), off if on["part"] == "backside" else action._b(*(p + (q - p) * .35 for p, q in zip(*spots[s])))), (round(t + .14, 3), to)]
             t += .4
         S.hand(who, s, *rows, (max(S.n, rows[-1][0] + .05), to))
     a = action.math.radians(S.turn(who))                            # the head stays straight above the body, or the hand lands beside the mouth

@@ -822,7 +822,24 @@ def order(shot, place, night, seconds, out, seed=0):
     having.framed(made, shot)
     openhand.calls(made, shot)
     basics.aside(made, shot)
+    if place == "living_room" and not made.get("wall"):
+        _off_the_furniture(made)
     return made
+
+
+def _off_the_furniture(made):
+    """Whoever only stands in the living room doesn't stand in the coffee table or through the couch (scoreboard 7: cartoon 38, shots 1 and 10; cartoon 37, shot 14)."""
+    without = made.get("without") or []
+    for c in made.get("cast") or []:
+        if {"root", "seat", "ride"} & set(c.get("beats") or {}) or c["does"] in ("sit", "sleep", "fall", "carried", "fly", "crawl", "kneel") or c.get("z") or c.get("on") or c.get("lift") or c.get("seat"):
+            continue
+        x, y = c["at"][:2]
+        if "table" not in without and abs(x - 1.02) < .62 and abs(y + .07) < .5:
+            x, y = (.38, y) if any(q.get("bed") for q in made["cast"]) else (x, .44)      # somebody sleeps on the couch: beside the table then, not against the couch
+        if "couch" not in without and -1.35 < x < 1.05 and .5 < y < 1.5:
+            y = .5
+        if [x, y] != list(c["at"][:2]):
+            c["at"] = [x, y, *c["at"][2:]]
 
 
 def _acted_order(shot, place, night, seconds, out, seed=0):
@@ -837,7 +854,9 @@ def _acted_order(shot, place, night, seconds, out, seed=0):
         shot = dict(shot, camera=dict(shot["camera"], shot="wide", on=None), things=[_thing({"kind": first or "stool", "spot": "middle"}, spots)])
     inside = [t for t in shot["things"] if t["spot"] == "window" and t["kind"] in ("smoke", "fire")] if place == "street" and 1 <= len(shot["cast"]) <= 2 and not shot.get("action") else []
     if inside and shot["camera"]["shot"] not in ("far", "wide", "high"):      # it burns in there: seen through the window right behind whoever stands outside; the pizza lay on the pavement and the smoke was out of the picture (cartoon 37, shot 1)
-        shot = dict(shot, things=[t for t in shot["things"] if t["spot"] != "window"], world=[*(shot.get("world") or []), {"kind": "window", "spot": "back", "state": "whole", "on": None, "held": None}])
+        told = f"{shot.get('deed') or ''} {shot.get('touch') or ''} {shot.get('shows') or ''}"
+        through = "door" if re.search(r"\bdoor\b", told, re.I) and not re.search(r"\bwindow\b", told, re.I) else "window"      # he screams at a shut door: that's what has to be behind him (scoreboard 7, cartoon 37, shots 8 and 11)
+        shot = dict(shot, things=[t for t in shot["things"] if t["spot"] != "window"], world=[*(w for w in shot.get("world") or [] if w["kind"] != through), {"kind": through, "spot": "back", "state": "whole", "on": None, "held": None}])
     else:
         inside = []
     made = _order(shot, place, night, seconds, out, seed)
@@ -857,6 +876,13 @@ def _acted_order(shot, place, night, seconds, out, seed=0):
             if not c.get("beats"):
                 c["at"], c["turn"] = [round(x - .82 - .62 * i, 3), -.05], 34
         made["camera"].update(shot="two", on=[round(x - .2 - .3 * (len(made["cast"]) - 1), 3), 0, 1.0], angle=-6, back=.9)
+    if inside and (made.get("wall") or {}).get("kind") == "door":
+        x = made["wall"]["x"]
+        made["props"] += [{"kind": "smoke", "at": [round(x + 1.0, 3), .84, 1.5], "size": .8, "seed": 1, "color": "#4a4a4a", "start": 0}]
+        for i, c in enumerate(made["cast"]):
+            if not {"root", "seat"} & set(c.get("beats") or {}):
+                c["at"], c["turn"] = [round(x - .72 - .62 * i, 3), .1], 62
+        made["camera"].update(shot="two", on=[round(x - .3 - .3 * (len(made["cast"]) - 1), 3), .1, 1.0], angle=-8, back=.82)
     own, kinds = learned("thing"), {o["kind"] for o in made.get("objects") or []}
     mine = {k: own[k] for k in own if k in kinds}
     if mine:                                                        # a learned thing that takes part in an action needs its recipe too

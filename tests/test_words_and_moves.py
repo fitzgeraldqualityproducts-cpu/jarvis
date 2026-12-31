@@ -93,3 +93,55 @@ def test_hands_on_the_own_body_count_as_something_done():
     x = {"palms": {"who": "gus", "part": "mouth", "hands": 2, "pats": False, "still": False}, "action": []}
     assert exam.asks(x) and openhand.done(x)
     assert not exam.asks({"palms": dict(x["palms"], still=True), "action": []})
+
+
+# ---- scoreboard 7: why 93 of 126 shots still failed
+
+
+
+def test_nobody_stands_in_the_coffee_table_or_through_the_couch():
+    from builder import stage
+    made = {"cast": [{"who": "gus", "at": [1.0, -.1], "does": "stand"}, {"who": "wife", "at": [0, .9], "does": "stand"}, {"who": "mom", "at": [0, .9], "does": "sit"}]}
+    stage._off_the_furniture(made)
+    gus, wife, mom = made["cast"]
+    assert gus["at"] == [1.0, .44] and wife["at"] == [0, .5] and mom["at"] == [0, .9]
+    asleep = {"cast": [{"who": "gus", "at": [0, .93], "does": "sleep", "bed": 1}, {"who": "wife", "at": [.8, -.1], "does": "stand"}]}
+    stage._off_the_furniture(asleep)
+    assert asleep["cast"][1]["at"] == [.38, -.1]
+
+
+def test_the_startle_throws_the_arms_out_and_not_over_the_face():
+    from builder import recorded
+    got = recorded.every()["startle"]
+    assert got["poses"] and "recorded" not in got and got["body"]
+
+
+def _story(place, **more):
+    from tests.test_meals import carried, drawn, person, shot as told
+    x = dict(told("x", [person("gus"), person("wife", "right")]), doer="gus", must={"people": ["gus"], "things": []}, **more)
+    out, = carried(x, place=place)
+    return out, drawn(out, place)
+
+
+def test_who_only_watches_is_left_out_of_a_shot_about_one_person():
+    x, _ = _story("living_room", deed="shrugs", touch="", shows="Gus lifts his shoulders.")
+    assert [c["who"] for c in x["cast"]] == ["gus"]
+    x, _ = _story("living_room", deed="shrugs at his wife", touch="", shows="Gus lifts his shoulders.")
+    assert {c["who"] for c in x["cast"]} == {"gus", "wife"}
+    x, _ = _story("living_room", deed="shrugs", touch="", shows="Gus lifts his shoulders.", proof=["his wife stares at him"])
+    assert {c["who"] for c in x["cast"]} == {"gus", "wife"}
+
+
+def test_a_box_in_both_arms_stays_there_while_he_pushes_the_door():
+    from tests.test_meals import carried, drawn, person, shot as told
+    x, = carried(told("he shoves the door", [person("gus", holds="parcel")], deed="shoves the door", acts=[{"who": "gus", "do": "push", "to": "door"}]), place="living_room")
+    gus = drawn(x, "living_room")["cast"][0]
+    last = [gus["beats"][s][-1][1] for s in "RL"]
+    assert all("b" in q for q in last)                                 # both hands on the box in front of the body, not flat on the door
+
+
+def test_the_nod_shows_the_one_in_the_tub_too():
+    from tests.test_meals import carried, drawn, person, shot as told
+    x = dict(told("they nod", [person("wife", does="nod"), person("gus", "left")], acts=[{"who": "gus", "do": "sit", "to": "bathtub"}]), doer="wife", must={"people": ["wife", "gus"], "things": ["bathtub"]})
+    a, b = carried(x, dict(x), place="bathroom")
+    assert drawn(b, "bathroom")["camera"]["shot"] == "act"

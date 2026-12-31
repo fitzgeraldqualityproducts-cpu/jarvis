@@ -804,7 +804,7 @@ def carry(scenes):
                     carryon.displaced(world, held, x, c["who"])
                 if held and held.get("held") == c["who"]:
                     held["place"] = place                          # it came along
-            again = {a["who"] for a in acts if a["do"] in ("sit", "lie") and (pose.get(a["who"]) or {}).get("do") == a["do"] and pose[a["who"]].get("to") == a["to"]}      # they sit there already: up and down again looked like a second time
+            again = {a["who"] for a in acts if a["do"] in ("sit", "lie") and ((pose.get(a["who"]) or {}).get("do") == a["do"] or a["to"] == "bathtub" and (pose.get(a["who"]) or {}).get("do") in ("sit", "lie", "lay")) and pose[a["who"]].get("to") == a["to"]}      # they sit there already: up and down again looked like a second time
             acts = [a for a in acts if not (a["do"] in ("sit", "lie") and a["who"] in again)]
             moved = {a["who"] for a in acts if a["do"] in ("sit", "lie", "get stuck", "lean out", "hide behind")} | {a["to"] for a in acts if a["do"] in ("land on", "lay")}
             seats = lasting.takes_seat(dict(x, action=acts), pose, place)
@@ -903,7 +903,7 @@ def carry(scenes):
                 if p["do"] == "land on" and lasting.LIFTED.search(x.get("say") or "") and not any(a["do"] == "land on" and not a.get("kept") for a in acts):
                     pose.pop(who)
                     (world.get(p["what"]) or {}).pop("over", None)
-        out.append(dict(s, shots=shots))
+        out.append(dict(s, shots=[basics.alone(x) for x in shots]))
         if real:
             world, pose, wears = real
         else:
@@ -2558,6 +2558,7 @@ def kick(S, a, t, end, place):
 
 def push(S, a, t, end, place):
     from builder import acted
+    from builder.stage import ARMFUL
     if acted.thrown_out(S, a, t, end):
         return
     who, to = a["who"], a["to"]
@@ -2588,7 +2589,13 @@ def push(S, a, t, end, place):
         S.beats(who).pop("root", None)
         _path(S, who, stand, turn, t, t + plan["load"][0] + .04, .1)
     S.go(who, [[load, *stand, turn], [at, stand[0] + way * .16, y, turn], [stop, stand[0] + way * (.22 if to in S.cast else far), y, turn]])
-    for s, q in (("R", -.13), ("L", .13)):                          # both hands flat against them
+    full = to in WALLED and any(v in ARMFUL for v in ({**(S.cast[who].get("holds") or {}), S.has.get(who): 1}) if v)      # both arms are around the box: it's the shoulder, twice. The hands let go of it and it hung in the air beside him (scoreboard 7, cartoon 37, shot 2)
+    if full:
+        for s, k2 in (("R", -1), ("L", 1)):
+            S.hand(who, s, (0, _b(k2 * .21, -.4, .95)), (S.n, _b(k2 * .21, -.4, .95)))
+        near = x + k * (half + .34)
+        S.go(who, [[load, *stand, turn], [at, near, y, turn], [round(at + .22, 3), near + k * .2, y, turn], [round(at + .44, 3), near, y, turn], [max(S.n, round(at + .7, 3)), near + k * .06, y, turn]])
+    for s, q in (("R", -.13), ("L", .13)) if not full else ():      # both hands flat against them
         p = (x + k * half * .8, y + (q if way > 0 else -q), z)
         if slow:
             S.hand(who, s, (t + plan["load"][0], None), (load, _b(q * 1.3, -.2, 1.12)), (at, dict(_w(*p), swing=1)), (stop, _w(p[0] + way * (far - .16), p[1], p[2])))
@@ -2607,7 +2614,7 @@ def push(S, a, t, end, place):
     elif to in S.objects and to not in WALLED:
         S.event(to, at, "with", by=who)
         S.touch(at, who, "both", to, at=(x + k * half * .8, y, z))
-    else:
+    elif not full:
         S.touch(at, who, "both", to, at=(x + k * half * .8, y, z))
     S.look(who, (t, [x, y, 1.3]))
     S.see += [(x + way * .55, y, 1.5), (*stand, 1.6), (x, y, .3)]
@@ -2832,7 +2839,7 @@ def lie_in_bed(S, a, t, end, place):
 def _seated_too(a, pose):
     """Whether somebody who sits does it without getting up: a hand on their own body."""
     from builder import bodies
-    return pose["do"] in ("sit", "lie") and (a["do"] == "press" and bool(a.get("with")) or a["to"] in (a["who"], None) and a["do"] in bodies.IN_PLACE or bool(a["to"]) and a["to"] == pose.get("to") and a["do"] in ("pat", "tap", "touch", "feel", "rub"))      # or pats the seat beside them (cartoon 70, shot 39)
+    return pose["do"] in ("sit", "lie") and (a["do"] == "press" and bool(a.get("with")) or a["do"] == "pour" and a["to"] == a["who"] or a["to"] in (a["who"], None) and a["do"] in bodies.IN_PLACE or bool(a["to"]) and a["to"] == pose.get("to") and a["do"] in ("pat", "tap", "touch", "feel", "rub"))      # or pats the seat beside them (cartoon 70, shot 39)
 
 
 SEATED = ("cry", "wave", "panic", "scream", "point", "shrug", "gasp", "laugh", "facepalm", "think", "nod", "shake head", "raise", "cheer", "type", "look around", "shiver", "wipe sweat", "fan")      # gestures that go on in a chair
@@ -3127,7 +3134,7 @@ def snap(S, a, t, end, place):
     low = {"off_by": [0, 0, .13]} if kind in ("paper", "notice") and S.objects[kind].get("text") else {}      # by its lower half: the thumbs were on the letters (scoreboard 3, cartoon 33, shot 37)
     S.event(kind, max(.01, up), "held", by=who, hand="both", mode="across", long=SNAPS[kind], **low)
     for s, k in (("R", -1), ("L", 1)):
-        S.hand(who, s, (max(.02, up + .1), _b(k * .17, -.44, 1.12)), (at - .08, _b(k * .15, -.44, 1.16)), (at, _b(k * .34, -.44, 1.2, swing=1)), (min(S.n, at + .3), _b(k * .36, -.42, 1.14)))
+        S.hand(who, s, (max(.02, up + .1), _b(k * .17, -.44, .92)), (at - .08, _b(k * .15, -.44, .95)), (at, _b(k * .34, -.44, .98, swing=1)), (min(S.n, at + .3), _b(k * .36, -.42, .92)))      # at the chest: higher the sheet was in front of the face, and a half of it in front of the other one's (scoreboard 7, cartoon 33, shot 36)
     S.event(kind, at, "snap", by=who, hand="both", mode="halves", long=SNAPS[kind])
     S.contacts.append({"t": round(at + .05, 3), "who": who, "with": "both", "what": kind, "at": None, "own": True})
     S.look(who, (0, [x, y - .5, 1.1]), (at + .1, [x, y - .5, 1.1]), (min(S.n, at + .4), "camera"))
@@ -3399,6 +3406,10 @@ def pour_over_oneself(S, a, t, end, place):
     if not S.beats(who).get("root") and not S.beats(who).get("seat"):
         perform.still(S, who, t + .1)
     x, y = S.at(who)
+    seat = S.beats(who).get("seat")
+    if seat:                                                        # on the couch: the hand goes up with the body, the water has to come down where the head is
+        x, y = seat["at"][0], seat["at"][1] - .12
+    drop = .16 if seat else 0
     plan = fit([("lift", .5, .3, False), ("tip", .25, .18, False), ("pour", .8, .45, False), ("after", .5, .25, True)], end - t)
     wide = min(.2, size(kind)[0] / 2)
     up = {"R": (-.3 if hand != "both" else -wide, -.16, 1.98 if hand != "both" else 1.92), "L": (wide, -.16, 1.92)}
@@ -3409,7 +3420,7 @@ def pour_over_oneself(S, a, t, end, place):
             e.update(mode="up", off_by=[0, -.02, -size(kind)[2] * .4])
     S.objects[kind]["size"] = max(S.objects[kind]["size"], 1.7 if size(kind)[2] < .25 and kind != "bucket" else 1.0)      # a glass has to be seen from here
     wet = t + plan["pour"][0]
-    S.event(kind, t + plan["tip"][0], "pour", to=[round(x + .02, 3), round(y - .06, 3), 1.72], secs=round(plan["pour"][1] - plan["tip"][0], 3), way=1, color="#7cc4e8", over=True)
+    S.event(kind, t + plan["tip"][0], "pour", to=[round(x + .02, 3), round(y - .06, 3), 1.72 - drop], secs=round(plan["pour"][1] - plan["tip"][0], 3), way=1, color="#7cc4e8", over=True)
     S.contacts.append({"t": round(t + plan["tip"][1], 3), "who": who, "with": hand if hand != "both" else "R", "what": kind, "at": None, "own": True})
     S.cast[who]["then"] = ["disbelief", round(wet + .1, 2)]
     S.cast[who]["body"] = {**(S.cast[who].get("body") or {}), "wet": 1.0, "wet_from": round(wet + .15, 2)}
@@ -3596,6 +3607,9 @@ def _clear_of_words(S, acts, on, dist, angle, move, z1):
 BY_HAND = {"set", "press", "try", "feel", "pat", "poke", "tap", "wipe", "rub", "scratch", "slap", "hide", "unfold", "snap", "pick up", "tear off", "give", "offer", "clutch", "pour"}      # what the hands do at the height of the chest: seen from the hips up
 
 
+SPREADS = {"this big"}      # both arms out: as wide as they are tall
+
+
 def _hands(S, acts):
     """The lowest point worth seeing when everything that happens is done by hands on something small, else None: then the legs are left out and the hands are twice as big."""
     new = [a for a in acts if not a.get("kept")]
@@ -3637,6 +3651,12 @@ def _camera(S, order, shot, acts, place):
     if not S.above and any(((c.get("beats") or {}).get("seat") or {}).get("kind") == "tub" for c in S.cast.values()):
         S.above = 1.5 if any(a["do"] == "lay" for a in acts) else .8      # over the rim: from the side it was an empty white tub (scoreboards 1 and 2, cartoon 33)
     pts = [p for p in S.see if p]
+    calm_all = acts and all(a.get("kept") for a in acts)
+    down = [w for w in ((shot.get("must") or {}).get("people") or []) if ((S.cast.get(w) or {}).get("beats") or {}).get("seat")]
+    if calm_all and down and len(S.cast) > 1 and cam.get("on") not in down and not S.wall:      # she beams down at him in the tub, and he has to be in it too (scoreboard 7, cartoon 33, shot 26)
+        for w, c in S.cast.items():
+            seat = (c.get("beats") or {}).get("seat")
+            pts += [(seat["at"][0] - .3, seat["at"][1], 1.3), (seat["at"][0] + .5, seat["at"][1], .35)] if seat else [(*S.at(w), relations.top(S, w)), (*S.at(w), .7)]
     if not pts:                                                     # only things left from before: the planned camera, on the people
         if S.wall and cam["shot"] in ("wide", "far", "high", "top"):
             cam.update(shot="medium", angle=max(-12, min(12, cam["angle"])))
@@ -3655,6 +3675,11 @@ def _camera(S, order, shot, acts, place):
         b = S.cast[who].get("beats") or {}
         if not b.get("seat") and not S.cast[who].get("shift"):
             pts.append((*S.at(who), relations.top(S, who)))
+    doer = shot.get("doer")
+    if doer in S.cast and doer not in S.rides and doer not in S.floor and not (S.beats(doer) if "beats" in S.cast[doer] else {}).get("seat") and cam["shot"] not in ("thing", "screen"):      # who the shot is about is in it from the knees up, whatever thing is looked at: she held the key up and only her head was left, at the bottom (scoreboard 7, cartoon 37, shot 6; 38, shot 25)
+        dx, dy = S.at(doer)
+        wide = .78 if {S.cast[doer]["does"], (S.cast[doer].get("next") or [None])[0]} & SPREADS else 0
+        pts += [(dx, dy, relations.top(S, doer) + .1), (dx, dy, .1 if "kneel" in (S.cast[doer]["does"], (S.cast[doer].get("next") or [None])[0]) else .62), *([(dx - wide, dy, 1.3), (dx + wide, dy, 1.3)] if wide else [])]
     must = (shot.get("must") or {}).get("people", [])
     low = _hands(S, acts)
     if low:

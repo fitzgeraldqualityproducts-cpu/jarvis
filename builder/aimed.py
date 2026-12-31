@@ -355,7 +355,7 @@ def framed(S, order, shot):
     if seat and any(a["do"] == "land on" and a.get("to") == who for a in shot.get("action") or []):
         x, y = S.at(who)
         order["camera"] = dict(cam, shot="act", move="still", on=[round(x, 3), round(y - .4, 3), .52], angle=max(-10, min(10, cam.get("angle") or 0)), back=1.75, side=0, past=None, to=None, level=0, hand=0, over=0, up=0, above=0)
-    elif not seat:
+    elif not seat and not any((S.cast[w].get("beats") or {}).get("seat") for w in (shot.get("must") or {}).get("people") or [] if w in S.cast):      # the one in the tub they nod about has to be in it (scoreboard 7, cartoon 33, shot 26)
         x, free = S.at(who)[0], [w for w in S.cast if w != who and "beats" not in S.cast[w] and not S.cast[w].get("shift")]
         for i, w in enumerate(sorted(free, key=lambda w: S.at(w)[0])[:2]):      # the others are half in it, one on each side
             q = S.cast[w]

@@ -859,7 +859,7 @@ def act(p, does, n, room=1.0, stops=False):
         swing(H, 0, [(0, .1), (.2, .3), (n, .32)]), swing(S, 0, [(0, 0), (n, .1)])
     elif does == "kneel":       # on their knees, hands together, begging
         z0 = p.root.location[2]
-        low = .42 if any(w.get("kind") == "blankets" for w in p.spec.get("wraps") or []) else .27      # a long blanket hides the legs: right down on the heels, or it looks like standing (cartoon 37, shots 30 to 42)
+        low = .42 if any(w.get("kind") == "blankets" for w in p.spec.get("wraps") or []) else .21      # a long blanket hides the legs: right down on the heels, or it looks like standing (cartoon 37, shots 30 to 42)
         for t, u in ((0, 0), (.28, 1), (.36, .93), (.44, 1), (n + .5, 1)) if not p.spec.get("knelt") else ((0, 1), (n + .5, 1)):
             key(p.root, "location", t, z0 - low * u * p.root.scale[2], 2)
             for s in "LR":
@@ -1093,8 +1093,8 @@ def bodily(p, c, n, seed=0):
             while t < n:                                            # breath in the cold air
                 for i in range(3):
                     o, side = ball(.05, (0, -.3, .08), mat("#f3f8ff", .9), p.head, seg=12), (i - 1) * .05
-                    for dt, y, z, k in ((-.02, 0, 0, .001), (.05, .02, 0, .5), (.35, .16, .05, 1.1), (.7, .24, .13, .001)):
-                        key(o, "location", max(0, t + dt + i * .05), (side, -.27 - y, .07 + z)), key(o, "scale", max(0, t + dt + i * .05), (k,) * 3)
+                    for dt, u, y, z, k in ((-.02, .07, 0, 0, .001), (.05, .1, .02, 0, .4), (.35, .24, .1, .02, .9), (.7, .36, .14, .1, .001)):      # out of the corner of the mouth and away to the side: straight ahead it lay on the mouth like cotton wool (scoreboard 7, cartoon 33, shots 1, 6, 12 and 14)
+                        key(o, "location", max(0, t + dt + i * .05), (u + side, -.27 - y, .03 + z)), key(o, "scale", max(0, t + dt + i * .05), (k,) * 3)
                 t += 1.25
     if hot:
         red = mat("#ef7d62", .6)

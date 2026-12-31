@@ -20,6 +20,8 @@ from builder import action, stage
 
 FIXES = ("away", "bring", "gather", "lower", "near", "step", "lift", "slide", "back", "aside", "still", "front")
 RIM, INNER = .58, .34           # whoever does it has their head further out than this (1 = the picture's edge), and where it is brought to
+SOMEBODYS_DOOR = re.compile(r"\b(?:(?:the|his|her) )?(?:old )?\w+'s (?=(?:\w+ )?(?:door|house|lawn|porch)\b)", re.I)      # she isn't there because it's her door
+NOT_ALONE = re.compile(r"\b(?:they (?:all|both)|them|both of|all (?:two|three|four)|each other|everybody|everyone|the others?|the two|together|(?:at|to|towards?|into|with|over|beside|behind|before|front of|facing) (?:him|her)|family|mom|mother|old lady|guests?|last guest)\b", re.I)
 QUIET = "does it at the edge of the picture"                        # worth moving the camera for, not a fault to report when it can't be helped
 TINY = .08                      # a thing the words and the camera are about fills at least this share of the picture's height
 FEW = .35                       # seen less than this share of the time doesn't count as seen
@@ -259,6 +261,27 @@ def cleared(shot):
     return shot
 
 
+def alone(shot):
+    """A shot that has to show one person, and whose picture names nobody else, has only that one in it. Whoever watched stood in the way, was cut in two by the edge, or was walked into: a shot
+    with one person came out right in 45 of 100, one with two in 24 (scoreboards 6 and 7; cartoon 37, shots 11, 13 and 41, cartoon 38, shots 25 and 43)."""
+    from builder import openhand
+    who, must = shot.get("doer"), (shot.get("must") or {}).get("people")
+    rest = {c["who"] for c in shot.get("cast") or []} - {who}
+    if not who or not rest or must != [who] or who not in {c["who"] for c in shot["cast"]} or shot.get("on_phone") or shot["camera"].get("on") not in (who, None) or shot["camera"].get("to") in rest:
+        return shot
+    if any(rest & {a.get(k) for k in ("who", "to", "what", "with")} for a in shot.get("action") or []) or any(c.get("on") in rest or c.get("carries") in rest for c in shot["cast"]):
+        return shot
+    told = SOMEBODYS_DOOR.sub("the ", " ".join(str(shot.get(k) or "") for k in ("deed", "touch", "shows")) + " " + " ".join(str(q) for q in shot.get("proof") or []))      # the proof of a joke may need the other one's face
+    if NOT_ALONE.search(told) or any(re.search(rf"\b(?:{openhand.NAMES.get(w, re.escape(w))})(?:'s)?\b", told, re.I) for w in rest) or any(isinstance(shot.get(k), (str, dict)) and any(w in str(shot[k]) for w in rest) for k in events_marks()):
+        return shot
+    return dict(shot, cast=[c for c in shot["cast"] if c["who"] == who], **({"world": [w for w in shot["world"] if w.get("held") not in rest and w.get("on") not in rest]} if shot.get("world") else {}))
+
+
+def events_marks():
+    from builder import events
+    return events.MARKS
+
+
 def beside(props, cast, shot):
     """Puts the things the words are about beside whoever the camera is on."""
     bring = (shot.get("fix") or {}).get("bring") or []
@@ -268,6 +291,9 @@ def beside(props, cast, shot):
     for i, p in enumerate(p for p in props if p["kind"] in bring and not p.get("face") and not p.get("wear")):
         side = -1 if any(c is not near and 0 < c["at"][0] - near["at"][0] < 1.2 for c in cast) else 1
         small = p["kind"] in stage.SMALL
+        if not small and any(not a.get("kept") for a in shot.get("action") or []):      # behind what is done, not in front of it: the suitcase hid the sign she pulled out (scoreboard 7, cartoon 38, shot 35)
+            p["at"] = [round(near["at"][0] - 1.0 - .3 * i, 3), .75, 0]
+            continue
         p["at"] = [round(near["at"][0] + side * ((.42 if small else .85) + .3 * i), 3), round(near["at"][1] - (.2 if small else 0), 3), 1.2 if small else 0]
         if small and p.get("text"):                                 # one with a message on it is a big one already: at that size it was as tall as Gus and hid him and his thumb (cartoon 67, shot 1)
             p["at"], p["size"] = [round(near["at"][0] + side * (.72 + .3 * i), 3), round(near["at"][1] + .1, 3), .8], .95
