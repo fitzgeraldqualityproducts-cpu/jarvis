@@ -549,6 +549,11 @@ def act(p, does, n, room=1.0, stops=False):
     if does == "wave":
         swing(A["R"], 1, [(0, .22), (.2, 2.6)])
         swing(F["R"], 1, [(k * .16, (.5 if k % 2 else -.3)) for k in range(int(n / .16) + 1)])
+    elif does == "arms up":     # who cheers while sitting (action.sit); no plan asks for it by this name
+        for s in "LR":
+            swing(A[s], 1, [(0, -x[s] * .3), (.16, -x[s] * 2.5)] + [(.16 + k * .16, -x[s] * (2.5 + (.2 if k % 2 else -.2))) for k in range(1, int(n / .16))])
+            swing(F[s], 1, [(0, 0), (.16, -x[s] * .3)])
+        swing(H, 0, [(0, 0), (.16, -.14), (n, -.1)])
     elif does == "panic":       # both hands on top of the head, the whole upper body from side to side. Arms in the air was cheering, screaming and yawning as well (scoreboard 8, cartoon 38, shot 18)
         for s, k in (("R", -1), ("L", 1)):
             for i in range(int(n / .14) + 2):
@@ -950,7 +955,7 @@ def act(p, does, n, room=1.0, stops=False):
         swing(H, 1, [(0, .03), (n / 2, -.04), (n, .03)])
 
 
-UPPER = ("wave", "panic", "scream", "pour", "hold", "raise", "point", "facepalm", "shrug", "call", "announce", "cry", "laugh", "think", "nod",
+UPPER = ("wave", "arms up", "panic", "scream", "pour", "hold", "raise", "point", "facepalm", "shrug", "call", "announce", "cry", "laugh", "think", "nod",
          "shake head", "type", "cut", "eat", "swat", "throw", "drop", "look around", "reach", "stand", "hips", "knock",
          "shiver", "wipe sweat", "fan")                             # leave the legs alone (bodies.UPPER is the same list)
 SEATED = ("sit", "kneel")

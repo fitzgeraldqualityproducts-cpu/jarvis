@@ -2844,7 +2844,7 @@ def _seated_too(a, pose):
     return pose["do"] in ("sit", "lie") and (a["do"] == "press" and bool(a.get("with")) or a["do"] == "pour" and a["to"] == a["who"] or a["to"] in (a["who"], None) and a["do"] in bodies.IN_PLACE or bool(a["to"]) and a["to"] == pose.get("to") and a["do"] in ("pat", "tap", "touch", "feel", "rub"))      # or pats the seat beside them (cartoon 70, shot 39)
 
 
-SEATED = ("cry", "wave", "panic", "scream", "point", "shrug", "gasp", "laugh", "facepalm", "think", "nod", "shake head", "raise", "cheer", "type", "look around", "shiver", "wipe sweat", "fan")      # gestures that go on in a chair
+SEATED = ("cry", "wave", "victory", "panic", "scream", "point", "shrug", "gasp", "laugh", "facepalm", "think", "nod", "shake head", "raise", "cheer", "type", "look around", "shiver", "wipe sweat", "fan")      # gestures that go on in a chair
 
 
 def _pulls_lying(S, acts):
@@ -2892,6 +2892,8 @@ def sit(S, a, t, end, place):
     else:
         base = S.objects[to]["at"] if to in S.objects else FURNITURE.get(place, {}).get(to, (0, 0, 0))
         dx, dy, z = (round(v * S.objects[to].get("size", 1), 3) if to in S.objects else v for v in relations.seat(to))      # a big armchair has a high, deep seat: he stood behind it (cartoon 46, shot 39)
+        if to == "chair" and to in S.objects and S.objects[to].get("size", 1) > 1.1:      # on the front of a deep seat: the knees bent in the middle of it, and the feet hung under it by themselves (cartoon 71, shots 22 to 29)
+            dy = round(-(.27 * S.objects[to]["size"] - .2 * S.h(who)), 3)
         if to in S.objects and base[2] + z > .95 and to not in relations.TOPS:      # a seat high up on a pole: the pole goes through the floor, the seat is where one sits down
             base[2] = round(.5 - z, 3)
         if to == "bed" and _abed(S):                                 # at the foot end, not on whoever lies there
@@ -2922,7 +2924,7 @@ def sit(S, a, t, end, place):
     if do == "lie" and c.get("was") in ("sleep", "stand", "sit") and "sleep" in (S.shot.get("say") or "").lower():
         b["asleep"] = True
     elif (c.get("was") in SEATED or c.get("was") in ("sit", "stand", "hold") and "phone" in (c.get("holds") or {})) and (a.get("kept") or not when):
-        c["does"] = {"cheer": "panic", "gasp": "panic"}.get(c["was"], c["was"]) if c["was"] in SEATED else "type"      # who sits there with a phone looks at it (cartoon 55, shot 5)
+        c["does"] = {"cheer": "arms up", "victory": "arms up", "gasp": "panic"}.get(c["was"], c["was"]) if c["was"] in SEATED else "type"      # who sits there with a phone looks at it (cartoon 55, shot 5)
         if (c.get("was_next") or [None])[0] in SEATED:
             c["next"] = c.pop("was_next")
         for s in "LR":
@@ -2930,7 +2932,7 @@ def sit(S, a, t, end, place):
     elif c.get("was") in ("sit", "stand") and (c.get("was_next") or [None])[0] in SEATED and not {"L", "R"} & set(b):      # sits there, and then shakes his head
         c["next"] = c.pop("was_next")
     S.look(who, (0, "camera"))
-    S.see += [(at[0], at[1], at[2] + max(1.2, 1.2 * S.h(who))), (at[0], at[1], max(.05, at[2] - .3))] + ([(at[0] - .5, at[1], .3), (at[0] + .75, at[1], .4)] if kind == "tub" else [(at[0] - .35, at[1], .5), (at[0] + .35, at[1], .5)])
+    S.see += [(at[0], at[1], at[2] + max(1.2, 1.2 * S.h(who)) + (.4 if c["does"] in ("arms up", "raise") else 0)), (at[0], at[1], max(.05, at[2] - .3))] + ([(at[0] - .5, at[1], .3), (at[0] + .75, at[1], .4)] if kind == "tub" else [(at[0] - .35, at[1], .5), (at[0] + .35, at[1], .5)])
 
 
 def stoop(S, who, now):

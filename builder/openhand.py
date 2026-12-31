@@ -67,6 +67,7 @@ def palms(deed, touch, me, others):
     return None
 
 
+FINGER_UP = re.compile(r"\b(?:finger (?:\w+ ){0,2}(?:up|raised|high|in the air)|(?:raises?|holds? up|lifts?|puts? up) (?:\w+ ){0,2}finger)\b", re.I)
 IN_THE_AIR = re.compile(r"\bfists? (?:\w+ ){0,2}(?:up|high|into the air|in the air|over|above|overhead)\b", re.I)
 
 
@@ -87,6 +88,10 @@ def meant(x, world, place, before=None):
     me = next(c for c in cast if c["who"] == who)
     mine = [a for a in acts if a.get("who") == who and not a.get("kept")]
     does = (me["does"], (me.get("next") or {}).get("does"))
+    if FINGER_UP.search(deed):                                      # and no tap on the chest beside it, which nobody could see and everybody looked for (cartoon 71, shot 21)
+        for a in mine:
+            if a["do"] in ("tap", "touch", "pat", "poke") and a.get("to") == who and not re.search(rf"\b{a.get('part') or 'body'}\b", f"{deed} {touch}", re.I):
+                acts.remove(a)
     how = own(deed)
     if how and not having.LANDS.search(deed) or touch and not aimed.HANDS.search(deed):      # the plan's own list of who touches what: when the other one isn't on it, nobody pats them
         for a in mine:

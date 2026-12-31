@@ -172,3 +172,51 @@ def test_panic_scream_yawn_and_cry_have_their_own_pose_and_face():
     from builder import stage
     src = (Path(stage.__file__).parent / "blender_worker.py").read_text(encoding="utf-8")
     assert 'elif does in ("panic", "scream")' not in src and re.search(r'FACES = \{"cry": "crying", "yawn": "yawning", "scream": "scream"\}', src)
+
+
+# ---- cartoon 71
+
+def test_nobody_is_a_dwarf_for_one_shot():
+    from builder import relations
+    who = lambda size, w="boss": {"who": w, "size": size}      # noqa: E731
+    say = lambda s, *c: {"say": s, "cast": list(c)}      # noqa: E731
+    got = relations.one_height([{"shots": [say("He nods.", who("")), say("He nods.", who("")), say("He nods.", who("")), say("You pour it over his head.", who("small")), say("He sits.", who("")), say("He feels so small.", who("small")), say("From the wall.", who("tiny"))]}])[0]["shots"]
+    assert [x["cast"][0]["size"] for x in got] == ["", "", "", "", "", "small", "tiny"]
+    always = [{"shots": [say("a", who("big", "brother")), say("b", who("big", "brother"))]}]
+    assert relations.one_height(always) is always
+
+
+def test_a_box_wall_goes_up_and_nobody_stands_in_it():
+    from tests.test_meals import carried, drawn, person, shot as told
+    x, = carried(told("Up goes a wall of boxes, way over your head,", [person("gus", "left")], deed="stares up at the box wall rising over him", acts=[{"who": "gus", "do": "feel", "to": "box wall"}]), place="office")
+    o = drawn(x, "office")
+    wall = next(q for q in o["objects"] if q["kind"] == "box wall")
+    path = next(e for e in wall["events"] if e["do"] == "drive")["path"]
+    assert path[0][3] < -1.7 and path[-1][3] == wall["at"][2] and path[-1][0] < 2.6
+    assert abs(o["cast"][0]["at"][0] - wall["at"][0]) > 1
+
+
+def test_who_struts_to_the_door_goes_away_from_the_others():
+    from tests.test_meals import carried, drawn, person, shot as told
+    x, = carried(told("He struts to the door,", [person("boss", "left", does="strut"), person("gus", "middle")], deed="struts away from gus with big proud steps"), place="office")
+    o = drawn(x, "office")
+    boss = next(c for c in o["cast"] if c["who"] == "boss")["beats"]["root"]
+    gus = next(c for c in o["cast"] if c["who"] == "gus")["at"][0]
+    assert abs(boss[-1][1] - gus) > abs(boss[0][1] - gus) >= .7
+
+
+def test_a_raised_finger_is_no_tap_on_the_chest():
+    x = shot("raises his arm high with one finger up", acts=[{"who": "gus", "do": "tap", "to": "gus", "part": "chest"}])
+    assert not openhand.meant(x, {}, "office")["action"]
+    x = shot("taps his own chest with one finger", acts=[{"who": "gus", "do": "tap", "to": "gus", "part": "chest"}])
+    assert openhand.meant(x, {}, "office").get("palms") or openhand.meant(x, {}, "office")["action"]
+
+
+def test_the_feet_hang_over_the_front_of_a_giant_chair():
+    from tests.test_meals import carried, drawn, person, shot as told
+    acts = [{"who": "gus", "do": "sit", "to": "chair"}]
+    x, = carried(dict(told("You drop into his giant chair", [person("gus", does="cheer")], acts=acts, things=[{"kind": "chair", "spot": "middle", "size": 1.5}])), place="office")
+    o = drawn(x, "office")
+    chair = next(q for q in o["objects"] if q["kind"] == "chair")
+    seat = o["cast"][0]["beats"]["seat"]["at"]
+    assert chair["size"] < 1.1 or chair["at"][1] - seat[1] > .15

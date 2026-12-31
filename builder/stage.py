@@ -575,7 +575,7 @@ def carry(scenes):
     held = {}                                                       # what everybody has in their arms, for when one hand takes a phone
     dirty = {}                                                      # who is covered in what, until they're washed or it's another day
     from builder import aimed, blocked, lasting, meals, relations
-    for s in relations.one_tv(relations.sliced(_on_the_lawn(_evening(lasting.settled(_apart(scenes)))))):
+    for s in relations.one_tv(relations.sliced(_on_the_lawn(_evening(lasting.settled(_apart(relations.one_height(scenes))))))):
         real, had = (left, dirty, held), aside(s)
         if had:                                                     # a memory or a fear: it changes nothing in what comes after
             left, dirty, held = copy.deepcopy(real)

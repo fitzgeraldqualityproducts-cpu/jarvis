@@ -67,6 +67,8 @@ def meant(x):
         more["shrugs"] = who
     if who in here and (COMES.search(say) or COMES.search(deed)) and next(c for c in x["cast"] if c["who"] == who)["does"] in ("walk", "run", "sneak") and len(here) > 1:
         more["comes"] = who
+    elif goes_off(x):
+        more["walks_off"] = who
     if acts is (x.get("action") or acts) and not more:
         return x
     return dict(x, **more, **({"action": acts} if acts else {}))
@@ -78,6 +80,7 @@ def after(S, order, shot, acts):
     _shrugs(S, shot)
     _beside(S, acts)
     _comes(S, shot, acts)
+    _off(S, shot, acts)
     _thrown(S, order, acts)
     _face_to_us(S, shot)
 
@@ -139,6 +142,34 @@ def _room_for_arms(S):
             k = 1 if q["at"][0] >= x else -1
             q["at"] = [round(x + k * 1.3, 3), q["at"][1]]
             S.see.append((q["at"][0] + k * .25, q["at"][1], 1.75 * S.h(w)))
+
+
+WALKS_OFF = re.compile(r"\b(?:walk|strut|march|storm|stomp|stride|run|sneak|limp|shuffl|skip|danc)\w* (?:\w+ ){0,3}(?:away|off|out|(?:to|toward|towards|for|through) (?:the|his|her|your) (?:\w+ )?(?:door|exit|street|car|truck|elevator))\b", re.I)
+
+
+def goes_off(x):
+    """Who walks off in this shot, away from somebody who is there too."""
+    who = x.get("doer")
+    c = next((c for c in x["cast"] if c["who"] == who), None)
+    if c and len(x["cast"]) > 1 and {c["does"], (c.get("next") or {}).get("does")} & {"walk", "run", "sneak", "strut", "limp", "shuffle", "stomp", "mope"} and WALKS_OFF.search(f"{x.get('deed') or ''}. {x.get('say') or ''}"):
+        return who
+
+
+def _off(S, shot, acts):
+    """Whoever walks off goes away from the others. He strutted to the door through the chair that Gus sat in, and was gone behind it (cartoon 71, shot 26)."""
+    who = shot.get("walks_off")
+    c = S.cast.get(who)
+    others = [S.at(w)[0] for w in S.cast if w != who and w not in S.rides]
+    if not c or not others or {"root", "seat", "ride"} & set(c.get("beats") or {}) or c.get("exit") or any(who in (a.get("who"), a.get("to")) and not a.get("kept") for a in acts):
+        return
+    x, y = S.at(who)
+    k = 1 if x >= sum(others) / len(others) else -1
+    x = round(max(x, max(others) + .75) if k > 0 else min(x, min(others) - .75), 3)
+    c.pop("next", None)
+    c.update(does="stand", at=[x, y])
+    S.go(who, [[0, x, y - .15, k * 72], [round(S.n, 3), round(x + k * min(1.5, S.n * .8), 3), y - .3, k * 72]])
+    S.look(who, (0, [x + k * 3, y - .6, 1.5]))
+    S.see += [(x + k * 1.1, y - .2, 1.75 * S.h(who)), (x + k * 1.0, y - .2, .1)]
 
 
 def _comes(S, shot, acts):

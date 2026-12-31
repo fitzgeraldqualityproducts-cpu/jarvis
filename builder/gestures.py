@@ -473,7 +473,7 @@ def lean_close(S, shot):
         nx, u = round(ox + k * (.66 if whispers else .85), 3), min(.6, S.n * .3)
         S.go(who, [[0, nx + k * .15, oy - .12, -k * 68], [u, nx, oy - .12, -k * 68], [S.n, nx, oy - .12, -k * 68]])
         S.beats(who)["lean"] = [[0, 0], [u, .24], [S.n, .3]]
-        if whispers:
+        if whispers and not {"R", "L"} <= set(S.beats(who)):       # with both arms around a suitcase no hand is free: it came up in front of his face (cartoon 71, shot 19)
             S.hand(who, "L" if k > 0 else "R", (max(.02, u - .3), None), (u, action._b((.2 if k > 0 else -.2), -.42, 1.38)), (S.n, action._b((.2 if k > 0 else -.2), -.42, 1.38)))
         if "beats" not in S.cast[other]:
             S.cast[other]["turn"] = k * 14
