@@ -11,7 +11,7 @@ ONE = re.compile(r"\b(?:one|a|another|the first|just one) (?:[\w-]+ ){0,2}(?:bit
 AT_ONCE = re.compile(r"\bin (?:one|a single) (?:\w+ )?(?:bite|gulp|go)\b", re.I)
 ALL = re.compile(r"\b(?:whole|entire|every last|all of (?:it|the))\b|\bdevour\w*|\bgobbl\w*|\bwolf\w* (?:it )?down\b|\binhal\w*|\bfinish\w*|\blast (?:bite|slice|piece|cookie)\b|\bswallow\w*|\buntil (?:it's|it is|nothing)\b", re.I)
 HANGS = re.compile(r"\b(?:hang\w*|dangl\w*|stick\w*|poking) (?:\w+ ){0,2}(?:out )?(?:of|from) (?:his|her|your|their) mouth\b|\b(?:between|in) (?:his|her|your) (?:teeth|mouth)\b", re.I)
-WORDS = {"pizza slice": r"pizza|slice", "pizza": r"pizza|slice", "toast": r"toast|bread"}
+WORDS = {"pizza slice": r"pizza(?! (?:box|day|guy|place|man|delivery))|slice", "pizza": r"pizza|slice", "toast": r"toast|bread"}
 WHO = {"gus": r"\bgus\b|\byou\b|\byour\b"}
 BELLY = r"(?:belly|stomach|gut|tummy|waist)"
 GROWS = re.compile(rf"\b(?:rounder|fatter|chubbier|plumper|get(?:s|ting)? (?:\w+ )?(?:fat|round|chubby))\b|\b(?:round|bulging|swollen|growing|bloated|fat|big|bigger) (?:\w+ )?{BELLY}\b|\b{BELLY}\b(?: \w+)?(?: \w+)? (?:grow\w*|grew|swell\w*|bulg\w*|sticks? out|rounder|bigger|bloat\w*)\b", re.I)
@@ -39,6 +39,7 @@ def meant(x, world, place, after=None):
     for k in [k for k in perform.FOOD if (world.get(k) or {}).get("left", 1) < 1]:
         if world[k]["place"] != place or not about(k, x):           # nobody holds the crust through a hug and into the next scene
             world.pop(k)
+    stuck = {w["mouth"]: k for k, w in world.items() if k in perform.FOOD and w.get("mouth")}
     here, acts, cast, mouth = {c["who"] for c in x["cast"]}, [dict(a) for a in x.get("action") or []], [dict(c) for c in x["cast"]], {}
     told, own = words(x), f"{x.get('say') or ''} {x.get('deed') or ''}"
     hangs = HANGS.search(f"{own} {x.get('touch') or ''}")
@@ -63,6 +64,9 @@ def meant(x, world, place, after=None):
             if c.get("holds") in ("pizza slice", "cookie", "toast", "pizza") and "eat" in (c["does"], (c.get("next") or {}).get("does")):
                 mouth[c["who"]] = "pizza slice" if c["holds"] == "pizza" else c["holds"]
                 c.update(holds=None, does="stand", next=None)
+    for who, k in stuck.items():                                    # it still hangs there while she tells him off
+        if who in here and not mouth and not any(k in (a.get("what"), a.get("to")) for a in acts) and not hangs:
+            mouth[who] = k
     if acts == (x.get("action") or []) and not mouth:
         return x
     return dict(x, cast=cast, **({"action": acts} if acts else {}), **({"in_mouth": mouth} if mouth else {}))

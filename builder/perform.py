@@ -183,20 +183,21 @@ def offer(S, a, t, end, place):
     hand, t = action._ready(S, who, kind, t, end, place, x)
     k = action._side(S, who, x)
     plan = action.fit([("go", .5, .1, True), ("out", .4, .28, False), ("hold", .6, .3, False)], end - t)
-    stand = (x + k * (1.0 if not seated else 1.25), y - (.1 if not seated else .5))
+    far = .16 if hand == "both" and not seated else 0              # a cake in both hands is in the way: she leaned right into him (cartoon 69, shot 12)
+    stand = (x + k * (1.0 + far if not seated else 1.25), y - (.1 if not seated else .5))
     if S.wall and S.wall["kind"] == "door" and from_outside and not seated:      # in the open door from the start, the other one inside (cartoon 55, shot 6: Gus hid the boss)
         stand, S.wall["open"] = (S.wall["x"], action.WALL_Y - .12), 82
         x, y, k = round(S.wall["x"] + .95, 3), round(action.WALL_Y - .62, 3), -1
         S.cast[to]["at"], S.cast[who]["at"] = [x, y], list(stand)
         S.see += [(S.wall["x"] - .5, action.WALL_Y, 2.05), (S.wall["x"], action.WALL_Y, .1)]
-    at, low = t + plan["out"][1], .92 if seated else 1.12
+    at, low = t + plan["out"][1], .92 if seated else 1.12 if not far else round(1.06 * S.h(who), 3)
     S.beats(who)
     if S.cast[who]["does"] == "kneel" and abs(S.at(who)[0] - x) < 1.5:      # on their knees they beg from where they are (cartoon 48, shot 28)
         stand, low = S.at(who), .98
         S.go(who, [[0, *stand, action._yaw(stand, (x, y), 50)]])
     else:
         action._path(S, who, stand, action._yaw(stand, (x, y), 66), t, t + plan["out"][0] + .05, .6)
-    p = (x + k * .5, y - .22 - (.3 if seated else 0), low)
+    p = (x + k * (.5 + far), y - .22 - (.3 if seated else 0), low)
     if low == .98:
         p = (stand[0] - k * .36, stand[1] - .3, low)
     for i, s in enumerate(("R", "L") if hand == "both" else (hand,)):

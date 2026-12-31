@@ -1049,7 +1049,7 @@ def _after(a, world, pose, place, here):
         if what in perform.FOOD:
             world.pop(what, None)                                   # eaten
             if a.get("leaves"):                                     # or what he left of it (meals.py)
-                _entry(world, what, place, held=who, on=None, left=a["leaves"], all=a.get("all"))
+                _entry(world, what, place, held=who, on=None, left=a["leaves"], all=a.get("all"), mouth=(a.get("to") or who) if a.get("hangs") else None)
         else:
             _entry(world, what, place, held=who, on=None)
     elif do == "plant":
@@ -2202,6 +2202,9 @@ def put(S, a, t, end, place):
     if to in S.cast:
         return put_on(S, a, t, end, place)
     wide, deep, high, mid = (v * S.objects[kind]["size"] for v in size(kind))
+    was = (a.get("from") or {}).get(kind) or {}
+    if (S.objects[kind].get("fresh") or was.get("new") and was.get("spot") == to) and kind not in S.has.values() and who not in S.has and high < .7 and to not in S.objects:
+        _has(S, who, kind)                                          # he comes with it: he picked the stack up from where he put it (cartoon 69, shot 22)
     if to in S.objects and to not in WALLED or to in FURNITURE.get(place, {}):
         base = S.objects[to]["at"] if to in S.objects else FURNITURE[place][to]
         front = base[1] - size(to)[1] / 2

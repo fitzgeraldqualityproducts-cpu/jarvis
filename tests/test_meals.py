@@ -25,7 +25,7 @@ def drawn(x, place="kitchen", seconds=2.6):
 
 
 def thing(o, kind):
-    return next((q for q in o["objects"] if q["kind"] == kind), None)
+    return next((q for q in o.get("objects") or [] if q["kind"] == kind), None)
 
 
 def bites(o, kind):
@@ -145,3 +145,17 @@ def test_other_doors_and_boxes_stay_as_they_were(say):
     x, = carried(shot(say, [person("gus")]), place="living_room")
     assert not any(x.get(k) for k in ("walled", "locked", "banged"))
     assert blocked.WIDE == action.size("box wall")[0]
+
+
+def test_who_puts_a_stack_down_comes_with_it():
+    x, = carried(shot("and it's pizza day!", [person("worker", "left"), person("gus", "right")], "puts a tall stack of pizza boxes down in front of Gus", acts=[{"who": "worker", "do": "put", "what": "pizza boxes", "to": "middle"}],
+                      things=[{"kind": "pizza boxes", "spot": "middle"}]), place="office")
+    e = [q for q in thing(drawn(x, "office"), "pizza boxes")["events"]]
+    assert e[0]["do"] == "held" and e[0]["t"] == 0 and e[-1]["do"] == "rest"
+
+
+def test_the_slice_still_hangs_there_while_she_tells_him_off_and_pizza_day_isnt_about_it():
+    first = shot("and her pizza's hanging out of your mouth.", [person("gus")], "freezes with it hanging out of his mouth", acts=[dict(EAT, what="pizza")])
+    a, b, c = carried(first, shot("You do this every time, she says,", [person("wife", "left"), person("gus")], "points at his face", "the pizza slice in front of his face"), shot("and it's pizza day!", [person("gus")]))
+    assert thing(drawn(b), "pizza slice")["events"][0]["at"] == "mouth"
+    assert thing(drawn(c), "pizza slice") is None
