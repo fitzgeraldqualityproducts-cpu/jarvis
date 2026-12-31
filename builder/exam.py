@@ -18,7 +18,12 @@ some 36 and an hour and a half for a new cartoon. Its marks differ a little from
 planned before it and says nothing about a new action the planner has to choose: on 2026-12-28 a fix that added actions moved it by 5 shots of 126. With --fresh the cuts fall elsewhere each
 time, so only the counts are compared, not shot against shot, and its results are kept apart from the plain exam's (folder exam-fresh).
 
-    python -m builder.exam [folder] [--fresh] [--no-look] [--only 33,37]
+    python -m builder.exam [folder] [--fresh] [--no-look] [--only 33,37] [--twice]
+    python -m builder.exam --board [--fresh]
+
+THE SCOREBOARD (Connor's pick, 2026-12-30): every run with a look at all the cartoons is kept as one line in history.jsonl beside its results, with the day and the code it ran on, and --board
+prints them one under the other. A fix counts when the board goes up, not when one new cartoon with another story happened to come out better. --twice has the same pictures looked at a
+second time and says how many shots changed sides between the two looks: a difference between two runs that is no bigger than that is the look's own wobble, not a gain.
 
 Never run while a cartoon is being made: it uses Blender like a cartoon does."""
 import json
@@ -97,12 +102,74 @@ def judge(x, wrong="", fault="", failed=""):
     return {"performed": list(dict.fromkeys(undone)), "clean": list(dict.fromkeys(glitches))}
 
 
-def run(folder, only=None, look=True, beat=print, fresh=False):
+def commit():
+    """The code this runs on, as git names it, or ""."""
+    import subprocess
+    try:
+        return subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=Path(__file__).parent, capture_output=True, text=True, timeout=10).stdout.strip()
+    except Exception:
+        return ""
+
+
+def keep(folder, out, when=None):
+    """One line on the scoreboard for a whole run somebody looked at. Runs of some cartoons only, or without a look, would stand beside numbers they can't be held against."""
+    import datetime
+    if not out.get("looked") or out.get("only"):
+        return None
+    line = {"when": when or datetime.datetime.now().isoformat(timespec="minutes"), "commit": commit(), "fresh": bool(out.get("fresh")), "counts": out["counts"],
+            "left": sum("left" in r for r in out["rows"]), **({"wobble": out["wobble"]} if out.get("wobble") else {})}
+    with (Path(folder) / "history.jsonl").open("a", encoding="utf-8") as f:
+        f.write(json.dumps(line) + "\n")
+    return line
+
+
+def history(folder):
+    f = Path(folder) / "history.jsonl"
+    out = []
+    for row in f.read_text(encoding="utf-8").splitlines() if f.exists() else []:
+        try:
+            out.append(json.loads(row))
+        except ValueError:                                          # a line cut short by a crash doesn't hide the others
+            continue
+    return out
+
+
+def board(rows):
+    """The scoreboard in plain words: one run a line, oldest first, and what the last one did against the one before."""
+    if not rows:
+        return "No exam has been kept yet. Run: python -m builder.exam"
+    share = lambda c, k: f"{c[k][0]} of {c[k][1]}"      # noqa: E731
+    lines = ["SCOREBOARD" + (", planned afresh" if rows[-1].get("fresh") else "") + ": the same past cartoons after every change", ""]
+    for r in rows:
+        c = r["counts"]
+        lines.append(f"{r['when'][:16].replace('T', ' ')}  {r.get('commit') or '?':8}  nothing wrong {share(c, 'both'):11}  actions {share(c, 'performed'):10}  no glitch {share(c, 'clean'):11}  big jokes {share(c, 'big')}"
+                     + (f"  (the look's wobble: {r['wobble']['flipped']} of {r['wobble']['shots']} shots)" if r.get("wobble") else ""))
+    if len(rows) > 1:
+        a, b = rows[-2]["counts"], rows[-1]["counts"]
+        step = b["both"][0] - a["both"][0]
+        wobble = next((r["wobble"]["flipped"] for r in reversed(rows) if r.get("wobble")), None)
+        same = a["both"][1] == b["both"][1]
+        lines += ["", f"Last change: {'+' if step > 0 else ''}{step} shots with nothing wrong." + ("" if same else " The two runs didn't count the same shots, so that says little.")
+                  + (f" The look alone moves {wobble} shots between two looks at the same pictures, so " + ("that's a real step." if abs(step) > wobble else "that's within its wobble: not proven either way.") if wobble is not None and same else
+                     " How much the look wobbles hasn't been measured yet (--twice)." if same else "")]
+    return "\n".join(lines)
+
+
+def flips(first, second):
+    """How many shots change sides between two looks at the same pictures: {"flipped", "shots"}."""
+    passed = lambda r: not r["performed"] and not r["clean"]      # noqa: E731
+    a = {(r["case"], r["shot"]): passed(r) for r in first if "left" not in r}
+    b = {(r["case"], r["shot"]): passed(r) for r in second if "left" not in r}
+    both = a.keys() & b.keys()
+    return {"flipped": sum(a[k] != b[k] for k in both), "shots": len(both)}
+
+
+def run(folder, only=None, look=True, beat=print, fresh=False, twice=False):
     """Takes the exam. Returns {"rows": [...], "counts": {...}, "looked": bool} and writes it to folder/exam.json (the run before becomes exam-before.json)."""
     from builder import ask, make, preview
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
-    rows, sheets = [], []
+    rows, sheets, again_rows = [], [], []
     for name, script, seconds in cases(only):
         beat(f"Exam: {script['title']}")
         work = folder / name
@@ -118,9 +185,8 @@ def run(folder, only=None, look=True, beat=print, fresh=False):
         fixed, _ = make.rehearse([planned[i] for i in here], work)
         files, failed = preview.stills(fixed, work, beat)
         pictures = {n: f for n, f in enumerate(files, 1) if f}
-        wrong, faults = {}, {}
+        wrong, faults, numbers = {}, {}, sorted(pictures)
         if look:
-            numbers = sorted(pictures)
             for k in range(0, len(numbers), PART):
                 if not ask.room()[0]:
                     raise RuntimeError("today's Claude calls ran out in the middle of the exam: run it again tomorrow, or with --no-look")
@@ -129,6 +195,14 @@ def run(folder, only=None, look=True, beat=print, fresh=False):
                 wrong.update(w), faults.update(f)
         else:
             sheets += preview.sheets(pictures, folder, name)
+        wrong2, faults2 = {}, {}
+        if look and twice:                                          # the same pictures once more: what differs is the look, not the drawing
+            for k in range(0, len(numbers), PART):
+                if not ask.room()[0]:
+                    raise RuntimeError("today's Claude calls ran out in the middle of the second look: run it again tomorrow, without --twice if need be")
+                beat(f"Exam: looking at shots {k + 1} to {min(k + PART, len(numbers))} a second time")
+                w, _, f = preview.look(fixed, {n: pictures[n] for n in numbers[k:k + PART]}, work, f"exam-again-{k // PART + 1}")
+                wrong2.update(w), faults2.update(f)
         for i, x in enumerate(planned):
             row = {"case": name, "shot": i + 1, "say": x["say"], "asks": asks(x), "big": bool(x.get("big"))}
             if i in left:
@@ -137,11 +211,15 @@ def run(folder, only=None, look=True, beat=print, fresh=False):
             n = here.index(i) + 1
             found = judge(fixed[n - 1], wrong.get(n, ""), faults.get(n, ""), failed.get(n, ""))
             rows.append(dict(row, sheet=n, **found, asks=row["asks"] or bool(found["performed"])))
-    out = {"rows": rows, "counts": counts(rows), "looked": bool(look), "fresh": bool(fresh), "sheets": [str(f) for f in sheets]}
+            if look and twice:
+                again_rows.append(dict(row, **judge(fixed[n - 1], wrong2.get(n, ""), faults2.get(n, ""), failed.get(n, ""))))
+    out = {"rows": rows, "counts": counts(rows), "looked": bool(look), "fresh": bool(fresh), "sheets": [str(f) for f in sheets], **({"only": sorted(only)} if only else {}),
+           **({"wobble": flips(rows, again_rows)} if look and twice else {})}
     now, before = folder / "exam.json", folder / "exam-before.json"
     if now.exists():
         now.replace(before)
     now.write_text(json.dumps(out, indent=1), encoding="utf-8")
+    keep(folder, out)
     return out
 
 
@@ -199,17 +277,24 @@ def main(argv):
     args = [a for a in argv if not a.startswith("--")]
     only = argv[argv.index("--only") + 1].split(",") if "--only" in argv else None
     args = [a for a in args if not only or a != ",".join(only)]
+    fresh = "--fresh" in argv
+    folder = Path(args[0]) if args else data_dir("exam-fresh" if fresh else "exam")
+    if "--board" in argv:                                           # reads only: fine while a cartoon is being made
+        print(board(history(folder)))
+        return 0
     if db.one("SELECT id FROM videos WHERE state='making' LIMIT 1"):
         print("A cartoon is being made right now. The exam waits until it's done.")
         return 1
-    fresh = "--fresh" in argv
-    folder = Path(args[0]) if args else data_dir("exam-fresh" if fresh else "exam")
-    out = run(folder, only, "--no-look" not in argv, fresh=fresh)
+    out = run(folder, only, "--no-look" not in argv, fresh=fresh, twice="--twice" in argv)
     before = folder / "exam-before.json"
     was = json.loads(before.read_text(encoding="utf-8")) if before.exists() and not only else None
     text = told(out, was if was and was.get("looked", True) == out["looked"] and bool(was.get("fresh")) == fresh else None)
+    if out.get("wobble"):
+        text += f"\n\nTwo looks at the same pictures disagreed on {out['wobble']['flipped']} of {out['wobble']['shots']} shots."
     (folder / "exam.txt").write_text(text, encoding="utf-8")
     print(text)
+    if out["looked"] and not only:
+        print("\n" + board(history(folder)))
     return 0
 
 

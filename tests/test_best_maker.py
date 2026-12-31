@@ -1,0 +1,254 @@
+"""The ten picks of 2026-12-30: the scoreboard, small stories, captions off the action, a close look for what no repair mends, things that carry on, the pass rule, and fewer voice takes."""
+import json
+
+import pytest
+
+from builder import carryon, closeup, compose, db, delivery, exam, export, options, simple, stage, verdict, words
+
+
+@pytest.fixture(autouse=True)
+def fresh(tmp_path, monkeypatch):
+    monkeypatch.setenv("JARVIS_STUDIO_DATA", str(tmp_path))
+    db.reset_connections()
+    yield
+    db.reset_connections()
+
+
+def person(who, **kw):
+    return {"who": who, "spot": "middle", **kw}
+
+
+def row(case, shot, wrong=(), glitch=(), big=False, asks=True):
+    return {"case": case, "shot": shot, "say": "x", "asks": asks, "big": big, "performed": list(wrong), "clean": list(glitch)}
+
+
+# ---- the scoreboard
+def test_every_whole_exam_is_a_line_on_the_scoreboard(tmp_path):
+    rows = [row("a", 1), row("a", 2, ["no pour"]), row("a", 3, glitch=["cut off"])]
+    out = {"rows": rows, "counts": exam.counts(rows), "looked": True, "fresh": False}
+    assert exam.keep(tmp_path, out, "2026-12-30T10:00")["counts"]["both"] == [1, 3]
+    assert exam.keep(tmp_path, dict(out, looked=False)) is None                     # nobody looked: nothing to hold against the others
+    assert exam.keep(tmp_path, dict(out, only=["33"])) is None                      # some cartoons only
+    better = [row("a", 1), row("a", 2), row("a", 3)]
+    exam.keep(tmp_path, {"rows": better, "counts": exam.counts(better), "looked": True, "wobble": {"flipped": 1, "shots": 3}}, "2026-12-31T10:00")
+    (tmp_path / "history.jsonl").open("a").write("{cut short")
+    got = exam.history(tmp_path)
+    assert [r["counts"]["both"][0] for r in got] == [1, 3]
+    text = exam.board(got)
+    assert "+2 shots with nothing wrong" in text and "that's a real step" in text and "1 of 3" in text
+    assert "No exam has been kept yet" in exam.board([])
+
+
+def test_a_step_no_bigger_than_the_looks_wobble_proves_nothing():
+    a = {"when": "2026-12-30T10:00", "commit": "abc", "counts": {"shots": 10, "performed": [5, 8], "clean": [6, 10], "big": [1, 3], "both": [4, 10]}, "wobble": {"flipped": 3, "shots": 10}}
+    b = dict(a, when="2026-12-31T10:00", counts=dict(a["counts"], both=[6, 10]))
+    b.pop("wobble")
+    assert "within its wobble" in exam.board([a, b])
+    assert exam.flips([row("a", 1), row("a", 2, ["x"]), row("a", 3)], [row("a", 1, ["y"]), row("a", 2, ["x"]), row("a", 3)]) == {"flipped": 1, "shots": 3}
+
+
+# ---- small stories
+def test_a_story_has_gus_and_two_others_at_most():
+    crowded = "You tip the pizza guy by accident, so the mailman holds out his hand, your neighbor brings a bucket, and a builder carries you home to your wife."
+    assert simple.people(crowded) == ["mailman", "neighbor", "worker", "wife"]
+    assert "at most 2" in simple.story_problems(crowded)[0]
+    assert simple.story_problems("You nod at your neighbor, and the cop writes you a ticket.") == []
+    assert simple.crowded({"joke": "the boss, the cop and the mailman all want a hug", "steps": [], "ending": ""}) and not simple.crowded({"joke": "the boss wants a hug", "steps": ["the boss follows you"]})
+    options.save({"simple": 0})
+    assert simple.story_problems(crowded) == [] and simple.shot_words(6) == 6 and simple.plan_note() == ""
+    options.save({"simple": 1})
+    assert simple.shot_words(6) == 8 and "at most 2 other people" in simple.plan_note()
+
+
+def test_a_shot_never_stands_on_a_movement_that_reads_badly_alone():
+    shot = lambda *cast, **more: {"say": "x", "cast": list(cast), "things": [], **more}      # noqa: E731
+    script = {"scenes": [{"place": "street", "shots": [shot(person("gus", does="stomp")), shot(person("gus", does="wave")), shot(person("gus", does="kick"), action=[{"who": "gus", "do": "kick", "to": "door"}]),
+                                                       shot(person("gus", does="stand", next={"does": "flex"}))]}]}
+    got = simple.shot_problems(script)
+    assert len(got) == 2 and got[0].startswith('shot 1: "stomp"') and got[1].startswith('shot 4: "flex"')
+    many = {"scenes": [{"place": "street", "shots": [shot(*[person(w) for w in ("gus", "boss", "cop", "wife")])]}]}
+    assert "4 different people" in simple.shot_problems(many)[0]
+
+
+# ---- captions off the action
+def test_a_caption_leaves_its_line_only_for_what_the_shot_is_about():
+    assert words.line(None) == words.HOME and words.line({"faces": [(.2, .38)], "things": []}) == words.HOME
+    assert words.line({"faces": [(.2, .38)], "things": [(.58, .66)]}) == .735             # the key in her hand: the words go lower
+    assert words.line({"faces": [(.2, .38)], "things": [(.58, .8)]}) == .5                # a pizza box down to the hips: higher
+    assert words.line({"faces": [(.42, .58)], "things": [(.58, .8)]}) == words.HOME       # never onto a face
+    assert words.line({"faces": [], "things": [(.3, .31), (.675, .75)]}) == words.HOME     # a corner isn't worth wandering words
+
+
+def test_what_a_shot_is_about_comes_from_the_rehearsal():
+    shot = {"cast": [person("neighbor", holds="house key")], "things": [{"kind": "sign", "text": "YOU OWE $18", "spot": "left"}], "must": {"things": ["pizza"]}}
+    seen = {"neighbor": {"in": 1, "rows": [.2, .4]}, "gus": {"in": .1, "rows": [.3, .5]},
+            "": {"held neighbor house key": {"in": 1, "rows": [.6, .64]}, "thing sign": {"in": 1, "rows": [.5, .7]}, "thing couch": {"in": 1, "rows": [.4, .95]}, "thing lamp": {"in": 1, "rows": [.1, .3]}, "thing pizza": {"in": .1, "rows": [.6, .7]}}}
+    got = words.matter(shot, seen, [{"row": .61}, {"row": .7, "end": True}])
+    assert got["faces"] == [(.2, .4)] and sorted(got["things"]) == [(.5, .7), (.6, .64), (.61, .61)]
+
+
+def test_the_video_puts_each_phrase_on_its_shots_line_and_the_check_looks_there():
+    shots = [{"seconds": 2.0}, {"seconds": 1.5, "caption_y": .735}, {"seconds": 2.0}]
+    assert [compose.line_at(shots, t) for t in (0, 1.99, 2.0, 3.4, 3.5, 99)] == [compose.CAPTION_Y, compose.CAPTION_Y, .735, .735, compose.CAPTION_Y, compose.CAPTION_Y]
+    assert export.strip_of(shots)[0] == export.STRIP[0] and export.strip_of(shots)[1] > .8 and export.strip_of([{"seconds": 1}]) == export.STRIP
+    assert words.of({"caption_y": .735}) == .735 and words.of({"caption_y": .9}) == words.HOME and words.of({}) == words.HOME
+    options.save({"caption_moves": 0})
+    assert words.of({"caption_y": .735}) == words.HOME
+
+
+# ---- a close look
+def tidy(x, place="street", **more):
+    return dict(stage.tidy(x, place), say="x", **more)
+
+
+def test_a_close_look_is_the_note_or_the_face_of_whoever_it_happens_to():
+    sign = tidy({"cast": [person("gus"), person("mailman", spot="right")], "things": [{"kind": "sign", "spot": "left", "text": "YOU OWE $18"}], "camera": {"shot": "wide", "on": "gus"}})
+    near = closeup.plan(sign)
+    assert near["camera"]["shot"] == "thing" and near["camera"]["on"] == "left" and {c["who"] for c in near["cast"]} == {"gus", "mailman"}
+    assert closeup.plan(near) is not None and closeup.plan(near)["camera"]["shot"] == "close"      # it is a close look at the sign already: then a face
+    pour = tidy({"cast": [person("neighbor", spot="left", holds="bucket"), person("gus")], "action": [{"who": "neighbor", "do": "pour", "what": "bucket", "to": "gus"}], "camera": {"shot": "wide", "on": "neighbor"}})
+    near = closeup.plan(pour)
+    assert near["camera"] == {"shot": "close", "move": "push", "on": "gus", "from": "front"} and not near["action"] and all(c["does"] in closeup.CALM for c in near["cast"])
+    assert closeup.plan(near) is None and closeup.plan({"cast": [], "things": [], "say": "x"}) is None
+
+
+def test_broken_shots_without_a_better_plan_get_a_close_look():
+    pour = tidy({"cast": [person("neighbor", spot="left", holds="bucket"), person("gus")], "action": [{"who": "neighbor", "do": "pour", "what": "bucket", "to": "gus"}], "camera": {"shot": "wide", "on": "neighbor"}})
+    script = {"scenes": [{"place": "street", "night": False, "shots": [pour, json.loads(json.dumps(pour)), json.loads(json.dumps(pour)), tidy({"cast": [person("gus")], "camera": {"shot": "close", "on": "gus"}})]}]}
+    wrong, why, cause = {1: "the bucket never tips"}, {1: "the bucket never tips"}, {1: "acting"}
+    problems = [{"shot": 2, "level": "major", "what": "she never pours", "fault": "acting"}, {"shot": 3, "level": "major", "what": "the street should be a kitchen", "fault": "place"},
+                {"shot": 4, "level": "major", "what": "he never gasps", "fault": "acting"}]
+    new, refused, near = closeup.instead(script, None, wrong, why, cause, {1: "it's the same picture again"}, [2, 3, 4], problems)
+    assert near == [1, 2] and refused == {} and cause[2] == "acting" and 3 not in wrong and 4 not in wrong      # a wrong place isn't mended from nearer, and a close-up has nothing nearer
+    assert new["scenes"][0]["shots"][0]["camera"]["shot"] == "close" and script["scenes"][0]["shots"][0]["camera"]["shot"] == "wide"
+    again = closeup.instead(script, None, {1: "x"}, {1: "x"}, {1: "acting"}, {1: "same"}, [], [], {1: [new["scenes"][0]["shots"][0]]})
+    assert again[2] == [] and again[1] == {1: "same"}                                # tried already
+    options.save({"closeup": 0})
+    assert closeup.instead(script, None, {1: "x"}, {1: "x"}, {1: "acting"}, {1: "same"}, [2], problems)[2] == []
+
+
+# ---- things carry on
+def carried(place, *rows):
+    return stage.carry([{"place": place, "night": False, "shots": [dict(stage.tidy(x, place), say=say) for say, x in rows]}])[0]["shots"]
+
+
+def test_a_letter_that_leaves_a_hand_is_put_away_and_not_laid_on_the_lawn():
+    rows = (("the mailman hands you a letter", {"cast": [person("mailman", spot="left", holds="paper"), person("gus")], "action": [{"who": "mailman", "do": "give", "what": "paper", "to": "gus"}]}),
+            ("and holds out his hand", {"cast": [person("mailman", spot="left"), person("gus", holds="paper")]}),
+            ("so you pay him", {"cast": [person("gus", holds="money"), person("mailman", spot="left")]}), ("and he leaves", {"cast": [person("gus")]}))
+    after = carried("street", *rows)
+    assert [t["held"] for t in after[1].get("world") or [] if t["kind"] == "paper"] == ["gus"]
+    assert not [t for t in after[3].get("world") or [] if t["kind"] == "paper"]      # cartoon 67: it lay on the grass for the rest of the story
+    options.save({"carry_check": 0})
+    assert [t["spot"] for t in carried("street", *rows)[3].get("world") or [] if t["kind"] == "paper"] == ["floor"]
+
+
+def test_displaced_things_and_what_the_plan_is_told():
+    world = {"paper": {"kind": "paper", "held": "gus", "state": "whole"}, "bucket": {"kind": "bucket", "held": "gus", "state": "whole"}}
+    shot = {"say": "so you pay him"}
+    carryon.displaced(world, world["paper"], shot, "gus")
+    assert "paper" not in world and "slips" not in shot
+    carryon.displaced(world, world["bucket"], shot, "gus")
+    assert world["bucket"]["spot"] == "floor" and "no hand left for the bucket" in shot["slips"][0]
+    told = {"say": "you drop the bucket on the ground"}
+    world["bucket"].update(held="gus", spot=None)
+    carryon.displaced(world, world["bucket"], told, "gus")
+    assert "slips" not in told and carryon.small("house key") and not carryon.small("pizza")
+
+
+def test_somebody_who_jumps_across_the_place_is_told_to_the_planner():
+    shot = lambda spot, does="stand": {"say": "and he looks at you", "cast": [person("gus", spot=spot, does=does)], "things": []}      # noqa: E731
+    spots = stage.places()["street"]["spots"]
+    left, right = min(spots, key=lambda k: spots[k][0]), max(spots, key=lambda k: spots[k][0])
+    script = lambda *s: {"scenes": [{"place": "street", "night": False, "shots": [dict(stage.tidy(x, "street"), say=x["say"]) for x in s]}]}      # noqa: E731
+    assert any("nobody walks" in t for t in carryon.problems(script(shot(left), shot(right))))
+    assert carryon.problems(script(shot(left), shot(right, "walk"))) == [] and carryon.problems(script(shot(left), shot(left))) == []
+    options.save({"carry_check": 0})
+    assert carryon.problems(script(shot(left), shot(right))) == []
+
+
+# ---- the pass rule
+def test_eight_of_ten_shots_and_most_big_jokes_pass():
+    r = lambda good, shots, shown, jokes: {"shots": shots, "passed": good, "jokes": jokes, "jokes_shown": shown, "looked": 40}      # noqa: E731
+    assert verdict.passes(r(34, 42, 6, 9))[0] and "34 of 42 shots" in verdict.passes(r(34, 42, 6, 9))[1]
+    assert not verdict.passes(r(33, 42, 9, 9))[0]                                     # 79%
+    assert not verdict.passes(r(40, 42, 4, 9))[0] and not verdict.passes(r(40, 42, 5, 10))[0] and verdict.passes(r(40, 42, 6, 10))[0]
+    assert not verdict.passes(r(40, 42, 1, 2))[0] and verdict.passes(r(40, 42, 0, 0))[0]
+    assert not verdict.passes(r(42, 42, 9, 9), film_ok=False)[0] and not verdict.passes({"shots": 0})[0]
+
+
+def test_two_passes_in_a_row_switch_a_stopped_channel_back_on_once():
+    pid = db.insert("projects", name="Gus", running="stopped", sample_ok=1)
+    made = lambda passed: db.insert("videos", project_id=pid, key=f"k{passed}{db.one('SELECT COUNT(*) n FROM videos')['n']}", state="ready" if passed else "held", title="t", meta=json.dumps({"verdict": {"passed": passed}}))      # noqa: E731
+    a = made(True)
+    assert not verdict.restart(pid, a)
+    made(False)
+    b = made(True)
+    assert not verdict.restart(pid, b)                                                # one held between them
+    c = made(True)
+    assert verdict.restart(pid, c) and db.project(pid)["running"] == "on"
+    db.update("projects", pid, running="stopped")                                     # Connor stops it: the same two passes don't start it again
+    assert not verdict.restart(pid, c)
+    d, e = made(True), made(True)
+    assert d and verdict.restart(pid, e)
+
+
+# ---- the voice
+def test_only_lines_whose_first_take_leaves_something_to_wish_for_are_said_again():
+    line = {"text": "so you smile and pay him from your savings", "pitch": 0, "tempo": 1}
+    good = {"faults": [], "bad": 0.0, "pace": 3.35, "pitch": 5.0, "hz": 150.0, "end": 0, "unclear": 0}
+    assert delivery.weak([good, good, good], [line] * 3) == []
+    assert delivery.weak([good, dict(good, faults=["rushed"], bad=1.4), good, dict(good, unclear=1)], [line] * 4) == [1, 3]
+    assert delivery.weak([good, dict(good, hz=300.0), good], [line] * 3) == [0, 1, 2]      # an octave up: either neighbour may be the one that's off
+    assert delivery.weak([dict(good, hz=0)], [line]) == [0]
+
+
+def test_a_shot_between_two_moved_captions_goes_along_unless_a_face_is_there():
+    from builder import words
+    low, free, face = {"things": [(.56, .66)], "faces": []}, None, {"things": [], "faces": [(.68, .8)]}
+    assert words.lines([low, free, free, low]) == [.735] * 4
+    assert words.lines([low, free, free, free, low])[1:4] == [words.HOME] * 3
+    assert words.lines([low, face, low])[1] == words.HOME
+    assert words.lines([free, low, free]) == [words.HOME, .735, words.HOME]
+
+
+# ---- the views from TikTok
+def test_tiktok_is_never_asked_while_it_is_not_connected(monkeypatch):
+    from builder import tiktok
+    monkeypatch.setattr(tiktok, "SEND", lambda *a: pytest.fail("asked TikTok"))
+    assert not tiktok.connected() and tiktok.daily() is False
+
+
+def test_views_from_tiktok_land_on_the_cartoon_with_that_caption(monkeypatch):
+    from builder import tiktok
+    pid = db.insert("projects", name="Gus")
+    script = lambda t: json.dumps({"title": t, "caption": t + " and nobody saw it coming", "hashtags": ["gus", "fyp"]})      # noqa: E731
+    a = db.insert("videos", project_id=pid, key="a", state="ready", title="x", script=script("You Tipped the Pizza Guy $900 by Accident"))
+    b = db.insert("videos", project_id=pid, key="b", state="held", title="y", script=script("You Hold the Door for One Person"))
+    asked = []
+
+    def send(url, data, headers):
+        asked.append(url)
+        if "oauth" in url:
+            assert data["grant_type"] in ("authorization_code", "refresh_token")
+            return {"access_token": "act.1", "expires_in": 86400, "refresh_token": "rft.1", "open_id": "me"}
+        assert headers["Authorization"] == "Bearer act.1" and "view_count" in url
+        return {"data": {"videos": [{"id": "7", "video_description": "You Tipped the Pizza Guy $900 by Accident and nobody saw it coming #gus #fyp", "view_count": 1234, "like_count": 50},
+                                    {"id": "8", "video_description": "my dog at the lake", "view_count": 99}], "has_more": False, "cursor": 0}, "error": {"code": "ok", "message": ""}}
+    monkeypatch.setattr(tiktok, "SEND", send)
+    tiktok.finish("key", "secret", "code", "v" * 50)
+    assert tiktok.connected() and tiktok.daily() is True
+    assert (db.video(a)["state"], db.video(a)["views"], db.video(a)["meta"]["tiktok"]["likes"]) == ("posted", 1234, 50)
+    assert (db.video(b)["state"], db.video(b)["views"]) == ("held", None)             # not on TikTok: left as it was
+    n = len(asked)
+    assert tiktok.daily() is False and len(asked) == n                                  # once a day
+    assert tiktok.challenge("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" and "code_challenge_method=S256" in tiktok.link("k", "abc", "s")
+
+
+def test_a_tiktok_that_says_no_changes_nothing(monkeypatch):
+    from builder import tiktok
+    db.put("tiktok", {"client_key": "k", "client_secret": "s", "refresh_token": "r", "access_token": "a", "until": 9e12})
+    monkeypatch.setattr(tiktok, "SEND", lambda *a: {"error": {"code": "scope_not_authorized", "message": "no"}})
+    assert tiktok.daily() is True                                                       # tried, logged, nothing raised
+    with pytest.raises(tiktok.TikTokError):
+        tiktok.videos()

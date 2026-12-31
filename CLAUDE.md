@@ -61,6 +61,38 @@ Test Short: `python -m studio test` (pauses, renders, holds it as "TEST SHORT", 
 - Use Jarvis's own status endpoint, logs or DB as the source of truth for pipeline state
   (`python -m studio status`, `/studio/state`, `jarvis.log`).
 
+## Cartoons (`builder/`, the "Gus" TikTok cartoons)
+What it is: stories written by Claude, drawn in Blender (clay look, 1080x1920), voiced, captioned, checked, then
+held or made ready. Posting to TikTok is by hand. Nothing here uploads to YouTube.
+- Order of work: `write.py` (ideas, three storylines, story, shot plan) -> `make.py` (voice, timeline, rehearsal
+  through the camera, test pictures, drawing, sound, `compose.py` captions) -> `worker.py` (`export.verify`,
+  last look, repairs, pass or hold). Switches are in `builder/options.py` (stored in the cartoon database).
+- Where the cartoons are made: one computer only (since 2026-12-29 the second PC, "saucepcnew"; `move.py`).
+  One thread owns that PC and makes the test cartoons. Any other thread asks it before using the PC or its
+  daily Claude calls, and before merging: a merge installs itself and must never land in the middle of a cartoon.
+- One thread at a time changes how cartoons are drawn. A second thread hands its findings over instead of
+  editing the same files (`action.py`, `perform.py`, `stage.py`, `relations.py` change most often).
+- A fix counts when the scoreboard goes up, not when one new cartoon with another story came out better:
+  `python -m builder.exam --fresh` re-plans and looks at the same past stories (about 15 Claude calls, on the
+  cartoon PC, never while a cartoon is being made); `--twice` shows how much two looks at the same pictures
+  disagree; `python -m builder.exam --board` only prints the kept results (no calls, always safe).
+- Pass mark (Connor, 2026-12-30): 8 of 10 shots right and more than half the big jokes clear (`verdict.py`).
+  Below it a cartoon is held. New cartoons stay held for Connor to see unless he says otherwise.
+- Stories stay small on purpose (`simple.py`): at most 3 people, moves from the tested set (`stock.py`,
+  `tryout.py`). Don't add a new rule file for one story's action; add the action to the tested set or write
+  the story without it.
+- What carries on between shots is kept in each shot's `world` list and the existing records (`goeson.py`,
+  `stays.py`, `having.py`, `hauling.py`, `labels.py`, `meals.py`, `blocked.py`, `carryon.py`). Extend those;
+  don't start a second record.
+- Trying drawings without the PC or any Claude call: `python -m builder.tryout <folder> [names]` draws hands-on
+  actions, `python -m builder.stock <folder>` the solo moves. In a cloud box: `python3 -m venv /tmp/bl`,
+  `pip install bpy numpy opencv-python-headless` there, make `tools/blender/bin/python` a two-line `sh` script
+  that execs `/tmp/bl/bin/python` (a symlink loses the venv), write the bpy version into
+  `tools/blender/ready.txt`, and set `JARVIS_STUDIO_DATA` to a scratch folder. Things a PC has learned to draw
+  only exist in that PC's database.
+- TikTok views (`tiktok.py`) are read once a day only after Connor ran "Connect TikTok" with his own free
+  developer app. Reading only; keys live in the cartoon database on that computer, never in the code.
+
 ## Shipping
 - Anything merged to `main` installs itself on both computers (`updater.py`, with a self-check and
   rollback). Treat every merge as a release. Work on a branch and open a PR; never push to `main`.

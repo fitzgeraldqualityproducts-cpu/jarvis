@@ -12,7 +12,7 @@ import difflib
 import json
 import re
 
-from builder import acting, action, artist, ask, beats, blueprint, concept, continuity, db, diagnose, drawable, examples, feel, jokes, learn, listener, noises, original, showable, stage
+from builder import acting, action, artist, ask, beats, blueprint, carryon, concept, continuity, db, diagnose, drawable, examples, feel, jokes, learn, listener, noises, original, showable, simple, stage
 from studio.jobs import Permanent, Transient
 
 IDEAS = 10
@@ -142,7 +142,7 @@ IDEA: {idea}
 Its angle is only a first thought. Keep the opening mistake and drop the rest if you find something funnier.
 
 {formula}
-
+{simple}
 Sketch THREE storylines for this idea. Don't write the script yet. For each one, find the ENDING first: one last moment that turns the
 story around, that nobody sees coming, and that makes sense because of something planted early on. Then find the steps that lead there,
 three or four: gus's fix, and how that fix makes the SAME problem bigger. One step is one event, not three. Nobody turns up out of nowhere, and the last step is the worst.
@@ -191,6 +191,7 @@ IDEA: {idea}
 Only the words now: one spoken text of about {words} words. The pictures are planned later, but only this can be drawn (with
 what the last lines of it allow), so let what happens fit it:
 {menu}
+{simple}
 A name in brackets behind a step is the picture it was planned with: tell exactly that event, in your own words, and never say the name itself.
 
 Told to "you", who is gus. No slurs, nothing sexual, nothing cruel about real people or groups, no minors, no instructions for anything dangerous.
@@ -341,7 +342,7 @@ def _taken(project_id, video_id, dropped=()):
 def plan(p, idea, video_id, dropped=()):
     """{"lines": storylines, best first, "why"}: three ways to tell the idea, sketched ending first, in one call. {} when nothing
     usable came back: the script is then written straight from the idea."""
-    ans = ask.data(PLAN_PROMPT.format(channel=concept.text(p), brief=blueprint.story_brief(p["blueprint"]), formula=FORMULA + "\n" + ONE, learned=_learned(p) + learn.for_writer(p["id"]),
+    ans = ask.data(PLAN_PROMPT.format(channel=concept.text(p), brief=blueprint.story_brief(p["blueprint"]), formula=FORMULA + "\n" + ONE, simple=simple.plan_note(), learned=_learned(p) + learn.for_writer(p["id"]),
                                       idea=_idea(idea), menu=stage.menu(new=True), taken=_taken(p["id"], video_id, dropped)), "story plan", model=MODEL)
     ans = ans if isinstance(ans, dict) else {}
     lines = []
@@ -366,6 +367,8 @@ def plan(p, idea, video_id, dropped=()):
     # pointed at the weakest storyline while its reason praised the best one.
     rated = lambda x: 2 * x["scores"]["funny"] + x["scores"]["surprise"] + 2 * x["scores"]["logic"] if x["scores"] else 0      # noqa: E731
     lines = [dict(x, weak=True) if not holds(x) else x for x in lines]
+    if not all(simple.crowded(x) for x in lines):                   # too many people to draw well: only when nothing else came back
+        lines = [dict(x, weak=True, crowded=True) if simple.crowded(x) else x for x in lines]
     return {"lines": sorted(lines, key=lambda x: (bool(x.get("weak")), -rated(x)))[:3]}
 
 
@@ -667,7 +670,7 @@ def story_problems(project, title, text, video_id=None, most=LONGEST):
         out.append("it says the same sentence twice")
     if any(original.shared(text, story) > original.MOST_SHARED or len(original.longest_run(text, story).split()) >= EXAMPLE_RUN for _, story in examples.STORIES):
         out.append("it uses the words of an example story; tell your own")
-    return out + original.problems(project["id"], first, text, video_id)
+    return out + simple.story_problems(text) + original.problems(project["id"], first, text, video_id)
 
 
 def shot_problems(project, script):
@@ -685,12 +688,12 @@ def shot_problems(project, script):
         for x in s["shots"]:
             secs = len(x["say"].split()) / p["pace"]
             if secs > longest:
-                out.append(f"one shot in scene {i} lasts about {secs:.0f} s (\"{x['say'][:50]}...\"); cut it into shots of about {SHOT_WORDS} words")
+                out.append(f"one shot in scene {i} lasts about {secs:.0f} s (\"{x['say'][:50]}...\"); cut it into shots of about {simple.shot_words(SHOT_WORDS)} words")
             t = stage.text(x)
             if t == last:
                 out.append(f"scene {i} shows the same picture twice in a row ({t[:60]})")
             last = t
-    return out + acting.problems(script)
+    return out + acting.problems(script) + simple.shot_problems(script)
 
 
 HANGING = set("a an the your his her their my its and so but because until or if that which who of to in on at for from with into you he she it they "
@@ -736,14 +739,14 @@ def shots(p, title, story, plot, beat=lambda s: None, video_id=None, moments=(),
     for turn in range(2):
         beat("Planning the pictures")
         new = learn_new and not turn and artist.spare(LEFT)    # the second plan makes do with what there is by then
-        ans = ask.data(SHOTS_PROMPT.format(story=story, menu=stage.menu(new=new), shot_words=SHOT_WORDS, fix=fix, action=action.JSON, noises=noises.menu(), feels="; ".join(f"{k} ({v[0]})" for k, v in feel.FEELS.items()),
+        ans = ask.data(SHOTS_PROMPT.format(story=story, menu=stage.menu(new=new), shot_words=simple.shot_words(SHOT_WORDS), fix=fix, action=action.JSON, noises=noises.menu(), feels="; ".join(f"{k} ({v[0]})" for k, v in feel.FEELS.items()),
                                            gag=f"\nTHE RUNNING GAG, in nearly every scene if the story still has it: {gag}\n" if gag else "", learned=beats.told(sheet) + drawable.told(moments) + learn.for_planner(p["id"]),
                                            new=",\n" + artist.NEW_JSON + " (only what your shots use and the lists lack; empty when nothing is)" if new else ""), "shot plan", model=MODEL)
         cannot = artist.from_script(ans, video_id, beat, LEFT) if new else []
         got, put = drawable.into_shots(fitted(story, dict(tidy(diagnose.renamed(ans, ans["new"]) if isinstance(ans, dict) and isinstance(ans.get("new"), list) else ans), title=title)), moments)
         got, _ = drawable.roomy(acting.mended(got))
         got = continuity.settled(beats.mended(beats.into(got, sheet), sheet), sheet)
-        notes = [f"\"{n}\" couldn't be drawn; show that moment with what's on the lists" for n in cannot] + beats.problems(got, sheet) + shot_problems(p, got)
+        notes = [f"\"{n}\" couldn't be drawn; show that moment with what's on the lists" for n in cannot] + beats.problems(got, sheet) + shot_problems(p, got) + carryon.problems(got)
         if best is None or len(notes) < len(bad):
             best, bad = got, notes
         if not bad:
@@ -1000,7 +1003,7 @@ def _story(video_id, p, idea, plot, draft, notes, verdict, tries, turn, beat):
                        + "\n- ".join(notes) + (coach(tries, verdict) if stuck else ""))
             ans = ask.data(STORY_PROMPT.format(
                 channel=concept.text(p), brief=blueprint.story_brief(bp), learned=_learned(p) + learn.for_writer(p["id"]), idea=_idea(idea),
-                worn=worn_text(old), plan=planned(plot, stuck), menu=stage.menu(new=True), flow=HOUSE, liked=example, openings=OPENINGS, words=blueprint.numbers(bp)["words"], fix=fix), "story", model=MODEL)
+                worn=worn_text(old), plan=planned(plot, stuck), simple=simple.story_note(), menu=stage.menu(new=True), flow=HOUSE, liked=example, openings=OPENINGS, words=blueprint.numbers(bp)["words"], fix=fix), "story", model=MODEL)
             story = " ".join(str((ans if isinstance(ans, dict) else {}).get("story") or "").split())
             if not story:
                 raise Transient("the story came back empty")

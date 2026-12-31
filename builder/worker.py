@@ -11,7 +11,7 @@ import threading
 import time
 import uuid
 
-from builder import artist, ask, blender, check, clock, compose, concept, cover, db, diagnose, export, learn, make, options, quality, showable, stage, statusfile, video_dir, write
+from builder import artist, ask, blender, check, clock, compose, concept, cover, db, diagnose, export, learn, make, options, quality, showable, stage, statusfile, verdict, video_dir, write
 
 TRIES = 4
 WAITS = (60, 600, 3600)
@@ -249,16 +249,26 @@ def _step(vid, beat):
             bad = film["problems"]
         notes = bad + [f"shot {p['shot']}: {p['what']}" for p in (seen or {}).get("problems", []) if p["level"] == "major"]
         ok = not bad and bool(seen) and seen["ok"]
+        told = None
+        try:
+            told = quality.told(quality.report(vid))
+        except Exception as e:                                 # the video is finished either way
+            db.log(f"No report on \"{v['title']}\": {type(e).__name__}: {e}", v["project_id"])
+        ruled = verdict.decide(vid, not bad) if seen and told else None      # 8 of 10 shots and most big jokes (Connor, 2026-12-30): nobody has to decide a held one
+        ok = ok or bool(ruled and ruled[0])
         db.update("videos", vid, state="ready" if ok else "held", checks=notes, note=None, error=None)
         handover(vid)
         shutil.rmtree(folder / "drawn", ignore_errors=True)    # pictures of earlier tries: nothing goes back to them now
-        try:
-            db.log(f"Report on \"{v['title']}\": " + quality.told(quality.report(vid)), v["project_id"])
-        except Exception as e:                                 # the video is finished either way
-            db.log(f"No report on \"{v['title']}\": {type(e).__name__}: {e}", v["project_id"])
+        if told:
+            db.log(f"Report on \"{v['title']}\": " + told, v["project_id"])
         title = v["title"] or "The new video"
-        db.log(f"\"{title}\" is ready to post on TikTok." if ok else f"\"{title}\" is finished, but have a look at it first: " + "; ".join(notes)[:200],
-               v["project_id"], "tell")
+        if ruled:
+            db.log(f"\"{title}\" passed the check and is ready to post on TikTok: {ruled[1]}." if ok else f"\"{title}\" is finished but didn't pass, so it isn't for posting and I'm moving on to the next idea: {ruled[1]}.", v["project_id"], "tell")
+            if ok:
+                verdict.restart(v["project_id"], vid)
+        else:
+            db.log(f"\"{title}\" is ready to post on TikTok." if ok else f"\"{title}\" is finished, but have a look at it first: " + "; ".join(notes)[:200],
+                   v["project_id"], "tell")
 
 
 def _dropped(vid, why):
@@ -430,6 +440,20 @@ def _repair(vid, v, seen, beat):
                 small = diagnose.confined(cause[n], was, a["shots"][i])
                 a["shots"][i] = a["shots"][i] if quality.same(was, small) else small
         script, refused = _better(vid, v, script, wrong, beat, {int(n): x for n, x in (fixed.get("plans") or {}).items()})
+    if v["script"].get("scenes"):                              # where nothing better was found, and for broken shots without a turn: a close look at what can be shown (closeup.py)
+        from builder import closeup
+        had, given = bool(script and script.get("scenes")), script
+        try:
+            script, refused, near = closeup.instead(v["script"], script, wrong, why, cause, refused, left, seen.get("problems"), {int(n): x for n, x in (fixed.get("plans") or {}).items()})
+        except Exception as e:                                 # a bonus on top of a bonus
+            near, script = [], given
+            db.log(f"No close looks for the broken shots: {type(e).__name__}: {e}", v["project_id"])
+        if near and not had:                                   # no new plans came back at all: only the close looks are drawn
+            refused = {**refused, **{n: "no new picture was found" for n in wrong if n not in near}}
+        elif not had:
+            script = given
+        if near:
+            db.log("A close look instead, for " + ", ".join(f"shot {n}" for n in near) + ": the action itself couldn't be shown any better.", v["project_id"])
     listed = [quality.note(shot(v["script"], n), n, turn + 1, why[n], cause[n], wrong[n], shot(script, n) if script and n not in refused else None, refused.get(n) if script else "no new picture was found") for n in sorted(wrong)] if v["script"].get("scenes") else []
     mine = [n for n in sorted(wrong) if n not in refused] if script else []
     kept = quality.keep(folder, mine) if mine else []
@@ -615,6 +639,11 @@ def tick():
         learn.weekly()
     except Exception as e:                                     # a note is never worth stopping a cartoon for
         db.log(f"The weekly cartoon note didn't get written: {type(e).__name__}: {e}")
+    try:
+        from builder import tiktok
+        tiktok.daily()                                         # the views of posted cartoons, once a day and only when Connor connected TikTok
+    except Exception as e:
+        db.log(f"The TikTok views weren't read: {type(e).__name__}: {e}")
     if db.get("paused"):
         return False
     if not db.one(f"SELECT 1 FROM videos WHERE state IN {ACTIVE}"):

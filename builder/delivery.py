@@ -193,6 +193,26 @@ def choose(takes, lines):
     return out[::-1]
 
 
+GOOD = .6                         # a first take that is this near to what its line asks for, clear in every word and no leap away from the line before it, is kept as it is
+
+
+def weak(first, lines):
+    """The lines whose first take leaves something to wish for: [numbers from 0]. first = what heard() said about every line's first take (with "unclear" from the listening).
+    Every line used to be recorded three times, a quarter of a cartoon's minutes; a take that is already right gains nothing from two more (Connor's pick, 2026-12-30)."""
+    hz = [r["hz"] for r in first if r["hz"]]
+    middle = float(np.median(hz)) if hz else 150.0
+    out, before = [], None
+    for i, (r, line) in enumerate(zip(first, lines)):
+        cost, at = _cost(r, line, middle)
+        leap = before is not None and r["hz"] and abs(at - before) > LEAP
+        if r["faults"] or r.get("unclear") or cost > GOOD or leap or not r["hz"]:
+            out.append(i)
+            if leap and i and i - 1 not in out:                      # either of the two may be the one that is off
+                out.append(i - 1)
+        before = at if r["hz"] else before
+    return sorted(out)
+
+
 def tempo(r, line):
     """How much faster (over 1) or slower to play a line: what its feeling asks for. Only a take that came out far too fast or slow for that is
     brought back, to the edge of what is still natural."""
