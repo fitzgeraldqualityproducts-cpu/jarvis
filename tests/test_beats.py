@@ -174,7 +174,7 @@ def test_two_phones_in_one_call_and_one_comes_out_of_the_pocket():
     x = carried(script(("street", [x])))[0]
     o = stage.order(x, "street", True, 2.6, "x")
     gus, boss = (next(c for c in o["cast"] if c["who"] == w) for w in ("gus", "boss"))
-    assert boss["phone"] and boss["holds"] == {"phone": "R"}
+    assert boss["phone"] and boss["holds"] == {"phone": "L"}, "he looks to the left: the ear on our side"
     low = min(row[1]["b"][2] if "b" in row[1] else 9 for row in gus["beats"]["R"] if isinstance(row[1], dict))
     assert low > .5 and "stool" not in [k["kind"] for k in o["objects"]] and abs(gus["at"][0] - boss["at"][0]) < 1.9
 

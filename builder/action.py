@@ -1693,6 +1693,7 @@ def direct(order, shot, seconds, spots, place):
     _camera(S, order, dict(shot, fix={}, view=None) if shot.get("street_clock") else shot, acts, place)
     aimed.framed(S, order, shot)
     goeson.framed(S, order, shot)
+    openhand.framed(S, order, shot)
     blocked.framed(S, order, shot, acts)
     return order
 
@@ -3725,8 +3726,8 @@ def _camera(S, order, shot, acts, place):
     if fix.get("lift"):                                             # measured in the rehearsal: it's still under the caption
         on[2] = round(on[2] - max(-.14, min(.14, fix["lift"])) * dist * 2 * HIGH, 3)
     order["camera"] = {"shot": "act", "move": move, "on": on, "angle": angle, "back": round(min(6.2, dist * (1.07 if move == "push" else 1)), 3), "side": fix.get("slide", 0), "past": None, "to": None, "level": 0, "hand": 0, "over": cam.get("over", 0), "up": 0, **({"above": S.above} if S.above else {})}
-    x = on[0]                                                       # what stands between the camera and the action goes
-    order["props"] = [p for p in order["props"] if p.get("face") or p.get("wear") or p["kind"] in ("flood", "papers", "ducks", "smoke", "fire", "stain", "splash", "jet", "hole", "mosquito") or p.get("ring") or p.get("comes") or p["kind"] in SIZES and p["at"][2] < .6 and size(p["kind"])[2] * p.get("size", 1) < .6 or not (p["at"][1] < y0 - .1 and abs(p["at"][0] - x) < (x1 - x0) / 2 + .3)]
+    x, shown = on[0], set((shot.get("must") or {}).get("things") or [])      # what stands between the camera and the action goes, but not the note on the coffee table that the words are about (scoreboard 5, cartoon 33, shot 9)
+    order["props"] = [p for p in order["props"] if p["kind"] in shown and p["kind"] in SIZES and .3 < p["at"][2] < .9 and size(p["kind"])[2] < .6 or p.get("face") or p.get("wear") or p["kind"] in ("flood", "papers", "ducks", "smoke", "fire", "stain", "splash", "jet", "hole", "mosquito") or p.get("ring") or p.get("comes") or p["kind"] in SIZES and p["at"][2] < .6 and size(p["kind"])[2] * p.get("size", 1) < .6 or not (p["at"][1] < y0 - .1 and abs(p["at"][0] - x) < (x1 - x0) / 2 + .3)]
 
 
 # ------------------------------------------------------------------------------------------ in words, and checked
