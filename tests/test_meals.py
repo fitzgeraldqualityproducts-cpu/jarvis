@@ -125,7 +125,7 @@ def test_a_wall_of_boxes_stands_in_front_of_the_door_until_it_comes_down():
         w = thing(o, "box wall")
         assert o["wall"]["kind"] == "door" and w["at"][0] == o["wall"]["x"] and w["at"][1] < action.WALL_Y and not any(p["kind"] in ("boxes", "box wall") for p in o["props"])
         assert abs(o["cast"][0]["at"][0] - w["at"][0]) > .6 or o["cast"][0]["at"][1] < .2
-    assert thing(drawn(c, "living_room"), "box wall") is None
+    assert any(e["do"] == "tip" for e in thing(drawn(c, "living_room"), "box wall")["events"]) and not c.get("walled")      # it comes down in front of us, and isn't simply gone
 
 
 def test_birthday_boxes_are_presents():
