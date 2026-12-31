@@ -273,8 +273,9 @@ def _lands(S, a):
 def framed(S, order, shot):
     """A nod is what this shot is about: near enough to see the head go down."""
     who, cam = shot.get("nods"), order["camera"]
-    if who not in S.cast:
-        return
+    from builder import stage
+    if who not in S.cast or cam["shot"] == "far" and any(p["kind"] in stage.BIG for p in order["props"]):
+        return                                                      # from near, the camera stood inside the truck he nods from (cartoon 66, shot 21)
     c = S.cast[who]
     seat = (c.get("beats") or {}).get("seat")
     if seat and any(a["do"] == "land on" and a.get("to") == who for a in shot.get("action") or []):

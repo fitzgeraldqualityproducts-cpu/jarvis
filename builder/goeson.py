@@ -44,8 +44,17 @@ def on_the_floor(x, by, before, doer, acts):
     return True
 
 
+def _at_the_wheel(x):
+    """Whoever drives the truck through the wall sits in it: he stood in the room before it came (cartoon 66, shot 22)."""
+    who = x.get("doer")
+    if who not in [c["who"] for c in x["cast"]] or not re.search(r"\bdriv(?:es?|ing)\b|\bsteers?\b|\bat the wheel\b", x.get("deed") or "", re.I):
+        return x
+    return dict(x, action=[dict(a, who=who) if a["do"] == "drive through" and a.get("what") and not a.get("who") and not a.get("kept") else a for a in x.get("action") or []])
+
+
 def meant(x):
     """One shot, last of all: who winds the bandage, and the shrug of somebody who is being hugged."""
+    x = _at_the_wheel(x)
     here, acts, more = {c["who"] for c in x["cast"]}, x.get("action") or [], {}
     say, deed = x.get("say") or "", x.get("deed") or ""
     if len(here) == 2 and WINDS.search(say) and not re.search(r"\b(?:yourself|himself|herself)\b", say, re.I):

@@ -1371,7 +1371,7 @@ def direct(order, shot, seconds, spots, place):
     acts, world = shot.get("action") or [], [dict(w) for w in shot.get("world") or []]
     calling = {c["who"] for c in order["cast"] if c.get("phone")}
     world = [w for w in world if not (w["kind"] == "phone" and w.get("held") in calling)]      # it's at their ear, drawn with them
-    from builder import acted, aimed, events, gestures, goeson, hauling, having, lasting, stays
+    from builder import acted, aimed, events, gestures, goeson, hauling, having, lasting, stage, stays
     if not acts and not world and not shot.get("stoop") and not any(shot.get(k) for k in events.MARKS):
         return order
     S = _Scene(order, shot, seconds, place)
@@ -1409,6 +1409,9 @@ def direct(order, shot, seconds, spots, place):
     porch = place == "street" and re.search(r"\b(porch|doorstep|front door|front steps)\b", shot["say"], re.I) and any(a["do"] in ("push", "kick", "throw", "drag") for a in acts if not a.get("kept"))
     if porch and not on_wall:
         on_wall = "door"
+    if on_wall and place == "street" and not any(not a.get("kept") and {a.get("what"), a.get("to")} & set(WALLED) for a in acts) and any(p["kind"] in stage.BIG and p["at"][1] < 0 for p in order["props"]):
+        on_wall = None                                              # it's about what is on the road: right in front of the door the camera stood inside the truck, and the shot was one blue wall (cartoon 66, shot 21)
+        world = [w for w in world if w["kind"] not in WALLED and w.get("on") not in WALLED]
     if on_wall:
         lead = S.cast.get(doing[0]) if doing else next(iter(S.cast.values()), None)
         S.wall = {"kind": on_wall, "x": .3 if not lead or lead["at"][0] <= .3 else -.3, "open": next((w.get("open", 0) for w in world if w["kind"] == on_wall), 0),

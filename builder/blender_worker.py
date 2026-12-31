@@ -1852,6 +1852,9 @@ def truck(at, parent=None, rot=(0, 0, 0), color="#3f7fbf", words=""):
     e = empty(at, parent, rot)
     box((2.6, 1.3, 1.45), (.55, 0, 1.12), mat("#f4f1ea", .5), e, bevel=.06), box((.95, 1.2, 1.15), (-1.3, 0, .92), mat(color, .3, coat=1), e, bevel=.12, seg=5)
     box((.5, 1.21, .4), (-1.42, 0, 1.15), mat("#22303f", .1, coat=1), e, bevel=.06), box((3.6, 1.0, .16), (0, 0, .36), mat("#1c1c24", .6), e)
+    box((.04, .98, .42), (-1.77, 0, 1.17), mat("#22303f", .1, coat=1), e, bevel=.04), box((.04, .62, .16), (-1.775, 0, .68), mat("#20242c", .5), e, bevel=.02), box((.1, 1.24, .13), (-1.8, 0, .42), mat("#d5d8de", .3, .7), e, bevel=.03)      # its face: from the front it was a blue box (cartoon 66, shot 22)
+    for y in (-.45, .45):
+        ball((.05, .1, .1), (-1.77, y, .68), mat("#fff3c4", .3, glow=1.2), e)
     for x in (-1.25, .4, 1.4):
         for y in (-.56, .56):
             tube(.29, .2, (x, y, .29), mat("#1c1c24", .6), e, (math.pi / 2, 0, 0)), tube(.14, .21, (x, y, .29), mat("#d5d8de", .3, .7), e, (math.pi / 2, 0, 0))

@@ -718,7 +718,23 @@ def _acted_order(shot, place, night, seconds, out, seed=0):
     if mine:                                                        # a learned thing that takes part in an action needs its recipe too
         got = made.get("learned") or {}
         made["learned"] = dict(got, thing={**(got.get("thing") or {}), **mine})
-    return _smoke_behind(made)
+    return _out_of_the_truck(_smoke_behind(made), place)
+
+
+def _out_of_the_truck(made, place):
+    """A car or truck on the road between the camera and the people, in a shot that isn't far away: the camera would stand inside it. It's parked behind them, or it's gone when there's a wall right behind them."""
+    for p in made.get("props") or []:
+        if place == "street" and p["kind"] in BIG and p["at"][2] > .1 and not p.get("comes"):
+            p["at"][2] = 0                                          # "at the window" is where a window is: the truck hung in the air there (cartoon 66, shot 25)
+    if place != "street" or not made.get("props") or made["camera"]["shot"] in ("far", "sky", "house", "thing", "screen") or not made["cast"]:
+        return made
+    near = min(c["at"][1] for c in made["cast"])
+    for p in [p for p in made["props"] if p["kind"] in BIG and p["at"][1] < near and not p.get("comes")]:
+        if made.get("wall"):
+            made["props"] = [q for q in made["props"] if q is not p]
+        else:
+            p["at"] = [round(sum(c["at"][0] for c in made["cast"]) / len(made["cast"]) + .75, 3), CURB, *p["at"][2:]]
+    return made
 
 
 IN_FACE = re.compile(r"\b(?:in|into|right in) (?:her|his|your|their|the \w+'s) (?:\w+ )?face\b", re.I)
@@ -1155,6 +1171,12 @@ def _order(shot, place, night, seconds, out, seed=0):
         side = -1 if keep["at"][0] >= 0 else 1
         for i, c in enumerate(cast):
             c["at"][0] = side * (1.35 - .75 * i)
+        reach = (1.85 if keep["kind"] == "truck" else 1.3) * keep["size"]
+        if cast and keep["at"][1] < 0 and any(abs(c["at"][0] - keep["at"][0]) < reach + .2 for c in cast):      # they stood behind it (cartoon 66, shot 21): its front is in the picture, and they stand before its nose
+            keep["size"] = min(keep["size"], 1.0)
+            keep["at"][0] = 1.05
+            for i, c in enumerate(cast):
+                c["at"][:2] = [round(-1.2 - .7 * i, 3), round(min(.2, c["at"][1]), 3)]
     if view == "thing":                                             # damage from before doesn't drift in front of a close look
         props = [p for p, t in zip(props, shot["things"]) if t.get("start", 0) or t["kind"] != "smoke" or list(spots[t["spot"]]) == focus] or props
     heap = max([t["size"] for t in shot["things"] if t["kind"] == "papers"] or [0])
