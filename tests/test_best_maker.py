@@ -294,3 +294,40 @@ def test_the_kept_plans_are_drawn_again_and_compared_shot_by_shot(tmp_path, monk
     monkeypatch.setattr(exam, "replanned", lambda *a: pytest.fail("planned again"))
     with pytest.raises(RuntimeError, match="no kept plan"):
         exam.run(tmp_path / "x", fresh=True, kept=True, look=False)
+
+
+# ---- a plan that contradicts its own deed
+def planned(deed, action=(), does="stand", then=None, kind="action", **more):
+    return {"say": "and then it happens to you", "deed": deed, "kind": kind, "doer": "gus", "things": [], "action": list(action),
+            "cast": [person("gus", does=does, holds=None, **({"next": {"does": then}} if then else {}))], **more}
+
+
+def test_a_deed_and_the_action_ordered_for_it_have_to_be_the_same_act():
+    from builder import deeds
+    kick = planned("kicks the bathroom door open with one straight leg", [{"who": "gus", "do": "bang on", "to": "door"}])
+    assert any('"kick"' in t and '"bang on"' in t for t in deeds.of(kick, "bathroom"))
+    assert deeds.of(planned("kicks the bathroom door open", [{"who": "gus", "do": "kick", "to": "door"}]), "bathroom") == []
+    assert deeds.of(planned("screams across the lawn at the open door", does="scream"), "street") == []          # an open door is no opening
+    assert deeds.of(dict(kick, kind="reaction"), "bathroom") == [] and deeds.of(dict(kick, deed=""), "bathroom") == []
+
+
+def test_two_acts_in_one_deed_need_two_orders():
+    from builder import deeds
+    deed = "clamps the parcel to his chest with one arm and drags the mailman outside by the sleeve"
+    assert len(deeds.acts(deed)) == 2 and deeds.acts("lies flat under the pile, only his head and arms sticking out") == []
+    assert any("2 acts" in t for t in deeds.of(planned(deed, [{"who": "gus", "do": "drag", "to": "mailman"}]), "street"))
+    assert deeds.of(planned(deed, [{"who": "gus", "do": "drag", "to": "mailman"}, {"who": "gus", "do": "clutch", "what": "parcel"}]), "street") == []
+    assert deeds.of(planned("jerks back and gasps at the sight of the boss", does="back off", then="gasp"), "street") == []
+
+
+def test_a_beat_cut_over_two_shots_and_hands_on_the_own_body(monkeypatch):
+    from builder import deeds
+    first = planned("pushes the couch against the door", [{"who": "gus", "do": "push", "what": "couch", "to": "door"}])
+    assert any("shot before" in t for t in deeds.of(planned("pushes the couch against the door"), "living_room", first))
+    own = planned("clamps both hands over his mouth", does="fret")
+    assert any("own mouth" in t for t in deeds.of(own, "living_room"))
+    assert deeds.of(dict(own, action=[{"who": "gus", "do": "cover", "to": "gus"}]), "living_room") == []
+    script = {"scenes": [{"place": "living_room", "shots": [own, dict(own, big=True, say="the big one")]}]}
+    assert "the big one" in deeds.problems(script)[0]
+    monkeypatch.setattr(deeds, "on", lambda: False)
+    assert deeds.problems(script) == []
