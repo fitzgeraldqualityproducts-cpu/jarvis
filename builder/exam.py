@@ -19,6 +19,7 @@ planned before it and says nothing about a new action the planner has to choose:
 time, so only the counts are compared, not shot against shot, and its results are kept apart from the plain exam's (folder exam-fresh).
 
     python -m builder.exam [folder] [--fresh] [--no-look] [--only 33,37] [--twice]
+    python -m builder.exam --fresh --kept          the plans of the last --fresh run, drawn and looked at with today's code
     python -m builder.exam --board [--fresh]
 
 THE SCOREBOARD (Connor's pick, 2026-12-30): every run with a look at all the cartoons is kept as one line in history.jsonl beside its results, with the day and the code it ran on, and --board
@@ -118,7 +119,7 @@ def keep(folder, out, when=None):
     import datetime
     if not out.get("looked") or out.get("only"):
         return None
-    line = {"when": when or datetime.datetime.now().isoformat(timespec="minutes"), "commit": commit(), "fresh": bool(out.get("fresh")), "counts": out["counts"], **({"counts_as_before": out["counts_as_before"]} if out.get("counts_as_before") else {}),
+    line = {"when": when or datetime.datetime.now().isoformat(timespec="minutes"), "commit": commit(), "fresh": bool(out.get("fresh")), **({"kept": True} if out.get("kept") else {}), "counts": out["counts"], **({"counts_as_before": out["counts_as_before"]} if out.get("counts_as_before") else {}),
             "left": sum("left" in r for r in out["rows"]), **({"wobble": {k: out["wobble"][k] for k in ("flipped", "shots")}} if out.get("wobble") else {})}
     with (Path(folder) / "history.jsonl").open("a", encoding="utf-8") as f:
         f.write(json.dumps(line) + "\n")
@@ -145,7 +146,7 @@ def board(rows):
     for r in rows:
         c = r["counts"]
         lines.append(f"{r['when'][:16].replace('T', ' ')}  {r.get('commit') or '?':8}  nothing wrong {share(c, 'both'):11}  actions {share(c, 'performed'):10}  no glitch {share(c, 'clean'):11}  big jokes {share(c, 'big')}"
-                     + (f"  (the look's wobble: {r['wobble']['flipped']} of {r['wobble']['shots']} shots)" if r.get("wobble") else ""))
+                     + ("  (same plans as the line above)" if r.get("kept") else "") + (f"  (the look's wobble: {r['wobble']['flipped']} of {r['wobble']['shots']} shots)" if r.get("wobble") else ""))
     if len(rows) > 1:
         a, b = rows[-2]["counts"], rows[-1]["counts"]
         step = b["both"][0] - a["both"][0]
@@ -169,7 +170,7 @@ def flips(first, second):
     return {"flipped": len(which), "shots": len(both), "which": which}
 
 
-def run(folder, only=None, look=True, beat=print, fresh=False, twice=False):
+def run(folder, only=None, look=True, beat=print, fresh=False, twice=False, kept=False):
     """Takes the exam. Returns {"rows": [...], "counts": {...}, "looked": bool} and writes it to folder/exam.json (the run before becomes exam-before.json)."""
     from builder import ask, make, preview
     folder = Path(folder)
@@ -180,7 +181,13 @@ def run(folder, only=None, look=True, beat=print, fresh=False, twice=False):
         work = folder / name
         work.mkdir(parents=True, exist_ok=True)
         again = None
-        if fresh:
+        if fresh and kept:                                          # the last fresh run's plans once more: a drawing fix is tried on the very same shots, with no luck of a new plan
+            try:
+                again = json.loads((work / "fresh-plan.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                raise RuntimeError(f"there is no kept plan for {name} yet: run the exam with --fresh once, without --kept") from None
+            beat("Exam: its shots as they were planned last time")
+        elif fresh:
             beat("Exam: planning its shots again")
             again = replanned(script, beat)
             (work / "fresh-plan.json").write_text(json.dumps(again), encoding="utf-8")
@@ -223,7 +230,7 @@ def run(folder, only=None, look=True, beat=print, fresh=False, twice=False):
             if look and twice:
                 again_rows.append(dict(row, **judge(fixed[n - 1], wrong2.get(n, ""), faults2.get(n, ""), failed.get(n, ""))))
     old = [r for r in rows if not r.get("once_left")]
-    out = {"rows": rows, "counts": counts(rows), **({"counts_as_before": counts(old)} if len(old) < len(rows) else {}), "looked": bool(look), "fresh": bool(fresh), "sheets": [str(f) for f in sheets], **({"only": sorted(only)} if only else {}),
+    out = {"rows": rows, "counts": counts(rows), **({"counts_as_before": counts(old)} if len(old) < len(rows) else {}), "looked": bool(look), "fresh": bool(fresh), **({"kept": True} if fresh and kept else {}), "sheets": [str(f) for f in sheets], **({"only": sorted(only)} if only else {}),
            **({"wobble": flips(rows, again_rows)} if look and twice else {})}
     now, before = folder / "exam.json", folder / "exam-before.json"
     if now.exists():
@@ -271,9 +278,10 @@ def told(out, before=None):
                      f"big jokes {o['big'][0]} of {o['big'][1]}, nothing wrong {o['both'][0]} of {o['both'][1]}")
     if before:
         b = before["counts"]
-        won, lost = ([], []) if out.get("fresh") else compare(before, out)      # planned again, shot 12 isn't the shot 12 of last time
+        again = out.get("fresh") and not out.get("kept")            # with the kept plans shot 12 is the shot 12 of last time
+        won, lost = ([], []) if again else compare(before, out)      # planned again, shot 12 isn't the shot 12 of last time
         lines += ["", f"Against the run before: actions {b['performed'][0]} -> {c['performed'][0]}, without a glitch {b['clean'][0]} -> {c['clean'][0]}, big jokes {b['big'][0]} -> {c['big'][0]}",
-                  "The shots were planned again, so only the counts compare." if out.get("fresh") else f"Now right: {len(won)}. Now wrong: {len(lost)}" + (" (a fix that breaks shots isn't one)" if lost else "")]
+                  "The shots were planned again, so only the counts compare." if again else f"Now right: {len(won)}. Now wrong: {len(lost)}" + (" (a fix that breaks shots isn't one)" if lost else "")]
         lines += [f"  + {case} shot {n}: was: {why}" for case, n, why in won] + [f"  - {case} shot {n}: {why}" for case, n, why in lost]
     lines.append("")
     for r in out["rows"]:
@@ -299,7 +307,7 @@ def main(argv):
     if db.one("SELECT id FROM videos WHERE state='making' LIMIT 1"):
         print("A cartoon is being made right now. The exam waits until it's done.")
         return 1
-    out = run(folder, only, "--no-look" not in argv, fresh=fresh, twice="--twice" in argv)
+    out = run(folder, only, "--no-look" not in argv, fresh=fresh, twice="--twice" in argv, kept="--kept" in argv)
     before = folder / "exam-before.json"
     was = json.loads(before.read_text(encoding="utf-8")) if before.exists() and not only else None
     text = told(out, was if was and was.get("looked", True) == out["looked"] and bool(was.get("fresh")) == fresh else None)

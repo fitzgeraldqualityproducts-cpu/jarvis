@@ -281,3 +281,16 @@ def test_a_thing_that_is_gone_for_a_shot_and_back_is_told_to_the_planner(monkeyp
     scenes[0]["shots"][0]["world"][0]["state"] = "tipped"
     scenes[0]["shots"][1]["world"] = [dict(scenes[0]["shots"][0]["world"][0])]
     assert any("whole again" in t for t in carryon.problems({"scenes": scenes}))
+
+
+def test_the_kept_plans_are_drawn_again_and_compared_shot_by_shot(tmp_path, monkeypatch):
+    before = {"rows": [row("a", 1, ["no pour"]), row("a", 2)], "looked": True, "fresh": True}
+    now = {"rows": [row("a", 1), row("a", 2, glitch=["cut off"])], "looked": True, "fresh": True, "kept": True}
+    before["counts"], now["counts"] = exam.counts(before["rows"]), exam.counts(now["rows"])
+    text = exam.told(now, before)
+    assert "Now right: 1. Now wrong: 1" in text and "+ a shot 1" in text and "only the counts compare" not in text
+    assert exam.keep(tmp_path, now, "2026-12-31T06:00")["kept"] and "same plans" in exam.board(exam.history(tmp_path))
+    monkeypatch.setattr(exam, "cases", lambda only=None: [("a", {"title": "A", "scenes": []}, [1.0])])
+    monkeypatch.setattr(exam, "replanned", lambda *a: pytest.fail("planned again"))
+    with pytest.raises(RuntimeError, match="no kept plan"):
+        exam.run(tmp_path / "x", fresh=True, kept=True, look=False)
