@@ -113,3 +113,46 @@ def test_a_bucket_is_poured_from_beside_them_over_the_top_of_the_head():
         reach = 2.02 * {"gus": .98, "neighbor": .86}[who]
         assert hand >= min(1.7 * {"gus": .98, "neighbor": .86, "brother": 1.1}[to], reach) - .02, "as high as the head, or as the arms go"
         assert doer["beats"]["root"][-1][2] >= wet["at"][1], "not between them and us"
+
+
+# ---- cartoons 68 and 69
+def _carried(shot, place):
+    x = stage.tidy(shot, place)
+    x["say"] = shot["say"]
+    x = stage.carry([{"place": place, "night": True, "shots": [x]}])[0]["shots"][0]
+    return x, stage.order(x, place, True, 4.0, "out")
+
+
+def test_carried_home_the_one_who_carries_walks_with_them_in_the_arms_from_the_start():
+    shot = {"say": "and your wife's brother carries you home like a baby.", "camera": {"shot": "wide", "move": "track", "on": "brother"},
+            "cast": [{"who": "brother", "spot": "middle", "does": "stand"}, {"who": "gus", "spot": "middle", "does": "stand"}], "action": [{"who": "brother", "do": "carry", "to": "gus", "ends": "arms"}]}
+    _, o = _carried(shot, "street")
+    by, up = (next(c for c in o["cast"] if c["who"] == w) for w in ("brother", "gus"))
+    root = by["beats"]["root"]
+    assert root[-1][1] - root[0][1] > .5, "he goes along the street"
+    assert abs(root[0][3]) < 30, "turned so little that both faces show"
+    assert up["beats"]["ride"]["t"] == 0, "in the arms from the first picture on"
+    _, o = _carried(dict(shot, say="and your wife's brother picks you up like a baby."), "street")
+    assert next(c for c in o["cast"] if c["who"] == "gus")["beats"]["ride"]["t"] > 0, "picked up here: that's shown"
+
+
+def test_what_is_eaten_off_somebody_elses_head_is_taken_off_it_first():
+    world = {"cake": {"kind": "cake", "on": "gus", "spot": "head", "held": None}}
+    cast = [{"who": "gus"}, {"who": "wife"}]
+    eat = {"who": "wife", "do": "eat", "what": "cake", "to": None, "with": None, "ends": "", "text": "", "word": "bite"}
+    assert [a["do"] for a in relations.off_the_head([dict(eat)], world, cast)] == ["tear off", "eat"]
+    assert [a["do"] for a in relations.off_the_head([dict(eat, who="gus")], world, cast)] == ["eat"], "his own"
+    assert [a["do"] for a in relations.off_the_head([dict(eat)], {"cake": {"kind": "cake", "on": None, "held": "wife"}}, cast)] == ["eat"], "in her hands already"
+    assert [a["do"] for a in relations.off_the_head([dict(eat, do="tear off"), dict(eat)], world, cast)] == ["tear off", "eat"], "not twice"
+
+
+def test_a_couch_heaved_on_top_ends_on_top_of_the_wall_of_boxes():
+    shot = {"say": "so you sell the car for a giant couch and shove it on top", "camera": {"shot": "wide", "move": "still", "on": "gus", "from": "front"},
+            "cast": [{"who": "gus", "spot": "middle", "does": "stand"}], "action": [{"who": "gus", "do": "lift", "to": "couch"}],
+            "things": [{"kind": "couch", "spot": "middle", "size": 2.5}, {"kind": "boxes", "spot": "back", "size": 3}]}
+    x, o = _carried(shot, "living_room")
+    assert [(a["do"], a["what"], a["to"]) for a in x["action"]] == [("put", "couch", "boxes")]
+    rest = [e for t in o["objects"] if t["kind"] == "couch" for e in t["events"] if e["do"] == "rest"]
+    assert rest and rest[-1]["at"][2] >= 1.8, "on top of all of them, not inside the pile"
+    x, _ = _carried(dict(shot, say="so you sell the car for a giant couch and lift it"), "living_room")
+    assert x["action"][0]["do"] == "pick up", "only when the words say on top"
