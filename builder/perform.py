@@ -110,12 +110,32 @@ def number_before(a, say):
 
 def try_it(S, a, t, end, place):
     """A door that doesn't open: hand on the handle, it's pulled and shaken two or three times, it only rattles, and they look at us."""
-    from builder import action
+    from builder import acted, action
     who, to = a["who"], a["to"]
     x, y = S.wall["x"], action.WALL_Y - .09
     S.wall["open"] = 0
     if "beats" not in S.cast[who]:
         S.cast[who]["at"][0] = round(max(S.cast[who]["at"][0], x + .9), 3)
+    full = S.has.get(who) or next((k for k, h in (S.cast[who].get("holds") or {}).items() if h == "both"), None)
+    if full and to == "door" and acted._two_hands(full):      # both arms round a box: with the shoulder. The box hung on the door by itself (cartoon 37, shot 2)
+        n, turn, side = max(2, min(3, int((end - t) / .55))), -72, x + .1
+        if full not in S.objects:
+            S.cast[who]["holds"].pop(full, None)
+            action._add(S, action._entry({}, full, place, text=S.cast[who].get("text") or ""), {}, place)
+        if not S.objects[full]["events"]:
+            action._has(S, who, full)
+        rows, gap = [[0, side, y - .95, turn]], (end - t) / n
+        for i in range(n):
+            hit = t + gap * (i + .55)
+            rows += [[hit - .16, side, y - .95, turn], [hit, side, y - .3, turn], [hit + min(.2, gap * .4), side, y - .8, turn]]
+            S.event("door", round(hit, 3), "hit", way=1)
+            S.touch(hit, who, "seat", "door", at=(side, y, 1.1))
+        S.go(who, rows)
+        S.beats(who)["lean"] = [[0, 0], *[[round(t + gap * (i + .55) + d, 3), v] for i in range(n) for d, v in ((-.16, -.1), (0, .2), (.18, 0))]]
+        S.look(who, (0, "camera"), (max(.1, t + gap * .3), [x, y, 1.3]), (min(S.n - .1, t + gap * .55 + .2), "camera"))
+        S.see += [(x - .5, action.WALL_Y, 1.95), (x + .5, action.WALL_Y, .1), (side - .6, y - .95, 1.6), (side + .4, y - .95, .1)]
+        S.shake = True
+        return
     z = 1.0 if to == "door" else 1.2
     knob = (x + action.size(to)[0] / 2 - .1, y, z)
     plan = action.fit([("go", .5, .1, True), ("reach", .4, .26, False), ("pull", .9, .55, False), ("look", .5, .25, True)], end - t)

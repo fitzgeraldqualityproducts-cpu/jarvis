@@ -439,14 +439,14 @@ SNAP = re.compile(r"\b(?:snap|break|broke|rip|tear|tore)\w*", re.I)
 ON_IT = re.compile(r"\b(?:on|onto|in|into) (?:the|your|his|her|my|gus's) (couch|sofa|bathtub|tub|toilet)\b", re.I)
 
 
-def _on_the_couch(x, acts, pose):
+def _on_the_couch(x, acts, pose, before):
     """The story has them sit on the couch: they sat on the rug, or stood up for every other sentence (cartoon 33, shots 6 to 14). Adds the seat to acts."""
     text = " ".join(str(x.get(k) or "") for k in ("say", "deed", "touch", "shows"))
     for c in x["cast"]:
         who = c["who"]
         if (pose.get(who) or {}).get("to") == "couch" or any(who in (a.get("who"), a.get("to")) and not (a["who"] == who and (a["do"] in bodies.IN_PLACE and a.get("to") in (None, who))) for a in acts) or c["does"] not in (*bodies.UPPER, "sit", "stand", "scream", "talk", "wave"):
             continue
-        if re.search(rf"\b{who}\b[^.]{{0,40}}?\b(?:sits?|sitting|sat)\b[^.]{{0,30}}\bon the (?:couch|sofa)\b|\b{who} sitting on the (?:couch|sofa)\b", text, re.I) or c["does"] == "sit" and not re.search(r"\b(?:on|in|onto|against|under) (?:the|his|her|your|an?) (?:\w+ )?(?:floor|ground|rug|carpet|chair|armchair|stool|table|box|boxes|toilet|bed|lap)\b", text, re.I) and not any(relations.seat(t["kind"]) for t in x["things"]):
+        if re.search(rf"\b{who}\b[^.]{{0,40}}?\b(?:sits?|sitting|sat)\b[^.]{{0,30}}\bon the (?:couch|sofa)\b|\b{who} sitting on the (?:couch|sofa)\b", text, re.I) or c["does"] == "sit" and (who in before or not any(a["who"] == who for a in acts)) and not re.search(r"\b(?:on|in|onto|against|under) (?:the|his|her|your|an?) (?:\w+ )?(?:floor|ground|rug|carpet|chair|armchair|stool|table|box|boxes|toilet|bed|lap)\b", text, re.I) and not any(relations.seat(t["kind"]) for t in x["things"]):
             acts.insert(0, {"who": who, "do": "sit", "what": None, "to": "couch", "with": None, "ends": "", "text": "", "word": "", "kept": True, "by": None})
             pose[who] = {"who": who, "do": "sit", "what": None, "to": "couch", "with": None, "ends": "", "text": "", "word": ""}
 
@@ -635,6 +635,7 @@ def carry(scenes):
     from builder import acted, aimed, blocked, carryon, events, gestures, goeson, hauling, having, holdopen, labels, lasting, meals, openhand, stays
     prior = last = None
     world, out, pose, scenes, wears = {}, [], {}, _two_of_them(scenes), {}
+    couched = set()                                                 # who has sat on the couch in this story
     bent, snug = {}, set()                                          # who can't stand upright any more, and who is wound up so tight that the arms are in it
     crashed, lying = {}, {}                                         # place: what sticks in its wall; who: (place, what they lie under), for when the story comes back to them
     said = " ".join(x.get("say") or "" for s in scenes for x in s["shots"])
@@ -685,7 +686,8 @@ def carry(scenes):
                 if c:
                     acts.append({"who": c["who"], "do": "lie" if on == "bathtub" and c["does"] == "sleep" else "sit", "what": None, "to": on, "with": None, "ends": "", "text": "", "word": ""})
             if place == "living_room":
-                _on_the_couch(x, acts, pose)
+                _on_the_couch(x, acts, pose, couched)
+                couched |= {who for who, p in pose.items() if p.get("to") == "couch"}
             if not acts and not world and not pose and not any(c["does"] == "sit" for c in x["cast"]) and not WEARS.search(x.get("say") or "") and not any(relations.worn_on(c.get("wears")) for c in x["cast"]) and not any(c["holds"] in (*(x.get("tint") or {}), "pizza slice") for c in x["cast"]) and not any(t["kind"] in WALLED or t["kind"] in ("notice", "tv") for t in x["things"]):
                 shots.append(x)
                 continue

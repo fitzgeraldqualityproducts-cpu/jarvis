@@ -86,3 +86,9 @@ def test_who_looks_at_somebody_is_turned_to_where_that_one_is():
 def test_a_pat_does_not_take_the_phone_from_the_ear():
     s = shot("She orders a whole truck of cookies.", [person("neighbor", "right"), person("gus", "left")], acts=[{"who": "neighbor", "do": "pat", "to": "gus"}], deed="talks into the phone at her ear")
     assert stage._calling(dict(s, on_phone=["neighbor"]), {})[0]["does"] == "call"
+
+
+def test_with_both_arms_round_a_box_a_door_is_tried_with_the_shoulder():
+    x, = carried(shot("and you're locked out on the porch", [person("gus", holds="parcel")], acts=[{"who": "gus", "do": "try", "to": "door"}]), place="street")
+    o = drawn(x, "street")
+    assert not [r for r in _who(o, "gus")["beats"]["R"] if r[1] and "w" in r[1]] and sum(e["do"] == "hit" for e in thing(o, "door")["events"]) >= 2
