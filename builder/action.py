@@ -1305,6 +1305,8 @@ def _grip(S, who, kind, side):
         return side, {"mode": "up", "yaw": 0, "off_by": [-k * .0, -.05, .1]}, {side: (k * .2, -.4, .98)}
     if kind == "pizza slice":                                       # by the crust, the tip to the middle and the topping to us
         return "R", {"mode": "up", "yaw": 0, "off_by": [0, -.05, 0]}, {"R": (-.4, -.42, 1.04)}
+    if kind == "sign" and high > .9:                                # a board on its post, out of the ground: by its two sides, before the chest. At the height of a box it hid her whole face (cartoon 38, shot 36)
+        return "both", {"mode": "up", "off_by": [0, 0, -.68 * S.objects[kind]["size"]]}, {q: (k * min(.42, wide * .5), -.4, round(1.17 - .15 * S.objects[kind]["size"], 3)) for q, k in (("R", -1), ("L", 1))}
     if wide > BOTH or kind in ("parcel", "tv", "boxes", "printer", "toilet", "chair", "cat", "dog", "cake"):
         w = min(.3, wide / 2)
         z = .72 if kind == "dog" else .95                            # it sits up: any higher and its head is in front of theirs
@@ -1848,6 +1850,8 @@ def _take(S, who, kind, t0, t1, place, side=None):
     w, d, h, mid = (v * o["size"] for v in size(kind))
     k = _side(S, who, x)
     stand = (x + k * (.42 + (w / 2 if w > BOTH else 0)), min(y, .55) - .06 + (.24 if k > 0 and w <= BOTH else 0))      # from the right the arm is behind the body: a step back shows the hand
+    if kind == "sign" and h > .9:                                   # at arm's length: closer their head is in front of the words
+        stand = (x + k * .74, y + .02)
     turn = _yaw(stand, (x, y), 80)
     t_go = t0 + (t1 - t0) * .3 if math.hypot(S.at(who)[0] - stand[0], S.at(who)[1] - stand[1]) > .15 else t0 + .02
     _path(S, who, stand, turn, t0, t_go, .5)
@@ -1860,6 +1864,9 @@ def _take(S, who, kind, t0, t1, place, side=None):
         side_x, side_y = math.cos(r), math.sin(r)                  # their own left, in the room
         half = min(.3, w / 2)
         pts = {"L": (x + side_x * half, y + side_y * half, z + mid), "R": (x - side_x * half, y - side_y * half, z + mid)}
+        if kind == "sign" and h > .9:                               # one hand above the other round the post, and the whole board in the picture
+            pts = {"L": (x + k * .02, y - .04, z + h * .88), "R": (x + k * .02, y - .04, z + h * .6)}
+            S.see += [(x + q * w * .6, y, z + h) for q in (-1, 1)]
     else:
         pts = {hand: top}
     for s, p in pts.items():
@@ -1958,8 +1965,10 @@ def pick_up(S, a, t, end, place):
         S.look(who, (done + .1, "camera"))
         S.see += [(x - .4, y, 2.4 * S.h(who)), (x + .4, y, .6)]
         return
-    if o.get("text") and kind in ("paper", "notice", "phone") and end - done > .15 and place != "rooftop":      # what's written on it is the point: they turn to us with it (cartoon 43 showed its blank back)
+    if o.get("text") and kind in ("paper", "notice", "phone", "sign") and (end - done > .15 or kind == "sign") and place != "rooftop":      # what's written on it is the point: they turn to us with it (cartoon 43 showed its blank back)
         x, y = S.at(who)
+        if kind == "sign":                                          # turned to us while it comes out of the ground
+            done -= (done - t) * .3
         S.go(who, [[round(done, 3), x, y, S.turn(who)], [round(min(end, done + .35), 3), x, y, 10 if S.turn(who) > 0 else -10]])
 
 

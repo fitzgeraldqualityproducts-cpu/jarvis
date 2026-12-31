@@ -132,3 +132,21 @@ def test_who_walks_in_stops_before_the_others():
     o = drawn(x, "living_room")
     rows = _who(o, "brother")["beats"]["root"]
     assert rows[0][1] > rows[-1][1] > _who(o, "gus")["at"][0] + .8
+
+
+def test_a_sign_out_of_the_lawn_is_held_below_the_face():
+    x, = carried(shot("pulls down the sign,", [person("neighbor")], acts=[{"who": "neighbor", "do": "pick up", "what": "sign", "text": "FOR SALE"}]), place="street")
+    o = drawn(x, "street")
+    if "sign" not in [q["kind"] for q in o["objects"]]:             # drawn as a sheet instead: nothing to hide a face with
+        raise AssertionError([q["kind"] for q in o["objects"]])
+    sign = thing(o, "sign")
+    held = next(e for e in sign["events"] if e["do"] == "held")
+    hands = _who(o, "neighbor")["beats"]
+    top = hands["L"][-1][1]["b"][2] + held["off_by"][2] + .83 * sign["size"]
+    assert held["hand"] == "both" and top < 1.25 and abs(hands["root"][-1][3]) < 20
+
+
+def test_the_gap_in_the_ring_is_where_the_camera_is():
+    from pathlib import Path
+    src = (Path(__file__).parent.parent / "builder" / "blender_worker.py").read_text(encoding="utf-8")
+    assert 'seen=math.radians((shot.get("camera") or {}).get("angle") or 0)' in src and "for a in [seen + gap" in src

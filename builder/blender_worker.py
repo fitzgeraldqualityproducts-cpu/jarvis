@@ -1994,8 +1994,9 @@ def papers(level, n, before=0.0, seconds_seed=6, wide=(6.0, 5.4, .2, -.7), count
         key(o, "rotation_euler", 0, a), key(o, "rotation_euler", n, [q + r.uniform(-1.5, 1.5) for q in a])
 
 
-def crowd(at, looks, rows=4, seed=2, n=2.0, line=False, quiet=False, ring=None, press=0, comes=0, cold=False, open=False):
+def crowd(at, looks, rows=4, seed=2, n=2.0, line=False, quiet=False, ring=None, press=0, comes=0, cold=False, open=False, seen=0):
     """People far enough away to be simple, bouncing. A dozen are built and the rest are copies: building them all takes minutes.
+    seen: from which side the camera looks, so the gap in the ring is on that side (cartoon 37, shot 31: somebody's back stood before him).
     line: no crowd that cheers but people who wait, one behind the other: a row from the side that turns round at the end and comes back behind itself, hopping from one leg to the other."""
     r = random.Random(seed)
 
@@ -2017,7 +2018,7 @@ def crowd(at, looks, rows=4, seed=2, n=2.0, line=False, quiet=False, ring=None, 
             ball((.015, .01, .02), (sx * .045, -.105, 1.07), eyes, e, seg=8)
 
     if ring or comes:                                                # pressed in around one spot, or a bunch that comes up from the side
-        spots = [(math.sin(a) * d * 1.12, -math.cos(a) * d, a) for d, count, gap in ((ring, 8, .75), (ring + .5, 9, 1.35), (ring + 1.0, 10, 1.6)) for gap in [gap + (.75 if open else 0)] for a in [gap + (math.tau - 2 * gap) * i / (count - 1) for i in range(count)]] if ring else \
+        spots = [(math.sin(a) * d * 1.12, -math.cos(a) * d, a) for d, count, gap in ((ring, 8, .75), (ring + .5, 9, 1.35), (ring + 1.0, 10, 1.6)) for gap in [gap + (.75 if open else 0)] for a in [seen + gap + (math.tau - 2 * gap) * i / (count - 1) for i in range(count)]] if ring else \
                 [(-.5 * (i // 3) + r.uniform(-.06, .06), .42 * (i % 3) - .3 + r.uniform(-.08, .08), None) for i in range(9)]
         for i, (dx, dy, a) in enumerate(spots):
             e = empty((at[0] + dx, at[1] + dy, at[2]))
@@ -4566,7 +4567,7 @@ def build(shot, job):
         elif k == "jet":
             jet(x["at"], x.get("color") or "#4aa3df", n, x.get("size", 1))
         elif k == "crowd":
-            crowd(x["at"], looks, seed=2 + len(looks), n=n, quiet=x.get("quiet"), **{k: x[k] for k in ("ring", "press", "comes", "cold", "open") if x.get(k)})           # everybody in their own colour: one for all looked undressed
+            crowd(x["at"], looks, seed=2 + len(looks), n=n, quiet=x.get("quiet"), **{k: x[k] for k in ("ring", "press", "comes", "cold", "open") if x.get(k)}, seen=math.radians((shot.get("camera") or {}).get("angle") or 0))           # everybody in their own colour: one for all looked undressed
         elif k == "line":
             crowd(x["at"], [], seed=5, n=n, line=True)
         elif k == "fire":
