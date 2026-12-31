@@ -374,6 +374,83 @@ def hug_leg(S, a, t, end):
     S.faces += [(x + k * .46, y - .3, .95)] if hasattr(S, "faces") else []
 
 
+ON_THE_CAR = re.compile(r"\b(?:on (?:top of )?(?:the|his|her|your|a) (?:\w+ )?(?:roof|hood|bonnet)|on top of (?:the|his|her|your|a) (?:\w+ )?(?:car|truck))\b", re.I)
+DRIVES_OFF = re.compile(r"\b(?:driv(?:es?|ing)|drove|pulls?|speeds?|sped|rolls?|races?|peels?|takes?|zooms?) (?:\w+ ){0,2}?(?:off|away)\b|\b(?:car|truck) (?:is )?(?:leaves|leaving|gone)\b", re.I)
+
+
+def in_car(S, a, t, end):
+    """Sits in a car: at the wheel, head and shoulders out of the open roof, both hands in front, and off it goes when the words say so (birthday cartoon, shot 25: he stood on the roof with his legs through it). False when the words put them on its roof."""
+    from builder import action
+    who, to = a["who"], a["to"]
+    told = " ".join(str(S.shot.get(k) or "") for k in ("say", "deed", "shows", "touch"))
+    if to not in S.objects or ON_THE_CAR.search(told):
+        return False
+    o = S.objects[to]
+    x, y, _ = o["at"]
+    size = o.get("size", 1)
+    long, _, high, _ = (v * size for v in action.size(to))
+    seat = (.05 if to != "truck" else -1.2) * size                  # where its cab is, from its middle
+    c = S.cast[who]
+    for k in ("shift", "reel", "lift", "late", "down", "on"):
+        c.pop(k, None)
+    c["does"], c["z"] = "stand", round(high - 1.17 * S.h(who), 3)   # the roof at the chest
+    b = S.beats(who)
+    b.pop("seat", None)
+    off = DRIVES_OFF.search(told)
+    go = round(max(.3, min(S.n - .8, (a.get("at") if a.get("at") is not None else t + (end - t) * .45))), 3) if off else None
+    rows = [[0, x + seat, y - .02, -60]]
+    rolls = o.pop("drives", None) if off else o.get("drives")      # it rolls in: with them in it
+    if rolls and not off:
+        rows = [[0, x + seat + rolls, y - .02, -60], [min(S.n, .8), x + seat, y - .02, -60]]
+    if off:
+        far = x - 3.2
+        path = [[0, x, y, 0, 0], [go, x, y, 0, 0], [round(go + .35, 3), x - .5, y, 0, 0], [round(S.n + .2, 3), far, y, 0, 0]]
+        o["events"] = [e for e in o.get("events") or [] if e.get("do") != "drive"]
+        S.event(to, 0, "drive", yaw=0, path=path)
+        rows += [[r[0], r[1] + seat, y - .02, -60] for r in path[1:]]
+        for w, q in S.cast.items():                                 # whoever stands in its way watches from the pavement behind it
+            if w != who and w not in S.rides and "root" not in (q.get("beats") or {}) and q["at"][1] < y + .7 and far - .6 < q["at"][0] < x + long / 2:
+                q["at"] = [q["at"][0], round(y + .85, 3)]
+                S.see += [(*q["at"], 1.7 * S.h(w)), (*q["at"], .1)]
+        S.placed = True
+    b["root"] = [[round(v, 3) for v in r] for r in rows]
+    for s, k in (("R", -1), ("L", 1)):                              # on the wheel
+        S.hand(who, s, (0, action._b(k * .16, -.34, 1.16)))
+    S.look(who, (0, "camera"), *([(go, [x - 3, y - 1, 1.2])] if off else []))
+    S.contacts.append({"t": round(min(S.n - .05, .3), 3), "who": who, "with": "seat", "what": to, "at": None, "own": True})
+    S.see += [(x - long / 2, y, .2), (x + long / 2, y, .2), (x + seat, y, high + .45 * S.h(who))]
+    return True
+
+
+def flush(S, a, t, end, place):
+    """Flushes a toilet: stands beside it, turned to us, a hand on top of the tank that presses down, and the water jumps in the bowl (birthday cartoon, shot 3: she crouched in front of it with her back to us, and nothing moved)."""
+    from builder import action
+    who, to = a["who"], a["to"]
+    base = S.objects[to]["at"] if to in S.objects else action.FURNITURE.get(place, {}).get(to)
+    if not base or S.has.get(who):
+        return False
+    x, y, z = base
+    k = -1 if S.at(who)[0] < x else 1
+    if x + k * .7 > 2.3:                                             # no room between it and the wall
+        k = -1
+    tank, bowl = (x + k * .1, y + .22, z + .87), (x, y - .12, z + .46)
+    stand = (x + k * .62, y + .02)
+    plan = action.fit([("go", .5, .1, True), ("reach", .35, .25, False), ("press", .4, .3, False), ("after", .4, .2, True)], end - t, action._word(S, a, t, end))
+    action._path(S, who, stand, -k * 38, t, t + plan["reach"][0] + .05, .7)
+    s, at = ("R" if k > 0 else "L"), t + plan["reach"][1]
+    up, down = action._w(*tank), action._w(tank[0], tank[1], tank[2] - .06)
+    S.hand(who, s, (t + plan["reach"][0], None), (at - .12, action._w(tank[0], tank[1], tank[2] + .14)), (at, down), (at + .25, down), (at + .4, up), (min(S.n, at + .9), None))
+    S.touch(at, who, s, to, at=tank)
+    if to in S.objects:
+        S.event(to, at, "hit", way=0)
+    S.wet = getattr(S, "wet", [])
+    for i in range(3):                                              # the water
+        S.wet.append({"kind": "splash", "at": [round(v, 3) for v in bowl], "to": [round(bowl[0], 3), round(bowl[1] - .02, 3), round(bowl[2], 3)], "start": round(at + .05 + .3 * i, 3), "last": .3, "n": 14, "color": "#6ec6f0"})
+    S.look(who, (t, list(tank)), (at + .3, list(bowl)), (end, "camera"))
+    S.see += [tank, bowl, (x - .3, y, z + .1), (x + .3, y, z + .1), (*stand, 1.72 * S.h(who)), (*stand, .1)]
+    return True
+
+
 LEGS = ("knee", "leg", "ankle", "foot", "shin", "thigh")
 
 

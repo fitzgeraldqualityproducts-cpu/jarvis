@@ -629,7 +629,8 @@ def carry(scenes):
     if re.search(r"\bwater\b", said, re.I) and not re.search(r"\bwine\b", said, re.I):      # what is in a glass
         scenes = [dict(s, shots=[dict(x, water=True) for x in s["shots"]]) for s in scenes]
     for s in scenes:
-        pose = _brought(pose, out[-1]["place"] if out else None, s)
+        if not (out and "part" in s and out[-1].get("part") == s["part"]):      # a memory in the middle of it doesn't make anybody get up
+            pose = _brought(pose, out[-1]["place"] if out else None, s)
         lasting.back_in(s["place"], world, crashed)
         for who, (where, p) in lying.items():
             if where == s["place"] and who not in pose and (world.get(p["what"]) or {}).get("over") == who and world[p["what"]]["place"] == where:
@@ -674,6 +675,8 @@ def carry(scenes):
             if not acts and not world and not pose and not any(c["does"] == "sit" for c in x["cast"]) and not WEARS.search(x.get("say") or "") and not any(relations.worn_on(c.get("wears")) for c in x["cast"]) and not any(c["holds"] in (*(x.get("tint") or {}), "pizza slice") for c in x["cast"]) and not any(t["kind"] in WALLED or t["kind"] in ("notice", "tv") for t in x["things"]):
                 shots.append(x)
                 continue
+            if x.get("walled") and "box wall" in world:             # as high as the door, whatever a shot that showed it from elsewhere said
+                world["box wall"].update(size=1.0, state="whole", place=place, spot="back", on=None, held=None)
             for k in x.get("gone") or []:
                 if not lasting.stays(SAID_AS.get(k, k), x, world):
                     world.pop(SAID_AS.get(k, k), None)
@@ -739,7 +742,7 @@ def carry(scenes):
                 things = [t for t in things if t["kind"] != "cone"]
                 _entry(world, "cone", place, held=None, on=_whom(WEARS.sub("", x["say"]), list(here)) or cast[0]["who"], spot="head")
             for c in cast:                                         # the plan says they have it on
-                if c.get("wears") and not relations.material(c["wears"]) and relations.worn_on(c["wears"]) and c["wears"] not in touched and world.get(c["wears"], {}).get("on") is None:
+                if c.get("wears") and not relations.material(c["wears"]) and relations.worn_on(c["wears"]) and c["wears"] not in touched and world.get(c["wears"], {}).get("on") is None and world.get(c["wears"], {}).get("off") != c["who"]:
                     things = [t for t in things if t["kind"] != c["wears"]]
                     _entry(world, c["wears"], place, held=None, on=c["who"], spot="head")
             for c in cast:                                         # what is on their head isn't in their hand too
@@ -975,6 +978,10 @@ def _after(a, world, pose, place, here):
         _entry(world, what, place, text=a["text"])
     if what in world:
         world[what].pop("over", None), world[what].pop("hidden", None)
+        if do == "put":
+            world[what].pop("off", None)
+        if do in ("tear off", "pick up") and world[what].get("on") in here and world[what]["on"] != who:
+            world[what]["off"] = world[what]["on"]                  # taken off them: a plan that still says they wear it doesn't put it back (story 68, shot 42)
     if do == "tear off" and "fall" in str(a.get("ends")):
         _entry(world, what, place, held=None, on=None, spot="floor")
     elif do in ("pick up", "tear off"):
@@ -1032,7 +1039,7 @@ def _after(a, world, pose, place, here):
         if to == "wall":
             world.pop("wall", None)      # from then on it's the hole in the room, not a wall to look at
             _entry(world, "hole", place, spot="wall", on=None, size=1.7)
-    elif do in ("hit", "kick") and to and can(to):
+    elif do in ("hit", "kick", "push") and to and can(to) and (do != "push" or to not in here and "tip" in a["ends"]):
         if "break" in a["ends"]:
             _entry(world, to, place, state="broken")
         elif "tip" in a["ends"]:
@@ -1049,7 +1056,7 @@ def _after(a, world, pose, place, here):
         if what in perform.FOOD:
             world.pop(what, None)                                   # eaten
             if a.get("leaves"):                                     # or what he left of it (meals.py)
-                _entry(world, what, place, held=who, on=None, left=a["leaves"], all=a.get("all"), mouth=(a.get("to") or who) if a.get("hangs") else None)
+                _entry(world, what, place, held=who, on=None, left=a["leaves"], all=a.get("all"), off=((a.get("from") or {}).get(what) or {}).get("off"), mouth=(a.get("to") or who) if a.get("hangs") else None)
         else:
             _entry(world, what, place, held=who, on=None)
     elif do == "plant":
@@ -1591,6 +1598,8 @@ def direct(order, shot, seconds, spots, place):
         order["hearts"] = S.hearts
     if S.blasts:
         order["blasts"] = S.blasts
+    if getattr(S, "wet", None):                                    # water that jumps (moves.flush)
+        order["props"] = order["props"] + S.wet
     if S.decks:
         order["decks"] = S.decks
     basics.stepped(S.cast, shot.get("fix"))
@@ -1622,6 +1631,7 @@ def direct(order, shot, seconds, spots, place):
     openhand.after(S, order, shot)
     meals.after(S, order, shot)
     blocked.after(S, order, shot)
+    acted.after(S, order, shot)
     if S.decks:
         order["decks"] = S.decks
     order["contacts"] = [dict(q, t=min(q["t"], round(seconds - .02, 3))) for q in S.contacts]
@@ -2439,7 +2449,7 @@ def push(S, a, t, end, place):
     stand = (x + k * (half + .62), y)
     turn = _yaw(stand, (x, y), 88)
     _path(S, who, stand, turn, t, t + plan["load"][0] + .04, .7)
-    slow = to not in S.cast and to not in WALLED and size(to)[2] > 1.2          # a fridge doesn't fly off: they lean into it to the end of the shot
+    slow = to not in S.cast and to not in WALLED and size(to)[2] > 1.2 and "tip" not in a["ends"]          # a fridge doesn't fly off: they lean into it to the end of the shot
     stop = max(at + .35, min(end, at + 1.6)) if slow else min(S.n, at + .35)
     far = min(.85, .5 * (stop - at)) + .16 if slow else far
     if slow and to in S.objects and acted.SHOVES_IN.search(acted.told(S.shot)):      # in from outside the picture, and not half a step
@@ -2462,6 +2472,11 @@ def push(S, a, t, end, place):
         S.cast[to]["turn"] = k * 62 if "beats" not in S.cast[to] else S.cast[to]["turn"]
         _react(S, to, a["ends"] or "stumbles", at, way)
         S.touch(at, who, "both", to, on=to)
+    elif to in S.objects and to not in WALLED and "tip" in a["ends"]:      # over it goes, and they stop there
+        S.event(to, round(at + .02, 3), "tip", way=way)
+        S.touch(at, who, "both", to, at=(x + k * half * .8, y, z))
+        S.see += [(x + way * (half + size(to)[2] * S.objects[to]["size"] * .8), y, .3)]
+        S.shake = True
     elif to in S.objects and to not in WALLED:
         S.event(to, at, "with", by=who)
         S.touch(at, who, "both", to, at=(x + k * half * .8, y, z))
@@ -2677,6 +2692,8 @@ def sit(S, a, t, end, place):
     who, to, do = a["who"], a["to"], a["do"]
     if do == "lie" and to == "bed" and to in S.objects:
         return lie_in_bed(S, a, t, end, place)
+    if to in VEHICLES and do == "sit" and moves.in_car(S, a, t, end):      # in it, not on its roof
+        return
     b = S.beats(who)
     if to in FLOOR:
         x, y = S.at(who)
@@ -3242,6 +3259,8 @@ def press(S, a, t, end, place):
     who, to, tool = a["who"], a["to"], a.get("with")
     if S.has.get(who) == to and not tool:                           # the phone in their own hand: he bent down to the floor to press it (cartoon 54, shot 1)
         return moves.play(S, dict(a, do="poke"), t, end, place)
+    if to == "toilet" and not tool and moves.flush(S, a, t, end, place):      # the flush is on top of its tank
+        return
     if to in S.cast:
         x, y = S.at(to)
         mark = (x, y - .1, 1.2)
@@ -3465,7 +3484,7 @@ def _camera(S, order, shot, acts, place):
         on[2] = round(on[2] - max(-.14, min(.14, fix["lift"])) * dist * 2 * HIGH, 3)
     order["camera"] = {"shot": "act", "move": move, "on": on, "angle": angle, "back": round(min(6.2, dist * (1.07 if move == "push" else 1)), 3), "side": fix.get("slide", 0), "past": None, "to": None, "level": 0, "hand": 0, "over": cam.get("over", 0), "up": 0, **({"above": S.above} if S.above else {})}
     x = on[0]                                                       # what stands between the camera and the action goes
-    order["props"] = [p for p in order["props"] if p.get("face") or p.get("wear") or p["kind"] in ("flood", "papers", "ducks", "smoke", "fire", "stain", "jet", "hole", "mosquito") or p.get("ring") or p.get("comes") or not (p["at"][1] < y0 - .1 and abs(p["at"][0] - x) < (x1 - x0) / 2 + .3)]
+    order["props"] = [p for p in order["props"] if p.get("face") or p.get("wear") or p["kind"] in ("flood", "papers", "ducks", "smoke", "fire", "stain", "splash", "jet", "hole", "mosquito") or p.get("ring") or p.get("comes") or not (p["at"][1] < y0 - .1 and abs(p["at"][0] - x) < (x1 - x0) / 2 + .3)]
 
 
 # ------------------------------------------------------------------------------------------ in words, and checked

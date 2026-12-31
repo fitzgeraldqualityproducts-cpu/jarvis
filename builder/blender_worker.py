@@ -4065,9 +4065,21 @@ def act_out(x, people, paths, n, leaf):
         return made
     if x.get("tipped") or any(e["do"] == "tip" for e in events):
         t0 = next((e["t"] for e in events if e["do"] == "tip"), -1)
+        way = next((e.get("way", way) for e in events if e["do"] == "tip"), way)
+        box = [Vector(v) for o in (made, *made.children_recursive) if o.type == "MESH" for v in (made.matrix_world.inverted() @ o.matrix_world @ Vector(q) for q in o.bound_box)]
+        lo, hi = [min((v[k] for v in box), default=0) for k in range(3)], [max((v[k] for v in box), default=0) for k in range(3)]
+        tall = hi[2] - lo[2] > .5 and hi[2] - lo[2] > .75 * (hi[0] - lo[0])      # over onto its side, about its bottom edge; what is low and wide only leans
+        front = way == "front"                                     # towards us
+        turned = (lambda v: Euler((v, 0, 0))) if front else (lambda v: Euler((0, way * v, 0)))
+        edge = Matrix.Translation((0, lo[1], lo[2]) if front else (hi[0] if way > 0 else lo[0], 0, lo[2]))
         for i in range(frames):
-            u = _smooth((i / f - t0) / .3) if t0 >= 0 else 1
-            rows[i] = rows[i] @ Euler((0, way * .16 * u, 0)).to_matrix().to_4x4()
+            s = i / f - t0
+            if tall:
+                u = 1 if t0 < 0 else min(1, max(0, s) / .5) ** 2.2
+                u -= .05 * math.sin(math.pi * min(1, (s - .5) / .2)) if t0 >= 0 and s > .5 else 0
+                rows[i] = rows[i] @ edge @ turned(1.54 * u).to_matrix().to_4x4() @ edge.inverted()
+            else:
+                rows[i] = rows[i] @ turned(.16 * (_smooth(s / .3) if t0 >= 0 else 1)).to_matrix().to_4x4()
     if break_t is not None:
         at = rows[min(frames - 1, max(0, round(break_t * f)))]
         made.matrix_basis = at
@@ -4524,7 +4536,7 @@ def build(shot, job):
         elif k == "stain":
             stain(x["at"], x.get("r", .2), mat(x["color"], .25, coat=.6) if x.get("color") else wine, start=x.get("start", 0), rot=tuple(x.get("rot", (0, 0, 0))))
         elif k == "splash":
-            splash(x["at"], x["to"], wine, start=x.get("start", 0), last=x.get("last", .5), n=x.get("n", 26))
+            splash(x["at"], x["to"], mat(x["color"], .1, coat=1) if x.get("color") else wine, start=x.get("start", 0), last=x.get("last", .5), n=x.get("n", 26))
         elif k == "smoke":
             smoke(x["at"], x.get("size", 1), n, x.get("seed", 1), x.get("color") or "#8b8892")
         elif k == "flood":

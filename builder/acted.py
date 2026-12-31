@@ -23,6 +23,10 @@ LIES = re.compile(r"\b(?:lies|lying|belly|flat|cheek|face(?:down| down)|face on 
 ON_TOP = re.compile(r"\bon top\b|\bbelly\b|\blies (?:\w+ ){0,2}on\b|\brid\w+ the \w* ?door\b", re.I)
 POINTS_DOWN = re.compile(r"\bfinger (?:\w+ ){0,2}down\b|\bpoints? (?:\w+ )?down\b", re.I)
 GUS_IN_HOLE = re.compile(r"\bGus(?:'s)?\b[^.]*\b(?:through|into|out of|in|inside) the (?:\w+ )?(?:hole|wall)\b", re.I)
+YELLS = re.compile(r"\b(?:yell\w*|shout\w*|scream\w*|holler\w*|calls? out|calling out)\b", re.I)
+AT_MOUTH = re.compile(r"\b(?:hands? (?:\w+ ){0,2}(?:around|at|to|by|beside) (?:\w+ )?mouth|cup\w* (?:\w+ ){0,2}hands?|hands? cupped)\b", re.I)
+STEPS_BACK = re.compile(r"\b(?:(?:steps?|walks?|moves?|edges?) (?:\w+ ){0,2}(?:back(?:wards?)?|away)|backs? (?:\w+ )?(?:up|away|off))\b(?! (?:to|in|into|inside|home|and forth|upstairs|out|at|with))", re.I)
+UP_TO = re.compile(r"\bup to (?:the|her|his|your) (?:\w+ )?door\b|\bto the (?:\w+ )?door\b|\b(?:against|in front of) the (?:\w+ )?door\b", re.I)
 TOOLS = ("hammer", "pan", "knife", "megaphone", "slipper", "bucket", "rubber stamp", "remote", "bottle")
 
 
@@ -57,12 +61,29 @@ def meant(x):
                 c["next"] = {"does": "point", "mood": None, "word": ""} if c["does"] in ("sit", "stand") else c.get("next")
                 continue
         acts.append(a)
+    more = {}
+    me = by.get(x.get("doer")) or (cast[0] if len(cast) == 1 else None)
+    mine = [a for a in acts if me and a.get("who") == me["who"]]
+    if me and YELLS.search(said) and AT_MOUTH.search(text) and not me.get("holds") and all(a.get("to") == me["who"] for a in mine):      # one fist at the chin looked like a giggle (story 68, shot 8)
+        acts, more["cups"] = [a for a in acts if a not in mine], me["who"]
+        me.update(does="stand", next=None, mood=me["mood"] if me["mood"] in ("scream", "angry") else "scream")
+    elif me and STEPS_BACK.search(said) and all(a.get("to") not in by and a["do"] in ("push", "lean on", "pull", "try", "feel", "tap", "open", "touch") for a in mine):      # "take ten steps back", and she walked up to the door and pushed it (story 68, shot 29)
+        acts, more["backs"] = [a for a in acts if a not in mine], me["who"]
+        me.update(does="stand", next=None)
+    up = next((c for c in cast if "raise" in (c["does"], (c.get("next") or {}).get("does")) and c.get("holds") and _two_hands(c["holds"]) and not any(a.get("who") == c["who"] for a in acts)), None)
+    if up:
+        more["lifts"] = up["who"]
     for c in cast:
         if c["does"] in ("trip", "fall") and (c.get("next") or {}).get("does") in OPEN_HAND and LIES.search(f"{x.get('shows') or ''} {x.get('touch') or ''}"):
             c["next"] = None                                        # he points from where he lies, and doesn't stand up for it
-    if len(acts) == len(x.get("action") or []) and cast == x["cast"] and all(a is b for a, b in zip(acts, x.get("action") or [])):
+    if not more and len(acts) == len(x.get("action") or []) and cast == x["cast"] and all(a is b for a, b in zip(acts, x.get("action") or [])):
         return x
-    return dict(x, cast=cast, action=acts)
+    return dict(x, cast=cast, action=acts, **more)
+
+
+def _two_hands(kind):
+    from builder import action
+    return action.can(kind) and (action.size(kind)[0] > action.BOTH or kind in ("parcel", "tv", "boxes", "printer", "toilet", "chair", "cat", "dog", "cake"))
 
 
 def _touchable(kind):
@@ -91,7 +112,7 @@ def free_hand(S, who, kind):
     does, then = c["does"], c.get("next")
     both, how, _ = action._grip(S, who, kind, "R" if lift else "L")
     if both == "both":
-        return False
+        return lift and _up_in_both(S, who, kind, how)
     b = S.beats(who)
     if lift:                                                        # up beside the head, where everybody sees it
         t = min(.45, S.n * .3)
@@ -110,6 +131,74 @@ def free_hand(S, who, kind):
     S.has[who] = kind
     b.pop("L" if lift else "R", None)
     return True
+
+
+def _up_in_both(S, who, kind, how):
+    """What takes two hands goes up in both of them: a cake floated over one fist (story 68, shot 10). "Up to the door" is held out to that door, else it's lifted over the head."""
+    from builder import action
+    c, rest = S.cast[who], action._grip(S, who, kind, "R")[2]
+    if set(rest) != {"R", "L"} or {"root", "seat"} & set(c.get("beats") or {}):
+        return False
+    w, t = abs(rest["R"][0]), min(.5, S.n * .35)
+    c["does"] = "stand"
+    c.pop("next", None), c.pop("was_next", None)
+    S.event(kind, 0, "held", by=who, hand="both", **how)
+    if S.wall and S.wall["kind"] == "door" and UP_TO.search(told(S.shot)):
+        x, y = S.wall["x"], action.WALL_Y
+        k = -1 if x > 0 else 1
+        at = (round(x + k * .86, 3), round(y - .62, 3))
+        c["at"], c["turn"] = [*at], round(-k * 58)
+        S.beats(who).pop("R", None), S.beats(who).pop("L", None)
+        for s in "RL":
+            q = rest[s]
+            S.hand(who, s, (0, action._b(*q)), (t, action._b(q[0], -.5, 1.2)), (S.n, action._b(q[0], -.52, 1.24)))
+        S.look(who, (0, [x, y, 1.4]), (round(S.n * .6, 3), "camera"))
+        S.see += [(x - k * .5, y, 2.05), (x, y, .1), (at[0] + k * .35, at[1], 1.75)]
+    else:
+        S.beats(who).pop("R", None), S.beats(who).pop("L", None)
+        for s in "RL":
+            S.hand(who, s, (0, action._b(*rest[s])), (t, action._b(-w if s == "R" else w, -.22, 1.92)), (S.n, action._b(-w if s == "R" else w, -.22, 1.95)))
+        S.see.append((*S.at(who), 1.95 * S.h(who) + action.size(kind)[2]))
+    S.objects[kind]["events"].sort(key=lambda e: e["t"])
+    S.has[who] = kind
+    return True
+
+
+def after(S, order, shot):
+    """Both hands beside the mouth for a yell, and steps back from what is in front of them."""
+    from builder import action
+    who = shot.get("lifts")
+    kind = next(iter(S.cast[who].get("holds") or {}), None) if who in S.cast else None
+    if kind and _two_hands(kind) and kind not in S.objects:
+        S.cast[who]["holds"].pop(kind)
+        action._add(S, action._entry({}, kind, S.place, text=S.cast[who].get("text") or ""), {}, S.place)
+        if not _up_in_both(S, who, kind, action._grip(S, who, kind, "R")[1]):
+            action._has(S, who, kind)
+        order["objects"] = [*S.objects.values(), *S.loose]
+    who = shot.get("cups")
+    if who in S.cast and not {"R", "L"} & set(S.cast[who].get("beats") or {}):
+        for s, k in (("R", -1), ("L", 1)):
+            S.hand(who, s, (.05, None), (.24, action._b(k * .3, -.34, 1.33)), (S.n, action._b(k * .29, -.35, 1.35)))
+        S.cast[who]["turn"] = max(-28, min(28, S.cast[who]["turn"]))
+        S.beats(who)["lean"] = [[0, 0], [.2, -.1], [.42, .16], [round(S.n, 3), .1]]
+    who = shot.get("backs")
+    if who in S.cast and not {"root", "seat", "ride"} & set(S.cast[who].get("beats") or {}):
+        c, n = S.cast[who], S.n
+        other = next((o for w, o in S.cast.items() if w != who), None)
+        x, y = c["at"]
+        if S.wall and S.wall["kind"] == "door":
+            x, y = S.wall["x"], action.WALL_Y - .5
+            k = -1 if x > -.4 else 1
+            a, z, face = (x + k * .62, y - .1), (x + k * 1.95, y - .35), (x, y)
+        elif other:
+            k = -1 if x < other["at"][0] else 1
+            a, z, face = (other["at"][0] + k * .7, y), (other["at"][0] + k * 1.6, y), other["at"]
+        else:
+            a, z, face = (x, min(y, -.4)), (x, 1.0), (x, -3)
+        turn, steps = action._yaw(a, face, 62) if abs(face[0] - a[0]) > .1 else 0, max(2, round(n / .42))
+        S.go(who, [[0, *a, turn]] + [[round(.1 + (n - .25) * i / steps, 3), a[0] + (z[0] - a[0]) * i / steps, a[1] + (z[1] - a[1]) * i / steps, turn] for i in range(1, steps + 1)])
+        S.look(who, (0, [*face[:2], 1.4]))
+        S.see += [(a[0], a[1], 1.75), (z[0], z[1], 1.75), (z[0], z[1], .05)] + ([(S.wall["x"] - k * .5, action.WALL_Y, 2.05)] if S.wall else [])
 
 
 def shut_out(S, a, t, end):

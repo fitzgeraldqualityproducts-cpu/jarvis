@@ -156,3 +156,30 @@ def test_a_couch_heaved_on_top_ends_on_top_of_the_wall_of_boxes():
     assert rest and rest[-1]["at"][2] >= 1.8, "on top of all of them, not inside the pile"
     x, _ = _carried(dict(shot, say="so you sell the car for a giant couch and lift it"), "living_room")
     assert x["action"][0]["do"] == "pick up", "only when the words say on top"
+
+
+# ---- the birthday cartoon (68, made 12-31)
+def test_a_toilet_is_flushed_from_beside_it_on_top_of_the_tank_and_water_jumps():
+    o = _order("flush toilet")
+    c = next(c for c in o["cast"] if c["who"] == "gus")
+    hands = [k[1]["w"][2] for s in "RL" for k in c["beats"].get(s) or [] if isinstance(k[1], dict) and "w" in k[1]]
+    assert hands and min(hands) > .75, "on top of the tank: nobody crouches"
+    assert abs(c["beats"]["root"][-1][3]) < 60, "turned to us"
+    assert [p for p in o["props"] if p["kind"] == "splash" and p.get("color")], "the water"
+
+
+def test_in_a_car_one_sits_inside_and_it_drives_off_with_them_when_the_words_say_so():
+    o = _order("sit in car")
+    c = next(c for c in o["cast"] if c["who"] == "gus")
+    car = next(t for t in o["objects"] if t["kind"] == "car")
+    path = next(e for e in car["events"] if e["do"] == "drive")["path"]
+    assert "seat" not in c["beats"] and c["z"] < 0, "in it, not on its roof"
+    assert path[-1][1] < path[0][1] - 2 and abs((c["beats"]["root"][-1][1] - c["beats"]["root"][0][1]) - (path[-1][1] - path[0][1])) < .01, "and off they go together"
+    place, say, cast, things, act = tryout.cases()["sit in car"]
+    for say, moves_, sits in (("You sit in the car and wait.", False, False), ("You sit on the roof of the car.", False, True)):
+        x = stage.tidy({"cast": cast, "things": things, "action": [act], "camera": {"shot": "medium", "move": "still", "on": None}, "say": say}, place)
+        x["say"] = say
+        o = stage.order(x, place, True, 3.0, "out")
+        c = next(c for c in o["cast"] if c["who"] == "gus")
+        assert ("seat" in c["beats"]) == sits
+        assert any(e["do"] == "drive" for t in o["objects"] if t["kind"] == "car" for e in t["events"]) == moves_
