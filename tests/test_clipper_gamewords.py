@@ -157,3 +157,38 @@ def test_laughs_are_heard_and_shown_to_the_finder(tmp_path, monkeypatch):
     plain = dict(hit[0])
     plain.pop("laughs")
     assert moments.score(dict(hit[0]), CH, {}) == pytest.approx(moments.score(plain, CH, {}) + 4.0)
+
+
+def test_every_word_of_a_caption_counts_as_shown_even_with_the_same_start_time():
+    """Second real test, 2026-12-30: three finished clips failed "every spoken word captioned" on words that were on
+    screen; in the one-word style, words sharing a start time really were skipped."""
+    from clipper import captions
+    words = [{"w": "why", "s": 0.0, "e": 0.3}, {"w": "can't", "s": 0.3, "e": 0.5}, {"w": "I", "s": 0.3, "e": 0.5},
+             {"w": "hit", "s": 0.3, "e": 0.8}, {"w": "him.", "s": 0.9, "e": 1.2}]
+    frame = np.zeros((1920, 1080, 3), np.uint8)
+    for name in ("bold", next(k for k, v in captions.STYLES.items() if v.get("words_per_line") == 1)):
+        cap = captions.Captioner(words, captions.resolve(name, {}, {}))
+        for k in range(45):
+            cap.draw(frame, k / 30)
+        assert len(cap.shown_words) == 5, name
+    assert words[2]["s"] == 0.3                                  # the caller's words are left as they were
+
+
+def test_a_strong_fight_is_kept_when_the_talk_over_it_is_messy(monkeypatch):
+    tr = _tr()
+    events = [[62.0, "knock", 5], [68.0, "kill", 8], [69.0, "wipe", 9]]
+    game = {"events": events, "watching": [], "spots": gamewords.spots(events)}
+    fight = moments.from_game(game, [], tr, CH)[0]
+    fight["game"] = {"points": 9.0, "what": "x"}
+    talk = moments.finalize({"start_id": 4, "end_id": 5, "scores": {}, "title": "food"}, tr, dict(CH, clip_min=5))
+    monkeypatch.setattr(moments.llm, "ask_json", lambda prompt, timeout=0: [
+        {"clip": 0, "accurate": False, "standalone": False, "verdict": "reject", "note": "callouts nobody can follow"},
+        {"clip": 1, "accurate": False, "standalone": False, "verdict": "reject", "note": "needs context"}])
+    report = {}
+    kept = moments.verify([fight, talk], tr, CH, {}, report)
+    assert len(kept) == 1 and kept[0]["from_game"] and kept[0]["context_ok"] and "kept for what the game shows" in kept[0]["check"]
+    assert len(report["rejected"]) == 1 and report["rejected"][0]["title"] == "food"
+    # after his own death the clip stops sooner: the match-end and lobby screens follow
+    died = [[62.0, "knock", 5], [70.0, "death", 5]]
+    c = moments.from_game({"events": died, "watching": [], "spots": gamewords.spots(died)}, [], tr, CH)[0]
+    assert c["end"] <= 75.3

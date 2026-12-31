@@ -293,7 +293,9 @@ def from_game(game, have, tr, channel, most=6):
     for spot in game.get("spots", []):
         if len(out) >= most:
             break
-        a, b = spot["start"], spot.get("last", spot["end"] - 5.0) + 9.0      # and the reaction after the last event
+        died = "he is eliminated" in spot.get("what", "").split(", ")[-1]
+        a, b = spot["start"], spot.get("last", spot["end"] - 5.0) + (5.0 if died else 9.0)   # and the reaction after the
+        # last event; after his own death the match-end and lobby screens follow, so it stops sooner
         if b - a > hi:
             a = b - hi                                          # too long: keep the end, where the events are
         last = spot.get("last", spot["end"] - 5.0)
@@ -649,6 +651,10 @@ def verify(cands, tr, channel, video=None, report=None):
             continue
         meta = {k: v.get(k) for k in ("titles", "descriptions", "hashtags", "keywords", "hook_texts", "pinned") if v.get(k)}
         c = dict(c, check=str(v.get("note", ""))[:300], meta=meta)
+        strong = c.get("from_game") or float((c.get("game") or {}).get("points", 0.0)) >= 5.0
+        if strong and (v.get("accurate") is False or v.get("verdict") == "reject"):
+            c["check"] = ("the talk is hard to follow, kept for what the game shows. " + c["check"])[:300]
+            v = dict(v, accurate=True, verdict="ok", standalone=True)      # the stream's best fight was lost to messy talk
         if v.get("accurate") is False or v.get("verdict") == "reject":
             if report is not None:
                 report.setdefault("rejected", []).append({"title": c.get("title"), "start": c["start"], "end": c["end"],
