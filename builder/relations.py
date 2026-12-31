@@ -508,6 +508,26 @@ def one_box(x, world):
     return dict(x, cast=[dict(c, holds=None) if boxes(c["holds"]) and c["holds"] != one else c for c in x["cast"]], things=[t for t in x["things"] if not boxes(t["kind"]) or t["kind"] == one])
 
 
+SIZED = re.compile(r"\b(?:tiny|small|smaller|little|shr[iau]nk\w*|big|bigger|huge|giant|gigantic|enormous|gr[oe]w\w*|grown)\b", re.I)
+
+
+def one_height(scenes):
+    """The same scenes, where nobody is a dwarf or a giant for one shot only: the plan made the boss small to have the bucket above his head, and Gus small in a big chair (cartoon 71, shots 7, 17
+    and 25). A size stays when they have it in most of their shots, or when the words of the shot are about it. Whoever lives in the wall stays tiny."""
+    seen, sized = {}, {}
+    for s in scenes:
+        for x in s["shots"]:
+            for c in x["cast"]:
+                seen[c["who"]] = seen.get(c["who"], 0) + 1
+                if TINY.get(c.get("size"), 1) != 1:
+                    sized[c["who"]] = sized.get(c["who"], 0) + 1
+    odd = {w for w, n in sized.items() if n * 2 < seen[w]}
+    if not odd:
+        return scenes
+    keep = lambda x, c: c["who"] not in odd or c.get("size") == "tiny" or not c.get("size") or SIZED.search(x.get("say") or "")      # noqa: E731
+    return [dict(s, shots=[x if all(keep(x, c) for c in x["cast"]) else dict(x, cast=[c if keep(x, c) else dict(c, size="") for c in x["cast"]]) for x in s["shots"]]) for s in scenes]
+
+
 def one_of_each(x, before=None):
     """One chair is one chair: when the action or an earlier shot uses the screw chair, a plain chair in the same shot is that one. before = {thing: ...} known in this place."""
     kinds = [t["kind"] for t in x["things"]] + [n for a in x.get("action") or [] for n in (a.get("to"), a.get("what")) if n and n not in ("floor",)] + list(before or {})

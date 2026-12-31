@@ -263,8 +263,35 @@ def packed_in(S, order, shot):
     S.faces += [(x, y - .3, 1.45 * h)] if hasattr(S, "faces") else []
 
 
+UP_IT_GOES = re.compile(rf"\bup (?:goes|go|comes?|shoots?)\b|\b(?:goes|go|shoots?|shooting|rises?|rising|grows?) (?:\w+ ){{0,2}}(?:up|higher)\b|\b(?:wall|pile|tower|boxes|{STUFF}) (?:\w+ ){{0,3}}(?:rises?|rising|grows?)\b", re.I)
+
+
+def _goes_up(S, shot):
+    """A wall of boxes that goes up in this shot isn't standing there already: row by row it comes out of the floor (cartoon 71, shot 7)."""
+    o = S.objects.get("box wall")
+    if not o or o["events"] or not UP_IT_GOES.search(f"{shot.get('say') or ''}. {shot.get('deed') or ''}. {shot.get('shows') or ''}"):
+        return
+    x, y, z = o["at"]
+    high, secs, path = HIGH * o["size"] + .1, max(.7, min(1.6, S.n * .55)), [[0, x, y, z - HIGH * o["size"] - .1, 0], [.15, x, y, z - HIGH * o["size"] - .1, 0]]
+    for k in range(1, 6):                                           # a jerk for every row
+        t = .15 + secs * k / 5
+        path += [[round(t - .06, 3), x, y, round(z - high * (1 - k / 5), 3), 0], [round(t, 3), x, y, round(z - high * (1 - k / 5), 3), 0]]
+    S.event("box wall", 0, "drive", path=path)
+    for who, c in S.cast.items():
+        S.look(who, (0, [x, y, .3]), (round(.15 + secs, 3), [x, y, 2.4]))
+        b = c.get("beats") or {}
+        if not {"seat", "ride"} & set(b) and abs(S.at(who)[0] - x) < 1.3:      # beside it, a step back: nobody walks into it or has a hand on it before it's there
+            side = -1 if S.at(who)[0] <= x else 1
+            to = round(x + side * (WIDE / 2 * o["size"] + .5), 3)
+            b.pop("R", None), b.pop("L", None), b.pop("root", None)
+            c["at"] = [to, round(min(S.at(who)[1], y - .1), 3)]
+            S.go(who, [[0, *c["at"], -side * 40], [round(S.n, 3), c["at"][0] + side * .1, c["at"][1], -side * 40]])
+    S.see += [(x - WIDE / 2, y, .05), (x + WIDE / 2, y, high)]
+
+
 def after(S, order, shot):
     packed_in(S, order, shot)
+    _goes_up(S, shot)
     if not S.wall or S.wall["kind"] != "door":
         return
     x, y = S.wall["x"], action.WALL_Y
@@ -321,7 +348,7 @@ def after(S, order, shot):
             action._add(S, dict(action._entry({}, "box wall", S.place), color="#d8382c" if wall["gifts"] else "#c89355"), {}, S.place)
         side = -1.0 if x > 0 else 1.0
         for c in S.cast.values():
-            if not {"root", "seat", "ride"} & set(c.get("beats") or {}) and abs(c["at"][0] - x) < .95 and (wall.get("new") or c["at"][1] > -.2):      # beside it, so it's seen whole
+            if not {"root", "seat", "ride"} & set(c.get("beats") or {}) and abs(c["at"][0] - x) < .95 and (wall.get("new") or c["at"][1] > -.2) and not shot.get("leans"):      # beside it, so it's seen whole
                 others, to = [o["at"] for o in S.cast.values() if o is not c], x + side
                 while any(abs(o[0] - to) < .55 and abs(o[1] - c["at"][1]) < .5 for o in others) and abs(to) < 2.2:      # and never where somebody stands already
                     to += side * .1
