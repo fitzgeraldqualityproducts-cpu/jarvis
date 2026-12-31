@@ -58,6 +58,7 @@ def cases(who="gus", to="brother", size=""):
         "knock on": ("street", "You knock on your own front door.", _one(who), [], _act(who, "knock on", to="door")),
         "bang on": ("street", "You bang on the front door with both fists.", _one(who), [], _act(who, "bang on", to="door")),
         "open door": ("living_room", "You pull the front door wide open.", _one(who), [], _act(who, "open", to="door")),
+        "hold door open": ("street", "You hold the door open for your old neighbor.", _one(who), [], dict(_act(who, "open", to="door", ends="holds it open"), holds=True)),
         "press thermostat": ("living_room", "You press the button on the thermostat.", _one(who), _thing("thermostat"), _act(who, "press", to="thermostat")),
         "drop": ("living_room", "You drop the vase and it hits the floor.", _one(who, holds="vase"), [], _act(who, "drop", "vase")),
         "snap": ("living_room", "You snap the remote in two with your hands.", _one(who, holds="remote"), [], _act(who, "snap", "remote")),

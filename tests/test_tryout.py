@@ -102,3 +102,14 @@ def test_in_the_arms_of_somebody_small_the_hands_are_at_her_height():
     x["say"] = say
     o = stage.order(x, place, True, 3.0, "out")
     assert max(k[1]["b"][2] for k in _hand(o, "neighbor", "R") if "b" in k[1]) < .9
+
+
+# ---- cartoon 67
+def test_a_bucket_is_poured_from_beside_them_over_the_top_of_the_head():
+    for who, to in (("gus", "brother"), ("neighbor", "gus"), ("gus", "neighbor")):
+        o = _order("pour bucket", who, to)
+        doer, wet = (next(c for c in o["cast"] if c["who"] == w) for w in (who, to))
+        hand = max(k[1]["w"][2] for k in _hand(o, who, "R") if "w" in k[1])
+        reach = 2.02 * {"gus": .98, "neighbor": .86}[who]
+        assert hand >= min(1.7 * {"gus": .98, "neighbor": .86, "brother": 1.1}[to], reach) - .02, "as high as the head, or as the arms go"
+        assert doer["beats"]["root"][-1][2] >= wet["at"][1], "not between them and us"

@@ -3187,16 +3187,19 @@ def pour(S, a, t, end, place):
     hand, t = _ready(S, who, kind, t, end, place, x)
     k = _side(S, who, x)
     over = max(1.05, min(1.62, top[2] + .36))
+    person = to in S.cast
+    if person:                                                      # over the top of the head, as high as the arms go: tipped at 1.6 m it was level with the face and the pourer's back hid it (cartoon 67)
+        over = max(1.05, min(1.82 * S.h(to) + .14, 2.02 * S.h(who)))
     plan = fit([("go", .4, .1, True), ("lift", .45, .3, False), ("tip", .25, .2, False), ("pour", .9, .45, False), ("after", .2, .1, True)], end - t)
-    stand = (x + k * .7, y - .12)
-    _path(S, who, stand, _yaw(stand, (x, y), 50 if to in S.cast else 78), t, t + plan["lift"][0] + .05, .6)
-    up = (x + k * .3, y - .34, over)
+    stand = (x + k * (.74 + moves.WIDE.get(to, 0) if person else .7), y + (.06 if person else -.12))      # beside them, not between them and us
+    _path(S, who, stand, _yaw(stand, (x, y), 78), t, t + plan["lift"][0] + .05, .6)
+    up = (x + k * .16, y + .04, over) if person else (x + k * .3, y - .34, over)
     for s in ("R", "L") if hand == "both" else (hand,):
         S.hand(who, s, (t + plan["lift"][0], _b(*HOLD_AT[s])), (t + plan["lift"][1], _w(*up)), (S.n, _w(*up)))
     for e in S.objects[kind]["events"]:                             # upright over their head, not lying in the hand
         if e["do"] == "held" and e["by"] == who:
             e.update(mode="up", off_by=[0, -.02, -size(kind)[2] * .4])
-    S.event(kind, t + plan["tip"][0], "pour", to=[round(v, 3) for v in ((x - k * .02, y - .36, 1.15) if to in S.cast else top)], secs=round(plan["pour"][1] - plan["tip"][0], 3), way=-k, color=S.objects[kind].get("wet") or "#4aa3df")
+    S.event(kind, t + plan["tip"][0], "pour", to=[round(v, 3) for v in ((x - k * .02, y - .05, 1.6 * S.h(to)) if to in S.cast else top)], secs=round(plan["pour"][1] - plan["tip"][0], 3), way=-k, color=S.objects[kind].get("wet") or "#4aa3df")
     wet = t + plan["pour"][0]
     if to in S.cast and kind in ("glass", "bucket", "bottle"):
         S.cast[to]["body"] = {**(S.cast[to].get("body") or {}), "wet": 1.0, "wet_from": round(wet + .3, 2)}
