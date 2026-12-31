@@ -18,8 +18,8 @@ MOVES = {
     "stagger": {"about": "walks unsteadily, dizzy or worn out", "like": ["stumble", "walk"], "goes": True, "turn": 55, "words": r"stagger\w*|wobbl(?:es|ed|ing) (?:in|out|over|away|home)"},
     "shuffle": {"about": "bent over, tiny slow steps, like a very old or very tired man", "like": ["walk"], "goes": True, "turn": 55, "words": r"shuffl(?:es|ed|ing)|hobbl(?:es|ed|ing)"},
     "strut": {"about": "walks with big proud steps, chest out", "like": ["walk"], "goes": True, "turn": 55, "words": r"strut\w*|swagger\w*"},
-    "punch": {"about": "fists up, one big punch into the air, stays on guard", "like": ["swat"], "turn": 45},
-    "victory": {"about": "up on the toes, both fists in the air: they won", "like": ["cheer"]},
+    "punch": {"about": "a boxer: fists up, one punch straight ahead at something, stays on guard; a fist up in the air for joy is victory", "like": ["swat"], "turn": 45},
+    "victory": {"about": "a little jump, both fists pumped in the air: they won", "like": ["cheer"], "words": r"(?:punch|pump|throw|thrust|rais)(?:es|e|s)? (?:\w+ ){0,3}fists? (?:up|high|in|into|over)"},
     "groove": {"about": "a loose hip hop dance", "like": ["dance"]},
     "air guitar": {"about": "legs wide, plays a guitar that isn't there", "like": ["dance"], "words": r"air guitar"},
     "bow": {"about": "a deep theatrical bow, one arm swept out behind", "like": ["nod"], "turn": 20, "words": r"(?:takes?|took) a (?:deep |big |little )?bow"},
@@ -37,6 +37,10 @@ DRAWN = {
                                      {"at": .14, "left_arm": {"out": 74, "bend": 40}, "right_arm": {"out": 74, "bend": 40}, "left_leg": {"out": 16}, "right_leg": {"out": 16}, "body": {"lean": -12}, "head": {"nod": -8}, "whole": {"jump": .12}},
                                      {"at": .32, "left_arm": {"out": 62, "bend": 66}, "right_arm": {"out": 62, "bend": 66}, "left_leg": {"out": 10}, "right_leg": {"out": 10}, "body": {"lean": -16}, "head": {"nod": -2}, "whole": {"jump": 0}},
                                      {"at": .9, "left_arm": {"out": 56, "bend": 70}, "right_arm": {"out": 56, "bend": 70}, "body": {"lean": -13}, "head": {"nod": 2}}]},
+    # the recording threw the head back until the face was gone, and had the arms down again before the shot was over (scoreboard 8, cartoon 38, shot 38)
+    "victory": {"loop": 0, "poses": [{"at": 0, "left_arm": {"out": 20, "bend": 60}, "right_arm": {"out": 20, "bend": 60}, "left_leg": {"forward": 16, "bend": 34}, "right_leg": {"forward": 16, "bend": 34}, "body": {"lean": 12}, "head": {"nod": 8}},
+                                     {"at": .26, "left_arm": {"out": 158, "bend": 8}, "right_arm": {"out": 158, "bend": 8}, "left_leg": {"out": 14, "forward": 0, "bend": 0}, "right_leg": {"out": 14, "forward": 0, "bend": 0}, "body": {"lean": -8}, "head": {"nod": -6}, "whole": {"jump": .2}},
+                                     *({"at": round(.46 + .34 * k + d, 2), "left_arm": {"out": a, "bend": 100 - a * .58}, "right_arm": {"out": a, "bend": 100 - a * .58}, "body": {"lean": -8}, "head": {"nod": -4}, "whole": {"jump": 0}} for k in range(6) for d, a in ((0, 118), (.17, 158)))]},
 }
 
 
