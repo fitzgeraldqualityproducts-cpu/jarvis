@@ -26,7 +26,7 @@
 Without Claude (not logged in, offline) a simpler rule-based finder is used, and clips say so."""
 import re
 
-from clipper import llm
+from clipper import gamewords, llm
 
 CRITERIA = ["hook", "entertainment", "emotion", "curiosity", "uniqueness", "story", "replay", "shareability",
             "clarity", "pacing", "relevance", "payoff"]
@@ -44,6 +44,7 @@ DANGLING = re.compile(r"^(and|but|or|because|which|that's why|that is why|also|t
                       r"like i said|as i said|it|this|that|they|he|she|those|these|him|her|them)\b", re.I)
 FILLER = re.compile(r"^(um+|uh+|erm+|er|ah+|hmm+|mm+)[.,!?]*$", re.I)
 CHUNK_WORDS = 6000
+SPOKEN = ("funny", "one_liner", "story", "relatable", "opinion")     # kinds of moment the words carry, not the picture
 SORTS = {   # how the dashboard's filters order candidates
     "viral": lambda c: c.get("score", 0),
     "funny": lambda c: c["scores"].get("entertainment", 0) + 3 * (c.get("category") in ("funny", "one_liner", "fail")),
@@ -90,6 +91,17 @@ def transcript_lines(tr, i0=0, i1=None, signals=None):
     multi = tr.get("speakers", 1) > 1
     loud = [t for t, _ in tr.get("loud", [])]
     chat = (signals or {}).get("chat", [])
+    laughed = set()                              # sentences at which laughter was heard (clipper/laughs.py)
+    for a, b, _ in (signals or {}).get("laughs") or []:
+        near = min(sents, key=lambda s: 0 if s["s"] <= a <= s["e"] else min(abs(s["s"] - a), abs(s["e"] - a)), default=None)
+        if near is not None and near["s"] - 6 <= a <= near["e"] + 6:
+            laughed.add(near["id"])
+    game = (signals or {}).get("game") or {}
+    shown = {}                                   # sentence -> what the game showed then (each event at one line only)
+    for t, kind, _ in game.get("events", []):
+        near = min(sents, key=lambda s: 0 if s["s"] <= t <= s["e"] else min(abs(s["s"] - t), abs(s["e"] - t)), default=None)
+        if near is not None and near["s"] - 20 <= t <= near["e"] + 20:
+            shown.setdefault(near["id"], []).append(kind)
     lines = []
     for s in sents:
         tags = []
@@ -97,6 +109,12 @@ def transcript_lines(tr, i0=0, i1=None, signals=None):
             tags.append(f"S{s['speaker'] + 1}")
         if any(s["s"] - 1 <= t <= s["e"] + 1 for t in loud):
             tags.append("LOUD")
+        if s["id"] in laughed:
+            tags.append("LAUGH")
+        if shown.get(s["id"]):
+            tags.append("GAME: " + "+".join(shown[s["id"]]))
+        if game.get("watching") and any(a <= (s["s"] + s["e"]) / 2 <= b for a, b in game["watching"]):
+            tags.append("OUT")
         if s.get("pause_after", 0) >= 2.0:
             tags.append(f"PAUSE {s['pause_after']:.0f}s")
         hot = [n for t, n in chat if s["s"] - 5 <= t <= s["e"] + 10]
@@ -117,6 +135,8 @@ Channel: {channel}. Niches: {niches}. Audience: {audience}. Video: "{title}" by 
 {priorities}
 {focus}
 Transcript: [sentence number] (time{speaker_note}) text. LOUD = loudness spike (laughing, shouting).
+LAUGH = laughter was heard there (it is never written down): the joke is usually in the 30-40 seconds BEFORE it, so
+read back, start the clip at the setup and end it just after the laugh. Two LAUGH lines close together are the best sign.
 PAUSE Ns = silence after the line. CHAT xN = viewers' chat went N times faster than usual.
 {lines}
 
@@ -143,7 +163,16 @@ Return ONLY a JSON array (best first, at most {n}), each:
 STREAM = """
 This is a live stream, most likely a game. You can't see the screen: the words are the streamer (and friends on
 voice chat) talking over what happens. Pick moments where the words show that something HAPPENED and how they took it:
-a fight, a kill, a death, a win, a fail, a scare, a joke that lands, a strong reaction (LOUD, CHAT). Leave out chatter
+a fight, a kill, a death, a win, a fail, a scare, a joke that lands, a strong reaction (LOUD, CHAT). GAME: ... is
+what the game itself wrote on the screen at that line (kill = the streamer eliminated someone, knock = knocked one
+down, wipe = a whole enemy team gone, win, death = the streamer was eliminated, placed = the match ended). Those are
+the moments that are certain to show something: prefer them. The writing comes AFTER the action, so start such a clip
+10-15 seconds before the first GAME line and run through the reaction. OUT = the streamer is out of the game and only
+watching team mates: avoid, unless the reaction itself is the point.
+Funny counts as much as action (Connor, 2026-12-30: "the clipper should find funny moments too"): a joke that lands,
+banter that makes them laugh (LOUD is often laughter), a ridiculous fail, a rant, an absurd thing said with a straight
+face. A funny moment needs no GAME line: the words and the laugh carry it. Give it category "funny" (or "one_liner",
+"fail", "reaction") and include the line that sets the joke up. Aim for a mix of both kinds. Leave out chatter
 while nothing happens, callouts only teammates would follow, and talk that needs the last ten minutes to make sense.
 Speech recognition is rough on streams: a line that reads like nonsense was probably misheard, so don't build a clip
 on it."""
@@ -209,6 +238,20 @@ def find(tr, channel, video, max_clips=5, signals=None, learned=None, progress=l
             report["rejected"].append({"title": f.get("title"), "start": f["start"], "end": f["end"], "why": f["reject"]})
         else:
             final.append(f)
+    heard = (signals or {}).get("laughs")
+    if heard:
+        from clipper import laughs
+        for c in final:
+            n = len(laughs.inside(heard, c["start"], c["end"] + 3.0))
+            if n:
+                c["laughs"] = n
+    game = (signals or {}).get("game")
+    if game:
+        final += from_game(game, final, tr, channel)
+        for c in final:
+            pts, note = gamewords.bonus(game, c["start"], c["end"])
+            if pts or note:
+                c["game"] = {"points": pts, "what": note}
     for c in final:
         c["score"] = score(c, channel, learned)
     cands = dedupe(sorted(final, key=lambda c: -c["score"]))
@@ -238,6 +281,44 @@ def find(tr, channel, video, max_clips=5, signals=None, learned=None, progress=l
     for i, c in enumerate(keep):
         c["rank"] = i + 1
     return keep[:max(want, 1)], method
+
+
+def from_game(game, have, tr, channel, most=6):
+    """The strongest spots the game announced that no moment covers yet, as moments of their own: the sentences
+    spoken there, starting where the spot starts even when nobody talks yet. A spot with no speech at all is left
+    out (a clip is built on sentences)."""
+    sents, words = tr["sentences"], tr["words"]
+    hi = float(channel["clip_max"])
+    out = []
+    for spot in game.get("spots", []):
+        if len(out) >= most:
+            break
+        a, b = spot["start"], spot.get("last", spot["end"] - 5.0) + 9.0      # and the reaction after the last event
+        if b - a > hi:
+            a = b - hi                                          # too long: keep the end, where the events are
+        last = spot.get("last", spot["end"] - 5.0)
+        if any(c["start"] <= spot["start"] + 9.0 and c["end"] >= last + 1.0 for c in list(have) + out):
+            continue                                            # a moment already shows it, lead-up included
+        ids = [s["id"] for s in sents if s["e"] > a and s["s"] < b]
+        if not ids:
+            continue
+        c = finalize({"start_id": ids[0], "end_id": ids[-1], "start_locked": True, "category": "gameplay",
+                      "hook_type": "other", "title": spot["what"][:70].capitalize(), "context_complete": 7.0,
+                      "scores": {k: 6.0 for k in CRITERIA}, "notes": ["found from the game's own words on screen"],
+                      "from_game": True}, tr, channel)
+        if not c or c.get("reject"):
+            continue
+        # Its times are the action's, not the sentences': a stream's sentences run on for a minute, and the clip
+        # must start before the first banner and stop soon after the last (cut between two words, never inside one).
+        start = next((w["s"] - 0.12 for w in words if w["s"] <= a < w["e"]), a)
+        end = min(c["end"], next((w["e"] + 0.2 for w in words if w["s"] <= b < w["e"]), b))
+        if end - start < 5.0:
+            continue
+        said = [w for w in words if w["s"] >= start - 0.05 and w["e"] <= end + 0.05]
+        c.update(start=round(max(0.0, start), 3), end=round(end, 3), duration=round(end - max(0.0, start), 3),
+                 transcript=" ".join(w["w"].strip() for w in said) or c["transcript"])
+        out.append(c)
+    return out
 
 
 def _ask_claude(tr, channel, video, want, signals, progress):
@@ -397,7 +478,7 @@ def weaknesses(c, m):
     eyes = c.get("eyes") or {}
     if eyes.get("dead") or (eyes and eyes.get("visual", 5) <= 3):
         out.append("little to watch on screen")
-    elif eyes.get("matches") is False:
+    elif eyes.get("matches") is False and c.get("category") not in SPOKEN:
         out.append("the picture doesn't show what is said")
     if not re.search(r"[.!?…]['\")\]]*$", str(c.get("transcript", "")).strip()):
         out.append("ending may not land")
@@ -455,10 +536,16 @@ def score(c, channel, learned=None):
             adj -= 4.0
         if m.get("loud"):
             adj += min(3.0, 1.0 * m["loud"])                         # laughing/shouting: real energy
+    if c.get("laughs"):
+        adj += 2.5 if c["laughs"] == 1 else 4.0                      # laughter was heard in it (clipper/laughs.py)
+    if c.get("game"):
+        adj += float(c["game"].get("points", 0.0))                   # what the game itself showed (clipper/gamewords.py)
     eyes = c.get("eyes") or {}
     seen = 0.0
     if eyes:                                                          # what was seen on screen (clipper/eyes.py)
         seen = max(-8.0, min(8.0, (float(eyes.get("visual", 5.0)) - 5.0) * 1.6)) - (3.0 if eyes.get("matches") is False else 0.0)
+        if seen < 0 and c.get("category") in SPOKEN and not eyes.get("dead"):
+            seen = max(-2.0, seen / 2)               # a joke is carried by the words: an ordinary screen costs it little
         adj += seen
     preset = max(-6.0, min(6.0, float((channel.get("category_bonus") or {}).get(c.get("category"), 0.0))))
     adj += preset                                                     # the preset's kind of moment
@@ -486,6 +573,8 @@ def score(c, channel, learned=None):
                   "measured": round(adj - preset - seen, 1), "preset": round(preset, 1), "learned": round(learn, 1)}
     if eyes:
         c["parts"]["seen"] = round(seen, 1)
+    if c.get("game"):
+        c["parts"]["game"] = round(float(c["game"].get("points", 0.0)), 1)
     return total
 
 
@@ -576,6 +665,8 @@ def verify(cands, tr, channel, video=None, report=None):
                          notes=c.get("notes", []) + ["opens on a stronger line"])
             trial["hook"] = sents[bs]["text"]
             changed = trial
+        if c.get("from_game"):
+            changed = None                       # its start is the action's, set from the game's own words
         if changed:
             fixed = finalize(changed, tr, channel)
             if fixed and not fixed.get("reject") and fixed["duration"] >= float(channel["clip_min"]) * 0.8:
@@ -588,7 +679,7 @@ def verify(cands, tr, channel, video=None, report=None):
         if _int(v.get("hook")) is not None:
             # the reviewer saw the clip with its surroundings: average its hook rating in
             c["scores"] = dict(c["scores"], hook=round((c["scores"]["hook"] + _num(v["hook"], c["scores"]["hook"])) / 2, 2))
-        if v.get("standalone") is False:
+        if v.get("standalone") is False and not c.get("from_game"):     # there the picture carries it, not the talk
             c["context_complete"] = min(c.get("context_complete", 6), 4.5)
             c["context_ok"] = False
         from clipper import caption_fix

@@ -158,3 +158,16 @@ def test_the_top_of_a_stack_shows_only_the_inside_of_the_facecam_box():
     assert (out[800:, :, 2] > 200).mean() > 0.99                                       # and no camera in the game
     old = render.compose(frame, dict(p, rect=None), 0.0)                               # sized from the face alone, as before
     assert old.shape == out.shape
+
+
+def test_a_funny_moment_is_not_marked_down_for_an_ordinary_screen():
+    """Connor, 2026-12-30: "the clipper should find funny moments too". A joke is carried by the words."""
+    seen = {"visual": 3, "matches": False}
+    plain = moments.score(_cand(0.0), {}, {})
+    game = moments.score(_cand(0.0, category="gameplay", eyes=dict(seen)), {}, {})
+    funny = moments.score(_cand(0.0, category="funny", eyes=dict(seen)), {}, {})
+    assert game == pytest.approx(plain - 6.2) and funny == pytest.approx(plain - 2.0)
+    assert moments.score(_cand(0.0, category="funny", eyes={"visual": 0, "dead": True}), {}, {}) <= 45.0      # a dead screen still counts
+    assert moments.weaknesses(_cand(0.0, category="funny", eyes={"visual": 5, "matches": False}), {}) == \
+        [w for w in moments.weaknesses(_cand(0.0, category="funny"), {})]
+    assert "funny" in moments.STREAM.lower()

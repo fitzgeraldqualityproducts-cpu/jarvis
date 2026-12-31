@@ -215,7 +215,10 @@ def _run(job, video, ch, folder):
             learned = {}
         learned = selftune.merge_prefs(learned, selftune.preferences(ch["id"]))   # plus what Connor keeps / throws away
         rep = {}
-        cands, method = moments.find(tr, ch, video, max_clips=job["max_clips"] * 2, learned=learned, progress=p, report=rep)
+        signals = {"game": _read_the_game(jid, video, src, folder, g, p), "laughs": _hear_laughs(jid, src, folder, g, p)}
+        signals = {k2: v for k2, v in signals.items() if v}
+        cands, method = moments.find(tr, ch, video, max_clips=job["max_clips"] * 2, learned=learned, progress=p, report=rep,
+                                     signals=signals or None)
         if method == "claude" and cands and g.get("look_at_moments", True):
             p(0.95, "looking at what is on screen in the best moments")
             try:                                             # their video is fetched now; the render uses the same files
@@ -372,6 +375,72 @@ def _rerender_all(jid, video, ch, folder, src, tr, edits_by_clip, g):
 
 
 STACK_CAPTION_Y = 0.45
+
+
+def _hear_laughs(jid, src, folder, g, p):
+    """The laughs in the video's sound (clipper/laughs.py), kept in laughs.json. None when it is switched off or
+    can't be done here: the moments are then found as before."""
+    saved = media.load(folder / "laughs.json")
+    if saved is not None:
+        return saved.get("laughs")
+    if not g.get("hear_laughs", True) or not src.get("audio"):
+        return None
+    try:
+        from clipper import laughs
+        if not laughs.available():
+            db.log("Can't listen for laughs here (the sound model isn't there), so funny moments come from the words alone.",
+                   "warn", job_id=jid)
+            return None
+        t0 = time.time()
+        found = laughs.find(src["audio"], progress=lambda f, d="": p(0.01 + f * 0.03, d))
+        media.dump({"laughs": found}, folder / "laughs.json")
+        db.log(f"Heard {len(found)} laugh{'s' if len(found) != 1 else ''} in the sound ({(time.time() - t0) / 60:.0f} min).", job_id=jid)
+        return found
+    except (Stop, Fatal):
+        raise
+    except Exception as e:
+        db.log(f"Couldn't listen for laughs ({type(e).__name__}: {str(e)[:160]}); funny moments come from the words alone.",
+               "warn", job_id=jid)
+        return None
+
+
+def _read_the_game(jid, video, src, folder, g, p):
+    """The game's own on-screen words across the whole stream (clipper/gamewords.py), kept in game.json. None when
+    it is switched off, isn't a stream, can't be read here, or anything goes wrong: the moments are then found as
+    before."""
+    saved = media.load(folder / "game.json")
+    if saved:
+        return saved
+    if not g.get("read_the_game", True) or video.get("platform") != "twitch":
+        return None
+    from clipper import gamewords
+    if not gamewords.available():
+        db.log("Can't read the game's words here (the text reader isn't installed), so moments come from the talk alone.",
+               "warn", job_id=jid)
+        return None
+    hours = float(video.get("duration") or 0) / 3600
+    if acquire.free_gb(folder) < float(g.get("min_free_gb", 4)) + 1.0 + hours * 0.8:
+        db.log("Too little disk space for the small copy of the stream, so the game's words aren't read.", "warn", job_id=jid)
+        return None
+    try:
+        p(0.02, "getting a small copy of the stream to read the game's words")
+        path = acquire.overview(src, folder)
+        if not path:
+            return None
+        game = gamewords.scan(path, progress=lambda f, d="": p(0.05 + f * 0.8, d))
+        media.dump(game, folder / "game.json")
+        best = game["spots"][0]["what"] if game["spots"] else ""
+        db.log(f"Read the game's words in {game['seconds'] / 60:.0f} min: {len(game['events'])} event(s), "
+               f"{len(game['spots'])} spot(s) with action" + (f" (the strongest: {best})" if best else "") + ".", job_id=jid)
+        return game
+    except (Stop, Fatal, acquire.NotPermitted):
+        raise
+    except Exception as e:
+        db.log(f"Couldn't read the game's words ({type(e).__name__}: {str(e)[:160]}); moments come from the talk alone.",
+               "warn", job_id=jid)
+        return None
+    finally:
+        acquire.remove_overview(folder)
 
 
 def _caption_placed(ch, edits):
@@ -539,6 +608,10 @@ def _make_clip(jid, video, ch, folder, src, tr, c, g, p, k, total, existing=None
                                  if k2 in e})
             if e.get("music") is False:
                 run_ch["music_folder"] = ""
+            if plan.get("layout") == "stack" or plan.get("gameplay"):
+                for k2 in ("jump_cuts", "remove_fillers"):       # a game on screen: cutting out every pause makes the game
+                    if k2 not in e:                              # jump and drops the action nobody talks over
+                        run_ch[k2] = False
             run_ch["fixes"] = {**(ch.get("fixes") or {}), **((clip.get("extra") or {}).get("caption_fixes") or {})}
             style_name = e.get("caption_style") or captions.choose_style(ch, c.get("caption_style"), learned, c.get("category"))
             style = captions.resolve(style_name, ch, e.get("caption") or {})
