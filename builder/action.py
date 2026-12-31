@@ -1674,6 +1674,7 @@ def direct(order, shot, seconds, spots, place):
     hauling.head_and_finger(S, shot)
     _crowd_place(S, order, shot, acts)
     having.laid(S, shot)
+    having.to_them(S, shot)
     having.out_of_bath(S, shot)
     gestures.door_falls(S, acts)
     gestures.lean_close(S, shot)
@@ -1811,6 +1812,9 @@ def _beside_couch(S, acts):
                 S.see.append((*c["at"], 1.7))
 
 
+CROWD_OUT = re.compile(r"\b(?:guests?|crowd|people|everybody|everyone|they|family|staff|neighbou?rs)\b[^.]{0,30}\b(?:out|outside)\b", re.I)
+
+
 def _crowd_place(S, order, shot, acts):
     """A crowd is never between us and what it's about: whoever comes to the door stands outside until it's open, and it isn't there where a wall is looked at or somebody has the couch."""
     crowds = [p for p in order["props"] if p["kind"] == "crowd"]
@@ -1820,6 +1824,9 @@ def _crowd_place(S, order, shot, acts):
     if S.wall and S.wall["kind"] == "door" and any(a["do"] in ("open", "slam", "kick") and a.get("to") == "door" and not a.get("kept") for a in acts):
         for p in crowds:
             p["at"] = [S.wall["x"], round(WALL_Y + .55, 3), 0]
+            if S.shot.get("came_out") and CROWD_OUT.search(f"{S.shot.get('say') or ''}. {S.shot.get('deed') or ''}"):
+                p["out"] = [S.wall["x"], WALL_Y, S.shot["came_out"]]
+                S.see.append((S.wall["x"] + 1.5, .3, 1.5))
     elif S.wall or seat:
         order["props"] = [p for p in order["props"] if p["kind"] != "crowd"]
 
@@ -2748,11 +2755,22 @@ def give(S, a, t, end, place):
     S.has[to] = kind
 
 
+COMES_OUT = re.compile(r"\b(?:runs?|ran|rush\w*|comes?|came|walks?|steps?|storms?|pours?|streams?|bursts?|dash\w*|charges?|stumbles?|hurr\w+|spills?|marches|flies|flee\w*) (?:right |straight |all )?(?:out\b(?! of (?:the|his|her|your) (?:box|bed|bath\w*|tub|car|truck))|outside\b)", re.I)
+
+
 def _comes_to_the_door(S, a, t, end):
-    """Somebody who is at home opens to who is outside: the door swings in and there they are."""
+    """Somebody who is at home opens to who is outside: the door swings in and there they are. Who comes out comes all the way: "she runs out to look" ended in the doorway in every scoring, and
+    forty guests stayed inside behind the boss (cartoon 37, shots 9 and 26)."""
     who, x = a["who"], S.wall["x"]
-    at = t + max(.25, min(end - t - .7, (end - t) * .4))
-    S.go(who, [[0, x + .12, WALL_Y + .75, 0], [round(at + .1, 3), x + .12, WALL_Y + .6, 0], [round(min(S.n - .02, at + .6), 3), x + .1, WALL_Y - .12, 0]])
+    out = COMES_OUT.search(f"{S.shot.get('say') or ''}. {S.shot.get('deed') or ''}") and S.n - t > 1.4
+    at = t + (.25 if out else max(.25, min(end - t - .7, (end - t) * .4)))
+    way = [[0, x + .12, WALL_Y + .75, 0], [round(at + .1, 3), x + .12, WALL_Y + .6, 0], [round(min(S.n - .02, at + (.45 if out else .6)), 3), x + .1, WALL_Y - .12, 0]]
+    if out:
+        there = min(S.n - .1, at + 1.25)
+        way += [[round(there, 3), x + .3, -.55, 0]]
+        S.see += [(x + .3, -.55, 1.75 * S.h(who)), (x + .3, -.55, .05), (x + .75, -.4, 1.0)]
+        S.shot = dict(S.shot, came_out=round(at + .5, 3))
+    S.go(who, way)
     S.event("door", at, "open", was=0, deg=82, secs=.3)
     S.look(who, (0, "camera"))
     S.contacts.append({"t": round(min(S.n - .05, at + .6), 3), "who": who, "with": "seat", "what": "door", "at": None, "own": True})
@@ -3740,6 +3758,11 @@ def _camera(S, order, shot, acts, place):
         angle = shot["view"]
     if fix.get("turn"):
         angle = fix["turn"] if not S.wall or len(S.cast) < 2 else max(-14, min(14, fix["turn"]))      # beside a wall whoever is on that side would stand in front of the other one (story 49)
+    does = next((a for a in acts if not a.get("kept") and a.get("who") in S.cast and a.get("to") in S.cast and a["to"] != a["who"]), None)
+    if does and not S.wall and not fix.get("turn"):                 # between two who face each other the camera is square on: from the side one of them was the back of a head (cartoon 33, shots 24 and 38)
+        yaw = (((S.cast[does["who"]].get("beats") or {}).get("root") or [[0, 0, 0, S.turn(does["who"])]])[-1])[3]
+        if 35 < abs(yaw) < 100 and does["do"] in ("offer", "give", "pat"):
+            angle = max(-5, min(5, angle))
     if calm and len(S.cast) > 1:                                    # from the side whoever is nearer to us would be cut off
         angle = max(-8, min(8, angle))
     if any(a.get("slides") for a in acts) and not fix.get("turn"):  # from in front he was a head and two hands (scoreboard 4, cartoon 38, shot 22)

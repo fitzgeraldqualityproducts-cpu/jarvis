@@ -25,13 +25,31 @@ BELL = re.compile(r"\b(?:door ?bell|bell)\b", re.I)
 SHOWS_ON = re.compile(r"\b(?:tag|sign|badge|sticker|label|note|notice)\b", re.I)
 
 
+IN_HANDS = re.compile(r"^(?:the |a |an )?([\w ]+?),? (?:in|between) (\w+)'s (?:both |two |own )?(?:hands?|arms)\b", re.I)
+
+
+def _in_hands(x, cast, acts, world):
+    """"The empty plate in Gus's hands", and it lay on the table while she looked at his empty arms (cartoon 38, shot 9)."""
+    m = IN_HANDS.match(str(x.get("touch") or "").strip())
+    kind = next((t["kind"] for t in x["things"] if m and t["kind"] == m[1].lower()), None)
+    c = next((c for c in cast if m and c["who"] == m[2].lower()), None)
+    if not kind or not c or c.get("holds") or not action.can(kind) or action.size(kind)[2] > .6 or any(kind in (a.get("what"), a.get("to"), a.get("with")) or a.get("who") == c["who"] and not a.get("kept") for a in acts) \
+            or any(w.get("held") == c["who"] for w in world.values()):
+        return None
+    c.update(holds=kind, **({"does": "hold", "next": None} if c["does"] not in ("walk", "run", "sit", "kneel") else {}))
+    return kind
+
+
 def meant(x, world, before, place):
     """The shot with its actions as they can be, by what everybody has at that moment. before = the shot before this one, in the same place."""
     acts, cast = [dict(a) for a in x.get("action") or []], [dict(c) for c in x["cast"]]
     by, deed, more = {c["who"]: c for c in cast}, x.get("deed") or "", {}
     told = f"{x.get('say') or ''} {deed}"
     doer = x.get("doer") if x.get("doer") in by else cast[0]["who"] if len(cast) == 1 else None
-    changed = False
+    kind = _in_hands(x, cast, acts, world)
+    changed = bool(kind)
+    if kind:
+        x = dict(x, things=[t for t in x["things"] if t["kind"] != kind], in_hands=next(c["who"] for c in cast if c.get("holds") == kind))
     for a in list(acts):
         who, what = a.get("who"), a.get("what")
         if a.get("kept") or who not in by:
@@ -156,6 +174,16 @@ def aside(S, shot):
         if who in S.cast and kind in S.objects and o and any(e["do"] == "worn" and e.get("by") == who for e in o["events"]) and SHOWS_ON.search(text) and not any(a.get("what") == kind and not a.get("kept") for a in shot.get("action") or []):
             moves._tucked(S, who)
             S.cast[who]["turn"] = max(-20, min(20, S.cast[who]["turn"]))
+
+
+def to_them(S, shot):
+    """What it is about is held on the side of the one who looks at it."""
+    who = shot.get("in_hands")
+    c, others = S.cast.get(who), [w for w in S.cast if w != who]
+    if c and len(others) == 1 and len(c.get("holds") or {}) == 1 and not {"L", "R"} & set(c.get("beats") or {}):
+        side = "L" if S.at(others[0])[0] > S.at(who)[0] else "R"
+        c["holds"] = {k: side for k in c["holds"]}
+        S.hand(who, side, (0, action._b(.24 if side == "L" else -.24, -.42, .96)))
 
 
 def at_the_door(S, place):

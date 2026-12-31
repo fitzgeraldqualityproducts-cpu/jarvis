@@ -114,3 +114,29 @@ def test_who_sinks_down_in_the_chair_slides_low_in_it_after_sitting_tall():
     b = shot("Nobody had a day off in thirty goddamn years.", [person("gus", "middle", does="sit")], "sinks down deep into the chair", acts=sit, things=[{"kind": "chair", "spot": "middle"}], doer="gus")
     lean = [next(c for c in drawn(x, "office")["cast"] if c["who"] == "gus")["beats"].get("lean") for x in carry(a, b, place="office")]
     assert not lean[0] and lean[1][0][1] == lean[1][1][1] == 0 and lean[1][-1][1] < -.6
+
+
+def test_who_runs_out_of_the_house_comes_all_the_way_out_and_so_do_the_guests():
+    x, = carry(shot("Forty guests come out to see who's screaming,", [person("boss", "front door", next={"does": "walk", "mood": "confused", "word": "come"}), person("gus", "left", "scream")], "the crowd of guests pours out of the open front door",
+                    acts=[{"who": "boss", "do": "open", "to": "door"}], things=[{"kind": "crowd", "spot": "right", "size": 2.5}], doer="boss"), place="street")
+    o = drawn(x, "street")
+    end = who(o, "boss")["beats"]["root"][-1]
+    assert end[2] < 0 and next(p for p in o["props"] if p["kind"] == "crowd")["out"][2] < o["seconds"] - 1
+    x, = carry(shot("The boss opens the door.", [person("boss", "front door"), person("gus", "left")], "opens the front door", acts=[{"who": "boss", "do": "open", "to": "door"}], doer="boss"), place="street")
+    assert who(drawn(x, "street"), "boss")["beats"]["root"][-1][2] > .5
+
+
+def test_a_learned_plate_lies_flat_without_its_stand():
+    from builder import artist
+    plate = {"parts": [{"shape": "turned", "at": [0, .01, .13], "rot": [50, 0, 0], "profile": [[.1, 0], [.17, .03]]}, {"shape": "tube", "at": [0, 0, .143], "rot": [50, 0, 0], "r": .1, "h": .004},
+                       {"shape": "box", "at": [0, .07, .09], "rot": [21, 0, 0], "size": [.06, .012, .16]}], "grip": [-.17, 0, .14], "box": [.34, .24, .28]}
+    flat = artist._laid("empty plate", plate)
+    assert len(flat["parts"]) == 2 and flat["parts"][0]["rot"][0] == artist.LIES and flat["box"][2] < .12 and flat["grip"][2] < .06 and min(artist._span(p)[2][0] for p in flat["parts"]) > -.001
+    assert artist._laid("doorbell", plate) is plate
+
+
+def test_what_is_in_his_hands_by_the_words_is_there_and_on_the_side_of_who_looks():
+    x, = carry(shot("But she sees an empty box,", [person("wife", "right"), person("gus", "left", "startle")], "leans in over the parcel", "the parcel in Gus's hands, her face just above it",
+                    acts=[], things=[{"kind": "parcel", "spot": "table"}], doer="wife"))
+    gus = next(c for c in x["cast"] if c["who"] == "gus")
+    assert gus["holds"] == "parcel" and not x["things"]
