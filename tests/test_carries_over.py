@@ -97,3 +97,20 @@ def test_a_cake_taken_off_his_head_isnt_put_back_by_the_plan():
                     shot("She takes a bite of the cake off your head", [person("wife", "left"), on()], "takes a bite of the cake", acts=[{"who": "wife", "do": "eat", "what": "cake"}], doer="wife"),
                     shot("got it.", [person("wife", "left"), on()], "nods", doer="wife"))
     assert next(w for w in c["world"] if w["kind"] == "cake").get("on") != "gus"
+
+
+def test_a_head_shaken_for_no_is_seen_from_near_with_the_palms_saying_no_too():
+    x = shot("so you say no, it was an itch,", [person("gus", "middle", does="refuse", looks="boss"), person("boss", "right", does="listen")], "shakes his head hard at the boss", doer="gus")
+    o = drawn(carry(x, place="office")[0], "office")
+    gus = next(c for c in o["cast"] if c["who"] == "gus")
+    assert gus["does"] == "shake head" and [r[1] for r in gus["looks"]] == ["camera"] and o["camera"]["shot"] == "medium" and o["camera"]["on"] == "gus"
+    calm = drawn(carry(dict(x, deed="crosses his arms"), place="office")[0], "office")
+    assert next(c for c in calm["cast"] if c["who"] == "gus")["does"] == "refuse"
+
+
+def test_who_sinks_down_in_the_chair_slides_low_in_it_after_sitting_tall():
+    sit = [{"who": "gus", "do": "sit", "to": "chair"}]
+    a = shot("You sit in the chair.", [person("gus", "middle", does="sit")], "sits in the chair", acts=sit, things=[{"kind": "chair", "spot": "middle"}], doer="gus")
+    b = shot("Nobody had a day off in thirty goddamn years.", [person("gus", "middle", does="sit")], "sinks down deep into the chair", acts=sit, things=[{"kind": "chair", "spot": "middle"}], doer="gus")
+    lean = [next(c for c in drawn(x, "office")["cast"] if c["who"] == "gus")["beats"].get("lean") for x in carry(a, b, place="office")]
+    assert not lean[0] and lean[1][0][1] == lean[1][1][1] == 0 and lean[1][-1][1] < -.6

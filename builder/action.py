@@ -2879,6 +2879,9 @@ def _told_to_lie(shot, who):
     return re.search(rf"\b{who}\b[^.,]{{0,30}}\b(?:lies|lying|stretched out|flat on (?:his|her) back)\b|\b{who}'s back (?:flat )?on\b", ". ".join(str(shot.get(k) or "") for k in ("deed", "touch", "shows")), re.I) is not None
 
 
+SINKS = re.compile(r"\b(?:sinks?|sank|slumps?|slumped|slouch\w*|slides?|slid) (?:\w+ ){0,2}(?:down|back|deep\w*|low\w*)\b", re.I)      # in the seat they sit in already
+
+
 def sit(S, a, t, end, place):
     who, to, do = a["who"], a["to"], a["do"]
     if do == "lie" and to == "bed" and to in S.objects:
@@ -2916,6 +2919,9 @@ def sit(S, a, t, end, place):
     if to not in FLOOR and to not in WALLED:
         relations._rel(S, min(S.n - .05, when + .5), who, to, "on", .3)
     c = S.cast[who]
+    if kind == "sit" and to not in FLOOR and not flat and S.shot.get("doer") == who and SINKS.search(S.shot.get("deed") or ""):      # tall first, then down into it: he only sat (cartoon 71, shot 25)
+        go = max(when + .5, S.n * .35) if when else S.n * .3
+        b["lean"] = [[0, 0], [round(go, 3), 0], [round(min(S.n, go + .9), 3), -.75]]
     if flat:
         S.see += [(at[0] + 1.25 * S.h(who), at[1], .4), (at[0] - .3, at[1], 1.4)]
     elif kind == "tub":                                             # arms on the rim
