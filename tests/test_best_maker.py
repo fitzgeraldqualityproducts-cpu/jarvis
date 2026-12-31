@@ -344,3 +344,23 @@ def test_what_a_shot_has_to_show_is_one_act_and_the_whole_sentence_is_kept(monke
         assert beats._one(whole, "")["does"] == whole
     monkeypatch.setattr(beats.options, "all", lambda: {"one_act": 0})
     assert beats._one("bends down and lowers Gus into the bathtub", "")["does"] == "bends down and lowers Gus into the bathtub"
+
+
+# ---- lessons for actions that couldn't be drawn
+def test_an_action_that_could_not_be_drawn_is_written_down_once_per_kind(tmp_path):
+    from builder import lessons
+    assert lessons.name(deed="wife pushes the box wall") == "push the box wall" and lessons.name(deed="gus hugs brother") == "hug somebody"
+    assert lessons.name("drag", to="brother") == lessons.name("drag", to="wife") == "drag -> somebody"
+    pid = db.insert("projects", name="Gus")
+    shots = [{"say": "the whole pile tips,", "plan": [{"action": "wife pushes the box wall"}]}, {"say": "and you wave.", "plan": []}, {"say": "it tips again,", "plan": [{"action": "gus pushes the box wall"}]}]
+    vid = db.insert("videos", project_id=pid, key="k", state="held", title="Birthday", meta=json.dumps({"shots": shots}))
+    report = {"problems": [{"shot": 1, "ok": False, "kind": "acting", "wrong": "the pile never tips"}, {"shot": 2, "ok": False, "kind": "acting", "wrong": "no wave"},
+                           {"shot": 3, "ok": False, "kind": "camera", "wrong": "cut off"}]}
+    assert lessons.from_video(vid, report) == ["push the box wall"] and lessons.from_video(vid, report) == ["push the box wall"]
+    row = lessons.waiting()[0]
+    assert (row["wanted"], len(row["examples"]), row["examples"][0]["why"]) == (1, 1, "the pile never tips")       # the same shot twice is one wish
+    assert lessons.from_story(vid, [{"words": "you juggle the cats", "do": "juggle", "what": "cat"}, {"words": "you sit", "do": "sit"}], lambda r: r["do"] == "sit") == ["juggle cat"]
+    assert lessons.main([str(tmp_path)]) == 0 and "juggle cat" in (tmp_path / "lessons.txt").read_text(encoding="utf-8") and len(json.loads((tmp_path / "lessons.json").read_text(encoding="utf-8"))) == 2
+    assert lessons.taught("juggle cat") and [r["name"] for r in lessons.waiting()] == ["push the box wall"]
+    lessons.note("last look", vid, "Birthday", "again you juggle", "juggle", "cat")                              # wanted again: the lesson didn't hold
+    assert len(lessons.waiting()) == 2
