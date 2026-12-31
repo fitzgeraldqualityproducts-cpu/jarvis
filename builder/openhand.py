@@ -26,6 +26,10 @@ OTHER_HAND = re.compile(r"\bthe (?:\w+ )?([\w]+(?: slice| boxes)?) (?:\w+ ){0,4}
 NAMES = {"worker": "worker|builder|workman", "gus": "gus|you|your", "neighbor": "neighbou?r"}
 
 
+PRAYS = re.compile(r"\b(?:palms?|hands?)\b(?: \w+){0,2} (?:pressed |flat |put )?together\b|\bfolds? (?:his|her|your|both)(?: \w+)? hands\b", re.I)
+WIDE = re.compile(r"\b(?:both|two|his|her|your)(?: \w+){0,2} arms\b[^.]{0,20}\b(?:wide|out|apart|to the sides)\b", re.I)
+
+
 def own(deed):
     """What one free hand does, by the words: "palm" (give it here), "stop", "thumb", "finger", or None."""
     if THUMB.search(deed):
@@ -41,6 +45,11 @@ def meant(x, world, place, before=None):
     """The shot, with what its own words say about the hands, the knees and the way somebody goes."""
     by, deed, touch = {c["who"]: c for c in x["cast"]}, x.get("deed") or "", x.get("touch") or ""
     who = x.get("doer") if x.get("doer") in by else x["cast"][0]["who"] if len(by) == 1 else None
+    pic = str(x.get("shows") or "")
+    low = [w for w, c in by.items() if c["does"] == "stand" and not c.get("next") and w != who and re.search(rf"\bkneeling (?:{NAMES.get(w, re.escape(w))})\b|\b(?:{NAMES.get(w, re.escape(w))}) (?:still )?kneels\b", pic.split("Then:")[0], re.I)]
+    if low:                                                         # the picture has them on their knees from the start (cartoon 70, shot 41)
+        x = dict(x, cast=[dict(c, does="kneel", knelt=True) if c["who"] in low else c for c in x["cast"]])
+        by = {c["who"]: c for c in x["cast"]}
     if not who or not deed:
         return x
     acts, cast, more = [dict(a) for a in x.get("action") or []], [dict(c) for c in x["cast"]], {}
@@ -75,6 +84,13 @@ def meant(x, world, place, before=None):
             me["holds"] = "pizza"
             if me["does"] in ("stand", "hold"):
                 me["does"] = "hold"
+    if all(a["do"] in ("tap", "touch", "pat", "feel", "press", "clutch") and a.get("to") in (None, who) for a in mine) and PRAYS.search(f"{deed}. {touch}") and (not {"kneel", "sit", "fall", "crawl"} & set(does) or "kneel" in does and not KNEELS.search(deed) and aimed.up_again(x, who)) and not me.get("holds"):
+        me.update(does="stand", next=None)
+        more["prays"] = who
+        acts = [a for a in acts if a not in mine]
+    elif not mine and me.get("holds") in ("paper", "notice", "money", "phone", "remote") and WIDE.search(deed) and "open arms" in does:      # with the sheet in one of them (cartoon 70, shot 16)
+        me.update(does="stand", next={"does": "stand", "mood": me["next"]["mood"], "word": me["next"].get("word", "")} if me.get("next") else None)
+        more["flings"] = who
     if place == "street" and len(by) == 1 and not mine and TOWARD_HOME.search(deed) and me["does"] in action_ways():
         more["goes_home"] = who
     if not more and cast == x["cast"] and acts == (x.get("action") or []):
@@ -136,7 +152,23 @@ def sin(r):
 
 def after(S, order, shot):
     """Down on the knees with both arms flung out, and the way to one's own front door."""
+    who = shot.get("prays")
+    if who in S.cast and not {"R", "L", "seat", "ride"} & set(S.cast[who].get("beats") or {}):      # like a monk: the palms before the chest and a small bow. The deep bow showed the top of his head and no hands (cartoon 70, shot 14)
+        x, y = S.at(who)
+        u = round(min(.45, S.n * .3), 3)
+        S.go(who, [[0, x, y, 14]])
+        for side, k in (("R", -1), ("L", 1)):
+            S.hand(who, side, (.05, None), (u, action._b(k * .035, -.4, 1.12)), (S.n, action._b(k * .035, -.4, 1.12)))
+        S.beats(who)["lean"] = [[0, 0], [u, 0], [round(u + .35, 3), .2], [round(max(u + .5, S.n * .75), 3), .2], [round(max(u + .8, S.n), 3), .05]]
+        S.look(who, (0, "camera"))
     who = shot.get("flings")
+    if who in S.cast and any(c["who"] == who and c.get("holds") for c in shot.get("cast") or []):      # what is in the hand goes along
+        for side in ("R", "L"):
+            S.beats(who).pop(side, None)
+        for w, c in S.cast.items():
+            if w != who and not {"root", "seat", "ride"} & set(c.get("beats") or {}) and abs(S.at(w)[0] - S.at(who)[0]) < 1.45:
+                c["at"] = [round(S.at(who)[0] + (1.45 if S.at(w)[0] >= S.at(who)[0] else -1.45), 3), c["at"][1]]
+                S.see.append((c["at"][0], c["at"][1], 1.6))
     if who in S.cast and not {"R", "L"} & set(S.cast[who].get("beats") or {}):
         x, y = S.at(who)
         for side, k in (("R", -1), ("L", 1)):

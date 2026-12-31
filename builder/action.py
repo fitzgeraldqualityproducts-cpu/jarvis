@@ -441,7 +441,7 @@ ON_IT = re.compile(r"\b(?:on|onto|in|into) (?:the|your|his|her|my|gus's) (couch|
 
 def _on_the_couch(x, acts, pose, before):
     """The story has them sit on the couch: they sat on the rug, or stood up for every other sentence (cartoon 33, shots 6 to 14). Adds the seat to acts."""
-    text = " ".join(str(x.get(k) or "") for k in ("say", "deed", "touch", "shows"))
+    text = ". ".join(str(x.get(k) or "") for k in ("say", "deed", "touch", "shows"))      # each on its own: "eyes on Gus" + "she is sitting on the couch" sat Gus down in her lap (cartoon 70, shots 19 to 21)
     for c in x["cast"]:
         who = c["who"]
         if (pose.get(who) or {}).get("to") == "couch" or any(who in (a.get("who"), a.get("to")) and not (a["who"] == who and (a["do"] in bodies.IN_PLACE and a.get("to") in (None, who))) for a in acts) or c["does"] not in (*bodies.UPPER, "sit", "stand", "scream", "talk", "wave"):
@@ -711,7 +711,7 @@ def carry(scenes):
             if x.get("whole"):                                     # everybody in it is planned: nobody still lies in the bed from three jokes ago (story 39), unless what they do now goes on from it
                 now = {n for a in acts if a["do"] in relations.KEPT for n in (a.get("who"), a.get("to"))}
                 for who, p in list(pose.items()):
-                    if p["do"] != "land on" and not now & {p.get("who"), p.get("to")} and not relations.stays(p, x):
+                    if p["do"] != "land on" and not now & {p.get("who"), p.get("to")} and not relations.stays(p, x) and not (p["do"] == "sit" and p.get("to") in ((x.get("must") or {}).get("things") or []) and who in here and here[who]["does"] in ("stand", "sit") and not any(who in (a.get("who"), a.get("to")) and not _seated_too(a, p) for a in acts)):      # she watched it all from the couch, and the couch has to be in it (cartoon 70, shot 41)
                         pose.pop(who)
             for who, p in list(pose.items()):                      # it split and they walk off: they don't sit between the halves any longer (story 49)
                 c = next((c for c in cast if c["who"] == who), None)
@@ -812,6 +812,8 @@ def carry(scenes):
                     if any(a["who"] == who and a["to"] == p["what"] for a in acts):
                         acts = [a for a in acts if not (a["who"] == who and a["to"] == p["what"])]
                         p = dict(p, wriggle=True)
+                if under and aimed.up_again(x, who):               # the plan has them on their feet: the couch has let go of them
+                    world.get(p["what"], {}).pop("over", None)
                 if under and world.get(p["what"], {}).get("over") != who:
                     pose.pop(who)
                 elif who in moved or c and (who not in again and c["does"] in ("walk", "run", "sneak", "jump", "stand up", *(() if under else ("crawl", "trip", "fall")), "fly", "climb", "dance") or any(a["who"] == who and who not in again and not _seated_too(a, p) and not (under and a["to"] in (None, who)) or a["to"] == who and a["do"] in ("push", "drag") for a in acts)):
@@ -1172,6 +1174,8 @@ class _Scene:
         self.contacts.append({"t": round(t, 3), "who": who, "with": hand, "what": what, **({"on": on} if on else {"at": [round(v, 3) for v in at]}), **({"tool": tool} if tool else {})})
 
     def event(self, kind, t, do, **k):
+        if kind == "sign" and do == "held" and k.get("hand") != "both" and k.get("mode") == "up":      # in one hand it's held by its post, under the board
+            k["off_by"] = [0, 0, -size(kind)[3] * self.objects[kind]["size"]]
         self.objects[kind]["events"].append({"t": round(t, 3), "do": do, **k})
 
 
@@ -1305,6 +1309,8 @@ def _grip(S, who, kind, side):
         return side, {"mode": "up", "yaw": 0, "off_by": [-k * .0, -.05, .1]}, {side: (k * .2, -.4, .98)}
     if kind == "pizza slice":                                       # by the crust, the tip to the middle and the topping to us
         return "R", {"mode": "up", "yaw": 0, "off_by": [0, -.05, 0]}, {"R": (-.4, -.42, 1.04)}
+    if kind == "sign" and high > .6:                                # a board on its post, out of the ground: by its two sides, before the chest. At the height of a box it hid her whole face (cartoon 38, shot 36)
+        return "both", {"mode": "up", "off_by": [0, 0, -.68 * S.objects[kind]["size"]]}, {q: (k * min(.42, wide * .5), -.4, round(1.17 - .15 * S.objects[kind]["size"], 3)) for q, k in (("R", -1), ("L", 1))}
     if wide > BOTH or kind in ("parcel", "tv", "boxes", "printer", "toilet", "chair", "cat", "dog", "cake"):
         w = min(.3, wide / 2)
         z = .72 if kind == "dog" else .95                            # it sits up: any higher and its head is in front of theirs
@@ -1644,6 +1650,7 @@ def direct(order, shot, seconds, spots, place):
     stays.phone_seen(S, order, shot)
     stays.notice_big(S, shot)
     stays.rubs_knees(S, shot)
+    stays.pats_seat(S, shot)
     hauling.head_and_finger(S, shot)
     _crowd_place(S, order, shot, acts)
     having.laid(S, shot)
@@ -1750,8 +1757,17 @@ def _beside_couch(S, acts):
         x = S.at(w)[0]
         for who, c in S.cast.items():
             if who != w and not {"root", "seat", "ride"} & set(c.get("beats") or {}) and who not in S.rides and abs(c["at"][0] - x) < .8:
-                k = -1 if c["at"][0] <= x + .05 else 1
+                k, was = -1 if c["at"][0] <= x + .05 else 1, c["at"]
                 c["at"] = [round(x + k * .95, 3), round(max(c["at"][1], .15), 3)]
+                dx, dy = c["at"][0] - was[0], c["at"][1] - was[1]
+                for v in {a["who"] for a in acts if a.get("to") == who and a.get("who") in S.cast and a["who"] not in (who, w) and not a.get("kept")}:      # and who does something to them comes along: she put the bucket on the spot where he had been (cartoon 70, shot 41)
+                    b = S.cast[v].get("beats") or {}
+                    for r in b.get("root") or []:
+                        r[1:3] = [round(r[1] + dx, 3), round(r[2] + dy, 3)]
+                    for side in ("R", "L"):
+                        b[side] = [[t, {"w": [round(g["w"][0] + dx, 3), round(g["w"][1] + dy, 3), g["w"][2]]} if isinstance(g, dict) and "w" in g else g] for t, g in b.get(side) or []]
+                        if not b[side]:
+                            b.pop(side)
                 if abs(c["turn"]) < 80 and c["does"] == "point":
                     c["turn"] = -k * 55
                 S.see.append((*c["at"], 1.7))
@@ -1848,6 +1864,8 @@ def _take(S, who, kind, t0, t1, place, side=None):
     w, d, h, mid = (v * o["size"] for v in size(kind))
     k = _side(S, who, x)
     stand = (x + k * (.42 + (w / 2 if w > BOTH else 0)), min(y, .55) - .06 + (.24 if k > 0 and w <= BOTH else 0))      # from the right the arm is behind the body: a step back shows the hand
+    if kind == "sign" and h > .6:                                   # at arm's length: closer their head is in front of the words
+        stand = (x + k * .74, y + .02)
     turn = _yaw(stand, (x, y), 80)
     t_go = t0 + (t1 - t0) * .3 if math.hypot(S.at(who)[0] - stand[0], S.at(who)[1] - stand[1]) > .15 else t0 + .02
     _path(S, who, stand, turn, t0, t_go, .5)
@@ -1860,6 +1878,9 @@ def _take(S, who, kind, t0, t1, place, side=None):
         side_x, side_y = math.cos(r), math.sin(r)                  # their own left, in the room
         half = min(.3, w / 2)
         pts = {"L": (x + side_x * half, y + side_y * half, z + mid), "R": (x - side_x * half, y - side_y * half, z + mid)}
+        if kind == "sign" and h > .6:                               # one hand above the other round the post, and the whole board in the picture
+            pts = {"L": (x + k * .02, y - .04, z + h * .88), "R": (x + k * .02, y - .04, z + h * .6)}
+            S.see += [(x + q * w * .6, y, z + h) for q in (-1, 1)]
     else:
         pts = {hand: top}
     for s, p in pts.items():
@@ -1958,8 +1979,10 @@ def pick_up(S, a, t, end, place):
         S.look(who, (done + .1, "camera"))
         S.see += [(x - .4, y, 2.4 * S.h(who)), (x + .4, y, .6)]
         return
-    if o.get("text") and kind in ("paper", "notice", "phone") and end - done > .15 and place != "rooftop":      # what's written on it is the point: they turn to us with it (cartoon 43 showed its blank back)
+    if o.get("text") and kind in ("paper", "notice", "phone", "sign") and (end - done > .15 or kind == "sign") and place != "rooftop":      # what's written on it is the point: they turn to us with it (cartoon 43 showed its blank back)
         x, y = S.at(who)
+        if kind == "sign":                                          # turned to us while it comes out of the ground
+            done -= (done - t) * .3
         S.go(who, [[round(done, 3), x, y, S.turn(who)], [round(min(end, done + .35), 3), x, y, 10 if S.turn(who) > 0 else -10]])
 
 
@@ -2126,7 +2149,7 @@ def put_on(S, a, t, end, place):
     who, kind, to = a["who"], a["what"], a["to"]
     x, y = S.at(to)
     hand, t = _ready(S, who, kind, t, end, place, x)
-    k, top = _side(S, who, x), 1.75 * S.h(to)
+    k, top = _side(S, who, x), 1.75 * S.h(to) - (.45 if S.cast[to]["does"] == "kneel" else 0)
     plan = fit([("go", .5, .15, True), ("lift", .45, .3, False), ("on", .2, .14, False), ("after", .8, .4, False)], end - t, _word(S, a, t, end - .5))
     up, at = t + plan["lift"][1], t + plan["on"][1]
     rest = _grip(S, who, kind, "R")[2]
@@ -2270,6 +2293,9 @@ def put(S, a, t, end, place):
     who, kind, to = a["who"], a["what"], a["to"]
     if to in S.cast:
         return put_on(S, a, t, end, place)
+    from builder import having
+    if to in S.objects and size(kind)[2] < .4 and having.holder(S, who, to) and size(to)[2] < .6:
+        return having.into_held(S, a, t, end, place)
     wide, deep, high, mid = (v * S.objects[kind]["size"] for v in size(kind))
     was = (a.get("from") or {}).get(kind) or {}
     if (S.objects[kind].get("fresh") or was.get("new") and was.get("spot") == to) and kind not in S.has.values() and who not in S.has and high < .7 and to not in S.objects:
@@ -2463,7 +2489,7 @@ def kick(S, a, t, end, place):
         front = to in WALLED or size(to)[0] > 1.3
         y, half = (y - .42, 0) if front else (y + size(to)[1] / 2 - .1, half)
     k = _side(S, who, x)
-    stand = (x + k * (half + .56), y)
+    stand = (x + k * (half + (.44 if to not in S.cast and to not in WALLED and size(to)[2] < .6 else .56)), y)      # against something low the foot comes down short: it stopped before the coffee table (cartoon 70, shot 2)
     turn = _yaw(stand, (x, y), 90) if y == stand[1] and half else -k * 118
     plan = fit([("go", .45, .1, True), ("kick", .36, .36, False), ("after", .6, .35, False)], end - t, _word(S, a, t, end - .4))
     begin = t + plan["kick"][0]
@@ -2741,7 +2767,7 @@ def lie_in_bed(S, a, t, end, place):
 def _seated_too(a, pose):
     """Whether somebody who sits does it without getting up: a hand on their own body."""
     from builder import bodies
-    return pose["do"] in ("sit", "lie") and a["to"] in (a["who"], None) and a["do"] in bodies.IN_PLACE
+    return pose["do"] in ("sit", "lie") and (a["to"] in (a["who"], None) and a["do"] in bodies.IN_PLACE or bool(a["to"]) and a["to"] == pose.get("to") and a["do"] in ("pat", "tap", "touch", "feel", "rub"))      # or pats the seat beside them (cartoon 70, shot 39)
 
 
 SEATED = ("cry", "wave", "panic", "scream", "point", "shrug", "gasp", "laugh", "facepalm", "think", "nod", "shake head", "raise", "cheer", "type", "look around", "shiver", "wipe sweat", "fan")      # gestures that go on in a chair
@@ -3186,6 +3212,10 @@ def land_on(S, a, t, end, place):
         if k != kind and k not in WALLED and q["at"][1] < y + .2 and abs(q["at"][0] - x) < .75 and q["at"][2] < 1 and not q["events"]:
             q["at"] = [round(x + (.95 if q["at"][0] >= x else -.95), 3), round(y - .1, 3), q["at"][2]]
     had = S.has.pop(to, None)
+    if had == kind and not a.get("kept"):                           # they held it up themselves: it stayed in the hands and stood before them, and nobody saw who lay under it (cartoon 70, shot 10)
+        o["events"] = [e for e in o["events"] if e["do"] != "held"]
+        for s in ("R", "L"):
+            b[s] = [r for r in b.get(s) or [] if r[0] <= .01] + [[round(max(.02, at - .05), 3), (b.get(s) or [[0, None]])[0][1]]]
     if had in S.objects and had != kind:                            # what they held is thrown clear and sits beside them, not in front of the face
         spot = [round(x + .74, 3), round(y - .1, 3), round(max(0, size(had)[3] - size(had)[2] / 2) if had != "dog" else 0, 3)]
         if a.get("kept"):
@@ -3206,7 +3236,7 @@ def land_on(S, a, t, end, place):
         S.event(kind, 0, "drive", path=[[0, *rest, over], [S.n + .1, *rest, over]], lean=tilt)
     else:
         o["at"] = [rest[0], rest[1], 3.6]
-        S.event(kind, 0, "drive", path=[[0, rest[0], rest[1], 3.9 + rest[2] - lift, over * .6], [round(max(.02, at - .34), 3), rest[0], rest[1], 3.7 + rest[2] - lift, over * .7 + .12], [round(at, 3), *rest, over], [round(at + .1, 3), rest[0], rest[1], rest[2] + .12, over - .03], [round(at + .22, 3), *rest, over], [S.n + .1, *rest, over]], lean=tilt, sharp=True)
+        S.event(kind, 0, "drive", path=[*([[0, rest[0], rest[1], 1.95, 0], [round(max(.02, at - .22), 3), rest[0], rest[1], 2.0, .1]] if had == kind else [[0, rest[0], rest[1], 3.9 + rest[2] - lift, over * .6], [round(max(.02, at - .34), 3), rest[0], rest[1], 3.7 + rest[2] - lift, over * .7 + .12]]), [round(at, 3), *rest, over], [round(at + .1, 3), rest[0], rest[1], rest[2] + .12, over - .03], [round(at + .22, 3), *rest, over], [S.n + .1, *rest, over]], lean=tilt, sharp=True)
         if re.search(r"box|pile|heap|stack", kind) and at > .55:        # it doesn't just stand there: the first ones come down one by one, then all of it (cartoon 47, shot 23)
             first = max(.1, at - 1.1)
             for i in range(5):
@@ -3477,6 +3507,7 @@ def _come_near(S, acts, place):
         if seat["kind"] != "tub" and any(0 < (S.at(w)[0] - sx) * side < 1.3 and {"root", "seat"} & set(q.get("beats") or {}) for w, q in S.cast.items() if w not in (who, sits[0])):
             side = -side                                              # somebody has come up to him on that side: not behind their back
         want = gap + .08 * (S.h(who) > 1.04) + .56 * taken.get(side, 0)
+        want = max([want] + [(S.at(w)[0] - sx) * side + .84 for w, q in S.cast.items() if w != who and q["does"] == "kneel" and 0 < (S.at(w)[0] - sx) * side < 1.6])      # not behind who is on their knees there (cartoon 70, shots 31 and 35)
         taken[side] = taken.get(side, 0) + 1
         if abs(c["at"][0] - sx) > want or taken[side] > 1:
             c["at"][0] = round(sx + side * want, 3)
@@ -3514,6 +3545,7 @@ def _camera(S, order, shot, acts, place):
     if place != "rooftop" and not S.placed:
         x0, x1, sides = min(p[0] for p in pts), max(p[0] for p in pts), {}
         who_acts = [S.at(w)[0] for w in {a.get(k) for a in acts for k in ("who", "to")} if w in S.cast] or [(x0 + x1) / 2]
+        who_acts += [q["at"][0] for q in S.contacts if q.get("at") and q.get("who") in S.cast and q["at"][1] > min(p[1] for p in pts) + .3]      # and what they do it to, further back: he stood right before the sign she sticks on the couch (cartoon 70, shot 4)
         near0, near1, busy = min(who_acts), max(who_acts), any(not a.get("kept") for a in acts)
         for who, c in S.cast.items():                               # who has to be seen with them comes near enough to be big in the same picture
             still = "beats" not in c and not c.get("shift") and not c.get("seat") and c["does"] not in ("walk", "run", "sneak") and who != getattr(S, "asked", None)

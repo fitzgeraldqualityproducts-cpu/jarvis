@@ -16,7 +16,7 @@ INVITES = re.compile(r"\b(?:invit\w*|wav\w* (?:\w+ ){1,3}in|calls? (?:\w+ ){1,3}
 SAGS = re.compile(r"\b(?:floor\w*|floorboards?|boards?)\b[^.]*\b(?:sag\w*|bend\w*|crack\w*|creak\w*|groan\w*|give\w*|holding|hold|split\w*|tremble\w*|shak\w*)\b|\bcracks? (?:\w+ ){0,3}(?:in|across|through|around) the (?:floor|boards)\b", re.I)
 ARM_AROUND = re.compile(r"\barms? (?:\w+ ){0,2}(?:around|round|over) (?:\S+ ){1,2}(?:shoulders?|waist)\b|\bone arm (?:around|round)\b|\barm in arm\b|\barms? around (?:the|his|her|each) \w+\b(?! neck)", re.I)
 OUTWARD = re.compile(r"\b(?:out (?:of|into|onto|through|to) (?:the|your|his|her)|outside|onto the (?:street|porch|sidewalk|lawn)|(?:own|your) (?:\w+ )?(?:front )?door)\b", re.I)
-MARKS = ("overhead", "squeezed", "invited", "sags", "behind", "leans", "down", "bath", "doorstep", "street_clock", "phone_seen", "points_down", "climbs", "nods", "eyes_shut", "shrugs", "comes", "flings", "gasps", "goes_home", "in_mouth", "walled", "locked", "banged", "cups", "backs", "bursts", "lifts", "calls", "buried")
+MARKS = ("overhead", "squeezed", "invited", "sags", "behind", "leans", "down", "bath", "doorstep", "street_clock", "phone_seen", "points_down", "climbs", "nods", "eyes_shut", "shrugs", "comes", "flings", "prays", "gasps", "goes_home", "in_mouth", "walled", "locked", "banged", "cups", "backs", "bursts", "lifts", "calls", "buried")
 PRESENTS = re.compile(r"\b(?:presents?|presenting|gestur\w*|shows? off|points? (?:at|to))\b", re.I)
 AT_ONCE = ("stomp", "jump")      # what the words tell by its name comes first in the shot, not after something else
 

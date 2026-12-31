@@ -28,7 +28,7 @@ ROAD = re.compile(r"\b(?:traffic|road|orange|safety|parking|construction|street)
 THROUGH_CEILING = re.compile(r"\b(?:upstairs|ceiling|roof)\b", re.I)
 ALL_OF_THEM = re.compile(r"\b(?:everybody|everyone|both|all of (?:you|them|us)|the two of|you two|together|with (?:him|her|them))\b", re.I)
 NOT_THERE = re.compile(r"\b(?:clock|sign|doors?|doorway|hole|car|truck|lamp|picture|gus|him|her|you|them|me)\b", re.I)
-STANDS = ("stand", "point", "raise", "hold", "nod", "wave", "look around", "lean in", "hips", "shrug", "gasp", "talk", "call", "think", "stroke", "reach")
+STANDS = ("stand", "point", "raise", "hold", "nod", "wave", "look around", "lean in", "hips", "shrug", "gasp", "talk", "call", "think", "stroke", "reach", "refuse", "tell off", "demand", "limp")
 EYES_SHUT = re.compile(r"\beyes (?:(?:are|still|squeezed|pressed|tightly|firmly|both) ){0,2}(?:shut|closed)\b|\b(?:shuts?|clos(?:es|ing)|squeez(?:es|ing)) (?:(?:his|her|your|their|both|own) ){1,2}eyes\b", re.I)
 SHEETS = ("notice", "paper", "sign", "tag")
 ON_HEAD = lambda w, folk: w.get("spot") == "head" and w.get("on") in folk      # noqa: E731
@@ -145,7 +145,7 @@ def _aims(deed, inside):
         return "up"
     if inside and WALL.search(what):
         return "wall"
-    if DOWN.search(what):
+    if DOWN.search(what) or re.match(r"(?:his|her|your) (?:own )?(?:\w+ ){0,2}(?:foot|feet|toes?)\b", what, re.I):
         return "down"
     if WAY_OUT.search(what):
         return "there"
@@ -154,7 +154,15 @@ def _aims(deed, inside):
 
 def gets_out(x):
     """Out from under it, by themselves: in this shot, and from then on they're free."""
+    if re.search(r"\bout from under\b", x.get("deed") or "", re.I) and re.search(r"\bThen: (?:he|she|gus) stands\b", str(x.get("shows") or ""), re.I):      # the picture's own words have them up at the end of it (cartoon 70, shot 11)
+        return True
     return bool(GETS_OUT.search(x.get("say") or "") and not re.search(r"\b(?:can't|cannot|won't|try|tries|trying|almost|nearly)\b", x.get("say") or "", re.I))
+
+
+def up_again(x, who):
+    """The first picture of the shot has them standing, and nothing of being pinned: Gus lay under the couch for four more shots, wound in bubble wrap and bowing (cartoon 70, shots 12 to 14)."""
+    first = str(x.get("shows") or "").split("Then:")[0]
+    return bool(re.search(rf"^\W*{who}\b[^.]{{0,20}}\bstands?\b", first, re.I) and not re.search(r"\b(?:under|pinned|stuck|flat)\b", f"{first} {x.get('deed') or ''}", re.I))
 
 
 # ------------------------------------------------------------------------------------------ the choreography
