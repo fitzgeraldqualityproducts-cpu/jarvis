@@ -21,7 +21,7 @@ WHEN = ("now", "earlier", "imagined")
 KEEP = 4                        # calls the video still needs afterwards: shot plan, picture check, new pictures, last check
 MOST = 60                       # beats in one story
 BIG = 8                         # beats that get the most care
-KEYS = ("beat", "kind", "shows", "must", "on_phone", "when", "big", "joke", "proof", "deed", "full", "touch", "doer", "object")      # what a beat puts on a shot, and what a new picture for that shot keeps
+KEYS = ("beat", "kind", "shows", "must", "wears", "on_phone", "when", "big", "joke", "proof", "deed", "full", "touch", "doer", "object")      # what a beat puts on a shot, and what a new picture for that shot keeps
 ARC = ("problem", "first_joke", "escalation", "biggest_joke", "consequence", "payoff")
 IDLE = ("stand", "hips", "hold", "point", "shrug", "look around", "wave", "nod", "shake head", "think")      # says nothing about what happens
 ALONE = ("face", "close", "thing")
@@ -54,6 +54,8 @@ For each beat:
 - "touch": what has to touch or be on, in or under what, exactly ("the phone at his ear", "her hand on his collar"), or empty
 - "start", "change", "end": three short plain sentences: what is seen first, before anybody touches anything; the movement and the contact, and what it does to the thing; what is seen last. "end" shows the result and the face that goes with it
 - "must": the names, from the lists above, of the people and things that have to be visible to get it. Only who is really in that place: never the person at the other end of a phone call, unless both are shown. A thing in a pocket, a bag or behind a door isn't visible yet
+- "wears": only when the words put clothes or a wrapping on somebody that the story needs to be seen, and only something from the lists above: {{"wife": "towel"}}. They keep it on in the beats after it; "nothing" takes it off. If it isn't on the
+  lists it can't be drawn: then leave it out of "full", "joke" and "proof" as well
 - "brings": things that are there for the first time because of this beat (delivered, pulled out, falling in, breaking), so they're not shown earlier
 - "because": in a few words, what earlier beat causes this one, or empty
 - "on_phone": the people in the picture who are in a phone call during this beat, from the moment they pick up until they hang up, also while only the other one talks
@@ -65,7 +67,7 @@ Then the comedy, by beat number (the first beat is 1): the problem it starts wit
 picture alone has to tell, under 20 words, showing the visual reason why it's funny. And "proof": two or three things that have to be seen in the finished picture for the words to be true, each one plain fact that is simply there or not, under 12 words:
 for drilling a hole the drill in his hand, its tip in the wall, and the hole; for riding on a car him on top of it, not beside it; for a whispered call the phone at his ear, not only in his hand.
 
-JSON: {{"beats": [{{"words", "kind", "who", "others": {{}}, "full", "does", "object", "place", "feels": {{}}, "touch", "start", "change", "end", "must": [], "brings": [], "because", "on_phone": [], "when", "frame", "joke", "proof": []}}],
+JSON: {{"beats": [{{"words", "kind", "who", "others": {{}}, "full", "does", "object", "place", "feels": {{}}, "touch", "start", "change", "end", "must": [], "wears": {{}}, "brings": [], "because", "on_phone": [], "when", "frame", "joke", "proof": []}}],
 "comedy": {{"problem": number, "first_joke": number, "escalation": [numbers], "biggest_joke": number, "consequence": number, "payoff": number}}}} (leave out what's empty)"""
 
 
@@ -150,6 +152,19 @@ def _alone(b, names):
     return dict(b, people=[b["who"]], frame="medium" if b["frame"] == "wide" and not WHOLE_BODY.search(act) else b["frame"], start=only(b["start"]), change=only(b["change"]) or b["change"], end=only(b["end"]), alone=True)
 
 
+CLOTHES = re.compile(r"\b(?:wears?|wearing|dressed|bathrobe|robe|pajamas|pyjamas|towel on)\b", re.I)
+
+
+def _room(b):
+    """The same beat with no more people than one picture holds (simple.PEOPLE): the one it is about, whoever the act names, whoever is on the phone, then the rest in the writer's order."""
+    from builder import simple
+    if not simple.on() or len(b["people"]) <= simple.PEOPLE:
+        return b
+    act = f"{b['does']} {b['touch']} {b['object']}".lower()
+    first = [w for w in b["people"] if w == b["who"]] + [w for w in b["people"] if w != b["who"] and re.search(rf"\b{re.escape(w)}\b", act)] + [w for w in b["people"] if w in b["on_phone"]]
+    return dict(b, people=list(dict.fromkeys(first + b["people"]))[:simple.PEOPLE])
+
+
 def tidy(ans, story):
     """{"story", "beats", "comedy"} with only names that exist and words that cover the story, or None."""
     people, places, words = stage._people(), stage.places(), story.split()
@@ -157,7 +172,7 @@ def tidy(ans, story):
     if not rows:
         return None
     person = lambda w: str(w or "").lower() if str(w or "").lower() in people else None      # noqa: E731
-    out, number = [], {}
+    out, number, worn = [], {}, {}
     for old, (r, (a, b)) in enumerate(zip(rows, spans(story, rows)), 1):
         if b <= a:
             continue
@@ -169,7 +184,15 @@ def tidy(ans, story):
                     "touch": _line(r.get("touch"), 120), "start": _line(r.get("start")), "change": _line(r.get("change")), "end": _line(r.get("end")), "people": _names(must, person), "things": _names(must, _thing),
                     "brings": _names(r.get("brings"), _thing), "because": _line(r.get("because"), 100), "on_phone": _names(r.get("on_phone"), person), "when": r["when"] if r.get("when") in WHEN else "now",
                     "frame": r["frame"] if r.get("frame") in ("wide", "medium", "close", "follow") else "medium", "joke": _line(r.get("joke")), "proof": [_line(p, 90) for p in r.get("proof") or [] if _line(p)][:4] if isinstance(r.get("proof"), list) else []})
-        out[-1] = _alone(out[-1], people)
+        out[-1] = _room(_alone(out[-1], people))
+        if options.all().get("clothes", 1):
+            for w, k in (r.get("wears") if isinstance(r.get("wears"), dict) else {}).items():
+                kind = relations.material(k) or (_thing(k) if relations.worn_on(_thing(k)) else None)
+                if person(w) and (kind or str(k).lower().strip() in ("nothing", "none", "")):
+                    worn = {**worn, person(w): kind}
+            out[-1]["wears"] = {w: k for w, k in worn.items() if k and w in out[-1]["people"]}
+            if not out[-1]["wears"]:                                # clothes nobody can draw aren't asked of the picture
+                out[-1]["proof"] = [t for t in out[-1]["proof"] if not CLOTHES.search(t)]
         number[old] = len(out)
     if not out:
         return None
@@ -250,6 +273,8 @@ def into(script, sheet):
         b = beats[i]
         for j, x in enumerate(shots):
             x.update(beat=i + 1, kind=b["kind"], shows=_sees(b, j, len(shots), len(x["say"].split())), must={"people": b["people"], "things": b["things"]}, on_phone=b["on_phone"], when=b["when"], deed=b["does"] if b["when"] == "now" else "", full=(b.get("full") or b["does"]) if b["when"] == "now" else "", touch=b["touch"], doer=b["who"], object=b["object"])
+            if b.get("wears"):
+                x["wears"] = b["wears"]
         if b.get("big") and not any(x.get("big") for x in shots):
             x = next((x for x in shots if any(not a.get("kept") for a in x.get("action") or [])), max(shots, key=lambda x: len(x["say"].split())))
             x.update(big=True, joke=x.get("joke") or b["joke"] or b["end"] or b["does"])
@@ -346,6 +371,9 @@ def problems(script, sheet):
         lost = [w for w in b["people"] if w not in here] + [f"the {k}" for k in b["things"] if k not in there and not (k == "phone" and b["on_phone"])]
         if lost:
             out.append((3 if b.get("big") else 1, f"{label} needs {' and '.join(lost)} in the picture"))
+        bare = [f"{w} wears the {k}" for w, k in (b.get("wears") or {}).items() if w in here and not any(c["who"] == w and c.get("wears") == k for _, x in rows for c in x["cast"])]
+        if bare and b["when"] == "now":
+            out.append((2 if b.get("big") else 1, f"{label}: {' and '.join(bare)} (\"wears\" in the cast), as the story left them"))
         if b["place"] and b["when"] == "now" and all(s["place"] != b["place"] for s, _ in rows):
             out.append((1, f"{label} happens in \"{b['place']}\", not in \"{rows[0][0]['place']}\""))
         acting = any(x.get("action") or x["things"] and any(t.get("enters") for t in x["things"]) or any(c["does"] not in IDLE or (c.get("next") or {}).get("does") not in (None, *IDLE) for c in x["cast"]) for _, x in rows)

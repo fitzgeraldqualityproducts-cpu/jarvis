@@ -754,6 +754,7 @@ def shots(p, title, story, plot, beat=lambda s: None, video_id=None, moments=(),
         fix = "\n\nYour last answer had these problems, so fix them:\n- " + "\n- ".join(notes)
     if bad:
         db.log(f"The pictures for \"{title}\" aren't perfect: " + "; ".join(bad)[:300], p["id"])
+    best = deeds.aimed(best)
     first = best["scenes"][0]["shots"]
     first[0] = stage.opening(first[0])
     return best
