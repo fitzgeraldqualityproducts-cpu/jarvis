@@ -249,6 +249,33 @@ def rubs_knees(S, shot):
                 S.hand(a["who"], s, *[(.2 * i, {"j": a["who"], "part": f"knee {s}", "at": [0, -.07, .06 if i % 2 else -.04]}) for i in range(2 + int(S.n / .2))])
 
 
+def pats_seat(S, shot):
+    """The flat hand on the free seat beside them, while they look at the one they talk to: she turned her back to him and bent over the cushion (cartoon 70, shots 38 and 39)."""
+    for a in shot.get("action") or []:
+        c = S.cast.get(a.get("who"))
+        seat = ((c or {}).get("beats") or {}).get("seat") or {}
+        if not c or a.get("kept") or a["do"] not in ("pat", "tap", "feel", "touch", "rub") or a.get("to") not in ("couch", "bed") or seat.get("kind") != "sit":
+            continue
+        who, (x, y, z) = a["who"], seat["at"]
+        others = [S.at(w)[0] for w in S.cast if w != who]
+        k = 1 if others and others[0] < x else -1                   # on the side away from the others, where the free seat is seen
+        side, t0 = "R" if k < 0 else "L", max(float(seat.get("t") or 0) + .3, .15)
+        for q in ("R", "L", "lean"):
+            c["beats"].pop(q, None)
+        c["beats"]["root"] = [r for r in c["beats"]["root"] if r[0] <= t0]
+        c["beats"]["root"][-1][3] = 0
+        rows, i = [(t0, None)], 0
+        while t0 + .25 + .2 * i < S.n + .2:
+            rows.append((round(t0 + .25 + .2 * i, 3), action._w(x + k * .52, y - .12, z + (.16 if i % 2 else .02))))
+            i += 1
+        S.hand(who, side, *rows)
+        S.contacts = [q for q in S.contacts if not (q["who"] == who and q.get("what") == a["to"] and q["with"] in ("R", "L"))]
+        S.touch(min(S.n - .05, t0 + .25), who, side, a["to"], at=(x + k * .52, y - .12, z))
+        c["beats"].pop("look", None)
+        S.look(who, (0, [others[0], y, 1.3] if others else "camera"), (max(.1, S.n * .6), "camera"))
+        S.see += [(x + k * .7, y, z), (x, y, 1.5)]
+
+
 def notice_big(S, shot):
     """Words on a wall that the shot is about are as big as a face, beside the people and not behind them (shots 37 and 38)."""
     o = S.objects.get("notice")

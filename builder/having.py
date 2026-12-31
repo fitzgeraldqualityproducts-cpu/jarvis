@@ -44,6 +44,9 @@ def meant(x, world, before, place):
             if by[who]["does"] == "pick up":
                 by[who]["does"] = "hold"
             changed = True
+        elif a["do"] == "give" and what != "money" and (world.get(what) or {}).get("held") == a.get("to") != who and any(b["do"] == "give" and (b.get("who"), b.get("what"), b.get("to")) == (who, what, a["to"]) for b in (before or {}).get("action") or []):
+            acts.remove(a)                                          # given in the shot before, and they have it (cartoon 70, shot 16)
+            changed = True
         elif a["do"] in GENTLE and a.get("to") != who and who == doer and not a.get("with") and not TOUCHES.search(told) and any(perform.told_by(deed, d) for d in (by[who]["does"], (by[who].get("next") or {}).get("does")) if d not in (None, "stand", "hold", "sit")):
             acts.remove(a)                                          # the body does it, and the hand on the box was only there because the plan wants a touch
             changed = True
@@ -199,6 +202,10 @@ def laid(S, shot):
             b.pop(k, None)
         c.update(does="fall", down=True, turn=0, at=[round(max(-.95, min(-.55, c["at"][0])), 3), min(c["at"][1], -.1)])
         c.pop("next", None), c.pop("late", None)
+        for o in S.objects.values():                                # before the couch and not in it or behind it (cartoon 70, shot 30)
+            w, d, _, _ = (v * o["size"] for v in action.size(o["kind"]))
+            if o["kind"] in ("couch", "bed", "table", "bathtub", "car", "truck") and abs(o["at"][0] - c["at"][0] - .5) < w / 2 + .6 and abs(o["at"][1] - c["at"][1]) < d / 2 + .45:
+                c["at"][1] = round(min(c["at"][1], o["at"][1] - d / 2 - .75), 3)
         x, y = c["at"]
         if re.search(r"\blaugh\w*|\brolls?\b|\brolling\b", acted.told(shot), re.I):
             c["laughs"] = not b.get("R")
@@ -323,6 +330,44 @@ def arm(S, a, t, end):
         S.look(who, (0, [*S.at(other), 1.45] if other and how not in ("me", "shrug") else "camera"))
     S.contacts.append({"t": u, "who": who, "with": "seat", "what": who, "at": None, "own": True})
     S.see += [(x + m * .5, y - .1, 2.1 if how in ("wave", "high") else 1.85), (x - m * .35, y, 1.8), (x, y, .5)]
+
+
+def into_held(S, a, t, end, place):
+    """A dollar goes into the bucket that somebody else holds: the bucket is held out in both hands and the bill goes in from above. It was laid on the floor beside them (cartoon 70, shots 5 and 8)."""
+    who, kind, to = a["who"], a["what"], a["to"]
+    h = holder(S, who, to)
+    (hx, hy), (x, y) = S.at(h), S.at(who)
+    k = 1 if x >= hx else -1
+    o, into = S.objects[kind], S.objects[to]
+    into["size"] = max(into["size"], 1.3)
+    wide, deep, high, mid = (v * into["size"] for v in action.size(to))
+    hy = min(hy, .1)
+    c = S.cast[h]
+    c["at"], c["does"] = [hx, hy], "stand" if c["does"] not in ("sit", "kneel") else c["does"]
+    c.pop("next", None)
+    low = (.75 if c["does"] == "kneel" else .88) * S.h(h)
+    p = (hx + k * .46, hy - .34, round(low, 3))
+    S.beats(h)["root"] = [[0, hx, hy, k * 42]]
+    for s, q in (("R", -1), ("L", 1)):
+        S.beats(h)[s] = [[0, action._w(p[0] + k * q * -.02 + q * wide * .5 * .7, p[1] + q * k * wide * .36, p[2])]]
+    into["events"] = [e for e in into["events"] if e.get("by") != h]
+    S.event(to, 0, "held", by=h, hand="both", mode="up", off_by=[0, 0, -mid])
+    if kind not in S.has.values() and action.size(kind)[2] < .6:
+        action._has(S, who, kind)
+    hand, t = action._ready(S, who, kind, t, end, place, p[0])
+    o["size"] = max(o["size"], 1.4)
+    stand = (round(hx + k * 1.12, 3), round(hy + .02, 3))
+    plan = action.fit([("go", .45, .1, True), ("over", .4, .22, False), ("in", .3, .16, False), ("off", .4, .2, False)], end - t, action._word(S, a, t, end))
+    action._path(S, who, stand, -k * 62, t, t + plan["over"][0] + .05, .6)
+    over, down, rim = t + plan["over"][1], t + plan["in"][1], p[2] + high - mid
+    for s in ("R", "L") if hand == "both" else (hand,):
+        S.hand(who, s, (t + plan["over"][0], None), (over, action._w(p[0], p[1], rim + .22)), (down, action._w(p[0], p[1], rim + .1)), (down + .1, action._w(p[0], p[1], rim + .16)), (t + plan["off"][1] + .1, None))
+    S.event(kind, down + .02, "rest", at=[round(p[0], 3), round(p[1], 3), round(rim - action.size(kind)[2] * o["size"] * .35, 3)], rot=[0, 0, 0])
+    S.touch(down, who, hand if hand != "both" else "R", kind, at=(p[0], p[1], rim))
+    S.has.pop(who, None)
+    for w in (who, h):
+        S.look(w, (0, [p[0], p[1], rim]), (min(S.n - .1, down + .3), "camera" if w == who else [*S.at(who), 1.5]))
+    S.see += [(hx - k * .3, hy, 1.7 * S.h(h)), (stand[0] + k * .3, stand[1], 1.7 * S.h(who)), (*p[:2], .75)]
 
 
 def rings(S, a, t, end):

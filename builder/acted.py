@@ -454,7 +454,7 @@ def at_the_window(S, order, shot):
 def points_down(S, shot, doing):
     """The finger goes down to the floor, again and again: with an arm straight out he pointed at whoever stood there (cartoon 56, shot 22)."""
     from builder import action
-    if not POINTS_DOWN.search(f"{shot.get('deed') or ''} {shot.get('shows') or ''}"):
+    if not shot.get("points_down") and not POINTS_DOWN.search(f"{shot.get('deed') or ''} {shot.get('shows') or ''}"):
         return
     who = shot.get("doer") if shot.get("doer") in S.cast else next((w for w, c in S.cast.items() if "point" in (c["does"], (c.get("next") or [None])[0])), None)
     if not who or who in doing or "point" not in (S.cast[who]["does"], S.cast[who].get("was"), (S.cast[who].get("next") or [None])[0]):
