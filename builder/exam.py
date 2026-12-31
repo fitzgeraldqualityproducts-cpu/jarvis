@@ -55,12 +55,14 @@ def said(script, seconds):
     return {"words": words, "seconds": round(t, 3)}
 
 
-def unknown(x):
-    """What this computer has no drawing for in a planned shot (a place or thing the cartoon learned on the PC), or "". Such a shot is left out: it would only test what isn't here."""
-    from builder import stage
+def unknown(x, walled=True):
+    """What this computer has no drawing for in a planned shot (a place or thing the cartoon learned on the PC), or "". Such a shot is left out: it would only test what isn't here.
+    A door, a window and a wall are no drawings of their own: they are the wall behind the people (action.WALLED), so every computer has them. The first scoreboard run left 12 shots
+    out for "door" (2026-12-31); walled=False is that old way, kept to count the same shots both ways."""
+    from builder import action, stage
     if x["place"] not in stage.places():
         return f"the place \"{x['place']}\""
-    known = {*stage.THINGS, *stage.HOLDS, *stage.OBJECTS, *stage.learned("thing")}
+    known = {*stage.THINGS, *stage.HOLDS, *stage.OBJECTS, *stage.learned("thing"), *(action.WALLED if walled else ())}
     named = [t["kind"] for t in x.get("things") or []] + [c["holds"] for c in x.get("cast") or [] if c.get("holds")] + [w["kind"] for w in x.get("world") or []]
     return next((f"the thing \"{k}\"" for k in named if k not in known), "")
 
@@ -116,8 +118,8 @@ def keep(folder, out, when=None):
     import datetime
     if not out.get("looked") or out.get("only"):
         return None
-    line = {"when": when or datetime.datetime.now().isoformat(timespec="minutes"), "commit": commit(), "fresh": bool(out.get("fresh")), "counts": out["counts"],
-            "left": sum("left" in r for r in out["rows"]), **({"wobble": out["wobble"]} if out.get("wobble") else {})}
+    line = {"when": when or datetime.datetime.now().isoformat(timespec="minutes"), "commit": commit(), "fresh": bool(out.get("fresh")), "counts": out["counts"], **({"counts_as_before": out["counts_as_before"]} if out.get("counts_as_before") else {}),
+            "left": sum("left" in r for r in out["rows"]), **({"wobble": {k: out["wobble"][k] for k in ("flipped", "shots")}} if out.get("wobble") else {})}
     with (Path(folder) / "history.jsonl").open("a", encoding="utf-8") as f:
         f.write(json.dumps(line) + "\n")
     return line
@@ -156,12 +158,15 @@ def board(rows):
 
 
 def flips(first, second):
-    """How many shots change sides between two looks at the same pictures: {"flipped", "shots"}."""
+    """How many shots change sides between two looks at the same pictures, and which: {"flipped", "shots", "which": [[cartoon, shot, what the first look said, the second]]}."""
     passed = lambda r: not r["performed"] and not r["clean"]      # noqa: E731
     a = {(r["case"], r["shot"]): passed(r) for r in first if "left" not in r}
     b = {(r["case"], r["shot"]): passed(r) for r in second if "left" not in r}
     both = a.keys() & b.keys()
-    return {"flipped": sum(a[k] != b[k] for k in both), "shots": len(both)}
+    said = lambda rs: {(r["case"], r["shot"]): "; ".join(r["performed"] + r["clean"]) or "nothing wrong" for r in rs}      # noqa: E731
+    one, two = said(first), said(second)
+    which = [[k[0], k[1], one[k], two[k]] for k in sorted(both, key=lambda k: (str(k[0]), k[1])) if a[k] != b[k]]
+    return {"flipped": len(which), "shots": len(both), "which": which}
 
 
 def run(folder, only=None, look=True, beat=print, fresh=False, twice=False):
@@ -183,6 +188,8 @@ def run(folder, only=None, look=True, beat=print, fresh=False, twice=False):
         left = {i: why for i, x in enumerate(planned) if (why := unknown(x))}
         here = [i for i in range(len(planned)) if i not in left]
         fixed, _ = make.rehearse([planned[i] for i in here], work)
+        (work / "orders.json").write_text(json.dumps([{"shot": i + 1, "say": planned[i]["say"], **{k: v for k, v in x.items() if k in ("place", "cast", "action", "things", "world", "camera", "fix", "caption_y", "trouble")}}
+                                                      for i, x in zip(here, fixed)], indent=1, default=str), encoding="utf-8")      # what was asked of the drawing, shot by shot
         files, failed = preview.stills(fixed, work, beat)
         pictures = {n: f for n, f in enumerate(files, 1) if f}
         wrong, faults, numbers = {}, {}, sorted(pictures)
@@ -208,12 +215,15 @@ def run(folder, only=None, look=True, beat=print, fresh=False, twice=False):
             if i in left:
                 rows.append(dict(row, left=f"this computer has no drawing of {left[i]}"))
                 continue
+            if unknown(x, walled=False):                            # counted since 2026-12-31: marked, so the lines before it still compare
+                row["once_left"] = True
             n = here.index(i) + 1
             found = judge(fixed[n - 1], wrong.get(n, ""), faults.get(n, ""), failed.get(n, ""))
             rows.append(dict(row, sheet=n, **found, asks=row["asks"] or bool(found["performed"])))
             if look and twice:
                 again_rows.append(dict(row, **judge(fixed[n - 1], wrong2.get(n, ""), faults2.get(n, ""), failed.get(n, ""))))
-    out = {"rows": rows, "counts": counts(rows), "looked": bool(look), "fresh": bool(fresh), "sheets": [str(f) for f in sheets], **({"only": sorted(only)} if only else {}),
+    old = [r for r in rows if not r.get("once_left")]
+    out = {"rows": rows, "counts": counts(rows), **({"counts_as_before": counts(old)} if len(old) < len(rows) else {}), "looked": bool(look), "fresh": bool(fresh), "sheets": [str(f) for f in sheets], **({"only": sorted(only)} if only else {}),
            **({"wobble": flips(rows, again_rows)} if look and twice else {})}
     now, before = folder / "exam.json", folder / "exam-before.json"
     if now.exists():
@@ -255,6 +265,10 @@ def told(out, before=None):
     skipped = sum("left" in r for r in out["rows"])
     if skipped:
         lines.append(f"Left out: {skipped} shots with a place or thing this computer has no drawing of")
+    if out.get("counts_as_before"):
+        o = out["counts_as_before"]
+        lines.append(f"Counted the way runs before 2026-12-31 were (shots with a door left out): actions {o['performed'][0]} of {o['performed'][1]}, without a glitch {o['clean'][0]} of {o['clean'][1]}, "
+                     f"big jokes {o['big'][0]} of {o['big'][1]}, nothing wrong {o['both'][0]} of {o['both'][1]}")
     if before:
         b = before["counts"]
         won, lost = ([], []) if out.get("fresh") else compare(before, out)      # planned again, shot 12 isn't the shot 12 of last time
@@ -290,7 +304,8 @@ def main(argv):
     was = json.loads(before.read_text(encoding="utf-8")) if before.exists() and not only else None
     text = told(out, was if was and was.get("looked", True) == out["looked"] and bool(was.get("fresh")) == fresh else None)
     if out.get("wobble"):
-        text += f"\n\nTwo looks at the same pictures disagreed on {out['wobble']['flipped']} of {out['wobble']['shots']} shots."
+        text += f"\n\nTwo looks at the same pictures disagreed on {out['wobble']['flipped']} of {out['wobble']['shots']} shots." + "".join(
+            f"\n  {c} shot {n}: first \"{x}\", then \"{y}\"" for c, n, x, y in out["wobble"].get("which") or [])
     (folder / "exam.txt").write_text(text, encoding="utf-8")
     print(text)
     if out["looked"] and not only:

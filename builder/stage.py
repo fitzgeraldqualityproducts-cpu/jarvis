@@ -284,7 +284,8 @@ HANDS_OFF = ("drop", "throw", "pick up", "sleep", "fall", "fly", "carried", "tri
 def _calling(x, held):
     """The people of a shot, with the phone at the ear of whoever is in a call (beats.py says who). In cartoon 28 it was gone from the ear as soon as somebody cried, walked or only listened.
     held = what everybody had in their arms before: it's under the other arm now, not vanished."""
-    busy = {a.get("who") for a in x.get("action") or [] if not a.get("kept")}
+    talks = "phone" in str(x.get("deed") or "").lower()               # a pat on the side doesn't take the phone away from the ear (cartoon 38, shot 18)
+    busy = {a.get("who") for a in x.get("action") or [] if not a.get("kept") and not (talks and a["do"] in PATS)}
     out = []
     for c in x["cast"]:
         does, then = c["does"], (c.get("next") or {}).get("does")
@@ -512,7 +513,7 @@ def carry(scenes):
                 seen.add(key)
             planned = len(things)
             things += [dict(t, before=t["size"], start=0, enters="") for key, t in was["things"].items() if key not in seen]
-            things = lasting.hush(lasting.one_crowd(things, planned), before, was)
+            things = lasting.hush(lasting.one_crowd(things, planned), before, was, f"{x.get('deed') or ''}. {x.get('shows') or ''}")
             if any(t["kind"] in ("crowd", "line") for t in things[:planned]):      # they stand somewhere else now
                 was["things"] = {key: t for key, t in was["things"].items() if key[0] != "crowd"}
             for t in things:
@@ -1008,6 +1009,8 @@ def _order(shot, place, night, seconds, out, seed=0):
             p["size"] = round(p["size"] * 2.2, 3)
         if t.get("quiet"):
             p["quiet"] = True
+            if t.get("cold"):
+                p["cold"] = True
         if t["enters"]:
             p[t["enters"]] = True if t["enters"] in ("drops", "pops", "escapes") else (-7.0 if spot[0] < 0 else 7.0)
         props.append(p)

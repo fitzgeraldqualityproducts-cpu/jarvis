@@ -27,6 +27,10 @@ YELLS = re.compile(r"\b(?:yell\w*|shout\w*|scream\w*|holler\w*|calls? out|callin
 AT_MOUTH = re.compile(r"\b(?:hands? (?:\w+ ){0,2}(?:around|at|to|by|beside) (?:\w+ )?mouth|cup\w* (?:\w+ ){0,2}hands?|hands? cupped)\b", re.I)
 STEPS_BACK = re.compile(r"\b(?:(?:steps?|walks?|moves?|edges?) (?:\w+ ){0,2}(?:back(?:wards?)?|away)|backs? (?:\w+ )?(?:up|away|off))\b(?! (?:to|in|into|inside|home|and forth|upstairs|out|at|with))", re.I)
 UP_TO = re.compile(r"\bup to (?:the|her|his|your) (?:\w+ )?door\b|\bto the (?:\w+ )?door\b|\b(?:against|in front of) the (?:\w+ )?door\b", re.I)
+IN_LAWN = re.compile(r"\bsign\b[^.]{0,40}\b(?:in|into|on|from|out of) (?:the|her|his|your|their) (?:front )?(?:lawn|grass|yard|garden)\b|\bpost of the sign\b", re.I)
+OWN_CHEST = re.compile(r"\b(?:lays?|puts?|press\w*|places?|holds?) (?:his|her|one|a|the|both) (?:\w+ )?(?:hands?|palms?) (?:\w+ )?(?:to|on|against|over) (?:his|her) (?:own )?(?:chest|heart)\b", re.I)
+THING_FALLS = re.compile(r"\b(?:falls?|fell|drops?|slips?|slides?|tumbles?|pops?) (?:\w+ ){0,2}(?:out|off|from|down)\b", re.I)
+HE_FALLS = re.compile(r"\b(?:you|he|she|gus) (?:\w+ )?(?:falls?|fell|trips?|collapses?)\b", re.I)
 TOOLS = ("hammer", "pan", "knife", "megaphone", "slipper", "bucket", "rubber stamp", "remote", "bottle")
 
 
@@ -39,8 +43,15 @@ def meant(x):
     text, acts, cast = told(x), [], [dict(c) for c in x["cast"]]
     by = {c["who"]: c for c in cast}
     said = f"{x.get('say') or ''} {x.get('deed') or ''}"
+    lawn = IN_LAWN.search(text) and any(t["kind"] in ("sign", "notice") for t in x["things"]) or IN_LAWN.search(text) and any("notice" in (a.get("what"), a.get("to")) for a in x.get("action") or [])
+    if lawn and not any(a["do"] in ("attach", "put") for a in x.get("action") or []):      # a board on its post, and not a sheet that lies in the grass (cartoon 38, shots 29 to 35)
+        x = dict(x, things=[dict(t, kind="sign", size=max(1.45, t["size"])) if t["kind"] in ("sign", "notice") else t for t in x["things"]],
+                 action=[{**a, **{k: "sign" for k in ("what", "to") if a.get(k) == "notice"}} for a in x.get("action") or []])
     for a in x.get("action") or []:
         c, to = by.get(a.get("who")), a.get("to")
+        if c and OWN_CHEST.search(x.get("deed") or "") and x.get("doer") == a["who"] and to != a["who"] and a["do"] in ("hit", "tap", "pat", "press", "put", "push") and not a.get("kept") and not re.search(rf"\b{re.escape(str(a.get('what') or a.get('with') or to))}\b", x["deed"], re.I):
+            a = dict(a, do="feel", what=None, to=a["who"], part="chest", ends="", **{"with": None})      # "I mailed it" was a rubber stamp on a parcel (cartoon 37, shot 35)
+            c["holds"], to = None, a["who"]
         if a["do"] == "peek out" and a["who"] == "gus" and re.search(r"\bGus\b", x.get("shows") or "") and not GUS_IN_HOLE.search(x["shows"]):
             continue                                                # he stands beside it, somebody else is in it (cartoon 56, shot 11: he was stuck there for five shots)
         if a["do"] == "push" and to == "wall" and re.search(r"\bback (?:out of|through|into)\b", text):
@@ -61,6 +72,13 @@ def meant(x):
                 c["next"] = {"does": "point", "mood": None, "word": ""} if c["does"] in ("sit", "stand") else c.get("next")
                 continue
         acts.append(a)
+    for c in cast:
+        own = [a for a in acts if a.get("who") == c["who"] and not a.get("kept")]
+        if c["does"] == "scream" and own and all(a.get("to") == c["who"] and a["do"] in ("pat", "tap", "feel", "slap", "rub", "clutch") for a in own):      # the yell is in the face: the other arm went up like a hello (cartoon 33, shot 19)
+            c.update(does="stand", mood="scream" if c["mood"] in ("neutral", "worried", "scared", "scream") else c["mood"])
+        then = (c.get("next") or {}).get("does")
+        if then in ("fall", "trip") and any(a["do"] == "drop" and a.get("what") for a in own) and THING_FALLS.search(x.get("say") or "") and not HE_FALLS.search(said):      # "and the remote falls out of your hoodie": he flew off (cartoon 33, shot 41)
+            c["next"] = None
     more = {}
     me = by.get(x.get("doer")) or (cast[0] if len(cast) == 1 else None)
     mine = [a for a in acts if me and a.get("who") == me["who"]]
