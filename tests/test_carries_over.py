@@ -140,3 +140,10 @@ def test_what_is_in_his_hands_by_the_words_is_there_and_on_the_side_of_who_looks
                     acts=[], things=[{"kind": "parcel", "spot": "table"}], doer="wife"))
     gus = next(c for c in x["cast"] if c["who"] == "gus")
     assert gus["holds"] == "parcel" and not x["things"]
+
+
+def test_nobody_stands_before_what_is_put_on_the_floor():
+    x, = carry(shot("The boss puts the parcel down.", [person("boss", "left", holds="parcel"), person("gus", "middle")], "puts the parcel on the floor", acts=[{"who": "boss", "do": "put", "what": "parcel", "to": "floor"}], doer="boss"), place="office")
+    o = drawn(x, "office")
+    spot, gus = next(e for e in thing(o, "parcel")["events"] if e["do"] == "rest")["at"], who(o, "gus")["at"]
+    assert gus[1] > spot[1] + .15 or abs(gus[0] - spot[0]) > .4

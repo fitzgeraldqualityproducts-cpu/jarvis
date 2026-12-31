@@ -313,7 +313,7 @@ def clutch(S, a, t, end, place):
     S.event(kind, t + .05, "held", by=who, hand="both", mode="up", off_by=[0, .02, -mid])
     big = h >= .3                                                   # a suitcase, a parcel: up to the chest, both arms around it, rocked like a baby (cartoon 71, shots 8 and 18: he only carried it in front of the belly)
     for s, k in (("R", -1), ("L", 1)):
-        z = (max(1.0, min(1.2, 1.3 * S.h(who) - h / 2)) if big else 1.0) + .05 * k      # its top under the chin: the face stays free
+        z = (max(.9, min(1.15, 1.17 * S.h(who) - h / 2)) if big else 1.0) + .05 * k      # its top under the chin: the face stays free
         grip = wide * .4 if big else wide
         rock = lambda i: .07 * (1 if i % 2 else -1) if big else 0   # noqa: E731
         every = .34 if big else .22
@@ -322,7 +322,7 @@ def clutch(S, a, t, end, place):
     if big:
         S.look(who, (t, "camera"), (at, [x, y - .4, 1.0]), (min(S.n, at + .9), "camera"))
     S.contacts.append({"t": round(at, 3), "who": who, "with": "both", "what": kind, "at": None, "own": True})
-    S.see += [(x - .35, y, 1.65 * S.h(who)), (x + .35, y, .75)]
+    S.see += [(x - max(.35, w / 2 + .18), y, 1.65 * S.h(who)), (x + max(.35, w / 2 + .18), y, .75)]
 
 
 def unfold(S, a, t, end, place):

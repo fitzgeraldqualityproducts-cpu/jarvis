@@ -1812,6 +1812,18 @@ def _beside_couch(S, acts):
                 S.see.append((*c["at"], 1.7))
 
 
+def _off_what_comes_down(S, acts):
+    """Nobody stands right before what is put on the floor in this shot (cartoon 71, shot 14: the suitcase came down behind Gus)."""
+    new = {a["what"]: a["who"] for a in acts if not a.get("kept") and a["do"] in ("put", "drop", "lay") and a.get("what") in S.objects and a.get("who") in S.cast}
+    for kind, doer in new.items():
+        w = size(kind)[0] * S.objects[kind]["size"]
+        for x, y in [e["at"][:2] for e in S.objects[kind]["events"] if e["do"] == "rest" and e["at"][2] < .1]:
+            for who, c in S.cast.items():
+                if who != doer and who not in S.rides and not {"root", "seat", "ride"} & set(c.get("beats") or {}) and c["at"][1] < y + .2 and abs(c["at"][0] - x) < w / 2 + .25:
+                    root = ((S.cast[doer].get("beats") or {}).get("root") or [[0, S.at(doer)[0]]])[-1][1]
+                    c["at"][0] = round(x + (1 if x >= root else -1) * (w / 2 + .38), 3)
+
+
 CROWD_OUT = re.compile(r"\b(?:guests?|crowd|people|everybody|everyone|they|family|staff|neighbou?rs)\b[^.]{0,30}\b(?:out|outside)\b", re.I)
 
 
@@ -3730,6 +3742,7 @@ def _camera(S, order, shot, acts, place):
                 while any(w != who and abs(S.at(w)[0] - c["at"][0]) < .45 and abs(S.at(w)[1] - c["at"][1]) < .45 for w in S.cast) and abs(c["at"][0]) < 2.4:      # and not inside somebody who stands there (cartoon 33, shot 34)
                     c["at"][0] = round(c["at"][0] + side * .15, 3)
     _come_near(S, acts, place)
+    _off_what_comes_down(S, acts)
     if S.wall and S.wall["kind"] in ("door", "window") and acts:   # who does something at a door isn't behind somebody who only stands there (cartoon 37, shot 15)
         doers = [S.at(a["who"]) for a in acts if a.get("who") in S.cast and not a.get("kept")]
         if doers:
