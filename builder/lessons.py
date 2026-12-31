@@ -48,7 +48,10 @@ def name(do=None, to=None, what=None, deed=""):
         words = re.findall(r"[a-z']+", str(deed).lower())
         verb = _verb(deed)
         at = next((i for i, w in enumerate(words) if _verb(w) == verb and verb), None)
-        rest = [kind(w) for w in words[at + 1:at + 5]] if at is not None else []
+        rest = [kind(w) for w in words[at + 1:] if w not in ("the", "a", "an")][:5] if at is not None else []      # "presses to the chest: the suitcase" -> "press to chest suitcase"
+        rest = ["their" if w in ("his", "her", "your", "my") else w for w in rest]
+        while rest and rest[-1] in ("at", "to", "into", "on", "of", "with", "in", "from", "and", "their"):
+            rest.pop()
         return " ".join([verb, *rest]).strip()
     do = str(do or "").lower().strip()
     return " ".join(p for p in (do, kind(what), ("-> " + kind(to)) if to else "") if p).strip()
@@ -100,6 +103,9 @@ def from_video(video_id, report):
         for a in s.get("plan") or []:
             if isinstance(a, dict) and a.get("action"):
                 out.append(note("last look", video_id, v["title"], s.get("say"), deed=a["action"] if not a.get("do") else "", do=a.get("do"), what=a.get("what"), to=a.get("to"), why=p.get("wrong")))
+        deed = str((s.get("asks") or {}).get("must_happen") or "")
+        if not any(isinstance(a, dict) and a.get("action") for a in s.get("plan") or []) and _verb(deed):        # a move of the body alone that no action was ordered for: "shakes his head hard"
+            out.append(note("last look", video_id, v["title"], s.get("say"), deed=deed, why=p.get("wrong")))
     return [k for k in dict.fromkeys(out) if k]
 
 

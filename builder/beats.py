@@ -50,6 +50,7 @@ For each beat:
 - "does": out of "full", the ONE act that has to be seen for the words to be true, with one verb: the body part, the movement and the thing ("turns the dial of the thermostat up with his hand"; "shivers with hunched shoulders"; "drags the mailman
   outside by the sleeve"). No second act joined on with "and", "then" or "while": getting there, bending down and what the other arm holds belong to "start" or "others", and the face belongs to "feels" and "end". Never a state ("is cold"), a topic or a place.
   Only what the words say really happens, and never the opposite: "nobody shut the door" isn't somebody shutting it. For talk: what the speaker visibly does while the words are said, never just standing
+  Somebody with both arms around a thing (hugging a suitcase, carrying a box) has no hand free: an act of theirs that needs a hand is told with the thing put down in "start", or is an act of the head, the face or the feet
 - "object": the thing it's done with or to, or empty. "place": where it is, one of the places. "feels": {{"person": "one mood"}}
 - "touch": what has to touch or be on, in or under what, exactly ("the phone at his ear", "her hand on his collar"), or empty
 - "start", "change", "end": three short plain sentences: what is seen first, before anybody touches anything; the movement and the contact, and what it does to the thing; what is seen last. "end" shows the result and the face that goes with it
@@ -242,11 +243,11 @@ def told(sheet):
     """The beats for the shot planner, or ""."""
     if not sheet:
         return ""
-    keys = ("words", "kind", "place", "who", "others", "does", "touch", "start", "change", "end", "feels", "people", "things", "brings", "on_phone", "frame", "joke")
+    keys = ("words", "kind", "place", "who", "others", "does", "touch", "start", "change", "end", "feels", "people", "things", "wears", "brings", "on_phone", "frame", "joke")
     rows = [json.dumps({"beat": n, **{k: b[k] for k in keys if b.get(k)}, **({"when": b["when"]} if b["when"] != "now" else {}), **({"most_important": True} if b.get("big") else {})}) for n, b in enumerate(sheet["beats"], 1)]
     return ("\nWHAT HAS TO BE SEEN, beat by beat. This is the instruction, your shots carry it out: a viewer without sound must see \"does\" really happen, from \"start\" to \"end\", with everybody in \"people\" and everything in \"things\" visible. "
             "A shot belongs to one beat; never put parts of two beats in one shot unless one of them is only two or three words. A beat with more than about nine words, or in which something changes that one picture can't show, gets two shots: "
-            "it begins in the first and ends in the second, from another distance, without repeating the start. Don't cut a beat in pieces for no reason. \"brings\": never in a shot before that beat. \"on_phone\": they hold the phone at the ear in every shot of that beat. "
+            "it begins in the first and ends in the second, from another distance, without repeating the start. Don't cut a beat in pieces for no reason. \"brings\": never in a shot before that beat. \"wears\": that person has it on (\"wears\" in the cast) in every shot of that beat. A person's \"size\" is how big they are in the whole story, the same in every shot: never make somebody small or big for one shot to get a thing over a head or into the picture; move the camera or the thing. \"on_phone\": they hold the phone at the ear in every shot of that beat. "
             "\"when\": earlier and imagined are shown as what they are about, and change nothing in the shots after them. \"frame\" is how it's best seen: a joke or contact between two people always has both of them in the picture, whole, never one face. "
             "The \"most_important\" beats carry the comedy: give them the clearest action, the room to see it, and nothing in front; never a gesture beside it, never a thing that is only there, never people who just stand.\n" + "\n".join(rows) + "\n")
 
