@@ -780,6 +780,11 @@ def _acted_order(shot, place, night, seconds, out, seed=0):
     if any(k in shot for k in ("action", "world")) and not shot["cast"] and not shot["things"]:      # only the thing itself: a toilet that explodes
         first = next((w["kind"] for w in shot.get("world") or []), None) or next((a["to"] for a in shot.get("action") or [] if a["to"]), None)
         shot = dict(shot, camera=dict(shot["camera"], shot="wide", on=None), things=[_thing({"kind": first or "stool", "spot": "middle"}, spots)])
+    inside = [t for t in shot["things"] if t["spot"] == "window" and t["kind"] in ("smoke", "fire")] if place == "street" and 1 <= len(shot["cast"]) <= 2 and not shot.get("action") else []
+    if inside and shot["camera"]["shot"] not in ("far", "wide", "high"):      # it burns in there: seen through the window right behind whoever stands outside; the pizza lay on the pavement and the smoke was out of the picture (cartoon 37, shot 1)
+        shot = dict(shot, things=[t for t in shot["things"] if t["spot"] != "window"], world=[*(shot.get("world") or []), {"kind": "window", "spot": "back", "state": "whole", "on": None, "held": None}])
+    else:
+        inside = []
     made = _order(shot, place, night, seconds, out, seed)
     if RICH.search(" ".join(str(shot.get(k) or "") for k in ("say", "deed", "shows"))):
         for c in made["cast"]:
@@ -790,6 +795,13 @@ def _acted_order(shot, place, night, seconds, out, seed=0):
     if all(a.get("kept") for a in shot.get("action") or []):        # nobody does anything to a thing here, whatever they still hold
         made = _passes_behind(_run_together(_nearer_than_the_crowd(_face_side(_together(made, dict(shot, action=[]))), shot), shot))
     made = action.direct(made, shot, seconds, spots, place)
+    if inside and (made.get("wall") or {}).get("kind") == "window":
+        x = made["wall"]["x"]
+        made["props"] += [{"kind": k, "at": at, "size": size, "seed": i, "color": "#4a4a4a" if k == "smoke" else "", "start": 0} for i, (k, at, size) in enumerate((("fire", [round(x + .05, 3), 1.12, .95], .62), ("smoke", [round(x + .1, 3), .84, 1.45], .7)))]
+        for i, c in enumerate(made["cast"]):
+            if not c.get("beats"):
+                c["at"], c["turn"] = [round(x - .82 - .62 * i, 3), -.05], 34
+        made["camera"].update(shot="two", on=[round(x - .2 - .3 * (len(made["cast"]) - 1), 3), 0, 1.0], angle=-6, back=.9)
     own, kinds = learned("thing"), {o["kind"] for o in made.get("objects") or []}
     mine = {k: own[k] for k in own if k in kinds}
     if mine:                                                        # a learned thing that takes part in an action needs its recipe too

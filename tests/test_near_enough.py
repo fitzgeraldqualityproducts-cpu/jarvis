@@ -63,3 +63,11 @@ def test_a_hand_lands_on_the_part_of_the_body_that_was_meant():
     y, = carried(shot("You can't feel your ass,", [person("gus")], deed="slaps his own snow-covered backside and grins", acts=[{"who": "gus", "do": "slap", "to": "gus", "part": "knee"}]), place="street")
     assert y["action"][0]["part"] == "backside"
     assert abs(_who(drawn(y, "street"), "gus")["beats"]["root"][0][3]) > 60      # from the side, or nobody sees it
+
+
+def test_what_burns_at_the_window_burns_behind_the_glass():
+    x, = carried(shot("Your pizza's about to burn the house down,", [person("gus", does="gasp", holds="parcel")], things=[{"kind": "pizza", "spot": "window"}, {"kind": "smoke", "spot": "window"}]), place="street")
+    o = drawn(x, "street")
+    assert o["wall"]["kind"] == "window" and not any(p["kind"] == "pizza" for p in o["props"])
+    fire = next(p for p in o["props"] if p["kind"] == "fire")
+    assert fire["at"][1] > .95 and _who(o, "gus")["at"][0] < o["wall"]["x"] - .5
