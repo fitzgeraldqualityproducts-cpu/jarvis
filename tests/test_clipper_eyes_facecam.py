@@ -171,3 +171,19 @@ def test_a_funny_moment_is_not_marked_down_for_an_ordinary_screen():
     assert moments.weaknesses(_cand(0.0, category="funny", eyes={"visual": 5, "matches": False}), {}) == \
         [w for w in moments.weaknesses(_cand(0.0, category="funny"), {})]
     assert "funny" in moments.STREAM.lower()
+
+
+def test_laughing_on_camera_over_a_menu_is_not_a_dead_screen(video, monkeypatch):
+    cands = [_cand(0.0, category="funny", laughs=2), _cand(35.0, category="funny")]
+    asked = {}
+
+    def fake(prompt, timeout, images):
+        asked["prompt"] = prompt
+        return json.dumps([{"clip": 0, "sees": "the match-end screen, he laughs on camera", "visual": 2, "matches": True, "dead": True},
+                           {"clip": 1, "sees": "a menu", "visual": 1, "matches": False, "dead": True}])
+    monkeypatch.setattr(llm, "LOOKER", fake)
+    monkeypatch.setattr(llm, "RUNNER", lambda p, t: "[]")
+    assert eyes.look(cands, lambda a, b: (str(video), 0.0), {"platform": "twitch"}, {}) == 2
+    assert "laughter is heard in it" in asked["prompt"] and "picked as: funny" in asked["prompt"]
+    assert cands[0]["eyes"]["dead"] is False and cands[0]["eyes"]["visual"] == 4.0 and cands[1]["eyes"]["dead"] is True
+    assert eyes.MOST >= 12

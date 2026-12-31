@@ -223,10 +223,17 @@ def _run(job, video, ch, folder):
             p(0.95, "looking at what is on screen in the best moments")
             try:                                             # their video is fetched now; the render uses the same files
                 from clipper import eyes
-                first = cands[:int(job["max_clips"]) + 3]
-                acquire.prefetch(src, folder, [(c["start"], c["end"]) for c in first])
-                if eyes.look(first, lambda a, b: acquire.section(src, folder, a, b), video, ch,
-                             log=lambda m: db.log(m, "warn", job_id=jid)):
+                first = cands[:eyes.MOST]                    # every moment that could become a clip, also the stand-ins
+                low = next((f for f in folder.glob("overview.*") if not f.name.endswith((".part", ".ytdl"))), None)
+                if low:                                      # the small copy of the stream is still here: no waiting for
+                    def section(a, b):                       # the good-quality pieces just to look at six small frames
+                        return str(low), 0.0
+                else:
+                    acquire.prefetch(src, folder, [(c["start"], c["end"]) for c in first])
+
+                    def section(a, b):
+                        return acquire.section(src, folder, a, b)
+                if eyes.look(first, section, video, ch, log=lambda m: db.log(m, "warn", job_id=jid)):
                     before = len(cands)
                     cands = eyes.judge(cands, ch, learned, rep)
                     db.log(f"Looked at the screen in {len([c for c in cands if c.get('eyes')])} moment(s)"
@@ -236,6 +243,7 @@ def _run(job, video, ch, folder):
             except Exception as e:
                 db.log(f"Couldn't look at the moments ({type(e).__name__}: {str(e)[:160]}); ranked from the transcript alone.",
                        "warn", job_id=jid)
+        acquire.remove_overview(folder)
         _stage(jid, "selecting", f"ranking {len(cands)} moments")
         top = cands[:int(job["max_clips"]) + 2]
         metadata.generate(top, video, ch)                    # usually free: the context check wrote them
@@ -438,9 +446,8 @@ def _read_the_game(jid, video, src, folder, g, p):
     except Exception as e:
         db.log(f"Couldn't read the game's words ({type(e).__name__}: {str(e)[:160]}); moments come from the talk alone.",
                "warn", job_id=jid)
-        return None
-    finally:
         acquire.remove_overview(folder)
+        return None
 
 
 def _caption_placed(ch, edits):

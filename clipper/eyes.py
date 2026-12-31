@@ -19,7 +19,8 @@ from clipper import llm, media
 
 FRAMES = 6
 TILE = (480, 270)
-MOST = 8                 # moments looked at in one call
+MOST = 12                # moments looked at in one call (the picks and their stand-ins: a clip that fails its checks
+                         # is replaced by the next moment, and on the second real test two such were made unseen)
 
 PROMPT = """You are helping choose YouTube Shorts from a video{kind}. Each moment below was picked from the
 transcript alone. Now look at it: each picture shows six frames from across that moment, in order (left to right,
@@ -36,7 +37,8 @@ For each moment say what a viewer would actually SEE, and judge it honestly:
 - dead: true only if the screen shows nothing worth watching for most of the moment
 A moment picked as funny (a joke, banter, a one-liner, a story) is carried by the words: ordinary play on screen, or
 the streamer laughing or reacting in the camera box, is enough for it (visual 5 or more, matches true). Only a dead
-screen counts against it.
+screen counts against it, and a screen is NOT dead while the streamer is on camera laughing or reacting, even when
+the game shows a menu or the screen after a match: the camera is then what is watched.
 - note: a few words on why, or ""
 
 {clips}
@@ -95,8 +97,8 @@ def look(cands, section, video=None, channel=None, log=lambda m: None):
                 pic = None
             if not pic:
                 continue
-            blocks.append(f"MOMENT {len(images)} ({c['end'] - c['start']:.0f}s, picked as: {c.get('category') or 'other'}), "
-                          f"picture {Path(pic).name}\n"
+            blocks.append(f"MOMENT {len(images)} ({c['end'] - c['start']:.0f}s, picked as: {c.get('category') or 'other'}"
+                          + (", laughter is heard in it" if c.get("laughs") else "") + f"), picture {Path(pic).name}\n"
                           f"SAID: {str(c.get('transcript') or '')[:700]}")
             images.append(pic)
             seen.append(c)
@@ -114,12 +116,20 @@ def look(cands, section, video=None, channel=None, log=lambda m: None):
                 visual = max(0.0, min(10.0, float(v.get("visual", 5))))
             except (KeyError, IndexError, TypeError, ValueError):
                 continue
-            c["eyes"] = {"sees": str(v.get("sees") or "")[:240], "visual": visual, "matches": v.get("matches") is not False,
-                         "dead": v.get("dead") is True, "note": str(v.get("note") or "")[:160]}
+            dead = v.get("dead") is True
+            if dead and c.get("laughs") and c.get("category") in moments_spoken():
+                dead, visual = False, max(visual, 4.0)       # people are heard laughing: the two best laughs of the test
+            c["eyes"] = {"sees": str(v.get("sees") or "")[:240], "visual": visual, "matches": v.get("matches") is not False,   # stream were lost to "dead screen"
+                         "dead": dead, "note": str(v.get("note") or "")[:160]}
             done += 1
         return done
     finally:
         shutil.rmtree(room, ignore_errors=True)
+
+
+def moments_spoken():
+    from clipper import moments
+    return moments.SPOKEN + ("reaction", "fail")
 
 
 def judge(cands, channel, learned, report):
