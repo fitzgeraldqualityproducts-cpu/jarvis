@@ -490,7 +490,7 @@ def play(S, a, t, end, place):
     k = action._side(S, who, x)
     where = a.get("part") or ("shoulder" if person and a["do"] in ("pat", "tap") and not S.cast[to].get("bump") and not (S.cast[to].get("beats") or {}).get("seat") else None)      # a pat landed on the mouth of whoever is smaller (cartoon 37, shot 35)
     wide = WIDE.get(to, 0) * S.cast[to].get("scale", 1) if person and r.get("both") else 0
-    on, stand, middle, half = _target(S, to, place, k, (r.get("far") or (.72 if where == "shoulder" else .66)) + wide, where, next((s["right"]["on"][1] for s in r["steps"] if "on" in (s.get("right") if isinstance(s.get("right"), dict) else {}) and s["right"]["on"][2] <= .02), .74), belly=not r.get("both"))      # two hands that meet do so between them: with a big belly there his hand lay on it and no hand came (tryout sheet, 2026-12-30)
+    on, stand, middle, half = _target(S, to, place, k, (r.get("far") or (.72 if where == "shoulder" else .8 if where == "belly" else .66)) + wide, where, next((s["right"]["on"][1] for s in r["steps"] if "on" in (s.get("right") if isinstance(s.get("right"), dict) else {}) and s["right"]["on"][2] <= .02), .74), belly=not r.get("both"))      # two hands that meet do so between them: with a big belly there his hand lay on it and no hand came (tryout sheet, 2026-12-30)
     if wide:                                                        # in front of a big belly, not on it
         plain, on = on, lambda along, high, off: plain(along, high, off + wide)
     if person and (S.cast[to].get("beats") or {}).get("seat"):
