@@ -153,6 +153,9 @@ def at_the_door(S, place):
     """Somebody stands at the front door and the others talk to them there: they stood on the sidewalk with their back to it, one of them right in front of it (cartoon 59, shots 37 and 40)."""
     free = {w: c for w, c in S.cast.items() if not {"root", "seat", "ride"} & set(c.get("beats") or {}) and not c.get("shift") and w not in S.rides}
     host = next((w for w, c in free.items() if c["at"][1] > 1.6), None)
+    from builder import stage
+    if any(p["kind"] in stage.BIG and p["at"][1] < 0 for p in S.props):
+        return                                                      # behind a truck on the road nobody sees them there
     if place != "street" or S.wall or not host or not 1 < len(free) == len(S.cast) < 4 or any(o["at"][1] > .4 and action.size(o["kind"])[0] > 1 for o in S.objects.values()):
         return
     if any(not a.get("kept") and not a.get("own") and not a.get("aim") and host not in (a.get("who"), a.get("to")) for a in S.shot.get("action") or []):      # two of them have something to do with each other, so she isn't put between them

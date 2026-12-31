@@ -5,6 +5,7 @@
 
 HussUniversity goes first: nothing heavy starts here while the studio has a Short in the making. A job cut off by a crash or
 restart is picked up again from its last finished step; one that keeps failing stops after a few tries and says why."""
+import re
 import shutil
 import threading
 import time
@@ -366,6 +367,9 @@ def _big(script, n):
     return bool(s["shots"][i].get("big"))
 
 
+EMPTY = re.compile(r"\b(?:blank|empty)\b(?: [\w-]+){0,2} (?:screen|picture|frame|shot|image)\b|\b(?:screen|picture|frame|shot) is (?:completely |entirely |totally )?(?:blank|empty)\b", re.I)
+
+
 def _first(script, seen, turn):
     """({shot: what's wrong} for this round, [the broken shots that have to wait]): the ones that lose the story first, then the big jokes, then in story order. The second round is only
     for what matters that much, or had no turn yet."""
@@ -374,8 +378,10 @@ def _first(script, seen, turn):
         if p["level"] == "major" and isinstance(p.get("shot"), int):
             wrong[p["shot"]] = (wrong.get(p["shot"], "") + " " + p["what"]).strip()
             critical |= {p["shot"]} if p.get("weight") == "critical" else set()
+    empty = {n for n, t in wrong.items() if EMPTY.search(t)}       # nothing at all to see: before everything else (cartoon 66, shot 21, wasn't even among the eight)
+    critical |= empty
     count = sum(len(s["shots"]) for s in script.get("scenes") or [])
-    order = sorted(wrong, key=lambda n: (n not in critical, not (n <= count and _big(script, n)), n))
+    order = sorted(wrong, key=lambda n: (n not in empty, n not in critical, not (n <= count and _big(script, n)), n))
     mine = [n for n in order if not turn or n in critical or n <= count and _big(script, n) or n not in seen.get("had", ())][:MOST_REPAIRS]
     return {n: wrong[n] for n in sorted(mine)}, sorted(set(order) - set(mine))
 
