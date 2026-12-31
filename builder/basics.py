@@ -13,11 +13,12 @@ apply...  what puts it right is part of the shot's "fix", next to the camera's (
           lift    how far the picture moves up (+) or down, as a share of its height: it happened under the caption
           step    {who: [x, y]} metres nearer to what their hand has to touch
 No Claude calls. What can't be put right is told in plain words, for the picture check that comes next."""
+import math
 import re
 
 from builder import action, stage
 
-FIXES = ("away", "bring", "gather", "lower", "near", "step", "lift", "slide", "back")
+FIXES = ("away", "bring", "gather", "lower", "near", "step", "lift", "slide", "back", "aside", "still", "front")
 TINY = .08                      # a thing the words and the camera are about fills at least this share of the picture's height
 FEW = .35                       # seen less than this share of the time doesn't count as seen
 CUT = .35                       # the edge of the picture goes through a head for more of the shot than this: cut off
@@ -109,10 +110,15 @@ def judge(shot, order, seen, acts):
             by = str(r.get("over") or "")
             kind = by.split(" ", 1)[-1] if by.split(" ", 1)[0] in ("prop", "thing") else None
             touched = {n for a in shot.get("action") or [] for n in (a.get("what"), a.get("to"), a.get("with"))}
-            if by.startswith("prop") and any(p["kind"] == kind and p.get("face") for p in order.get("props") or []) or kind in touched:
+            if by.startswith("prop") and any(p["kind"] == kind and p.get("face") for p in order.get("props") or []) or kind and kind in touched or not kind and _held_close(shot, who):
                 continue                                            # it's meant to be there: in the mouth, or on top of them
             fix = {"away": [kind]} if kind and not named(shot["say"], [kind]) and kind != "bed" and not _has_on(shot, kind) else {}
-            out.append((f"{who}'s face is hidden" + (f" behind the {kind}" if kind else ""), .5 if not mine else 1 - r["free"], fix))
+            out.append((f"{who}'s face is hidden" + (f" behind the {kind}" if kind else ""), .5 if not mine else 1 - r["free"], fix or _apart(shot, order, seen, who, by[4:] if by.startswith("who ") else "", busy)))
+        elif r["in"] >= FEW and view not in ALONE and who not in on_face and max(1.6 * r.get("shut", 0), r["in"] - r["free"] if str(r.get("over") or "").startswith("who ") else 0) > r["in"] * .4 and not _held_close(shot, who):
+            by = str(r.get("by") or r.get("over"))[4:]              # whoever only watches counts too: her brother stood behind her head the whole time (scoreboard 4, cartoon 33, shot 27)
+            out.append((f"{by} is in front of {who}'s face", .45, _apart(shot, order, seen, who, by, busy)))
+        if r.get("back", 0) > r["in"] * .5 and r["in"] >= FEW and view not in ALONE and len(seen) > 1 and who not in busy and _own_feet(next((q for q in order.get("cast") or [] if q["who"] == who), {})) and next((q.get("facing") for q in shot["cast"] if q["who"] == who), None) != "away" and who != (order.get("camera") or {}).get("past"):
+            out.append((f"{who} has their back to us", .42, {"front": [who]}))      # nearer to us than whoever they talk to, so all there is to see is hair (scoreboard 4, cartoon 38, shot 41)
     for kind in wants(shot) + ([t["kind"] for t in shot["things"][:1]] if view == "thing" and not does else []):
         got = _best(things, kind)
         if got is None and kind in _planned(order):
@@ -126,6 +132,66 @@ def judge(shot, order, seen, acts):
     return out
 
 
+def _held_close(shot, who):
+    """Whether this one is in somebody's arms, or has them in theirs: a face against a shoulder is what's meant."""
+    return any(a["do"] in ("hug", "kiss", "carry", "drag", "pile on", "whisper", "lift") and who in (a.get("who"), a.get("to")) for a in shot.get("action") or [])
+
+
+def _apart(shot, order, seen, who, by, busy):
+    """{"aside"}: one of the two goes to the side, the shortest way to a spot where no head is in front of another one. Whoever does something stays where they do it, and nobody leaves a seat."""
+    cast = {c["who"]: c for c in order.get("cast") or []}
+    free = [n for n in (by, who) if n in cast and n not in busy and not {"seat", "ride"} & set(cast[n].get("beats") or {}) and not any(cast[n].get(k) for k in ("seat", "shift", "on")) and n not in (shot.get("down") or ())]
+    at = {n: (sum(r["span"]) / 2, r["half"]) for n, r in seen.items() if r.get("span") and r["in"] >= FEW}      # where in the picture their heads are, and what half of it is in metres
+    was, ways = (shot.get("fix") or {}).get("aside") or {}, []
+    for n in free:
+        if n in at:
+            x, half = at[n]
+            for k in range(-22, 23):
+                to = x + k * .05 / half
+                if abs(k) > 1 and abs(to) < 1.3 and abs(was.get(n, 0) + k * .05) <= 1.2 and all(abs(to - q) * (half + h) / 2 > .56 for m, (q, h) in at.items() if m != n):
+                    ways.append((abs(k) * .05 + (.6 if abs(to) > .8 else 0), n, round(was.get(n, 0) + k * .05, 3)))
+    return {"aside": {min(ways)[1]: min(ways)[2]}} if ways else {}
+
+
+def _own_feet(c):
+    """True for somebody who only stands, looks and leans: they can be put a step further back without a hand missing what it reaches for."""
+    return not set(c.get("beats") or {}) - {"root", "lean", "look"}
+
+
+def aside(made, shot):
+    """What the rehearsal found last: the camera stays where everybody is seen, and moves whoever stood in front of somebody's face, or behind somebody's head, a step to the side for the whole shot."""
+    if (shot.get("fix") or {}).get("still") and made["camera"]["move"] in ("push", "crash"):
+        made["camera"]["move"] = "still"
+    for who in (shot.get("fix") or {}).get("front") or []:          # side by side with whoever they look at, turned half to us
+        c, others = next((c for c in made["cast"] if c["who"] == who), None), [c for c in made["cast"] if c["who"] != who]
+        if c and others and _own_feet(c):
+            near = min(others, key=lambda q: abs(q["at"][0] - c["at"][0]))
+            rows = (c.get("beats") or {}).get("root") or []
+            if rows:                                                # leaning in at something they look at: all of it further back
+                more = max(0, near["at"][1] + .5 - rows[-1][2])
+                for r in rows:
+                    r[2], r[3] = round(r[2] + more, 3), max(-52, min(52, r[3]))
+            c["at"] = [c["at"][0], round(max(c["at"][1], near["at"][1] + .5), 3), *c["at"][2:]]          # a bit further from us, so that looking at the other one still shows us the face
+            c["turn"] = 52 if near["at"][0] > c["at"][0] else -52
+    for c in [c for c in made.get("cast") or [] if "suitcase" in (c.get("holds") or {})]:      # a suitcase is carried on the side where nobody stands: it stuck out into his hand, as if he had it too (scoreboard 4, cartoon 38, shot 40)
+        rows, b = (c.get("beats") or {}).get("root") or [], c.get("beats") or {}
+        x, turn = (rows[-1][1], rows[-1][3]) if rows else (c["at"][0], c["turn"])
+        near = min((q for q in made["cast"] if q is not c), key=lambda q: abs(q["at"][0] - x), default=None)
+        if near and abs(turn) < 80 and not {"R", "L", "seat", "ride"} & set(b) and abs(near["at"][0] - x) < 1.3:
+            c["holds"] = {k: ("L" if near["at"][0] < x else "R") if k == "suitcase" and v in ("R", "L") else v for k, v in c["holds"].items()}
+    for c in [c for c in made.get("cast") or [] if c.get("does") == "zombie walk" and not c.get("beats") and not c.get("on")]:      # both arms out in front of them: they stop where the hands reach the other one, not inside them (scoreboard 4, cartoon 37, shot 32)
+        near = min((q for q in made["cast"] if q is not c), key=lambda q: abs(q["at"][0] - c["at"][0]), default=None)
+        if near and math.hypot(near["at"][0] - c["at"][0], near["at"][1] - c["at"][1]) < .95:
+            c["arrives"] = True
+            c["at"] = [round(near["at"][0] + math.copysign(.98, c["at"][0] - near["at"][0]), 3), *c["at"][1:]]
+    for who, dx in ((shot.get("fix") or {}).get("aside") or {}).items():
+        c = next((c for c in made["cast"] if c["who"] == who), None)
+        if c:
+            c["at"] = [round(c["at"][0] + dx, 3), *c["at"][1:]]
+            for r in (c.get("beats") or {}).get("root") or []:
+                r[1] = round(r[1] + dx, 3)
+
+
 def _frame(shot, seen, order):
     """{"slide", "back"} that gets every head that's in this picture, or partly, all the way into it: sideways, and further back when they stand too far apart for that."""
     fix, past = shot.get("fix") or {}, (order.get("camera") or {}).get("past")
@@ -133,7 +199,7 @@ def _frame(shot, seen, order):
     lo, hi = min(r["span"][0] for r in rows), max(r["span"][1] for r in rows)
     half, wide = sum(r["half"] for r in rows) / len(rows), (hi - lo) / 2 / .95
     slide = (fix.get("slide") or 0) + (lo + hi) / 2 * half
-    return {"slide": round(max(-1.4, min(1.4, slide)), 3), **({"back": round(min(1.7, fix.get("back", 1) * wide), 3)} if wide > 1 else {})}
+    return {"slide": round(max(-1.4, min(1.4, slide)), 3), **({"back": round(min(2.3, fix.get("back", 1) * wide), 3)} if wide > 1 else {}), **({"still": True} if fix.get("back", 1) * wide > 1.4 else {})}      # and it doesn't go near again: two people who shout at each other were cut off at the end (scoreboard 4, cartoon 37, shot 20)
 
 
 def merged(fix, more):

@@ -147,6 +147,32 @@ def lies_down(x):
     return dict(x, action=[dict(a, do="lie") if a["do"] == "sit" and a.get("to") in ("couch", "bed") and a.get("who") == who else a for a in x["action"]]) if x.get("action") else x
 
 
+IN_ARMS = r"\b(?:both |his |her |their |the other |other |one )*arms? (?:wrapped |still |tight(?:ly)? )*(?:around|holding|hugging) (?:the|that|his|her) {0}\b|\b{0} (?:is )?in (?:his|her|both|their) arms\b"
+
+
+def in_arms(x):
+    """"Both arms around the parcel" while it lay on the lawn beside him (scoreboard 4, cartoon 37, shot 2)."""
+    from builder import stage
+    who, text = x.get("doer") or (x["cast"][0]["who"] if len(x["cast"]) == 1 else None), f"{x.get('touch') or ''}. {str(x.get('shows') or '').split('Then:')[0]}"
+    me = next((c for c in x["cast"] if c["who"] == who), None)
+    kind = next((t["kind"] for t in x["things"] if t["kind"] in stage.HOLDS and re.search(IN_ARMS.format(re.escape(t["kind"])), text, re.I)), None)
+    if not me or me.get("holds") or not kind or any(c.get("holds") == kind for c in x["cast"]) or any(kind in (a.get("what"), a.get("to")) for a in x.get("action") or []):
+        return x
+    return dict(x, things=[t for t in x["things"] if t["kind"] != kind], cast=[dict(c, holds=kind) if c is me else c for c in x["cast"]])
+
+
+def with_it(x):
+    """A face so near that the box in his arms was cut off, when the picture is about both (scoreboard 4, cartoon 37, shots 4 and 39)."""
+    cam, must = x["camera"], (x.get("must") or {}).get("things") or []
+    me = next((c for c in x["cast"] if c["who"] == cam.get("on")), None)
+    if not me or not (cam["shot"] in ("face", "close") and me.get("holds") in must and me["holds"] in BULKY):
+        return x
+    return dict(x, camera=dict(cam, shot="medium"))
+
+
+BULKY = ("parcel", "box", "boxes", "cake", "bucket", "suitcase", "pillow", "toaster")
+
+
 def burnt(x):
     """A pizza that burns is black, and it doesn't blow up unless the story says so (scoreboard 3, cartoon 37, shot 1)."""
     told = f"{x.get('say') or ''} {x.get('deed') or ''}"
@@ -162,7 +188,7 @@ def burnt(x):
 def settled(scenes):
     from builder import events, hauling, labels, stays
     party = any(PARTY.search(f"{x.get('say') or ''} {x.get('shows') or ''}") for s in scenes for x in s["shots"])
-    scenes = [dict(s, shots=[dict(in_it_already(lies_down(gone_too(burnt(x)))), **({"party": True} if party else {})) for x in s["shots"]]) for s in snowed(scenes)]
+    scenes = [dict(s, shots=[dict(with_it(in_arms(in_it_already(lies_down(gone_too(burnt(x)))))), **({"party": True} if party else {})) for x in s["shots"]]) for s in snowed(scenes)]
     return events.fallen(at_hole(one_page(rooms(hauling.settled(plain(stays.settled(labels.settled(aimed.settled(scenes)))))))))
 
 
