@@ -384,6 +384,11 @@ class Captioner:
 
     def __init__(self, words, style, frame_w=1080, frame_h=1920, keywords=(), hook_text="", hook_color="#22d3ee",
                  hook_bottom=None):
+        words = [dict(w) for w in words]
+        for prev, w in zip(words, words[1:]):       # speech recognition gives two words the same start now and then: each
+            if w["s"] < prev["s"] + 0.1:            # gets its own moment, or a one-word caption for it is never shown
+                w["s"] = prev["s"] + 0.1
+                w["e"] = max(w["e"], w["s"] + 0.05)
         self.words, self.st, self.w, self.h = words, style, frame_w, frame_h
         self.hook_bottom = hook_bottom       # share of the height the opening text ends at (None = near the top)
         self.pages = pages(words, style, frame_w - SAFE["left"] - SAFE["right"])
@@ -410,8 +415,8 @@ class Captioner:
         for i in p["words"]:
             if self.words[i]["s"] <= t:
                 active = i
-        if active is not None:
-            self.shown_words.add(active)
+        if active is not None:                  # every word of the caption that is up by now has been shown, not only
+            self.shown_words.update(i for i in p["words"] if self.words[i]["s"] <= t)      # the one lit up last
         step, alpha, dy = 1.0, 1.0, 0
         anim = self.st.get("animation")
         if anim == "pop" and active is not None:
