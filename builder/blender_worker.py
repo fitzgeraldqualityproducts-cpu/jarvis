@@ -1540,6 +1540,26 @@ def fingers(at, parent=None, rot=(0, 0, 0), color="#f0c3a0", words="3"):
     return e
 
 
+def hand(at, parent=None, rot=(0, 0, 0), color="#f0c3a0", words="palm"):
+    """A hand that says something, over the round one: "palm" lies open and waits for money, "stop" stands flat against somebody, "thumb" goes up, "finger" is one raised finger."""
+    e, skin = empty(at, parent, rot), mat(color, .5)
+    rod = lambda a, b, r: (tube(r, (Vector(b) - Vector(a)).length, tuple((Vector(a) + Vector(b)) / 2), skin, e, (Vector(b) - Vector(a)).to_track_quat("Z", "Y").to_euler()), ball(r, b, skin, e))      # noqa: E731
+    if words == "thumb":
+        ball((.085, .075, .075), (0, 0, .01), skin, e), rod((0, -.01, .03), (0, .01, .15), .045), [rod((-.07, -.05, .045 - .035 * k), (.05, -.07, .045 - .035 * k), .02) for k in range(4)]
+    elif words == "finger":
+        ball((.078, .07, .075), (0, 0, .01), skin, e), rod((0, 0, .05), (0, 0, .23), .027)
+    else:                                                           # forward is -y: flat on its back, or upright
+        up = words == "stop"
+        at3 = (lambda x, f, h: (x, -.05 - h, f)) if up else (lambda x, f, h: (x, -f, h))
+        ball((.09, .03, .1) if up else (.09, .1, .03), at3(0, .05, 0), skin, e)
+        for k in range(4):
+            x = (k - 1.5) * .046
+            rod(at3(x, .1, 0), at3(x * 1.35, .21 - .02 * abs(k - 1.5), 0 if up else .025), .021)
+        for x in (-1, 1):                                           # a thumb on the side we see
+            rod(at3(x * .07, .03, 0), at3(x * .135, .1, .01 if up else .05), .021) if x == -1 else None
+    return e
+
+
 def cake(at, parent=None, rot=(0, 0, 0), color="#f59ab5"):
     e = empty(at, parent, rot)
     tube(.17, .13, (0, 0, .07), mat(color, .6), e, bevel=.03), tube(.115, .1, (0, 0, .18), mat("#fff3e2", .6), e, bevel=.025)
@@ -2303,7 +2323,7 @@ THINGS = {"desk phone": desk_phone, "bottle": bottle, "glass": glass, "slipper":
           "money": money, "cake": cake, "sign": sign, "boxes": boxes, "parcel": parcel, "pizza boxes": pizza_boxes, "ladder": ladder, "cat": cat, "duck": duck, "hole": hole, "car": car,
           "police car": police_car, "truck": truck, "toast": toast, "paper": paper, "screen": screen, "printer": printer,
           "megaphone": megaphone, "dog": dog, "beam": beam, "cookie": cookie, "chair": chair, "clock": clock, "thermostat": thermostat, "bed": bed, "knife": knife,
-          "curtain": curtain, "notice": notice, "remote": remote, "vase": vase, "fingers": fingers, "cone": cone, "stool": stool, "tv": tv, "toilet": toilet, "bathtub": bathtub, "couch": loose_couch, "table": lambda *a, **k: coffee_table(*a, **k), "fridge": fridge, "water cooler": water_cooler, "pillow": pillow}
+          "curtain": curtain, "notice": notice, "remote": remote, "vase": vase, "fingers": fingers, "hand": hand, "cone": cone, "stool": stool, "tv": tv, "toilet": toilet, "bathtub": bathtub, "couch": loose_couch, "table": lambda *a, **k: coffee_table(*a, **k), "fridge": fridge, "water cooler": water_cooler, "pillow": pillow}
 # how each is held: where it sits in the hand, and how it's turned
 HOLDS = {"parcel": ((0, -.12, -.1), (math.pi * .5, 0, 0)), "bottle": ((0, -.05, -.1), (math.pi * .5, 0, 0)), "glass": ((0, -.05, -.1), (math.pi * .5, 0, 0)),
          "slipper": ((0, -.02, -.17), (math.pi * .5, 0, math.pi)), "phone": ((0, -.055, -.05), (math.pi * .5, 0, 0)),
@@ -2532,13 +2552,19 @@ def tree(at, s=1.0):
     return out
 
 
-def home(x, y, color, night, door="#c8483c"):
+def home(x, y, color, night, door="#c8483c", ajar=False):
     """A house front up close: door, windows, roof."""
     m, trim = mat(color, .9), mat("#fbf6ea", .7)
     box((3.4, 2.4, 3.3), (x, y + 1.2, 1.65), m, bevel=.03), box((3.8, 2.8, .14), (x, y + 1.1, 3.35), trim, bevel=.02)
     roof = tube(2.75, 1.5, (x, y + 1.2, 4.15), mat("#5d3d52", .8), rot=(0, 0, math.pi / 4), r2=.4, seg=4, bevel=.03)
     roof.name = "roof"
-    box((.95, .1, 1.85), (x - .6, y, .98), trim, bevel=.02), box((.8, .12, 1.72), (x - .6, y - .01, .9), mat(door, .5), bevel=.03), ball(.035, (x - .32, y - .09, .88), mat("#e8c15a", .3, .8))
+    box((.95, .1, 1.85), (x - .6, y, .98), trim, bevel=.02)
+    if ajar:                                                        # somebody left it open: a dark hallway, and the door on its hinge beside it
+        box((.8, .12, 1.72), (x - .6, y - .01, .9), mat("#232a3d", .95), bevel=.01)
+        leaf = empty((x - 1.0, y - .08, .9), None, (0, 0, -1.9))
+        box((.8, .07, 1.72), (.4, 0, 0), mat(door, .5), leaf, bevel=.03), ball(.035, (.7, -.06, -.02), mat("#e8c15a", .3, .8), leaf), ball(.035, (.7, .06, -.02), mat("#e8c15a", .3, .8), leaf)
+    else:
+        box((.8, .12, 1.72), (x - .6, y - .01, .9), mat(door, .5), bevel=.03), ball(.035, (x - .32, y - .09, .88), mat("#e8c15a", .3, .8))
     box((1.2, .6, .12), (x - .6, y - .28, .06), mat("#cfcac0", .8), bevel=.02)
     for wx, wz, ww in ((.85, 1.35, .95), (-.6, 2.65, .8), (.85, 2.65, .8)):
         box((ww + .16, .09, .95), (x + wx, y, wz), trim, bevel=.02), box((ww, .1, .8), (x + wx, y - .01, wz), mat("#ffd98a" if night else "#a8d8ef", .15, glow=1.4 if night else 0, coat=0 if night else 1), bevel=.01)
@@ -2563,7 +2589,7 @@ def street(shot):
     for i in range(12):
         box((.9, .12, .006), (-11 + i * 2, -3.2, .002), mat("#f4f0e4", .8), bevel=0)
     for x, c, d in ((-5.2, "#e9a15b", "#2f6f73"), (.3, "#8fc0d9", "#d8443a"), (5.8, "#e58a8a", "#3b5a9a")):
-        home(x, 3.0, c, night, d)
+        home(x, 3.0, c, night, d, bool(shot.get("door_open")) and x == .3)
     tree((-2.35, 2.2, 0), 1.2), tree((3.1, 2.3, 0), 1.35), tree((8.6, 2.2, 0), 1.2)
     e = empty((1.75, 1.5, 0))                                        # mailbox and streetlight
     tube(.03, .95, (0, 0, .47), mat("#8a5a34", .7), e), box((.2, .38, .2), (0, 0, 1.0), mat("#4a78c8", .4), e, bevel=.07)
@@ -3768,7 +3794,7 @@ def act_out(x, people, paths, n, leaf):
                     for dt, v in ((0, 0), (.04, .05), (.1, -.02), (.18, 0)):
                         key(leaf, "rotation_euler", e["t"] + dt, a + v, 2)
         return None
-    kw = {**({"color": x["color"]} if x.get("color") else {}), **({"words": x["text"]} if x.get("text") and (kind in ("notice", "sign", "paper", "parcel", "phone", "clock", "truck", "printer", "thermostat", "fingers") or kind in OWN_THINGS) else {}), **({k: True for k in ("flat", "two") if x.get(k)} if kind == "bed" else {})}
+    kw = {**({"color": x["color"]} if x.get("color") else {}), **({"words": x["text"]} if x.get("text") and (kind in ("notice", "sign", "paper", "parcel", "phone", "clock", "truck", "printer", "thermostat", "fingers", "hand") or kind in OWN_THINGS) else {}), **({k: True for k in ("flat", "two") if x.get(k)} if kind == "bed" else {})}
     if x.get("of") in people:
         kw["color"] = people[x["of"]].c["skin"]
     made = _maker(kind)((0, 0, 0), None, (0, 0, 0), **({} if kind == "glass" and not x.get("color") else {"wine": x["color"]} if kind == "glass" else kw))

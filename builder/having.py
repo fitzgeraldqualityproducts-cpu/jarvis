@@ -13,7 +13,6 @@ TOUCHES = re.compile(r"\b(?:tap|touch|pat|feel|poke|jab|press|rub|strok|knock|sl
 WAVES = re.compile(r"\bwav(?:es?|ing) (?:\w+ ){0,4}(?:arms?|hands?)\b|\b(?:arms?|hands?) (?:\w+ ){0,3}wav(?:es?|ing)\b", re.I)
 FINGERS = re.compile(r"\b(one|two|three|four|five) (?:\w+ )?fingers\b", re.I)
 UP = re.compile(r"\b(?:holds?|thrusts?|shoots?|raises?|lifts?|stretch\w*|punch\w*|throws?|shov\w*|sticks?|waves?) (?:[\w'-]+ ){0,6}(?:up|high|into the air|in the air|over (?:his|her|your) head|in triumph)\b", re.I)
-PALM = re.compile(r"\b(?:open|empty|flat|outstretched) (?:\w+ )?(?:palm|hand)\b|\bpalm (?:\w+ )?(?:out|up|flat|open)\b|\b(?:one|a|his|her) hand held out\b", re.I)
 LANDS = re.compile(r"\b(?:pats?|patting|taps?|touch\w*|press\w*|lands?|slaps?|slams?|knocks?|rests?|lies|lays?|strok\w*|rubs?|hits?|smack\w*|bangs?|wip\w*|push\w*)\b", re.I)      # that flat hand comes down on something
 MYSELF = re.compile(r"\b(?:points?|jabs?|jerks?|taps?|aims?) (?:his|her|a|one|your) (?:\w+ )?(?:thumb|finger)s? (?:at|on|against|to|into|towards?) (?:his|her|your) own\b", re.I)
 IN_FACE = re.compile(r"\b(?:up|close|right) (?:\w+ )?(?:to|before|in front of) (?:his|her|your|gus's) (?:own )?(?:face|eyes|nose)\b", re.I)
@@ -83,9 +82,13 @@ def meant(x, world, before, place):
 
 
 def _free(deed, c, mine):
-    """What the free arm does, by the words: "up", "wave", "palm", "me" or None."""
+    """What the free arm does, by the words: "up", "wave", "palm", "stop", "thumb", "finger", "me" or None."""
     if any(a["do"] not in (*GENTLE, "clutch", "offer") or a.get("own") or a.get("aim") for a in mine):
         return None
+    from builder import openhand
+    how = openhand.own(deed)
+    if how in ("thumb", "finger", "stop") and not any(a["do"] == "offer" for a in mine):
+        return how
     if MYSELF.search(deed):
         return "me"
     if WAVES.search(deed) and "both" not in deed and "arms" not in deed and c.get("holds"):
@@ -102,7 +105,7 @@ def _free(deed, c, mine):
             return "shrug"
         if "wave" in does:
             return "wave"
-    if PALM.search(deed) and not LANDS.search(deed) and not any(a["do"] == "offer" for a in mine):
+    if how == "palm" and not LANDS.search(deed) and not any(a["do"] == "offer" for a in mine):
         return "palm"
     return None
 
@@ -266,19 +269,21 @@ def arm(S, a, t, end):
     other = next((w for w in S.cast if w != who), None)
     k = 0 if not other else 1 if S.at(other)[0] >= x else -1
     high = how == "high" and kind in S.objects
-    side = "L" if lies or k > 0 and how in ("up", "palm", "high", "at") else "R"      # the arm between the two of them, where it's seen and meant for the other one
+    side = "L" if lies or k > 0 and how in ("up", "palm", "high", "at", "stop", "thumb", "finger") else "R"      # the arm between the two of them, where it's seen and meant for the other one
     m = -1 if side == "R" else 1
     if kind in S.objects and not high:
         S.has[who] = kind
         under(S, who, "R" if side == "L" else "L")
-    near = .2 if other and abs(S.at(other)[0] - x) < 1.05 else 0     # the open hand ended in the other one's mouth (cartoon 61, shot 33)
     u = round(t + min(.4, (end - t) * .3), 3)
     S.beats(who).pop(side, None)
-    turn = 0 if lies else k * (34 if how == "palm" else 12) + (-8 if how != "palm" else 0)
-    if how == "wave":
+    turn = 0 if lies else k * 12 - 8
+    shape = None
+    if how in ("palm", "stop", "thumb", "finger") and not lies:
+        from builder import openhand
+        side, turn, rows, shape = openhand.reach(S, who, how, t, end)
+        x, y = S.at(who)
+    elif how == "wave":
         rows = [(u, action._b(-.46, -.12, 1.95))] + [(u + .16 * i, action._b(-.64 if i % 2 else -.3, -.12, 1.92)) for i in range(1, 1 + int(max(0, S.n - u) / .16))]
-    elif how == "palm":
-        rows = [(u, action._b(m * .16, -.62 + near, 1.12 - near / 2)), (u + .3, action._b(m * .16, -.68 + near, 1.17 - near / 2)), (S.n, action._b(m * .16, -.66 + near, 1.13 - near / 2))]
     elif how == "at" and other:                                     # straight at the other one's face
         ox, oy = S.at(other)
         far = max(.01, action.math.hypot(ox - x, oy - y))
@@ -305,6 +310,9 @@ def arm(S, a, t, end):
     if a.get("count"):
         S.objects["fingers"] = {"kind": "fingers", "at": [0, 0, -3], "rot": [0, 0, 0], "size": 1.0, "color": "", "text": str(a["count"]), "of": who, "events": []}
         S.event("fingers", max(.02, u - .12), "held", by=who, hand=side, mode="up", yaw=0, off_by=[0, -.01, .04])
+    if shape:
+        S.objects["hand"] = {"at": [0, 0, -3], "rot": [0, 0, 0], "size": 1.15, "color": "", "of": who, "events": [], **{q: shape[q] for q in ("kind", "text")}}
+        S.event("hand", max(.02, u - .15), "held", by=who, hand=side, mode="up", yaw=shape["yaw"], off_by=[0, -.02, .02])
     if S.beats(who).get("seat"):
         pass
     elif not lies:
