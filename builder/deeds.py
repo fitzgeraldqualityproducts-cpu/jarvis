@@ -67,7 +67,28 @@ def of(x, place, before=None):
     doer = x.get("doer")
     if not out and m and not any(a.get("to") == a.get("who") or a.get("to") == doer for a in have):
         out.append(f"{label} Hands go to their own {m.group(1).lower()}: order an action by {doer or 'that person'} whose \"to\" is {doer or 'that person'} too, not a general move")
+    aim, names = str(x.get("object") or "").lower().strip(), {c.get("who") for c in x.get("cast") or []}
+    wrong = next((a for a in have if a.get("who") == doer and a.get("to") in names and a.get("to") not in (aim, doer)), None)
+    if not out and wrong and aim in names and aim != doer and not re.search(rf"\b{re.escape(str(wrong['to']))}\b", deed.lower()):        # done to the wrong one of the people there
+        out.append(f"{label} It is done to {aim}, and the action ordered goes to {wrong['to']}: give it \"to\": \"{aim}\"")
     return out
+
+
+def aimed(script):
+    """The same script where an act that the beat does to one person, and the plan sent to another one in the picture, goes to the right one. After the planner had its chance."""
+    if not on():
+        return script
+    for s in script.get("scenes") or []:
+        for x in s.get("shots") or []:
+            aim, doer, deed = str(x.get("object") or "").lower().strip(), x.get("doer"), str(x.get("deed") or "").lower()
+            names = {c.get("who") for c in x.get("cast") or []}
+            if not deed or aim not in names or aim == doer:                 # also while talking: "points at the mailman"
+                continue
+            for a in x.get("action") or []:
+                if a.get("who") == doer and a.get("to") in names and a.get("to") not in (aim, doer) and not re.search(rf"\b{re.escape(str(a['to']))}\b", deed):
+                    a["to"] = aim
+                    x.setdefault("mended", []).append(f"done to {aim}")
+    return script
 
 
 def problems(script, most=3):

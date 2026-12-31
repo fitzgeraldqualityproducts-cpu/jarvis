@@ -381,3 +381,30 @@ def test_an_act_that_needs_nobody_else_is_a_picture_of_the_doer_alone(monkeypatc
     assert beats._sees(b, 0, 1, words=5).count("Then:") == 1 and beats._sees(b, 0, 1, words=12).count("Then:") == 2
     monkeypatch.setattr(beats.options, "all", lambda: {"alone": 0})
     assert "alone" not in beats._alone(beat("gus", "wipes his forehead"), names) and beats._sees(b, 0, 1, words=5).count("Then:") == 2
+
+
+def test_a_beat_asks_for_no_more_people_than_a_picture_holds_and_keeps_who_the_act_names():
+    from builder import beats
+    b = {"who": "boss", "does": "points at the mailman beside him", "touch": "", "object": "mailman", "on_phone": [], "people": ["boss", "neighbor", "gus", "mailman"]}
+    assert beats._room(b)["people"] == ["boss", "mailman", "neighbor"]
+    assert beats._room(dict(b, people=["boss", "gus"]))["people"] == ["boss", "gus"]
+
+
+def test_what_somebody_has_on_stays_on_in_the_beats_after_it_and_undrawable_clothes_are_not_asked_for():
+    from builder import beats
+    story = "She comes in wrapped up. She yells at you. She unwraps."
+    row = lambda words, **k: {"words": words, "kind": "action", "who": "wife", "does": "yells", "must": ["wife", "gus"], "when": "now", **k}      # noqa: E731
+    got = beats.tidy({"beats": [row("She comes in wrapped up.", wears={"wife": "blankets", "gus": "bathrobe"}, proof=["she wears a bathrobe", "her hand is out"]),
+                                row("She yells at you.", proof=["Gus is dressed in a bathrobe"]), row("She unwraps.", wears={"wife": "nothing"}, proof=["she wears a bathrobe"])]}, story)["beats"]
+    assert [b["wears"] for b in got] == [{"wife": "blankets"}, {"wife": "blankets"}, {}]
+    assert got[0]["proof"] == ["she wears a bathrobe", "her hand is out"] and got[2]["proof"] == []        # nothing on that can be drawn: the picture isn't held to it
+
+
+def test_an_act_sent_to_the_wrong_person_in_the_picture_goes_to_the_one_the_beat_names():
+    from builder import deeds
+    shot = lambda to: {"say": "You. His key gets the mailman's,", "kind": "talk", "deed": "points at the mailman beside him", "doer": "boss", "object": "mailman",      # noqa: E731
+                       "cast": [{"who": "boss", "does": "stand"}, {"who": "gus", "does": "kneel"}, {"who": "mailman", "does": "stand"}], "action": [{"who": "boss", "do": "poke", "to": to}]}
+    got = deeds.aimed({"scenes": [{"place": "street", "shots": [shot("gus"), shot("mailman")]}]})["scenes"][0]["shots"]
+    assert [x["action"][0]["to"] for x in got] == ["mailman", "mailman"] and got[0]["mended"] == ["done to mailman"] and "mended" not in got[1]
+    kept = dict(shot("gus"), deed="pushes Gus toward the mailman")
+    assert deeds.aimed({"scenes": [{"place": "street", "shots": [kept]}]})["scenes"][0]["shots"][0]["action"][0]["to"] == "gus"
