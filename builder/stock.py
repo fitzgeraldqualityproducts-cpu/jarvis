@@ -65,13 +65,13 @@ MOVES = {
                                        "whole": {"jump": .22}, "body": {"lean": -6}, "head": {"nod": -12}},
                                       {"at": .2, "left_arm": {"forward": 20, "out": 34, "bend": 20}, "right_arm": {"forward": 20, "out": 34, "bend": 20}, "left_leg": {"forward": 0, "bend": 0, "out": 12}, "right_leg": {"forward": 0, "bend": 0, "out": 12},
                                        "whole": {"jump": 0}, "body": {"lean": 16}, "head": {"nod": 14}}]},
-    "yawn": {"about": "stretches both arms up and out with the head tipped back in a huge yawn", "like": ["raise", "stand"], "words": r"yawn(?:s|ed|ing)?\b",
-             "loop": 0, "poses": [{"at": 0, "left_arm": {"forward": 0, "out": 40, "bend": 30}, "right_arm": {"forward": 0, "out": 40, "bend": 30}},      # out and up at the sides: in front of the body the arms crossed before the yawning face (scoreboard 7, cartoon 37, shot 13)
-                                  {"at": .5, "left_arm": {"forward": 0, "out": 128, "bend": 10}, "right_arm": {"forward": 0, "out": 128, "bend": 10}, "body": {"lean": -8}, "head": {"nod": -8}},
-                                  {"at": 1.6, "left_arm": {"forward": 0, "out": 142, "bend": 6}, "right_arm": {"forward": 0, "out": 142, "bend": 6}, "body": {"lean": -10}, "head": {"nod": -10}},
-                                  {"at": 2.2, "left_arm": {"forward": 20, "out": 20, "bend": 20}, "right_arm": {"forward": 20, "out": 20, "bend": 20}, "body": {"lean": 4}, "head": {"nod": 6}}]},
+    "yawn": {"about": "one arm stretched up high, the other hand beside the wide open mouth: a huge yawn", "like": ["raise", "stand"], "words": r"yawn(?:s|ed|ing)?\b",
+             "loop": 0, "poses": [{"at": 0, "left_arm": {"forward": 0, "out": 40, "bend": 30}, "right_arm": {"forward": 60, "bend": 90, "fold": 30}},      # one arm stretched up, the other hand beside the open mouth: both arms in the air was a cheer (scoreboards 7 and 8, cartoon 37, shot 13)
+                                  {"at": .45, "left_arm": {"forward": 0, "out": 150, "bend": 14}, "right_arm": {"forward": 62, "out": 34, "bend": 128, "fold": 0}, "body": {"lean": -9, "tilt": 10}, "head": {"nod": -10, "tilt": -6}},
+                                  {"at": 1.7, "left_arm": {"forward": 0, "out": 162, "bend": 4}, "right_arm": {"forward": 62, "out": 34, "bend": 128, "fold": 0}, "body": {"lean": -12, "tilt": 13}, "head": {"nod": -12, "tilt": -6}},
+                                  {"at": 2.4, "left_arm": {"forward": 20, "out": 20, "bend": 20}, "right_arm": {"forward": 20, "out": 20, "bend": 20}, "body": {"lean": 4}, "head": {"nod": 6}}]},
     "back off": {"about": "both palms up in front of the chest, edging away sideways: easy now, not me", "like": ["gasp", "sneak"], "body": True, "words": r"backs? (?:off|away)\b|edges? away\b",
-                 "loop": 0, "poses": [{"at": 0, "left_arm": {"forward": 48, "out": 34, "bend": 84}, "right_arm": {"forward": 48, "out": 34, "bend": 84}, "body": {"lean": -12}, "head": {"nod": -6}},
+                 "loop": 0, "poses": [{"at": 0, "left_arm": {"forward": 34, "out": 40, "bend": 80}, "right_arm": {"forward": 34, "out": 40, "bend": 80}, "body": {"lean": -12}, "head": {"nod": -6}},
                                       {"at": .5, "whole": {"side": .1}, "left_leg": {"out": 26}, "body": {"lean": -14, "tilt": 6}},
                                       {"at": 1.0, "whole": {"side": .2}, "left_leg": {"out": 0}, "right_leg": {"out": -4}, "body": {"lean": -12, "tilt": 0}},
                                       {"at": 1.5, "whole": {"side": .3}, "left_leg": {"out": 26}, "body": {"lean": -14, "tilt": 6}},
@@ -85,8 +85,8 @@ TRIED = {
               "duck down", "trip", "stand up", "eat", "sneak", "crawl", "wipe sweat", "shrug", "swat", "call", "announce", "type", "collapse", "faint", "get up", "limp", "zombie walk", "shuffle", "strut",
               "punch", "victory", "startle", "belly laugh", "to the knees", "mope", "nod"),      # nod since it was made big (blender_worker.act)
     "needs": ("pour", "hold", "carry", "carried", "hug", "pull", "drop", "knock", "cut", "climb", "hang", "pick up", "throw", "fly"),
-    "weak": {"point": "aims at the camera, so the arm lies across the chest; give it somebody or something to point at", "stumble": "reads as leaning", "dance": "arms straight out, no steps: use groove, or cheer",
-             "kick": "looks like a step unless something is kicked", "stomp": "hardly lifts the feet: use tantrum", "fan": "reads as a salute", "stagger": "reads as walking", "air guitar": "no guitar to see",
+    "weak": {"point": "the arm goes out to the side at nothing; give it somebody or something to point at", "stumble": "reads as leaning", "dance": "arms straight out, no steps: use groove, or cheer",
+             "kick": "looks like a step unless something is kicked", "stomp": "hardly lifts the feet: use tantrum", "fan": "only reads with a sweating or red face", "stagger": "reads as walking", "air guitar": "no guitar to see",
              "bow": "the head leaves a close picture: only in a wide one", "flex": "reads as a wave", "shake head": "small: use refuse or give up when it's the point"},
 }
 

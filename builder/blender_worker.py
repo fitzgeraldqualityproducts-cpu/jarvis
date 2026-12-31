@@ -247,7 +247,16 @@ MOODS = {   # brow lift, brow tilt, eye open, mouth width, mouth open, mouth cur
     "dead inside": (-.005, 0, .45, .11, .01, 0), "scream": (.045, -.35, 1.35, .15, .2, 0),
     "confused": (.015, -.1, 1.02, .08, .02, -.5), "sad": (.01, -.55, .82, .1, .02, -1.3), "scared": (.04, -.5, 1.3, .12, .07, -1.2),
     "excited": (.045, -.1, 1.22, .16, .13, 1), "disbelief": (.03, .05, 1.2, .07, .05, 0), "frustrated": (-.03, .38, .7, .14, .03, -1.4),
+    "crying": (.02, -.6, .3, .15, .15, -1.1),                          # whoever cries has it: the eyes squeezed shut, the mouth wide open
+    "yawning": (.03, -.2, .0001, .11, .2, 0),
     "laughing": (.03, -.3, .0001, .19, .19, 1.2)}                      # not one of the planner's: whoever laughs has it (LAUGHS)
+FACES = {"cry": "crying", "yawn": "yawning", "scream": "scream"}      # what the face does goes with the body: he yawned with his mouth shut (scoreboard 8, cartoon 37, shot 13)
+
+
+def _face(does, mood):
+    return FACES[does] if does in FACES and mood not in ("happy", "excited", "angry") else mood
+
+
 LAUGHS = ("laugh", "belly laugh", "roll laughing")
 UNEVEN = {"confused": .05, "smug": .02, "disbelief": .045}         # one eyebrow this much higher than the other
 PUPILS = {"shocked": .72, "scream": .7, "scared": .68, "disbelief": .75, "happy": 1.08, "excited": 1.15, "sad": 1.12}      # small with fright, big with joy
@@ -511,6 +520,20 @@ def _reach(p, side, at, t):
             key(o, "rotation_euler", t, v, i)
 
 
+def tears(H, n):
+    """Fountains from both eyes."""
+    x = {"L": 1, "R": -1}
+    water, drops = mat("#6fc3f5", .15, coat=1), 7
+    for s in "LR":
+        for i in range(drops):
+            o, every = ball((.028, .028, .04), (0, 0, 0), water, H, seg=12), .5
+            for k in range(-1, int(n / every) + 1):
+                t0 = k * every + i * every / drops
+                for u in (0, .3, .6, 1):
+                    key(o, "location", max(0, t0 + u * .46), (x[s] * (.085 + .16 * u), -.21 - .13 * u, .235 + .16 * u - .62 * u * u))
+                    key(o, "scale", max(0, t0 + u * .46), (.3 + u * 1.1,) * 3 if u < 1 else (.01,) * 3)
+
+
 def act(p, does, n, room=1.0, stops=False):
     """One action over n seconds. Everything also breathes a little so nobody stands frozen. room: how many metres somebody can walk
     here; stops: they end up in their spot (something else follows) instead of passing through it."""
@@ -526,11 +549,19 @@ def act(p, does, n, room=1.0, stops=False):
     if does == "wave":
         swing(A["R"], 1, [(0, .22), (.2, 2.6)])
         swing(F["R"], 1, [(k * .16, (.5 if k % 2 else -.3)) for k in range(int(n / .16) + 1)])
-    elif does in ("panic", "scream"):
+    elif does == "panic":       # both hands on top of the head, the whole upper body from side to side. Arms in the air was cheering, screaming and yawning as well (scoreboard 8, cartoon 38, shot 18)
+        for s, k in (("R", -1), ("L", 1)):
+            for i in range(int(n / .14) + 2):
+                _reach(p, s, (k * (.2 + (.015 if i % 2 else -.015)), -.13, .93 + (.02 if i % 2 else -.02)) if i else (k * .3, -.25, .45), i * .14)
+        swing(S, 1, [(k * .28, (.13 if k % 2 else -.13) if k else 0) for k in range(int(n / .28) + 2)]), swing(S, 0, [(0, 0), (.14, .1), (n, .08)])
+        swing(H, 2, [(k * .28, (.3 if k % 2 else -.3) if k else 0) for k in range(int(n / .28) + 2)]), swing(H, 0, [(0, 0), (.14, -.12), (n, -.1)])
+    elif does == "scream":      # breath in, then the head thrown forward and up with stiff arms and fists behind the body
         for s in "LR":
-            swing(A[s], 1, [(0, -x[s] * .3), (.12, -x[s] * 2.5)] + [(.12 + k * .1, -x[s] * (2.5 + (.18 if k % 2 else -.18))) for k in range(1, int(n / .1))])
-            swing(F[s], 1, [(0, 0), (.12, -x[s] * .3)])
-        swing(H, 2, [(k * .12, .13 if k % 2 else -.13) for k in range(int(n / .12) + 1)])
+            swing(A[s], 1, [(0, -x[s] * .3), (.12, -x[s] * .55), (.26, -x[s] * .72), (n, -x[s] * .68)])
+            swing(A[s], 0, [(0, -.1), (.12, -.35), (.26, .62)] + [(.26 + k * .08, .62 + (.05 if k % 2 else -.05)) for k in range(1, int(n / .08))])
+            swing(F[s], 0, [(0, -.3), (.12, -.9), (.26, -.12), (n, -.12)])
+        swing(S, 0, [(0, 0), (.12, -.16), (.26, .26), (n, .2)])
+        swing(H, 0, [(0, 0), (.12, -.1), (.26, -.4), (n, -.34)]), swing(H, 2, [(k * .09, (.05 if k % 2 else -.05) if k > 2 else 0) for k in range(int(n / .09) + 1)])
     elif does == "pour":        # tips something held in the right hand forward
         swing(A["R"], 0, [(0, -.4), (.25, -1.75), (n, -1.7)])
         swing(F["R"], 0, [(0, -.3), (.25, -.15), (n, -.1)])
@@ -540,12 +571,12 @@ def act(p, does, n, room=1.0, stops=False):
             A[s].rotation_euler = (.35, -x[s] * .95, 0)
             F[s].rotation_euler = (0, x[s] * 1.75, 0)
         swing(S, 0, [(0, 0), (.2, -.12), (n, -.1)])
-    elif does == "shiver":      # hugs itself and rubs the arms
-        for s, k in (("R", 1), ("L", -1)):
-            for i in range(int(n / .17) + 2):
-                u = 0 if not i else 1
-                _reach(p, s, (k * (.2 if u else -.2), -.27 if s == "L" else -.32, (.37 if s == "R" else .3) + (.045 if i % 2 else -.045)), i * .17)
-        swing(S, 0, [(0, .05), (.2, .16), (n, .14)])
+    elif does == "shiver":      # both fists tight under the chin, the elbows in, hunched, all of it shaking. Hugging itself the forearms stuck out in front (scoreboard 8, cartoon 33, shot 12)
+        for s, k in (("R", -1), ("L", 1)):
+            for i in range(int(n / .07) + 2):
+                _reach(p, s, (k * .075 + (.014 if i % 2 else -.014), -.3, .44 + (.012 if i % 3 else -.012)), i * .07)
+        swing(S, 0, [(0, .05), (.2, .24), (n, .22)]), swing(S, 1, [(k * .07, .03 if k % 2 else -.03) for k in range(int(n / .07) + 2)])
+        swing(H, 0, [(0, 0), (.2, -.08), (n, -.06)]), swing(H, 2, [(k * .07, .05 if k % 2 else -.05) for k in range(int(n / .07) + 2)])
     elif does == "wipe sweat":  # the back of the hand along the forehead, and off
         for i in range(int(n / 1.1) + 1):
             for t, at in ((.0, (-.26, -.3, .5)), (.3, (-.2, -.3, .9)), (.42, (-.17, -.3, .92)), (.72, (.1, -.31, .92)), (.88, (-.34, -.34, .74))):
@@ -553,7 +584,7 @@ def act(p, does, n, room=1.0, stops=False):
         swing(H, 0, [(0, 0), (.35, -.14), (n, -.1)])
     elif does == "fan":         # a flat hand in front of the face, for air
         for i in range(int(n / .13) + 2):
-            _reach(p, "R", (-.24 + (.05 if i % 2 else -.05), -.36, .76), .12 + i * .13)
+            _reach(p, "R", ((-.2 if i % 2 else -.4), (-.38 if i % 2 else -.3), .66), .12 + i * .13)      # wide: small and beside the eye it was a salute
         swing(H, 0, [(0, 0), (.2, -.16), (n, -.13)]), swing(H, 1, [(0, 0), (.2, .12), (n, .1)])
     elif does == "hold":
         A["R"].rotation_euler = (-.45, .5, 0)
@@ -675,6 +706,8 @@ def act(p, does, n, room=1.0, stops=False):
     elif does == "point":
         swing(A["R"], 0, [(0, 0), (.15, -1.6), (n, -1.55)])
         F["R"].rotation_euler = (0, 0, 0)
+        if abs(math.sin(p.root.rotation_euler[2])) < .35:           # facing us, the arm came straight at the camera and was a stump on the chest: out to the side
+            swing(A["R"], 0, [(0, 0), (.15, -.7), (n, -.66)]), swing(A["R"], 1, [(0, .2), (.15, 1.5), (n, 1.46)])
     elif does in ("walk", "run", "sneak"):
         speed, beat, least = {"walk": (1.2, .29, .24), "run": (3.2, .17, .62), "sneak": (.6, .42, .3)}[does]
         if p.spec.get("exit"):                                      # out of the picture before the shot ends
@@ -812,20 +845,11 @@ def act(p, does, n, room=1.0, stops=False):
         swing(H, 0, [(k * .3, -.15 if k % 2 else .15) for k in range(int(n / .3) + 2)])
     elif does == "cry":         # shoulders shaking, head thrown back, fountains
         for s in "LR":
-            A[s].rotation_euler[1] = -x[s] * .32
-            swing(A[s], 0, [(k * .13, -.12 if k % 2 else .06) for k in range(int(n / .13) + 2)])
-            F[s].rotation_euler = (-.7, 0, 0)
-        swing(S, 0, [(k * .13, .1 if k % 2 else .0) for k in range(int(n / .13) + 2)])
-        swing(H, 0, [(0, 0), (.25, -.24), (n, -.2)]), swing(H, 1, [(k * .5, .1 if k % 2 else -.1) for k in range(int(n / .5) + 2)])
-        water, drops = mat("#6fc3f5", .15, coat=1), 7
-        for s in "LR":
-            for i in range(drops):
-                o, every = ball((.02, .02, .03), (0, 0, 0), water, H, seg=12), .5
-                for k in range(-1, int(n / every) + 1):
-                    t0 = k * every + i * every / drops
-                    for u in (0, .3, .6, 1):
-                        key(o, "location", max(0, t0 + u * .46), (x[s] * (.085 + .16 * u), -.21 - .13 * u, .235 + .16 * u - .62 * u * u))
-                        key(o, "scale", max(0, t0 + u * .46), (.3 + u * 1.1,) * 3 if u < 1 else (.01,) * 3)
+            for k in range(int(n / .26) + 2):                       # fists under the chin, up and down with every sob: with hanging arms it was only a wet face (scoreboard 8, cartoon 38, shot 34)
+                _reach(p, s, (x[s] * .085, -.33, .47 + (.05 if k % 2 else 0)), k * .26)
+        swing(S, 0, [(k * .26, .2 if k % 2 else .06) for k in range(int(n / .26) + 2)])
+        swing(H, 0, [(0, 0), (.25, -.3), (n, -.26)]), swing(H, 1, [(k * .5, .12 if k % 2 else -.12) for k in range(int(n / .5) + 2)])
+        tears(H, n)
     elif does == "laugh":
         swing(S, 0, [(k * .12, -.2 if k % 2 else -.04) for k in range(int(n / .12) + 2)]), swing(H, 0, [(0, 0), (.2, -.3), (n, -.26)])
         A["R"].rotation_euler, F["R"].rotation_euler = (-.5, -.12, 0), (-1.5, 0, .75)
@@ -1096,6 +1120,8 @@ def bodily(p, c, n, seed=0):
                     for dt, u, y, z, k in ((-.02, .07, 0, 0, .001), (.05, .1, .02, 0, .4), (.35, .24, .1, .02, .9), (.7, .36, .14, .1, .001)):      # out of the corner of the mouth and away to the side: straight ahead it lay on the mouth like cotton wool (scoreboard 7, cartoon 33, shots 1, 6, 12 and 14)
                         key(o, "location", max(0, t + dt + i * .05), (u + side, -.27 - y, .03 + z)), key(o, "scale", max(0, t + dt + i * .05), (k,) * 3)
                 t += 1.25
+    if body.get("sob") and "cry" not in (c.get("does"), (c.get("next") or [None])[0]):      # on their knees, or with something in the hands: it's still seen that they cry (scoreboard 8, cartoon 33, shot 28)
+        tears(p.head, n)
     if hot:
         red = mat("#ef7d62", .6)
         for s in "LR":
@@ -4434,14 +4460,16 @@ def build(shot, job):
             c = dict(c, look=dict(who[c["who"]]["look"], hood=False, brow_out=0, head=(1, 1, 1), brows=None), wears=who[c["who"]])
         p = people[c["who"]] = Person(c)
         _is(p.root, "who " + c["who"])
-        p.mood(c.get("mood", "neutral"))
+        p.mood(_face("cry" if (c.get("body") or {}).get("sob") else c.get("does"), c.get("mood", "neutral")))
         talks, turns = c.get("talks") or c.get("does") in ("eat", "laugh"), c["then"][1] if c.get("then") and c.get("does") != "sleep" else n
         fun = c.get("laughs") or c.get("does") in LAUGHS
         joke = (0, c["then"][1] if c.get("then") and (c.get("next") or [""])[0] not in LAUGHS else n) if fun else (c["next"][1], n) if c.get("next") and c["next"][0] in LAUGHS else None
         if talks and not (joke and joke[0] == 0):
             p.talk(0, turns, 7)                                    # with the face they have by then, not the one that comes later
         if turns < n:
-            p.mood(c["then"][0], c["then"][1])
+            p.mood(_face((c.get("next") or [c.get("does")])[0], c["then"][0]), c["then"][1])
+        elif c.get("next") and c["next"][0] in FACES:
+            p.mood(_face(c["next"][0], c.get("mood", "neutral")), c["next"][1])
             if c.get("talks") or talks and not c.get("next"):
                 p.talk(turns + .15, n, 8)
         if c.get("does") == "sleep" and not c.get("awake"):

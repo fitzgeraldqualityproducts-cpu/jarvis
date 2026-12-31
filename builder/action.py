@@ -670,6 +670,8 @@ def carry(scenes):
             relations.whole_again(x, world)
             x = lasting.own_hands(acted.meant(lasting.stoops(x, bent) if not real else x))
             before = prior
+            if before:
+                blocked.all_hauled(before, world)
             prior = x = events.meant(x, prior, s["shots"][i + 1] if i + 1 < len(s["shots"]) else None)
             x = openhand.meant(meals.meant(blocked.still_in(blocked.meant(x, world, place), packed, place) if not real else blocked.meant(x, world, place), world, place, s["shots"][i + 1] if i + 1 < len(s["shots"]) else None), world, place, before)
             x = having.meant(hauling.meant(stays.meant(x, world, before, place), world, place), world, before, place)
@@ -3679,7 +3681,7 @@ def _camera(S, order, shot, acts, place):
     if doer in S.cast and doer not in S.rides and doer not in S.floor and not (S.beats(doer) if "beats" in S.cast[doer] else {}).get("seat") and cam["shot"] not in ("thing", "screen"):      # who the shot is about is in it from the knees up, whatever thing is looked at: she held the key up and only her head was left, at the bottom (scoreboard 7, cartoon 37, shot 6; 38, shot 25)
         dx, dy = S.at(doer)
         wide = .78 if {S.cast[doer]["does"], (S.cast[doer].get("next") or [None])[0]} & SPREADS else 0
-        pts += [(dx, dy, relations.top(S, doer) + .1), (dx, dy, .1 if "kneel" in (S.cast[doer]["does"], (S.cast[doer].get("next") or [None])[0]) else .62), *([(dx - wide, dy, 1.3), (dx + wide, dy, 1.3)] if wide else [])]
+        pts += [(dx, dy, relations.top(S, doer) + .1), (dx, dy, .1 if "kneel" in (S.cast[doer]["does"], S.cast[doer].get("was"), (S.cast[doer].get("next") or [None])[0]) else .62), *([(dx - wide, dy, 1.3), (dx + wide, dy, 1.3)] if wide else [])]
     must = (shot.get("must") or {}).get("people", [])
     low = _hands(S, acts)
     if low:

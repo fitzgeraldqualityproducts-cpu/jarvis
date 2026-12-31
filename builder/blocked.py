@@ -26,6 +26,18 @@ def told(x):
     return " ".join(str(x.get(k) or "") for k in ("say", "joke", "deed", "shows"))
 
 
+EVERY = re.compile(rf"\b(?:every|each|all|last)\b(?: \w+){{0,5}} {STUFF}\b", re.I)
+
+
+def all_hauled(before, world):
+    """Every box was hauled away in the shot before: none of them is left. One stood on the bare floor he was so happy about (scoreboard 8, cartoon 38, shots 37 and 38)."""
+    said = f"{before.get('say') or ''}. {before.get('deed') or ''}"
+    if AWAY.search(said) and EVERY.search(said):
+        for k in ("boxes", "box wall", "parcel"):
+            if k in world and not world[k].get("held"):
+                del world[k]
+
+
 def _a_pile(kind):
     return bool(re.search(rf"\b{STUFF}\b", kind, re.I) and re.search(r"\b(?:wall|pile|stack|tower)\b", kind, re.I)) or kind == "boxes"
 

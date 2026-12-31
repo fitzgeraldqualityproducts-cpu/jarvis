@@ -67,6 +67,9 @@ def palms(deed, touch, me, others):
     return None
 
 
+IN_THE_AIR = re.compile(r"\bfists? (?:\w+ ){0,2}(?:up|high|into the air|in the air|over|above|overhead)\b", re.I)
+
+
 def meant(x, world, place, before=None):
     """The shot, with what its own words say about the hands, the knees and the way somebody goes."""
     by, deed, touch = {c["who"]: c for c in x["cast"]}, x.get("deed") or "", x.get("touch") or ""
@@ -78,6 +81,8 @@ def meant(x, world, place, before=None):
         by = {c["who"]: c for c in x["cast"]}
     if not who or not deed:
         return x
+    if by[who]["does"] == "punch" and IN_THE_AIR.search(deed):       # for joy, not at somebody: the boxer's fist was before his eyes (scoreboard 8, cartoon 33, shot 32)
+        x = dict(x, cast=[dict(c, does="victory") if c["who"] == who else c for c in x["cast"]])
     acts, cast, more = [dict(a) for a in x.get("action") or []], [dict(c) for c in x["cast"]], {}
     me = next(c for c in cast if c["who"] == who)
     mine = [a for a in acts if a.get("who") == who and not a.get("kept")]
@@ -378,4 +383,6 @@ def _on_their_own(S, on):
         S.hand(who, s, *rows, (max(S.n, rows[-1][0] + .05), to))
     a = action.math.radians(S.turn(who))                            # the head stays straight above the body, or the hand lands beside the mouth
     S.look(who, (0, "camera" if on["part"] in ("backside", "belly", "chest") or seat else [round(x + 3 * action.math.sin(a), 3), round(y - 3 * action.math.cos(a), 3), 1.5]))
+    if on["part"] in ("mouth", "cheek", "forehead", "ear"):
+        S.cast[who]["looks"] = [[0, "camera"]] if abs(S.turn(who)) < 12 else [[0, [round(x + 3 * action.math.sin(a), 3), round(y - 3 * action.math.cos(a), 3), 1.5]]]      # turned to somebody at the side, the face went and the hands stayed (scoreboard 8, cartoon 33, shot 15)
     S.see += [(x - .35, y, .7 if on["part"] in ("belly", "backside") else 1.0), (x + .35, y, 1.75)]

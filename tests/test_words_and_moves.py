@@ -145,3 +145,30 @@ def test_the_nod_shows_the_one_in_the_tub_too():
     x = dict(told("they nod", [person("wife", does="nod"), person("gus", "left")], acts=[{"who": "gus", "do": "sit", "to": "bathtub"}]), doer="wife", must={"people": ["wife", "gus"], "things": ["bathtub"]})
     a, b = carried(x, dict(x), place="bathroom")
     assert drawn(b, "bathroom")["camera"]["shot"] == "act"
+
+
+# ---- scoreboard 8: feelings that all looked the same
+
+def test_a_fist_in_the_air_for_joy_is_no_boxer():
+    assert openhand.meant(shot("punches his fist up into the air", does="punch"), {}, "street")["cast"][0]["does"] == "victory"
+    assert openhand.meant(shot("punches the wall", does="punch"), {}, "street")["cast"][0]["does"] == "punch"
+
+
+def test_no_box_is_left_after_every_box_was_hauled_away():
+    from builder import blocked
+    world = {"parcel": {"held": None}, "boxes": {"held": None}, "suitcase": {"held": None}}
+    blocked.all_hauled({"say": "and has every box hauled away.", "deed": ""}, world)
+    assert list(world) == ["suitcase"]
+    world = {"parcel": {"held": "gus"}, "boxes": {"held": None}}
+    blocked.all_hauled({"say": "and has every box hauled away.", "deed": ""}, world)
+    assert list(world) == ["parcel"]
+    blocked.all_hauled({"say": "He takes a box away.", "deed": ""}, dict(world, boxes={}))
+    assert "parcel" in world
+
+
+def test_panic_scream_yawn_and_cry_have_their_own_pose_and_face():
+    import re
+    from pathlib import Path
+    from builder import stage
+    src = (Path(stage.__file__).parent / "blender_worker.py").read_text(encoding="utf-8")
+    assert 'elif does in ("panic", "scream")' not in src and re.search(r'FACES = \{"cry": "crying", "yawn": "yawning", "scream": "scream"\}', src)
