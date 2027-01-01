@@ -900,7 +900,7 @@ def _acted_order(shot, place, night, seconds, out, seed=0):
         made["camera"].update(shot="two", on=[round(x - .3 - .3 * (len(made["cast"]) - 1), 3), .1, 1.0], angle=-8, back=.82)
         all_of_them(made)
     burns = next((t for t in shot["things"] if t["spot"] == "window" and t["kind"] == "smoke"), None) if place == "street" and not inside else None
-    if burns and (made.get("wall") or {}).get("kind") == "door" and not any(p["kind"] == "smoke" and abs(p["at"][0] - made["wall"]["x"]) < 1.2 for p in made["props"]):      # locked out of a house that burns: it comes out around the door, the window isn't in the picture (scoreboard 14, cartoon 37, shot 2)
+    if burns and (made.get("wall") or {}).get("kind") == "door" and not any(a.get("to") == "door" and a["do"] in ("open", "close", "slam", "kick") for a in shot.get("action") or []) and not any(e["do"] == "open" for o in made.get("objects") or [] if o["kind"] == "door" for e in o["events"]) and len(shot["cast"]) == 1 and not any(p["kind"] == "smoke" and abs(p["at"][0] - made["wall"]["x"]) < 1.2 for p in made["props"]):      # locked out of a house that burns: it comes out around the door, the window isn't in the picture (scoreboard 14, cartoon 37, shot 2)
         x = made["wall"]["x"]
         made["props"] += [{"kind": "smoke", "at": [round(x + dx, 3), .84, z], "size": .7, "seed": i, "color": "#4a4a4a", "start": 0} for i, (dx, z) in enumerate(((-.62, 1.3), (.1, 2.0)))]
     own, kinds = learned("thing"), {o["kind"] for o in made.get("objects") or []}

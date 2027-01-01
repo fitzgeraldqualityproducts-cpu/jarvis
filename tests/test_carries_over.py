@@ -311,7 +311,7 @@ def test_who_says_hes_boiling_fans_himself_on_the_couch():
 def test_an_ear_against_the_side_of_the_box_lifts_the_box_to_the_ear():
     _, x = carry(shot("so you lift it,", [person("gus", "middle", holds="parcel")], "picks up the parcel", acts=[{"who": "gus", "do": "pick up", "what": "parcel"}]),
                  shot("and it jingles.", [person("gus", "middle", "kneel", holds="parcel")], "listens with his ear pressed against the parcel", "his ear against the side of the closed parcel, both arms around it", acts=[]), place="street")
-    assert who(drawn(x, "street"), "gus")["beats"]["R"][-1][1]["b"][2] > 1.4
+    assert who(drawn(x, "street"), "gus")["beats"]["R"][-1][1]["b"][2] > 1.3      # the hand is under it
 
 
 def test_both_of_them_have_an_ankle_even_when_the_plan_only_had_her_pull():
@@ -533,8 +533,10 @@ def test_who_walks_in_ends_up_turned_to_us():
 
 
 def test_he_freezes_with_his_ear_on_the_box_and_his_eyes_stay_open():
-    x, = carry(shot("and it jingles.", [person("gus", "middle", "kneel", holds="parcel", mood="shocked")], "listens with his ear pressed against the parcel", "his ear against the side of the closed parcel", doer="gus", acts=[]))
-    assert "then" not in who(drawn(x | {"shows": "He freezes, mortified."}, "street"), "gus")
+    _, x = carry(shot("so you lift it,", [person("gus", "middle", holds="parcel")], "picks up the parcel", acts=[{"who": "gus", "do": "pick up", "what": "parcel"}]),
+                 shot("and it jingles.", [person("gus", "middle", "kneel", holds="parcel", mood="shocked")], "listens with his ear pressed against the parcel", "his ear against the side of the closed parcel", doer="gus", acts=[]), place="street")
+    g = who(drawn(x | {"shows": "He freezes, mortified."}, "street"), "gus")
+    assert "then" not in g and g["mood"] == "disbelief" and g["beats"]["cock"][-1][1] < 0      # the head tips to the box, and the mouth is shut
 
 
 def test_whoever_the_words_say_offers_something_is_not_left_out_for_a_scream():
@@ -559,3 +561,12 @@ def test_smoke_comes_out_at_the_door_when_the_window_isnt_seen():
     x, = carry(shot("and you're locked out,", [person("gus", "middle")], "shoves his shut front door with his shoulder", doer="gus", things=[{"kind": "smoke", "spot": "window", "size": 2.0}], acts=[{"who": "gus", "do": "push", "to": "door", "ends": "shakes"}]), place="street")
     o = drawn(x, "street")
     assert any(p["kind"] == "smoke" and abs(p["at"][0] - o["wall"]["x"]) < 1.2 for p in o["props"])
+    out, = carry(shot("Forty guests come out,", [person("boss", "right"), person("gus", "left")], "opens the door", doer="boss", things=[{"kind": "smoke", "spot": "window", "size": 2.0}], acts=[{"who": "boss", "do": "open", "to": "door"}]), place="street")
+    o = drawn(out, "street")
+    assert not any(p["kind"] == "smoke" and abs(p["at"][0] - o["wall"]["x"]) < .7 for p in o["props"])      # it isn't the boss's house that burns
+
+
+def test_a_shoulder_against_the_door_is_seen_from_the_side():
+    x, = carry(shot("and you're locked out,", [person("gus", "middle", "carry", holds="parcel")], "shoves his shut front door with his shoulder", "both arms around the parcel", doer="gus", acts=[{"who": "gus", "do": "push", "to": "door", "ends": "shakes"}]), place="street")
+    o = drawn(x, "street")
+    assert abs(o["camera"]["angle"]) > 45 and sum(e["do"] == "hit" for e in next(q for q in o["objects"] if q["kind"] == "door")["events"]) >= 2

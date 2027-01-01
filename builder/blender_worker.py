@@ -3247,6 +3247,8 @@ def choreograph(p, c, n, paths):
                     goal, w = hand(side, keys, t, body)
                     if w > 0:
                         _to(p, side, goal, body, w)
+        if b.get("cock"):                                           # the head to one side: an ear on the box
+            p.neck.rotation_euler[1] += _between(b["cock"], t)[0]
         look = b.get("look")
         if look:
             a, z, u = _span(look, t)

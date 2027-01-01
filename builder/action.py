@@ -2668,6 +2668,7 @@ def push(S, a, t, end, place):
             u += .62
         S.go(who, rows)
         S.beats(who)["lean"] = [[0, 0], [round(load, 3), .12], [S.n, .12]]
+        S.aslant = len(S.cast) == 1
     for s, q in (("R", -.13), ("L", .13)) if not full else ():      # both hands flat against them
         p = (x + k * half * .8, y + (q if way > 0 else -q), z)
         if slow:
@@ -2722,13 +2723,13 @@ def by_the_feet(S, a, t, end):
     if second and (re.search(r"\bthey\b|\bboth ankles\b", told, re.I) or re.search(rf"\b{second}\b[^.]{{0,40}}\bankles?\b", S.shot.get("touch") or "", re.I)):      # "they drag you": one at each ankle, the wide one behind (scoreboard 3, cartoon 33, shot 28)
         wide = lambda w: moves.WIDE.get(w, 0) + S.h(w)              # noqa: E731
         front, back = sorted((who, second), key=wide)
-        for w, dy, dx, face in ((front, -.1, .3, -82), (back, .5, -1.3, 30)):      # one at the feet and one behind the legs, face to us: side by side the one covered the other, and both hid his ankles (scoreboard 15, shot 29); near enough to have the ankle in their hands: half a metre further back she held on to his back (scoreboard 12, cartoon 33, shot 29)
+        for w, dy, dx, face in ((front, -.1, .37, -82), (back, .44, -1.08, 14)):      # one at the feet and one behind the legs, face to us: side by side the one covered the other, and both hid his ankles (scoreboard 15, shot 29); near enough to have the ankle in their hands: half a metre further back she held on to his back (scoreboard 12, cartoon 33, shot 29)
             b = (stand[0] + dx, y + dy)
             S.beats(w).pop("root", None)
             S.cast[w].update(does="stand", next=None) if S.cast[w]["does"] == "pull" else None
             _path(S, w, b, face, t, t + plan["grab"][0] + .04, .35)
             S.go(w, [[at + .05, *b, face], [stop, b[0] + far, b[1], face]])
-            foot, reach = (y - .1, feet - .04) if dy < 0 else (y + .1, feet - .42)
+            foot, reach = (y - .1, feet - .04) if dy < 0 else (y + .1, feet - .3)
             for s, q in (("R", .04), ("L", -.04)):
                 S.beats(w).pop(s, None)
                 hold = (foot + q, .36) if dy < 0 else (foot, .36)
@@ -3894,6 +3895,8 @@ def _camera(S, order, shot, acts, place):
         angle = max(-14, min(14, angle))
     if shot.get("view") and not S.wall and abs(angle) < 24:        # a long scene in one place is seen from more than one side (make.sides)
         angle = shot["view"]
+    if getattr(S, "aslant", False):                                 # he goes at the door away from us: from in front he only stepped on the spot (scoreboard 16, cartoon 37, shot 2)
+        angle = 64 if S.turn(next(iter(S.cast))) >= 0 else -64
     if fix.get("turn"):
         angle = fix["turn"] if not S.wall or len(S.cast) < 2 else max(-14, min(14, fix["turn"]))      # beside a wall whoever is on that side would stand in front of the other one (story 49)
     if getattr(S, "square", False) and not fix.get("turn"):
