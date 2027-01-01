@@ -16,7 +16,7 @@ INVITES = re.compile(r"\b(?:invit\w*|wav\w* (?:\w+ ){1,3}in|calls? (?:\w+ ){1,3}
 SAGS = re.compile(r"\b(?:floor\w*|floorboards?|boards?)\b[^.]*\b(?:sag\w*|bend\w*|crack\w*|creak\w*|groan\w*|give\w*|holding|hold|split\w*|tremble\w*|shak\w*)\b|\bcracks? (?:\w+ ){0,3}(?:in|across|through|around) the (?:floor|boards)\b", re.I)
 ARM_AROUND = re.compile(r"\barms? (?:\w+ ){0,2}(?:around|round|over) (?:\S+ ){1,2}(?:shoulders?|waist)\b|\bone arm (?:around|round)\b|\barm in arm\b|\barms? around (?:the|his|her|each) \w+\b(?! neck)", re.I)
 OUTWARD = re.compile(r"\b(?:out (?:of|into|onto|through|to) (?:the|your|his|her)|outside|onto the (?:street|porch|sidewalk|lawn)|(?:own|your) (?:\w+ )?(?:front )?door)\b", re.I)
-MARKS = ("palms", "roars", "overhead", "squeezed", "invited", "sags", "behind", "leans", "down", "bath", "doorstep", "street_clock", "phone_seen", "points_down", "climbs", "nods", "shakes", "eyes_shut", "shrugs", "comes", "walks_off", "flings", "prays", "gasps", "goes_home", "in_mouth", "walled", "locked", "banged", "cups", "backs", "bursts", "lifts", "calls", "buried")
+MARKS = ("palms", "roars", "overhead", "squeezed", "invited", "sags", "behind", "leans", "down", "bath", "doorstep", "street_clock", "phone_seen", "points_down", "climbs", "nods", "shakes", "eyes_shut", "shrugs", "comes", "walks_off", "flings", "prays", "gasps", "goes_home", "in_mouth", "walled", "locked", "banged", "cups", "backs", "bursts", "lifts", "calls", "buried", "chatters")
 PRESENTS = re.compile(r"\b(?:presents?|presenting|gestur\w*|shows? off|points? (?:at|to))\b", re.I)
 AT_ONCE = ("stomp", "jump")      # what the words tell by its name comes first in the shot, not after something else
 
@@ -235,17 +235,27 @@ def behind_back(S, shot):
         S.see += [(x + k * .5, y, .9), (x - k * .45, y, 1.75), (x, y, .3)]
 
 
+def UP_THERE(kind):
+    """What the words say when this thing is up in the air. The plan's "notice" is "the heating bill" in the words (scoreboard 12, cartoon 33, shot 6)."""
+    k = re.escape(kind) if kind not in ("notice", "paper", "sign") else rf"(?:{kind}|bill|letter|note|sheet|page|paper|invoice|list)"
+    return re.compile(rf"\b{k}\b (?:\w+ ){{0,3}}(?:high|raised|(?:over|above) (?:his|her|your) head)\b|\b(?:raised|high) {k}\b|\b{k} up\b|\b(?:rais|hold|lift|thrust|stretch|wav)\w* (?:\w+ ){{0,2}}{k} (?:\w+ ){{0,2}}(?:high|up)\b", re.I)
+
+
 def held_high(S, shot):
     """The words have it up in the air: then it's up there, whatever the other hand does (cartoon 56, shot 34: the hammer hung at the old man's tie)."""
     text = acted.told(shot)
     for who, c in S.cast.items():
         kind = next((k for k, o in S.objects.items() if any(e["do"] == "held" and e.get("by") == who for e in o["events"])), None)
+        sheet = next((k for k in c.get("holds") or {} if k in ("notice", "paper") and k not in S.objects), None)
+        if not kind and sheet and UP_THERE(sheet).search(text) and not {"R", "L"} & set(c.get("beats") or {}):
+            kind, c["holds"] = sheet, {k: v for k, v in c["holds"].items() if k != sheet}
+            action._add(S, dict(action._entry({}, kind, S.place), text=next((q.get("text") or "" for q in shot["cast"] if q["who"] == who), "")), {}, S.place)
+            S.event(kind, 0, "held", by=who, hand="R", mode="up", yaw=0)
         if not kind or who in (shot.get("behind") or {}) or action.size(kind)[2] >= .6 or {"seat", "ride"} & set(c.get("beats") or {}):
             continue
         if {c["does"], c.get("was"), (c.get("next") or [None])[0], (c.get("was_next") or [None])[0]} - {None, "stand", "scream", "gasp", "laugh", "nod", "shake head", "hips", "raise", "cheer"}:
             continue                                                # the jump, the wave or the pouring has the arms already
-        k = re.escape(kind)
-        if not re.search(rf"\b{k}\b (?:\w+ ){{0,3}}(?:high|raised|over (?:his|her|your) head)\b|\b(?:raised|high) {k}\b|\b{k} up\b|\b(?:rais|hold|lift)\w* (?:\w+ ){{0,2}}{k} (?:\w+ ){{0,2}}(?:high|up)\b", text, re.I):
+        if not UP_THERE(kind).search(text):
             continue
         held = [e for e in S.objects[kind]["events"] if e["do"] == "held" and e.get("by") == who]
         if len(held) != 1 or len(S.objects[kind]["events"]) != 1 or held[0]["t"] > .1:      # it's used for something
@@ -258,6 +268,13 @@ def held_high(S, shot):
         S.beats(who).pop(side, None)
         S.hand(who, side, (0, action._b(n * .42, -.3, 1.72)), (S.n * .5, action._b(n * .44, -.3, 1.82)), (S.n, action._b(n * .42, -.3, 1.74)))
         S.see.append((*S.at(who), 2.2 * S.h(who)))
+        if kind in ("notice", "paper"):                             # all of it, by its lower edge
+            held[0]["off_by"] = [0, -.04, .17]
+            x, y = S.at(who)
+            S.see += [(x + n * .85, y, 2.1 * S.h(who))]
+
+
+CLOSES_IN = re.compile(r"\b(?:clos(?:e|es|ing) in|step by step|(?:walk|com|mov|press)\w* (?:\w+ ){0,2}closer|walk\w* in on)\b", re.I)      # they're still coming while we look (scoreboard 12, cartoon 37, shot 30)
 
 
 def people_around(S, order, shot):
@@ -267,7 +284,7 @@ def people_around(S, order, shot):
         x, y = S.at(mid)
         was = next((p for p in order["props"] if p["kind"] == "crowd"), {})
         low = "kneel" in (S.cast[mid]["does"], (S.cast[mid].get("next") or [None])[0]) or "seat" in (S.cast[mid].get("beats") or {})
-        order["props"] = [p for p in order["props"] if p["kind"] != "crowd"] + [{"kind": "crowd", "at": [x, y, 0], "size": 2, "seed": 4, "color": "", "start": 0, "ring": .62, "press": round(min(1.1, S.n * .5), 2),
+        order["props"] = [p for p in order["props"] if p["kind"] != "crowd"] + [{"kind": "crowd", "at": [x, y, 0], "size": 2, "seed": 4, "color": "", "start": 0, "ring": .62, "press": round(S.n * .85 if CLOSES_IN.search(acted.told(shot)) else min(1.1, S.n * .5), 2), **({"far": 1.25} if CLOSES_IN.search(acted.told(shot)) else {}),
                                                                                 **{k: True for k in ("quiet", "cold") if was.get(k)}, **({"open": True} if low else {})}]      # nobody in front of who is on their knees (cartoon 37, shot 32)
         beside = [w for w in S.cast if w != mid]
         for i, w in enumerate(beside):                              # who has a name is right beside him, turned to him

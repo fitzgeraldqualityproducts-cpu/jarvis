@@ -139,9 +139,10 @@ def meant(x, world, place, before=None):
     elif not more and not mine and ROARS.search(deed) and me["does"] in ("scream", "stand", "lean in", "tantrum", "hold", "sit") and does[1] in (None, "scream", "stand", "hold", "sit") and (LUNGES.search(deed) or me.get("holds") and _full(me["holds"])):
         more["roars"] = who                                         # with both arms around a box a scream was a face and nothing else (scoreboard 5, cartoon 37, shots 8, 12, 15, 20, 26 and 29)
         me.update(does="sit" if me["does"] == "sit" else "stand", next=None, mood="scream")
-    elif FANS.search(deed) and not mine and me["does"] in ("wave", "stand", "wipe sweat", "sit") and not me.get("holds"):
+    elif FANS.search(deed) and all(a["do"] == "sit" or a["do"] in ("feel", "tap", "wipe") and a.get("to") == who for a in mine) and me["does"] in ("wave", "stand", "wipe sweat", "sit", "fan") and not me.get("holds"):
         me.update(does="sit" if me["does"] == "sit" else "stand", next=None)
         more["palms"] = {"who": who, "part": "fan", "hands": 1, "pats": False, "still": False}
+        acts = [a for a in acts if a not in mine or a["do"] == "sit"]      # "wipe the forehead" stood in the plan, and neither was drawn (scoreboard 12, cartoon 33, shot 8)
         # he waved, and with a fist beside his ear (scoreboard 5, cartoon 33, shot 8)
     if place == "street" and len(by) == 1 and not mine and TOWARD_HOME.search(deed) and me["does"] in action_ways():
         more["goes_home"] = who

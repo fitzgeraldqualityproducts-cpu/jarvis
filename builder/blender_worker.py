@@ -2036,7 +2036,7 @@ def papers(level, n, before=0.0, seconds_seed=6, wide=(6.0, 5.4, .2, -.7), count
 PARTY = []                       # filled while the crowd of this shot are guests at a party
 
 
-def crowd(at, looks, rows=4, seed=2, n=2.0, line=False, quiet=False, ring=None, press=0, comes=0, cold=False, open=False, out=None, seen=0):
+def crowd(at, looks, rows=4, seed=2, n=2.0, line=False, quiet=False, ring=None, press=0, comes=0, cold=False, open=False, out=None, seen=0, far=.75):
     """People far enough away to be simple, bouncing. A dozen are built and the rest are copies: building them all takes minutes.
     seen: from which side the camera looks, so the gap in the ring is on that side (cartoon 37, shot 31: somebody's back stood before him).
     line: no crowd that cheers but people who wait, one behind the other: a row from the side that turns round at the end and comes back behind itself, hopping from one leg to the other."""
@@ -2090,11 +2090,11 @@ def crowd(at, looks, rows=4, seed=2, n=2.0, line=False, quiet=False, ring=None, 
             low = 1.02 if a is not None and dy < -.1 else 1.3       # in front of him they come up to his chest: his face is what we look at
             e.scale = (1.2, 1.2, low * r.uniform(.94, 1.06))
             turn = math.atan2(-dx, dy) if a is not None else math.pi / 2 * .75
-            far = .75 if a is not None else 0
+            off = far if a is not None else 0
             for k in range(int(n / .15) + 2):
                 t = r.uniform(0, .02) + k * .15
                 u = _smooth(t / press) if press else _smooth(t / comes) if comes else 1.0
-                away = far * (1 - u)
+                away = off * (1 - u)
                 x, y = (at[0] + dx * (1 + away), at[1] + dy * (1 + away)) if a is not None else (at[0] + dx - 1.5 * (1 - u), at[1] + dy)
                 key(e, "location", t, (x, y, at[2] + (.09 if (k + i) % 2 and (not quiet or u < .98) else 0)))
             e.rotation_euler[2] = turn
@@ -4559,6 +4559,8 @@ def build(shot, job):
                 at, rot = (0, 0, min(at[1], -.1) - .06), (math.pi, 0, 0)
             elif c.get("does") == "call" or c.get("phone") and item == "phone":                      # flat to the camera, so it reads as a phone
                 rot = (0, 0, 0)
+            if item == "suitcase" and side != "both":          # hangs by its handle beside the leg, its broad side out: it stuck through her knees like a plank (scoreboard 12, cartoon 38, shot 28)
+                at, rot = (.07 if side == "L" else -.07, -.02, -.07), (0, 0, math.pi / 2)
             kw = {"words": c["text"]} if c.get("text") and (item in ("sign", "paper", "parcel", "notice") or item in OWN_THINGS) else {}
             if c.get("does") in ("type", "eat") and item in ("phone", "paper") and not c.get("phone"):
                 rot = (math.pi * .75, 0, 0)
@@ -4698,7 +4700,7 @@ def build(shot, job):
             jet(x["at"], x.get("color") or "#4aa3df", n, x.get("size", 1))
         elif k == "crowd":
             PARTY[:] = [1] if shot.get("party") else []
-            crowd(x["at"], looks, seed=2 + len(looks), n=n, quiet=x.get("quiet"), **{k: x[k] for k in ("ring", "press", "comes", "cold", "open", "out") if x.get(k)}, seen=math.radians((shot.get("camera") or {}).get("angle") or 0))           # everybody in their own colour: one for all looked undressed
+            crowd(x["at"], looks, seed=2 + len(looks), n=n, quiet=x.get("quiet"), **{k: x[k] for k in ("ring", "press", "comes", "cold", "open", "out", "far") if x.get(k)}, seen=math.radians((shot.get("camera") or {}).get("angle") or 0))           # everybody in their own colour: one for all looked undressed
         elif k == "line":
             crowd(x["at"], [], seed=5, n=n, line=True)
         elif k == "fire":

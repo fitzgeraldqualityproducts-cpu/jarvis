@@ -175,8 +175,12 @@ def framed(S, order, shot, acts):
         order["camera"] = {**order["camera"], "shot": "act", "move": "still", "on": [round((min(xs) + max(xs)) / 2, 3), .3, 1.0], "angle": 0, "back": round(max(3.4, (max(xs) - min(xs)) * 1.75), 3), "side": 0, "past": None, "to": None, "level": 0, "over": 0, "up": 0}
 
 
+ARM_OUT = re.compile(r"\b(?:stretch|reach|hold|thrust|stick|push|point)\w* (?:\w+ ){0,2}(?:arms?|hands?)\b[^.]{0,24}\b(?:out|toward|towards|at|to)\b|\barms? (?:breaks|comes|shoots|bursts) out\b", re.I)
+
+
 def packed_in(S, order, shot):
     """Boxes all around somebody, up to the chin: only the head looks out."""
+    from builder import openhand
     who = shot.get("buried")
     if who not in S.cast:
         return
@@ -216,6 +220,14 @@ def packed_in(S, order, shot):
             o["at"] = [round(x + k * 1.02, 3), round(y - .95, 3)]      # in front of them, not behind: only her head looked out (scoreboard 2, cartoon 38, shot 32)
             o["turn"] = -44 if o["at"][0] >= x else 44
             S.see += [(o["at"][0], o["at"][1], 1.6), (o["at"][0] + (.3 if o["at"][0] >= x else -.3), o["at"][1], .6)]
+    if shot.get("doer") == who and ARM_OUT.search(shot.get("deed") or ""):      # one arm comes out over the top of them (scoreboard 12, cartoon 38, shot 30)
+        others = [w for w in S.cast if w != who]
+        to = next((w for w in others if re.search(rf"\b(?:{openhand.NAMES.get(w, re.escape(w))})\b", shot["deed"], re.I)), others[0] if others else None)
+        k = 1 if to and S.at(to)[0] >= x else -1
+        up, side = round(min(.7, S.n * .3), 3), "L" if k > 0 else "R"
+        S.hand(who, side, (.05, None), (up, action._w(x + k * .3, y - .2, 1.62 * h)), (up + .3, action._w(x + k * .62, y - .36, 1.7 * h)), (S.n, action._w(x + k * .66, y - .36, 1.68 * h)))
+        c["turn"] = k * 22
+        S.see.append((x + k * .9, y, 1.7 * h))
     for k, o in S.objects.items():                                  # what lay on the pile lies on these boxes now, not in the air
         if laid and k == laid["what"]:
             continue

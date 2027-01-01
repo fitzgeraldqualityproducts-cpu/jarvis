@@ -39,6 +39,10 @@ RIPS = re.compile(r"\b(?:rips?|ripped|ripping|tears?|tore|tearing|shreds?)\b", r
 BACKSIDE = re.compile(r"\b(?:on|slaps|pats|rubs|feels|smacks|grabs) (?:to )?(?:his|her|their|your|gus's) (?:own )?(?:[\w-]+ ){0,2}(?:backside|butt|bottom|ass|rear)\b", re.I)
 
 
+CARRIES_IN = re.compile(r"\b(?:carr(?:y|ies)|walks?|comes?|marches|brings?|strolls?)\b", re.I)
+SETS_DOWN = re.compile(r"\b(?:puts?|sets?|drops?|places?|lays?|throws?|lets? go)\b", re.I)
+
+
 def told(x):
     return " ".join(str(x.get(k) or "") for k in ("say", "deed", "touch", "shows", "joke"))
 
@@ -59,6 +63,10 @@ def meant(x):
             c["holds"], to = None, a["who"]
         if c and to == a["who"] and a.get("part") != "backside" and BACKSIDE.search(f"{x.get('deed') or ''} {x.get('touch') or ''}") and a["do"] in ("slap", "pat", "feel", "rub", "tap", "scratch"):
             a = dict(a, part="backside")                            # his knee got it (cartoon 33, shot 32)
+        if c and a["do"] in ("put", "drop") and a.get("what") and to in (None, "floor") and not a.get("kept") and x.get("doer") == a["who"] and CARRIES_IN.search(x.get("deed") or "") and not SETS_DOWN.search(said + " " + str(x.get("shows") or "")) \
+                and re.search(rf"\b{re.escape(a['what'])}\b[^.,]{{0,16}}\bin (?:his|her|both) (?:\w+ )?(?:hands?|arms?)\b", x.get("touch") or "", re.I):
+            c["holds"] = a["what"]                                  # it stays in the hand: her suitcase stood behind her, where nobody saw it (scoreboard 12, cartoon 38, shot 28)
+            continue
         sheet = next((a.get(k) for k in ("to", "what") if PAPERY.search(str(a.get(k) or ""))), None)
         if c and sheet and a["do"] in ("smash", "break", "hit", "tear off", "pull", "tap") and RIPS.search(said):      # ripped in two and not smashed: a whole sheet with a crack lay on the ground (scoreboard 2, cartoon 33, shot 37)
             a = dict(a, do="snap", what="paper", to=None, ends="breaks", **{"with": None})

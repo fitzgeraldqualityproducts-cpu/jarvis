@@ -439,16 +439,27 @@ SNAP = re.compile(r"\b(?:snap|break|broke|rip|tear|tore)\w*", re.I)
 ON_IT = re.compile(r"\b(?:on|onto|in|into) (?:the|your|his|her|my|gus's) (couch|sofa|bathtub|tub|toilet)\b", re.I)
 
 
-LIES_THERE = re.compile(r"^(?:his|her|the \w+'s|\w+'s) (?:whole |big )?body (?:\w+ ){0,2}on (?:the|his|her|your|gus's) (?:couch|sofa)\b", re.I)
+LIES_THERE = re.compile(r"^(?:his|her|the \w+'s|\w+'s) (?:whole |big )?body (?!(?:\w+ )?(?:sit|seat|slump|perch))(?:\w+ ){0,2}on (?:it|(?:the|his|her|your|gus's) (?:couch|sofa))\b|,? (?:his|her) (?:whole |big )?body lying on (?:it|the couch|the sofa)\b", re.I)      # "his body sitting on the couch" laid him flat for three shots (scoreboard 12, cartoon 33, shots 13 to 15)
+ONTO_IT = re.compile(r"\b(?:fall|flop|drop|throw|plop|lie|lies|lay|let|sink|collaps|crash|jump|climb|take|stretch)\w*\b[^.]{0,20}\b(?:down|onto|into|on|back|over)\b", re.I)
+
+
+TEETH = re.compile(r"\bteeth\b[^.]{0,30}\b(?:chatter|clack|rattl|click)\w*|\b(?:chatter|clack|rattl)\w* (?:his|her|your) teeth\b|\bshiver\w*[^.]{0,40}\bcouch\b", re.I)
 
 
 def _on_the_couch(x, acts, pose, before):
     """The story has them sit on the couch: they sat on the rug, or stood up for every other sentence (cartoon 33, shots 6 to 14). Adds the seat to acts."""
+    if TEETH.search(f"{x.get('say') or ''} {x.get('deed') or ''}"):      # the couch rattles along with who sits on it: he got up and pushed it with both hands (scoreboard 12, cartoon 33, shot 13)
+        for a in [a for a in acts if a["do"] in ("shake", "push", "pull") and a.get("to") == "couch" and not a.get("kept")]:
+            acts.remove(a)
+            for c in x["cast"]:
+                if c["who"] == a["who"]:
+                    c.update(does="shiver", next=None)
+                    x["chatters"] = c["who"]
     text = ". ".join(str(x.get(k) or "") for k in ("say", "deed", "touch", "shows"))      # each on its own: "eyes on Gus" + "she is sitting on the couch" sat Gus down in her lap (cartoon 70, shots 19 to 21)
     for c in x["cast"]:
         who = c["who"]
-        if who == x.get("doer") and LIES_THERE.search(str(x.get("touch") or "")) and not any(a["who"] == who and a.get("own") is None and a["do"] not in bodies.IN_PLACE for a in acts):
-            acts[:] = [a for a in acts if not (a["who"] == who and a.get("kept"))]      # he took her couch and stood beside it a sentence later (scoreboard 11, cartoon 38, shot 45)
+        if who == x.get("doer") and LIES_THERE.search(str(x.get("touch") or "")) and not any(a["who"] == who and a.get("own") is None and a["do"] not in bodies.IN_PLACE and not (a["do"] in ("lie", "fall onto", "sleep") and a.get("to") == "couch" and not ONTO_IT.search(x.get("deed") or "")) for a in acts):
+            acts[:] = [a for a in acts if not (a["who"] == who and (a.get("kept") or a["do"] in ("lie", "fall onto", "sleep")))]      # he took her couch and stood beside it a sentence later (scoreboard 11, cartoon 38, shot 45)
             acts.insert(0, {"who": who, "do": "lie", "what": None, "to": "couch", "with": None, "ends": "", "text": "", "word": "", "kept": True, "by": None})
             pose[who] = {"who": who, "do": "lie", "what": None, "to": "couch", "with": None, "ends": "", "text": "", "word": ""}
             continue
@@ -1697,6 +1708,7 @@ def direct(order, shot, seconds, spots, place):
     gestures.ear_to_it(S, order, shot)
     events.behind_back(S, shot)
     events.held_high(S, shot)
+    order["objects"] = [*S.objects.values(), *S.loose]
     events.people_around(S, order, shot)
     events.under_hole(S, order, shot)
     aimed.after(S, order, shot, acts)
@@ -2701,14 +2713,15 @@ def by_the_feet(S, a, t, end):
         S.hand(who, s, (t + plan["grab"][0], None), (at, _w(feet - .04, y + q, .36)), (at + .08, _w(feet - .04, y + q, .36)), (stop, _w(feet - .04 + far, y + q, .36)), (S.n, _w(feet - .04 + far, y + q, .36)))
     S.beats(who)["lean"] = [[at, 0], [at + .25, -.12], [stop, -.12]]
     S.contacts.append({"t": round(at, 3), "who": who, "with": "both", "what": to, "at": [round(feet - .04, 3), y, .36], "tool": .1})
-    second = next((w for w, q in S.cast.items() if w not in (who, to) and w != "gus" and "beats" not in q and w not in S.rides), None)
+    second = next((w for w, q in S.cast.items() if w not in (who, to) and w != "gus" and not {"seat", "ride"} & set(q.get("beats") or {}) and ("beats" not in q or "pull" in (q["does"], q.get("was"))) and w not in S.rides), None)
     told = f"{S.shot.get('say') or ''} {S.shot.get('touch') or ''} {S.shot.get('deed') or ''}"
     if second and (re.search(r"\bthey\b|\bboth ankles\b", told, re.I) or re.search(rf"\b{second}\b[^.]{{0,40}}\bankles?\b", S.shot.get("touch") or "", re.I)):      # "they drag you": one at each ankle, the wide one behind (scoreboard 3, cartoon 33, shot 28)
         wide = lambda w: moves.WIDE.get(w, 0) + S.h(w)              # noqa: E731
         front, back = sorted((who, second), key=wide)
-        for w, dy, dx in ((front, -.42, .5), (back, .42, .0)):
+        for w, dy, dx in ((front, -.5, .14), (back, .4, .0)):      # near enough to have the ankle in their hands: half a metre further back she held on to his back (scoreboard 12, cartoon 33, shot 29)
             b = (stand[0] + dx, y + dy)
             S.beats(w).pop("root", None)
+            S.cast[w].update(does="stand", next=None) if S.cast[w]["does"] == "pull" else None
             _path(S, w, b, -78, t, t + plan["grab"][0] + .04, .35)
             S.go(w, [[at + .05, *b, -78], [stop, b[0] + far, b[1], -78]])
             foot = y + (-.1 if dy < 0 else .1)
@@ -3183,11 +3196,12 @@ def drop(S, a, t, end, place):
         low = (.03 if size(kind)[3] else size(kind)[1] / 2 + .01) + _snow(S)
         if size(kind)[2] < .35:                                     # the last joke of cartoon 33 was a speck on the snow
             S.objects[kind]["size"] = round(S.objects[kind].get("size", 1) * 2.1, 3)
-        S.event(kind, 0, "drive", path=[[0, x, y - .1, .8, 0], [round(go, 3), x, y - .16, .8, 0], [round(go + .3, 3), x, y - .36, .62, 0], [round(go + .55, 3), x + .05, y - .55, low, 0], [S.n + .2, x + .05, y - .55, low, 0]],
+        hem = .56 if "kneel" in (S.cast[who]["does"], S.cast[who].get("was")) else .8      # on his knees the hoodie ends lower: it came out before his chin (scoreboard 12, cartoon 33, shot 43)
+        S.event(kind, 0, "drive", path=[[0, x, y - .1, hem, 0], [round(go, 3), x, y - .16, hem, 0], [round(go + .3, 3), x, y - .36, hem - .18, 0], [round(go + .55, 3), x + .05, y - .55, low, 0], [S.n + .2, x + .05, y - .55, low, 0]],
                 sizes=[[0, .0001], [round(go, 3), .0001], [round(go + .12, 3), 1]])
         for s, k in (("R", -1), ("L", 1)):
             S.hand(who, s, (go, None), (go + .3, _b(k * .3, -.42, .8)), (go + .6, _b(k * .5, -.3, 1.05)))
-        S.look(who, (0, "camera"), (go + .2, [x, y - .5, .5]), (go + .6, [x, y - .5, .1]), (min(S.n, go + 1.0), "camera"))
+        S.look(who, (0, "camera"), (go + .2, [x, y - .5, .5]), (go + .6, [x, y - .5, .1]), (max(go + .9, S.n - .3), "camera"))
         S.contacts.append({"t": round(go + .3, 3), "who": who, "with": "R", "what": kind, "at": None, "own": True})
         S.cast[who]["then"] = ["shocked", round(go + .1, 2)]
         S.see += [(x + .05, y - .6, 0), (x - .45, y, 1), (x + .45, y, 1)]
@@ -3770,6 +3784,11 @@ def _camera(S, order, shot, acts, place):
     if not pts:                                                     # only things left from before: the planned camera, on the people
         if S.wall and cam["shot"] in ("wide", "far", "high", "top"):
             cam.update(shot="medium", angle=max(-12, min(12, cam["angle"])))
+        from builder import stage
+        if S.wall and len(S.cast) > 1 and isinstance(cam.get("on"), (list, tuple)) and cam["shot"] in ("medium", "two"):      # all of them, and not two halves of a body (scoreboard 12, cartoon 37, shot 19)
+            cam.update(shot="two", move="push" if cam["move"] == "pan" else cam["move"], to=None, back=.9)
+            cam["on"] = [cam["on"][0], cam["on"][1], 1.0]
+            stage.all_of_them(order)
         return
     for who, c in S.cast.items():                                   # whoever walks into it is seen coming, from just inside the picture's edge
         rows = (c.get("beats") or {}).get("root") or []

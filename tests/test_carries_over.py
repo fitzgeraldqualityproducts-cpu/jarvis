@@ -293,3 +293,86 @@ def test_who_gets_screamed_at_isnt_pushed_into_who_stands_behind_him():
     x, = carry(shot("Tomorrow there's no kitchen,", [person("gus", "right", holds="parcel"), person("mailman", "middle", "startle"), person("neighbor", "left", "fret")], "screams into the mailman's face", doer="gus", acts=[]), place="street")
     o = drawn(x, "street")
     assert abs(who(o, "mailman")["at"][0] - who(o, "neighbor")["at"][0]) > .75
+
+
+def test_a_bill_thrust_up_is_over_her_head_whatever_the_plan_calls_it():
+    x, = carry(shot("and whoever did it pays the whole bill.", [person("wife", "left", "raise", holds="notice", text="HEATING BILL"), person("gus", "right")], "thrusts the heating bill up high with her arm", "the bill in her raised hand", doer="wife", acts=[]))
+    o = drawn(x, "living_room")
+    assert thing(o, "notice")["text"] == "HEATING BILL" and who(o, "wife")["beats"]["R"][0][1]["b"][2] > 1.6
+
+
+def test_who_says_hes_boiling_fans_himself_on_the_couch():
+    x, = carry(shot("and say, me? I'm boiling!", [person("gus", "middle", "sit"), person("wife", "left")], "fans his face with his hand", doer="gus",
+                    acts=[{"who": "gus", "do": "sit", "to": "couch"}, {"who": "gus", "do": "wipe", "to": "gus", "part": "forehead"}]))
+    assert x["palms"]["part"] == "fan" and not any(a["do"] == "wipe" for a in x["action"])
+    assert len(who(drawn(x, "living_room"), "gus")["beats"]["R"]) > 6      # back and forth, to the end
+
+
+def test_an_ear_against_the_side_of_the_box_lifts_the_box_to_the_ear():
+    _, x = carry(shot("so you lift it,", [person("gus", "middle", holds="parcel")], "picks up the parcel", acts=[{"who": "gus", "do": "pick up", "what": "parcel"}]),
+                 shot("and it jingles.", [person("gus", "middle", "kneel", holds="parcel")], "listens with his ear pressed against the parcel", "his ear against the side of the closed parcel, both arms around it", acts=[]), place="street")
+    assert who(drawn(x, "street"), "gus")["beats"]["R"][-1][1]["b"][2] > 1.4
+
+
+def test_both_of_them_have_an_ankle_even_when_the_plan_only_had_her_pull():
+    x, = carry(shot("and they drag you out by the ankles.", [person("brother", "right"), person("wife", "right", "pull"), person("gus", "middle")], "drags Gus through the snow by the ankle", "the brother's hands on one ankle, the wife's hands on the other", doer="brother",
+                    acts=[{"who": "brother", "do": "drag", "to": "gus", "ends": "by the ankles"}]), place="street")
+    o = drawn(x, "street")
+    assert all({"R", "L"} <= set(who(o, w)["beats"]) for w in ("brother", "wife")) and who(o, "wife")["does"] == "stand"
+
+
+def test_the_ring_is_still_closing_in_while_we_look():
+    x, = carry(shot("close in on a man in a blanket.", [person("gus", "middle", "startle")], "closes in on Gus from all sides, step by step", "the crowd in a tight ring around Gus", acts=[], things=[{"kind": "crowd", "spot": "left", "size": 2}]), place="street")
+    ring = next(p for p in drawn(x, "street")["props"] if p["kind"] == "crowd")
+    assert ring["ring"] and ring["far"] > 1
+
+
+def test_who_carries_a_suitcase_in_still_has_it_in_the_hand():
+    put = [{"who": "neighbor", "do": "put", "what": "suitcase", "to": "floor"}]
+    cast = [person("neighbor", "right", "walk", holds="suitcase", faces="left"), person("gus", "left")]
+    x, = carry(shot("so she's moving in with you!", cast, "carries her suitcase in through the door", "the suitcase handle in her hand", doer="neighbor", acts=put))
+    assert not x["action"] and x["cast"][0]["holds"] == "suitcase"
+    x, = carry(shot("so she's moving in with you!", cast, "walks in and sets her suitcase down", "the suitcase handle in her hand", doer="neighbor", acts=put))
+    assert x["action"]
+
+
+def test_who_shivers_in_the_picture_shivers():
+    x, = carry(shot("Even the bed's ice.", [person("gus", "middle")], "", acts=[]) | {"shows": "His whole body shivers on the ice."})
+    assert x["cast"][0]["body"]["shiver"] == 1.0
+
+
+def test_who_sits_on_the_couch_doesnt_lie_on_it():
+    x, = carry(shot("so you say that's how you sweat,", [person("gus", "middle")], "wipes his dry forehead with his sleeve", "his body sitting on the couch", doer="gus", acts=[{"who": "gus", "do": "wipe", "to": "gus", "part": "forehead"}])
+               | {"shows": "Gus sits on the couch with his shoulders hunched."})
+    assert [a["do"] for a in x["action"] if a.get("to") == "couch"] == ["sit"]
+
+
+def test_chattering_teeth_shake_the_couch_from_where_he_sits():
+    x, = carry(shot("Your teeth chatter so hard the whole couch shakes,", [person("gus", "middle")], "chatters his teeth so hard that his body shakes the couch", "his body sitting on the couch", doer="gus", acts=[{"who": "gus", "do": "shake", "to": "couch", "ends": "shakes"}])
+               | {"shows": "Gus sits stiffly on the couch."})
+    assert not any(a["do"] == "shake" for a in x["action"]) and x["chatters"] == "gus"
+    assert "seat" in who(drawn(x, "living_room"), "gus")["beats"]
+
+
+def test_who_lies_on_the_couch_in_the_picture_lies_there_from_the_start():
+    x, = carry(shot("takes your couch, and says, where are the cookies?", [person("brother", "left"), person("gus", "right")], "holds out his open hand to Gus", "his body on the couch, his head on the pillow", doer="brother", acts=[{"who": "brother", "do": "fall onto", "to": "couch"}]))
+    assert [(a["do"], bool(a.get("kept"))) for a in x["action"] if a.get("to") == "couch"] == [("lie", True)]
+
+
+def test_an_arm_comes_out_of_the_boxes_toward_her():
+    _, x = carry(shot("the boxes are up to your neck,", [person("gus", "middle")], "stands in boxes up to his neck", "the boxes around him up to his neck", acts=[], things=[{"kind": "boxes", "spot": "middle", "size": 3}]),
+                 shot("All I love is your daughter!", [person("gus", "middle"), person("wife", "left")], "stretches one arm out of the boxes toward his wife", "the boxes around him up to his neck", doer="gus", acts=[]))
+    assert x.get("buried") == "gus"
+    o = drawn(x, "living_room")
+    b = who(o, "gus")["beats"]
+    assert ("L" if who(o, "wife")["at"][0] > who(o, "gus")["at"][0] else "R") in b
+
+
+def test_two_people_before_a_door_are_both_in_the_picture():
+    door = {"kind": "door", "spot": "wall"}
+    x = carry(shot("He opens it,", [person("mailman", "left")], "opens the door", acts=[{"who": "mailman", "do": "open", "to": "door"}], things=[door]),
+              shot("His spare's with his brother,", [person("mailman", "left", "present"), person("gus", "middle", "turn")], "points down the street with his outstretched arm", doer="mailman", acts=[], things=[door]), place="street")[1]
+    o = drawn(dict(x, camera=dict(x["camera"], shot="wide", move="pan", on="mailman", to="far right")), "street")
+    xs, cam = [c["at"][0] for c in o["cast"]], o["camera"]
+    if o.get("wall"):
+        assert cam["shot"] in ("two", "act") and cam["back"] * (3.4 if cam["shot"] == "two" else 1) * .298 > (max(xs) - min(xs)) / 2
