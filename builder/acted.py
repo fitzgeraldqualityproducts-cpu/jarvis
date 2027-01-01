@@ -51,6 +51,10 @@ IN_THE_FACE = re.compile(r"\b(?:scream|yell|shout|sob|weep|cr(?:y|ie)|bawl|gasp|
 AT_SOMEBODY = re.compile(r"\b(?:at|to|into) (?:the|his|her|gus|him)\b", re.I)
 UNNOTICED = re.compile(r"\b(?:hasn't|has not|didn't|doesn't|not) (?:even |yet )?notic\w*|\bunaware\b|\bno idea\b|\bwithout notic\w*", re.I)
 SHOVELS = re.compile(r"\b(?:shovel|stuff|cram|shov|inhal|gobbl|wolf)\w*\b[^.]*\bboth hands\b|\bboth hands\b[^.]*\b(?:shovel|stuff|cram|shov)\w*|\bcookie after cookie\b", re.I)
+HOLDS_TO = re.compile(r"\b(?:holds?|stretch\w*|sticks?|reach\w*|keeps?) (?:the|his|her|a|an) (?:\w+ )??{kind} (?:\w+ )?(?:to|toward|towards|at|against|over|near|into|in front of) (?:the|a|an) (?:(?:burning|open|hot|crackling|big|other|whole) )?(\w+)\b".replace("{kind}", r"(\w+)"), re.I)
+HOLDS_HIGH = re.compile(r"\bholds? (?:the|a|an|his|her|up) (?:[\w-]+ ){0,4}?(?:high|up)\b|\bholds? up\b", re.I)
+GRABS_HEAD = re.compile(r"\b(?:grabs?|clutch\w*|holds?) (?:his|her) (?:own )?head\b|\bhands? (?:\w+ ){0,2}(?:on|to) (?:his|her) (?:own )?head\b", re.I)
+AS_KIND = {"flames": "fire", "flame": "fire"}
 FROM_TABLE = re.compile(r"\b(?:plate|bowl|tray|dish)\b[^.]*\b(?:on (?:the|his|her) (?:\w+ )?table|empt\w+)", re.I)
 ON_KNEES = re.compile(r"\b(?:kneels?|kneeling|on (?:his|her|your|both) knees)\b", re.I)
 CARRIES_IN = re.compile(r"\b(?:carr(?:y|ies)|walks?|comes?|marches|brings?|strolls?)\b", re.I)
@@ -144,6 +148,16 @@ def meant(x, place=""):
     if me and not mine and me["does"] in ("victory", "cheer") and ON_KNEES.search(f"{x.get('shows') or ''} {x.get('touch') or ''}"):      # he knelt one shot ago and one shot later, and cheered on his feet in between (scoreboard 14, cartoon 33, shot 35)
         me.update(does="kneel", next=None)
         more["kneels_up"] = me["who"]
+    from builder import action
+    m = HOLDS_TO.search(deed)
+    if me and m and me.get("holds") and m.group(1).lower() in me["holds"] and AS_KIND.get(m.group(2).lower(), m.group(2).lower()) in {t["kind"] for t in x["things"]} | set(action.FURNITURE.get(place, {})) - {me["holds"]} and all(a.get("kept") or a["do"] in ("feel", "touch", "tap", "reach") for a in mine):      # "holds the phone out to the flames" was a hand on the couch (cartoon 72, shots 30 and 31)
+        acts, more["holds_to"] = [a for a in acts if a not in mine or a.get("kept")], [me["who"], me["holds"], AS_KIND.get(m.group(2).lower(), m.group(2).lower())]
+        me.update(does="stand", next=None)
+    elif me and not mine and me.get("holds") and me["does"] == "hold" and HOLDS_HIGH.search(deed) and not _two_hands(me["holds"]):      # up beside the face: the page hung at his side (shot 14)
+        me.update(does="raise", next=None)
+    if me and not mine and not me.get("holds") and GRABS_HEAD.search(deed) and me["does"] not in ("sit", "sleep", "fall"):
+        more["grabs_head"] = me["who"]
+        me.update(does="kneel" if me["does"] == "kneel" else "stand", next=None)
     board = next((t for t in x["things"] if t["kind"] == "sign"), None)
     if me and not mine and board and PLANTS.search(x.get("deed") or ""):      # planned as a notice and refused: it stood there, and nobody put it up (shot 26)
         acts = [*acts, {"who": me["who"], "do": "plant", "what": "sign", "to": None, "with": None, "ends": "", "text": board.get("text") or "", "word": ""}]
@@ -287,6 +301,30 @@ def after(S, order, shot):
                 one.update(at=[round(px + .2 * _cos(72 * i) * .8, 3), round(py + .2 * _sin(72 * i) * .8, 3), round(pz + .03 + .02 * i, 3)], size=.7, events=[{"t": round(.25 + (S.n * .8 - .25) * (i + 1) / 5, 3), "do": "bite", "left": 0}])
                 S.loose.append(one)
             S.see = [(px - .45, py + .62, 1.85), (px + .45, py + .62, 1.0), (px, py, pz - .25)]
+        order["objects"] = [*S.objects.values(), *S.loose]
+    who_ = shot.get("grabs_head")
+    if who_ in S.cast and not {"R", "L", "seat"} & set(S.cast[who_].get("beats") or {}):
+        for s, k in (("R", -1), ("L", 1)):
+            S.hand(who_, s, (.08, None), (.34, action._b(k * .25, -.13, 1.66)), (S.n, action._b(k * .24, -.13, 1.68)))
+    w, kind, to = shot.get("holds_to") or (None, None, None)
+    near = next((q for q in (*S.objects.values(), *order["props"]) if q["kind"] == to), {})
+    goal = near.get("at") or (action.FURNITURE.get(S.place, {}).get(to) or [None])[0]
+    if w in S.cast and goal and len(goal) > 2 and "seat" not in (S.cast[w].get("beats") or {}):
+        k = 1 if S.at(w)[0] >= goal[0] else -1
+        gx, gy, gz = goal[0] + k * (.3 + .17 * near.get("size", 1) if to == "fire" else .4), goal[1] - .35, min(1.35, max(.75, goal[2] + .45))
+        stand, side = (round(gx + k * .5, 3), round(gy - .3, 3)), "L" if k < 0 else "R"
+        if kind not in S.objects:
+            S.cast[w]["holds"].pop(kind, None)
+            action._add(S, action._entry({}, kind, S.place, text=S.cast[w].get("text") or ""), {}, S.place)
+        S.beats(w).clear()
+        S.beats(w)["root"] = [[0, *stand, -k * 38]]
+        S.objects[kind]["events"] = []
+        S.event(kind, 0, "held", by=w, hand=side, **action._grip(S, w, kind, side)[1])
+        S.has[w] = kind
+        S.hand(w, side, (0, action._b(-.2 if side == "R" else .2, -.34, 1.15)), (min(.5, S.n * .35), action._w(gx, gy, gz)), (S.n, action._w(gx, gy, gz)))
+        S.look(w, (0, [gx, gy, gz]), (round(S.n * .7, 3), "camera"))
+        S.cast[w]["phone"] = False
+        S.see += [(goal[0] - k * .35, goal[1], gz), (*stand, 1.8 * S.h(w)), (*stand, .5)]
         order["objects"] = [*S.objects.values(), *S.loose]
     who_ = shot.get("kneels_up")
     if who_ in S.cast and "seat" not in (S.cast[who_].get("beats") or {}):

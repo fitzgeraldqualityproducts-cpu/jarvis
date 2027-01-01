@@ -117,7 +117,7 @@ def _free(deed, c, mine):
     if FINGERS.search(deed) and re.search(r"\b(?:up|hold\w*|rais\w*|show\w*|spread)\b", deed, re.I):
         return "up"
     if c.get("holds") in SMALL and UP.search(deed) and not IN_FACE.search(deed):
-        return "high"
+        return "up" if re.search(r"\bfist\b|\b(?:free|empty|other) (?:hand|arm|fist)\b", deed, re.I) and not re.search(r"\bin (?:his|her|their|one|the) (?:\w+ )?(?:fist|hand)\b", deed, re.I) else "high"      # the fist goes up and the phone stays in the other hand (cartoon 72, shot 33)
     if not mine and big(c.get("holds")):                            # a hand comes free from the box for it (cartoon 60, shots 5, 16 and 17)
         does = (c["does"], (c.get("next") or {}).get("does"))
         if "point" in does or POINTS.search(deed):

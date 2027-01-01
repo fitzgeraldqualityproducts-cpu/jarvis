@@ -570,3 +570,75 @@ def test_a_shoulder_against_the_door_is_seen_from_the_side():
     x, = carry(shot("and you're locked out,", [person("gus", "middle", "carry", holds="parcel")], "shoves his shut front door with his shoulder", "both arms around the parcel", doer="gus", acts=[{"who": "gus", "do": "push", "to": "door", "ends": "shakes"}]), place="street")
     o = drawn(x, "street")
     assert abs(o["camera"]["angle"]) > 45 and sum(e["do"] == "hit" for e in next(q for q in o["objects"] if q["kind"] == "door")["events"]) >= 2
+
+
+# ------------------------------------------------------------------------------------------ cartoon 72, "You Get Jinxed While Your Cake Is on Fire"
+FIRE = {"kind": "fire", "spot": "on couch", "size": 1.8}
+
+
+def test_what_he_holds_out_to_the_fire_is_at_the_fire_and_in_his_hand():
+    x, = carry(shot("hold the phone to the flames,", [person("gus", "right", "call", holds="phone")], "holds the phone out to the flames", "the phone in Gus's outstretched hand",
+                    acts=[{"who": "gus", "do": "feel", "to": "couch"}], things=[FIRE]))
+    assert x["holds_to"] == ["gus", "phone", "fire"] and not x["action"]
+    o = drawn(x, "living_room")
+    fire, gus = next(p for p in o["props"] if p["kind"] == "fire"), who(o, "gus")
+    e, = thing(o, "phone")["events"]
+    hand = gus["beats"][e["hand"]][-1][1]["w"]
+    assert e["by"] == "gus" and .3 < action.math.dist(hand[:2], fire["at"][:2]) < .9 and "phone" not in gus["holds"]
+
+
+def test_held_out_to_something_that_isnt_there_the_plans_own_act_stays():
+    x, = carry(shot("hold the phone to the moon,", [person("gus", holds="phone")], "holds the phone out to the moon", acts=[{"who": "gus", "do": "feel", "to": "couch"}]))
+    assert "holds_to" not in x and x["action"]
+
+
+def test_a_fist_goes_up_and_the_phone_stays_in_the_other_hand():
+    x, = carry(shot("he yells, finally, work,", [person("brother", holds="phone")], "punches his fist into the air", "the phone in the brother-in-law's other hand, he beams at the phone with his fist high"))
+    o = drawn(x, "living_room")
+    e, = thing(o, "phone")["events"]
+    b = who(o, "brother")["beats"]
+    fist = "L" if e["hand"] == "R" else "R"
+    assert b[fist][-1][1]["b"][2] > 1.4 > 1.1 > b[e["hand"]][-1][1]["b"][2]
+
+
+def test_what_is_in_the_fist_goes_up_with_it():
+    x, = carry(shot("three dollars saved!", [person("gus", holds="money")], "thrusts three dollar bills up into the air in his fist", "the money in his raised fist"))
+    assert x["action"][0]["own"] == "high"
+
+
+def test_he_shakes_his_head_and_is_still_in_the_arms_that_carry_him():
+    held = [{"who": "brother", "do": "carry", "to": "gus", "ends": "arms"}]
+    _, b = carry(shot("getting carried to the bathroom like a baby.", [person("brother"), person("gus")], "carries Gus like a baby", "Gus across both arms", acts=held),
+                 shot("You don't have to pee!", [person("brother"), person("gus", does="shake head")], "shakes his head wildly", "Gus lying across both of the brother-in-law's arms", acts=held, doer="gus"), place="bathroom")
+    a, = b["action"]
+    assert a["do"] == "carry" and a["kept"] and who(drawn(b, "bathroom"), "gus")["beats"]["ride"]
+
+
+def test_soot_is_black_and_stays_until_another_day():
+    a, b = carry(shot("You're alone, on your knees, black with soot,", [person("gus", does="kneel")], "kneels, black with soot", doer="gus"), shot("dying of good manners!", [person("gus", does="kneel")], "begs", doer="gus"))
+    assert all(who(drawn(x, "living_room"), "gus").get("soot") and who(drawn(x, "living_room"), "gus")["mess"] >= .9 for x in (a, b))
+    c, = carry(shot("and sauce is all over you.", [dict(person("gus"), mess=.6)], "looks down at himself"))
+    assert "soot" not in who(drawn(c, "living_room"), "gus")
+
+
+def test_both_hands_on_his_head():
+    x, = carry(shot("and the couch is on fire.", [person("gus", does="scream")], "grabs his head with both hands", "both hands on his head"))
+    b = who(drawn(x, "living_room"), "gus")["beats"]
+    assert x["grabs_head"] == "gus" and all(b[s][-1][1]["b"][2] > 1.5 for s in "RL")
+
+
+def test_a_burning_cake_isnt_put_in_his_hands():
+    from builder import basics
+    from tests.test_drawable import _seen
+    cake, fire = {"kind": "cake", "spot": "left"}, {"kind": "fire", "spot": "left"}
+    for things, fix in (([cake], {"bring": ["cake"]}), ([cake, fire], {})):
+        x = shot("Your cake looks great", [person("gus", does="cheer")], "throws both arms up", things=things)
+        found = basics.judge(x, drawn(x), {**_seen(), "": {"prop cake": {"in": 1, "free": 0, "size": .2}}}, [])
+        assert [f for t, _, f in found if "the cake" in t] == [fix]
+
+
+def test_the_side_that_shows_the_face_of_whoever_does_it():
+    class S:
+        cast = {"brother": {"turn": -78}, "gus": {"turn": 30}}
+        rides, floor, turn = {}, {}, staticmethod(lambda w: S.cast[w]["turn"])
+    assert action._faces_us(S, {"doer": "brother"}, 32) == -32 and action._faces_us(S, {"doer": "gus"}, 32) == 32 and action._faces_us(S, {"doer": "brother"}, -24) == -24

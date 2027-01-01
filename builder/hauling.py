@@ -118,11 +118,14 @@ def let_go(p, x, mine, other, acts):
 def goes_on(pose, x, place, acts):
     """"Carries you like a baby", and again in the next shot but one: he has him in his arms already, so he isn't put down and picked up once more. Takes those out of acts."""
     from builder import relations
+    again = set()
     for a in [a for a in acts if a["do"] in ("carry", "get on") and not a.get("kept")]:
         r = relations.pair(a)
         p = pose.get(r[0]) if r else None
         if p and p.get("place") == place and relations.pair(p) and relations.pair(p)[:2] == r[:2]:
             acts.remove(a)
+            again.add(r[0])
+    return again
 
 
 # ------------------------------------------------------------------------------------------ the choreography

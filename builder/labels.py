@@ -146,12 +146,15 @@ WANTS_DOWN = re.compile(r"\b(?:to|wants?|let me|please|can't|cannot|won't let yo
 def up_already(acts, pose, x):
     """Hoisted up a second time while he sits there: he's simply still up. Takes the action out of `acts`."""
     from builder import relations
+    said = set()
     for a in list(acts):
         r = relations.pair(a)
         if r and not a.get("kept"):
             p = relations.pair(pose.get(r[0]) or {"do": ""})
             if p and p[:2] == r[:2]:
                 acts.remove(a)
+                said.add(r[0])
+    return said
 
 
 def not_down(x):

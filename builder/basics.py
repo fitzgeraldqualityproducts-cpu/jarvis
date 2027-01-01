@@ -127,14 +127,16 @@ def judge(shot, order, seen, acts):
             out.append((f"{who} has their back to us", .42, {} if shot.get("buried") else {"front": [who]}))      # nearer to us than whoever they talk to, so all there is to see is hair (scoreboard 4, cartoon 38, shot 41)
     if not any("cut off at the edge" in t or "out of the picture" in t for t, *_ in out) and (fix := _inward(shot, seen, order, busy, must)):
         out.append((f"{shot['doer']} {QUIET}", .42, fix))
+    fires = {t["spot"] for t in shot["things"] if t["kind"] == "fire"}
+    burning = {t["kind"] for t in shot["things"] if t["kind"] != "fire" and t["spot"] in fires}      # brought nearer it was in his hands, and the flames stayed behind him (cartoon 72, shots 1 and 10)
     for kind in wants(shot) + ([t["kind"] for t in shot["things"][:1]] if view == "thing" and not does else []):
         got = _best(things, kind)
         if got is None and (kind in _planned(order) or kind in action.FURNITURE.get(order.get("set"), {})):
             continue                                                # painted on, or part of the room: not measured. The couch he lay on "couldn't be seen" (scoreboard 5, cartoon 38, shots 38, 46 and 47)
         if got is None or got < .2:
-            out.append((f"the words are about the {kind} and it can't be seen", .45, {"bring": [kind]} if got is not None and shot["cast"] and kind not in stage.BIG else {}))
+            out.append((f"the words are about the {kind} and it can't be seen", .45, {"bring": [kind]} if got is not None and shot["cast"] and kind not in stage.BIG and kind not in burning else {}))
         elif view != "thing" and shot["cast"] and not does and kind in stage.HOLDS and 0 < things.get("prop " + kind, {}).get("size", 1) < TINY:
-            out.append((f"the words are about the {kind} and it's too small to see", .45, {"bring": [kind]}))
+            out.append((f"the words are about the {kind} and it's too small to see", .45, {"bring": [kind]} if kind not in burning else {}))
         elif (view == "thing" or not shot["cast"]) and 0 < things.get("prop " + kind, {}).get("size", 1) < TINY:
             out.append((f"the {kind} is too small to see", .45, {"near": [kind]}))
     return out
