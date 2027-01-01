@@ -489,6 +489,9 @@ def test_a_plan_that_cannot_show_the_deed_is_caught():
     for deed, does in (("shakes his head hard at the boss", "refuse"), ("talks into the phone at her ear", "stand"), ("drops to his knees", "kneel"), ("stomps his foot at the worker", "tantrum")):
         assert deeds.lost(lost_shot(deed=deed, cast=[{"who": "wife", "does": does}])) == "", deed
     assert deeds.lost(lost_shot(kind="transition")) == "" and deeds.lost(lost_shot(when="imagined")) == ""
+    scream = lost_shot(deed="screams with his blue-lipped mouth wide open", doer="gus", kind="talk", cast=[{"who": "brother", "does": "stand"}, {"who": "gus", "does": "sit"}], action=[{"who": "brother", "do": "offer", "to": "gus"}])
+    assert "only stands there" in deeds.lost(scream) and deeds.lost(dict(scream, cast=[{"who": "gus", "does": "sit", "next": {"does": "scream"}}])) == ""      # a scream is told and can be ordered
+    assert deeds.lost(lost_shot(deed="presses his lips shut", doer="boss", kind="reaction", cast=[{"who": "boss", "does": "stand"}])) == ""                  # a face is the mood, not a move
     script = {"scenes": [{"place": "hall", "shots": [lost_shot(), lost_shot(action=[{"who": "wife", "do": "kick", "to": "door"}]), lost_shot(), lost_shot(cast=[]),
                                                     lost_shot(cast=[], big=True, deed="slams the door behind her")]}]}
     assert list(deeds.flagged(script)) == [5, 1, 4]                 # shot 3 is the second shot of a beat whose first shot shows it, with her in it; shot 4 has nobody, so it shows nothing and deeds.problems(script, most=9)[0].startswith("shot \"and kicks it in,\": ")
@@ -569,3 +572,23 @@ def test_a_scoreboard_run_that_stopped_goes_on_from_the_cartoons_it_had_finished
     assert not (tmp_path / "exam-part.json").exists() and "Taken from the run that stopped" in exam.told(out)
     exam.run(tmp_path, fresh=True, resume=True)                     # nothing to go on from: a whole new run
     assert planned == ["A", "B", "C", "A", "B", "C"]
+
+
+def test_stories_are_mostly_gus_alone(tmp_path, monkeypatch):
+    """Connor, 2027-01-01: stories with mostly Gus alone, a second person only when the joke needs one."""
+    monkeypatch.setenv("JARVIS_STUDIO_DATA", str(tmp_path))
+    from builder import options, simple
+    assert options.DEFAULTS["solo"] == 1 and simple.solo()
+    assert "MOSTLY GUS ALONE" in simple.plan_note() and "MOSTLY YOU ALONE" in simple.story_note()
+    alone = "You glue the vase back. " * 6 + "Your wife walks in. She screams at it. You glue yourself to the vase."
+    assert simple.others(alone) == (2, 9) and simple.story_problems(alone) == []
+    theirs = "You drop the vase. " + "She yells at you. Your wife calls her mom. " * 4
+    note = simple.story_problems(theirs)
+    assert simple.others(theirs) == (8, 9) and len(note) == 1 and "8 of its 9 sentences" in note[0]
+    assert simple.story_problems("You drop it. She yells. He laughs.") == []                       # too short to count
+    one, two = {"joke": "the vase grows", "steps": ["your wife sees it"]}, {"joke": "the vase grows", "steps": ["your wife sees it", "the cop and the boss come"]}
+    assert simple.cost({"joke": "the vase grows", "steps": ["it fills the room"]}) == 0 and simple.cost(one) == 0 and simple.cost(two) == 2 * simple.SOLO_COST
+    monkeypatch.setattr(options, "all", lambda: dict(options.DEFAULTS, solo=0))
+    assert not simple.solo() and simple.story_problems(theirs) == [] and simple.cost(two) == 0 and "MOSTLY" not in simple.plan_note() + simple.story_note()
+    monkeypatch.setattr(options, "all", lambda: dict(options.DEFAULTS, simple=0))
+    assert not simple.solo() and simple.plan_note() == ""
