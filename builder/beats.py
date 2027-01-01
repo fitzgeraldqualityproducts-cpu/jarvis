@@ -247,6 +247,37 @@ def important(comedy):
     return sorted(list(dict.fromkeys(n for n in [*first, *reversed(comedy.get("escalation") or [])] if n))[:simple.big(BIG)])      # a short cartoon has fewer (simple.big)
 
 
+def _split():
+    from builder import simple
+    if simple.short():
+        return (f"THIS IS A SHORT CARTOON: one beat is ONE shot, in one place, with one act. Only a beat of more than {ONE_SHOT} words gets two shots, never three, and never a second place or a second act for the same beat. Those two shots")
+    return "A beat with more than about nine words, or in which something changes that one picture can't show, gets two shots"
+
+
+ONE_SHOT = 12                   # words: in a short cartoon a beat up to this long is one picture
+
+
+def fewer(script, sheet):
+    """The script of a SHORT cartoon with one shot for a beat of up to twelve words (it has to be beats.into()'s already). Cartoon 83: the beat sheet kept to its 21 beats, and the planner cut three of
+    them into two and three shots of 3 to 7 words with the same deed: 24 shots, the same shrug three times. Of two such shots the one with the action stays, and says both lines."""
+    from builder import simple
+    if not sheet or not simple.short():
+        return script
+    words = lambda x: len(x["say"].split())      # noqa: E731
+    acts = lambda x: any(not a.get("kept") for a in x.get("action") or [])      # noqa: E731
+    for s in script["scenes"]:
+        out = []
+        for x in s["shots"]:
+            last = out[-1] if out else None
+            if last and x.get("beat") and last.get("beat") == x.get("beat") and words(last) + words(x) <= ONE_SHOT and not (acts(last) and acts(x)):
+                keep = x if acts(x) or not acts(last) and words(x) > words(last) else last
+                out[-1] = dict(keep, say=f"{last['say']} {x['say']}", sounds=[*(last.get("sounds") or []), *(x.get("sounds") or [])])
+            else:
+                out.append(x)
+        s["shots"] = out
+    return script
+
+
 def few(story):
     """The line that tells how many beats a short cartoon has ("" at the usual length). The first two short cartoons (81, 82) were cut into 24 and 23 beats of six words, ten of them of 3 to 5 words: a second each, nothing to see."""
     from builder import simple
@@ -290,7 +321,7 @@ def told(sheet):
     keys = ("words", "kind", "place", "who", "others", "does", "touch", "start", "change", "end", "feels", "people", "things", "wears", "brings", "on_phone", "frame", "joke")
     rows = [json.dumps({"beat": n, **{k: b[k] for k in keys if b.get(k) and not (k == "others" and b.get("alone"))}, **({"when": b["when"]} if b["when"] != "now" else {}), **({"most_important": True} if b.get("big") else {})}) for n, b in enumerate(sheet["beats"], 1)]
     return ("\nWHAT HAS TO BE SEEN, beat by beat. This is the instruction, your shots carry it out: a viewer without sound must see \"does\" really happen, from \"start\" to \"end\", with everybody in \"people\" and everything in \"things\" visible. "
-            "A shot belongs to one beat; never put parts of two beats in one shot unless one of them is only two or three words. A beat with more than about nine words, or in which something changes that one picture can't show, gets two shots: "
+            "A shot belongs to one beat; never put parts of two beats in one shot unless one of them is only two or three words. " + _split() + ": "
             "it begins in the first and ends in the second, from another distance, without repeating the start. Don't cut a beat in pieces for no reason. \"brings\": never in a shot before that beat. \"wears\": that person has it on (\"wears\" in the cast) in every shot of that beat. A person's \"size\" is how big they are in the whole story, the same in every shot: never make somebody small or big for one shot to get a thing over a head or into the picture; move the camera or the thing. \"on_phone\": they hold the phone at the ear in every shot of that beat. "
             "\"when\": earlier and imagined are shown as what they are about, and change nothing in the shots after them. \"frame\" is how it's best seen: a joke or contact between two people always has both of them in the picture, whole, never one face. "
             "The \"most_important\" beats carry the comedy: give them the clearest action, the room to see it, and nothing in front; never a gesture beside it, never a thing that is only there, never people who just stand.\n" + "\n".join(rows) + "\n")
