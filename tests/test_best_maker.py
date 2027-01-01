@@ -572,3 +572,23 @@ def test_a_scoreboard_run_that_stopped_goes_on_from_the_cartoons_it_had_finished
     assert not (tmp_path / "exam-part.json").exists() and "Taken from the run that stopped" in exam.told(out)
     exam.run(tmp_path, fresh=True, resume=True)                     # nothing to go on from: a whole new run
     assert planned == ["A", "B", "C", "A", "B", "C"]
+
+
+def test_stories_are_mostly_gus_alone(tmp_path, monkeypatch):
+    """Connor, 2027-01-01: stories with mostly Gus alone, a second person only when the joke needs one."""
+    monkeypatch.setenv("JARVIS_STUDIO_DATA", str(tmp_path))
+    from builder import options, simple
+    assert options.DEFAULTS["solo"] == 1 and simple.solo()
+    assert "MOSTLY GUS ALONE" in simple.plan_note() and "MOSTLY YOU ALONE" in simple.story_note()
+    alone = "You glue the vase back. " * 6 + "Your wife walks in. She screams at it. You glue yourself to the vase."
+    assert simple.others(alone) == (2, 9) and simple.story_problems(alone) == []
+    theirs = "You drop the vase. " + "She yells at you. Your wife calls her mom. " * 4
+    note = simple.story_problems(theirs)
+    assert simple.others(theirs) == (8, 9) and len(note) == 1 and "8 of its 9 sentences" in note[0]
+    assert simple.story_problems("You drop it. She yells. He laughs.") == []                       # too short to count
+    one, two = {"joke": "the vase grows", "steps": ["your wife sees it"]}, {"joke": "the vase grows", "steps": ["your wife sees it", "the cop and the boss come"]}
+    assert simple.cost({"joke": "the vase grows", "steps": ["it fills the room"]}) == 0 and simple.cost(one) == 0 and simple.cost(two) == 2 * simple.SOLO_COST
+    monkeypatch.setattr(options, "all", lambda: dict(options.DEFAULTS, solo=0))
+    assert not simple.solo() and simple.story_problems(theirs) == [] and simple.cost(two) == 0 and "MOSTLY" not in simple.plan_note() + simple.story_note()
+    monkeypatch.setattr(options, "all", lambda: dict(options.DEFAULTS, simple=0))
+    assert not simple.solo() and simple.plan_note() == ""

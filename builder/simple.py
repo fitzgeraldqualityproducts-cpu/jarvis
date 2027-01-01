@@ -9,11 +9,19 @@ shot to shot; an action that lasts two seconds is over before anybody has seen i
     movements   one that the test pictures found weak alone (stock.TRIED) is never what a shot stands on
 
 The lists stay what they are and nothing is forbidden for good: what isn't tested yet is tried in practice (tryout.py, stock.py, the exam), and comes into the stories when it reads.
-Option "simple" (on); 0 = stories as before."""
+Option "simple" (on); 0 = stories as before.
+
+MOSTLY GUS ALONE (Connor's pick, 2027-01-01: "1", stories with mostly Gus alone, a second person only when the joke needs one). In the scoreboard run of 2026-12-31 a shot with one
+person came out right 21 times in 59, one with two 10 times in 54, and two shots in five asked for two people. So, while option "solo" is on (and "simple" with it): the storyline and the
+story are told about gus and the thing that goes wrong; ONE other person is the usual most, there where the joke needs them; a storyline with more ranks behind one that is as good
+(SOLO_COST); and a story that is mostly about what others do is sent back once (others(), MOSTLY). Up to two others stay allowed: it is a preference, not a ban."""
 import re
 
 PEOPLE = 3                      # gus and two others
 SHOT_WORDS = 8                  # words in a shot, about (write.SHOT_WORDS without this)
+MOSTLY = 0.6                    # a story with more of its sentences about somebody else than this is sent back
+SOLO_COST = 4                   # what every person past the first other one costs a storyline, in points of its rating (which goes to 50)
+THEM = re.compile(r"\b(?:s?he|her|hers|him|his|they|them|their|every(?:one|body)|some(?:one|body))\b", re.I)      # the teller is "you": a third person in a sentence is somebody else
 CALLED = {"neighbor": r"neighbou?rs?", "cop": r"cops?|police(?:man|woman| officer)?|officers?", "worker": r"workers?|builders?|plumbers?|handym[ae]n|contractors?", "mailman": r"mailm[ae]n|postm[ae]n|mail carrier",
           "wife": r"wife|bride", "boss": r"boss", "brother": r"brother", "astronaut": r"astronauts?"}
 
@@ -21,6 +29,11 @@ CALLED = {"neighbor": r"neighbou?rs?", "cop": r"cops?|police(?:man|woman| office
 def on():
     from builder import options
     return bool(options.all().get("simple", 1))
+
+
+def solo():
+    from builder import options
+    return on() and bool(options.all().get("solo", 1))
 
 
 def shot_words(usual):
@@ -52,7 +65,24 @@ def story_problems(text):
     if len(who) + 1 > PEOPLE:
         return [f"it has {len(who)} people besides you ({', '.join(who)}); at most {PEOPLE - 1}. Every person more is one more thing that goes wrong in the pictures: give what the others do "
                 f"to the {PEOPLE - 1} who matter most, so that the same two keep making it worse"]
+    theirs, all_ = others(text)
+    if solo() and all_ >= 8 and theirs > MOSTLY * all_:
+        return [f"{theirs} of its {all_} sentences are about what somebody else does or says. Tell it about YOU and the thing that goes wrong: what it does to you, what you try, how that makes it worse. "
+                "The other person comes in only for the moments the joke can't do without them, and is gone again; about one sentence in three at most"]
     return []
+
+
+def others(text):
+    """(sentences about somebody else, sentences): how much of a story isn't gus alone."""
+    sents = [t for t in re.split(r"(?<=[.!?])\s+", text or "") if t.strip()]
+    return sum(1 for t in sents if THEM.search(t) or people(t)), len(sents)
+
+
+def cost(line):
+    """What a storyline loses in the ranking for the people it needs past the first other one (0 when "solo" is off)."""
+    if not solo():
+        return 0
+    return SOLO_COST * max(0, len(people(" ".join(str(line.get(k) or "") for k in ("joke", "opening", "ending", "last_line")) + " " + " ".join(line.get("steps") or []))) - 1)
 
 
 def crowded(line):
@@ -95,9 +125,18 @@ STORY = (f"\nKEEP IT SMALL ENOUGH TO DRAW WELL: you and at most {PEOPLE - 1} oth
          "for about three seconds): not three things somebody does in one breath.\n")
 
 
+SOLO_PLAN = ("MOSTLY GUS ALONE (the owner's rule, 2027-01-01; it beats \"more people\" above): the storyline is gus and the thing that goes wrong. Most steps are gus by himself with it: it grows, "
+             "sticks, follows him, breaks, buries him, and each fix of his makes it worse. \"Worse every time\" means more damage, a bigger thing, more to lose; not more people. ONE other person "
+             "is the usual most, and only in the steps where the joke can't work without them (somebody has to see it, cause it or be hit by it); a second one only when the ending needs them. "
+             "A storyline with gus alone, or with one other person, is preferred over an equally funny one with two.\n")
+SOLO_STORY = ("MOSTLY YOU ALONE (the owner's rule; it beats the shape above where they differ): the story is you and the thing that goes wrong. About two sentences in three are you by yourself with "
+              "it: what it does to you, what you try, how that makes it worse. Somebody else comes in only where the joke can't do without them, does the one thing it needs, and is out of the "
+              "story again until they are needed; they don't stand around, follow you or comment. One other person is the usual most.\n")
+
+
 def plan_note():
-    return PLAN if on() else ""
+    return PLAN + (SOLO_PLAN if solo() else "") if on() else ""
 
 
 def story_note():
-    return STORY if on() else ""
+    return STORY + (SOLO_STORY if solo() else "") if on() else ""
