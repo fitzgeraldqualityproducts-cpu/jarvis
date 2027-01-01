@@ -1391,6 +1391,7 @@ def buries(x):
 def crack_seen(S, order, shot):
     """The crack and who stands by it: on one side of it, startled, with the whole run of it in the picture."""
     from builder import action
+    S.see += [(*S.at(w), 2.3 * S.h(w)) for w, c in S.cast.items() if (c.get("body") or {}).get("fume")]      # the smoke over a head that boils is the joke
     how = shot.get("cracks")
     if not how or not S.wall or S.wall["kind"] != "wall":
         return

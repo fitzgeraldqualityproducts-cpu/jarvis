@@ -12,17 +12,21 @@ import copy
 import re
 
 STATES = {"shiver": "freezing: shoulders up, arms close to the body, all of them trembles, lips and nose turn blue", "sweat": "drops run down a red face", "wet": "soaked, water drips off them",
-          "tremble": "shakes with fear or strain", "sob": "the shoulders jerk with every sob"}
+          "tremble": "shakes with fear or strain", "sob": "the shoulders jerk with every sob",
+          "fume": "boils with rage: a dark red face, and smoke rises from the top of the head"}
 LATER = .55                     # as strong as this in the shots after the one that tells of it: it's still there, and it isn't the joke any more
 AGAINST = {"shiver": "sweat", "sweat": "shiver"}
-KEPT = ("shiver", "sweat", "wet")                                   # goes on into the next scene; the others end with the moment
+KEPT = ("shiver", "sweat", "wet", "fume")                                   # goes on into the next scene; the others end with the moment
 SAYS = {k: re.compile(v, re.I) for k, v in {
     "shiver": r"\bshiver\w*|\bteeth (?:\w+ )?(?:chatter|rattl|clack)\w*|\bblue (?:\w+ )?lips\b|\blips (?:\w+ ){0,2}blue\b|\bfrostbit\w*|\bfreez(?:ing|es?) (?:to death|your|his|her)\b|"
               r"\b(?:you're|you are|he's|he is|she's|she is|gus is)(?: \w+){0,2} (?:freezing|frozen(?! (?:on|in (?:place|shock|fear|terror|panic|horror)|with|stiff|mid|to the)\b)|cold)\b(?! (?:people|water|rain|bath|air|street|january|snow|pizza|food|fish))",
     "sweat": r"\b(?:sweats|sweating|sweaty|drenched in sweat|overheat\w*|burning up)\b", "wet": r"\b(?:soaked|soaking|drenched|dripping(?: wet)?)\b",
-    "tremble": r"\b(?:trembl\w*|quiver\w*|shak(?:es|ing) (?:with|in) (?:fear|rage|terror)|knees (?:\w+ )?(?:knock|buckl|shak)\w*)\b", "sob": r"\b(?:sob|sobs|sobbing|bawl\w*|weep\w*|in tears)\b"}.items()}
+    "tremble": r"\b(?:trembl\w*|quiver\w*|shak(?:es|ing) (?:with|in) (?:fear|rage|terror)|knees (?:\w+ )?(?:knock|buckl|shak)\w*)\b", "sob": r"\b(?:sob|sobs|sobbing|bawl\w*|weep\w*|in tears)\b",
+    "fume": r"\b(?:head|hair|ears?|scalp) (?:\w+ ){0,3}(?:smok|steam|fum)(?:es?|ing|s)\b|\b(?:smoke|steam) (?:\w+ ){0,4}(?:off|from|out of|of) (?:the top of )?(?:your|his|her|gus's) (?:\w+ )?(?:head|hair|ears?|scalp)\b|"
+            r"\b(?:smoking|steaming) (?:head|hair|ears)\b"}.items()}
 ENDS = {"shiver": re.compile(r"\bwarm(?:s|ed|ing)? (?:\w+ )?(?:up|again)\b|\bfinally warm\b|\bthaw\w*|\bhot (?:bath|shower|chocolate|cocoa)\b|\bby the fire\b", re.I), "sweat": re.compile(r"\bcool(?:s|ed)? (?:down|off)\b", re.I),
-        "wet": re.compile(r"\b(?:dries|dried|dry again|towel\w*)\b", re.I)}
+        "wet": re.compile(r"\b(?:dries|dried|dry again|towel\w*)\b", re.I),
+        "fume": re.compile(r"\b(?:cools?|cooled|calms?|calmed) (?:\w+ )?(?:down|off)\b|\b(?:smoke|steam) (?:stops|is gone|clears)\b", re.I)}
 COLD = re.compile(r"\b(?:cold|freez\w*|froze\w*|ice|icy|snow\w*|frost\w*|chill\w*|winter|january|december|heating|heater|thermostat|fridge|freezer|degrees|blankets?|coat)\b", re.I)
 GETS_UP = re.compile(r"\b(?:stand\w*|stood|gets? up|got up|jump\w*|leap\w*|r[ua]n\w*|walk\w*|ris(?:e|es)|rose|go|goes|went|storm\w*|leav\w*|left|chas\w*)\b", re.I)
 KNEELS = re.compile(r"(?<!bouncing )(?<!bounces )(?<!bounce )(?<!wobbles )(?<!wobbling )(?<!hopping )\b(?:on|to|onto) (?P<whose>your|his|her|their|both) (?:hands and )?knees\b", re.I)

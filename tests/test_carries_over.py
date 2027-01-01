@@ -1163,3 +1163,15 @@ def test_who_sat_on_the_floor_sits_there_already_and_is_pointed_at():
     assert sat == [None, True, None]
     o = drawn(b, "basement")
     assert who(o, "wife")["does"] == "sit" and who(o, "wife")["sat"] and who(o, "gus")["beats"]["L"][-1][1]["w"][0] > who(o, "gus")["beats"]["root"][-1][1]
+
+
+# ------------------------------------------------------------------------------------------ cartoon 82
+def test_smoke_comes_off_an_angry_head_until_he_calms_down():
+    from builder import bodies
+    rows = carry(*(shot(say, [person("gus")], "smiles stiffly") for say in ("Your head starts to smoke.", "I'm fine!", "Then you calm down.")))
+    assert [(x["cast"][0].get("body") or {}).get("fume") for x in rows] == [1.0, bodies.LATER, None]
+    o = drawn(rows[0], "living_room")
+    assert who(o, "gus")["body"]["fume"] == 1.0
+    for say in ("You smoke a turkey.", "Smoke comes out of the oven.", "Steam comes off the soup."):
+        assert not carry(shot(say, [person("gus")], "stands there"))[0]["cast"][0].get("body"), say
+    assert "fume" in bodies.menu() and bodies.tidy(["fume"]) == ["fume"]
