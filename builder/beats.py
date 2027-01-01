@@ -247,6 +247,16 @@ def important(comedy):
     return sorted(list(dict.fromkeys(n for n in [*first, *reversed(comedy.get("escalation") or [])] if n))[:simple.big(BIG)])      # a short cartoon has fewer (simple.big)
 
 
+def few(story):
+    """The line that tells how many beats a short cartoon has ("" at the usual length). The first two short cartoons (81, 82) were cut into 24 and 23 beats of six words, ten of them of 3 to 5 words: a second each, nothing to see."""
+    from builder import simple
+    if not simple.short():
+        return ""
+    n = max(8, round(len(str(story).split()) / simple.SHOT_WORDS))
+    return (f"\nTHIS IS A SHORT CARTOON: about {n} beats, never more than {n + 2}. Here most beats are 6 to 12 words. A reaction, a blurt or an afterthought of a few words (\"Silence.\", \"and you freeze\", \"holy shit\") "
+            "is no beat of its own: it stays in the beat it answers, as that beat's \"end\" and face. Two important actions are still never in one beat.\n")
+
+
 def plan(video_id, story, moments=(), beat=lambda s: None, model=None):
     """The beats of a story, or None. moments = the actions that were checked before the voice (drawable.py): they are how those parts look."""
     from studio.jobs import Interrupted
@@ -260,7 +270,7 @@ def plan(video_id, story, moments=(), beat=lambda s: None, model=None):
     keys = ("words", "place", "who", "do", "does", "what", "to", "with", "ends")
     known = "\nTried out already, so these parts are shown exactly like this:\n" + "\n".join(json.dumps({k: m[k] for k in keys if m.get(k)}) for m in moments if m.get("do")) + "\n" if any(m.get("do") for m in moments) else ""
     try:
-        got = tidy(ask.data(PROMPT.format(story=story, names=stage.names(), moments=known), "what has to be seen", model=model), story)
+        got = tidy(ask.data(PROMPT.format(story=story, names=stage.names(), moments=known + few(story)), "what has to be seen", model=model), story)
     except Interrupted:
         raise
     except Exception as e:                                          # the pictures can be planned without it
