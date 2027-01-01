@@ -428,7 +428,7 @@ def ideas(project_id):
     """Adds new ideas to the project's list; returns how many. One that can't do without something that can't be drawn never gets on the list."""
     p = db.project(project_id)
     used = [r["title"] for r in db.q("SELECT title FROM ideas WHERE project_id=? ORDER BY id DESC LIMIT 200", project_id)]
-    ans = ask.data(IDEA_PROMPT.format(channel=concept.text(p), brief=blueprint.brief(p["blueprint"]), n=IDEAS, subject=p["blueprint"]["subject"] or "unknown", menu=stage.menu(new=True),
+    ans = ask.data(IDEA_PROMPT.format(channel=concept.text(p), brief=blueprint.brief(p["blueprint"]), n=IDEAS, subject=p["blueprint"]["subject"] or "unknown", menu=stage.menu(new=True) + simple.idea_note(),
                                       learned=_learned(p), used="; ".join(used) or "nothing yet", taken=_taken(project_id, 0) + not_shown(project_id)), "ideas")
     n, out = 0, []
     for i in (ans.get("ideas") if isinstance(ans, dict) else None) or []:
@@ -469,7 +469,7 @@ def rate(project_id):
     if not rows:
         return 0
     used = [r["title"] for r in db.q("SELECT title FROM ideas WHERE project_id=? AND status<>'new' ORDER BY id DESC LIMIT 200", project_id)]
-    ans = ask.data(RATE_PROMPT.format(channel=concept.text(p), menu=stage.menu(new=True), taken=_taken(project_id, 0) + "\n- other used ideas: " + ("; ".join(used) or "none") + not_shown(project_id),
+    ans = ask.data(RATE_PROMPT.format(channel=concept.text(p), menu=stage.menu(new=True) + simple.rate_note(), taken=_taken(project_id, 0) + "\n- other used ideas: " + ("; ".join(used) or "none") + not_shown(project_id),
                                       ideas="\n".join(json.dumps({k: r[k] for k in ("id", "title", "hook", "angle", "category")}) for r in rows)), "idea rating", model=MODEL)
     got = {}
     for x in (ans.get("ideas") if isinstance(ans, dict) and isinstance(ans.get("ideas"), list) else []):
@@ -499,7 +499,7 @@ def waiting(project_id):
     last = {r["category"]: r["m"] for r in db.q("SELECT category, MAX(video_id) m FROM ideas WHERE project_id=? AND "
                                                 "video_id IS NOT NULL GROUP BY category", project_id)}
     newest = max(last, key=last.get) if last else None
-    return sorted(rows, key=lambda r: ((r["category"] == newest) - (IDEA_PASS if r["rating"] is None else r["rating"]), last.get(r["category"], 0), r["id"]))
+    return sorted(rows, key=lambda r: ((r["category"] == newest) - (IDEA_PASS if r["rating"] is None else r["rating"]) + simple.idea_cost(r), last.get(r["category"], 0), r["id"]))      # fewer people first (simple.idea_cost)
 
 
 class Dropped(Permanent):
