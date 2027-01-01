@@ -43,6 +43,17 @@ def displaced(world, held, shot, who):
         shot.setdefault("slips", []).append(f"{who} has no hand left for the {kind}, so it lies on the ground though the words never put it down")
 
 
+HANDS = re.compile(r"\bwav(?:es?|ing)\b|\bforehead\b|\bpoints?\b|\bshrugs?\b|\bboth (?:\w+ )?(?:arms|hands|palms|fists)\b|\bhis (?:arms|hands) (?:up|out|wide|thrown)\b|\b(?:lifts?|hoists?|heaves?) (?:the|a|an)\b", re.I)
+
+
+def needs_hands(shot, kind):
+    """What the words have them do takes the hands, they don't name what is in them, and that fills both arms: it's laid down first."""
+    from builder import action
+    deed = str(shot.get("deed") or "")
+    told = f"{shot.get('say') or ''} {deed} {shot.get('touch') or ''}"
+    return bool(HANDS.search(deed)) and action.can(kind) and not action.relations.material(kind) and action.size(kind)[0] > action.BOTH and not re.search(rf"\b{re.escape(kind.split()[-1])}", told, re.I)
+
+
 def _x(place, spot):
     from builder import stage
     try:

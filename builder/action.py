@@ -833,6 +833,10 @@ def carry(scenes):
                 if held and held["kind"] in aimed.LUGGAGE and not c["holds"] and held["kind"] not in touched and c["who"] == x.get("doer") and aimed.sets_down(x, held["kind"]):      # beside them, while both hands do the talking (scoreboard 3, cartoon 38, shots 42 to 44)
                     held.update(held=None, on=None, spot="floor", place=place)
                     held = None
+                if held and not c["holds"] and c["who"] == x.get("doer") and held["kind"] not in touched and carryon.needs_hands(x, held["kind"]):      # a pillow stayed in his arms while he waved, smacked his forehead and lifted a table (cartoon 74, shots 16, 30 and 31)
+                    on_bed = any(w["kind"] == "bed" and w["place"] == place for w in world.values()) and re.search(r"\bbed\b", f"{x.get('deed') or ''} {x.get('touch') or ''}", re.I)
+                    held.update(held=None, on="bed" if on_bed else None, spot=None if on_bed else "floor", place=place)
+                    held = None
                 if held and not c["holds"]:
                     if (x.get("put_by") or {}).get(c["who"]) == held["kind"] and held["kind"] not in touched:
                         carryon.displaced(world, held, x, c["who"])
@@ -1076,7 +1080,7 @@ def _after(a, world, pose, place, here):
         _entry(world, what, place, held=None, on=None, spot=None, in_wall=False)
     elif do == "land on":
         _entry(world, what, place, held=None, on=None, spot="floor")
-        if size(what)[2] * size(what)[0] > BURIES:
+        if size(what)[2] * size(what)[0] > BURIES or IN_TWO.search(a.get("ends") or ""):
             for w in world.values():                                # thrown out of their hands, unless it split in two around them
                 if w.get("held") == to and not IN_TWO.search(a.get("ends") or ""):
                     w.update(held=None, spot="right")
@@ -1334,7 +1338,7 @@ def _add(S, w, spots, place):
         if w.get("left", 1) < 1:
             o["left"] = w["left"]
         if w.get("flat"):
-            o["flat"] = True
+            o["squashed"] = True
     if w.get("state") == "broken":
         o["broken"] = True
     if w.get("state") == "tipped":
@@ -1672,6 +1676,9 @@ def direct(order, shot, seconds, spots, place):
     for w in list(S.objects.values()):
         w["events"].sort(key=lambda e: e["t"])
         w.pop("fresh", None)
+    for who, c in S.cast.items():
+        if "fall" in (c.get("does"), (c.get("next") or [None])[0]) and not any(a.get("who") == who and (a.get("own") or a.get("aim")) for a in acts):
+            c["rests"] = True
     _apart(S, doing)
     if "bed" in S.objects:
         lying = _abed(S)
@@ -2093,7 +2100,7 @@ def pick_up(S, a, t, end, place):
             o["at"], o["rot"] = [round(x, 3), round(y - .02, 3), .565 + (.02 if size(kind)[3] == 0 else 0)], [-1.3 if kind == "notice" else 0, 0, 0]
         else:
             o["at"] = [round(x, 3), round(y, 3), o["at"][2]]
-    high = size(kind)[2] < .9 and _grip(S, who, kind, "R")[0] == "both" and bool(OVERHEAD.search(f"{S.shot.get('say') or ''} {S.shot.get('joke') or ''}"))
+    high = size(kind)[2] < .9 and _grip(S, who, kind, "R")[0] == "both" and bool(OVERHEAD.search(f"{S.shot.get('say') or ''} {S.shot.get('joke') or ''} {S.shot.get('deed') or ''} {S.shot.get('touch') or ''}"))
     plan = fit([("wait", .2, 0, True), ("take", 1.0, .6, False), ("up", .6, .4, False)] if high else [("wait", .2, 0, True), ("take", 1.25, .7, False)], end - t, None if high else _word(S, a, t, end))
     _take(S, who, kind, t + plan["take"][0], t + plan["take"][1], place)
     done = t + plan["take"][1]
@@ -2948,6 +2955,8 @@ def lie_in_bed(S, a, t, end, place):
     x, y, z = base
     S.keys.append(((x - .8, y - .1, z + .68), S.n * .5))            # the face, never under the caption
     S.see += [(x - 1.1, y, z + .1), (x + 1.1, y, z + .1), (x - .8, y, z + 1.0), (x - .8, y - .2, z + .6)]
+    if any(q["kind"] == "clock" for q in S.shot["things"]):          # beside the headboard (stage.build)
+        S.see += [(x - 1.55, y, z + .55), (x - 1.55, y, z + 1.15)]
     for w, o in S.cast.items():                                     # whoever is there too stands behind the bed, where they hide nobody
         if w != who and not o.get("bed") and "beats" not in o and w not in S.rides and w not in S.floor:
             k = len([q for q in S.cast.values() if q.get("by_bed")])
@@ -2997,11 +3006,16 @@ def _told_to_lie(shot, who):
     return re.search(rf"\b{who}\b[^.,]{{0,30}}\b(?:lies|lying|stretched out|flat on (?:his|her) back)\b|\b{who}'s back (?:flat )?on\b", ". ".join(str(shot.get(k) or "") for k in ("deed", "touch", "shows")), re.I) is not None
 
 
+POINTS_AT = re.compile(r"\bpoints?\b", re.I)
+SITS_DOWN = re.compile(r"\b(?:sits?|flops?|drops?|plops?|climbs?|gets?|jumps?) (?:\w+ )?(?:down|onto|into|in) ", re.I)
+UPRIGHT = re.compile(r"\b(?:sits?|shoots?|bolts?|jerks?|springs?) (?:\w+ )?(?:bolt )?(?:upright|up)\b|\bwakes?\b", re.I)
 SINKS = re.compile(r"\b(?:sinks?|sank|slumps?|slumped|slouch\w*|slides?|slid) (?:\w+ ){0,2}(?:down|back|deep\w*|low\w*)\b", re.I)      # in the seat they sit in already
 
 
 def sit(S, a, t, end, place):
     who, to, do = a["who"], a["to"], a["do"]
+    if do == "lie" and to == "bed" and any(q["do"] in ("clutch", "offer") and q.get("who") == who and not q.get("kept") for q in S.shot.get("action") or []):
+        do = "sit"                                                  # both arms round something: sat up in it, he stood through the mattress (cartoon 74, shots 15 and 29)
     if do == "lie" and to == "bed" and to in S.objects:
         return lie_in_bed(S, a, t, end, place)
     if to in VEHICLES and do == "sit" and moves.in_car(S, a, t, end):      # in it, not on its roof
@@ -3033,7 +3047,20 @@ def sit(S, a, t, end, place):
                 q["at"] = [round(base[0] + w * .36, 3), round(base[1] - d / 2 - .34, 3)]
                 q["turn"] = -40
                 S.see.append((*q["at"], 1.7 * S.h(o)))
-    if a.get("kept") or end - t < .7 or bed and not LIES_DOWN.search(f"{S.shot.get('deed') or ''}. {S.shot.get('say') or ''}"):
+    there = to == "bed" and kind == "sit" and to in S.objects and abs(S.at(who)[0] - base[0]) < 1.05 and abs(S.at(who)[1] - base[1]) < .5
+    if to == "bed" and kind == "sit" and to in S.objects:            # nobody else stands in the mattress (cartoon 74, shots 16 and 17)
+        for o, q in S.cast.items():
+            if o != who and not {"root", "seat", "ride"} & set(q.get("beats") or {}) and not q.get("bed") and abs(q["at"][0] - base[0]) < 1.25 and abs(q["at"][1] - base[1]) < .85:
+                far = base[0] + 1.4 < 1.75                          # past its foot end, where they hide nobody
+                q["at"], q["turn"] = [round(base[0] + (1.4 if far else -1.15), 3), round(base[1] - (.35 if far else .95), 3)], -62 if far else 62
+                S.see.append((*q["at"], 1.75 * S.h(o)))
+    if there and not SITS_DOWN.search(str(S.shot.get("deed") or "")):      # the plan put them in the middle of it, and they stood there up to the knees in the blanket first (cartoon 74, shots 20 and 23)
+        b["root"], when = [[0, *front, turn]], 0
+        if UPRIGHT.search(str(S.shot.get("deed") or "")):
+            go = round(max(.3, S.n * .28), 3)
+            b["lean"] = [[0, -1.2], [go, -1.2], [round(go + .16, 3), .16], [round(go + .34, 3), 0]]
+            S.see.append((at[0], at[1] + .5, at[2] + .4))
+    elif a.get("kept") or end - t < .7 or bed and not LIES_DOWN.search(f"{S.shot.get('deed') or ''}. {S.shot.get('say') or ''}"):
         b["root"], when = [[0, *front, turn]], 0
     else:
         plan = fit([("go", .5, .1, True), ("down", .5, .45, False), ("rest", .4, .2, False)], end - t, _word(S, a, t, end - .1))
@@ -3390,13 +3417,23 @@ def _splits(shot, a):
 def _in_two(S, a, at, x, y, o, to, kind):
     """It comes down on their head and cracks in half: the halves fall to both sides, and they sit between them, with what they held still in their arms."""
     kept, wide = a.get("kept"), size(kind)[0] * o["size"]
+    if S.has.get(to) == kind:                                       # he brought it down himself: it isn't in his hands any more
+        S.has.pop(to)
+        (S.cast[to].get("holds") or {}).pop(kind, None)
+        o["events"] = []
+        for s in "RL":
+            S.beats(to).pop(s, None)
     c, b = S.cast[to], S.beats(to)
     b["root"] = [[0, x, y, 0]]
     b["seat"] = {"at": [round(x, 3), round(y - .1, 3), .03], "kind": "sit", "t": round(max(0, at - .02), 3), "quick": .12}
     c["does"], back = "stand", round(y + .12, 3)
     if kept:
         S.event(kind, 0, "drive", path=[[0, x, back, 0, 0], [S.n + .1, x, back, 0, 0]])
-        S.event(kind, .001, "split")
+        S.event(kind, -9, "split")                                  # long done: the splinters flew again in every shot after it
+        if POINTS_AT.search(str(S.shot.get("deed") or "")):         # from between the halves, at what the words are about
+            goal = next((q["at"] for q in (*S.objects.values(), *getattr(S, "props", [])) if q["kind"] != kind and q["at"][1] > y + .5 and q["kind"] != "bed"), [-.3, WALL_Y, 1.6])
+            k = -1 if goal[0] <= x else 1
+            S.hand(to, "R" if k < 0 else "L", (.15, None), (.45, _b(k * .6, .05, 1.62)), (S.n, _b(k * .6, .05, 1.64)))
     else:
         o["at"] = [round(x, 3), back, 3.6]
         S.event(kind, 0, "drive", sharp=True, path=[[0, x, back, 3.9, 0], [round(max(.02, at - .34), 3), x, back, 3.7, .1], [round(at, 3), x, back, .75, 0], [round(at + .12, 3), x, back, 0, 0], [S.n + .1, x, back, 0, 0]])
@@ -3442,6 +3479,8 @@ def land_on(S, a, t, end, place):
         S.see += [(x - .35, y, 1.72 * S.h(to)), (x + .35, y, .9)] + ([tuple(o["at"])] if machine else [])
         S.keys.append(((x, y - .3, 1.4 * S.h(to)), at))
         return
+    if _splits(S.shot, a):                                          # a table isn't tall enough to bury anybody, and it bounced off his head in one piece (cartoon 74, shot 33)
+        return _in_two(S, a, at, x, y, o, to, kind)
     if not big:                                                     # bounces off the head
         c["at"] = [round(x, 3), round(y, 3)]
         top = 1.72 * S.h(to)
@@ -3454,8 +3493,6 @@ def land_on(S, a, t, end, place):
         S.contacts.append({"t": round(at, 3), "who": to, "with": "seat", "what": kind, "at": None, "own": True})
         S.see += [(x - .3, y, top + .35), (x + .6, y, .05)]
         return
-    if _splits(S.shot, a):
-        return _in_two(S, a, at, x, y, o, to, kind)
     b = S.beats(to)
     b["root"] = [[0, x, y, 0]]
     hip = (x, y + .3, .17)
@@ -3972,6 +4009,10 @@ def _camera(S, order, shot, acts, place):
 
 
 # ------------------------------------------------------------------------------------------ in words, and checked
+OWN_ACTS = {"up": "holds a hand up with the finger or fingers shown", "high": "holds up high what is in the hand", "wave": "waves", "palm": "holds out an open palm", "stop": "holds up a flat hand: stop", "thumb": "holds out a thumb",
+            "finger": "holds out a finger", "me": "points at themselves", "at": "points straight at the other one", "shrug": "shrugs"}
+
+
 def plan(shot):
     """[{"before", "action", "after"}] in plain words: what a viewer has to see in this shot."""
     out = []
@@ -3982,6 +4023,10 @@ def plan(shot):
             continue
         if a.get("kept"):
             out.append({"still": f"{a['to']} is still under the {a['what']}" if a["do"] == "land on" else f"{a['who']} is still {'leaning out of' if a['do'] == 'lean out' else 'stuck in' if a['do'] == 'get stuck' else 'in' if a['to'] == 'bathtub' else 'on'} the {a['to']}"})
+            continue
+        if a.get("own") in OWN_ACTS:                                 # a finger held up was told to whoever looked at the picture as "taps their own chest", and then it was missing (cartoons 72 to 74)
+            line = f"{a['who']} {OWN_ACTS[a['own']]}"
+            out.append({"action": line, "after": line})
             continue
         said, was, what, to = moves.verb(a["do"])[1], a.get("from") or {}, a.get("what"), a.get("to")
         first = was.get(what) or was.get(to) or {}

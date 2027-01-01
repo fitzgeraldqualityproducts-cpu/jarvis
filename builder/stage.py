@@ -1022,6 +1022,11 @@ def _order(shot, place, night, seconds, out, seed=0):
         if c.get("dressed"):                                        # wound in toilet paper since an earlier shot
             color, shade = relations.MATERIALS[c["dressed"]]
             p["wraps"] = [{"kind": c["dressed"], "color": color, "shade": shade, **({"tight": True} if c.get("snug") else {})}]
+        if c["spot"] == "water cooler" and not c.get("on"):         # beside it and not inside it: he hid the thing he came for (cartoon 74, shots 7 and 19)
+            p["at"] = [round(x + .5, 3), round(y - .88, 3)]
+            p["turn"] = -40
+            if c["does"] in GOES and not c.get("next") and seconds > .9:      # he gets there
+                p["next"] = ["stand", round(seconds * .62, 2)]
         r = relations.bulge(c.get("belly"))
         if r:                                                       # a dog up the hoodie: a big belly, seen from the side
             p["bump"] = {"r": r, "alive": bool(relations.ALIVE.search(c["belly"]))}
@@ -1134,6 +1139,7 @@ def _order(shot, place, night, seconds, out, seed=0):
             k = 1 if b["at"][0] >= a["at"][0] else -1
             b["at"] = [round(a["at"][0] + k * .74, 3), a["at"][1]]
             a["turn"], b["turn"] = k * 58, -k * 58
+    extra = []
     for t in shot["things"]:
         spot = spots[t["spot"]]
         machine = t["kind"] == "printer" or any(o["kind"] == "printer" and o["spot"] == t["spot"] for o in shot["things"])
@@ -1155,6 +1161,13 @@ def _order(shot, place, night, seconds, out, seed=0):
             p["size"] = max(1.7, p["size"])                         # the thing it's about, not a speck on the road
         if t["kind"] == "clock" and t["spot"] == "wall" and "table" in spots and place == "living_room":      # the back wall is all window there: it hung in the sky (cartoon 55, shot 10)
             p["at"], p["size"] = [*spots["table"][:2], round(spots["table"][2] + .01, 3)], max(1.2, p["size"])
+            bed = next((spots.get(b["spot"]) for b in (*shot["things"], *(shot.get("world") or [])) if b["kind"] == "bed"), None)
+            if bed and abs(bed[0] - p["at"][0]) < 1.2:              # beside the bed and not inside it (cartoon 74, shot 28)
+                p["at"], p["size"] = [round(bed[0] - 1.34, 3), round(bed[1] - .05, 3), .565], 1.4
+                extra.append({"kind": "stool", "at": [p["at"][0], p["at"][1], 0], "size": 1.0, "seed": 1, "color": "", "start": 0})
+        elif t["kind"] == "clock" and t["spot"] == "wall" and place == "office" and cast:      # half a metre behind his hip, and nobody knew what it was (cartoon 74, shot 2)
+            desk = spots["left desk" if cast[0]["at"][0] <= 0 else "right desk"]
+            p["at"], p["size"] = [round(desk[0] + (.2 if desk[0] < 0 else -.2), 3), round(desk[1] - .2, 3), desk[2]], 1.5
         if t["kind"] == "printer":                                  # as big as a person it would hide everybody
             _printer(p, t, cast)
         elif t["kind"] == "paper" and machine and spot[2] < .7:     # a page coming out of the printer's top, big enough to read
@@ -1197,6 +1210,7 @@ def _order(shot, place, night, seconds, out, seed=0):
         if t["enters"]:
             p[t["enters"]] = True if t["enters"] in ("drops", "pops", "escapes") else (-7.0 if spot[0] < 0 else 7.0)
         props.append(p)
+    props += extra
     lies = next((p for p in props if p["kind"] == "bed"), None)
     if lies and not any(p.get("bed") for p in cast):                # nobody under the blanket: it lies flat
         lies["flat"] = True
