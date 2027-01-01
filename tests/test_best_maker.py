@@ -708,3 +708,18 @@ def test_one_thing_has_one_name_in_neighbouring_shots():
     assert far["cast"][0]["holds"] == "pan"
     two = carryon.one_name(plan(shot("pan", "pan"), shot(None, "lasagna pan", "frying pan")))["scenes"][0]["shots"][0]
     assert two["cast"][0]["holds"] == "pan"                                                           # which of two it is, nobody can tell
+
+
+def test_a_short_cartoon_has_one_shot_for_a_short_beat(monkeypatch):
+    """Cartoon 83: 21 beats became 24 shots, three of one beat with the same shrug."""
+    from builder import beats, options
+    shot = lambda say, n, act=None: {"say": say, "beat": n, "cast": [{"who": "gus", "does": "shrug"}], "things": [], "action": [act] if act else [], "sounds": []}      # noqa: E731
+    plan = lambda: {"scenes": [{"place": "living_room", "shots": [shot("Oh my god, she says,", 1), shot("you finally took a bath!", 1, {"who": "wife", "do": "stroke", "to": "gus"}), shot("Fine, let it run,", 2),      # noqa: E731
+                                                                  shot("you're knee-deep, the couch is fucking soup, and that is that,", 2), shot("and you smell nothing!", 3)]}]}
+    monkeypatch.setattr(options, "all", lambda: dict(options.DEFAULTS, short_seconds=45))
+    got = beats.fewer(plan(), {"beats": []})["scenes"][0]["shots"]
+    assert [x["say"] for x in got] == ["Oh my god, she says, you finally took a bath!", "Fine, let it run,", "you're knee-deep, the couch is fucking soup, and that is that,", "and you smell nothing!"]
+    assert got[0]["action"]                                                                           # the picture with the action stays
+    assert "one beat is ONE shot" in beats._split()
+    monkeypatch.setattr(options, "all", lambda: dict(options.DEFAULTS, short_seconds=0))
+    assert len(beats.fewer(plan(), {"beats": []})["scenes"][0]["shots"]) == 5 and "about nine words" in beats._split()
