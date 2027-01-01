@@ -1446,9 +1446,9 @@ def fridge(at, parent=None, rot=(0, 0, 0), color="#e2574c"):
         box(s, at, m, e, bevel=.015)
     box((.68, .02, 1.12), (0, .295, .64), white, e, bevel=0)
     for z in (.36, .7):                                             # two shelves with something on the lower one
-        box((.68, .56, .02), (0, .01, z), white, e, bevel=.004)
+        box((.68, .56, .02), (0, .01, z), white, e, bevel=.004).name = "fridge shelf"
     for x, h, c in ((-.2, .2, "#7cc47e"), (-.02, .14, "#f5a742"), (.17, .22, "#5aa7e0")):
-        tube(.055, h, (x, .05, .37 + h / 2), mat(c, .5), e)
+        tube(.055, h, (x, .05, .37 + h / 2), mat(c, .5), e).name = "fridge food"
     leaf = empty((.38, -.3, 0), e)                                  # the big door, on its hinge
     leaf.name = "fridge door"
     box((.78, .1, 1.25), (-.38, -.02, .64), m, leaf, bevel=.05, seg=5), box((.035, .05, .34), (-.68, -.085, 1.02), chrome, leaf, bevel=.012)
@@ -4220,6 +4220,9 @@ def act_out(x, people, paths, n, leaf):
     made = _maker(kind)((0, 0, 0), None, (0, 0, 0), **({} if kind == "glass" and not x.get("color") else {"wine": x["color"]} if kind == "glass" else kw))
     if kind == "tv" and x.get("bare"):                              # the set itself goes, its cupboard stays where it stands
         for o in [o for o in made.children_recursive if o.parent is made and (o.location.z < .43) == (x["bare"] == "set")]:
+            bpy.data.objects.remove(o)
+    if kind == "fridge" and x.get("bare") == "all":                 # somebody sits where the shelves were
+        for o in [o for o in made.children_recursive if o.name.startswith(("fridge shelf", "fridge food"))]:
             bpy.data.objects.remove(o)
     if x.get("fill") == "ice":
         r = random.Random(3)

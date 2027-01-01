@@ -17,6 +17,7 @@ THROWN_OUT = re.compile(r"\bout (?:of )?(?:the|your|his|her|their) (?:own )?(?:\
 COLLAR = re.compile(r"\b(?:hoodie|hood|collar|shirt|jacket|scruff|neck|ear|back of (?:the|your|his|her))\b", re.I)
 AGAIN = re.compile(r"\bso fast\b|\bagain and again\b|\bover and over\b|\bkeeps? \w+ing\b|\b(?:stamp|hammer|pound|bang)(?:s|ing)\b|\bpumping\b|\bnonstop\b", re.I)
 GLASS = re.compile(r"\b(?:through|at|behind|outside|against|in) (?:the|your|his|her) (?:\w+ )?window\b", re.I)
+SHOVES_OVER = re.compile(r"\b(?:shov\w*|push\w*|slid\w*|wheel\w*) (?:\w+ ){0,5}(?:on ?to|out|outside|across|over to|away|against|through|down|along|aside)\b(?! (?:the |a )?(?:door|window)\b)", re.I)
 SHOVES_IN = re.compile(r"\b(?:shov\w*|push\w*|slid\w*|wheel\w*|haul\w*) (?:\w+ ){0,5}in(?:to|side)?\b", re.I)
 HAND_STAYS = re.compile(r"\b(?:lays?|laid|rests?|puts?|places?) (?:\w+ ){0,3}hands? (?:\w+ ){0,2}on (?:\S+ ){1,2}shoulder|\bhand rests on (?:\S+ ){1,2}shoulder", re.I)
 OPEN_HAND = ("wave", "point", "facepalm", "think", "shrug", "panic", "scream", "cheer", "laugh", "cry", "hips", "nod", "shake head", "gasp", "look around", "victory")
@@ -1575,6 +1576,44 @@ def one_pan(scenes):
                     q["must"] = dict(q["must"], things=list(dict.fromkeys(long if k == short else k for k in q["must"]["things"])))
             pair[1].update(do="feel", what=None, to=long)
     return scenes
+
+
+INTO_FRIDGE = re.compile(r"\b(?:climb|crawl|squeez|hid|sit|sat|curl|step|crouch|cram|jam|wedg|fold|sleep|slept|stuck|lie|lying)\w*\b(?: (?!out\b|on\b|by\b|behind\b)\w+){0,4}? in(?:to|side)?(?: of)? (?:the|your|his|her|their|a) (?:\w+ )?fridge\b|\b(?:get|gets|getting|got) (?:yourself |himself |herself )?in(?:to|side)? (?:the|your|his|her|a) fridge\b", re.I)
+HIM_IN_IT = re.compile(r"\b(?:find|finds|found|sees?|saw|there|gus|you|you're)\b(?: \w+){0,4}? in(?:side)? (?:the fridge|it)\b", re.I)
+IN_FRIDGE = re.compile(r"\bin(?:to|side)?(?: of)? (?:the|your|his|her|their|a) (?:\w+ )?fridge\b", re.I)
+LEAVES_IT = re.compile(r"\b(?:climb|crawl|step|get|got|come|fall|roll|tumbl|jump|pull|drag|haul)\w*\b(?: \w+){0,3}? out\b", re.I)
+
+
+def in_the_fridge(scenes):
+    """"Then you climb in yourself": whoever gets into the fridge sits in it with the knees out, and stays there in every shot of the kitchen until they're out again. Nothing could be ordered for it, so he
+    stood in the middle of the kitchen (looked at before idea 252 was made)."""
+    for s in scenes:
+        who, seen = None, False                                     # seen = the fridge is what this is about
+        for x in s["shots"] if s.get("place") == "kitchen" else ():
+            told, here = f"{x.get('deed') or ''}. {x.get('say') or ''}", [c["who"] for c in x["cast"]]
+            doer = x.get("doer") if x.get("doer") in here else here[0] if here else None
+            opens = next((a.get("who") for a in x.get("action") or [] if a["do"] == "open fridge"), None)
+            if who in here and doer == who and LEAVES_IT.search(told):
+                who = None
+            elif not who and doer and INTO_FRIDGE.search(told) and not any(a["do"] in ("put", "throw", "shove") and a.get("what") for a in x.get("action") or []):
+                who, goes = doer, not re.search(r"\b(?:sit|sat|stuck|sleep|slept|lie|lying|hiding)\w*\b", str(x.get("deed") or ""), re.I)
+                _sits_in_it(x, who, kept=not goes)
+                continue
+            elif not who and opens and HIM_IN_IT.search(told):
+                who = next((w for w in here if w != opens), None)
+            if who in here:
+                _sits_in_it(x, who, kept=True)
+    return scenes
+
+
+def _sits_in_it(x, who, kept):
+    """Their own place in the order: in the fridge. What the hands do there stays."""
+    acts = [a for a in x.get("action") or [] if not (a.get("who") == who and (a["do"] in ("sit", "lie", "hide", "hide behind", "get stuck", "open fridge") or a.get("to") == "fridge"))]
+    x["action"] = [{"who": who, "do": "sit", "what": None, "to": "fridge", "with": None, "ends": "inside", "text": "", "word": "", "by": None, **({"kept": True} if kept else {})}, *acts]
+    for c in x["cast"]:
+        if c["who"] == who and c["does"] in ("walk", "run", "sneak", "crawl", "kneel", "sit", "stand"):
+            c["does"] = "stand"
+    x["things"] = [t for t in x.get("things") or [] if t["kind"] != "fridge"]
 
 
 def on_their_head(S, a, t, end):

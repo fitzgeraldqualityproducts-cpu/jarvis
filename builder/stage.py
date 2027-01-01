@@ -584,7 +584,7 @@ def carry(scenes):
     sooty = set()                                                   # and who is black with soot: it was drawn as orange sauce (cartoon 72, shots 35 to 41)
     dirty = {}                                                      # who is covered in what, until they're washed or it's another day
     from builder import acted, aimed, blocked, lasting, meals, relations
-    scenes = acted.from_above(acted.stinks(acted.one_place(acted.puddles(acted.one_pan(bodies.heads_smoke(copy.deepcopy(scenes)))))))
+    scenes = acted.from_above(acted.stinks(acted.one_place(acted.puddles(acted.in_the_fridge(acted.one_pan(bodies.heads_smoke(copy.deepcopy(scenes))))))))
     for s in relations.one_tv(relations.sliced(_on_the_lawn(_evening(lasting.settled(_apart(relations.one_height(scenes))))))):
         real, had = (left, dirty, held), aside(s)
         if had:                                                     # a memory or a fear: it changes nothing in what comes after

@@ -475,20 +475,34 @@ def rate(project_id):
     for x in (ans.get("ideas") if isinstance(ans, dict) and isinstance(ans.get("ideas"), list) else []):
         try:
             n = sum(min(10.0, max(0.0, float(x["scores"][k]))) for k in IDEA_JUDGED) / len(IDEA_JUDGED)
-            got[int(x["id"])] = (round(n, 1), str(x.get("repeats") or "").strip().lower().strip(".") not in ("", "no", "none", "empty"), _whole(x.get("why"), 120), showable.on() and float(x["scores"]["drawable"]) < IDEA_PASS)
+            got[int(x["id"])] = (round(n, 1), str(x.get("repeats") or "").strip().lower().strip(".") not in ("", "no", "none", "empty"), _whole(x.get("why"), 120), showable.on() and float(x["scores"]["drawable"]) < IDEA_PASS,
+                                 float(x["scores"]["drawable"]))
         except (AttributeError, KeyError, TypeError, ValueError):
             continue
     mine = {r["id"]: r["title"] for r in rows if r["id"] in got}
     if not mine:
         raise Transient("the ideas came back without ratings")
-    best = max(mine, key=lambda i: (not got[i][1], not got[i][3], got[i][0], -i))
-    gone = [i for i in mine if i != best and (got[i][1] or got[i][3] or got[i][0] < IDEA_PASS)]      # a good idea that can't be shown isn't one: the average hid that (cartoon 30, 2026-12-27)
+    by_id = {r["id"]: r for r in rows}
+    crowd = {i for i in mine if simple.crowd(by_id[i])}             # counted here, not only asked of whoever rates: ideas 227 and 228 had four people each and stayed (2027-01-01)
+    best = max(mine, key=lambda i: (not got[i][1], i not in crowd, not got[i][3], got[i][0], -i))
+    gone = [i for i in mine if i != best and (got[i][1] or got[i][3] or got[i][0] < IDEA_PASS or i in crowd)]      # a good idea that can't be shown isn't one: the average hid that (cartoon 30, 2026-12-27)
+    # ... but a batch never ends without a few of the kind that comes out: gus mostly alone with a solid thing. On 2027-01-01 a batch of 14 kept none, seven of them small ideas at "drawable" 5
+    back = sorted((i for i in gone if simple.small(by_id[i]) and not got[i][1] and got[i][4] >= IDEA_PASS - 1 and got[i][0] >= IDEA_PASS - .5), key=lambda i: (-got[i][0], i))
+    back = back[:max(0, simple.KEEP_SMALL - sum(1 for i in mine if i not in gone and simple.small(by_id[i])))]
+    gone = [i for i in gone if i not in back]
+    why = lambda i: "a repeat" if got[i][1] else "too many people" if i in crowd else "can't be shown" if got[i][3] else got[i][0]      # noqa: E731
+    kept = dict(db.get("idea_ratings", {}) or {})
+    kept.update({str(i): {"title": mine[i], "rating": got[i][0], "drawable": got[i][4], "repeat": got[i][1], "why": got[i][2], "people": simple.people(simple.idea_text(by_id[i])), "dropped": why(i) if i in gone else "",
+                          "kept_as_small": i in back} for i in mine})
+    db.put("idea_ratings", dict(sorted(kept.items(), key=lambda r: int(r[0]))[-80:]))      # the score and the reason of every idea, to look up afterwards: the log line holds 600 letters
     with db.transaction():
         for i in mine:
             # a video may have taken an idea while Claude was rating; that one stays used
             db.run("UPDATE ideas SET rating=?, status=? WHERE id=? AND status='new'", got[i][0], "dropped" if i in gone else "new", i)
-    db.log(f"Rated {len(mine)} ideas. Best: \"{mine[best]}\" ({got[best][0]})." + (" Dropped: " + "; ".join(
-        f"\"{mine[i]}\" ({'a repeat' if got[i][1] else "can't be shown" if got[i][3] else got[i][0]})" for i in gone) if gone else ""), project_id)
+    db.log(f"Rated {len(mine)} ideas, {len(mine) - len(gone)} stay. Best: \"{mine[best]}\" ({got[best][0]})." + (f" Kept though rated hard to show, because they are small: {'; '.join(mine[i] for i in back)}." if back else ""), project_id)
+    told = [f"\"{mine[i]}\" ({why(i)})" for i in gone]
+    for n in range(0, len(told), 6):                                # in lines that fit: one line of 14 was cut in the middle
+        db.log("Dropped: " + "; ".join(told[n:n + 6]), project_id)
     return len(mine) - len(gone)
 
 

@@ -1847,6 +1847,7 @@ def direct(order, shot, seconds, spots, place):
     goeson.framed(S, order, shot)
     openhand.framed(S, order, shot)
     blocked.framed(S, order, shot, acts)
+    perform.fridge_seen(S, order, acts)
     return order
 
 
@@ -2529,9 +2530,11 @@ def put(S, a, t, end, place):
     who, kind, to = a["who"], a["what"], a["to"]
     if to in S.cast:
         return put_on(S, a, t, end, place)
-    from builder import having
+    from builder import acted, having
     if to in S.objects and size(kind)[2] < .4 and having.holder(S, who, to) and size(to)[2] < .6:
         return having.into_held(S, a, t, end, place)
+    if to == "fridge" and place == "kitchen" and size(kind)[2] < .6 and acted.IN_FRIDGE.search(acted.told(S.shot)):
+        return perform.into_fridge(S, a, t, end, place)
     wide, deep, high, mid = (v * S.objects[kind]["size"] for v in size(kind))
     was = (a.get("from") or {}).get(kind) or {}
     if (S.objects[kind].get("fresh") or was.get("new") and was.get("spot") == to) and kind not in S.has.values() and who not in S.has and high < .7 and to not in S.objects:
@@ -2793,10 +2796,10 @@ def push(S, a, t, end, place):
     stand = (x + k * (half + .62), y)
     turn = _yaw(stand, (x, y), 88)
     _path(S, who, stand, turn, t, t + plan["load"][0] + .04, .7)
-    slow = to not in S.cast and to not in WALLED and size(to)[2] > 1.2 and "tip" not in a["ends"]          # a fridge doesn't fly off: they lean into it to the end of the shot
+    slow = to not in S.cast and to not in WALLED and "tip" not in a["ends"] and (size(to)[2] > 1.2 or size(to)[0] * size(to)[2] > .9 and to in S.objects and bool(acted.SHOVES_OVER.search(acted.told(S.shot))))          # a couch that goes "onto the lawn" goes there: he bent down at it, and it never moved (story 84); a fridge doesn't fly off: they lean into it to the end of the shot
     stop = max(at + .35, min(end, at + 1.6)) if slow else min(S.n, at + .35)
     far = min(.85, .5 * (stop - at)) + .16 if slow else far
-    if slow and to in S.objects and acted.SHOVES_IN.search(acted.told(S.shot)):      # in from outside the picture, and not half a step
+    if slow and to in S.objects and (acted.SHOVES_IN.search(acted.told(S.shot)) or size(to)[2] <= 1.2):      # in from outside the picture, and not half a step
         far = min(1.45, .95 * (stop - at)) + .16
         x = x + k * far * .6
         S.objects[to]["at"][0] = round(x, 3)
@@ -3143,6 +3146,8 @@ def sit(S, a, t, end, place):
         do = "sit"                                                  # both arms round something: sat up in it, he stood through the mattress (cartoon 74, shots 15 and 29)
     if do == "lie" and to == "bed" and to in S.objects:
         return lie_in_bed(S, a, t, end, place)
+    if to == "fridge" and a.get("ends") == "inside":
+        return perform.in_fridge(S, a, t, end, place)
     if to in VEHICLES and do == "sit" and moves.in_car(S, a, t, end):      # in it, not on its roof
         return
     b = S.beats(who)

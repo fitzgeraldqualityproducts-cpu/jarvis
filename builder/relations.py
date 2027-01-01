@@ -375,11 +375,19 @@ def tucked(acts, cast, world):
 
 
 ON_TOP = re.compile(r"\b(?:on top|onto|on to|up on)\b", re.I)
+STACKS = re.compile(r"\b(?:stack|pil)(?:s|es|ed|ing|e)?\b (?:\w+ ){0,5}(?:up|on|to|high|higher|another|one more|box\w*)\b", re.I)
 
 
 def on_top(acts, x):
     """Something big is picked up and the words say it goes on top: it's put on the other big thing there, not held over the head (story 68: the couch heaved on top of the wall of boxes)."""
-    if not ON_TOP.search(" ".join(str(x.get(k) or "") for k in ("say", "deed", "shows"))):
+    said = " ".join(str(x.get(k) or "") for k in ("say", "deed", "shows"))
+    if STACKS.search(said):                                         # "you stack them to the ceiling": he picked a box up and held it beside the pile (story 84)
+        pile = next((t["kind"] for t in x.get("things") or [] if t["kind"] in ("box wall", "boxes")), None)
+        i = next((i for i, a in enumerate(acts) if a["do"] in ("lift", "pick up", "raise") and "parcel" in (a.get("what"), a.get("to")) and a.get("who")), None)
+        if pile and i is not None and not any(b["do"] == "put" for b in acts):
+            acts[i] = dict(acts[i], do="put", what="parcel", to=pile)
+            return acts
+    if not ON_TOP.search(said):
         return acts
     for i, a in enumerate(acts):
         under = [t["kind"] for t in x.get("things") or [] if t["kind"] in TOPS and t["kind"] != a.get("what")]
