@@ -218,6 +218,10 @@ def tidy(rows, cast, things, place, spots, people, refused=None):
             do, tool, r = "kick", None, dict(r, ends="opens")
         if str(r.get("what") or r.get("to") or "").lower().split()[-1:] == ["sign"] and (do == "plant" or do in ("put", "push", "attach", "press", "hit") and _name(r.get("to")) in perform.OUTSIDE):
             do, what, to, tool = "plant", "sign", None, None        # on its post in the lawn, not a sheet of paper on the ground
+        if do == "plant" and what in ("notice", "paper", "tag") and place not in FURNITURE:      # a board on its post is a sign, whatever it was called: nobody put FOR SALE in her lawn (scoreboard 12, cartoon 38, shot 26)
+            what = "sign"
+        if do == "carry" and what and what not in people and to not in people and can(what):      # a stack of boxes in both arms; "to the middle" is where they end up (scoreboard 12, cartoon 38, shot 10)
+            do, to = "clutch", None
         if to in FLOOR and do in ("feel", "rub", "pat", "wipe", "scratch", "tap", "scrub", "kiss"):
             do = "stroke"
         elif do == "stroke" and to not in FLOOR:
@@ -687,7 +691,7 @@ def carry(scenes):
             labels.back_on(x, world, place)
             x = relations.one_box(relations.one_of_each(relations.dressed(x, wears), world), world)
             relations.whole_again(x, world)
-            x = lasting.own_hands(acted.meant(lasting.stoops(x, bent) if not real else x))
+            x = lasting.own_hands(acted.meant(lasting.stoops(x, bent) if not real else x, place))
             before = prior
             if before:
                 blocked.all_hauled(before, world)
@@ -2872,7 +2876,7 @@ def door(S, a, t, end, place):
         S.wall["open"] = 72                                         # it has to be open to be closed
     deg = 72 if do == "open" else 0
     wide, y = size(to)[0], WALL_Y - .09
-    z = 1.0 if to == "door" else 1.35
+    z = 1.0 if to == "door" else 1.12                              # low on the window: at 1.35 the hand was in front of her own mouth
     point = lambda d: (x - wide / 2 + math.cos(math.radians(d)) * (wide - .1), y + .05 + math.sin(math.radians(d)) * (wide - .1) - .05, z)      # noqa: E731  (the hinge is on the left)
     plan = fit([("go", .5, .1, True), ("reach", .4, .26, False), ("swing", .5 if do != "slam" else .2, .3 if do != "slam" else .16, False), ("after", .5, .25, False)], end - t, _word(S, a, t, end - .25))
     stand, turn = (x + .62, y - .36), -122
@@ -2882,7 +2886,10 @@ def door(S, a, t, end, place):
     # the hand goes with the handle as far as an arm reaches
     far = [d for d in range(0, 73, 6) if math.dist(point(d)[:2], stand) < .72]
     hold = lambda d: _w(*point(min(d, max(far or [0]))))            # noqa: E731
-    S.hand(who, s, (t + plan["reach"][0], None), (a0, hold(was)), (a0 + .05, hold(was)), ((a0 + a1) / 2, hold((was + deg) / 2)), (a1, hold(deg)), (min(S.n, a1 + .3), None))
+    S.hand(who, s, (t + plan["reach"][0], None), (a0, hold(was)), (a0 + .05, hold(was)), ((a0 + a1) / 2, hold((was + deg) / 2)), (a1, hold(deg)), *([(S.n, hold(deg))] if to == "window" and do == "open" else [(min(S.n, a1 + .3), None)]))
+    if to == "window":                                              # both hands, and they stay on it: it opened by itself and her arms hung down (scoreboard 12, cartoon 33, shot 12)
+        sill = _w(x + wide / 2 - .06, WALL_Y - .12, 1.04)
+        S.hand(who, "L", (t + plan["reach"][0], None), (a0, sill), (S.n, sill))
     S.event(to, a0 + .05, "open", was=was, deg=deg, secs=round(a1 - a0 - .05, 3), slam=do == "slam")
     S.touch(a0, who, s, to, at=hold(was)["w"])
     if do == "open" and to == "window" and WINTRY.search(" ".join(str(S.shot.get(k) or "") for k in ("say", "deed", "shows"))):      # the cold comes in with it (scoreboard 4, cartoon 33, shot 11)
@@ -3769,6 +3776,20 @@ def _come_near(S, acts, place):
         c["at"][1] = max(c["at"][1], .35 if seat["kind"] == "tub" else .3)      # as far from the camera as the seat: nearer, and seen from the side, they stood before the face
 
 
+def _on_the_face(S, cam, shot, acts):
+    """What one person does with their face alone is seen from near, and who only stands there is at the edge of it or out of the picture: he screamed in a wide room, buried to the neck (scoreboard 12, cartoon 38, shots 29 and 31)."""
+    who = shot.get("by_face")
+    if who not in S.cast or len(S.cast) < 2 or S.wall or who in S.rides or who in S.floor:
+        return False
+    if any(not a.get("kept") for a in acts) or len((S.cast[who].get("beats") or {}).get("root") or []) > 1 or ((S.cast[who].get("beats") or {}).get("seat") or {}).get("flat"):
+        return False
+    (x, y), top = S.at(who), relations.top(S, who)
+    near = [S.at(w)[0] - x for w in S.cast if w != who and abs(S.at(w)[0] - x) < 1.25]
+    on = x - (.1 if near[0] > 0 else -.1) if len(near) == 1 else x      # a little away from the other one: half a face at the edge is a fault of its own
+    cam.update(alone=who, shot="act", on=[round(on, 3), round(y, 3), round(top - .5, 3)], back=2.45, move="shake" if cam["move"] == "shake" else "push", to=None, side=0, past=None, level=0, angle=max(-12, min(12, cam["angle"])))
+    return True
+
+
 def _camera(S, order, shot, acts, place):
     """A camera that has all of the action in the picture and nothing in front of it. A plan's own close-up is kept when nothing is touched in the shot."""
     cam, fix = order["camera"], shot.get("fix") or {}
@@ -3776,6 +3797,8 @@ def _camera(S, order, shot, acts, place):
         S.above = 1.5 if any(a["do"] == "lay" for a in acts) else .8      # over the rim: from the side it was an empty white tub (scoreboards 1 and 2, cartoon 33)
     pts = [p for p in S.see if p]
     calm_all = acts and all(a.get("kept") for a in acts)
+    if _on_the_face(S, cam, shot, acts):
+        return
     down = [w for w in ((shot.get("must") or {}).get("people") or []) if ((S.cast.get(w) or {}).get("beats") or {}).get("seat")]
     if calm_all and down and len(S.cast) > 1 and cam.get("on") not in down and not S.wall:      # she beams down at him in the tub, and he has to be in it too (scoreboard 7, cartoon 33, shot 26)
         for w, c in S.cast.items():

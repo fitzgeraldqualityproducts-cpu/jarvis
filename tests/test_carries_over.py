@@ -376,3 +376,73 @@ def test_two_people_before_a_door_are_both_in_the_picture():
     xs, cam = [c["at"][0] for c in o["cast"]], o["camera"]
     if o.get("wall"):
         assert cam["shot"] in ("two", "act") and cam["back"] * (3.4 if cam["shot"] == "two" else 1) * .298 > (max(xs) - min(xs)) / 2
+
+
+def test_a_stack_of_boxes_is_carried_in_both_arms():
+    x, = carry(shot("and comes back with twenty boxes.", [person("neighbor", "middle"), person("gus", "left", "gasp")], "carries a towering stack of boxes into the room", "the stack of boxes in both her arms", doer="neighbor", acts=[], things=[{"kind": "boxes", "spot": "middle", "size": 2}]))
+    assert [(a["do"], a["what"]) for a in x["action"]] == [("clutch", "boxes")]
+    o = drawn(x, "living_room")
+    box = next(q for q in o["objects"] if q["kind"] == "boxes")
+    assert box["size"] <= .9 and any(e["do"] == "held" and e["by"] == "neighbor" for e in box["events"])      # twice her size it hid her
+
+
+def test_a_notice_for_the_lawn_is_a_sign_that_gets_planted():
+    x, = carry(shot("and there's a sign on her lawn.", [person("neighbor", "middle", holds="notice")], "pushes the sign into her lawn with both hands", "her hands on the sign, its post in the grass", doer="neighbor", acts=[], things=[{"kind": "notice", "spot": "left", "size": 1.8, "text": "FOR SALE"}]), place="street")
+    assert [(a["do"], a["what"], a["text"]) for a in x["action"]] == [("plant", "sign", "FOR SALE")]
+
+
+def test_money_that_is_held_out_doesnt_fly_away():
+    away = [{"who": "neighbor", "do": "drop", "what": "money", "ends": "flies away"}]
+    x, = carry(shot("Your new house takes every cent she's got,", [person("neighbor", "middle", holds="money")], "holds out all her money with both hands", "the money in both her hands", doer="neighbor", acts=away), place="street")
+    assert not x["action"] and {"R", "L"} <= set(who(drawn(x, "street"), "neighbor")["beats"])
+    x, = carry(shot("and the money flies away.", [person("neighbor", "middle", holds="money")], "holds out the money", doer="neighbor", acts=away), place="street")
+    assert x["action"]
+
+
+def test_looking_round_the_room_is_no_search_in_the_couch():
+    x, = carry(shot("to find out who did it.", [person("wife", "left", "look around"), person("gus", "right", "sit")], "turns her head from one side of the room to the other, searching", doer="wife", acts=[{"who": "wife", "do": "search", "to": "couch", "ends": "shakes"}]))
+    assert not any(a["do"] == "search" for a in x["action"])
+
+
+def test_she_points_at_the_window_and_the_camera_stays_with_her():
+    x, = carry(shot("it's all about the weather.", [person("wife", "left", "present", facing="left")], "sweeps her arm toward the snowy window", doer="wife", acts=[]))
+    assert x["cast"][0]["facing"] == "right" and not x["camera"].get("to") and x["camera"]["move"] == "still"
+
+
+def test_both_hands_stay_on_the_window_she_opens():
+    x, = carry(shot("Then she opens the window for you,", [person("wife", "middle")], "pushes the window wide open with both hands", "both her hands on the window", doer="wife", acts=[{"who": "wife", "do": "open", "to": "window"}]))
+    b = who(drawn(x, "living_room"), "wife")["beats"]
+    assert b["R"][-1][1] and b["L"][-1][1]
+
+
+def test_hands_reach_the_mouth_of_somebody_on_their_knees():
+    def high(does):
+        x, = carry(shot("You can't scream,", [person("gus", "middle", does)], "clamps both hands over his mouth", "both his hands over his mouth", doer="gus", acts=[]))
+        return max(k[1]["b"][2] for k in who(drawn(x, "street"), "gus")["beats"]["R"] if k[1] and "b" in k[1])
+    assert high("kneel") > high("stand") - .1
+
+
+def test_a_scream_or_tears_are_seen_from_near_and_the_other_one_is_no_fault():
+    both = [person("gus", "middle", "scream"), person("neighbor", "right", "startle")]
+    must = {"must": {"people": ["gus"], "things": []}}
+    near, = carry(shot("You scream, I don't love the cookies!", both, "screams with his mouth wide open", doer="gus", acts=[]) | must)
+    far, = carry(shot("You scream at her,", both, "screams at her mom", doer="gus", acts=[]) | must)
+    assert near["by_face"] == "gus" and not far.get("by_face")
+    wide = {"from": "front", "shot": "wide", "move": "push", "on": "gus"}
+    cam = drawn(dict(near, cast=both, camera=wide), "living_room")["camera"]      # the other one is still there, among the boxes
+    assert cam["alone"] == "gus" and cam["back"] < 2.6
+
+
+def test_an_arm_that_sweeps_toward_the_boxes_goes_there():
+    for spot, sign in (("left", 1), ("right", -1)):
+        x, = carry(shot("there's no more room.", [person("gus", spot, "present")], "sweeps his arm toward the boxes filling the room", doer="gus", acts=[], things=[{"kind": "boxes", "spot": "middle", "size": 2}]))
+        g = who(drawn(x, "living_room"), "gus")
+        assert g.get("beats") or g["turn"] * sign > 30
+
+
+def test_she_leans_over_the_plate_and_not_across_the_room():
+    x, = carry(shot("But her mom sees an empty plate,", [person("neighbor", "left"), person("gus", "middle")], "leans in over the empty plate", "the empty plate on the table", doer="neighbor", acts=[], things=[{"kind": "pizza", "spot": "right", "size": 1}]) | {"deed": "leans in over the pizza"})
+    o = drawn(x, "living_room")
+    her = who(o, "neighbor")["beats"]
+    plate = next(q for q in (*o["objects"], *o["props"]) if q["kind"] == "pizza")
+    assert abs(her["root"][0][1] - plate["at"][0]) < .8 and her["lean"][-1][1] > .4 and x["looks_over"] == "neighbor"

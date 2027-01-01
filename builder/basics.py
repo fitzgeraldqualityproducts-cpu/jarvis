@@ -96,6 +96,8 @@ def judge(shot, order, seen, acts):
     for who, r in seen.items():
         c = cast.get(who) or {}
         mine = who == focus or not focus and not does
+        if (order.get("camera") or {}).get("alone") not in (None, who):      # the picture is about one face, and this one is left out of it on purpose
+            continue
         if r.get("cut", 0) > CUT and who != (order.get("camera") or {}).get("past") and (mine or view not in ALONE or who in busy):      # half a face at the edge: a third of what the exam's pictures were marked down for
             out.append((f"{who}'s head is cut off at the edge", .41 + .2 * r["cut"], _frame(shot, seen, order)))
             if r["in"] < FEW:
