@@ -18,7 +18,7 @@ AGAINST = {"shiver": "sweat", "sweat": "shiver"}
 KEPT = ("shiver", "sweat", "wet")                                   # goes on into the next scene; the others end with the moment
 SAYS = {k: re.compile(v, re.I) for k, v in {
     "shiver": r"\bshiver\w*|\bteeth (?:\w+ )?(?:chatter|rattl|clack)\w*|\bblue (?:\w+ )?lips\b|\blips (?:\w+ ){0,2}blue\b|\bfrostbit\w*|\bfreez(?:ing|es?) (?:to death|your|his|her)\b|"
-              r"\b(?:you're|you are|he's|he is|she's|she is|gus is)(?: \w+){0,2} (?:freezing|frozen|cold)\b(?! (?:people|water|rain|bath|air|street|january|snow|pizza|food|fish))",
+              r"\b(?:you're|you are|he's|he is|she's|she is|gus is)(?: \w+){0,2} (?:freezing|frozen(?! (?:on|in (?:place|shock|fear|terror|panic|horror)|with|stiff|mid|to the)\b)|cold)\b(?! (?:people|water|rain|bath|air|street|january|snow|pizza|food|fish))",
     "sweat": r"\b(?:sweats|sweating|sweaty|drenched in sweat|overheat\w*|burning up)\b", "wet": r"\b(?:soaked|soaking|drenched|dripping(?: wet)?)\b",
     "tremble": r"\b(?:trembl\w*|quiver\w*|shak(?:es|ing) (?:with|in) (?:fear|rage|terror)|knees (?:\w+ )?(?:knock|buckl|shak)\w*)\b", "sob": r"\b(?:sob|sobs|sobbing|bawl\w*|weep\w*|in tears)\b"}.items()}
 ENDS = {"shiver": re.compile(r"\bwarm(?:s|ed|ing)? (?:\w+ )?(?:up|again)\b|\bfinally warm\b|\bthaw\w*|\bhot (?:bath|shower|chocolate|cocoa)\b|\bby the fire\b", re.I), "sweat": re.compile(r"\bcool(?:s|ed)? (?:down|off)\b", re.I),

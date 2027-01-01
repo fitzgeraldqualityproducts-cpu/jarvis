@@ -4192,6 +4192,7 @@ def act_out(x, people, paths, n, leaf):
                 bite = m.inverted() @ people[e["mouth"]].mouth.matrix_world.translation
         real = any("mouth" in e for e in events if e["do"] == "bite") or "left" in x
         m = m @ Matrix.Diagonal((*[max(.0001, left)] * 3, 1)) if left < 1 and not real else m
+        m = m @ Matrix.Diagonal((1.22, 1.22, .42, 1)) if x.get("flat") else m      # somebody, or a couch, was on it
         gone = next((e["t"] for e in events if e["do"] == "appear"), 0) > t      # a hole that isn't there before the blow
         m = m @ Matrix.Diagonal((.0001, .0001, .0001, 1)) if gone else m
         taped.append(bool(now.get("tape")) or do == "worn" and now.get("at") != "head")

@@ -55,8 +55,13 @@ def earlier(world, s):
         return
     folk = {c["who"] for x in s["shots"] for c in x["cast"]}
     told = " ".join(f"{x.get('say') or ''} {x.get('deed') or ''} {x.get('shows') or ''} {x.get('touch') or ''} {' '.join((x.get('must') or {}).get('things') or [])}" for x in s["shots"])
+    told = re.sub(r"\b(?:no|without (?:a|an|the|any)?) ?\w+ (?:on|over) (?:his|her|your|their) head\b", "", told, flags=re.I)      # "with no cake on his head" (cartoon 73, shot 37)
     for k in [k for k, w in world.items() if ON_HEAD(w, folk) and not re.search(rf"\b{re.escape(k)}\b", told, re.I)]:
         world.pop(k)
+    if not re.search(r"\bhalf\b|\bleft ?overs?\b|\beat(?:s|en|ing)?\b|\bbite", told, re.I):      # and the cake was whole when she brought it (cartoon 73, shot 3)
+        for w in world.values():
+            if w.get("left", 1) < 1:
+                w["left"] = 1
 
 
 def before_smoke(left, s):
