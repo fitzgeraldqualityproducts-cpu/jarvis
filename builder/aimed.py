@@ -33,6 +33,7 @@ STANDS = ("stand", "point", "raise", "hold", "nod", "wave", "look around", "lean
 EYES_SHUT = re.compile(r"\beyes (?:(?:are|still|squeezed|pressed|tightly|firmly|both) ){0,2}(?:shut|closed)\b|\b(?:shuts?|clos(?:es|ing)|squeez(?:es|ing)) (?:(?:his|her|your|their|both|own) ){1,2}eyes\b", re.I)
 LUGGAGE = ("suitcase", "bag", "backpack", "box", "parcel", "bucket")      # stands on the floor while both hands, or the pointing one, are needed
 BOTH_HANDS = re.compile(r"\bclaps?\b|\bclapping\b|\b(?:both|two) (?:\w+ )?(?:arms|hands|palms)\b|\b(?:hands|palms) (?:\w+ )?together\b|\barms (?:\w+ ){0,2}(?:wide|apart)\b", re.I)
+SHEET = r"(?:paper|page|sheet|letter|note|notice|sign|bill|list|card|ticket)"
 SHEETS = ("notice", "paper", "sign", "tag")
 ON_HEAD = lambda w, folk: w.get("spot") == "head" and w.get("on") in folk      # noqa: E731
 
@@ -123,6 +124,8 @@ def meant(x, world, place):
         if me.get("holds") in LUGGAGE or me.get("holds") in SHEETS and not str(me.get("text") or "").strip():
             me["holds"] = None
         acts.append({"who": who, "do": "tap", "what": None, "to": who, "with": None, "ends": "", "text": "", "word": "", "aim": "point", "aims_at": "at " + whom})
+        if by[whom].get("holds") in ("paper", "notice") and re.search(rf"\bat (?:\w+ ){{0,2}}{SHEET}\b", deed, re.I):
+            more["at_page"] = whom                                  # the finger goes to the page, and the page is turned to us (cartoon 77, shot 39)
     elif aims:
         acts = [a for a in acts if a not in free]
         me.update(does="stand", next=None)
@@ -212,7 +215,7 @@ def _at_whom(x, who, by, deed):
     to = next((w for w, rx in names.items() if re.match(rf"(?:{rx})\b(?!'(?!s (?:big |round |full )?(?:belly|stomach|tummy|chest|face|head|nose|mouth|feet|back)\b))", at.group(1), re.I)), None)
     touch = x.get("touch") or ""
     if not to:                                                      # at what somebody else has in their hands
-        to = next((w for w, c in by.items() if w != who and c.get("holds") and re.match(rf"(?:\w+ ){{0,2}}{re.escape(c['holds'])}\b", at.group(1), re.I)), None)
+        to = next((w for w, c in by.items() if w != who and c.get("holds") and re.match(rf"(?:\w+ ){{0,2}}{SHEET if c['holds'] in SHEETS else re.escape(c['holds'])}\b", at.group(1), re.I)), None)
     if not to and len(names) == 1 and re.match(r"(?:him|her)\b(?! \w+(?:$|,))", at.group(1), re.I):
         to = next(iter(names))
     return to if to and not re.search(r"\b(?:finger\w*|fist|palm|hand) (?:\w+ ){0,2}(?:on|in|against|into|touching)\b", touch, re.I) else None
@@ -240,6 +243,10 @@ def _aims(deed, inside):
 def sets_down(x, kind):
     """Both hands, or the pointing one, are the picture, and nothing says that they still have the suitcase."""
     deed = x.get("deed") or ""
+    if BOTH_HANDS.search(deed) and re.search(rf"\b{re.escape(kind)} (?:now |still |already )?(?:stands|lies|sits|rests|is) (?:\w+ )?(?:on|beside|next to|at)\b", str(x.get("shows") or ""), re.I):      # cartoon 77, shot 25
+        return True
+    if kind in SHEETS and re.search(rf"\b{SHEET}\b", f"{deed} {x.get('touch') or ''} {x.get('shows') or ''}", re.I):
+        return False                                                # "the page waving over his head" is the paper
     return bool((BOTH_HANDS.search(deed) or POINTS.search(deed)) and not re.search(rf"\b(?:{re.escape(kind)}|bag|case)\b", f"{deed} {x.get('touch') or ''} {x.get('shows') or ''}", re.I))
 
 

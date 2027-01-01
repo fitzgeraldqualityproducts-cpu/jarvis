@@ -96,6 +96,36 @@ LAST_WALL = re.compile(r"\b(?:last|only|final|one remaining) (?:\w+ )?wall\b|\b(
 CEILING = re.compile(r"\bceiling(?:'s| is)?\b[^.,;]{0,24}\b(?:sag|sink|bend|bulg|droop|buckl|com(?:es|ing) down|hang(?:s|ing) low)\w*|\b(?:sagging|sinking|bulging|buckling|drooping) ceiling\b", re.I)
 
 
+SUN = re.compile(r"^(?:the )?(?:\w+ )?(?:sun|sunrise|sunset|sunlight|dawn)$|^(?:pink|morning|dawn|red|orange) (?:sky|light|sun)$", re.I)
+SUN_UP = re.compile(r"\bsun (?:comes|is coming|creeps|peeks|goes|is) up\b|\bsun (?:rises|is rising)\b|\bsky (?:turns?|goes|gets?|is(?: turning)?) (?:pink|orange|red|light|bright)\b|\b(?:at|it's|it is) (?:sunrise|dawn)\b", re.I)
+
+
+EVENING = re.compile(r"\b(?:tonight|evening|at night|that night|nightfall|(?:gets?|got|turns?) dark|goes down|next (?:day|week|month|morning)|later)\b", re.I)
+
+
+def daybreak(scenes):
+    """The same scenes; where the sun comes up it does so outside the real window, and it stays up. "Rising sun" was a thing of its own, a second window painted with a sun that stood before the
+    door, the bed and the couch in nine shots, with the night still in the window behind it (cartoon 77, shots 26 to 42)."""
+    out, up = [], False
+    for s in scenes:
+        rows = []
+        for x in s["shots"]:
+            things = [t for t in x["things"] if not SUN.match(str(t["kind"]))] if s["place"] not in ("town", "space") else x["things"]
+            told = f"{x.get('say') or ''} {x.get('shows') or ''}"
+            now = x.get("when") != "earlier" and not s.get("night") and bool(len(things) < len(x["things"]) or SUN_UP.search(told))
+            up = up and not EVENING.search(x.get("say") or "") or now
+            if len(things) < len(x["things"]):
+                must = x.get("must") or {}
+                x = dict(x, things=things, **({"must": dict(must, things=[k for k in must.get("things") or [] if not SUN.match(str(k))])} if must else {}))
+            if up and not s.get("night"):
+                x = dict(x, dawn=True)
+                if now and re.search(r"\b(?:sun|sky|light)\b", str(x.get("deed") or ""), re.I) and action.relations.inside(s["place"]) and not any(t["kind"] in ("window", "door") for t in things):
+                    x["to_window"] = True
+            rows.append(x)
+        out.append(dict(s, shots=rows))
+    return out
+
+
 def walls(scenes):
     """The same scenes, where "every wall's smashed but one" shows more than one hole, "the last wall" is one without any, and a ceiling that sags hangs over their heads from then on.
     There was one wall with one hole, he knocked for the present right beside it, and the ceiling was a beam that fell to the floor (cartoon 75, shots 21 to 28)."""
@@ -221,7 +251,7 @@ def settled(scenes):
     from builder import events, hauling, labels, stays
     party = any(PARTY.search(f"{x.get('say') or ''} {x.get('shows') or ''}") for s in scenes for x in s["shots"])
     scenes = [dict(s, shots=[dict(with_it(in_arms(in_it_already(lies_down(gone_too(burnt(x)))))), **({"party": True} if party else {})) for x in s["shots"]]) for s in snowed(scenes)]
-    return events.fallen(at_hole(walls(one_page(rooms(hauling.settled(plain(stays.settled(labels.settled(aimed.settled(scenes))))))))))
+    return events.fallen(at_hole(walls(daybreak(one_page(rooms(hauling.settled(plain(stays.settled(labels.settled(aimed.settled(scenes)))))))))))
 
 
 def walks_in(x, hole):

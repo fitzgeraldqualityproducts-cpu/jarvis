@@ -2350,7 +2350,7 @@ def off_hinges(x):
         box((.03, .1 + .03 * (i % 4), .02), (x + r.uniform(-.75, .75), WALL_Y - r.uniform(.2, 1.7), .02), wood, bevel=0, rot=(0, 0, r.uniform(0, 3)))
 
 
-def front_wall(kind, x, color, trim="#f4efe4", behind="#3a3348"):
+def front_wall(kind, x, color, trim="#f4efe4", behind="#3a3348", inner=False, room=False):
     """A wall right behind the people with a door or a window in it, or plain. Returns the part that swings open."""
     w, t, y, leaf = mat(color, .9), mat(trim, .7), WALL_Y + .05, None
     hole = {"door": (DOOR[0], 0, DOOR[1]), "window": (WINDOW[0], SILL, SILL + WINDOW[1])}.get(kind)
@@ -2374,14 +2374,19 @@ def front_wall(kind, x, color, trim="#f4efe4", behind="#3a3348"):
             for k in (0, .5, 1):
                 box((.045, .03, high - low), (wide * k, 0, 0), t, leaf, bevel=.008)
         else:
-            leaf, d = empty((x - wide / 2, y, 0)), mat(DOOR_COLOR[0], .5)
+            paint = ("#7fa9c9", "#6b95b6", "#587f9e") if inner else (*DOOR_COLOR, "#8f2620")
+            leaf, d = empty((x - wide / 2, y, 0)), mat(paint[0], .5)
             box((wide, .06, high), (wide / 2, 0, high / 2), d, leaf, bevel=.012)
             for z, h in ((.55, .7), (1.48, .85)):
-                box((wide - .24, .01, h + .06), (wide / 2, -.03, z), mat("#8f2620", .6), leaf, bevel=.004), box((wide - .3, .02, h), (wide / 2, -.034, z), mat(DOOR_COLOR[1], .5), leaf, bevel=.01)
-                box((wide - .24, .01, h + .06), (wide / 2, .03, z), mat("#8f2620", .6), leaf, bevel=.004), box((wide - .3, .02, h), (wide / 2, .034, z), mat(DOOR_COLOR[1], .5), leaf, bevel=.01)      # and on its other side, which is up when it lies there
+                box((wide - .24, .01, h + .06), (wide / 2, -.03, z), mat(paint[2], .6), leaf, bevel=.004), box((wide - .3, .02, h), (wide / 2, -.034, z), mat(paint[1], .5), leaf, bevel=.01)
+                box((wide - .24, .01, h + .06), (wide / 2, .03, z), mat(paint[2], .6), leaf, bevel=.004), box((wide - .3, .02, h), (wide / 2, .034, z), mat(paint[1], .5), leaf, bevel=.01)      # and on its other side, which is up when it lies there
             ball(.042, (wide - .1, .085, 1.0), mat("#e8c15a", .25, .8), leaf), tube(.03, .03, (wide - .1, .045, 1.0), mat("#e8c15a", .25, .8), leaf, (math.pi / 2, 0, 0))
             ball(.042, (wide - .1, -.085, 1.0), mat("#e8c15a", .25, .8), leaf), tube(.03, .03, (wide - .1, -.045, 1.0), mat("#e8c15a", .25, .8), leaf, (math.pi / 2, 0, 0))
-        box((wide + 1.6, .05, 3), (x, y + (1.3 if behind == "#3a3348" else .87), 1.5), mat(behind, .9, glow=.0 if behind == "#3a3348" else .5), bevel=0)      # the dark room behind, or the sky
+        if room:                                                    # a lit room with something in it (acted._room_behind)
+            box((3, .04, 3.1), (x, y + .92, 1.55), mat("#e9c9a0", .9, glow=.3), bevel=0)
+            light("AREA", (x + .1, y + .35, 2.7), 22, "#fff0d8", .6, (x + .1, y + .6, .4))
+        else:
+            box((wide + 1.6, .05, 3), (x, y + (1.3 if behind == "#3a3348" else .87), 1.5), mat(behind, .9, glow=.0 if behind == "#3a3348" else .5), bevel=0)      # the dark room behind, or the sky
     if not hole or not hole[1]:
         box((9, .05, .13), (0, y - .06, .065), t, bevel=.01) if not hole else [box((b - a, .05, .13), ((a + b) / 2, y - .06, .065), t, bevel=.01) for a, b in ((-4.5, x - hole[0] / 2 - .07), (x + hole[0] / 2 + .07, 4.5))]
     return leaf
@@ -2453,7 +2458,7 @@ def hallway(shot, spec):
     else:
         (OWN_PLACES.get(place) or SETS[place])(shot)
         light("AREA", (.4, -3.2, 2.9), 120 if shot.get("night", True) else 40, "#fff0d8", 1.8, (0, .9, 1.1))
-    leaf = front_wall(spec["kind"], spec.get("x", 0), color, behind="#9fd4ef" if spec.get("bright") else "#3a3348" if spec["kind"] != "window" or not floor else "#1d2a55" if shot.get("night") else "#a9d8f2")
+    leaf = front_wall(spec["kind"], spec.get("x", 0), color, inner=spec.get("inner"), room=spec.get("room"), behind="#9fd4ef" if spec.get("bright") else "#3a3348" if spec["kind"] != "window" or not floor else "#1d2a55" if shot.get("night") else "#a9d8f2")
     if spec["kind"] != "wall" and floor:                            # a picture, so it isn't a bare wall
         side = -1 if spec.get("x", 0) > .2 else 1
         box((.4, .03, .5), (spec.get("x", 0) + side * 1.02, WALL_Y - .02, 1.75), mat("#2c2a2a", .5), bevel=.01), box((.32, .035, .42), (spec.get("x", 0) + side * 1.02, WALL_Y - .022, 1.75), mat("#ef7f5a", .8), bevel=0)
@@ -2513,10 +2518,10 @@ def shell(shot, wall, floor, boards=None, window=True):
     box((.1, 7, 3), (-2.6, 0, 1.5), w, bevel=0), box((.1, 7, 3), (3.2, 0, 1.5), w, bevel=0)
     box((7, .06, .14), (0, 1.93, .07), trim, bevel=.01), box((.06, 7, .14), (-2.53, 0, .07), trim, bevel=.01)
     night = shot.get("night", True)
-    world("#24346b" if night else "#bfe3ff", .35 if night else .9)
+    world("#24346b" if night else "#ffc9b8" if shot.get("dawn") else "#bfe3ff", .35 if night else .7 if shot.get("dawn") else .9)
     light("AREA", (-1.9, -2.4, 2.85), 125, "#ffe3c2" if night else "#fff2e0", 1.8, (0, .4, .8)), light("AREA", (2.6, -1.4, 2.5), 45, "#ffd0a0", 1.4, (0, .5, .9))
     if window:
-        light("AREA", (.5, 1.8, 2.3), 26 if night else 90, "#7fa2ff" if night else "#ffffff", 1.6, (0, -.5, .8))
+        light("AREA", (.5, 1.8, 2.3), 26 if night else 90, "#7fa2ff" if night else "#ff9d7a" if shot.get("dawn") else "#ffffff", 1.6, (0, -.5, .8))
 
 
 def coffee_table(at, parent=None, rot=(0, 0, 0), color="#8f5a33"):
@@ -2889,7 +2894,11 @@ def afloat(p, n, seed):
 
 def outside(shot):
     night = shot.get("night", True)
-    box((30, .1, 16), (0, 16, 5), mat("#16245a" if night else "#8fd0f5", 1, glow=.55 if night else 1), bevel=0)
+    dawn = shot.get("dawn") and not night
+    box((30, .1, 16), (0, 16, 5), mat("#16245a" if night else "#f79ab0" if dawn else "#8fd0f5", 1, glow=.55 if night else 1), bevel=0)
+    if dawn:                                                        # pink, orange low down, and half a sun over the roofs
+        box((30, .1, 3.4), (0, 15.9, 1.2), mat("#ffb36b", 1, glow=1), bevel=0)
+        ball((1.5, .1, 1.5), (1.9, 15.7, 3.3), mat("#ffe27a", 1, glow=2.6))
     box((40, 16, .1), (0, 9.8, -.4), mat("#2c5a43" if night else "#77b255", .9), bevel=0)
     if night:
         ball((.55, .1, .55), (3.5, 15.7, 6.1), mat("#fff3cf", 1, glow=2.4))

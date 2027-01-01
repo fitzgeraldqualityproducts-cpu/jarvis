@@ -23,6 +23,7 @@ SAYS = {k: re.compile(v, re.I) for k, v in {
     "tremble": r"\b(?:trembl\w*|quiver\w*|shak(?:es|ing) (?:with|in) (?:fear|rage|terror)|knees (?:\w+ )?(?:knock|buckl|shak)\w*)\b", "sob": r"\b(?:sob|sobs|sobbing|bawl\w*|weep\w*|in tears)\b"}.items()}
 ENDS = {"shiver": re.compile(r"\bwarm(?:s|ed|ing)? (?:\w+ )?(?:up|again)\b|\bfinally warm\b|\bthaw\w*|\bhot (?:bath|shower|chocolate|cocoa)\b|\bby the fire\b", re.I), "sweat": re.compile(r"\bcool(?:s|ed)? (?:down|off)\b", re.I),
         "wet": re.compile(r"\b(?:dries|dried|dry again|towel\w*)\b", re.I)}
+COLD = re.compile(r"\b(?:cold|freez\w*|froze\w*|ice|icy|snow\w*|frost\w*|chill\w*|winter|january|december|heating|heater|thermostat|fridge|freezer|degrees|blankets?|coat)\b", re.I)
 GETS_UP = re.compile(r"\b(?:stand\w*|stood|gets? up|got up|jump\w*|leap\w*|r[ua]n\w*|walk\w*|ris(?:e|es)|rose|go|goes|went|storm\w*|leav\w*|left|chas\w*)\b", re.I)
 KNEELS = re.compile(r"(?<!bouncing )(?<!bounces )(?<!bounce )(?<!wobbles )(?<!wobbling )(?<!hopping )\b(?:on|to|onto) (?P<whose>your|his|her|their|both) (?:hands and )?knees\b", re.I)
 DROPS = re.compile(r"\b(?:drop|fall|fell|sink|sank|go|goes|went|get|got|collaps|crash|slump)\w*(?: \w+){0,2} (?:to|on|onto) (?:your|his|her|their|both) (?:hands and )?knees\b", re.I)      # it happens now, and that is what's to be seen
@@ -31,7 +32,7 @@ UPPER = ("wave", "arms up", "panic", "scream", "pour", "hold", "raise", "point",
          "shiver", "wipe sweat", "fan")                             # gestures that leave the legs alone, as in blender_worker.UPPER
 STILL = ("stand", "hold", "hips", "look around", "carry", "kneel", "hug", "sit")      # says nothing about the legs: somebody on their knees stays there
 FACES = ("gasp", "give up", "refuse", "wait", "listen", "present", "startle", "disbelief", "double take", "fret", "nod", "hold")      # the same, but only the face of it is left (cartoon 37: he gasped on his knees and was standing for the rest of the story)
-IN_PLACE = ("hide", "shake", "drop", "pat", "rub", "wipe", "feel", "poke", "tap", "clutch", "snap", "kiss", "offer", "stroke")      # actions somebody on their knees does without getting up
+IN_PLACE = ("hide", "scratch", "shake", "drop", "pat", "rub", "wipe", "feel", "poke", "tap", "clutch", "snap", "kiss", "offer", "stroke")      # actions somebody on their knees does without getting up
 
 
 def tidy(v):
@@ -114,6 +115,8 @@ def carry(scenes):
                 now += ["shiver"] if "shiver" in (c["does"], (c.get("next") or {}).get("does")) and "shiver" not in now else []
                 if len(here) == 1 and "shiver" not in now and SAYS["shiver"].search(x.get("shows") or "") and "sweat" not in mine:      # only the picture's own words say it: he slept snugly on a bed of ice (scoreboard 12, cartoon 33, shot 42)
                     now.append("shiver")
+                if "shiver" in now and "shiver" not in planned and "shiver" not in mine and c.get("mood") in ("scared", "worried", "shocked", "scream") and not COLD.search(f"{s.get('say') or ''} {say} {x.get('shows') or ''}"):
+                    now = [k for k in now if k not in ("shiver", "tremble")] + ["tremble"]      # he shivers with fear: no blue nose and no snowflakes (cartoon 77, shot 19)
                 for k in now:
                     mine.pop(AGAINST.get(k), None)
                 body = {**mine, **{k: 1.0 for k in now}}

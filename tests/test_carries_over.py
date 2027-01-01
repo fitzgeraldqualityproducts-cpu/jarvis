@@ -917,3 +917,76 @@ def test_white_dust_is_on_him_and_not_a_cloud_beside_him():
     x, = carry(shot("you're wiping white dust off you,", [person("gus")], "wipes the white dust off his chest", "his hand on his chest", acts=[{"who": "gus", "do": "wipe", "to": "gus", "part": "chest"}], things=[{"kind": "smoke", "spot": "left"}]))
     o = drawn(x, "living_room")
     assert who(o, "gus")["dusty"] and not any(p["kind"] == "smoke" for p in o["props"])
+
+
+# ---------------------------------------------------------------------------- cartoon 77: the sentence is right, the order asks for something else
+NOTE = {"kind": "notice", "spot": "wall", "size": 1.0, "text": "CAKE"}
+TAPED = {"who": "gus", "do": "attach", "what": "notice", "to": "door", "text": "CAKE"}
+
+
+def test_a_body_move_in_the_sentence_wins_over_an_act_nobody_told():
+    x, = carry(shot("and wow, she's throwing shit now.", [person("gus", does="duck down", holds="paper")], "ducks down with his whole body", "the paper in his hand",
+                    acts=[{"who": "gus", "do": "throw", "what": "paper", "to": "wall"}]), place="kitchen")
+    assert not x["action"] and who(drawn(x), "gus")["does"] == "duck down"
+
+
+def test_a_second_thing_in_the_sentence_keeps_its_act():
+    x, = carry(shot("so you throw yourself on the floor,", [person("gus", does="fall")], "flings his arms up and drops flat on his back on the floor", acts=[{"who": "gus", "do": "fall onto", "to": "floor"}]))
+    assert [a["do"] for a in x["action"]] == ["fall onto"]
+
+
+def test_who_dozed_off_sitting_sits_there_asleep_and_she_stands():
+    on = "gus sitting on the couch"
+    a, b = carry(shot("are you asleep,", [person("gus", "middle", "sleep"), person("wife", "right", "scream")], "screams at him", on, acts=[]),
+                 dict(shot("say sorry,", [person("wife", "left", "point"), person("gus", "middle", "sit")], "points at her husband", on, acts=[]), shows="The wife stands in front of Gus, who sits on the couch."))
+    o = drawn(a, "living_room")
+    assert who(o, "gus")["beats"]["seat"]["kind"] == "sit" and who(o, "gus")["beats"]["asleep"]
+    assert "seat" not in (who(drawn(b, "living_room"), "wife").get("beats") or {})
+
+
+def test_what_hangs_on_the_door_is_there_whenever_the_door_is():
+    a, b = carry(shot("You tape up a note,", [person("gus", holds="notice")], "tapes the note to the door", acts=[TAPED], things=[DOOR]), shot("Still nothing,", [person("gus", does="lean in")], "leans in", things=[DOOR]))
+    assert "notice" in {w["kind"] for w in b["world"]}
+    o = drawn(b, "living_room")
+    assert thing(o, "notice")["taped"] and abs(who(o, "gus")["at"][0] - o["wall"]["x"]) > .7
+
+
+def test_the_front_door_is_another_door_and_the_notes_wait_on_the_first():
+    a, b, c = carry(shot("You tape up a note,", [person("gus", holds="notice")], "tapes the note to the bedroom door", acts=[TAPED], things=[DOOR]),
+                    shot("in walks your wife,", [person("wife")], "opens the front door with her hand", acts=[{"who": "wife", "do": "open", "to": "door"}], things=[DOOR]),
+                    shot("but the bedroom is empty,", [person("gus")], "pushes the bedroom door open with his hand", acts=[{"who": "gus", "do": "push", "to": "door", "ends": "opens"}], things=[DOOR]))
+    kinds = lambda x: {w["kind"] for w in x["world"]}      # noqa: E731
+    assert "notice" not in kinds(b) and "notice" in kinds(c)
+    o = drawn(c, "living_room")
+    assert [e for e in thing(o, "door")["events"] if e["do"] == "open"] and o["wall"]["inner"] and thing(o, "notice")["events"][-1]["rot"][2] > 1
+
+
+def test_an_ear_on_the_door_shows_the_face_and_tips_the_head():
+    x, = carry(shot("Not a sound,", [person("gus")], "presses his ear against the door", "his ear on the door", acts=[{"who": "gus", "do": "lean on", "to": "door"}], things=[DOOR]))
+    g = who(drawn(x, "living_room"), "gus")
+    assert x["ear_on"] == "gus" and abs(g["beats"]["root"][-1][3]) < 45 and g["beats"]["cock"][-1][1]
+
+
+def test_the_sun_comes_up_in_the_window_and_stays_up():
+    from builder import lasting
+    sun = {"kind": "rising sun", "spot": "back", "size": 1.0}
+    rows = [{"place": "living_room", "night": False, "shots": [shot("The sky turns pink,", [person("gus")], "turns his head toward the rising sun", things=[sun])]},
+            {"place": "living_room", "night": False, "shots": [shot("You're free!", [person("gus")], "smiles")]}]
+    a, b = (s["shots"][0] for s in lasting.daybreak(rows))
+    assert a["dawn"] and b["dawn"] and not a["things"] and a["to_window"]
+
+
+def test_wedding_papers_are_no_wedding():
+    assert not stage.BRIDE.search("I never mailed the wedding papers") and stage.BRIDE.search("at your own wedding")
+
+
+def test_fear_makes_him_tremble_and_not_freeze():
+    from builder import bodies
+    body = lambda say: bodies.carry([{"place": "living_room", "shots": [dict(shot(say, [dict(person("gus"), mood="scared")], "shivers"), shows="his whole body shivers")]}])[0]["shots"][0]["cast"][0]["body"]      # noqa: E731
+    assert "tremble" in body("so she's really mad,") and "shiver" in body("in the freezing cold,")
+
+
+def test_who_drops_asleep_has_the_eyes_shut_in_front_of_the_table():
+    x, = carry(shot("You drop flat on your back, fast asleep.", [person("gus", does="fall"), person("wife", "right")], "drops backward flat onto his back", "his back flat on the floor", acts=[{"who": "gus", "do": "fall onto", "to": "floor"}]))
+    g = who(drawn(x, "living_room"), "gus")
+    assert g["then"][0] == "yawning" and g["at"][1] < -.6
