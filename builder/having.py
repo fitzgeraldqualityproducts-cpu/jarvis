@@ -18,6 +18,7 @@ MYSELF = re.compile(r"\b(?:points?|jabs?|jerks?|taps?|aims?) (?:his|her|a|one|yo
 IN_FACE = re.compile(r"\b(?:up|close|right) (?:\w+ )?(?:to|before|in front of) (?:his|her|your|gus's) (?:own )?(?:face|eyes|nose)\b", re.I)
 LIES = re.compile(r"\b(?:lies|lying|rolls?|rolling) (?:\w+ ){0,3}(?:on (?:his|her|your|the) (?:back|floor|ground|sidewalk|street|pavement|rug)|flat|there)\b", re.I)
 FALLEN = ("fall", "collapse", "faint", "trip", "fly", "roll laughing", "lie flat", "lie down", "floor laugh", "roll on ground")
+SITTING_STILL = ("laugh", "cry", "scream", "wave", "point", "shrug", "nod", "shake head", "think", "facepalm", "hips", "stand", "look around", "call", "talk", "sit")      # new arms, still on the floor
 UPRIGHT = re.compile(r"\b(?:stands?|standing|gets? up|got up|on (?:his|her|your) feet|jumps?|walks?|runs?|sits?|sitting|kneels?|leaps?|crawls?|climbs?|back up)\b", re.I)
 BATH = re.compile(r"\b(?:storm|stomp|step|climb|jump|leap|come|get|got|march|rush|run|hop|swing)\w* (?:\w+ ){0,3}(?:out of|from) (?:the|her|his|your|a) (?:\w+ ){0,2}(?:bath|tub|bathtub)\b", re.I)
 COUNT = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5}
@@ -295,7 +296,10 @@ def _flat_on_belly(S, shot):
         b["seat"] = {"at": [round(x, 3), y + .3, .17], "kind": "stuck", "tip": 1.5, "t": t, "quick": .2 if falls else .12}
         for side, k in (("R", -1), ("L", 1)):
             on = action._w(x + k * .42, y - .62, .05)
-            S.hand(who, side, *([(.05, None), (max(.12, t - .1), action._b(k * .5, -.45, 1.5)), (t + .2, on)] if falls else [(0, on)]), (S.n, on))
+            S.hand(who, side, *([(0, action._b(k * .5, -.3, 1.5)), (max(.1, t - .05), action._b(k * .5, -.3, 1.5)), (t + .1, on)] if shot.get("drops_in") == who else [(.05, None), (max(.12, t - .1), action._b(k * .5, -.45, 1.5)), (t + .2, on)] if falls else [(0, on)]), (S.n, on))
+        if falls and shot.get("drops_in") == who:                   # out of the ceiling, flat as he is
+            b["seat"].update(t=0, drop=[.02, t, 2.9])
+            S.see.append((round(x, 3), y, 2.3))
         up = not falls and HEAD_UP.search(str(shot.get("deed") or ""))
         S.look(who, *([(0, (x, y - .75, .02)), (.45, (x, y - .75, .02)), (.57, "camera")] if up else [(0, "camera")]))      # "snaps his head up": it was up from the start (cartoon 73, shot 28)
         for o in S.objects.values():                                # nothing in front of the face, and nothing he lies in
