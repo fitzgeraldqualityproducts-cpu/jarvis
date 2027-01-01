@@ -16,7 +16,7 @@ INVITES = re.compile(r"\b(?:invit\w*|wav\w* (?:\w+ ){1,3}in|calls? (?:\w+ ){1,3}
 SAGS = re.compile(r"\b(?:floor\w*|floorboards?|boards?)\b[^.]*\b(?:sag\w*|bend\w*|crack\w*|creak\w*|groan\w*|give\w*|holding|hold|split\w*|tremble\w*|shak\w*)\b|\bcracks? (?:\w+ ){0,3}(?:in|across|through|around) the (?:floor|boards)\b", re.I)
 ARM_AROUND = re.compile(r"\barms? (?:\w+ ){0,2}(?:around|round|over) (?:\S+ ){1,2}(?:shoulders?|waist)\b|\bone arm (?:around|round)\b|\barm in arm\b|\barms? around (?:the|his|her|each) \w+\b(?! neck)", re.I)
 OUTWARD = re.compile(r"\b(?:out (?:of|into|onto|through|to) (?:the|your|his|her)|outside|onto the (?:street|porch|sidewalk|lawn)|(?:own|your) (?:\w+ )?(?:front )?door)\b", re.I)
-MARKS = ("palms", "gives_all", "kneels_up", "sweeps", "by_face", "looks_over", "roars", "overhead", "squeezed", "invited", "sags", "behind", "leans", "down", "bath", "doorstep", "street_clock", "phone_seen", "points_down", "climbs", "nods", "shakes", "eyes_shut", "shrugs", "comes", "walks_off", "flings", "prays", "gasps", "goes_home", "in_mouth", "walled", "locked", "banged", "cups", "backs", "bursts", "lifts", "calls", "buried", "chatters")
+MARKS = ("palms", "holds_to", "grabs_head", "gives_all", "kneels_up", "sweeps", "by_face", "looks_over", "roars", "overhead", "squeezed", "invited", "sags", "behind", "leans", "down", "bath", "doorstep", "street_clock", "phone_seen", "points_down", "climbs", "nods", "shakes", "eyes_shut", "shrugs", "comes", "walks_off", "flings", "prays", "gasps", "goes_home", "in_mouth", "walled", "locked", "banged", "cups", "backs", "bursts", "lifts", "calls", "buried", "chatters")
 PRESENTS = re.compile(r"\b(?:presents?|presenting|gestur\w*|shows? off|points? (?:at|to))\b", re.I)
 AT_ONCE = ("stomp", "jump")      # what the words tell by its name comes first in the shot, not after something else
 
@@ -243,7 +243,7 @@ def UP_THERE(kind):
 
 def held_high(S, shot):
     """The words have it up in the air: then it's up there, whatever the other hand does (cartoon 56, shot 34: the hammer hung at the old man's tie)."""
-    text = acted.told(shot)
+    text = re.sub(r"\bwith (?:his|her|their) (?:\w+ )?(?:fist|arm|hand)s? (?:\w+ )?(?:high|up|raised)\b", "", acted.told(shot), flags=re.I)      # "beams at the phone with his fist high": the phone isn't (cartoon 72, shot 33)
     for who, c in S.cast.items():
         kind = next((k for k, o in S.objects.items() if any(e["do"] == "held" and e.get("by") == who for e in o["events"])), None)
         sheet = next((k for k in c.get("holds") or {} if k in ("notice", "paper") and k not in S.objects), None)

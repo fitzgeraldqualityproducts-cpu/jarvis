@@ -2295,11 +2295,11 @@ def break_through(S, a, t, end, place):
     full = {s: S.beats(who)[s][-1][1] for s in "RL" if who in S.has and S.beats(who).get(s)}      # what they carry in ends up in front of them again, in both hands
     for i, w in enumerate([who, *behind][:3]):
         go = at + .24 * i
-        S.go(w, [[0, x, WALL_Y + .62 + .1 * i, 0], [max(.02, go - .05), x, WALL_Y + .5, 0], [go + .24, x, WALL_Y - .45, 0], [min(S.n - .02, go + .75), *ends[i], 0]])
+        S.go(w, [[0, x, WALL_Y + .62 + .1 * i, 0], [max(.02, go - .05), x, WALL_Y + .6, 0], [go + .26, x, WALL_Y + .55, 0], [go + .46, x, WALL_Y - .45, 0], [min(S.n - .02, go + .75), *ends[i], 0]])
         if i == 0:                                                  # shoulders first, both arms out in front
             for s, q in (("R", -.2), ("L", .2)):
-                S.hand(w, s, (max(0, at - .1), None), (at + .05, _b(q, -.42, 1.25)), (at + .4, _b(q * 1.6, -.4, 1.5)), (at + .8, full.get(s)))
-            S.beats(w)["lean"] = [[max(0, at - .1), .1], [at + .1, .35], [at + .6, .05]]
+                S.hand(w, s, (max(0, at + .1), None), (at + .3, _b(q, -.42, 1.25)), (at + .5, _b(q * 1.6, -.4, 1.5)), (at + .8, full.get(s)))
+            S.beats(w)["lean"] = [[max(0, at + .1), .1], [at + .35, .35], [at + .7, .05]]
         S.look(w, (0, "camera"))
         S.contacts.append({"t": round(min(S.n - .05, go + .6), 3), "who": w, "with": "seat", "what": "door", "at": None, "own": True})
     for i, (w, c) in enumerate((w, c) for w, c in S.cast.items() if w != who and w not in behind):      # whoever is already in there makes room
@@ -3784,6 +3784,18 @@ def _come_near(S, acts, place):
         c["at"][1] = max(c["at"][1], .35 if seat["kind"] == "tub" else .3)      # as far from the camera as the seat: nearer, and seen from the side, they stood before the face
 
 
+def _faces_us(S, shot, angle):
+    """The side that shows the face of whoever does it: a long scene is seen from more than one side, and from one of them he was the back of a head (cartoon 72, shots 38 and 41)."""
+    who = shot.get("doer")
+    if who not in S.cast or who in S.rides or who in S.floor:
+        return angle
+    end = lambda w: (((S.cast[w].get("beats") or {}).get("root") or [[0, 0, 0, S.turn(w)]])[-1])[3]      # noqa: E731
+    away = lambda w, a: abs((end(w) - a + 180) % 360 - 180)        # noqa: E731
+    if away(who, angle) >= 80 and away(who, -angle) < min(80, away(who, angle) - 30) and (away(who, angle) >= 95 or all(away(w, -angle) < 95 for w in S.cast)):
+        return -angle
+    return angle
+
+
 def _on_the_face(S, cam, shot, acts):
     """What one person does with their face alone is seen from near, and who only stands there is at the edge of it or out of the picture: he screamed in a wide room, buried to the neck (scoreboard 12, cartoon 38, shots 29 and 31)."""
     who = shot.get("by_face")
@@ -3895,6 +3907,8 @@ def _camera(S, order, shot, acts, place):
         angle = max(-14, min(14, angle))
     if shot.get("view") and not S.wall and abs(angle) < 24:        # a long scene in one place is seen from more than one side (make.sides)
         angle = shot["view"]
+    if S.cast and not S.wall and len(S.cast) > 1 and not fix.get("turn") and not getattr(S, "square", False):
+        angle = _faces_us(S, shot, angle)
     if getattr(S, "aslant", False):                                 # he goes at the door away from us: from in front he only stepped on the spot (scoreboard 16, cartoon 37, shot 2)
         angle = 64 if S.turn(next(iter(S.cast))) >= 0 else -64
     if fix.get("turn"):

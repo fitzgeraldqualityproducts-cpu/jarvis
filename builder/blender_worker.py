@@ -259,6 +259,7 @@ def _face(does, mood):
 
 LAUGHS = ("laugh", "belly laugh", "roll laughing")
 UNEVEN = {"confused": .05, "smug": .02, "disbelief": .045}         # one eyebrow this much higher than the other
+SOOT_AT = ((-.16, .1, .03), (.15, .07, .035), (0, .33, .045), (-.1, .36, .03), (.12, .34, .028), (.04, .02, .03))      # smudges on cheeks, forehead and chin: x, height on the head, width
 PUPILS = {"shocked": .72, "scream": .7, "scared": .68, "disbelief": .75, "happy": 1.08, "excited": 1.15, "sad": 1.12}      # small with fright, big with joy
 
 
@@ -4040,7 +4041,7 @@ def act_out(x, people, paths, n, leaf):
                 elif e["do"] in ("down", "break") and kind == "door":        # out of its frame, flat on the floor: to our side, or into the room behind
                     side = 1 if e["do"] == "down" else -1
                     key(leaf, "rotation_euler", max(0, e["t"] - .02), 0, 2), key(leaf, "rotation_euler", e["t"], 0, 2)
-                    for dt, v in ((0, 0), (.12, .5), (.24, 1.57), (.32, 1.46), (.4, 1.57)):
+                    for dt, v in ((0, 0), (.12, .5), (.24, 1.57), (.32, 1.46), (.4, 1.57)) if side < 0 else ((0, 0), (.14, .3), (.24, .8), (.36, 1.57), (.44, 1.46), (.52, 1.57)):      # slow enough to be seen coming down
                         key(leaf, "rotation_euler", e["t"] + dt, side * v, 0)
                     key(leaf, "location", e["t"], leaf.location.z, 2), key(leaf, "location", e["t"] + .24, .035, 2)
                     if side > 0:
@@ -4587,11 +4588,14 @@ def build(shot, job):
                 deep = -.2 + abs(x) * .55 + max(0, z - .2) * .3 - (.045 if .15 < z < .25 else 0)
                 ball((r.uniform(.035, .055), r.uniform(.02, .035), r.uniform(.025, .04)), (x, deep, z), pink if k % 4 == 3 else white, p.head)
         if c.get("mess"):
-            r, m = random.Random(9), mat("#fbe3ea" if c.get("cream") else shot.get("tint", "#e8702c"), .5, coat=.2)       # frosting after a cake (cartoon 45 had orange stains), else sauce; dark red looked like blood
+            r, m = random.Random(9), mat("#211e1d" if c.get("soot") else "#fbe3ea" if c.get("cream") else shot.get("tint", "#e8702c"), .5, coat=.2)       # frosting after a cake (cartoon 45 had orange stains), else sauce; dark red looked like blood
             for _ in range(int(16 * c["mess"])):
                 a, z = r.uniform(-1.1, 1.1), r.uniform(.05, .45)
                 k = .25 - z * .11
                 ball((r.uniform(.015, .05), .008, r.uniform(.015, .055)), (math.sin(a) * k, -math.cos(a) * k, z), m, p.spine, (0, 0, a))
+            if c.get("soot"):                                       # on the face as well, beside the eyes and the mouth
+                for x, z, w in SOOT_AT:
+                    ball((w, .012, w * .6), (x, -math.sqrt(max(.01, .047 - x * x - (z - .19) ** 2 * .6)), z), m, p.head, (0, 0, x * 3))
     leave(loose, n, shot.get("throws") or {})
     for c in shot.get("cast") or []:                               # first who is only moved, so whoever moves them can follow
         p, frames = people[c["who"]], max(2, round(n * fps()) + 1)
@@ -4911,7 +4915,9 @@ def main():
             if job.get("trace"):
                 import traceback
                 traceback.print_exc()
-            clips.append({"out": shot["out"], "ok": False, "error": f"{type(e).__name__}: {e}"[:300]})
+            import traceback
+            at = traceback.extract_tb(e.__traceback__)[-1]          # where it broke: three shots of cartoon 72 were drawn without their phone, and the log couldn't say why
+            clips.append({"out": shot["out"], "ok": False, "error": f"{type(e).__name__}: {e}"[:240] + f" (line {at.lineno}, in {at.name})"})
     Path(sys.argv[2]).write_text(json.dumps({"clips": clips}), encoding="utf-8")
 
 

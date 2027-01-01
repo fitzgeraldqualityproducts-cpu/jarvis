@@ -552,8 +552,7 @@ def kept(pose, x, here, place, acts):
     """The relationships that still hold in this shot, as actions that are kept; those that ended leave `pose`. Whoever is needed for one is brought into the picture."""
     from builder import lasting
     from builder import hauling, labels, stays
-    hauling.goes_on(pose, x, place, acts)
-    labels.up_already(acts, pose, x)
+    again = hauling.goes_on(pose, x, place, acts) | labels.up_already(acts, pose, x)                       # planned once more: still so, whatever they do with head and arms (he shook his head and stood beside whoever carried him, cartoon 72, shot 22)
     out, cast = [], x["cast"]
     busy = {n for a in acts for n in (a.get("who"), a.get("to")) if n in here}
     for key, p in list(pose.items()):
@@ -567,7 +566,7 @@ def kept(pose, x, here, place, acts):
         off = DOWN.search(x.get("say") or "") and not labels.not_down(x) and (c or r and r[1] in here)
         if p["do"] == "rise" and any(a["do"] == "rise" and a["who"] == mine for a in acts):
             continue                                                # goes on from there: _after changes it
-        if ends or falls or off or p.get("place") != place or r and DROPPED.search(x.get("say") or "") or lasting.ride_over(p, x, mine, other, acts) or stays.lets_go(p, x, mine):
+        if ends or falls or off or p.get("place") != place or r and DROPPED.search(x.get("say") or "") or mine not in again and lasting.ride_over(p, x, mine, other, acts) or stays.lets_go(p, x, mine):
             pose.pop(key)
             if r and p.get("place") == place:                       # put down or dropped, and the plan still wrote "carry" and "carried": he hung level in mid-air beside her (cartoon 64, shot 37)
                 for who, now in ((mine, "fall" if DROPPED.search(x.get("say") or "") else "stand"), (other, "stand")):

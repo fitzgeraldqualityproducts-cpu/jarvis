@@ -70,6 +70,14 @@ MOVES = {
                                   {"at": .45, "left_arm": {"forward": 0, "out": 150, "bend": 14}, "right_arm": {"forward": 62, "out": 34, "bend": 128, "fold": 0}, "body": {"lean": -9, "tilt": 10}, "head": {"nod": -10, "tilt": -6}},
                                   {"at": 1.7, "left_arm": {"forward": 0, "out": 162, "bend": 4}, "right_arm": {"forward": 62, "out": 34, "bend": 128, "fold": 0}, "body": {"lean": -12, "tilt": 13}, "head": {"nod": -12, "tilt": -6}},
                                   {"at": 2.4, "left_arm": {"forward": 20, "out": 20, "bend": 20}, "right_arm": {"forward": 20, "out": 20, "bend": 20}, "body": {"lean": 4}, "head": {"nod": 6}}]},
+    "pocket buzz": {"about": "the phone goes off in the trouser pocket: the whole body jolts, then they stare down at their hip with a hand on the pocket", "like": ["gasp"], "body": True, "exact": ["startle", "gasp", "stand"],
+                    "words": r"pocket (?:buzz|vibrat|rings?|ringing|goes off)\w*|(?:buzz|vibrat)\w* in (?:his|her|your|their|the) pocket|phone (?:buzz|vibrat)\w* in (?:his|her|your|their) (?:pocket|pants|trousers)",
+                    "loop": 0, "poses": [{"at": 0, "left_arm": {"out": 10}, "right_arm": {"out": 10}},      # cartoon 72, shot 32: "His pocket buzzes" was arms spread wide, and nobody looked at a pocket
+                                         {"at": .16, "whole": {"jump": .13}, "left_arm": {"out": 58, "bend": 80}, "right_arm": {"out": 58, "bend": 80}, "body": {"lean": -12}, "head": {"nod": -14}},
+                                         {"at": .4, "whole": {"jump": 0}, "left_arm": {"out": 34, "bend": 50}, "right_arm": {"forward": 6, "out": 26, "bend": 74}, "body": {"lean": 6, "tilt": -12, "twist": -10}, "head": {"nod": 22, "turn": -38, "tilt": -8}},
+                                         {"at": .7, "right_arm": {"forward": 10, "out": 22, "bend": 86}, "whole": {"side": -.03}}, {"at": .85, "right_arm": {"forward": 6, "out": 26, "bend": 74}, "whole": {"side": .03}},
+                                         {"at": 1.0, "right_arm": {"forward": 10, "out": 22, "bend": 86}, "whole": {"side": -.03}}, {"at": 1.15, "right_arm": {"forward": 6, "out": 26, "bend": 74}, "whole": {"side": 0}},
+                                         {"at": 2.0, "left_arm": {"out": 34, "bend": 50}, "body": {"lean": 7, "tilt": -12, "twist": -10}, "head": {"nod": 24, "turn": -38, "tilt": -8}}]},
     "back off": {"about": "both palms up in front of the chest, edging away sideways: easy now, not me", "like": ["gasp", "sneak"], "body": True, "words": r"backs? (?:off|away)\b|edges? away\b",
                  "loop": 0, "poses": [{"at": 0, "left_arm": {"forward": 34, "out": 40, "bend": 80}, "right_arm": {"forward": 34, "out": 40, "bend": 80}, "body": {"lean": -12}, "head": {"nod": -6}},
                                       {"at": .5, "whole": {"side": .1}, "left_leg": {"out": 26}, "body": {"lean": -14, "tilt": 6}},
@@ -104,6 +112,19 @@ def every():
 def instead(does):
     """The plain gesture in place of one of these; anything else stays what it is."""
     return MOVES[does]["like"][0] if does in MOVES else does
+
+
+def exact(shot):
+    """The shot with the movement its own words name, where the plan only took the plain gesture that stands in for it and the two don't
+    look alike: a buzzing pocket planned as "startle" was a man throwing his arms out (cartoon 72, shot 32). Only when one person does it."""
+    said = " ".join(str(shot.get(q) or "") for q in ("say", "deed", "shows"))
+    for k, m in MOVES.items():
+        if not m.get("exact") or not re.search(rf"\b(?:{m['words']})", said, re.I):
+            continue
+        does = [c for c in shot["cast"] if c["does"] in m["exact"]]
+        if len(does) == 1 and not does[0].get("holds") and not any(c["does"] == k for c in shot["cast"]):
+            return dict(shot, cast=[dict(c, does=k) if c is does[0] else c for c in shot["cast"]])
+    return shot
 
 
 def plain(c):

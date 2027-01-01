@@ -408,6 +408,7 @@ def _on_their_own(S, on):
             a, b, c = -.02 if seat else .08, -.3 - S.cast[who]["bump"]["r"], .86      # in front of the lump, not beside it
         if not seat and S.cast[who]["does"] == "kneel":
             c -= 0 if on["part"] in ("mouth", "cheek", "forehead", "ear") else .3
+            b += .13 if on["part"] in ("mouth", "cheek", "forehead") else 0      # the head is further back over the heels: both hands hung before the face (cartoon 72, shot 36)
         spots = {s: ((k * a, b, c), (k * (a + .12), b - .2, c + .06)) for s, k in (("R", -1), ("L", 1))}
         if not seat:
             turn = max(-24, min(24, S.turn(who)))

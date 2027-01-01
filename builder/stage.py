@@ -66,6 +66,7 @@ THINGS = OBJECTS + ("papers", "stain", "fire", "smoke", "mosquito", "tag", "floo
 STAYS = ("stain", "fire", "smoke", "hole", "flood", "boxes", "pizza boxes", "ladder", "truck", "police car", "crowd", "jet", "papers", "printer", "paint", "ducks", "beam", "bed")   # damage doesn't undo itself
 ENTERS = ("drops", "drives", "pops", "escapes")
 LOW_HEAP = .12                                                       # of loose sheets, where somebody is down on the floor
+SOOT = re.compile(r"\b(?:black|dark|covered|smeared|grey|gray) (?:\w+ )?(?:with|in|from) (?:\w+ )?(?:soot|smoke|ash(?:es)?)\b|\bsooty\b|\bsoot (?:all over|on) (?:his|her|their|your) \w+", re.I)
 WHOLE = ("flood", "papers", "ducks", "beam", "printer")          # one of each in a place, whatever spot it's given
 PHONE = .45                                                        # a phone with a message on it, next to people: a third of a metre
 SMALL = ("phone", "glass", "bottle", "money", "toast", "cookie", "knife", "slipper", "hammer")
@@ -574,6 +575,7 @@ def carry(scenes):
     the shot says it's gone. Shots seen again show it as it was left (no second falling lamp, no flood rising from nothing)."""
     out, left, before, nights = [], {}, "", {}
     held = {}                                                       # what everybody has in their arms, for when one hand takes a phone
+    sooty = set()                                                   # and who is black with soot: it was drawn as orange sauce (cartoon 72, shots 35 to 41)
     dirty = {}                                                      # who is covered in what, until they're washed or it's another day
     from builder import aimed, blocked, lasting, meals, relations
     for s in relations.one_tv(relations.sliced(_on_the_lawn(_evening(lasting.settled(_apart(relations.one_height(scenes))))))):
@@ -592,7 +594,7 @@ def carry(scenes):
         for x in s["shots"]:
             x = _as_said(x)
             if WASHED.search(x.get("say") or "") or LATER.search(x.get("say") or ""):
-                dirty = {}
+                dirty, sooty = {}, set()
             was = left.setdefault(s["place"], {"things": {}, "lamp": False})
             x = dict(x, gone=really_gone(x, before, jump))
             relations.now_on(was["things"], x.get("tv"), lambda k: k[0], lambda k: (x["tv"], k[1]))
@@ -617,8 +619,11 @@ def carry(scenes):
             cast = []
             for c in x["cast"]:
                 was_on = dirty.get(c["who"], (0, False))
+                if SOOT.search(f"{x.get('say') or ''} {x.get('deed') or ''} {x.get('shows') or ''}") and (c["mess"] or c["who"] == x.get("doer")):
+                    sooty = sooty | {c["who"]}
+                    c = dict(c, mess=max(.9, c["mess"]))
                 dirty[c["who"]] = (max(was_on[0], c["mess"]), was_on[1] or bool(c.get("cream")))
-                cast.append(dict(c, mess=dirty[c["who"]][0], cream=dirty[c["who"]][1], **({"outfit": "wedding dress"} if bride and c["who"] == "wife" else {}), down=c["who"] in fallen and c["does"] in ("fall", "trip")))
+                cast.append(dict(c, mess=dirty[c["who"]][0], cream=dirty[c["who"]][1], **({"soot": True} if c["who"] in sooty else {}), **({"outfit": "wedding dress"} if bride and c["who"] == "wife" else {}), down=c["who"] in fallen and c["does"] in ("fall", "trip")))
                 last = (c.get("next") or {}).get("does") or c["does"]
                 fallen = fallen | {c["who"]} if last in FLAT or recorded.flat(last) else fallen - {c["who"]}
             for a in x.get("action") or []:                         # who gets a cake in the face has it there from then on
@@ -991,6 +996,8 @@ def _order(shot, place, night, seconds, out, seed=0):
                             for c in shot["cast"]])                 # a movement of a whole body knows nothing about what's around it
     if not stock.on():
         shot = dict(shot, cast=[stock.plain(c) for c in shot["cast"]])
+    else:
+        shot = stock.exact(shot)
     shot = dict(shot, cast=[dict(c, does="sleep", next=None, awake=True, holds=None) if c["spot"] in beds and c["does"] in ("duck down", "kneel", "sit", "cry", "fall") else c
                             for c in shot["cast"]])                 # hiding, crying or dropping "in bed" is under the blanket, eyes open
     loud = lambda d: "announce" if d == "scream" else d                # who screams with a megaphone screams into it      # noqa: E731
@@ -1004,7 +1011,7 @@ def _order(shot, place, night, seconds, out, seed=0):
             else:
                 x += .7                                        # two people never stand inside each other
         p = {"who": c["who"], "at": [x, y], "turn": TURNS[c["facing"]] + (6 if c["facing"] == "camera" else 0), "mood": c["mood"],
-             "does": c["does"], "mess": c["mess"]}
+             "does": c["does"], "mess": c["mess"], **({"soot": True} if c.get("soot") else {})}
         side = recorded.side([c["does"], (c.get("next") or {}).get("does")])
         if side and abs(p["turn"]) < 30:                            # some are only understood from the side
             p["turn"] = side
