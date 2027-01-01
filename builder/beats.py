@@ -58,6 +58,8 @@ For each beat:
 - "must": the names, from the lists above, of the people and things that have to be visible to get it. Only who is really in that place: never the person at the other end of a phone call, unless both are shown. A thing in a pocket, a bag or behind a door isn't visible yet
 - "wears": only when the words put clothes or a wrapping on somebody that the story needs to be seen, and only something from the lists above: {{"wife": "towel"}}. They keep it on in the beats after it; "nothing" takes it off. If it isn't on the
   lists it can't be drawn: then leave it out of "full", "joke" and "proof" as well
+  ("proof", further down, may only ask something of people who are in "must". A joke that is complete with the one who does it and the thing, like a remote dropping out of his hoodie, has proof about him and the thing only;
+  when the joke needs somebody's face, that one person is in "must" and no third)
 - "brings": things that are there for the first time because of this beat (delivered, pulled out, falling in, breaking), so they're not shown earlier
 - "because": in a few words, what earlier beat causes this one, or empty
 - "on_phone": the people in the picture who are in a phone call during this beat, from the moment they pick up until they hang up, also while only the other one talks
@@ -167,6 +169,23 @@ def _room(b):
     return dict(b, people=list(dict.fromkeys(first + b["people"]))[:simple.PEOPLE])
 
 
+def _played(b, names):
+    """A beat that carries the comedy, with its doer and at most the ONE other person its joke is played to: the first one its "proof" names. 7 of 23 big jokes failed (2026-12-31) on "can't be
+    seen: Gus looks horrified at the paper" after the one-person rule had left Gus out; but three people in a picture come out right 2 times in 30. Proof about anybody who isn't in the picture is dropped,
+    so that what is checked is what was asked for. A beat whose act itself is done to somebody stays as it is."""
+    if not options.all().get("alone", 1) or b["when"] != "now" or not b["who"] or b["kind"] == "transition" or b["on_phone"]:
+        return b
+    named = lambda text: [w for w in names if w != b["who"] and re.search(rf"\b{re.escape(w)}('s)?\b", text.lower())]      # noqa: E731
+    if named(f"{b['does']} {b['touch']} {b['object']}"):
+        return b
+    to = sorted(named(" ".join(b["proof"])), key=lambda w: " ".join(b["proof"]).lower().index(w))[:1]
+    if not to:
+        got = _alone(b, names)
+        return dict(got, proof=[t for t in got["proof"] if not named(t)])
+    people = [b["who"], *to]
+    return dict(b, people=people, proof=[t for t in b["proof"] if all(w in people for w in named(t))])
+
+
 def tidy(ans, story):
     """{"story", "beats", "comedy"} with only names that exist and words that cover the story, or None."""
     people, places, words = stage._people(), stage.places(), story.split()
@@ -186,7 +205,7 @@ def tidy(ans, story):
                     "touch": _line(r.get("touch"), 120), "start": _line(r.get("start")), "change": _line(r.get("change")), "end": _line(r.get("end")), "people": _names(must, person), "things": _names(must, _thing),
                     "brings": _names(r.get("brings"), _thing), "because": _line(r.get("because"), 100), "on_phone": _names(r.get("on_phone"), person), "when": r["when"] if r.get("when") in WHEN else "now",
                     "frame": r["frame"] if r.get("frame") in ("wide", "medium", "close", "follow") else "medium", "joke": _line(r.get("joke")), "proof": [_line(p, 90) for p in r.get("proof") or [] if _line(p)][:4] if isinstance(r.get("proof"), list) else []})
-        out[-1] = _room(_alone(out[-1], people))
+        out[-1] = _room(out[-1])
         if options.all().get("clothes", 1):
             for w, k in (r.get("wears") if isinstance(r.get("wears"), dict) else {}).items():
                 kind = relations.material(k) or (_thing(k) if relations.worn_on(_thing(k)) else None)
@@ -205,6 +224,10 @@ def tidy(ans, story):
             comedy[k] = got if k == "escalation" else got[0]
     for n in important(comedy):
         out[n - 1]["big"] = True
+    out = [_played(b, people) if b.get("big") else _alone(b, people) for b in out]
+    for b in out:
+        if "wears" in b:
+            b["wears"] = {w: k for w, k in b["wears"].items() if w in b["people"]}
     return {"story": story, "beats": out, "comedy": comedy}
 
 

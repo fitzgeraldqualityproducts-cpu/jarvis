@@ -522,3 +522,17 @@ def test_a_one_person_beat_does_not_offer_its_bystanders_to_the_planner():
     b = {"words": "You wipe it.", "kind": "action", "place": None, "who": "gus", "others": {"wife": "watches, arms crossed"}, "does": "wipes his forehead", "touch": "", "start": "", "change": "", "end": "", "feels": {}, "people": ["gus"],
          "things": [], "brings": [], "on_phone": [], "frame": "medium", "joke": "", "when": "now"}
     assert "arms crossed" in beats.told({"story": "x", "beats": [b], "comedy": {}}) and "arms crossed" not in beats.told({"story": "x", "beats": [dict(b, alone=True)], "comedy": {}})
+
+
+def test_a_big_joke_keeps_its_doer_and_the_one_person_it_is_played_to():
+    from builder import beats
+    story = "She rips it up. The remote falls out. You wipe your face."
+    row = lambda words, who, does, proof: {"words": words, "kind": "action", "who": who, "does": does, "must": ["wife", "gus", "brother"], "when": "now", "frame": "wide", "proof": proof}      # noqa: E731
+    got = beats.tidy({"beats": [row("She rips it up.", "wife", "rips the paper in two with both hands", ["The paper is torn in two", "Gus looks horrified at the paper", "The brother grins"]),
+                                row("The remote falls out.", "gus", "drops the remote out from under his hoodie", ["The remote is below the hem of the hoodie"]),
+                                row("You wipe your face.", "gus", "wipes the snow off with a sleeve", [])], "comedy": {"biggest_joke": 1, "payoff": 2}}, story)["beats"]
+    assert got[0]["big"] and got[0]["people"] == ["wife", "gus"] and got[0]["proof"] == ["The paper is torn in two", "Gus looks horrified at the paper"]      # one watcher, and nothing asked of the third
+    assert got[1]["big"] and got[1]["people"] == ["gus"] and got[1]["alone"]                # complete with the doer and the thing
+    assert got[2]["people"] == ["gus"] and got[2]["alone"]
+    hug = beats.tidy({"beats": [row("She rips it up.", "wife", "hugs the brother with both arms", ["Gus looks on"])], "comedy": {"biggest_joke": 1}}, "She rips it up.")["beats"][0]
+    assert hug["people"] == ["wife", "gus", "brother"]                                       # the act is done to somebody: left as the writer had it

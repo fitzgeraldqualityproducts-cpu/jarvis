@@ -248,7 +248,7 @@ def test_shutdown_interrupts_safely():
     assert v["attempts"] == 0 and v["error_kind"] == "interrupted" and v["owner"] is None
 
 
-def test_worker_thread_starts_and_stops():
+def test_worker_thread_starts_and_stops(monkeypatch):
     from studio import db, jobs, status
     _on(tick_seconds=0.05)
     done = threading.Event()
@@ -257,6 +257,7 @@ def test_worker_thread_starts_and_stops():
         done.set()
         return "scripting"
     jobs.register("researching", stage)
+    monkeypatch.setitem(jobs.STAGES, "scripting", lambda v, ctx: "scripting")      # the worker may tick once more before it is stopped: the Short then stays where it is, instead of really being written (and failing for want of a topic)
     vid = jobs.create(idem_key="w")
     report = jobs.start()
     assert report["schema"] == len(db.MIGRATIONS)
