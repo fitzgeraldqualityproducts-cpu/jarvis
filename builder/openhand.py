@@ -46,7 +46,7 @@ BODY = {"mouth": "mouth", "lips": "mouth", "cheeks": "cheek", "cheek": "cheek", 
 PALMS = re.compile(r"\b(both |two )?(?:of )?(?:(?:the )?[\w]+'s |his |her |your |one |a |the )(?:own )?(both )?(?:(?:big|flat|open|free|other|whole) ){0,2}(hands?|palms?|fists?)\b(?: (?:flat|pressed|clamped|clapped|flying|still|held|resting))? (?:on|onto|over|to|against|across) "
                    rf"(?:both )?((?:his|her|your|their|the)(?: own)?) (?:[\w-]+ ){{0,2}}?({'|'.join(BODY)})\b", re.I)
 PATS = re.compile(r"\b(?:pats?|claps?|slaps?|smacks?|taps?|beats?|thumps?)\b", re.I)
-FANS = re.compile(r"\bfan(?:s|ning)? (?:his|her|your|him|her)(?:self)?(?: own)?(?: face)?\b", re.I)
+FANS = re.compile(r"\bfan(?:s|ning)? (?:\w+ ){0,3}(?:air|stink|smell|stench)\b|\bfan(?:s|ning)? (?:his|her|your|him|her)(?:self)?(?: own)?(?: face)?\b", re.I)
 
 
 ROARS = re.compile(r"\b(?:yell|scream|shout|roar|bellow)(?:s|ing)?\b", re.I)
@@ -80,6 +80,9 @@ def meant(x, world, place, before=None):
     if low:                                                         # the picture has them on their knees from the start (cartoon 70, shot 41)
         x = dict(x, cast=[dict(c, does="kneel", knelt=True) if c["who"] in low else c for c in x["cast"]])
         by = {c["who"]: c for c in x["cast"]}
+    arm = next((w for w, c in by.items() if c.get("holds") in CLAMPS and c["does"] in ("point", "tell off", "demand") and who in (None, w) and UNDER_ARM.search(f"{touch}. {deed}") and not any(a.get("who") == w and not a.get("kept") for a in x.get("action") or [])), None)
+    if arm:
+        x = dict(x, clamped=arm)
     if not who or not deed:
         return x
     if by[who]["does"] == "punch" and IN_THE_AIR.search(deed):       # for joy, not at somebody: the boxer's fist was before his eyes (scoreboard 8, cartoon 33, shot 32)
@@ -344,6 +347,7 @@ def after(S, order, shot):
             S.hand(who, side, (.08, None), (.26, action._b(k * .27, -.24, 1.4)), (S.n, action._b(k * .25, -.24, 1.38)))
         S.beats(who)["lean"] = [[0, 0], [.22, -.2], [round(S.n, 3), -.1]]
     under_the_arm(S, shot)
+    order["objects"] = [*S.objects.values(), *S.loose]
     on = shot.get("palms") or {}
     has = set((S.cast.get(on.get("who")) or {}).get("beats") or {})
     lies = ((S.cast.get(on.get("who")) or {}).get("beats") or {}).get("seat") or {}
@@ -366,22 +370,30 @@ def after(S, order, shot):
         S.see += [(a[0] + .2, a[1], .05), (a[0], a[1], 1.8), (-.75, 1.9, 1.9), (-.3, 1.9, .1)]
 
 
-UNDER_ARM = re.compile(r"\b(?:under|beneath|in the crook of) (?:his|her|one|the|your|gus's) (?:left |right |big )?arm\b", re.I)
+CLAMPS = ("pillow", "parcel", "bag", "cat", "duck", "tv", "clock", "pizza box")
+UNDER_ARM = re.compile(r"\b(?:under|beneath|in the crook of) (?:his|her|one|the|your|gus's) (?:left |right |big |other |free )?arm\b", re.I)
 
 
 def under_the_arm(S, shot):
     """A pillow or a box "under his arm" is clamped between arm and side and points forwards. It stuck out of a hip like a wing, half out of the picture (scoreboards 10 and 11, cartoon 38, shot 43)."""
-    who = shot.get("doer")
+    who = shot.get("clamped") or shot.get("doer")
     c = S.cast.get(who)
     if not c or not UNDER_ARM.search(" ".join(str(shot.get(k) or "") for k in ("touch", "deed", "shows"))) or {"R", "seat", "ride"} & set(c.get("beats") or {}):
         return
-    kind = next((k for k in c.get("holds") or {} if k in ("pillow", "parcel", "bag", "cat", "duck", "tv", "clock", "pizza box")), None)
+    kind = next((k for k in c.get("holds") or {} if k in CLAMPS), None)
     if not kind or kind in S.objects:
         return
     c["holds"] = {k: v for k, v in c["holds"].items() if k != kind}
     action._add(S, action._entry({}, kind, S.place), {}, S.place)
-    S.event(kind, 0, "held", by=who, hand="R", mode="up", yaw=1.5, off_by=[.07, .2, -.12])
-    S.hand(who, "R", (0, action._b(-.25, -.3, .93)), (S.n, action._b(-.25, -.3, .93)))
+    side, k = ("L", -1) if shot.get("clamped") and S.turn(who) < 0 else ("R", 1)      # under the arm on our side
+    S.event(kind, 0, "held", by=who, hand=side, mode="up", yaw=1.5, off_by=[k * .07, .2, -.12])
+    S.hand(who, side, (0, action._b(k * -.25, -.3, .93)), (S.n, action._b(k * -.25, -.3, .93)))
+    if shot.get("clamped"):                                         # the other arm does the pointing: the pillow went up with the finger and floated over her face (cartoon 83, shots 3 and 4)
+        rows, t, i = [(.05, None)], .3, 0
+        while t < S.n:
+            rows.append((round(t, 3), action._b(k * .12, -.72 if i % 2 == 0 else -.62, 1.32 if i % 2 == 0 else 1.4)))
+            t, i = t + .24, i + 1
+        S.hand(who, "L" if side == "R" else "R", *rows)
     x, y = S.at(who)
     S.see.append((x - .75 * S.h(who), y, 1.0))
 
@@ -395,13 +407,16 @@ def _on_their_own(S, on):
     sides = ("R", "L") if on["hands"] == 2 else ("L",) if "R" in (S.cast[who].get("holds") or {}).values() or "R" in (S.cast[who].get("beats") or {}) else ("R",)      # the free one
     x, y = S.at(who)
     seat = "seat" in (S.cast[who].get("beats") or {})
+    from builder import acted
     if on["part"] == "fan":                                         # the flat hand flaps beside the face, fast
         rows, t, up = [(.05, None)], .2, True
         while t < S.n:
             rows.append((round(t, 3), (-.27 if up else -.46, -.4, 1.3 if up else 1.36)))      # beside the face and not before it: it looked like a giggle (scoreboard 13, cartoon 33, shot 8)
             t, up = t + .15, not up
         S.hand(who, "R", rows[0], *[(t, action._b(*p)) for t, p in rows[1:]])
-        if "L" not in (S.cast[who].get("holds") or {}).values() and "L" not in S.beats(who):      # and the other one pulls the collar away from the neck
+        if acted.STINKS.search(acted.told(S.shot)) and "L" not in (S.cast[who].get("holds") or {}).values() and "L" not in S.beats(who):      # the other hand holds the nose shut: with an open hand at his cheek he only looked cross (cartoon 83, shot 1)
+            S.hand(who, "L", (.05, None), (.3, action._b(.02, -.4, 1.44)), (S.n, action._b(.02, -.4, 1.44)))
+        elif "L" not in (S.cast[who].get("holds") or {}).values() and "L" not in S.beats(who):      # and the other one pulls the collar away from the neck
             S.hand(who, "L", (.05, None), *[(round(.3 + .3 * i, 3), action._b(.07, -.27 - .08 * (i % 2), 1.14)) for i in range(int(max(1, (S.n - .3) / .3)))])
         S.look(who, (0, "camera"))
         return

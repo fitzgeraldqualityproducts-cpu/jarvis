@@ -2059,6 +2059,29 @@ def jet(at, color, n, size=1.0, seed=5):
             key(o, "location", k * .1, (at[0] + side * u, at[1] - far * u, z)), key(o, "scale", k * .1, (1, 1.3, 1))
 
 
+def gush(at, to, color, n, size=1.0, seed=5):
+    """Water shooting out of a hole in an arc down to the floor: one thick glossy stream that bulges as it flows, white foam where it comes out and where it lands. As loose balls it was a bunch of blue balloons (cartoon 83)."""
+    r, m, foam = random.Random(seed), mat(color, .08, coat=1), mat("#eaf6ff", .25, coat=1)
+    fat, many = min(.2, .1 + .035 * size), 46
+    def way(u):
+        return (at[0] + (to[0] - at[0]) * u, at[1] + (to[1] - at[1]) * u, at[2] + (to[2] - at[2]) * u * u + .22 * u * (1 - u) * 4 * .5)
+    steps = int((n + .3) / .1) + 1
+    for i in range(many):                                           # beads so close together that they melt into one stream, running along it
+        o, off, big = ball(fat, at, m, seg=16), i / many, r.uniform(.85, 1.2)
+        for k in range(steps):
+            u = (off + k * .1 / .7) % 1
+            if k and u < .1 / .7:
+                key(o, "scale", max(0, k * .1 - .01), (0, 0, 0)), key(o, "location", max(0, k * .1 - .01), way(1))
+                key(o, "location", k * .1 - .005, way(0))
+            key(o, "location", k * .1, way(u)), key(o, "scale", k * .1, (big * (.8 + .5 * u),) * 3)
+    for i in range(22):
+        a, far = r.uniform(0, 6.283), r.uniform(.1, .42)
+        o, t0 = ball(r.uniform(.035, .09), to, foam, seg=12), r.uniform(0, .5)
+        for k in range(steps):
+            u = ((k * .1 + t0) % .5) / .5
+            key(o, "location", k * .1, (to[0] + math.cos(a) * far * (.3 + u), to[1] + math.sin(a) * far * (.3 + u), to[2] + .5 * u * (1 - u) * 4 * .6)), key(o, "scale", k * .1, (1 - .7 * u,) * 3)
+
+
 def flood(level, color, n, before=0.0, z=0.0, wide=(14, 18)):
     """Liquid rising over the whole floor, from `before` to `level` metres deep."""
     before = max(before, .03)                                       # never level with the floor: the two would flicker black
@@ -4864,7 +4887,7 @@ def build(shot, job):
             place = {"town": (13, 12, 0, 6), "street": (7, 5.5, 0, -.6), "bathroom": (5.2, 3.6, .2, -.2)}.get(shot["set"], (5.4, 3.8, .3, -.3))
             ducks((0, 0, 0), x.get("size", 1), n, place, x.get("seed", 4))
         elif k == "jet":
-            jet(x["at"], x.get("color") or "#4aa3df", n, x.get("size", 1))
+            gush(x["at"], x["to"], x.get("color") or "#4aa3df", n, x.get("size", 1)) if x.get("to") else jet(x["at"], x.get("color") or "#4aa3df", n, x.get("size", 1))
         elif k == "crowd":
             PARTY[:] = [1] if shot.get("party") else []
             crowd(x["at"], looks, seed=2 + len(looks), n=n, quiet=x.get("quiet"), **{k: x[k] for k in ("ring", "press", "comes", "cold", "open", "out", "far") if x.get(k)}, seen=math.radians((shot.get("camera") or {}).get("angle") or 0))           # everybody in their own colour: one for all looked undressed

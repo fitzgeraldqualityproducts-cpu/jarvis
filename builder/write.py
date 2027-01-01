@@ -15,7 +15,7 @@ import re
 from builder import acting, action, artist, ask, beats, blueprint, carryon, concept, continuity, db, deeds, diagnose, drawable, examples, feel, jokes, learn, listener, noises, options, original, showable, simple, stage
 from studio.jobs import Permanent, Transient
 
-IDEAS = 10
+IDEAS = 14                   # ideas asked for in one call; 10 until 2027-01-01, when a batch kept one idea three times running
 REWRITES = 2
 MENDINGS = 2                    # a passed story with a hole a listener falls into gets a few words, at most this often (2 calls each)
 COACHED = 1                  # one more try, with coaching, for a script that is still stuck (2 calls: write and check)
@@ -747,7 +747,7 @@ def shots(p, title, story, plot, beat=lambda s: None, video_id=None, moments=(),
         cannot = artist.from_script(ans, video_id, beat, LEFT) if new else []
         got, put = drawable.into_shots(fitted(story, dict(tidy(diagnose.renamed(ans, ans["new"]) if isinstance(ans, dict) and isinstance(ans.get("new"), list) else ans), title=title)), moments)
         got, _ = drawable.roomy(acting.mended(got))
-        got = continuity.settled(beats.mended(beats.into(got, sheet), sheet), sheet)
+        got = continuity.settled(beats.mended(beats.into(beats.fewer(beats.into(got, sheet), sheet), sheet), sheet), sheet)
         notes = [f"\"{n}\" couldn't be drawn; show that moment with what's on the lists" for n in cannot] + beats.problems(got, sheet) + shot_problems(p, got) + carryon.problems(got) + deeds.problems(got)
         if best is None or len(notes) < len(bad):
             best, bad = got, notes

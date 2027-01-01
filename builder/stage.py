@@ -584,7 +584,7 @@ def carry(scenes):
     sooty = set()                                                   # and who is black with soot: it was drawn as orange sauce (cartoon 72, shots 35 to 41)
     dirty = {}                                                      # who is covered in what, until they're washed or it's another day
     from builder import acted, aimed, blocked, lasting, meals, relations
-    scenes = acted.from_above(acted.puddles(acted.one_pan(bodies.heads_smoke(copy.deepcopy(scenes)))))
+    scenes = acted.from_above(acted.stinks(acted.one_place(acted.puddles(acted.one_pan(bodies.heads_smoke(copy.deepcopy(scenes)))))))
     for s in relations.one_tv(relations.sliced(_on_the_lawn(_evening(lasting.settled(_apart(relations.one_height(scenes))))))):
         real, had = (left, dirty, held), aside(s)
         if had:                                                     # a memory or a fear: it changes nothing in what comes after
@@ -608,6 +608,8 @@ def carry(scenes):
             x = dict(x, gone=really_gone(x, before, jump))
             relations.now_on(was["things"], x.get("tv"), lambda k: k[0], lambda k: (x["tv"], k[1]))
             before = x.get("say") or ""
+            if x.get("stink"):                                      # it's weaker now (acted.stinks)
+                was["things"] = {key: dict(t, size=round(t["size"] * x["stink"], 3)) if key[0] == "smoke" else t for key, t in was["things"].items()}
             for k in x["gone"]:
                 was["things"] = {key: t for key, t in was["things"].items() if key[0] != k}
             x = dict(x, cast=_still_asleep(dict(x, cast=_calling(x, held)), s["place"], asleep))
@@ -915,6 +917,8 @@ def _acted_order(shot, place, night, seconds, out, seed=0):
             if "money" in (c.get("holds") or {}):
                 c["rich"] = True
     if not (shot.get("action") or shot.get("world") or any(shot.get(k) for k in events.MARKS)):
+        from builder import acted
+        acted.water_out(None, made, shot, place)
         return _smoke_behind(_walks_in(_arm_at(_passes_behind(_run_together(_nearer_than_the_crowd(_face_side(_together(made, shot)), shot), shot)), shot), shot, seconds))
     if all(a.get("kept") for a in shot.get("action") or []):        # nobody does anything to a thing here, whatever they still hold
         made = _passes_behind(_run_together(_nearer_than_the_crowd(_face_side(_together(made, dict(shot, action=[]))), shot), shot))

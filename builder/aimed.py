@@ -319,8 +319,13 @@ def _point_down_at(S, who, t, end, spot):
     from builder import stage
     px, py, pz = stage.places()[S.place]["spots"].get(spot) or (.6, .2, 0) if isinstance(spot, str) else spot
     k = 1 if px > .2 or px > -.2 and S.at(who)[0] <= px else -1     # from the middle of the picture outwards
-    x, y, side, u = round(px - k * .85, 3), round(py - .05, 3), "R" if k < 0 else "L", round(t + min(.45, (end - t) * .3), 3)
+    big = next((p for p in S.props if p["kind"] in action.SIZES and [round(v, 2) for v in p["at"][:2]] == [round(px, 2), round(py, 2)]), None)
+    wide = max(0, action.size(big["kind"])[0] * big.get("size", 1) / 2 - .2) if big else 0      # a clock three times its size hid the arm (cartoon 83, shot 2)
+    px -= k * wide
+    far = .85 + (.2 if wide else 0)
+    x, y, side, u = round(px - k * far, 3), round(py - .05, 3), "R" if k < 0 else "L", round(t + min(.45, (end - t) * .3), 3)
     up = .9 if any(o["at"][:2] == [px, py] and not o.get("broken") and action.size(o["kind"])[2] > .7 for o in S.objects.values()) else .64      # at the back of a whole chair, not at its wheels
+    up += .3 if wide else 0                                         # level, at its face
     S.go(who, [[0, x, y, k * 20], [max(.05, u - .1), x, y, k * 38], [S.n, x, y, k * 38]])
     S.beats(who).pop("R", None), S.beats(who).pop("L", None)
     rows, v, i = [(max(.03, u - .3), None), (u, action._w(px - k * .26, py - .1, pz + up))], u + .4, 0

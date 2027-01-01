@@ -1568,7 +1568,7 @@ def direct(order, shot, seconds, spots, place):
         on_wall = "door"
     if not on_wall and shot.get("cracks") in ("new", "seen") and not any(a["do"] in ("sit", "lie", "land on") for a in acts):
         on_wall, names = "wall", names | {"wall"}
-    if gap and not on_wall and (re.search(r"\bhole\b", f"{shot.get('say') or ''} {shot.get('joke') or ''}", re.I) or shot.get("at_hole") and shot["camera"]["shot"] not in ("close", "face") and not any(w.get("in_wall") for w in world)):      # it's about the hole: the wall it's in is right behind them, not in a far corner of the room (story 49)
+    if gap and not on_wall and not acted.on_the_couch(shot, acts) and (re.search(r"\bhole\b", f"{shot.get('say') or ''} {shot.get('joke') or ''}", re.I) or shot.get("at_hole") and shot["camera"]["shot"] not in ("close", "face") and not any(w.get("in_wall") for w in world)):      # it's about the hole: the wall it's in is right behind them, not in a far corner of the room (story 49)
         on_wall, names = "wall", names | {"hole"}
         gap["size"] = max(HOLE * 1.15, gap.get("size") or 1)
     if any(a["do"] == "peek out" for a in acts) and not shot.get("overhead"):
@@ -1751,6 +1751,11 @@ def direct(order, shot, seconds, spots, place):
         elif c.get("was") == "duck down" and c["does"] == "stand" and who not in doing and b and set(b) <= {"R", "L", "look"}:      # a page in the hand doesn't keep him from ducking (cartoon 77, shot 10)
             c["does"] = "duck down"
             c.pop("beats")
+    for who, c in S.cast.items():                                   # "caught mid-cheer, fists still up": they hung down as soon as the door opened (cartoon 83, shot 19)
+        if who not in doing and c["does"] == "stand" and c.get("was") in ("raise", "cheer", "victory") and not c.get("holds") and "beats" in c and not {"R", "L", "seat", "ride"} & set(c["beats"]):
+            for s, k in (("R", -1), ("L", 1)):
+                S.hand(who, s, (0, _b(k * .42, -.16, 1.92)), (S.n, _b(k * .42, -.16, 1.88)))
+            S.see.append((*S.at(who), 2.1 * S.h(who)))
     for who, c in S.cast.items():                                   # whoever only watches, watches
         if doing and who not in doing and "beats" not in c and "next" not in c and [q for q in S.contacts if not q.get("end")] and c["does"] in ("stand", "sit", "hips", "hold"):
             at = [q for q in S.contacts if not q.get("end")][-1]
@@ -1789,6 +1794,7 @@ def direct(order, shot, seconds, spots, place):
     if S.blasts:
         order["blasts"] = S.blasts
     acted.crack_seen(S, order, shot)
+    acted.water_out(S, order, shot, place)
     acted.tipped_seen(S, order, shot)
     if getattr(S, "wet", None):                                    # water that jumps (moves.flush)
         order["props"] = order["props"] + S.wet
