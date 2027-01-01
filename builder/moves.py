@@ -460,6 +460,44 @@ def in_pocket(S, a, t, end):
     S.see += [(x - .4, y, 1.72 * h), (x + .4, y, .7 * h)]
 
 
+LIMP = re.compile(r"\bcollaps\w*|\bgoes limp\b|\bout cold\b|\bpass(?:es|ed) out\b|\bfaints?\b|\bfalls? asleep\b|\bknocked out\b", re.I)
+
+
+def limp(S, c, k, hit, h, down):
+    """For perform.fall_onto(): who collapses onto it out cold tips over from where they stand and lies there with the eyes shut and the mouth open.
+    It was a leap and a dive with a scream, the eyes wide open (cartoon 74, shot 22)."""
+    if not LIMP.search(" ".join(str(S.shot.get(q) or "") for q in ("say", "deed", "shows"))):
+        return
+    c["then"] = ["yawning", round(max(0, hit - .05), 2)]                # that face: eyes shut, mouth open
+    c["mood"] = "dead inside"
+    c["late"] = round(max(0, hit - .3), 3)
+    c["shift"] = [[0, k * 1.1, -.1, 0], [round(max(.02, hit - .45), 3), k * 1.0, -.1, 0], [round(hit - .15, 3), k * .4, 0, h + .05], [round(hit, 3), 0, 0, h], [round(hit + .12, 3), 0, 0, down], [round(S.n + .1, 3), 0, 0, down]]
+    S.shake = False
+
+
+AIR = re.compile(r"\b(?:through|in|into|at) the air\b", re.I)
+
+
+def through_the_air(S, a, t, end):
+    """For action.push(): palms that push "down through the air" at something far off touch nothing. They stay where they are, sitting or standing,
+    and both palms press down in front of them again and again. He walked over and leaned on the window (cartoon 74, shot 36). True when it drew it."""
+    who, to = a["who"], a["to"]
+    if to in S.cast or S.has.get(who) or not AIR.search(" ".join(str(S.shot.get(q) or "") for q in ("deed", "shows"))):
+        return False
+    rows, n = {"R": [(t, None)], "L": [(t, None)]}, max(2, min(5, int((end - t) / .5)))
+    beat = (end - t) / n
+    for i in range(n):
+        for side, x in (("R", -.24), ("L", .24)):
+            rows[side] += [(round(t + beat * (i + .35), 3), {"b": [x, -.44, 1.22], "swing": 1}), (round(t + beat * (i + .8), 3), {"b": [x, -.5, .86], "swing": 1})]
+    for side, keys in rows.items():
+        S.hand(who, side, *keys, (S.n, keys[-1][1]))
+    x, y = S.at(who)
+    S.beats(who)["lean"] = [[0, 0], *[[round(t + beat * (i + q), 3), v] for i in range(n) for q, v in ((.35, -.05), (.8, .16))], [S.n, .16]]
+    S.look(who, (0, "camera"))
+    S.see += [(x - .5, y, 1.7 * S.h(who)), (x + .5, y, .5)]
+    return True
+
+
 def wind(S, who, t0, secs):
     """Their own hands wind it around them, hand over hand from the hips up to the head, while they turn: it built up by itself with the arms hanging (cartoon 73, shot 18)."""
     if S.has.get(who) or secs < .5:

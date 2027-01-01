@@ -77,6 +77,11 @@ MOVES = {
                                        {"at": .24, "head": {"turn": -68, "nod": -12, "tilt": 6}, "body": {"twist": -16, "lean": -6}},
                                        {"at": .34, "head": {"turn": -60, "nod": -8, "tilt": 4}, "body": {"twist": -12, "lean": -4}},
                                        {"at": 2.0, "head": {"turn": -60, "nod": -8, "tilt": 4}, "body": {"twist": -12, "lean": -4}}]},
+    "push down": {"about": "both palms push down through the air, again and again, at something far off: no, no, go back down", "like": ["swat", "panic"],
+                  "words": r"(?:palms?|hands?) (?:push|press)\w* down|(?:push|press)\w* (?:both )?(?:his |her |your |their )?(?:palms?|hands?) down",
+                  "loop": .7, "poses": [{"at": 0, "left_arm": {"forward": 70, "out": 38, "bend": 62}, "right_arm": {"forward": 70, "out": 38, "bend": 62}, "body": {"lean": -4}, "head": {"nod": -8}},
+                                        {"at": .3, "left_arm": {"forward": 34, "out": 36, "bend": 6}, "right_arm": {"forward": 34, "out": 36, "bend": 6}, "body": {"lean": 12}, "head": {"nod": 6}},
+                                        {"at": .45, "left_arm": {"forward": 32, "out": 36, "bend": 4}, "right_arm": {"forward": 32, "out": 36, "bend": 4}, "body": {"lean": 12}, "head": {"nod": 6}}]},
     "pocket buzz": {"about": "the phone goes off in the trouser pocket: the whole body jolts, then they stare down at their hip with a hand on the pocket", "like": ["gasp"], "body": True, "exact": ["startle", "gasp", "stand"],
                     "words": r"pocket (?:buzz|vibrat|rings?|ringing|goes off)\w*|(?:buzz|vibrat)\w* in (?:his|her|your|their|the) pocket|phone (?:buzz|vibrat)\w* in (?:his|her|your|their) (?:pocket|pants|trousers)",
                     "loop": 0, "poses": [{"at": 0, "left_arm": {"out": 10}, "right_arm": {"out": 10}},      # cartoon 72, shot 32: "His pocket buzzes" was arms spread wide, and nobody looked at a pocket

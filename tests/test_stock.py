@@ -41,7 +41,7 @@ def test_switched_off_the_plain_gesture_does_it(tmp_path):
 
 
 @pytest.mark.parametrize("say, does", [("The boss holds his open palm out under your nose.", "demand"), ("so you hop to the office,", "hop"), ("She lets her shoulders fall and shakes her head.", "give up"),
-                                       ("Ta-da, a repair guy!", "present"), ("You do a double take.", "double take"), ("She backs away from you.", "back off"), ("He taps his foot, arms crossed.", "wait"), ("His pocket buzzes,", "pocket buzz"), ("His head jerks round toward the front door.", "head snap")])
+                                       ("Ta-da, a repair guy!", "present"), ("You do a double take.", "double take"), ("She backs away from you.", "back off"), ("He taps his foot, arms crossed.", "wait"), ("His pocket buzzes,", "pocket buzz"), ("His head jerks round toward the front door.", "head snap"), ("Both his palms push down at the sun.", "push down")])
 def test_the_words_of_a_shot_ask_for_it(say, does):
     assert any(does in fits for _, fits in acting.told(say))
 

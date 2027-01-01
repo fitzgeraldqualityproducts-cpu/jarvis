@@ -627,6 +627,8 @@ def fall_onto(S, a, t, end, place):
     c.update(at=[round(x, 3), round(y - .05, 3)], turn=12 * k, does="fall", late=round(max(0, hit - .25), 3), down=False, lift=0, then=["scream", round(max(0, hit - .3), 2)])
     down = .06 if breaks else h
     c["shift"] = [[0, k * 1.15, -.1, 0], [round(max(.02, hit - .5), 3), k * 1.0, -.1, 0], [round(hit - .2, 3), k * .5, 0, h + .3], [round(hit, 3), 0, 0, h], [round(hit + .12, 3), 0, 0, down], [round(S.n + .1, 3), 0, 0, down]]
+    from builder import moves
+    moves.limp(S, c, k, hit, h, down)
     if to in S.objects:
         S.event(to, round(hit, 3), "break" if breaks else "hit", way=-k)
     for i, q in enumerate(q for w, q in S.cast.items() if w != who and "beats" not in q):      # the others are on the far side, nobody in between

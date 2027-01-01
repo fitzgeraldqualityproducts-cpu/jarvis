@@ -2650,7 +2650,7 @@ def kick(S, a, t, end, place):
 def push(S, a, t, end, place):
     from builder import acted
     from builder.stage import ARMFUL
-    if acted.thrown_out(S, a, t, end):
+    if acted.thrown_out(S, a, t, end) or moves.through_the_air(S, a, t, end):
         return
     who, to = a["who"], a["to"]
     far = .45
