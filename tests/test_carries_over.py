@@ -673,3 +673,9 @@ def test_out_of_the_door_with_his_eyes_on_the_phone_he_looks_at_it_first():
         return who(drawn(x, "living_room"), "brother")["beats"]
     b = go("runs out with the phone before his eyes")
     assert abs(b["root"][0][3]) < 40 and abs(b["root"][-1][3]) > 90 and {"R", "L"} & set(b)
+
+
+def test_hands_on_the_mouth_while_kneeling_are_before_it_and_not_inside_the_head():
+    x, = carry(shot("and you can't argue,", [person("gus", does="kneel")], "clamps both hands over his own mouth", "both his hands on his mouth"), place="street")
+    b = who(drawn(x, "street"), "gus")["beats"]
+    assert all(-.32 < b[s][-1][1]["b"][1] < -.25 for s in "RL")
