@@ -3210,8 +3210,10 @@ def drop(S, a, t, end, place):
         S.event(kind, 0, "drive", path=[[0, x, y - .1, hem, 0], [round(go, 3), x, y - .16, hem, 0], [round(go + .3, 3), x, y - .36, hem - .18, 0], [round(go + .55, 3), x + .05, y - .55, low, 0], [S.n + .2, x + .05, y - .55, low, 0]],
                 sizes=[[0, .0001], [round(go, 3), .0001], [round(go + .12, 3), 1]])
         for s, k in (("R", -1), ("L", 1)):
-            S.hand(who, s, (go, None), (go + .3, _b(k * .3, -.42, .8)), (go + .6, _b(k * .5, -.3, 1.05)))
-        S.look(who, (0, "camera"), (go + .2, [x, y - .5, .5]), (go + .6, [x, y - .5, .1]), (max(go + .9, S.n - .3), "camera"))
+            S.hand(who, s, (0, _b(k * .46, -.12, .84)), (go, _b(k * .46, -.12, .84)), (go + .3, _b(k * .56, -.2, 1.05)), (S.n, _b(k * .56, -.2, 1.0)))      # well away from it: it looked pulled out by his own hand (scoreboard 14, cartoon 33, shot 43)
+        S.look(who, (0, "camera"), (go + .2, [x, y - .5, .5]), (go + .6, [x + .05, y - .6, 0]))
+        if size(kind)[1] < .12 < size(kind)[2]:                     # a flat thing ends up lying down
+            S.event(kind, round(go + .58, 3), "rest", at=[x + .05, y - .6, round(_snow(S) + .05, 3)], rot=[-1.2, 0, .25])
         S.contacts.append({"t": round(go + .3, 3), "who": who, "with": "R", "what": kind, "at": None, "own": True})
         S.cast[who]["then"] = ["shocked", round(go + .1, 2)]
         S.see += [(x + .05, y - .6, 0), (x - .45, y, 1), (x + .45, y, 1)]

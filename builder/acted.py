@@ -3,6 +3,7 @@
 In cartoon 55 the plan was right in most shots and the finished video performed 2 of 26 actions: "you beg him" was a man lying flat because the plan had him "hold on to" the boss; "he shuts the door in her
 face" was a boss who stood outside next to her; "shoved out the door" was a push along the pavement beside a closed door; a clock that is held up was picked up from the floor behind a table; and whoever
 sat on the couch with a phone only sat. Everything here goes by the words of the shot, for any story. No Claude calls."""
+import copy
 import re
 
 ANKLE = re.compile(r"\b(?:ankles?|legs?|foot|feet|shins?|knees? of|trouser\w*|pants)\b", re.I)
@@ -48,6 +49,9 @@ TOWARD = re.compile(r"\b(?:arms?|hands?) [^.]{0,12}\b(?:to|toward|towards|at) (?
 LEANS_OVER = re.compile(r"\b(?:leans?|bends?|stoops?) (?:\w+ ){0,2}?over (?:the|his|her|an?) ((?:\w+ )?\w+)\b", re.I)
 IN_THE_FACE = re.compile(r"\b(?:scream|yell|shout|sob|weep|cr(?:y|ie)|bawl|gasp|grin|smil|glar|wink)\w*", re.I)
 AT_SOMEBODY = re.compile(r"\b(?:at|to|into) (?:the|his|her|gus|him)\b", re.I)
+UNNOTICED = re.compile(r"\b(?:hasn't|has not|didn't|doesn't|not) (?:even |yet )?notic\w*|\bunaware\b|\bno idea\b|\bwithout notic\w*", re.I)
+SHOVELS = re.compile(r"\b(?:shovel|stuff|cram|shov|inhal|gobbl|wolf)\w*\b[^.]*\bboth hands\b|\bboth hands\b[^.]*\b(?:shovel|stuff|cram|shov)\w*|\bcookie after cookie\b", re.I)
+ON_KNEES = re.compile(r"\b(?:kneels?|kneeling|on (?:his|her|your|both) knees)\b", re.I)
 CARRIES_IN = re.compile(r"\b(?:carr(?:y|ies)|walks?|comes?|marches|brings?|strolls?)\b", re.I)
 SETS_DOWN = re.compile(r"\b(?:puts?|sets?|drops?|places?|lays?|throws?|lets? go)\b", re.I)
 
@@ -135,6 +139,9 @@ def meant(x, place=""):
         more["sweeps"] = me["who"]
     if me and len(cast) > 1 and (x.get("must") or {}).get("people") == [me["who"]] and IN_THE_FACE.match(deed) and not AT_SOMEBODY.search(deed):
         more["by_face"] = me["who"]
+    if me and not mine and me["does"] in ("victory", "cheer") and ON_KNEES.search(f"{x.get('shows') or ''} {x.get('touch') or ''}"):      # he knelt one shot ago and one shot later, and cheered on his feet in between (scoreboard 14, cartoon 33, shot 35)
+        me.update(does="kneel", next=None)
+        more["kneels_up"] = me["who"]
     board = next((t for t in x["things"] if t["kind"] == "sign"), None)
     if me and not mine and board and PLANTS.search(x.get("deed") or ""):      # planned as a notice and refused: it stood there, and nobody put it up (shot 26)
         acts = [*acts, {"who": me["who"], "do": "plant", "what": "sign", "to": None, "with": None, "ends": "", "text": board.get("text") or "", "word": ""}]
@@ -248,7 +255,7 @@ def after(S, order, shot):
             S.cast[who]["turn"] = 50 if xs[0] > S.at(who)[0] else -50
     for w, c in S.cast.items():                                     # on their knees and straight to us the shins are behind them: it looked like standing on short legs (scoreboard 13, cartoon 33, shot 43)
         rows = (c.get("beats") or {}).get("root") or []
-        if "kneel" in (c["does"], c.get("was")) and len(S.cast) == 1 and not S.wall and all(abs(r[3]) < 20 for r in rows) and abs(c["turn"]) < 20:
+        if "kneel" in (c["does"], c.get("was")) and len(S.cast) == 1 and all(a["do"] == "drop" or a.get("kept") for a in shot.get("action") or []) and not any(e.get("do") == "held" and e.get("by") == w for o in S.objects.values() for e in o["events"]) and not S.wall and all(abs(r[3]) < 20 for r in rows) and abs(c["turn"]) < 20:
             c["turn"] = 38
             for r in rows:
                 r[3] = 38
@@ -259,6 +266,23 @@ def after(S, order, shot):
                 p["at"][0] = round(min(p["at"][0], S.wall["x"] - 3.5), 3)
     if "pillow" in ((shot.get("must") or {}).get("things") or []) and "pillow" in S.objects and any(e.get("do") == "held" for e in S.objects["pillow"]["events"]):
         S.objects["pillow"]["size"] = max(S.objects["pillow"]["size"], 1.4)      # the joke is the pillow he brings: it was a white spot behind his hand (scoreboard 13, cartoon 38, shot 40)
+    eats = next((a for a in shot.get("action") or [] if a["do"] == "eat" and not a.get("kept") and a.get("what") in S.objects and a.get("who") in S.cast), None)
+    if eats and SHOVELS.search(shot.get("deed") or "") and "L" not in S.beats(eats["who"]) and S.beats(eats["who"]).get("R") and action.size(eats["what"])[0] * S.objects[eats["what"]]["size"] < .6:      # one after the other, out of both hands: a single big cookie before the mouth was taken for a plate (scoreboard 14, cartoon 38, shot 8)
+        o, rows = S.objects[eats["what"]], S.beats(eats["who"])["R"]
+        o["size"] = round(min(o["size"], .8), 3)
+        later = .19
+        other = copy.deepcopy(o)
+        other["events"] = [dict(e, **({"hand": "L"} if e.get("do") == "held" else {}), t=round(min(S.n, e["t"] + (later if e["do"] == "bite" else 0)), 3)) for e in other["events"]]
+        S.loose.append(other)
+        S.hand(eats["who"], "L", *[(round(min(S.n, t + (later if t > .05 else 0)), 3), action._b(-k["b"][0], *k["b"][1:]) if k and "b" in k else None) for t, k in rows])
+        order["objects"] = [*S.objects.values(), *S.loose]
+    who_ = shot.get("kneels_up")
+    if who_ in S.cast and "seat" not in (S.cast[who_].get("beats") or {}):
+        for s, k in (("R", -1), ("L", 1)):
+            S.beats(who_).pop(s, None)
+            S.hand(who_, s, (0, action._b(k * .3, -.3, 1.0)), (.3, action._b(k * .5, -.1, 1.66)), *[(round(.3 + .28 * i, 3), action._b(k * (.5 if i % 2 else .42), -.1, 1.72 if i % 2 else 1.6)) for i in range(1, max(2, int((S.n - .3) / .28)))])
+        S.look(who_, (0, "camera"))
+        S.cast[who_]["mood"] = "happy"
     m = LEANS_OVER.search(shot.get("deed") or "")
     there = [(q["kind"].lower(), q["at"]) for q in (*S.objects.values(), *S.props)] if m and not any(not a.get("kept") and a.get("who") == who for a in shot.get("action") or []) else []
     over = next((at for k, at in there if k == m.group(1).lower()), None) or next((at for k, at in there if k.split()[-1] == m.group(1).lower().split()[-1]), None)
@@ -367,16 +391,23 @@ def shuts_behind(S, a, t, end):
     for k in ("beats", "next"):
         c.pop(k, None)
     S.go(who, [[0, x + .34, y - .62, 4], [S.n, x + .34, y - .62, 4]])
+    calm = UNNOTICED.search(told(S.shot))                           # she has no idea yet: with both hands up and her mouth open the joke was told twice and Gus was nobody's business (scoreboard 14, cartoon 37, shot 9)
     for s, k in (("R", -1), ("L", 1)):                              # stiff, the hands up at the click
-        if not S.has.get(who):
+        if not S.has.get(who) and not calm:
             S.hand(who, s, (shut, None), (min(S.n - .02, shut + .16), action._b(k * .36, -.34, 1.16)), (S.n, action._b(k * .34, -.34, 1.12)))
-    S.beats(who)["lean"] = [[0, .04], [round(shut, 3), .04], [round(min(S.n - .01, shut + .14), 3), -.16], [S.n, -.06]]
-    c["then"] = ["shocked", round(shut, 2)]
+    if calm:
+        c["mood"] = "happy"
+        c.pop("then", None)
+    else:
+        S.beats(who)["lean"] = [[0, .04], [round(shut, 3), .04], [round(min(S.n - .01, shut + .14), 3), -.16], [S.n, -.06]]
+        c["then"] = ["shocked", round(shut, 2)]
     S.look(who, (0, "camera"))
     S.contacts.append({"t": round(shut, 3), "who": who, "with": "R", "what": "door", "at": None, "own": True})
     for i, w in enumerate(w for w in S.cast if w != who and not {"root", "seat", "ride"} & set(S.cast[w].get("beats") or {})):
         S.cast[w].update(at=[round(x - .82 - .62 * i, 3), round(y - .75, 3)], turn=48)
-        S.see += [(x - .95 - .62 * i, y - .75, 1.7)]
+        S.look(w, (0, who), (round(max(.02, shut - .1), 3), [x + .5, y - .95, 1.35]))      # they see it happen and go on staring that way, the face still half to us: at the end he looked at the camera
+        S.cast[w]["then"] = ["shocked", round(shut, 2)]
+        S.see += [(x - 1.1 - .62 * i, y - .75, 1.7)]
     S.see += [(x - .5, y, 2.05), (x + .62, y - .6, .1), (x + .34, y - .6, 1.7)]
     return True
 

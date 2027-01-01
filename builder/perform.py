@@ -773,7 +773,7 @@ def _worn(x):
 def lacks(x, place):
     """[why] this shot doesn't act out what the story says happens in it. Only who does it counts: a wife who cheers doesn't put the mother's sign in the lawn (cartoon 38, shot 27)."""
     from builder import action, beats, recorded
-    if x.get("buried") or x.get("locked") or x.get("flings") or x.get("prays") or x.get("gasps") or x.get("palms") or x.get("roars") or x.get("chatters") or x.get("gives_all") or x.get("looks_over"):
+    if x.get("buried") or x.get("locked") or x.get("flings") or x.get("prays") or x.get("gasps") or x.get("palms") or x.get("roars") or x.get("chatters") or x.get("gives_all") or x.get("kneels_up") or x.get("looks_over"):
         return []                                                   # the choreography does it by itself (scoreboard 3, cartoon 38, shots 29 and 33)
     if x.get("tried"):
         return []                                                   # somebody looked at this very picture, and it was clear
