@@ -953,6 +953,39 @@ def write(video_id, beat=lambda s: None):
     return script
 
 
+ENDS = 2                       # sentences at the start and at the end of a story that it stands on
+
+
+def hangs(story, lost=()):
+    """[{"name", "words", "why"}] of what a story starts from or ends on and can't be drawn: something that was tried and refused (showable), named in its first or last ENDS sentences
+    or again and again, or a moment of those sentences that got no picture. Cartoon 75 (2027-01-01) was "about to destroy your own house over one fucking wink" after "wink" had been
+    refused ("poses can't close an eye"), and 73 ended on a battery and torn wires nobody could draw: two of three cartoons in a row. Option "hang_rewrite" (on)."""
+    from builder import showable
+    if not options.all().get("hang_rewrite", 1):
+        return []
+    sents = [t for t in re.split(r"(?<=[.!?])\s+", story or "") if t.strip()]
+    edge = sents[:ENDS] + sents[-ENDS:] if len(sents) > 2 * ENDS else sents
+    out = []
+    try:
+        rows = showable._rows()
+    except Exception:                                               # no library yet
+        rows = []
+    for r in rows:
+        name = str(r["name"] or "").lower().strip()
+        pat = re.compile(rf"\b{re.escape(name)}(?:s|es|ed|d|ing)?\b", re.I) if name else None
+        if not pat or name in [h["name"] for h in out]:
+            continue
+        at = next((t for t in edge if pat.search(t)), None)
+        if at or len(pat.findall(story or "")) >= 3:
+            out.append({"name": name, "words": at or next(t for t in sents if pat.search(t)),
+                        "why": f"\"{name}\" can't be drawn at all. Take every mention of it out, here and wherever else it is named, and let an event that can be drawn do its job"})
+    for w in lost or []:
+        at = next((t for t in edge if w and w in t), None)
+        if at and at not in [h["words"] for h in out]:
+            out.append({"name": w, "words": at, "why": "there is no picture for this, and the story starts from it or ends on it: tell it with an event that can be drawn"})
+    return out[:3]
+
+
 def seen_jokes(video_id, p, draft, beat=lambda s: None):
     """(the story checked against the drawings, its moments). When most of its big jokes still can't be seen after every other way to draw or say them, those parts are rewritten, with one more try when the editor sends it back. The new story has to
     pass the same checks as any other and show more of its jokes, or the old one goes on: a video is never lost over this. About 7 calls, 3 more for the second try, only when they're there."""
@@ -965,9 +998,10 @@ def seen_jokes(video_id, p, draft, beat=lambda s: None):
         meta = db.video(video_id)["meta"]
         checked = meta.get("drawable") or {}
         bad = jokes.unclear(checked.get("jokes")) if checked.get("story") == draft["story"] else []
-        if not bad or not ask.room(JOKE_CALLS + drawable.KEEP)[0]:
+        hang = hangs(draft["story"], checked.get("lost")) if checked.get("story") == draft["story"] else []
+        if not (bad or hang) or not ask.room(JOKE_CALLS + drawable.KEEP)[0]:
             return draft, moments
-        turn = {"old": {"draft": draft, "moments": moments, "drawable": checked, "judge": meta.get("judge")}, "bad": [n["words"] for n in bad]}
+        turn = {"old": {"draft": draft, "moments": moments, "drawable": checked, "judge": meta.get("judge")}, "bad": [n["words"] for n in bad], "hang": hang}
     elif "kept" in turn:                                       # settled before a restart
         return drawable.check(draft, video_id, problems, beat)
     old, new, why = turn["old"], turn.get("new"), ""
@@ -979,7 +1013,7 @@ def seen_jokes(video_id, p, draft, beat=lambda s: None):
             for go in range(JOKE_TRIES):
                 if go and not ask.room(JOKE_CALLS + drawable.KEEP)[0]:
                     break
-                text = jokes.rewritten(draft["title"], draft["story"], old["drawable"]["jokes"], HOUSE, int(LONGEST * blueprint.numbers(p["blueprint"])["words"]), MODEL, text, wrong)
+                text = jokes.rewritten(draft["title"], draft["story"], (old["drawable"].get("jokes") or []) + [{"words": h["words"], "state": "open", "wrong": h["why"]} for h in turn.get("hang") or []], HOUSE, int(LONGEST * blueprint.numbers(p["blueprint"])["words"]), MODEL, text, wrong)
                 wrong = problems(text) if text else ["it came back empty"]
                 if wrong:
                     continue
@@ -1001,9 +1035,11 @@ def seen_jokes(video_id, p, draft, beat=lambda s: None):
             new, again = drawable.check(new, video_id, problems, beat)
             now = db.video(video_id)["meta"].get("drawable") or {}
             tried = now.get("jokes") or [] if now.get("story") == new["story"] else []
-            if jokes.share(tried) > jokes.share(old["drawable"]["jokes"]):
+            freed = turn.get("hang") and not hangs(new["story"], now.get("lost")) and jokes.share(tried) >= jokes.share(old["drawable"].get("jokes") or [])      # what it hung on is gone, and no joke was lost for it
+            if jokes.share(tried) > jokes.share(old["drawable"].get("jokes") or []) or freed:
                 db.merge_meta(video_id, story=new, judge=turn["judge"], joke_rewrite=dict(turn, kept="new"))
-                db.log(f"Rewrote \"{new['title']}\", because most of its big jokes couldn't be seen. Now {sum(n['state'] != 'open' for n in tried)} of {len(tried)} can.", p["id"])
+                db.log(f"Rewrote \"{new['title']}\", because " + ("it started or ended on what I can't draw (" + ", ".join(h["name"] for h in turn["hang"]) + ")" if turn.get("hang") else "most of its big jokes couldn't be seen")
+                       + f". Now {sum(n['state'] != 'open' for n in tried)} of {len(tried)} big jokes can be seen.", p["id"])
                 return new, again
             why = "the new one doesn't show more of them"
     except Interrupted:
@@ -1011,7 +1047,8 @@ def seen_jokes(video_id, p, draft, beat=lambda s: None):
     except Exception as e:                                     # the old story passed: it goes on
         why = f"{type(e).__name__}: {e}"
     db.merge_meta(video_id, story=draft, judge=old["judge"], drawable=old["drawable"], joke_rewrite=dict(turn, kept="old", why=why))
-    db.log(f"Most big jokes of \"{draft['title']}\" can't be seen in the pictures, but its story stays as it was: {why}", p["id"])
+    db.log((f"\"{draft['title']}\" starts or ends on what I can't draw (" + ", ".join(h["name"] for h in turn["hang"]) + ")" if turn.get("hang") and not turn.get("bad") else f"Most big jokes of \"{draft['title']}\" can't be seen in the pictures")
+           + f", but its story stays as it was: {why}", p["id"])
     return draft, moments
 
 
