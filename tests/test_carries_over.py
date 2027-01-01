@@ -487,3 +487,44 @@ def test_beside_somebody_buried_nobody_is_moved_into_the_boxes():
         m = {"camera": {"move": "still"}, "cast": [dict(c, at=[*c["at"]]) for c in made["cast"]]}
         basics.aside(m, {"fix": {"front": ["neighbor"]}, "buried": buried, "cast": [], "action": []})
         assert m["cast"][0]["at"][1] == y
+
+
+def test_gus_sees_the_door_shut_behind_her_and_she_has_no_idea():
+    door = {"kind": "door", "spot": "wall"}
+    people = [person("neighbor", "right"), person("gus", "left", "gasp")]
+    swing = [{"who": "neighbor", "do": "close", "to": "door", "ends": "swings shut behind her back"}]
+    for shows, calm in (("The door is shut, she hasn't noticed, and Gus is horrified.", True), ("The door is shut and Gus stares at it.", False)):
+        x = carry(shot("She comes out,", people, "opens the door", doer="neighbor", acts=[{"who": "neighbor", "do": "open", "to": "door"}], things=[door]),
+                  shot("and her door clicks shut behind her.", people, "lets her door swing shut behind her back", doer="neighbor", acts=swing, things=[door]) | {"shows": shows}, place="street")[1]
+        o = drawn(x, "street")
+        assert who(o, "gus")["beats"]["look"][-1][1] != "camera"
+        assert ("R" in who(o, "neighbor")["beats"]) is not calm
+
+
+def test_what_falls_out_of_the_hoodie_isnt_pulled_out():
+    hid = [{"who": "gus", "do": "hide", "what": "remote", "ends": "under the hoodie"}]
+    x = carry(shot("You hide the remote.", [person("gus", "middle", holds="remote")], "hides the remote under his hoodie", doer="gus", acts=hid),
+              shot("And the remote falls out of your hoodie.", [person("gus", "middle", "kneel")], "drops the remote out of the bottom of his hoodie", doer="gus", acts=[{"who": "gus", "do": "drop", "what": "remote", "ends": "falls out of the hoodie"}]))[1]
+    o = drawn(x, "living_room")
+    b = who(o, "gus")["beats"]
+    assert all(abs(k[1]["b"][0]) > .4 for s in "RL" for k in b[s] if k[1]) and b["look"][-1][1] != "camera"
+    assert [e["do"] for e in next(q for q in o["objects"] if q["kind"] == "remote")["events"]][-1] == "rest"
+
+
+def test_cookies_are_shoveled_with_both_hands():
+    x, = carry(shot("you inhale the whole thing.", [person("gus", "middle", holds="cookie")], "shovels the cookies into his mouth with both hands", "the cookies in his hands and at his mouth", doer="gus", acts=[{"who": "gus", "do": "eat", "what": "cookie"}]))
+    o = drawn(x, "living_room")
+    assert {e["hand"] for q in o["objects"] if q["kind"] == "cookie" for e in q["events"] if e["do"] == "held"} == {"R", "L"}
+    assert {"R", "L"} <= set(who(o, "gus")["beats"])
+
+
+def test_he_cheers_on_his_knees_when_he_kneels():
+    x, = carry(shot("but you won!", [person("gus", "middle", "victory")], "throws both arms up in victory", doer="gus", acts=[]) | {"shows": "He kneels there like a champion, arms high."})
+    g = who(drawn(x, "street"), "gus")
+    assert g["does"] == "kneel" and g["beats"]["R"][-1][1]["b"][2] > 1.5
+
+
+def test_who_walks_in_ends_up_turned_to_us():
+    x, = carry(shot("In comes her mom.", [person("neighbor", "right", "walk", facing="left"), person("gus", "left")], "walks in with her suitcase", doer="neighbor", acts=[]))
+    c = who(drawn(x, "living_room"), "neighbor")
+    assert abs(c["beats"]["root"][-1][3]) < 30 and c["looks"][-1][1] == "camera"

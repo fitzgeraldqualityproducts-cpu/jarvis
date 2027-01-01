@@ -446,7 +446,8 @@ def _walks_in(order, shot, seconds):
     c["does"] = "stand"
     if len(c.get("holds") or {}) == 1:                              # in the hand on our side
         c["holds"] = {k: "R" if way > 0 else "L" for k in c["holds"]}
-    c.setdefault("beats", {})["root"] = [[0, round(stop - way * 1.25, 3), y, 80 * way], [round(min(seconds * .6, 1.5), 3), stop, y, 80 * way], [round(seconds, 3), stop, y, 52 * way]]
+    c.setdefault("beats", {})["root"] = [[0, round(stop - way * 1.25, 3), y, 80 * way], [round(min(seconds * .6, 1.5), 3), stop, y, 80 * way], [round(min(seconds, min(seconds * .6, 1.5) + .25), 3), stop, y, 22 * way], [round(seconds, 3), stop, y, 22 * way]]      # and turned to us: her back was all there was to see of the joke (scoreboard 14, cartoon 38, shot 28)
+    c["looks"] = [[0, [round(to, 3), y + .5, 1.4]], [round(min(seconds * .6, 1.5) + .1, 3), "camera"]]
     xs = [*ahead, stop]
     if order["camera"]["shot"] in ("wide", "two", "medium", "high", "act", "low"):
         half = (max(xs) - min(xs)) / 2 + .42 * size

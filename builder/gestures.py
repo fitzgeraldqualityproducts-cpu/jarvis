@@ -456,9 +456,9 @@ def ear_to_it(S, order, shot):
         low = (-.1 if own else .16) if c["does"] == "kneel" else 0
         S.square = True
         c["turn"], order["camera"]["angle"] = 8, 6                 # seen from the front, the box beside the face and not before it
-        S.hand(who, "R", (0, action._b(-.4, -.4, 1.0 + low)), (up, action._b(-.68, -.14, 1.4 + low)), (S.n, action._b(-.68, -.14, 1.4 + low)))
+        S.hand(who, "R", (0, action._b(-.4, -.4, 1.0 + low)), (up, action._b(-.74, -.02, 1.4 + low)), (S.n, action._b(-.74, -.02, 1.4 + low)))
         S.hand(who, "L", (0, action._b(.1, -.42, 1.0 + low)), (up, None))      # one hand under it is enough: the other arm went right across his mouth (scoreboard 13, cartoon 37, shot 39)
-        S.objects[kind]["events"] = [dict(e, off_by=[-.06, .08, -.06]) if e.get("do") == "held" and e.get("by") == who else e for e in S.objects[kind]["events"]]      # beside the head, not before the face
+        S.objects[kind]["events"] = [dict(e, off_by=[-.13, .16, -.06]) if e.get("do") == "held" and e.get("by") == who else e for e in S.objects[kind]["events"]]      # beside the head, not before the face
         S.look(who, (0, "camera"))
         x = S.at(who)[0]
         S.see += [(x - .7, y, 1.5), (x + .4, y, 1.75), (x, y, .35)]
