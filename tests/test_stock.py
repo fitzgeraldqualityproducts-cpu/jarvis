@@ -41,7 +41,7 @@ def test_switched_off_the_plain_gesture_does_it(tmp_path):
 
 
 @pytest.mark.parametrize("say, does", [("The boss holds his open palm out under your nose.", "demand"), ("so you hop to the office,", "hop"), ("She lets her shoulders fall and shakes her head.", "give up"),
-                                       ("Ta-da, a repair guy!", "present"), ("You do a double take.", "double take"), ("She backs away from you.", "back off"), ("He taps his foot, arms crossed.", "wait"), ("His pocket buzzes,", "pocket buzz")])
+                                       ("Ta-da, a repair guy!", "present"), ("You do a double take.", "double take"), ("She backs away from you.", "back off"), ("He taps his foot, arms crossed.", "wait"), ("His pocket buzzes,", "pocket buzz"), ("His head jerks round toward the front door.", "head snap")])
 def test_the_words_of_a_shot_ask_for_it(say, does):
     assert any(does in fits for _, fits in acting.told(say))
 
@@ -65,4 +65,11 @@ def test_a_buzzing_pocket_planned_as_a_plain_startle_becomes_the_look_down_at_th
     assert stock.exact(both) == both                                # whose pocket it is isn't clear: as planned
     full = dict(shot, cast=[dict(shot["cast"][0], holds="cake")])
     assert stock.exact(full) == full
+
+
+def test_a_head_that_snaps_round_does_so_even_with_something_in_the_hands_and_the_watch_comes_up_to_the_eyes():
+    shot = {"say": "and the doorbell rings.", "deed": "jerks his head round toward the front door", "cast": [{"who": "gus", "does": "startle", "holds": "cake"}]}
+    assert stock.exact(shot)["cast"][0]["does"] == "head snap"      # cartoon 73, shot 8: he barely reacted
+    assert min(p["head"]["turn"] for p in stock.MOVES["head snap"]["poses"]) <= -55
+    assert max(p.get("left_arm", {}).get("forward", 0) for p in stock.MOVES["check watch"]["poses"]) >= 90      # shot 22: an arm across the chest
 

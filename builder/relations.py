@@ -761,6 +761,8 @@ def wrap(S, a, t, end, place):
         if who == to:
             S.go(to, [[0, x, y, turn], [t0, x, y, turn], [t0 + secs, x, y, turn + 360]])
             S.look(to, (0, "camera"))
+            from builder import moves
+            moves.wind(S, to, t0, secs)
         elif who in S.cast:
             S.go(who, [[0, x + .62, y - .1, -70], [t0 + secs * .5, x + .5, y - .45, -40], [t0 + secs, x + .66, y - .05, -72]])
             for s, q in (("R", -.12), ("L", .12)):

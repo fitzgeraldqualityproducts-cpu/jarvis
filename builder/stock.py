@@ -43,8 +43,8 @@ MOVES = {
                                     {"at": .22, "right_leg": {"forward": 16, "out": 12, "bend": 16}}]},
     "check watch": {"about": "brings a wrist up in front of the face and stares at it, then looks up shocked: it's late", "like": ["gasp", "think"], "words": r"(?:checks?|looks? at|glances? at|taps?) (?:his|her|your|the|a) (?:wrist ?)?watch\b",
                     "loop": 0, "poses": [{"at": 0, "left_arm": {"out": 10}},
-                                         {"at": .4, "left_arm": {"forward": 62, "out": 0, "bend": 20, "fold": 88}, "head": {"nod": 26, "turn": 14}, "body": {"lean": 8}},
-                                         {"at": 1.3, "left_arm": {"forward": 62, "bend": 20, "fold": 88}, "head": {"nod": 28, "turn": 14}},
+                                         {"at": .4, "left_arm": {"forward": 96, "out": 0, "bend": 24, "fold": 96}, "head": {"nod": 14, "turn": 12}, "body": {"lean": 6}},      # up in front of the eyes: at the chest it was an arm across the chest (cartoon 73, shot 22)
+                                         {"at": 1.3, "left_arm": {"forward": 96, "bend": 24, "fold": 96}, "head": {"nod": 16, "turn": 12}},
                                          {"at": 1.6, "left_arm": {"forward": 50, "bend": 30, "fold": 70}, "head": {"nod": -16, "turn": 0}, "body": {"lean": -8}}]},
     "listen": {"about": "cups a hand behind one ear and leans that way, listening hard", "like": ["think", "look around"], "words": r"listens? (?:hard|in|at|closely|through)\b|cups? (?:a|his|her|your) (?:hand|ear)\b|(?:his|her|your|an) ear (?:to|against)\b",
                "loop": 0, "poses": [{"at": 0, "right_arm": {"out": 20}},
@@ -70,6 +70,13 @@ MOVES = {
                                   {"at": .45, "left_arm": {"forward": 0, "out": 150, "bend": 14}, "right_arm": {"forward": 62, "out": 34, "bend": 128, "fold": 0}, "body": {"lean": -9, "tilt": 10}, "head": {"nod": -10, "tilt": -6}},
                                   {"at": 1.7, "left_arm": {"forward": 0, "out": 162, "bend": 4}, "right_arm": {"forward": 62, "out": 34, "bend": 128, "fold": 0}, "body": {"lean": -12, "tilt": 13}, "head": {"nod": -12, "tilt": -6}},
                                   {"at": 2.4, "left_arm": {"forward": 20, "out": 20, "bend": 20}, "right_arm": {"forward": 20, "out": 20, "bend": 20}, "body": {"lean": 4}, "head": {"nod": 6}}]},
+    "head snap": {"about": "a sound: the head snaps round to one side and freezes there, eyes huge, the body doesn't move", "like": ["gasp", "look around"], "exact": ["startle", "gasp", "stand", "sit", "look around"], "head": True,
+                  "words": r"(?:jerks?|snaps?|whips?) (?:his|her|your|their) head (?:round|around|up|toward|towards|to)\b|head (?:jerks?|snaps?|whips?) (?:round|around|up|toward|towards|to)\b",
+                  "loop": 0, "poses": [{"at": 0, "head": {"turn": 0, "nod": 6}},
+                                       {"at": .12, "head": {"turn": 18, "nod": 8}, "body": {"twist": 0}},
+                                       {"at": .24, "head": {"turn": -68, "nod": -12, "tilt": 6}, "body": {"twist": -16, "lean": -6}},
+                                       {"at": .34, "head": {"turn": -60, "nod": -8, "tilt": 4}, "body": {"twist": -12, "lean": -4}},
+                                       {"at": 2.0, "head": {"turn": -60, "nod": -8, "tilt": 4}, "body": {"twist": -12, "lean": -4}}]},
     "pocket buzz": {"about": "the phone goes off in the trouser pocket: the whole body jolts, then they stare down at their hip with a hand on the pocket", "like": ["gasp"], "body": True, "exact": ["startle", "gasp", "stand"],
                     "words": r"pocket (?:buzz|vibrat|rings?|ringing|goes off)\w*|(?:buzz|vibrat)\w* in (?:his|her|your|their|the) pocket|phone (?:buzz|vibrat)\w* in (?:his|her|your|their) (?:pocket|pants|trousers)",
                     "loop": 0, "poses": [{"at": 0, "left_arm": {"out": 10}, "right_arm": {"out": 10}},      # cartoon 72, shot 32: "His pocket buzzes" was arms spread wide, and nobody looked at a pocket
@@ -122,7 +129,7 @@ def exact(shot):
         if not m.get("exact") or not re.search(rf"\b(?:{m['words']})", said, re.I):
             continue
         does = [c for c in shot["cast"] if c["does"] in m["exact"]]
-        if len(does) == 1 and not does[0].get("holds") and not any(c["does"] == k for c in shot["cast"]):
+        if len(does) == 1 and (m.get("head") or not does[0].get("holds")) and not any(c["does"] == k for c in shot["cast"]):
             return dict(shot, cast=[dict(c, does=k) if c is does[0] else c for c in shot["cast"]])
     return shot
 

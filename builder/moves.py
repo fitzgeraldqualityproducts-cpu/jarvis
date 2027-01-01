@@ -289,6 +289,8 @@ def _on_myself(S, a, r, t, end):
     who = a["who"]
     if a["do"] == "slap":
         return perform.slap_self(S, a, t, end)
+    if a.get("part") in (None, "belly", "chest", "hip", "knee") and POCKET.search(" ".join(str(S.shot.get(q) or "") for q in ("say", "deed", "touch"))):
+        return in_pocket(S, a, t, end)
     _tucked(S, who)
     on, hands = perform.on_self(S, a, r), {"R": [(t, None)], "L": [(t, None)]}
     if not S.beats(who).get("root") and not S.beats(who).get("seat"):
@@ -429,6 +431,48 @@ def in_car(S, a, t, end):
     S.contacts.append({"t": round(min(S.n - .05, .3), 3), "who": who, "with": "seat", "what": to, "at": None, "own": True})
     S.see += [(x - long / 2, y, .2), (x + long / 2, y, .2), (x + seat, y, high + .45 * S.h(who))]
     return True
+
+
+POCKET = re.compile(r"\bpockets?\b", re.I)
+BUZZES = re.compile(r"\bbuzz|\bvibrat|\brings?\b|\bringing\b|\bding\b|\bgoes off\b|\bbeep", re.I)
+
+
+def in_pocket(S, a, t, end):
+    """A hand into their own pocket, the one on the front of the belly: it goes down into it and stays. It hung in the air in front of them (cartoon 73,
+    shot 38). When what's in there buzzes or rings, one sees it: yellow sparks jump off the pocket to both sides and they look down at it (shot 39)."""
+    who = a["who"]
+    c, h = S.cast[who], S.h(who)
+    _tucked(S, who)
+    if not S.beats(who).get("root") and not S.beats(who).get("seat"):
+        perform.still(S, who, min(end, t + .2))
+    out = c["bump"]["r"] if c.get("bump") else 0
+    above, inside = {"b": [-.1, -.42 - out, 1.02]}, {"b": [-.05, -.27 - out, .8]}
+    took = max(.3, min(.7, (end - t) * .4))
+    S.hand(who, "R", (t, None), (round(t + took * .55, 3), above), (round(t + took, 3), inside), (S.n, inside))
+    S.contacts.append({"t": round(t + took, 3), "who": who, "with": "R", "what": "own pocket", "body": inside["b"]})
+    x, y = S.at(who)
+    if BUZZES.search(" ".join(str(S.shot.get(q) or "") for q in ("say", "deed", "touch", "shows"))):
+        at, first = [round(x - .04, 3), round(y - .36 - out, 3), round(.84 * h, 3)], round(min(t + took + .1, S.n - .6), 3)
+        S.wet = getattr(S, "wet", []) + [{"kind": "splash", "at": at, "to": [round(at[0] + way * .42, 3), round(at[1] - .12, 3), round(at[2] + up, 3)], "start": round(first + .22 * i, 3), "last": .3, "n": 7, "color": "#ffd21f"}
+                                         for i, (way, up) in enumerate(((-1, .2), (1, .16), (-1, .02), (1, .24), (-1, .14), (1, .04), (-1, .22), (1, .12))) if first + .22 * i < S.n - .2]
+        S.look(who, (0, "camera"), (first, at), (round(min(S.n - .1, first + .9), 3), "camera"))
+        S.beats(who)["lean"] = [[0, 0], [first, 0], [round(first + .12, 3), -.12], [round(first + .3, 3), .1], [S.n, .1]]
+    S.see += [(x - .4, y, 1.72 * h), (x + .4, y, .7 * h)]
+
+
+def wind(S, who, t0, secs):
+    """Their own hands wind it around them, hand over hand from the hips up to the head, while they turn: it built up by itself with the arms hanging (cartoon 73, shot 18)."""
+    if S.has.get(who) or secs < .5:
+        return
+    n = max(4, min(8, int(secs / .2)))
+    rows = {"R": [(max(0, t0 - .12), None)], "L": [(max(0, t0 - .12), None)]}
+    for i in range(n + 1):
+        z, t = .62 + .78 * i / n, round(t0 + secs * i / n, 3)
+        front, side = i % 2 == 0, "R" if i % 2 == 0 else "L"
+        rows["R"].append((t, {"b": [-.1 if front else -.36, -.36 if front else -.16, round(z, 3)], "swing": 1}))
+        rows["L"].append((t, {"b": [.36 if front else .1, -.16 if front else -.36, round(z + .06, 3)], "swing": 1}))
+    for side, keys in rows.items():
+        S.hand(who, side, *keys, (round(min(S.n, t0 + secs + .35), 3), None))
 
 
 def flush(S, a, t, end, place):
