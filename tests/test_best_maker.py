@@ -693,3 +693,18 @@ def test_a_short_cartoon_tells_the_beat_sheet_how_many_beats(monkeypatch):
     assert "about 18 beats, never more than 20" in beats.few(story) and "no beat of its own" in beats.few(story)
     monkeypatch.setattr(options, "all", lambda: dict(options.DEFAULTS, short_seconds=0))
     assert beats.few(story) == ""
+
+
+def test_one_thing_has_one_name_in_neighbouring_shots():
+    """Cartoon 82, shots 20 and 21: a "pan" and then a "lasagna pan"; a frying pan sat on his head where the lasagna should be."""
+    from builder import carryon
+    shot = lambda holds, what, *things: {"say": "x", "cast": [{"who": "wife", "does": "stand", "holds": holds}], "things": [{"kind": t} for t in things], "action": [{"who": "wife", "do": "put", "what": what, "to": "gus"}]}      # noqa: E731
+    plan = lambda *shots: {"scenes": [{"place": "living_room", "shots": list(shots)}]}      # noqa: E731
+    got = carryon.one_name(plan(shot("pan", "pan", "smoke"), shot(None, "lasagna pan", "smoke")))["scenes"][0]["shots"][0]
+    assert got["cast"][0]["holds"] == "lasagna pan" and got["action"][0]["what"] == "lasagna pan" and got["things"] == [{"kind": "smoke"}]
+    both = carryon.one_name(plan(shot("pan", "pan", "lasagna pan")))["scenes"][0]["shots"][0]
+    assert both["cast"][0]["holds"] == "pan"                                                          # both in one picture are two things
+    far = carryon.one_name(plan(shot("pan", "pan"), shot(None, "cake"), shot(None, "cake"), shot(None, "lasagna pan")))["scenes"][0]["shots"][0]
+    assert far["cast"][0]["holds"] == "pan"
+    two = carryon.one_name(plan(shot("pan", "pan"), shot(None, "lasagna pan", "frying pan")))["scenes"][0]["shots"][0]
+    assert two["cast"][0]["holds"] == "pan"                                                           # which of two it is, nobody can tell
