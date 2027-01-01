@@ -271,7 +271,7 @@ def _evening(scenes):
         if LATER.search(said):
             dark = bool(s.get("night"))
         elif s.get("night"):
-            dark = dark or i > 0
+            dark = dark or i > 0 and s["place"] != "basement"     # it's dark down there at noon as well: he came up and it was night (cartoon 73, shot 30)
         elif dark and HOMES.search(s["place"]):
             s = dict(s, night=True)
         out.append(s)
@@ -583,6 +583,8 @@ def carry(scenes):
         if had:                                                     # a memory or a fear: it changes nothing in what comes after
             left, dirty, held = copy.deepcopy(real)
             aimed.before_smoke(left, s)
+            if any(x.get("when") == "earlier" for x in s["shots"]):    # before he ate of it there were no stains (cartoon 73, shots 3 to 6)
+                dirty = {}
         jump = nights.get(s["place"], s.get("night")) != s.get("night")
         nights[s["place"]] = s.get("night")
         if not had and out and out[-1]["place"] != s["place"] and s["place"] in left:      # people don't stand there all night: who isn't in the plan again has gone home (cartoon 62, shots 33 to 44)

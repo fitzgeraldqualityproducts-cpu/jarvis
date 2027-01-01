@@ -92,7 +92,23 @@ def meant(x, world, before, place):
     if place == "street" and 1 < len(by) < 4 and any(c.get("spot") == "front door" for c in cast):
         more["doorstep"], changed = True, True
     changed = goeson.on_the_floor(x, by, before, doer, acts) or changed
-    down = lying(x, by, before, doer, acts)
+    for a in acts:                                                  # taken down from beside the door: it lay on the pavement (cartoon 73, shot 37)
+        if a["do"] == "pick up" and a.get("what") == "doorbell" and not (world.get("doorbell") or {}).get("held") and re.search(r"\bwall\b|\bbeside the (?:front )?door\b|\btook it (?:down|off)\b", acted.told(x), re.I):
+            a.update(do="tear off", to="door")
+            action._entry(world, "doorbell", place, held=None, on="door", spot=None)
+            x, changed = dict(x, things=[t for t in x["things"] if t["kind"] != "doorbell"]), True
+    for k, w in world.items():                                      # squashed once, squashed from then on
+        if k in perform.FOOD and action.FLATTENED(k).search(acted.told(x)):
+            w["flat"] = True
+    flat = on_belly(x, by, before, doer, acts, world)
+    if flat:
+        more["prone"], changed = flat, True
+        acts = [a for a in acts if a.get("who") not in flat or a.get("kept") or a.get("to") not in ("floor", "ground", None) or a.get("what")]
+        for who in flat:
+            by[who].update(does="stand", next=None)
+    if doer and PULLS_OVER.search(deed) and any(a["do"] == "land on" and a.get("to") == doer and not a.get("kept") for a in acts):
+        more["pulls_over"], changed = doer, True
+    down = [w for w in lying(x, by, before, doer, acts) if w not in flat]
     if down:
         more["down"], changed = down, True
         for who in down:
@@ -139,6 +155,30 @@ POINTS = re.compile(r"\bpoints?\b", re.I)
 SMALL = ("money", "phone", "remote", "keys")
 
 
+ON_BELLY = re.compile(r"\b(?:lies?|lying|flat|falls?|trips?|lands?|drops?|flops?|slams?|smacks?|slides?) (?:\w+ ){0,3}?(?:on|onto) (?:his|her|your|their) (?:own )?(?:belly|stomach)\b|"
+                      r"\b(?:belly|stomach) (?:\w+ ){0,3}?(?:on|onto|to|against) the (?:\w+ )?(?:floor|ground|rug|carpet|grass|pavement|sidewalk|street)\b|"
+                      r"\b(?:floor|ground) (?:\w+ )?with (?:his|her|your) (?:belly|stomach)\b|\b(?:belly|stomach) lands\b|\blies face[- ]down\b", re.I)
+GOES_DOWN = re.compile(r"\b(?:falls?|trips?|hits?|lands?|drops?|flops?|slams?|smacks?|dives?|throws? (?:himself|herself))\b", re.I)
+PULLS_OVER = re.compile(r"\b(?:pulls?|drags?|heaves?|tips?|yanks?|hauls?) (?:\w+ ){1,4}?(?:over|on top of|down on|onto) (?:himself|herself|him|her|you|his|your)\b", re.I)
+
+
+def on_belly(x, by, before, doer, acts, world):
+    """{who: do they go down in this shot?} for everybody who is flat on their belly. It was drawn as lying on the side with an arm in the air, and in the next shot he stood again (cartoon 73, shots 10, 11, 27 and 28)."""
+    was, out = set((before or {}).get("ends_prone") or ()), {}
+    for who, c in by.items():
+        if any(a["do"] in ("land on", "carry", "drag", "sit", "lie", "break through") and who in (a.get("who"), a.get("to")) for a in acts) or any(w.get("over") == who for w in world.values()) or c.get("spot") in ("couch", "bed", "on couch"):
+            continue
+        words = f"{x.get('deed') or ''}. {x.get('touch') or ''}. {x.get('say') or '' if who == 'gus' else ''}" if who == doer else ""
+        does = {c["does"], (c.get("next") or {}).get("does")}
+        if who == doer and re.search(r"\bcrash\w*\b|\bbelly on the (?:\w+ )?door\b", words, re.I):
+            continue                                                # down from the roof, or on top of the door: those have their own way
+        if ON_BELLY.search(words):
+            out[who] = who not in was and bool(GOES_DOWN.search(f"{x.get('deed') or ''} {x.get('say') or ''}"))
+        elif who in was and not UPRIGHT.search(f"{x.get('say') or ''} {x.get('deed') or ''}") and does <= {*FALLEN, "stand", "look around", "gasp", "startle", "scream", "double take", None}:
+            out[who] = False
+    return out
+
+
 def lying(x, by, before, doer, acts):
     """Who lies there from the start: they fell in the shot before and nobody said they got up, or the words have them on their back."""
     out, was = [], set((before or {}).get("ends_down") or ()) & set(by)
@@ -161,7 +201,7 @@ def ends(x):
     down = [c["who"] for c in x["cast"] if c["who"] in (x.get("down") or ()) or ((c.get("next") or {}).get("does") or c["does"]) in FALLEN]
     down += [a["to"] for a in x.get("action") or [] if not a.get("kept") and a["do"] in action.JOLTS and a.get("to") and re.search(r"fall|floor|fl(?:y|ies)|ground", a.get("ends") or "")]
     down += [a["to"] for a in x.get("action") or [] if not a.get("kept") and a["do"] == "drag" and a.get("to") and re.search(r"\b(?:ankles?|feet|legs?)\b", f"{a.get('ends') or ''} {x.get('say') or ''}", re.I)]
-    return dict(x, ends_down=down) if down else x
+    return dict(x, **({"ends_down": down} if down else {}), **({"ends_prone": [*x["prone"]]} if x.get("prone") else {})) if down or x.get("prone") else x
 
 
 # ------------------------------------------------------------------------------------------ the choreography
@@ -222,8 +262,46 @@ def out_of_bath(S, shot):
     S.contacts.append({"t": b, "who": shot["bath"], "with": "seat", "what": shot["bath"], "at": None, "own": True})
 
 
+def _flat_on_belly(S, shot):
+    """Towards us, the head up, both palms on the floor; who goes down in this shot stands for a moment and hits the floor with all of it."""
+    for i, (who, falls) in enumerate((shot.get("prone") or {}).items()):
+        c = S.cast.get(who)
+        if not c or "ride" in (c.get("beats") or {}):
+            continue
+        for k in ("next", "late", "shift", "lift", "down", "stays"):
+            c.pop(k, None)
+        b = S.beats(who)
+        b.clear()
+        x, y = max(-.5, min(.5, S.at(who)[0])), -.35
+        t = round(max(.35, min(.75, S.n * .3)), 3) if falls else 0
+        c.update(does="stand", at=[round(x, 3), y], turn=0)
+        b["root"] = [[0, round(x, 3), y, 0]]
+        b["seat"] = {"at": [round(x, 3), y + .3, .17], "kind": "stuck", "tip": 1.5, "t": t, "quick": .2 if falls else .12}
+        for side, k in (("R", -1), ("L", 1)):
+            on = action._w(x + k * .42, y - .62, .05)
+            S.hand(who, side, *([(.05, None), (max(.12, t - .1), action._b(k * .5, -.45, 1.5)), (t + .2, on)] if falls else [(0, on)]), (S.n, on))
+        S.look(who, (0, "camera"))
+        for o in S.objects.values():                                # nothing in front of the face, and nothing he lies in
+            if not any(e["do"] in ("held", "worn", "drive") for e in o["events"]) and o["kind"] not in action.WALLED and abs(o["at"][0] - x) < .8 and o["at"][1] < .9 and action.size(o["kind"])[0] < 1:
+                o["at"] = [round(x + (.95 if o["at"][0] >= x else -.95), 3), round(y - .1, 3), o["at"][2]]
+        S.above = max(S.above, .55)
+        S.see += [(x - .5, y - .7, .05), (x + .5, y - .7, .8), (x, y + .9, .3)] + ([(x, y, 1.8 * S.h(who))] if falls else [])
+
+
+def _cracks_seen(S, order):
+    """A crack in the floor runs out beside who lies there: it was under the couch on top of him (cartoon 73, shots 13 to 15)."""
+    low = next(((w, c) for w, c in S.cast.items() if ((c.get("beats") or {}).get("seat") or {}).get("kind") == "stuck" and "quick" in c["beats"]["seat"]), None)
+    for p in order["props"] if low else []:
+        if "crack" in p["kind"] and p["at"][2] < .1:
+            x, y = S.at(low[0])
+            p["at"] = [round(x - .55, 3), round(y - .95, 3), p["at"][2]]
+            S.above = max(S.above, .9)
+            S.see += [(p["at"][0] - .5, p["at"][1] - .2, .02), (p["at"][0] + .5, p["at"][1], .02)]
+
+
 def laid(S, shot):
     """Flat on the back since before this shot, laughing when that's what they do."""
+    _flat_on_belly(S, shot)
     for who in shot.get("down") or []:
         c = S.cast.get(who)
         if not c:

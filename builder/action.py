@@ -106,6 +106,15 @@ def menu():
     return MENU + relations.MENU + perform.MENU + f"\nMORE of them, all with \"to\": {moves.menu()}."
 
 
+def FLATTENED(kind):
+    return re.compile(rf"\b(?:squashed|squished|flattened|crushed|mashed) (?:\w+ )?{re.escape(kind)}\b", re.I)
+
+
+def _held_as(k):
+    """A doorbell in the hand is the bell itself, and not the door (cartoon 73, shot 4)."""
+    return k if k == "doorbell" and can(k) else SAID_AS.get(k, k)
+
+
 def _name(v):
     v = " ".join(str(v or "").lower().replace("_", " ").split())
     v = re.sub(r"^(the|a|an|his|her|your|their) ", "", v)
@@ -172,6 +181,8 @@ def tidy(rows, cast, things, place, spots, people, refused=None):
         if body:                                                    # "his forehead": whose, and where on them
             r = dict(r, to=body[0], **({"what": None} if not r.get("to") else {}))
         what, to, tool = _name(r.get("what")), _name(r.get("to")), _name(r.get("with"))
+        if str(r.get("what") or "").lower().strip() in ("doorbell", "door bell") and can("doorbell"):      # taken down and put in the pocket: "the door isn't a thing for the hand", and the ending was lost (cartoon 73)
+            what = "doorbell"
         if do == "hide behind":
             by = who if what in people and what != who else None    # somebody puts them there
             who = what if by else who
@@ -790,7 +801,9 @@ def carry(scenes):
             for c in cast:                                         # the plan says they have it on
                 if c.get("wears") and not relations.material(c["wears"]) and relations.worn_on(c["wears"]) and c["wears"] not in touched and world.get(c["wears"], {}).get("on") is None and world.get(c["wears"], {}).get("off") != c["who"]:
                     things = [t for t in things if t["kind"] != c["wears"]]
-                    _entry(world, c["wears"], place, held=None, on=c["who"], spot="head")
+                    w = _entry(world, c["wears"], place, held=None, on=c["who"], spot="head")
+                    if c["wears"] in perform.FOOD and FLATTENED(c["wears"]).search(acted.told(x)):
+                        w["flat"] = True
             for c in cast:                                         # what is on their head isn't in their hand too
                 if world.get(c["holds"], {}).get("on") == c["who"] and c["holds"] not in touched:
                     c["holds"] = None
@@ -808,8 +821,8 @@ def carry(scenes):
                 if c.get("phone"):
                     continue                                       # everybody has a phone of their own
                 held = next((w for w in world.values() if w.get("held") == c["who"]), None)
-                if c["holds"] and SAID_AS.get(c["holds"], c["holds"]) in world and world[SAID_AS.get(c["holds"], c["holds"])].get("held") != c["who"]:
-                    w = world[SAID_AS.get(c["holds"], c["holds"])]
+                if c["holds"] and _held_as(c["holds"]) in world and world[_held_as(c["holds"])].get("held") != c["who"]:
+                    w = world[_held_as(c["holds"])]
                     if w["state"] == "whole":
                         w.update(held=c["who"], on=None, place=place)
                     held = w
@@ -869,7 +882,7 @@ def carry(scenes):
                     acts.insert(0, {"who": c["who"], "do": "sit", "what": None, "to": chair, "with": None, "ends": "", "text": "", "word": "", "kept": True, "by": None})
             acts = still + acts
             for a in acts:                                         # what's written on it when it's already in their hands
-                c = next((c for c in cast if a.get("what") and c["who"] == a["who"] and SAID_AS.get(c["holds"], c["holds"]) == a["what"]), None)
+                c = next((c for c in cast if a.get("what") and c["who"] == a["who"] and _held_as(c["holds"]) == a["what"]), None)
                 if c and c.get("text") and not a.get("text"):
                     a["text"] = c["text"]
             before = {k: dict(w) for k, w in world.items()}
@@ -1263,6 +1276,8 @@ def _put_there(S, w, spots, place, cast_x):
     if kind == "thermostat" and S.wall and not w.get("held"):       # it stood on the floor like a clock that had come down (scoreboard 10, cartoon 33, shot 1)
         return (S.wall["x"] + (.45 if S.wall["kind"] == "wall" else 1.0), WALL_Y - .06, 1.36 - mid * w["size"]), (0, 0, 0)
     if w.get("on") in WALLED:
+        if kind == "doorbell":                                      # beside the door and not on it
+            return (S.wall["x"] + .68, WALL_Y - .06, 1.2), (0, 0, 0)
         return (S.wall["x"], WALL_Y - (.05 if w["on"] == "door" else .06), 1.36 - mid * w["size"] if kind != "notice" else 1.36), (0, 0, 0)
     if w.get("on") and w["on"] in S.objects:
         o = S.objects[w["on"]]
@@ -1318,6 +1333,8 @@ def _add(S, w, spots, place):
         o["size"] = max(o["size"], meals.giant(w["kind"], S.shot))
         if w.get("left", 1) < 1:
             o["left"] = w["left"]
+        if w.get("flat"):
+            o["flat"] = True
     if w.get("state") == "broken":
         o["broken"] = True
     if w.get("state") == "tipped":
@@ -1596,7 +1613,7 @@ def direct(order, shot, seconds, spots, place):
                 c["at"] = [round(-1.15 - .5 * i, 3), -1.45]        # who watches stands beside it, not behind it
     for c in order["cast"]:                                         # what they hold at the start
         for k in list(c.get("holds") or {}):
-            kind = k if k in names else SAID_AS.get(k, k)          # her sign is the sign she pushes in the ground, not a second one (cartoon 60, shot 36)
+            kind = k if k in names else _held_as(k)          # her sign is the sign she pushes in the ground, not a second one (cartoon 60, shot 36)
             if c.get("phone") and kind == "phone":
                 continue                                            # their own, at the ear
             mine = next((a for a in acts if kind in (a.get("what"), a.get("with")) and a.get("who") == c["who"]), None)
@@ -1705,6 +1722,7 @@ def direct(order, shot, seconds, spots, place):
     hauling.head_and_finger(S, shot)
     _crowd_place(S, order, shot, acts)
     having.laid(S, shot)
+    having._cracks_seen(S, order)
     having.to_them(S, shot)
     having.out_of_bath(S, shot)
     gestures.door_falls(S, acts)
@@ -3480,7 +3498,15 @@ def land_on(S, a, t, end, place):
         o["at"] = [rest[0], rest[1], 3.6]
         S.event(kind, 0, "drive", path=[*([[0, rest[0], rest[1], 1.95, 0], [round(max(.02, at - .22), 3), rest[0], rest[1], 2.0, .1]] if had == kind else [[0, rest[0], rest[1], 3.9 + rest[2] - lift, over * .6], [round(max(.02, at - .34), 3), rest[0], rest[1], 3.7 + rest[2] - lift, over * .7 + .12]]), [round(at, 3), *rest, over], [round(at + .1, 3), rest[0], rest[1], rest[2] + .12, over - .03], [round(at + .22, 3), *rest, over], [S.n + .1, *rest, over]], lean=tilt, sharp=True)
         from builder import aimed
-        if re.search(r"box|pile|heap|stack", kind) and at > .55 and had != kind and aimed.tips(S.shot, a):      # the pile stands behind him already, leans and comes over; it dropped out of an empty room (scoreboard 11, cartoon 38, shot 18)
+        if S.shot.get("pulls_over") == to and over and at > .25:    # they lie before it, reach back for it and it tips over them: it fell out of the ceiling onto him (cartoon 73, shot 12)
+            back = max(1.0, rest[1] + .5)
+            o["at"] = [rest[0], round(back, 3), 0]
+            S.objects[kind]["events"][-1] = {"t": 0, "do": "drive", "path": [[0, rest[0], back, 0, 0], [round(at * .4, 3), rest[0], back, 0, 0], [round(at * .75, 3), rest[0], back - .15, .55, 1.25], [round(at, 3), *rest, over], [S.n + .1, *rest, over]], "lean": tilt}
+            b["seat"]["t"] = 0
+            for s, k in (("R", -1), ("L", 1)):
+                b[s] = [[0, _w(x + k * .42, y - .62, .05)], [round(at * .3, 3), _w(x + k * .5, y + .1, .62)], [round(at * .7, 3), _w(x + k * .5, y, .8)], *[r for r in b.get(s) or [] if r[0] > at]]
+            S.see.append((rest[0], back, 1.0))
+        elif re.search(r"box|pile|heap|stack", kind) and at > .55 and had != kind and aimed.tips(S.shot, a):      # the pile stands behind him already, leans and comes over; it dropped out of an empty room (scoreboard 11, cartoon 38, shot 18)
             back, up = y + .35 + deep * .5, max(.3, at - .75)
             o["at"] = [rest[0], round(back, 3), 0]
             S.objects[kind]["events"][-1] = {"t": 0, "do": "drive", "path": [[0, rest[0], back, 0, 0], [round(up, 3), rest[0], back, 0, 0], [round(at - .22, 3), rest[0], back - .15, .12, .22], [round(at, 3), *rest, over], [S.n + .1, *rest, over]], "lean": tilt}

@@ -679,3 +679,69 @@ def test_hands_on_the_mouth_while_kneeling_are_before_it_and_not_inside_the_head
     x, = carry(shot("and you can't argue,", [person("gus", does="kneel")], "clamps both hands over his own mouth", "both his hands on his mouth"), place="street")
     b = who(drawn(x, "street"), "gus")["beats"]
     assert all(-.32 < b[s][-1][1]["b"][1] < -.25 for s in "RL")
+
+
+# ------------------------------------------------------------------------------------------ cartoon 73, "You Hide From the Doorbell and It Always Knows"
+def test_flat_on_his_belly_he_hits_the_floor_and_still_lies_there_in_the_next_shot():
+    a, b, c = carry(shot("but the second your belly lands,", [person("gus", does="trip")], "hits the floor flat with his belly", "his belly flat on the floor", acts=[{"who": "gus", "do": "fall onto", "to": "floor"}]),
+                    shot("Shit, she saw that!", [person("gus", does="look around")], "looks around in panic", "his belly on the floor"),
+                    shot("So you get up again.", [person("gus")], "stands up"))
+    assert a["prone"] == {"gus": True} and b["prone"] == {"gus": False} and "prone" not in c and "down" not in b
+    one, two = who(drawn(a, "living_room"), "gus"), who(drawn(b, "living_room"), "gus")
+    assert one["beats"]["seat"]["tip"] == two["beats"]["seat"]["tip"] == 1.5 and one["beats"]["seat"]["t"] > .3 and two["beats"]["seat"]["t"] == 0
+    assert "R" in two["beats"] and "down" not in two
+
+
+def test_on_his_back_or_with_a_hand_on_his_belly_he_isnt_on_his_belly():
+    a, b = carry(shot("Now you're flat in the basement,", [person("gus")], "lies flat on his back on the floor", "his back on the floor"), shot("and you're full.", [person("gus")], "puts a hand on his belly", "his hand on his belly"))
+    assert "prone" not in a and "prone" not in b
+
+
+def test_the_couch_he_pulls_over_himself_tips_over_from_where_it_stands():
+    over = [{"who": None, "do": "land on", "what": "couch", "to": "gus"}]
+    x, y = carry(shot("so you pull the couch over you,", [person("gus", does="pull")], "pulls the couch down on top of himself", "the couch on top of his body", acts=over),
+                 shot("and the bell won't stop,", [person("gus", does="duck down")], "presses both hands over his ears", "his hands on his ears", acts=[{"who": "gus", "do": "feel", "to": "gus", "part": "ear"}]))
+    o = drawn(x, "living_room")
+    path = next(e for e in thing(o, "couch")["events"] if e["do"] == "drive")["path"]
+    assert path[0][3] == 0 and path[-1][4] > 3 and who(o, "gus")["beats"]["seat"]["t"] == 0
+    b = who(drawn(y, "living_room"), "gus")["beats"]
+    assert all(b[s][-1][1]["w"][2] > .3 for s in "RL")
+
+
+def test_frozen_with_shock_isnt_cold():
+    from builder import bodies
+    assert not bodies.SAYS["shiver"].search("He is frozen on the couch with huge eyes") and not bodies.SAYS["shiver"].search("she's frozen in place")
+    assert bodies.SAYS["shiver"].search("Gus is frozen and blue") and bodies.SAYS["shiver"].search("you're freezing")
+
+
+def test_a_basement_doesnt_make_it_night_upstairs():
+    s = [{"place": p, "night": n, "shots": [shot("and then", [person("gus")])]} for p, n in (("living_room", False), ("basement", True), ("street", False))]
+    assert [x["night"] for x in stage._evening(s)] == [False, True, False]
+    s[1]["place"] = "kitchen"
+    assert [x["night"] for x in stage._evening(s)] == [False, True, True]
+
+
+def test_in_a_memory_the_cake_is_whole_and_nobody_has_stains():
+    now = {"place": "living_room", "night": False, "shots": [dict(shot("You've eaten half the cake,", [person("gus", does="eat", holds="cake")], "stuffs cake into his mouth", acts=[{"who": "gus", "do": "eat", "what": "cake"}]), when="now")]}
+    was = {"place": "living_room", "night": False, "shots": [dict(shot("When she brought it over,", [person("neighbor", holds="cake"), person("gus")], "", acts=[{"who": "neighbor", "do": "give", "what": "cake", "to": "gus"}]), when="earlier")]}
+    now["shots"][0]["cast"][0]["mess"] = .4
+    x = stage.carry([now, was])[1]["shots"][0]
+    o = drawn(x, "living_room")
+    assert not thing(o, "cake").get("left") and not who(o, "gus")["mess"]
+
+
+def test_a_squashed_cake_is_flat_and_stays_flat():
+    a, b = carry(shot("with cake on your head,", [dict(person("gus"), wears="cake")], "looks dazed", "the squashed cake on his head"), shot("and you scream.", [dict(person("gus", does="scream"), wears="cake")], "screams"))
+    assert all(thing(drawn(x, "living_room"), "cake").get("flat") for x in (a, b))
+
+
+def test_the_bell_taken_down_comes_off_the_wall_into_his_hand(monkeypatch):
+    bell = {"about": "a doorbell", "parts": [], "box": [.12, .05, .18], "held": True, "inside": True}
+    monkeypatch.setattr(stage, "learned", lambda kind, real=stage.learned: {**real(kind), "doorbell": bell} if kind == "thing" else real(kind))
+    refused = []
+    assert action.tidy([{"who": "gus", "do": "pick up", "what": "doorbell"}], [person("gus")], [], "street", stage.places()["street"]["spots"], ("gus",), refused)[0]["what"] == "doorbell" and not refused
+    x, = carry(shot("because you took it down to change the battery.", [person("gus")], "", "his hand on the doorbell", acts=[{"who": "gus", "do": "pick up", "what": "doorbell"}]), place="street")
+    a = x["action"][0]
+    assert (a["do"], a["to"]) == ("tear off", "door")
+    o = drawn(x, "street")
+    assert thing(o, "doorbell")["at"][2] > 1 and thing(o, "doorbell")["at"][0] > o["wall"]["x"] + .5

@@ -343,6 +343,13 @@ def after(S, order, shot):
     under_the_arm(S, shot)
     on = shot.get("palms") or {}
     has = set((S.cast.get(on.get("who")) or {}).get("beats") or {})
+    lies = ((S.cast.get(on.get("who")) or {}).get("beats") or {}).get("seat") or {}
+    if lies.get("kind") == "stuck" and "quick" in lies and on["part"] in ("ear", "mouth", "cheek", "forehead"):      # flat on the belly or under the couch the hands get there as well (cartoon 73, shot 15)
+        x, y, _ = lies["at"]
+        k, z, d = {"ear": (.27, .42, -.9), "mouth": (.06, .3, -1.2), "cheek": (.2, .34, -1.1), "forehead": (.1, .55, -1.1)}[on["part"]]
+        for s, q in (("R", -1), ("L", 1))[:on["hands"]]:
+            S.beats(on["who"]).pop(s, None)
+            S.hand(on["who"], s, (0, action._w(x + q * .42, y - .92, .05)), (.3, action._w(x + q * k, y + d, z)), (S.n, action._w(x + q * k, y + d, z)))
     if on.get("who") in S.cast and "ride" not in has and not ({"R", "L"} & has if on["hands"] == 2 else {"R", "L"} <= has):
         _on_their_own(S, on)
     if shot.get("roars") in S.cast and not {"ride"} & set(S.cast[shot["roars"]].get("beats") or {}):
