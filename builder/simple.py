@@ -141,8 +141,8 @@ SOLO_STORY = ("MOSTLY YOU ALONE (the owner's rule; it beats the shape above wher
               "story again until they are needed; they don't stand around, follow you or comment. One other person is the usual most.\n")
 
 
-FACE = ("A FACE ONLY SHOWS A MOOD (happy, angry, shocked, sad...). It can't wink, close one eye, raise an eyebrow, smirk, stick out a tongue, whistle, whisper or give \"a look\", so nothing the "
-        "story starts from, turns on or ends on may be one of those: tell it with the whole arm or body (a thumbs up, a poke, a nod, a finger on the lips).\n")      # cartoon 75: the whole plot started from a wink
+FACE = ("A FACE ONLY SHOWS A MOOD (happy, angry, shocked, sad...). It can't raise an eyebrow, smirk, stick out a tongue, whistle, whisper or give \"a look\" (a wink is the one thing it can do), so nothing the "
+        "story starts from, turns on or ends on may be one of those: tell it with the whole arm or body (a thumbs up, a poke, a nod, a finger on the lips).\n")      # cartoon 75: the whole plot started from a wink, which couldn't be drawn then
 
 
 def plan_note():

@@ -966,15 +966,7 @@ def hangs(story, lost=()):
     sents = [t for t in re.split(r"(?<=[.!?])\s+", story or "") if t.strip()]
     edge = sents[:ENDS] + sents[-ENDS:] if len(sents) > 2 * ENDS else sents
     out = []
-    try:
-        rows = showable._rows()
-    except Exception:                                               # no library yet
-        rows = []
-    for r in rows:
-        name = str(r["name"] or "").lower().strip()
-        pat = re.compile(rf"\b{re.escape(name)}(?:s|es|ed|d|ing)?\b", re.I) if name else None
-        if not pat or name in [h["name"] for h in out]:
-            continue
+    for name, pat in showable.named(story):
         at = next((t for t in edge if pat.search(t)), None)
         if at or len(pat.findall(story or "")) >= 3:
             out.append({"name": name, "words": at or next(t for t in sents if pat.search(t)),

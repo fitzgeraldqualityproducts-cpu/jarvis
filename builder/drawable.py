@@ -152,6 +152,8 @@ def _settle(story, rows, problems):
         now, other = can(r), r.get("instead") if isinstance(r.get("instead"), dict) else None
         if (not now or _short(r)) and other and len(changed) < SWAPS:
             better = can(other)
+            if better and _brings(r["words"], other.get("words")):      # cartoon 75: "like that." became "with a wink and a poke." right after the wink had been refused
+                better = None
             got = reworded(story, r["words"], other.get("words"), problems, longer=bool(now)) if better else None
             if got:
                 story = got[0]
@@ -167,6 +169,12 @@ def _settle(story, rows, problems):
         else:
             lost.append(r["words"])
     return story, moments, changed, lost
+
+
+def _brings(old, new):
+    """What the other wording names that was tried and can't be drawn, and the words it replaces didn't."""
+    from builder import showable
+    return [n for n, _ in showable.named(str(new or "")) if not any(n == m for m, _ in showable.named(str(old or "")))]
 
 
 def _about(row):
