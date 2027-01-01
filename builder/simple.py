@@ -145,9 +145,34 @@ FACE = ("A FACE ONLY SHOWS A MOOD (happy, angry, shocked, sad...). It can't rais
         "story starts from, turns on or ends on may be one of those: tell it with the whole arm or body (a thumbs up, a poke, a nod, a finger on the lips).\n")      # cartoon 75: the whole plot started from a wink, which couldn't be drawn then
 
 
+def short():
+    """Seconds a short cartoon may last, or 0 while cartoons have their usual length (option "short_seconds")."""
+    from builder import options
+    return int(options.all().get("short_seconds") or 0)
+
+
+def seconds(usual):
+    """How long a story is written for. SHORT CARTOONS (Connor's pick A, 2027-01-01): the five cartoons before it had 39 to 44 shots in 76 to 90 seconds and 11 to 13 big jokes each,
+    15 to 27 of those shots failed, and a cartoon gets 8 repairs: in cartoon 77, 18 broken shots never had a turn. Half the length is half the shots that can go wrong, and every one that
+    does can be drawn again. Back to the usual length: "short_seconds" 0 on the page's settings."""
+    return min(usual, short()) if short() else usual
+
+
+def _short_note(plan):
+    secs = short()
+    if not secs:
+        return ""
+    if plan:
+        return (f"A SHORT CARTOON (the owner's pick, 2027-01-01; it beats \"four steps\" wherever that is said): about {secs} seconds, some {round(secs * 3.07 / SHOT_WORDS)} shots. ONE problem, at most THREE steps "
+                "and the ending, each step one picture's worth of trouble; five or six moments carry the whole joke. No second problem, no side gag, nobody and nothing that is there for one step only. "
+                "When it doesn't fit, cut a step; never squeeze one in.\n")
+    return (f"A SHORT CARTOON (the owner's pick; it beats the shape above where they differ): the length given is all there is, about {secs} seconds. The problem is there in the first sentence, three "
+            "steps at most make it worse, then the ending. Every sentence is something a viewer sees happen; nothing is explained, recalled or said twice.\n")
+
+
 def plan_note():
-    return PLAN + FACE + (SOLO_PLAN if solo() else "") if on() else ""
+    return PLAN + FACE + (SOLO_PLAN if solo() else "") + _short_note(True) if on() else ""
 
 
 def story_note():
-    return STORY + FACE + (SOLO_STORY if solo() else "") if on() else ""
+    return STORY + FACE + (SOLO_STORY if solo() else "") + _short_note(False) if on() else ""

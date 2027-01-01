@@ -8,6 +8,7 @@ DEFAULTS = {
     "studio_reserve": 20,           # calls left alone for HussUniversity until it has a finished Short waiting
     "min_seconds": 60,              # Connor picked 60-90 seconds (2026-12-22)
     "max_seconds": 90,
+    "short_seconds": 45,            # short cartoons: a story is written for at most this many seconds, whatever the two numbers above say; 0 = the usual length (simple.seconds; Connor's pick A, 2027-01-01)
     "draw_fps": 15,                 # drawings a second; the finished video is 30 frames a second
     "draw_height": 1280,            # pixels, scaled up to 1920
     "draw_samples": 24,
@@ -40,11 +41,12 @@ DEFAULTS = {
     "hang_rewrite": 1,              # a story that starts from or ends on what was tried and can't be drawn is rewritten once around it, like one whose big jokes can't be seen (write.hangs)
     "deed_again": 1,                # the shots whose plan can't show what their beat says is done (nobody there, the doer missing or only standing) are planned once more, alone: one call (write.again)
     "closeup": 1,                   # a broken shot no new plan mends gets a close look at what can be shown (the note, or the face of whoever it happens to), kept only when it tells the words better (closeup.py; no calls)
+    "odds": 1,                      # a storyline standing on what rarely came out in finished cartoons ranks lower, and the report card also counts an action by what it is done to (odds.py; no calls; Connor's pick B, 2027-01-01)
     "caption_moves": 1,             # a caption that would cover what its shot is about stands a little lower or higher for that shot (words.py; no calls)
     "caption_words": 3,             # words on screen at once; 3 = phrases that turn yellow (Connor picked them, 2026-12-22)
 }
-LIMITS = {"videos_per_day": (0, 3), "claude_per_day": (0, 400), "studio_reserve": (0, 40), "min_seconds": (10, 180), "max_seconds": (15, 180),
-          "draw_fps": (8, 30), "draw_height": (320, 1920), "draw_samples": (1, 128), "music": (0, 1), "rehearse": (0, 1), "preview": (0, 1), "preview_again": (0, 1), "repair": (0, 1), "repair_rounds": (0, 2), "own_calls": (0, 1), "story_check": (0, 1), "beats": (0, 1), "learn_new": (0, 1), "learn_calls": (0, 20), "joke_check": (0, 1), "body_moves": (0, 1), "only_shown": (0, 1), "report_card": (0, 1), "gags": (0, 1), "simple": (0, 1), "voice_lean": (0, 1), "pass_rule": (0, 1), "carry_check": (0, 1), "deed_check": (0, 1), "one_act": (0, 1), "lessons": (0, 1), "alone": (0, 1), "solo": (0, 1), "hang_rewrite": (0, 1), "clothes": (0, 1), "deed_again": (0, 1), "closeup": (0, 1), "caption_moves": (0, 1), "caption_words": (1, 4)}
+LIMITS = {"videos_per_day": (0, 3), "claude_per_day": (0, 400), "studio_reserve": (0, 40), "min_seconds": (10, 180), "max_seconds": (15, 180), "short_seconds": (0, 90),
+          "draw_fps": (8, 30), "draw_height": (320, 1920), "draw_samples": (1, 128), "music": (0, 1), "rehearse": (0, 1), "preview": (0, 1), "preview_again": (0, 1), "repair": (0, 1), "repair_rounds": (0, 2), "own_calls": (0, 1), "story_check": (0, 1), "beats": (0, 1), "learn_new": (0, 1), "learn_calls": (0, 20), "joke_check": (0, 1), "body_moves": (0, 1), "only_shown": (0, 1), "report_card": (0, 1), "gags": (0, 1), "simple": (0, 1), "voice_lean": (0, 1), "pass_rule": (0, 1), "carry_check": (0, 1), "deed_check": (0, 1), "one_act": (0, 1), "lessons": (0, 1), "alone": (0, 1), "solo": (0, 1), "hang_rewrite": (0, 1), "clothes": (0, 1), "deed_again": (0, 1), "closeup": (0, 1), "caption_moves": (0, 1), "odds": (0, 1), "caption_words": (1, 4)}
 
 
 LEAN = "lean_2026_12_28"         # the second look was a saved 1 on Connor's PC: switched off there once, and after that the page's word counts again

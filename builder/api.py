@@ -4,7 +4,7 @@ import os
 import subprocess
 import sys
 
-from builder import artist, ask, blender, concept, cover, data_dir, db, learn, move, options, quality, video_dir, worker, write
+from builder import artist, ask, blender, concept, cover, data_dir, db, learn, marks, move, options, quality, video_dir, worker, write
 
 STEPS = {"writing": "Writing", "making": "Making", "checking": "Checking", "ready": "Ready to post", "held": "Needs your eyes",
          "posted": "Posted", "failed": "Didn't work", "rejected": "Turned down"}
@@ -46,6 +46,7 @@ def _video(vid):
             "cover": meta.get("cover"), "covers": cover.options(vid) if v["path"] else 0, "cover_at": _changed(media("cover", vid)),
             "judge": meta.get("judge"), "look": meta.get("look"), "report": _report(meta.get("report")), "sound": meta.get("sound"), "timing": meta.get("timing"),
             "said": [r["note"] for r in db.q("SELECT note FROM examples WHERE video_id=? AND kind='connor' ORDER BY id", vid)],
+            "marking": marks.state(meta) if v["path"] and v["state"] in ("ready", "held", "posted") else None,
             "drafts": db.one("SELECT COUNT(*) n FROM drafts WHERE video_id=?", vid)["n"]}
 
 
@@ -78,6 +79,8 @@ def _drawing(use):
 
 def media(kind, vid, n=None):
     """The file for a video's preview or cover (n = one of the other covers), or the newest finished drawing of one being made ("live"). None if there is none."""
+    if kind == "shot":                                            # one shot's three pictures, for marking it good or bad (marks.py)
+        return marks.strip(vid, n) if n else None
     if kind == "live":
         drawn = sorted((video_dir(vid) / "shots").glob("*/f*.jpg")) if db.one("SELECT 1 FROM videos WHERE id=?", vid) else []
         return drawn[-2] if len(drawn) > 1 else None           # the very newest may still be half written
@@ -263,6 +266,11 @@ def _folder(req):
     return "Opened the folder."
 
 
+def _mark(req):
+    good = req.get("good")
+    return marks.mark(_v(req, "ready", "held", "posted")["id"], int(req["shot"]), None if good is None else bool(good)) or "Mark taken back."
+
+
 def _pause(on):
     def f(_):
         db.put("paused", on)
@@ -277,7 +285,7 @@ def _options(req):
 
 ACTIONS = {"link": _link, "concepts": _concepts, "choose": _choose, "ideas": _ideas, "make": _make, "run": _run, "stop": _stop, "auto_off": _auto_off,
            "approve": _approve, "posted": _posted, "reject": _reject, "cover": _cover, "retry": _retry, "rescript": _rescript, "feedback": _feedback, "folder": _folder,
-           "drawing_on": _drawing(True), "drawing_off": _drawing(False), "pause": _pause(True), "resume": _pause(False), "options": _options,
+           "drawing_on": _drawing(True), "drawing_off": _drawing(False), "pause": _pause(True), "resume": _pause(False), "options": _options, "mark": _mark,
            "install": lambda _: _queue("install", None, "Downloading Blender. It's about 430 MB, so this takes a few minutes.")}
 
 

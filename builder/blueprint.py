@@ -148,8 +148,10 @@ def production(ans, m):
 
 def numbers(bp):
     """The production numbers with today's voice: a blueprint made before a voice change still holds the old voice's pace."""
+    from builder import simple
     p = bp["production"]
-    return dict(p, pace=PACE, words=int(round(p["seconds"] * PACE * 0.96)))
+    secs = simple.seconds(p["seconds"])                             # short cartoons (option "short_seconds"): the format's length is the most, not the aim
+    return dict(p, seconds=secs, pace=PACE, words=int(round(secs * PACE * 0.96)))
 
 
 def combine(old, new):
