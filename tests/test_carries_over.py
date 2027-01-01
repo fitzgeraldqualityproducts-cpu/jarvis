@@ -420,3 +420,29 @@ def test_hands_reach_the_mouth_of_somebody_on_their_knees():
         x, = carry(shot("You can't scream,", [person("gus", "middle", does)], "clamps both hands over his mouth", "both his hands over his mouth", doer="gus", acts=[]))
         return max(k[1]["b"][2] for k in who(drawn(x, "street"), "gus")["beats"]["R"] if k[1] and "b" in k[1])
     assert high("kneel") > high("stand") - .1
+
+
+def test_a_scream_or_tears_are_seen_from_near_and_the_other_one_is_no_fault():
+    both = [person("gus", "middle", "scream"), person("neighbor", "right", "startle")]
+    must = {"must": {"people": ["gus"], "things": []}}
+    near, = carry(shot("You scream, I don't love the cookies!", both, "screams with his mouth wide open", doer="gus", acts=[]) | must)
+    far, = carry(shot("You scream at her,", both, "screams at her mom", doer="gus", acts=[]) | must)
+    assert near["by_face"] == "gus" and not far.get("by_face")
+    wide = {"from": "front", "shot": "wide", "move": "push", "on": "gus"}
+    cam = drawn(dict(near, cast=both, camera=wide), "living_room")["camera"]      # the other one is still there, among the boxes
+    assert cam["alone"] == "gus" and cam["back"] < 2.6
+
+
+def test_an_arm_that_sweeps_toward_the_boxes_goes_there():
+    for spot, sign in (("left", 1), ("right", -1)):
+        x, = carry(shot("there's no more room.", [person("gus", spot, "present")], "sweeps his arm toward the boxes filling the room", doer="gus", acts=[], things=[{"kind": "boxes", "spot": "middle", "size": 2}]))
+        g = who(drawn(x, "living_room"), "gus")
+        assert g.get("beats") or g["turn"] * sign > 30
+
+
+def test_she_leans_over_the_plate_and_not_across_the_room():
+    x, = carry(shot("But her mom sees an empty plate,", [person("neighbor", "left"), person("gus", "middle")], "leans in over the empty plate", "the empty plate on the table", doer="neighbor", acts=[], things=[{"kind": "pizza", "spot": "right", "size": 1}]) | {"deed": "leans in over the pizza"})
+    o = drawn(x, "living_room")
+    her = who(o, "neighbor")["beats"]
+    plate = next(q for q in (*o["objects"], *o["props"]) if q["kind"] == "pizza")
+    assert abs(her["root"][0][1] - plate["at"][0]) < .8 and her["lean"][-1][1] > .4 and x["looks_over"] == "neighbor"

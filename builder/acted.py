@@ -44,6 +44,10 @@ CARRIES_STACK = re.compile(r"\b(?:carr(?:y|ies)|lugs?|hauls?|brings?|balances?) 
 PLANTS = re.compile(r"\b(?:push|plant|stick|hammer|shov|driv|pound)\w* [^.]{0,30}\b(?:sign|post|board)\b[^.]{0,20}\b(?:lawn|grass|ground|yard)\b", re.I)
 LOOKS_ROUND = re.compile(r"\b(?:turns? (?:her|his|their) head|looks? (?:around|round|from)|scans?|glares? (?:around|round|across)|eyes? (?:sweep|scan|dart)\w*)\b", re.I)
 TO_WINDOW = re.compile(r"\b(?:points?|sweeps?|gestures?|waves?|jabs?|arm|finger)\b[^.]{0,40}\b(?:to|toward|towards|at) the (?:\w+ )?window\b", re.I)
+TOWARD = re.compile(r"\b(?:arms?|hands?) [^.]{0,12}\b(?:to|toward|towards|at) (?:the|his|her|all the) (\w+(?: \w+)?)\b", re.I)
+LEANS_OVER = re.compile(r"\b(?:leans?|bends?|stoops?) (?:\w+ ){0,2}?over (?:the|his|her|an?) ((?:\w+ )?\w+)\b", re.I)
+IN_THE_FACE = re.compile(r"\b(?:scream|yell|shout|sob|weep|cr(?:y|ie)|bawl|gasp|grin|smil|glar|wink)\w*", re.I)
+AT_SOMEBODY = re.compile(r"\b(?:at|to|into) (?:the|his|her|gus|him)\b", re.I)
 CARRIES_IN = re.compile(r"\b(?:carr(?:y|ies)|walks?|comes?|marches|brings?|strolls?)\b", re.I)
 SETS_DOWN = re.compile(r"\b(?:puts?|sets?|drops?|places?|lays?|throws?|lets? go)\b", re.I)
 
@@ -124,6 +128,13 @@ def meant(x, place=""):
     if me and not mine and place == "living_room" and TO_WINDOW.search(x.get("deed") or "") and not any(t["kind"] in ("window", "door") for t in x["things"]):      # the big window is behind the couch: she pointed at the curtain and the camera ran after it (shot 11)
         me.update(spot="left", facing="right", does=me["does"] if me["does"] in ("present", "point") else "point", looks=None)
         more["camera"] = {**{k: v for k, v in (x.get("camera") or {}).items() if k != "to"}, "from": "front", "shot": "medium", "move": "still"}
+    if me and not [a for a in mine if not a.get("kept")] and LEANS_OVER.search(x.get("deed") or ""):
+        more["looks_over"] = me["who"]
+    deed = str(x.get("deed") or "").strip()
+    if me and TOWARD.search(deed) and "present" in (me["does"], (me.get("next") or {}).get("does")):
+        more["sweeps"] = me["who"]
+    if me and len(cast) > 1 and (x.get("must") or {}).get("people") == [me["who"]] and IN_THE_FACE.match(deed) and not AT_SOMEBODY.search(deed):
+        more["by_face"] = me["who"]
     board = next((t for t in x["things"] if t["kind"] == "sign"), None)
     if me and not mine and board and PLANTS.search(x.get("deed") or ""):      # planned as a notice and refused: it stood there, and nobody put it up (shot 26)
         acts = [*acts, {"who": me["who"], "do": "plant", "what": "sign", "to": None, "with": None, "ends": "", "text": board.get("text") or "", "word": ""}]
@@ -229,6 +240,31 @@ def _up_in_both(S, who, kind, how):
 def after(S, order, shot):
     """Both hands beside the mouth for a yell, and steps back from what is in front of them."""
     from builder import action
+    who, m = shot.get("doer"), TOWARD.search(shot.get("deed") or "")
+    if m and who in S.cast and not S.cast[who].get("beats") and "present" in (S.cast[who]["does"], (S.cast[who].get("next") or [None])[0]):      # "sweeps his arm toward the boxes", and it went the other way (scoreboard 12, cartoon 38, shot 20)
+        words = [w.rstrip("s") for w in m.group(1).lower().split() if len(w) > 2]
+        xs = [o["at"][0] for o in (*S.objects.values(), *S.props) if any(w in o["kind"].lower() for w in words) and abs(o["at"][0] - S.at(who)[0]) > .5]
+        if xs:
+            S.cast[who]["turn"] = 50 if xs[0] > S.at(who)[0] else -50
+    m = LEANS_OVER.search(shot.get("deed") or "")
+    there = [(q["kind"].lower(), q["at"]) for q in (*S.objects.values(), *S.props)] if m and not any(not a.get("kept") and a.get("who") == who for a in shot.get("action") or []) else []
+    over = next((at for k, at in there if k == m.group(1).lower()), None) or next((at for k, at in there if k.split()[-1] == m.group(1).lower().split()[-1]), None)
+    if over and who in S.cast and "seat" not in (S.cast[who].get("beats") or {}) and who not in S.rides and not S.wall:      # she stood across the room from the plate she looks into (scoreboard 12, cartoon 38, shot 9)
+        (ox, oy, oz), c = over, S.cast[who]
+        S.beats(who).clear()
+        S.see = []
+        k = -1 if S.at(who)[0] <= ox else 1
+        stand = (round(ox + k * .7, 3), round(oy + .12, 3))
+        S.go(who, [[0, *stand, -k * 62]])
+        S.beats(who)["lean"] = [[round(S.n * .15, 3), .05], [round(S.n * .45, 3), .42], [S.n, .46]]
+        S.look(who, (0, [ox, oy, oz]), (S.n * .8, "camera"))
+        c["does"] = "stand"
+        c.pop("next", None)
+        for w, q in S.cast.items():                                 # the others on the far side of it, a step back
+            if w != who and not q.get("beats") and w not in S.rides:
+                q["at"] = [round(ox - k * .5, 3), round(oy + .62, 3)]
+                S.see.append((*q["at"], 1.7 * S.h(w)))
+        S.see += [(ox, oy, oz), (ox - .25, oy, oz), (ox + .25, oy, oz), (*stand, 1.75 * S.h(who)), (*stand, .5)]
     who = shot.get("gives_all")
     if who in S.cast and not {"R", "L", "seat", "ride"} & set(S.cast[who].get("beats") or {}):
         S.cast[who]["rich"] = True

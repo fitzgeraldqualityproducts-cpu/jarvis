@@ -3776,6 +3776,20 @@ def _come_near(S, acts, place):
         c["at"][1] = max(c["at"][1], .35 if seat["kind"] == "tub" else .3)      # as far from the camera as the seat: nearer, and seen from the side, they stood before the face
 
 
+def _on_the_face(S, cam, shot, acts):
+    """What one person does with their face alone is seen from near, and who only stands there is at the edge of it or out of the picture: he screamed in a wide room, buried to the neck (scoreboard 12, cartoon 38, shots 29 and 31)."""
+    who = shot.get("by_face")
+    if who not in S.cast or len(S.cast) < 2 or S.wall or who in S.rides or who in S.floor:
+        return False
+    if any(not a.get("kept") for a in acts) or len((S.cast[who].get("beats") or {}).get("root") or []) > 1 or ((S.cast[who].get("beats") or {}).get("seat") or {}).get("flat"):
+        return False
+    (x, y), top = S.at(who), relations.top(S, who)
+    near = [S.at(w)[0] - x for w in S.cast if w != who and abs(S.at(w)[0] - x) < 1.25]
+    on = x - (.1 if near[0] > 0 else -.1) if len(near) == 1 else x      # a little away from the other one: half a face at the edge is a fault of its own
+    cam.update(alone=who, shot="act", on=[round(on, 3), round(y, 3), round(top - .5, 3)], back=2.45, move="shake" if cam["move"] == "shake" else "push", to=None, side=0, past=None, level=0, angle=max(-12, min(12, cam["angle"])))
+    return True
+
+
 def _camera(S, order, shot, acts, place):
     """A camera that has all of the action in the picture and nothing in front of it. A plan's own close-up is kept when nothing is touched in the shot."""
     cam, fix = order["camera"], shot.get("fix") or {}
@@ -3783,6 +3797,8 @@ def _camera(S, order, shot, acts, place):
         S.above = 1.5 if any(a["do"] == "lay" for a in acts) else .8      # over the rim: from the side it was an empty white tub (scoreboards 1 and 2, cartoon 33)
     pts = [p for p in S.see if p]
     calm_all = acts and all(a.get("kept") for a in acts)
+    if _on_the_face(S, cam, shot, acts):
+        return
     down = [w for w in ((shot.get("must") or {}).get("people") or []) if ((S.cast.get(w) or {}).get("beats") or {}).get("seat")]
     if calm_all and down and len(S.cast) > 1 and cam.get("on") not in down and not S.wall:      # she beams down at him in the tub, and he has to be in it too (scoreboard 7, cartoon 33, shot 26)
         for w, c in S.cast.items():
