@@ -242,8 +242,9 @@ def tidy(ans, story):
 
 def important(comedy):
     """The beats that carry the comedy, by number: the biggest joke and the payoff first, the steps in between as far as there's room."""
+    from builder import simple
     first = [comedy.get(k) for k in ("biggest_joke", "payoff", "consequence", "first_joke", "problem")]
-    return sorted(list(dict.fromkeys(n for n in [*first, *reversed(comedy.get("escalation") or [])] if n))[:BIG])
+    return sorted(list(dict.fromkeys(n for n in [*first, *reversed(comedy.get("escalation") or [])] if n))[:simple.big(BIG)])      # a short cartoon has fewer (simple.big)
 
 
 def plan(video_id, story, moments=(), beat=lambda s: None, model=None):

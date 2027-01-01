@@ -158,16 +158,31 @@ def seconds(usual):
     return min(usual, short()) if short() else usual
 
 
+def shots():
+    """About how many shots a short cartoon has (0 while cartoons have their usual length)."""
+    return round(short() * 3.07 / SHOT_WORDS)
+
+
+def big(usual):
+    """How many beats carry the joke. In a short cartoon five, not eight: cartoon 81 (the first short one) had 8 of its 24 beats marked as the most important, a third of the story."""
+    return min(usual, max(4, round(short() / 9))) if short() else usual
+
+
 def _short_note(plan):
     secs = short()
     if not secs:
         return ""
     if plan:
-        return (f"A SHORT CARTOON (the owner's pick, 2027-01-01; it beats \"four steps\" wherever that is said): about {secs} seconds, some {round(secs * 3.07 / SHOT_WORDS)} shots. ONE problem, at most THREE steps "
+        return (f"A SHORT CARTOON (the owner's pick, 2027-01-01; it beats \"four steps\" wherever that is said): about {secs} seconds, some {shots()} shots. ONE problem, at most THREE steps "
                 "and the ending, each step one picture's worth of trouble; five or six moments carry the whole joke. No second problem, no side gag, nobody and nothing that is there for one step only. "
-                "When it doesn't fit, cut a step; never squeeze one in.\n")
+                "When it doesn't fit, cut a step; never squeeze one in. ONE THING: the whole storyline happens with one thing (two at the very most), and each step makes the same thing worse; it "
+                "doesn't bring a new one. A step is ONE event with that thing, not a chain (\"lifts it, it falls, he slips, it lands on him\" is four). What comes out best is what a body does "
+                "by itself, so of the three steps at most two need hands on the thing at all.\n")
     return (f"A SHORT CARTOON (the owner's pick; it beats the shape above where they differ): the length given is all there is, about {secs} seconds. The problem is there in the first sentence, three "
-            "steps at most make it worse, then the ending. Every sentence is something a viewer sees happen; nothing is explained, recalled or said twice.\n")
+            f"steps at most make it worse, then the ending. Every sentence is something a viewer sees happen; nothing is explained, recalled or said twice. It will be about {shots()} pictures, each "
+            f"on screen for two or three seconds, so the story holds about {shots()} things to see and no more: ONE new thing to see in a sentence, told in about {SHOT_WORDS} words or more. Not a "
+            "new action every three or four words (\"you tip it up, the puddle takes your feet, the couch flattens you\" is three pictures in fourteen words; tell one of them, and how it feels). "
+            "Shouts and blurts ride on the picture before them; they don't get one of their own.\n")
 
 
 def plan_note():
