@@ -619,3 +619,14 @@ def test_own_knees_against_each_other_is_one_person(tmp_path, monkeypatch):
          "people": ["gus", "brother"], "frame": "medium", "start": "", "change": "", "end": "", "proof": []}
     assert beats._alone(b, stage._people())["people"] == ["gus"]
     assert beats._alone(dict(b, does="they shove against each other", touch=""), stage._people())["people"] == ["gus", "brother"]
+
+
+def test_a_learned_thing_is_not_swapped_for_its_stand_in(tmp_path, monkeypatch):
+    """Cartoon 73: a story about a doorbell, a doorbell was learned, and the beat sheet asked for "door" everywhere."""
+    monkeypatch.setenv("JARVIS_STUDIO_DATA", str(tmp_path))
+    from builder import beats, stage
+    assert beats._thing("the doorbell") == "door" and beats._thing("sofa") == "couch"               # no drawing of its own: the stand-in
+    monkeypatch.setattr(stage, "learned", lambda kind="thing": {"doorbell": {}} if kind == "thing" else {})
+    assert beats._thing("the doorbell") == "doorbell" and beats._thing("sofa") == "couch"
+    shot = {"things": [{"kind": "doorbell"}], "cast": [{"who": "gus", "holds": None}], "action": []}
+    assert "doorbell" in beats._there(shot, "street") and "door" not in beats._there(shot, "street")

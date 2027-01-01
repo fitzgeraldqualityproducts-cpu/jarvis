@@ -83,10 +83,16 @@ def _kinds():
     return {*stage.THINGS, *stage.HOLDS, *action.SIZES, *relations.MATERIALS, *stage.learned("thing")}
 
 
+def _said(n):
+    """The name a thing is drawn under. A stand-in (action.SAID_AS: a doorbell is shown by the door) only counts while there is no drawing of the thing itself: cartoon 73 (2027-01-01) was a
+    story about a doorbell, a doorbell had been learned, and every beat still asked for "door", so nothing ever showed it or reported it missing."""
+    return n if n in stage.learned("thing") else action.SAID_AS.get(n, n)
+
+
 def _thing(name):
     """The drawing this name means, or None: "the front door" is the door, "sign" is the notice."""
     n = re.sub(r"^(?:the|a|an|his|her|your|their) ", "", str(name or "").lower().strip())
-    n = action.SAID_AS.get(n, n)
+    n = _said(n)
     return n if n in _kinds() and n not in ("wall", "floor", "ground") else None
 
 
@@ -317,7 +323,7 @@ def _rows(script):
 
 def _there(x, place):
     """Every thing a shot shows."""
-    return ({action.SAID_AS.get(t["kind"], t["kind"]) for t in x["things"]} | {action.SAID_AS.get(c["holds"], c["holds"]) for c in x["cast"] if c["holds"]} | {c.get("wears") for c in x["cast"]} |
+    return ({_said(t["kind"]) for t in x["things"]} | {_said(c["holds"]) for c in x["cast"] if c["holds"]} | {c.get("wears") for c in x["cast"]} |
             {a.get(k) for a in x.get("action") or [] for k in ("what", "to", "with")} | set(action.FURNITURE.get(place, {})) - {None})
 
 
@@ -340,7 +346,7 @@ def _early(script, sheet):
     out = []
     for _, x in _rows(script):
         for t in x["things"]:
-            k = action.SAID_AS.get(t["kind"], t["kind"])
+            k = _said(t["kind"])
             if k in first and k not in seen and x.get("beat") and x["beat"] < first[k] and x.get("when", "now") == "now":
                 out.append((x, t["kind"]))
     return out
