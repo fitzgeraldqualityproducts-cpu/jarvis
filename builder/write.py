@@ -1042,6 +1042,8 @@ def _story(video_id, p, idea, plot, draft, notes, verdict, tries, turn, beat):
             db.update("videos", video_id, title=draft["title"] or idea["title"])
         kept = db.video(video_id)["meta"].get("polished")
         notes = story_problems(p, draft["title"], draft["story"], video_id, POLISHED if kept else LONGEST)
+        if any(simple.ASKED in str(t.get("why") or "") for t in tries or []):      # asked once: a story that stays with two people is told as it is, not rewritten until it is dropped
+            notes = [t for t in notes if simple.ASKED not in t]
         verdict, seen, wrote, why, polishing = None, None, draft, notes, False
         if notes and kept:                                    # the polished one fails a basic check
             draft, notes, verdict = kept["script"], [], kept["judge"]
