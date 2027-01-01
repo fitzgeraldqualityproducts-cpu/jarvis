@@ -683,3 +683,13 @@ def test_a_body_move_isnt_planned_as_another_act():
     assert deeds.beside(shot("pulls the letter off his chest with one hand", {"do": "tear off", "what": "notice"})) == ""
     assert deeds.beside(shot("snaps his head up", {"do": "stroke", "to": "floor"})) == ""                   # no thing in the hands
     assert deeds.beside(shot("ducks down with his whole body", None, "duck down")) == ""
+
+
+def test_a_short_cartoon_tells_the_beat_sheet_how_many_beats(monkeypatch):
+    """Cartoons 81 and 82: 150 words cut into 24 and 23 beats, ten of them 3 to 5 words long."""
+    from builder import beats, options
+    story = " ".join(["word"] * 144)
+    monkeypatch.setattr(options, "all", lambda: dict(options.DEFAULTS, short_seconds=45))
+    assert "about 18 beats, never more than 20" in beats.few(story) and "no beat of its own" in beats.few(story)
+    monkeypatch.setattr(options, "all", lambda: dict(options.DEFAULTS, short_seconds=0))
+    assert beats.few(story) == ""
