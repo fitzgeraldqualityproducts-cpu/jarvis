@@ -215,3 +215,10 @@ def test_the_shoulder_goes_against_the_door_again_and_again():
     x, = carry(shot("and you're locked out on the porch", [person("gus", "middle", holds="parcel")], "pushes his shoulder against his locked front door", acts=[{"who": "gus", "do": "push", "to": "door", "ends": "shakes"}], doer="gus"), place="street")
     o = drawn(x, "street")
     assert len({r[2] for r in who(o, "gus")["beats"]["root"][-4:]}) > 1
+
+
+def test_a_spot_of_another_place_doesnt_stop_the_cartoon():
+    x, = carry(shot("to see the smoke,", [person("gus", "middle")], "looks up at the smoke"), place="street")
+    for broken in (dict(x, cast=[], action=[], things=[dict(kind="smoke", spot="roof near", size=2.0, color="", text="", enters="", before=1.0, start=0)], camera=dict(x["camera"], on="roof near")),
+                   dict(x, camera=dict(x["camera"], on="roof near"), cast=[dict(x["cast"][0], spot="roof near")])):
+        assert drawn(broken, "street")["camera"]
