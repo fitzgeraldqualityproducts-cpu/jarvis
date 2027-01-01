@@ -996,6 +996,8 @@ def _order(shot, place, night, seconds, out, seed=0):
                             for c in shot["cast"]])                 # a movement of a whole body knows nothing about what's around it
     if not stock.on():
         shot = dict(shot, cast=[stock.plain(c) for c in shot["cast"]])
+    else:
+        shot = stock.exact(shot)
     shot = dict(shot, cast=[dict(c, does="sleep", next=None, awake=True, holds=None) if c["spot"] in beds and c["does"] in ("duck down", "kneel", "sit", "cry", "fall") else c
                             for c in shot["cast"]])                 # hiding, crying or dropping "in bed" is under the blanket, eyes open
     loud = lambda d: "announce" if d == "scream" else d                # who screams with a megaphone screams into it      # noqa: E731

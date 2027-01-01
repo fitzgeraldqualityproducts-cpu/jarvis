@@ -488,7 +488,8 @@ def play(S, a, t, end, place):
     if person and not tool:
         _tucked(S, who)                                             # the finger that points isn't behind the letter in the same hand (cartoon 47, shot 47)
     k = action._side(S, who, x)
-    where = a.get("part") or ("shoulder" if person and a["do"] in ("pat", "tap") and not S.cast[to].get("bump") and not (S.cast[to].get("beats") or {}).get("seat") else None)      # a pat landed on the mouth of whoever is smaller (cartoon 37, shot 35)
+    clap = person and a["do"] in ("pat", "tap") and a.get("part") in (None, "arm", "back", "shoulder") and re.search(r"\bshoulders?\b", " ".join(str(S.shot.get(q) or "") for q in ("deed", "touch", "say")), re.I)      # "claps his hand on Gus's shoulder", ordered as a pat on the arm: low, and with his back to us (cartoon 72, shot 8)
+    where = ("shoulder" if clap else a.get("part")) or ("shoulder" if person and a["do"] in ("pat", "tap") and not S.cast[to].get("bump") and not (S.cast[to].get("beats") or {}).get("seat") else None)      # a pat landed on the mouth of whoever is smaller (cartoon 37, shot 35)
     wide = WIDE.get(to, 0) * S.cast[to].get("scale", 1) if person and r.get("both") else 0
     on, stand, middle, half = _target(S, to, place, k, (r.get("far") or (.72 if where == "shoulder" else .8 if where == "belly" else .66)) + wide, where, next((s["right"]["on"][1] for s in r["steps"] if "on" in (s.get("right") if isinstance(s.get("right"), dict) else {}) and s["right"]["on"][2] <= .02), .74), belly=not r.get("both"))      # two hands that meet do so between them: with a big belly there his hand lay on it and no hand came (tryout sheet, 2026-12-30)
     if wide:                                                        # in front of a big belly, not on it
@@ -499,7 +500,7 @@ def play(S, a, t, end, place):
     near = math.hypot(S.at(who)[0] - stand[0], S.at(who)[1] - stand[1]) < .15
     go = 0.0 if near or end - t < .9 else min(.45, (end - t) * .22)
     upright = not person and to not in action.WALLED and (S.objects[to]["at"][2] + action.size(to)[2] * S.objects[to]["size"] if to in S.objects else action.size(to)[2]) >= .98 and stand[1] < middle[1] + .1 and stand[1] - middle[1] > -.5      # a machine as tall as their chest: half turned to us and not bent over it, or the face ends up in it
-    turn = action._yaw(stand, middle, 78 if person else 66 if upright else 94)
+    turn = action._yaw(stand, middle, (56 if clap else 78) if person else 66 if upright else 94)
     action._path(S, who, stand, turn, t, t + max(go, .06), .6)
     if person and "beats" not in S.cast[to]:
         S.cast[to]["turn"] = k * (34 if not S.cast[to].get("bump") else 62)
@@ -577,7 +578,7 @@ def play(S, a, t, end, place):
             S.cast[to]["reel"] = [[r[0], -k * (.16 if abs(r[1]) > .06 else .04) if r[1] else 0] for r in S.cast[to]["shift"]]
         S.see.append((middle[0] - k * .5, middle[1], 1.6 * S.h(to)))
         S.cast[to].setdefault("then", ["disbelief", round(shifts[0][0], 2)])
-    S.look(who, (0, list(middle)))
+    S.look(who, (0, list(middle)), *([(round(min(S.n - .3, lean[0][0] + .75), 3), "camera")] if clap else []))      # and grins at us, the hand still there
     S.see += [middle, (*stand, 1.66 * S.h(who)), (stand[0] + k * .2, stand[1], 1.0), (middle[0] - k * min(half, .5), middle[1], middle[2])]
     if any(s.get("now") == "takes" for s in r["steps"]):
         S.see.append((*stand, 2.05 + action.size(to)[2] * .5))

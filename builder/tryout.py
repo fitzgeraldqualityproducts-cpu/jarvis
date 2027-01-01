@@ -37,6 +37,7 @@ def cases(who="gus", to="brother", size=""):
         "put bucket on head": ("living_room", "You put the bucket right on your brother's head.", [dict(_two(who, to, size)[0], holds="bucket"), _two(who, to, size)[1]], [], _act(who, "put", "bucket", to)),
         "put vase on table": ("living_room", "You put the vase down on the table.", _one(who, holds="vase"), [], _act(who, "put", "vase", "table")),
         "pat": ("living_room", "You pat your brother on the shoulder kindly.", _two(who, to, size), [], _act(who, "pat", to=to)),
+        "clap on the shoulder": ("living_room", "You clap a hand on your brother's shoulder: no problem.", _two(who, to, size), [], dict(_act(who, "pat", to=to), part="arm")),
         "push": ("living_room", "You push your brother with both hands.", _two(who, to, size), [], _act(who, "push", to=to)),
         "drag": ("living_room", "You drag your brother along by the arm.", _two(who, to, size), [], _act(who, "drag", to=to)),
         "drag ankles": ("living_room", "You drag your brother off by the ankles.", _two(who, to, size), [], _act(who, "drag", to=to, ends="by the ankles")),

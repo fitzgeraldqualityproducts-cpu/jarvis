@@ -208,3 +208,18 @@ def test_a_thing_too_big_for_under_the_arm_hangs_at_the_side_when_a_hand_goes_to
     assert held and all(e["hand"] == "L" for e in held), "in the other hand: it doesn't go up with the one that scratches"
     assert held[-1]["off_by"][2] < -.5, "hanging from it"
     assert max(k[1]["b"][2] for k in _hand(o, "gus", "R") if "b" in k[1]) > 1.5
+
+
+def test_a_clap_on_the_shoulder_lands_on_the_shoulder_and_he_keeps_his_face_to_us():
+    def drawn(say):
+        shot = {"say": say, "camera": {"shot": "act", "move": "still", "on": "brother"},
+                "cast": [{"who": "brother", "spot": "left", "does": "stand"}, {"who": "gus", "spot": "right", "does": "stand"}], "action": [{"who": "brother", "do": "pat", "to": "gus", "part": "arm"}]}
+        _, o = _carried(shot, "kitchen")
+        by = next(c for c in o["cast"] if c["who"] == "brother")
+        hand = next(v for v in by["beats"].values() if isinstance(v, list) and any(isinstance(q[1], dict) and q[1].get("p") == "gus" for q in v))
+        return by, max(q[1]["at"][2] for q in hand if isinstance(q[1], dict) and "at" in q[1])
+    arm, low = drawn("Your brother pats you on the arm.")
+    by, high = drawn("Your brother claps his hand on your shoulder: no problem.")
+    assert high > low + .15                                         # it was a pat low on the arm (cartoon 72, shot 8)
+    assert abs(by["beats"]["root"][-1][3]) < abs(arm["beats"]["root"][-1][3]) - 15      # and not with his back to us
+

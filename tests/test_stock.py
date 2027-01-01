@@ -41,7 +41,7 @@ def test_switched_off_the_plain_gesture_does_it(tmp_path):
 
 
 @pytest.mark.parametrize("say, does", [("The boss holds his open palm out under your nose.", "demand"), ("so you hop to the office,", "hop"), ("She lets her shoulders fall and shakes her head.", "give up"),
-                                       ("Ta-da, a repair guy!", "present"), ("You do a double take.", "double take"), ("She backs away from you.", "back off"), ("He taps his foot, arms crossed.", "wait")])
+                                       ("Ta-da, a repair guy!", "present"), ("You do a double take.", "double take"), ("She backs away from you.", "back off"), ("He taps his foot, arms crossed.", "wait"), ("His pocket buzzes,", "pocket buzz")])
 def test_the_words_of_a_shot_ask_for_it(say, does):
     assert any(does in fits for _, fits in acting.told(say))
 
@@ -55,3 +55,14 @@ def test_every_old_movement_has_a_verdict_from_the_test_pictures():
     seen = [*stock.TRIED["clear"], *stock.TRIED["needs"], *stock.TRIED["weak"]]
     assert len(seen) == len(set(seen)) and set(seen) == {*stage.DOES, *recorded.MOVES} - {"scream", "shiver", "groove"}      # those three can't be judged from stills
     assert all(k in stage.menu() for k in stock.TRIED["weak"])
+
+
+def test_a_buzzing_pocket_planned_as_a_plain_startle_becomes_the_look_down_at_the_hip():
+    shot = {"say": "His pocket buzzes,", "deed": "jolts from the buzzing in his pocket", "cast": [{"who": "brother", "does": "startle", "holds": None}, {"who": "gus", "does": "hold", "holds": "phone"}]}
+    assert [c["does"] for c in stock.exact(shot)["cast"]] == ["pocket buzz", "hold"]                  # cartoon 72, shot 32: he threw his arms out
+    assert stock.exact(dict(shot, say="He jumps.", deed="jumps")) == dict(shot, say="He jumps.", deed="jumps")
+    both = dict(shot, cast=[dict(c, does="startle", holds=None) for c in shot["cast"]])
+    assert stock.exact(both) == both                                # whose pocket it is isn't clear: as planned
+    full = dict(shot, cast=[dict(shot["cast"][0], holds="cake")])
+    assert stock.exact(full) == full
+
