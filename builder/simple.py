@@ -19,7 +19,9 @@ import re
 
 PEOPLE = 3                      # gus and two others
 SHOT_WORDS = 8                  # words in a shot, about (write.SHOT_WORDS without this)
+ASKED = "sentences are about what somebody else does or says"      # the note below: given once for a story (write.story), since a second time it cost cartoon 72 a rewrite and changed nothing
 MOSTLY = 0.6                    # a story with more of its sentences about somebody else than this is sent back
+STEPS_COST = 8                  # what a storyline loses when somebody else is in every one of its steps (in proportion when in some); cartoon 72: one other person, in all four steps, and in 27 of 41 shots
 SOLO_COST = 4                   # what every person past the first other one costs a storyline, in points of its rating (which goes to 50)
 THEM = re.compile(r"\b(?:s?he|her|hers|him|his|they|them|their|every(?:one|body)|some(?:one|body))\b", re.I)      # the teller is "you": a third person in a sentence is somebody else
 CALLED = {"neighbor": r"neighbou?rs?", "cop": r"cops?|police(?:man|woman| officer)?|officers?", "worker": r"workers?|builders?|plumbers?|handym[ae]n|contractors?", "mailman": r"mailm[ae]n|postm[ae]n|mail carrier",
@@ -67,7 +69,7 @@ def story_problems(text):
                 f"to the {PEOPLE - 1} who matter most, so that the same two keep making it worse"]
     theirs, all_ = others(text)
     if solo() and all_ >= 8 and theirs > MOSTLY * all_:
-        return [f"{theirs} of its {all_} sentences are about what somebody else does or says. Tell it about YOU and the thing that goes wrong: what it does to you, what you try, how that makes it worse. "
+        return [f"{theirs} of its {all_} {ASKED}. Tell it about YOU and the thing that goes wrong: what it does to you, what you try, how that makes it worse. "
                 "The other person comes in only for the moments the joke can't do without them, and is gone again; about one sentence in three at most"]
     return []
 
@@ -79,10 +81,13 @@ def others(text):
 
 
 def cost(line):
-    """What a storyline loses in the ranking for the people it needs past the first other one (0 when "solo" is off)."""
+    """What a storyline loses in the ranking for not being gus alone (0 when "solo" is off): for the people it needs past the first other one, and for the share of its steps
+    that somebody else is in. The first "solo" cartoon (72, 2027-01-01) had one other person and so cost nothing, but he was in every step: 27 of its 41 shots had two people."""
     if not solo():
         return 0
-    return SOLO_COST * max(0, len(people(" ".join(str(line.get(k) or "") for k in ("joke", "opening", "ending", "last_line")) + " " + " ".join(line.get("steps") or []))) - 1)
+    steps = [str(t) for t in line.get("steps") or [] if str(t).strip()]
+    theirs = sum(1 for t in steps if THEM.search(t) or people(t))
+    return SOLO_COST * max(0, len(people(" ".join(str(line.get(k) or "") for k in ("joke", "opening", "ending", "last_line")) + " " + " ".join(steps))) - 1) + (round(STEPS_COST * theirs / len(steps), 1) if steps else 0)
 
 
 def crowded(line):
@@ -128,7 +133,9 @@ STORY = (f"\nKEEP IT SMALL ENOUGH TO DRAW WELL: you and at most {PEOPLE - 1} oth
 SOLO_PLAN = ("MOSTLY GUS ALONE (the owner's rule, 2027-01-01; it beats \"more people\" above): the storyline is gus and the thing that goes wrong. Most steps are gus by himself with it: it grows, "
              "sticks, follows him, breaks, buries him, and each fix of his makes it worse. \"Worse every time\" means more damage, a bigger thing, more to lose; not more people. ONE other person "
              "is the usual most, and only in the steps where the joke can't work without them (somebody has to see it, cause it or be hit by it); a second one only when the ending needs them. "
-             "A storyline with gus alone, or with one other person, is preferred over an equally funny one with two.\n")
+             "A storyline with gus alone is preferred over an equally funny one with somebody else in it, and one where the other person is in one or two steps over one where they are in all of them. "
+             "So: in at least half the steps of every storyline nobody but gus is in the picture, and at least ONE of your three storylines has gus alone in every step but one (the trouble then "
+             "comes from a thing, a machine, an animal, the house, his own body or his own rule, not from a person who stands next to him).\n")
 SOLO_STORY = ("MOSTLY YOU ALONE (the owner's rule; it beats the shape above where they differ): the story is you and the thing that goes wrong. About two sentences in three are you by yourself with "
               "it: what it does to you, what you try, how that makes it worse. Somebody else comes in only where the joke can't do without them, does the one thing it needs, and is out of the "
               "story again until they are needed; they don't stand around, follow you or comment. One other person is the usual most.\n")

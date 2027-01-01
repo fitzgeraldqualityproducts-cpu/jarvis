@@ -133,6 +133,9 @@ SHE = ("wife", "neighbor", "mom", "mother", "grandma", "sister", "daughter", "gi
 TO_SOMEBODY = re.compile(r"\b(?:at|to|into|onto|towards?|over|on|from|with|against|after|behind|before|past|for) (?:him|her|them|each other|the others?|everybody|everyone)\b|\b(?:each other|one another)\b", re.I)
 
 
+OWN_PAIR = re.compile(r"\b(knees|hands|palms|fists|feet|legs|arms|fingers|thumbs|lips|teeth|ankles|elbows|thighs)\b((?: \w+){0,3}?) (?:against|on|to|into|over|around) (?:each other|one another)\b")
+
+
 def _alone(b, names):
     """A beat whose act needs nobody else is a picture of the one who does it, seen near (2026-12-31). On the scoreboard's plans a shot with one person was right in 45 of 100, with two
     in 24 and with three in 20, and a doer who fills half the picture in 52 against 2 of 15 far away; some 60 shots listed a second or third person as a must although the act was
@@ -140,7 +143,7 @@ def _alone(b, names):
     has to be in the picture, not from far, and what the others do is left out of what the shot shows (it has its own beat if the words tell it). Option "alone" (on)."""
     if not options.all().get("alone", 1) or b["when"] != "now" or not b["who"] or b["kind"] == "transition" or b["on_phone"]:      # a call is two people, wherever the other one is
         return b
-    act = f"{b['does']} {b['touch']} {b['object']}".lower()
+    act = OWN_PAIR.sub(r"\1", f"{b['does']} {b['touch']} {b['object']}".lower())      # "his knees pressed against each other" is one body
     rest = [w for w in names if w != b["who"]]
     she = any(k in b["who"] for k in SHE)
     theirs = r"\b(?:him|his|he|them|their)\b" if she else r"\b(?:her|hers|she|them|their)\b" if b["who"] in stage.CAST else r"\b(?:him|his|her|hers|them|their)\b"      # somebody else's head, hand or face

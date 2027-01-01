@@ -39,11 +39,25 @@ def plan(shot):
         return out
     if not names:
         return None
+    if not told(shot, names, new):
+        return None
     who = next((a["to"] for a in new if a.get("to") in names), None) or next((a["who"] for a in new if a.get("who") in names), None) or (cam.get("on") if cam.get("on") in names else names[0])
     if cam.get("shot") in ("close", "face") and cam.get("on") == who and not new:
         return None
     out.update(camera={"shot": "close", "move": "push", "on": who, "from": "front"}, action=kept, cast=[calm(c) for c in out.get("cast") or []])
     return out
+
+
+def told(shot, names, new):
+    """False when a face from near can't tell this shot. In cartoon 72 (2027-01-01) all four close looks were put back: "only B shows both arms thrown up", "B shows both people reacting
+    to each other; A shows only Gus", "A lacks the brother-in-law". So none where the story needs two people in the picture (the beat's "must"), and none where what is told is a move
+    of the whole body with nothing else going on: the close look cuts exactly that off."""
+    must = [w for w in ((shot.get("must") or {}).get("people") or []) if w in names]
+    if len(must) > 1:
+        return False
+    doer = shot.get("doer") if shot.get("doer") in names else must[0] if must else None
+    moves = [c.get("does") for c in shot.get("cast") or [] if c.get("who") == doer]
+    return bool(new) or not doer or all(d in CALM or not d for d in moves)
 
 
 def _shot(script, n):

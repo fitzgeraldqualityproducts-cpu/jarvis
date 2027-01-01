@@ -587,8 +587,35 @@ def test_stories_are_mostly_gus_alone(tmp_path, monkeypatch):
     assert simple.others(theirs) == (8, 9) and len(note) == 1 and "8 of its 9 sentences" in note[0]
     assert simple.story_problems("You drop it. She yells. He laughs.") == []                       # too short to count
     one, two = {"joke": "the vase grows", "steps": ["your wife sees it"]}, {"joke": "the vase grows", "steps": ["your wife sees it", "the cop and the boss come"]}
-    assert simple.cost({"joke": "the vase grows", "steps": ["it fills the room"]}) == 0 and simple.cost(one) == 0 and simple.cost(two) == 2 * simple.SOLO_COST
+    assert simple.cost({"joke": "the vase grows", "steps": ["it fills the room"]}) == 0 and simple.cost(one) == simple.STEPS_COST and simple.cost(two) == 2 * simple.SOLO_COST + simple.STEPS_COST
+    half = {"joke": "the vase grows", "steps": ["it fills the room", "your wife sees it", "you glue it", "He laughs at you"]}      # the other person in half the steps costs half
+    assert simple.cost(half) == simple.STEPS_COST / 2 and "at least ONE of your three storylines has gus alone" in simple.plan_note() and simple.ASKED in note[0]
     monkeypatch.setattr(options, "all", lambda: dict(options.DEFAULTS, solo=0))
     assert not simple.solo() and simple.story_problems(theirs) == [] and simple.cost(two) == 0 and "MOSTLY" not in simple.plan_note() + simple.story_note()
     monkeypatch.setattr(options, "all", lambda: dict(options.DEFAULTS, simple=0))
     assert not simple.solo() and simple.plan_note() == ""
+
+
+def test_a_close_look_keeps_what_the_shot_is_about():
+    """Cartoon 72: four close looks, four put back (arms cut off, the second person gone)."""
+    from builder import closeup
+    cast = lambda *rows: [{"who": w, "does": d, "spot": s, "mood": "shocked"} for w, d, s in rows]      # noqa: E731
+    cam = {"shot": "wide", "move": "still", "on": "gus", "from": "front"}
+    both = {"cast": cast(("brother", "stand", "middle"), ("gus", "stand", "right")), "camera": cam, "must": {"people": ["gus", "brother"]}, "doer": "brother", "action": [{"who": "brother", "do": "take", "to": "gus"}]}
+    assert closeup.plan(both) is None                                                               # the story needs both in the picture
+    arms = {"cast": cast(("gus", "panic_arms", "left")), "camera": cam, "must": {"people": ["gus"]}, "doer": "gus", "action": []}
+    assert closeup.plan(arms) is None                                                               # the move is what is told
+    calm = dict(arms, cast=cast(("gus", "gasp", "left")))
+    acted = dict(arms, action=[{"who": "gus", "do": "push", "to": "door"}])
+    assert closeup.plan(calm)["camera"]["shot"] == "close" and closeup.plan(acted)["camera"]["shot"] == "close"
+    bystander = dict(both, must={"people": ["gus"]}, doer="gus", action=[{"who": "gus", "do": "push", "to": "door"}])
+    assert closeup.plan(bystander)["camera"]["on"] == "gus"
+
+
+def test_own_knees_against_each_other_is_one_person(tmp_path, monkeypatch):
+    monkeypatch.setenv("JARVIS_STUDIO_DATA", str(tmp_path))
+    from builder import beats, stage
+    b = {"when": "now", "who": "gus", "kind": "problem", "on_phone": [], "does": "hops with his knees squeezed together", "touch": "Gus's knees pressed against each other", "object": "",
+         "people": ["gus", "brother"], "frame": "medium", "start": "", "change": "", "end": "", "proof": []}
+    assert beats._alone(b, stage._people())["people"] == ["gus"]
+    assert beats._alone(dict(b, does="they shove against each other", touch=""), stage._people())["people"] == ["gus", "brother"]
