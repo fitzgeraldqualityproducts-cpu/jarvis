@@ -223,3 +223,28 @@ def test_a_clap_on_the_shoulder_lands_on_the_shoulder_and_he_keeps_his_face_to_u
     assert high > low + .15                                         # it was a pat low on the arm (cartoon 72, shot 8)
     assert abs(by["beats"]["root"][-1][3]) < abs(arm["beats"]["root"][-1][3]) - 15      # and not with his back to us
 
+
+def _alone(say, act, place="living_room"):
+    shot = {"say": say, "camera": {"shot": "medium", "move": "still", "on": "gus"}, "cast": [{"who": "gus", "spot": "middle", "does": "stand"}], "action": [act]}
+    return _carried(shot, place)[1]
+
+
+def test_a_hand_in_the_own_pocket_goes_into_it_and_a_buzz_in_there_is_seen():
+    quiet = _alone("You put your hand in your pocket,", {"who": "gus", "do": "feel", "to": "gus", "part": "belly"})
+    hand = quiet["cast"][0]["beats"]["R"]
+    assert hand[-1][1]["b"][2] <= .82 and hand[-1][1]["b"][1] > -.3 and hand[-1][0] >= 3.9       # down in it, and it stays: it hung in front of him (cartoon 73, shot 38)
+    assert not [p for p in quiet["props"] if p["kind"] == "splash"]
+    loud = _alone("Your pocket buzzes under your hand, ding dong.", {"who": "gus", "do": "feel", "to": "gus", "part": "belly"})
+    sparks = [p for p in loud["props"] if p["kind"] == "splash"]
+    assert len(sparks) >= 4 and all(p["color"] == "#ffd21f" and .6 < p["at"][2] < 1.0 for p in sparks)      # the bell in his pocket was never seen (shot 39)
+    plain = _alone("You feel your belly.", {"who": "gus", "do": "feel", "to": "gus", "part": "belly"})
+    assert plain["cast"][0]["beats"]["R"][-1][1] != hand[-1][1]
+
+
+def test_who_winds_paper_around_themselves_does_it_with_their_own_hands():
+    o = _alone("and wind yourself in toilet paper up to the eyes,", {"who": "gus", "do": "wrap", "what": "toilet paper", "to": "gus"})
+    b = o["cast"][0]["beats"]
+    for side in ("R", "L"):
+        high = [q[1]["b"][2] for q in b[side] if q[1]]
+        assert len(high) >= 4 and high == sorted(high) and high[-1] - high[0] > .6       # from the hips up to the head: the paper built up by itself (cartoon 73, shot 18)
+

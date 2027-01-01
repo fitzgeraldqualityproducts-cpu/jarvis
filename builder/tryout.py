@@ -89,6 +89,8 @@ def cases(who="gus", to="brother", size=""):
         "hold on to": ("living_room", "You hang on to your brother's ankle.", _two(who, to, size), [], _act(who, "hold on to", to=to)),
         "rub": ("living_room", "You rub your own belly round and round.", _one(who), [], dict(_act(who, "rub", to=who), part="belly")),
         "scratch head, parcel in the hands": ("living_room", "You scratch your own head and think.", _one(who, holds="parcel"), [], dict(_act(who, "scratch", to=who), part="head")),
+        "hand in own pocket, it buzzes": ("living_room", "You put your hand in your pocket and it buzzes.", _one(who), [], dict(_act(who, "feel", to=who), part="belly")),
+        "wind toilet paper around oneself": ("living_room", "You wind yourself in toilet paper up to the eyes.", _one(who), [], _act(who, "wrap", "toilet paper", who)),
         "tap own chest": ("living_room", "You tap your own chest: me.", _one(who), [], dict(_act(who, "tap", to=who), part="chest")),
         "scratch": ("living_room", "You scratch your own head and think.", _one(who), [], dict(_act(who, "scratch", to=who), part="head")),
         "set thermostat": ("living_room", "You turn the thermostat up to ninety.", _one(who), _thing("thermostat"), _act(who, "set", to="thermostat", text="90")),
