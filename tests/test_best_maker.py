@@ -489,6 +489,9 @@ def test_a_plan_that_cannot_show_the_deed_is_caught():
     for deed, does in (("shakes his head hard at the boss", "refuse"), ("talks into the phone at her ear", "stand"), ("drops to his knees", "kneel"), ("stomps his foot at the worker", "tantrum")):
         assert deeds.lost(lost_shot(deed=deed, cast=[{"who": "wife", "does": does}])) == "", deed
     assert deeds.lost(lost_shot(kind="transition")) == "" and deeds.lost(lost_shot(when="imagined")) == ""
+    scream = lost_shot(deed="screams with his blue-lipped mouth wide open", doer="gus", kind="talk", cast=[{"who": "brother", "does": "stand"}, {"who": "gus", "does": "sit"}], action=[{"who": "brother", "do": "offer", "to": "gus"}])
+    assert "only stands there" in deeds.lost(scream) and deeds.lost(dict(scream, cast=[{"who": "gus", "does": "sit", "next": {"does": "scream"}}])) == ""      # a scream is told and can be ordered
+    assert deeds.lost(lost_shot(deed="presses his lips shut", doer="boss", kind="reaction", cast=[{"who": "boss", "does": "stand"}])) == ""                  # a face is the mood, not a move
     script = {"scenes": [{"place": "hall", "shots": [lost_shot(), lost_shot(action=[{"who": "wife", "do": "kick", "to": "door"}]), lost_shot(), lost_shot(cast=[]),
                                                     lost_shot(cast=[], big=True, deed="slams the door behind her")]}]}
     assert list(deeds.flagged(script)) == [5, 1, 4]                 # shot 3 is the second shot of a beat whose first shot shows it, with her in it; shot 4 has nobody, so it shows nothing and deeds.problems(script, most=9)[0].startswith("shot \"and kicks it in,\": ")
