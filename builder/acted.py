@@ -51,6 +51,7 @@ IN_THE_FACE = re.compile(r"\b(?:scream|yell|shout|sob|weep|cr(?:y|ie)|bawl|gasp|
 AT_SOMEBODY = re.compile(r"\b(?:at|to|into) (?:the|his|her|gus|him)\b", re.I)
 UNNOTICED = re.compile(r"\b(?:hasn't|has not|didn't|doesn't|not) (?:even |yet )?notic\w*|\bunaware\b|\bno idea\b|\bwithout notic\w*", re.I)
 SHOVELS = re.compile(r"\b(?:shovel|stuff|cram|shov|inhal|gobbl|wolf)\w*\b[^.]*\bboth hands\b|\bboth hands\b[^.]*\b(?:shovel|stuff|cram|shov)\w*|\bcookie after cookie\b", re.I)
+FROM_TABLE = re.compile(r"\b(?:plate|bowl|tray|dish)\b[^.]*\b(?:on (?:the|his|her) (?:\w+ )?table|empt\w+)", re.I)
 ON_KNEES = re.compile(r"\b(?:kneels?|kneeling|on (?:his|her|your|both) knees)\b", re.I)
 CARRIES_IN = re.compile(r"\b(?:carr(?:y|ies)|walks?|comes?|marches|brings?|strolls?)\b", re.I)
 SETS_DOWN = re.compile(r"\b(?:puts?|sets?|drops?|places?|lays?|throws?|lets? go)\b", re.I)
@@ -137,7 +138,8 @@ def meant(x, place=""):
     deed = str(x.get("deed") or "").strip()
     if me and TOWARD.search(deed) and "present" in (me["does"], (me.get("next") or {}).get("does")):
         more["sweeps"] = me["who"]
-    if me and len(cast) > 1 and (x.get("must") or {}).get("people") == [me["who"]] and IN_THE_FACE.match(deed) and not AT_SOMEBODY.search(deed):
+    if me and len(cast) > 1 and (x.get("must") or {}).get("people") == [me["who"]] and IN_THE_FACE.match(deed) and not AT_SOMEBODY.search(deed) \
+            and not any(a.get("who") != me["who"] and a.get("word") and not a.get("kept") and re.search(rf"\b{re.escape(str(a['word']))}\b", x.get("say") or "", re.I) for a in acts):      # "he offers ice, so you scream": the one who offers was a hand with a bucket (scoreboard 15, cartoon 33, shot 26)
         more["by_face"] = me["who"]
     if me and not mine and me["does"] in ("victory", "cheer") and ON_KNEES.search(f"{x.get('shows') or ''} {x.get('touch') or ''}"):      # he knelt one shot ago and one shot later, and cheered on his feet in between (scoreboard 14, cartoon 33, shot 35)
         me.update(does="kneel", next=None)
@@ -275,6 +277,16 @@ def after(S, order, shot):
         other["events"] = [dict(e, **({"hand": "L"} if e.get("do") == "held" else {}), t=round(min(S.n, e["t"] + (later if e["do"] == "bite" else 0)), 3)) for e in other["events"]]
         S.loose.append(other)
         S.hand(eats["who"], "L", *[(round(min(S.n, t + (later if t > .05 else 0)), 3), action._b(-k["b"][0], *k["b"][1:]) if k and "b" in k else None) for t, k in rows])
+        plate = next((p for p in order["props"] if p["kind"] in ("empty plate", "plate") and .3 < p["at"][2] < .9), None)
+        if plate and FROM_TABLE.search(told(shot)) and not S.wall and len(S.cast) == 1 and "seat" not in S.beats(eats["who"]):      # bent over the plate, and it gets empty: he stood across the room from it (scoreboard 15, cartoon 38, shot 8)
+            w, (px, py, pz) = eats["who"], plate["at"]
+            S.beats(w)["root"] = [[0, round(px, 3), round(py + .62, 3), 0]]
+            S.beats(w)["lean"] = [[0, .2], [S.n, .2]]
+            for i in range(5):
+                one = {k: copy.deepcopy(v) for k, v in o.items() if k != "events"}
+                one.update(at=[round(px + .2 * _cos(72 * i) * .8, 3), round(py + .2 * _sin(72 * i) * .8, 3), round(pz + .03 + .02 * i, 3)], size=.7, events=[{"t": round(.25 + (S.n * .8 - .25) * (i + 1) / 5, 3), "do": "bite", "left": 0}])
+                S.loose.append(one)
+            S.see = [(px - .45, py + .62, 1.85), (px + .45, py + .62, 1.0), (px, py, pz - .25)]
         order["objects"] = [*S.objects.values(), *S.loose]
     who_ = shot.get("kneels_up")
     if who_ in S.cast and "seat" not in (S.cast[who_].get("beats") or {}):

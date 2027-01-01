@@ -459,6 +459,8 @@ def ear_to_it(S, order, shot):
         S.hand(who, "R", (0, action._b(-.4, -.4, 1.0 + low)), (up, action._b(-.74, -.02, 1.4 + low)), (S.n, action._b(-.74, -.02, 1.4 + low)))
         S.hand(who, "L", (0, action._b(.1, -.42, 1.0 + low)), (up, None))      # one hand under it is enough: the other arm went right across his mouth (scoreboard 13, cartoon 37, shot 39)
         S.objects[kind]["events"] = [dict(e, off_by=[-.13, .16, -.06]) if e.get("do") == "held" and e.get("by") == who else e for e in S.objects[kind]["events"]]      # beside the head, not before the face
+        if c.get("mood") == "shocked":                              # he freezes with huge eyes: "dead inside" shut them halfway (scoreboard 15, cartoon 37, shot 39)
+            c.pop("then", None)
         S.look(who, (0, "camera"))
         x = S.at(who)[0]
         S.see += [(x - .7, y, 1.5), (x + .4, y, 1.75), (x, y, .35)]

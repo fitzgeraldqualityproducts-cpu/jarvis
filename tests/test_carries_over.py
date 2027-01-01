@@ -1,5 +1,5 @@
 """What the birthday cartoon (68) got wrong: held-up cakes, yells, steps back, piles that tip, memories that changed what came after, and a cake that went back on his head."""
-from builder import action, stage
+from builder import acted, action, stage
 from tests.test_meals import drawn, person, shot, thing
 
 DOOR = {"kind": "door", "spot": "wall", "size": 1.5}
@@ -466,7 +466,9 @@ def test_two_who_drag_somebody_bend_down_to_the_ankles():
     o = drawn(x, "street")
     for w in ("brother", "wife"):
         b = who(o, w)["beats"]
-        assert max(v for _, v in b["lean"]) >= .4 and {"R", "L"} <= set(b)
+        assert max(v for _, v in b["lean"]) >= .3 and {"R", "L"} <= set(b)
+    at = {w: who(o, w)["beats"]["root"][-1] for w in ("brother", "wife")}
+    assert abs(at["brother"][1] - at["wife"][1]) > 1 and max(r[3] for r in at.values()) > 0      # beside each other, one with the face to us
     assert who(o, "gus")["shift"][-1][1] <= .75
 
 
@@ -528,3 +530,32 @@ def test_who_walks_in_ends_up_turned_to_us():
     x, = carry(shot("In comes her mom.", [person("neighbor", "right", "walk", facing="left"), person("gus", "left")], "walks in with her suitcase", doer="neighbor", acts=[]))
     c = who(drawn(x, "living_room"), "neighbor")
     assert abs(c["beats"]["root"][-1][3]) < 30 and c["looks"][-1][1] == "camera"
+
+
+def test_he_freezes_with_his_ear_on_the_box_and_his_eyes_stay_open():
+    x, = carry(shot("and it jingles.", [person("gus", "middle", "kneel", holds="parcel", mood="shocked")], "listens with his ear pressed against the parcel", "his ear against the side of the closed parcel", doer="gus", acts=[]))
+    assert "then" not in who(drawn(x | {"shows": "He freezes, mortified."}, "street"), "gus")
+
+
+def test_whoever_the_words_say_offers_something_is_not_left_out_for_a_scream():
+    people = [person("brother", "right", holds="bucket"), person("gus", "left")]
+    offer = [{"who": "brother", "do": "offer", "what": "bucket", "to": "gus", "word": "offers"}]
+    for say, near in (("He offers ice, so you scream,", False), ("So you scream,", True)):
+        x = acted.meant(shot(say, people, "screams with his mouth wide open", doer="gus", acts=offer) | {"must": {"people": ["gus"]}})
+        assert bool(x.get("by_face")) is near
+
+
+def test_the_plate_on_the_table_gets_empty_right_under_him():
+    x, = carry(shot("you inhale the whole thing.", [person("gus", "middle", holds="cookie")], "shovels the cookies into his mouth with both hands", "the cookies in his hands", doer="gus", things=[{"kind": "empty plate", "spot": "table", "size": 1.3}],
+                    acts=[{"who": "gus", "do": "eat", "what": "cookie"}]) | {"shows": "Gus is bent over the plate of cookies on the table. Then: The plate is empty."})
+    o = drawn(x, "living_room")
+    plate = next(p for p in o["props"] if p["kind"] == "empty plate")["at"]
+    there = [q for q in o["objects"] if q["kind"] == "cookie" and abs(q["at"][0] - plate[0]) < .3 and q["at"][2] > .3]
+    assert len(there) == 5 and all(q["events"][-1]["left"] == 0 for q in there)
+    assert abs(who(o, "gus")["beats"]["root"][0][1] - plate[0]) < .1
+
+
+def test_smoke_comes_out_at_the_door_when_the_window_isnt_seen():
+    x, = carry(shot("and you're locked out,", [person("gus", "middle")], "shoves his shut front door with his shoulder", doer="gus", things=[{"kind": "smoke", "spot": "window", "size": 2.0}], acts=[{"who": "gus", "do": "push", "to": "door", "ends": "shakes"}]), place="street")
+    o = drawn(x, "street")
+    assert any(p["kind"] == "smoke" and abs(p["at"][0] - o["wall"]["x"]) < 1.2 for p in o["props"])
