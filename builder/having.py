@@ -318,6 +318,9 @@ def _cracks_seen(S, order):
 
 def laid(S, shot):
     """Flat on the back since before this shot, laughing when that's what they do."""
+    under = {a["to"] for a in shot.get("action") or [] if a["do"] == "land on" and ((S.cast.get(a.get("to")) or {}).get("beats") or {}).get("seat")}      # they lie under the boxes already
+    if under:
+        shot = dict(shot, down=[w for w in shot.get("down") or [] if w not in under], prone={w: v for w, v in (shot.get("prone") or {}).items() if w not in under})
     _flat_on_belly(S, shot)
     for who in shot.get("down") or []:
         c = S.cast.get(who)

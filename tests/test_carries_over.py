@@ -990,3 +990,113 @@ def test_who_drops_asleep_has_the_eyes_shut_in_front_of_the_table():
     x, = carry(shot("You drop flat on your back, fast asleep.", [person("gus", does="fall"), person("wife", "right")], "drops backward flat onto his back", "his back flat on the floor", acts=[{"who": "gus", "do": "fall onto", "to": "floor"}]))
     g = who(drawn(x, "living_room"), "gus")
     assert g["then"][0] == "yawning" and g["at"][1] < -.6
+
+
+# ------------------------------------------------------------------------------------------ cartoon 80: a window, its sill, and a plate like a trophy
+WINDOW = {"kind": "window", "spot": "middle", "size": 1.0}
+STUCK = {"who": "gus", "do": "get stuck", "to": "window"}
+
+
+def test_stuck_in_the_window_he_reaches_from_there_and_doesnt_walk_over():
+    a, b = carry(shot("You're stuck in the window,", [person("gus")], "gets stuck halfway through the window", acts=[STUCK], things=[WINDOW]),
+                 shot("You beg her,", [person("gus"), person("wife", "left")], "stretches both arms out to his wife, begging", acts=[STUCK, {"who": "gus", "do": "shake", "to": "wife"}], things=[WINDOW]))
+    g = who(drawn(b, "living_room"), "gus")
+    assert [q for q in b["action"] if q["do"] == "get stuck"][0]["kept"] and g["beats"]["seat"]["t"] == 0
+    assert len(g["beats"]["root"]) == 1 and g["beats"]["R"][-1][1]["w"][1] < .2
+
+
+def test_pulled_out_of_the_window_he_is_out_of_it():
+    a, b, c = carry(shot("You're stuck in the window,", [person("gus")], "gets stuck halfway through the window", acts=[STUCK], things=[WINDOW]),
+                    shot("so she drags you out by the arm,", [person("gus"), person("wife", "left")], "drags Gus out of the window by his arm", acts=[STUCK, {"who": "wife", "do": "drag", "to": "gus"}], things=[WINDOW], doer="wife"),
+                    shot("You're a genius,", [person("gus", does="victory")], "pumps his fist in the air"))
+    g = who(drawn(b, "living_room"), "gus")
+    assert g["beats"]["seat"]["until"] and g["beats"]["root"][-1][2] < .2
+    assert not [q for q in c["action"] if q["do"] == "get stuck"]
+
+
+def test_seen_from_the_street_both_legs_hang_down_the_wall():
+    x, = carry(shot("and get stuck halfway.", [person("gus")], "gets stuck halfway through the window, headfirst", acts=[dict(STUCK, ends="legs")], things=[WINDOW]), place="street")
+    o = drawn(x, "street")
+    assert who(o, "gus")["beats"]["seat"]["sag"] > 1 and o["wall"]["legs"]
+
+
+def test_what_is_put_on_the_window_stands_on_its_sill():
+    a, b = carry(shot("She puts the cookie up", [person("wife", holds="cookie")], "puts the cookie on the windowsill", acts=[{"who": "wife", "do": "attach", "what": "cookie", "to": "window"}], things=[WINDOW], doer="wife"),
+                 shot("so you lunge for it,", [person("gus")], "lunges toward the cookie on the windowsill", acts=[{"who": "gus", "do": "push", "to": "window"}], things=[WINDOW]))
+    there = thing(drawn(a, "living_room"), "cookie")["events"][-1]["at"]
+    o = drawn(b, "living_room")
+    assert .95 < there[2] < 1.2 and thing(o, "cookie")["at"] == there
+    assert abs(who(o, "gus")["beats"]["R"][-1][1]["w"][0] - there[0]) < .35 and who(o, "gus")["beats"]["lean"][-1][1] > .3
+
+
+def test_he_hops_to_the_window_and_hammers_on_the_door_with_both_fists():
+    x, = carry(shot("You hop to the window,", [person("gus", does="hop")], "hops to the window with his knees together", acts=[{"who": "gus", "do": "open", "to": "window"}], things=[WINDOW]), place="street")
+    b = who(drawn(x, "street"), "gus")["beats"]
+    assert b["hops"] and abs(b["root"][0][1] - b["root"][-1][1]) > 1
+    x, = carry(shot("so you bang on the door,", [person("gus")], "bangs on the front door with both fists", acts=[{"who": "gus", "do": "bang on", "to": "door"}], things=[DOOR]), place="street")
+    b = who(drawn(x, "street"), "gus")["beats"]
+    assert all(max(q[1]["w"][2] for q in b[s] if q[1]) - min(q[1]["w"][2] for q in b[s] if q[1]) > .3 for s in "RL")
+
+
+def test_a_plate_goes_up_like_a_trophy_and_crumbs_fall_out_of_it():
+    a, b = carry(shot("You hoist it like a trophy,", [person("gus", holds="pan")], "hoists the pan over his head with both hands", "both his hands on the pan", acts=[{"who": "gus", "do": "clutch", "what": "pan"}]),
+                 dict(shot("and crumbs rain down on your face.", [person("gus", holds="pan")], "turns his face up into the falling crumbs", acts=[{"who": "gus", "do": "clutch", "what": "pan"}]), shows="Gus holds the pan over his head with both hands. Then: crumbs fall from it."))
+    o = drawn(b, "living_room")
+    assert all(who(drawn(x, "living_room"), "gus")["beats"][s][-1][1]["b"][2] > 1.8 for x in (a, b) for s in "RL")
+    assert [p for p in o["props"] if p["kind"] == "splash" and p.get("fine")]
+
+
+def test_on_his_backside_he_sits():
+    x, = carry(shot("right into the street.", [person("gus")], "lands on his backside in the street", acts=[{"who": "gus", "do": "fall onto", "to": "floor"}]), place="street")
+    seat = who(drawn(x, "street"), "gus")["beats"]["seat"]
+    assert seat["kind"] == "sit" and seat["drop"][2] > 1
+
+
+def test_did_you_eat_them_is_a_finger_at_her():
+    x, = carry(shot("Did you eat all my cookies?", [person("gus", does="eat"), person("wife", "left")], "points at the crumbs on his wife's sweater", acts=[]))
+    assert [a for a in x["action"] if a.get("aims_at") == "at wife"]
+
+
+def test_the_one_who_watches_stands_aside_and_leaves_room():
+    wipe = {"who": "wife", "do": "wipe", "to": "wife", "part": "chest"}
+    x, = carry(shot("The crumbs are all down her sweater.", [person("wife", "middle"), person("gus", "right")], "wipes the crumbs off her sweater", acts=[wipe]))
+    o = drawn(x, "living_room")
+    assert who(o, "gus")["at"][1] > 0 and who(o, "gus")["at"][0] - who(o, "wife")["at"][0] > 1.1
+
+
+# ------------------------------------------------------------------------------------------ what stories 78 and 79 were dropped for
+def test_a_crack_runs_up_the_wall_and_stays_there_and_spits_the_water_back():
+    a, b, c = carry(shot("and a crack runs up to the goddamn ceiling.", [person("gus", "left", "startle")], "jumps back from the wall"),
+                    shot("You stare at the crack,", [person("gus", "left")], "stares at the crack"),
+                    shot("then it spits the whole bucketful back out.", [person("gus", "left", "startle")], "gets soaked by the water"))
+    assert [x["cracks"] for x in (a, b, c)] == ["new", "seen", "seen"]
+    o = [drawn(x, "living_room") for x in (a, b, c)]
+    assert all(q["wall"]["kind"] == "wall" for q in o) and o[0]["wall_crack"]["t"] and o[1]["wall_crack"]["t"] is None
+    assert abs(who(o[0], "gus")["at"][0] - o[0]["wall_crack"]["x"]) > .8 and [p for p in o[2]["props"] if p.get("fat")]
+
+
+def test_no_crack_for_a_back_or_a_floor():
+    for say in ("Your back cracks.", "A crack runs across the floor.", "You crack up."):
+        x, = carry(shot(say, [person("gus")], "stands there"))
+        assert not x.get("cracks")
+
+
+def test_the_stack_that_buries_him_lies_on_him():
+    a, b = carry(shot("It slaps back so hard the whole stack buries you.", [person("gus")], "stands in front of the boxes", things=[{"kind": "boxes", "spot": "middle"}]),
+                 shot("You lie there.", [person("gus")], "lies there and blinks"))
+    assert [(y["do"], y["to"]) for y in a["action"]] == [("land on", "gus")]
+    for x in (a, b):
+        o = drawn(x, "living_room")
+        assert who(o, "gus")["beats"]["seat"]["tip"] == 1.5 and len([p for p in o["objects"] if p["kind"] == "parcel"]) >= 9
+
+
+def test_what_lands_on_his_back_lies_on_it():
+    land = {"who": None, "do": "land on", "what": "parcel", "to": "gus"}
+    a, b = (carry(shot(say, [person("gus")], "goes down", acts=[land]), place="street")[0] for say in ("and it lands on your back.", "and it lands on your head."))
+    assert who(drawn(a, "street"), "gus")["beats"]["seat"]["tip"] == 1.5 and "seat" not in (who(drawn(b, "street"), "gus").get("beats") or {})
+
+
+def test_nobody_with_a_hammer_stands_before_who_looks_out_of_the_hole():
+    x, = carry(shot("Out comes a head.", [person("gus", holds="hammer"), person("neighbor")], "stares", acts=[{"who": "neighbor", "do": "peek out", "to": "hole"}]))
+    o = drawn(x, "living_room")
+    assert abs(who(o, "gus")["at"][0] - o["wall"]["x"]) > 1.2

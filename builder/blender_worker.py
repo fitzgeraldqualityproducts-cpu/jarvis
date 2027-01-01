@@ -1375,7 +1375,7 @@ def fire(at, size=1.0, seconds=2.0, seed=1, start=0.0):
     light("POINT", (at[0], at[1] - .4, at[2] + .4), 16 * size, "#ff8f3f", .3)
 
 
-def splash(at, to, m, n=26, start=.0, last=.5, seed=3, size=(.012, .04)):
+def splash(at, to, m, n=26, start=.0, last=.5, seed=3, size=(.012, .04), up=.38):
     r = random.Random(seed)
     for i in range(n):
         o = ball(r.uniform(*size), at, m, seg=14)
@@ -1385,7 +1385,7 @@ def splash(at, to, m, n=26, start=.0, last=.5, seed=3, size=(.012, .04)):
         for k in range(7):
             u = k / 6
             p = Vector(at).lerp(end, u)
-            p.z += .38 * math.sin(math.pi * u) * r.uniform(.8, 1.1)
+            p.z += up * math.sin(math.pi * u) * r.uniform(.8, 1.1)
             key(o, "location", t0 + u * .42, p)
         key(o, "scale", t0 + .43, (1, 1, .2)), key(o, "scale", t0 + .5, (0, 0, 0))
 
@@ -1912,6 +1912,27 @@ def beam(at, parent=None, rot=(0, 0, 0), color="#7a4e2c", words="DUCK"):
     return e
 
 
+def wall_crack(x, t=None):
+    """A black jagged crack from the floor to the ceiling, with branches and a light edge of broken plaster. t = when it starts to run up; None = it's there already."""
+    r, dark, edge = random.Random(11), mat("#17131a", 1), mat("#efe4d2", 1)
+    def line(p, top, wide, lean, first, many):
+        for j in range(many):
+            q = (p[0] + (1 if j % 2 else -1) * r.uniform(.07, .16) + lean, p[1] + (top - p[1]) / (many - j))
+            long, turn = math.dist(p, q), math.atan2(q[0] - p[0], q[1] - p[1])
+            w = wide * (1 - .55 * j / many)
+            for m, grow, y in ((edge, .05, .004), (dark, 0, .012)):
+                o = box((w + grow, .012, long + .03 + grow * .4), ((p[0] + q[0]) / 2, WALL_Y - y, (p[1] + q[1]) / 2), m, rot=(0, turn, 0), bevel=0)
+                if t is not None:
+                    at = t + first + j * .07
+                    key(o, "scale", max(0, at - .02), (.0001,) * 3), key(o, "scale", at, (1, 1, 1))
+            if top > 2.9 and j in (2, 4, 6):
+                line(q, q[1] + .42, wide * .5, .17 if j == 4 else -.17, first + j * .07, 3)
+            p = q
+    line((x, 0), 3.0, .15, 0, 0, 9)
+    for i in range(7):                                              # chips of plaster at the foot of it
+        box((r.uniform(.05, .1), r.uniform(.04, .08), .03), (x + r.uniform(-.4, .4), WALL_Y - r.uniform(.12, .4), .02), edge, rot=(0, 0, r.uniform(0, 3)), bevel=.005)
+
+
 def sagging(n, spec):
     """The ceiling hangs down in a big cracked belly over their heads, and crumbs fall out of it."""
     x, y, now = *spec["at"], spec.get("now")
@@ -2407,8 +2428,9 @@ def outdoors(spec, color):
             box((.3, .05, high - low + .06), (x + k * (wide / 2 + .26), y - .03, (low + high) / 2), mat("#2f6f73", .7), bevel=.012)
             for i in range(6):
                 box((.22, .02, .02), (x + k * (wide / 2 + .26), y - .062, low + .1 + i * .13), mat("#275c60", .7), bevel=0)
-        box((wide + .1, .2, .15), (x, y - .14, low - .16), mat("#8a5a34", .7), bevel=.02)
-        for i in range(9):
+        if not spec.get("legs"):                                    # nothing in front of the legs that hang there
+            box((wide + .1, .2, .15), (x, y - .14, low - .16), mat("#8a5a34", .7), bevel=.02)
+        for i in range(9) if not spec.get("legs") else ():
             u = x - wide / 2 + .05 + i * (wide - .1) / 8
             ball(.055, (u, y - .15, low - .06), mat("#4f9a4e", .85), seg=14), ball(.04, (u + .02, y - .18, low + .0), mat(("#e8402f", "#ffd22e", "#ffffff")[i % 3], .6), seg=12)
         for k in (-1, 1):                                           # the windows beside it
@@ -2463,7 +2485,7 @@ def hallway(shot, spec):
         side = -1 if spec.get("x", 0) > .2 else 1
         box((.4, .03, .5), (spec.get("x", 0) + side * 1.02, WALL_Y - .02, 1.75), mat("#2c2a2a", .5), bevel=.01), box((.32, .035, .42), (spec.get("x", 0) + side * 1.02, WALL_Y - .022, 1.75), mat("#ef7f5a", .8), bevel=0)
     if spec["kind"] == "window" and floor:
-        drapes(spec.get("x", 0), next((e["t"] for o in shot.get("objects") or [] if o["kind"] == "window" for e in o.get("events") or [] if e["do"] == "open" and e["deg"] > e["was"]), 0 if spec.get("open") else None), shot.get("seconds", 2))
+        drapes(spec.get("x", 0), next((e["t"] for o in shot.get("objects") or [] if o["kind"] == "window" for e in o.get("events") or [] if e["do"] == "open" and e["deg"] > e["was"]), 0 if spec.get("open") else None) if not spec.get("held") else None, shot.get("seconds", 2))
     if not floor:
         outdoors(spec, color)
     if leaf:
@@ -3194,7 +3216,13 @@ def choreograph(p, c, n, paths):
         if rooted:
             p.root.location, p.root.rotation_euler = (x, y, p.root.location[2] if c.get("does") == "kneel" else p.ground), (0, 0, turn)      # on their knees they floated as soon as a hand did something (cartoon 45, shots 41 and 43)
             fast = (steps[min(i + 1, frames - 1)] - steps[max(0, i - 1)]) * f / 2 / size
-            if fast > .12:
+            if b.get("hops") and fast > .12:                        # both feet at once, the knees together
+                up = abs(math.sin(math.pi * steps[i] / (.34 * size)))
+                for side, k in (("L", 1), ("R", -1)):
+                    p.leg[side].rotation_euler, p.shin[side].rotation_euler = (-.45 * (1 - .5 * up), .1 * k, 0), (.75 * (1 - .6 * up), 0, 0)
+                p.root.location[2] += .17 * up
+                p.spine.rotation_euler[0] += .16
+            elif fast > .12:
                 stride, phase = .62 * min(1, fast / .9), math.pi * steps[i] / (.46 * size)
                 for side, k in (("L", 0), ("R", math.pi)):
                     p.leg[side].rotation_euler = (-stride * math.sin(phase + k), 0, 0)
@@ -3229,6 +3257,9 @@ def choreograph(p, c, n, paths):
                     p.shin[side].rotation_euler = (.5 * w + .45 * w * math.sin(t * 13 + k + 1), 0, 0)
                     if seat.get("sag"):                             # hanging down outside, seen from behind
                         p.leg[side].rotation_euler[0] -= seat["sag"] * u
+                    if seat.get("clamp"):                           # both knees pressed together, and all of it trembles
+                        p.leg[side].rotation_euler = (-(seat.get("sag") or 0) * u - .12 * u, (.17 if side == "L" else -.17) * u + .05 * u * math.sin(t * 24), 0)
+                        p.shin[side].rotation_euler = ((.35 + .12 * math.sin(t * 9)) * u, 0, 0)
             else:
                 z = sz - .49 * size
                 if seat.get("drop"):                                # let down into it by somebody else
@@ -4700,6 +4731,8 @@ def build(shot, job):
         deck(x, people, {q["kind"]: o for q, o in zip(shot.get("objects") or [], objects)}, rest, n)
     if shot.get("ceiling_sags"):
         sagging(n, shot["ceiling_sags"])
+    if shot.get("wall_crack"):
+        wall_crack(**shot["wall_crack"])
     for x in shot.get("blasts") or []:
         if x.get("dust"):
             dust(x["at"], x["dust"], x["t"])
@@ -4754,7 +4787,7 @@ def build(shot, job):
         elif k == "stain":
             stain(x["at"], x.get("r", .2), mat(x["color"], .25, coat=.6) if x.get("color") else wine, start=x.get("start", 0), rot=tuple(x.get("rot", (0, 0, 0))))
         elif k == "splash":
-            splash(x["at"], x["to"], mat(x["color"], .1, coat=1) if x.get("color") else wine, start=x.get("start", 0), last=x.get("last", .5), n=x.get("n", 26))
+            splash(x["at"], x["to"], mat(x["color"], .1, coat=1) if x.get("color") else wine, start=x.get("start", 0), last=x.get("last", .5), n=x.get("n", 26), up=x.get("up", .38), size=(.009, .022) if x.get("fine") else (.03, .085) if x.get("fat") else (.012, .04))
         elif k == "smoke":
             smoke(x["at"], x.get("size", 1), n, x.get("seed", 1), x.get("color") or "#8b8892")
         elif k == "flood":
