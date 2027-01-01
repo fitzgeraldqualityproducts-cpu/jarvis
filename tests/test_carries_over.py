@@ -1243,7 +1243,8 @@ def test_one_shot_in_the_street_with_the_flood_of_the_living_room_is_the_living_
 
 
 def test_water_comes_out_of_the_hole_and_the_couch_stays_in_the_picture():
-    a, b = carry(shot("You're knee-deep, the couch is soup,", [person("gus")], "shrugs", things=WATER), shot("You're cheering in a lake.", [person("gus")], "cheers", things=WATER))
+    _, a, b = carry(shot("so you hammer a hole,", [person("gus", holds="hammer")], "smashes the wall with the hammer", acts=[{"who": "gus", "do": "smash", "to": "wall", "with": "hammer", "ends": "breaks"}], things=WATER[:1]),
+                    shot("You're knee-deep, the couch is soup,", [person("gus")], "shrugs", things=WATER), shot("You cheer at the hole.", [person("gus")], "cheers", things=WATER))
     room, wall = drawn(a, "living_room"), drawn(b, "living_room")
     assert not room.get("wall") and "lamp" in room["without"] and wall["wall"]["kind"] == "wall"
     for o in (room, wall):

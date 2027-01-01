@@ -1550,7 +1550,6 @@ def direct(order, shot, seconds, spots, place):
     if shot.get("whole_wall"):                                      # the last wall is the one without a hole (lasting.walls)
         world = [w for w in world if w["kind"] != "hole"]
     if not acts and not world and not shot.get("stoop") and not any(shot.get(k) for k in events.MARKS):
-        acted.water_out(None, order, shot, place)
         return order
     S = _Scene(order, shot, seconds, place)
     names = {w["kind"] for w in world} | {n for a in acts for n in (a.get("what"), a.get("to"), a.get("with")) if n}
