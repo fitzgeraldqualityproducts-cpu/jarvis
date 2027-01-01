@@ -189,6 +189,8 @@ def acts(S, a, t, end, place):
     who = a["who"]
     if who not in S.cast:
         return False
+    if a["do"] in ("feel", "poke", "tap", "touch", "pat", "press") and not a.get("kept") and a.get("to") in S.objects and acted.on_their_head(S, a, t, end):
+        return True
     if a.get("aim") == "call" and a["to"] in S.cast:
         call_over(S, a, t, end)
     elif a.get("aims_at"):

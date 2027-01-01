@@ -115,6 +115,8 @@ def fitted(kind):
     """How a learned thing sits on whoever wears it, from its own foot: {"z", "y", "big", "on"}; {} for the built-in ones, the drawing step knows those."""
     where, (w, d, h) = worn_on(kind) if _recipe(kind) else None, facts(kind)["size"] if _recipe(kind) else (1, 1, 1)
     if where == "head":
+        if re.search(r"\b(?:pan|plate|tray|dish|platter|pot|skillet|casserole)\b", kind, re.I):      # stands on the head like on a stove: sunk in the hair nobody saw what is in it (cartoon 82, shots 20 to 23)
+            return {"z": .475, "y": -.02, "big": round(max(.3, min(2.0, .66 / max(w, d, .05))), 3), "on": "head"}
         big = round(max(.3, min(2.0, .5 / max(w, d, .05))), 3)
         return {"z": round(.45 - min(.12, h * big * .3), 3), "y": .02, "big": big, "on": "head"}
     if where == "body":

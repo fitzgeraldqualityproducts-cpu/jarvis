@@ -39,7 +39,10 @@ def displaced(world, held, shot, who):
         world.pop(kind, None)
         return
     held.update(held=None, on=None, spot="floor")
-    if on() and not told:
+    from builder import action, stage
+    if not told and "counter" in stage.places().get(held.get("place") or "", {}).get("spots", {}) and action.size(kind)[0] * held.get("size", 1) < .9:
+        held["spot"] = "counter"                                    # in a kitchen nobody puts the food on the floor (cartoon 82, shot 8)
+    elif on() and not told:
         shot.setdefault("slips", []).append(f"{who} has no hand left for the {kind}, so it lies on the ground though the words never put it down")
 
 
