@@ -152,8 +152,14 @@ def menu(counted=None):
     except Exception as e:                                          # the card is a help: a story is written without it too
         print(f"(cartoon: no report card: {e})", flush=True)
         return ""
+    from builder import odds
+    try:
+        by_pair = odds.lines() if counted is None else ""           # the same marks, counted by what the action is done to: one list, the pair before the word
+    except Exception as e:
+        by_pair = ""
+        print(f"(cartoon: no report card by pair: {e})", flush=True)
     if not got:
-        return more
+        return by_pair + more
 
     def line(how, kinds):
         both = {}
@@ -174,4 +180,4 @@ def menu(counted=None):
             out.append(f"- {said}: " + "; ".join(t for t in (acts and "doing: " + acts, things and "things: " + things) if t))
     out.append("A big joke and the ending each stand on something that comes out well. What is hit and miss or rarely comes out may be in the story, but never as the one thing a big joke or the ending "
                "depends on: there, tell the moment with what comes out well, or when nothing fits with the best of what is hit and miss. What isn't named here hasn't been tried often enough to say.")
-    return "\n".join(out) + more
+    return "\n".join(out) + by_pair + more
