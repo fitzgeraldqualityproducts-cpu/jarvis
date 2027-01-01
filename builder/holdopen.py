@@ -43,12 +43,34 @@ def _holder(x, had=None):
     return x.get("doer") if x.get("doer") in here else here[0] if len(here) == 1 else None
 
 
+AT_HOME = re.compile(r"^\W*(?:the |her |his )?(?!gus\b)(?:[\w'-]+ ){1,3}(?:stands|is standing|appears) in (?:her|his|their|the) (?:\w+ ){0,2}doorway\b", re.I)
+OUT_OF_IT = re.compile(r"\b(?:runs?|walks?|steps?|comes?|rush\w*|storms?|hurr\w*) out of (?:her|his|their|the) (?:\w+ ){0,2}(?:door|doorway|house)\b", re.I)
+
+
+def _at_home(x, place):
+    """Who comes to their own door, or out of it: they stand inside it and the door swings in. An old lady who "stands in her doorway" opened it from the street while Gus stood in it
+    (exam, 2026-12-31, cartoon 37, shots 7, 8 and 12)."""
+    if place != "street":
+        return None
+    here, first = [c["who"] for c in x["cast"]], re.split(r"\bThen: ", str(x.get("shows") or ""))[0]
+    opens = next((a["who"] for a in x.get("action") or [] if a["do"] == "open" and a.get("to") == "door" and not a.get("kept")), None)
+    who = opens or (x.get("doer") if x.get("doer") != "gus" else next((w for w in here if w != "gus"), None) if len(here) == 2 else None)
+    if who not in here or who == "gus" or any(who in (a.get("who"), a.get("to")) and not a.get("kept") and not (a["do"] == "open" and a.get("to") == "door") for a in x.get("action") or []):
+        return None
+    return who if AT_HOME.search(first) and not HAND_ON.search(x.get("touch") or "") or x.get("doer") == who and OUT_OF_IT.search(x.get("deed") or "") else None
+
+
 def meant(x, before, world, place):
     """The shot with somebody at the open door when its words say so, or when they had it in the shot before and nothing let it go."""
     if (world.get("door") or {}).get("state") in ("broken", "loose") or place == "rooftop" or x.get("memory"):
         return x
     from builder import stage
     acts, said = x.get("action") or [], f"{x.get('say') or ''} {x.get('deed') or ''}"
+    home = _at_home(x, place)
+    if home:
+        rest = [a for a in acts if not (a["who"] == home and a["do"] == "open" and a.get("to") == "door")]
+        return dict(x, action=[*rest, {"who": home, "do": "open", "what": None, "to": "door", "with": None, "ends": "", "text": "", "word": "", "at_home": True}],
+                    cast=[dict(c, does="stand") if c["who"] == home and c["does"] in ("run", "walk", "hold") else c for c in x["cast"]])
     had = (before or {}).get("holds_door")
     who = _holder(x, had)
     over = OVER.search(STILL.sub("", said)) or any(a["do"] in ("close", "slam") and a.get("to") == "door" and not a.get("kept") for a in acts) and not who

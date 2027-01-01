@@ -273,7 +273,8 @@ def people_around(S, order, shot):
         for i, w in enumerate(beside):                              # who has a name is right beside him, turned to him
             c, k = S.cast[w], 1 if i % 2 == 0 else -1
             if not {"root", "seat", "ride"} & set(c.get("beats") or {}):
-                c["at"], c["turn"] = [round(x + k * .56, 3), round(y + .12, 3)], -k * 62
+                c["at"], c["turn"] = [round(x + k * .74, 3), round(y + .2, 3)], -k * 62
+                c["does"] = "stand" if c["does"] in ("walk", "run", "sneak", "march") else c["does"]      # he walked on, and right in front of whom they closed in on
                 c["shift"] = [[0, k * .4, 0, 0], [round(min(1.1, S.n * .5), 2), 0, 0, 0]]
                 c["looks"] = [[0, [x, y, 1.4]]]
         S.see += [(x - .8, y, 1.8), (x + .8, y, 1.8), (x, y, .35)]

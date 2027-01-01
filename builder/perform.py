@@ -375,6 +375,8 @@ def lay(S, a, t, end, place):
         S.hand(who, s, (0, up), (t + .1, up), (down, low), (min(S.n, down + .35), action._w(stand[0] - way * .4, stand[1] - .1, 1.0)))
     S.contacts.append({"t": round(min(S.n - .05, down), 3), "who": to, "with": "seat", "what": into, "at": None, "own": True})
     S.look(who, (0, [sx, sy, 1.0]))
+    for i, (w, o) in enumerate((w, o) for w, o in S.cast.items() if w not in (who, to) and not {"root", "seat", "ride"} & set(o.get("beats") or {})):      # who watches stands past the far end of it, not before the two it's about
+        o["at"], o["turn"] = [round(base[0] + way * (wide / 2 + .45 + .5 * i), 3), round(base[1] - .35, 3)], way * -50
     S.see += [(*stand, 1.65), (sx, sy, 1.75), (base[0] - wide / 2, base[1], .1), (base[0] + wide / 2, base[1], .4)]
 
 
