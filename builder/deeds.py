@@ -30,6 +30,15 @@ SPEAK = ("talk", "say", "tell", "ask", "yell", "shout", "scream", "whisper", "cr
 OWN = re.compile(r"^\W*\w+ (?:\w+ )?(?:to |onto |on |with |up |out |down )?(?:his|her|their|its|both|one|an?) (?:own )?(?:head|arms?|hands?|fists?|feet|foot|legs?|knees|shoulders|eyes|mouth|lips|hips|body|back|face|finger|fingers)\b", re.I)      # "shakes his head", "drops to his knees": a move of one's own body, not an action on something ("kicks the door with her foot" is one)
 
 
+FACE = re.compile(r"^\W*\w+ (?:\w+ )?(?:his|her|their|its|both|an?) (?:own )?(?:lips|mouth|eyes|eyebrows?|brows?|jaw|teeth|nose|face)\b", re.I)
+
+
+def _moves():
+    """The moves of the body alone that can be ordered by name (stage.DOES and the tested set)."""
+    from builder import stage, stock
+    return {str(k) for k in (*stage.DOES, *stock.MOVES)}
+
+
 def _known():
     """The first word of every action that is done to something or somebody (action.VERBS)."""
     from builder import action
@@ -51,7 +60,7 @@ def lost(x):
     mine = [a for a in _does(x) if a.get("who") == doer]
     moves = [m for m in (me.get("does"), (me.get("next") or {}).get("does")) if m not in IDLE]
     verb = lessons._verb(deed)
-    if not mine and not moves and verb not in SPEAK:
+    if not mine and not moves and not FACE.match(deed) and (verb not in SPEAK or verb in _moves() and verb not in IDLE):      # "screams" is said AND can be ordered; "presses his lips shut" is a face, which is the mood
         return f"{doer} only stands there" + (", while somebody else acts" if _does(x) else "") + f". {doer} has to do it: {deed}"
     if verb and verb not in SPEAK and not mine and verb in _known() and verb not in {str(m).split()[0] for m in moves} and not OWN.match(deed):          # something is done to a thing or a person, and only a move of the body was ordered
         return f"what has to be seen is \"{verb}\" ({deed}), and {doer} only has the move \"{moves[0] if moves else 'stand'}\": order it as an action, with what it is done to"

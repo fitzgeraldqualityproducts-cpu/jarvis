@@ -369,7 +369,7 @@ def plan(p, idea, video_id, dropped=()):
     lines = [dict(x, weak=True) if not holds(x) else x for x in lines]
     if not all(simple.crowded(x) for x in lines):                   # too many people to draw well: only when nothing else came back
         lines = [dict(x, weak=True, crowded=True) if simple.crowded(x) else x for x in lines]
-    return {"lines": sorted(lines, key=lambda x: (bool(x.get("weak")), -rated(x)))[:3]}
+    return {"lines": sorted(lines, key=lambda x: (bool(x.get("weak")), simple.cost(x) - rated(x)))[:3]}
 
 
 def replan(video):
