@@ -93,6 +93,35 @@ def acts(deed):
     return [p for p in parts if (m := ACTS.match(p)) and m.group(1).lower() not in PASSIVE]
 
 
+def beside(x):
+    """The action a plan orders for the doer although the deed is a move of the own body alone and doesn't name that act ("ducks down with his whole body" planned as throwing the paper at the
+    wall; "throws both arms up in a cheer" as clutching the paper: cartoon 77, shots 10, 25 and 38), as "do what to", or "". The hands are then busy with something the story never told."""
+    deed, doer = str(x.get("deed") or "").strip().lower(), x.get("doer")
+    first = re.match(r"\W*(\w+)", deed)
+    if not deed or not doer or not first:
+        return ""
+    verb = re.sub(r"(?:es|s)$", "", first.group(1))
+    solo = bool(OWN.match(deed)) or any(m == verb or m.startswith(verb + " ") for m in _moves())
+    if not solo or " and " in deed or THEN.search(deed):
+        return ""
+    from builder import action
+    names = lambda k: {w for n in (str(k).lower(), *(w for w, v in action.SAID_AS.items() if v == k), *CALLED.get(k, ())) for w in n.split()}      # noqa: E731
+    for a in _does(x):
+        do, what = str(a.get("do") or ""), a.get("what")
+        if a.get("who") != doer or not do or not what or do.split()[0] == verb or do.split()[0][:4] in deed or a.get("to") in _people(x):
+            continue
+        if not any(re.search(rf"\b{re.escape(n)}", deed) for n in names(what)):      # something is done with a thing the deed never names: that isn't how this move is made
+            return " ".join(str(v) for v in (do, what, a.get("to") and f"to {a['to']}") if v)
+    return ""
+
+
+CALLED = {"notice": ("letter", "page", "paper", "bill", "sheet"), "parcel": ("box", "package"), "floor": ("ground",)}
+
+
+def _people(x):
+    return {c.get("who") for c in x.get("cast") or []}
+
+
 def _does(x):
     return [a for a in x.get("action") or [] if isinstance(a, dict) and not a.get("kept")]
 
@@ -117,6 +146,10 @@ def of(x, place, before=None):
         out.append(f"{label} That is \"{missing[0]}\", and the action ordered is \"{have[0].get('do')}\": order the action the deed tells")
     elif missing:
         out.append(f"{label} That is \"{missing[0]}\", and no action is ordered for it")
+    extra = beside(x)
+    if not out and extra:
+        out.append(f"{label} That is a move of {x.get('doer')}'s own body and nothing else. The action ordered for them (\"{extra}\") is another act, which the story doesn't tell here: leave it out, order the move as "
+                   "their \"does\", and what they have in the hand stays in \"holds\"")
     several = acts(deed)
     who = next((c for c in x.get("cast") or [] if c.get("who") == x.get("doer")), None)
     both = bool(who and who.get("does") not in IDLE and (who.get("next") or {}).get("does") not in (None, *IDLE))       # a move and the one after it: two acts are ordered

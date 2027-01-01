@@ -666,3 +666,20 @@ def test_a_rewrite_isnt_sent_back_for_lines_that_passed_before():
     moved = new.replace("You drag the couch onto the lawn.", "You kick the couch over.")
     assert not write.untouched(note, old, moved)                                                    # what leads up to it changed
     assert not write.untouched("the middle step is rushed", old, new)                               # names no words: it counts
+
+
+def test_a_body_move_isnt_planned_as_another_act():
+    """Cartoon 77, shots 10, 25 and 38: the deed was a move of the body, the plan ordered something else for the hands."""
+    from builder import deeds
+    shot = lambda deed, act, does="stand", full="": {"say": "and wow, she's throwing shit now.", "kind": "action", "deed": deed, "full": full or deed, "doer": "gus",      # noqa: E731
+                                                     "cast": [{"who": "gus", "does": does, "holds": "paper"}], "action": [dict(act, who="gus")] if act else []}
+    assert deeds.beside(shot("ducks down with his whole body", {"do": "throw", "what": "paper", "to": "wall"}, "duck down")) == "throw paper to wall"
+    assert deeds.beside(shot("throws both arms up at the closed door", {"do": "put", "what": "suitcase", "to": "floor"})) == "put suitcase to floor"
+    assert deeds.beside(shot("throws both arms up in a cheer", {"do": "clutch", "what": "paper"})) == "clutch paper"
+    assert "leave it out" in deeds.of(shot("ducks down with his whole body", {"do": "throw", "what": "paper", "to": "wall"}, "duck down"), "living_room")[0]
+    assert deeds.beside(shot("kicks the door open with her foot", {"do": "kick", "to": "door"})) == ""       # the act the deed tells
+    assert deeds.beside(shot("throws the paper at the wall", {"do": "throw", "what": "paper", "to": "wall"})) == ""
+    assert deeds.beside(shot("hugs the pillow with both arms", {"do": "clutch", "what": "pillow"})) == ""     # how the move is made
+    assert deeds.beside(shot("pulls the letter off his chest with one hand", {"do": "tear off", "what": "notice"})) == ""
+    assert deeds.beside(shot("snaps his head up", {"do": "stroke", "to": "floor"})) == ""                   # no thing in the hands
+    assert deeds.beside(shot("ducks down with his whole body", None, "duck down")) == ""
