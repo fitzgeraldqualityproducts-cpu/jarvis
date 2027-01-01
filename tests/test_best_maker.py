@@ -489,9 +489,9 @@ def test_a_plan_that_cannot_show_the_deed_is_caught():
     for deed, does in (("shakes his head hard at the boss", "refuse"), ("talks into the phone at her ear", "stand"), ("drops to his knees", "kneel"), ("stomps his foot at the worker", "tantrum")):
         assert deeds.lost(lost_shot(deed=deed, cast=[{"who": "wife", "does": does}])) == "", deed
     assert deeds.lost(lost_shot(kind="transition")) == "" and deeds.lost(lost_shot(when="imagined")) == ""
-    script = {"scenes": [{"place": "hall", "shots": [lost_shot(), lost_shot(action=[{"who": "wife", "do": "kick", "to": "door"}]), lost_shot(cast=[]),
+    script = {"scenes": [{"place": "hall", "shots": [lost_shot(), lost_shot(action=[{"who": "wife", "do": "kick", "to": "door"}]), lost_shot(), lost_shot(cast=[]),
                                                     lost_shot(cast=[], big=True, deed="slams the door behind her")]}]}
-    assert list(deeds.flagged(script)) == [4, 1]                    # shot 3 is the second shot of a beat whose first shot shows it and deeds.problems(script, most=9)[0].startswith("shot \"and kicks it in,\": ")
+    assert list(deeds.flagged(script)) == [5, 1, 4]                 # shot 3 is the second shot of a beat whose first shot shows it, with her in it; shot 4 has nobody, so it shows nothing and deeds.problems(script, most=9)[0].startswith("shot \"and kicks it in,\": ")
 
 
 def test_only_the_shots_that_lost_their_action_are_planned_again_and_a_new_one_is_kept_only_if_it_shows_it(monkeypatch):
@@ -536,3 +536,36 @@ def test_a_big_joke_keeps_its_doer_and_the_one_person_it_is_played_to():
     assert got[2]["people"] == ["gus"] and got[2]["alone"]
     hug = beats.tidy({"beats": [row("She rips it up.", "wife", "hugs the brother with both arms", ["Gus looks on"])], "comedy": {"biggest_joke": 1}}, "She rips it up.")["beats"][0]
     assert hug["people"] == ["wife", "gus", "brother"]                                       # the act is done to somebody: left as the writer had it
+
+
+def test_a_scoreboard_run_that_stopped_goes_on_from_the_cartoons_it_had_finished(tmp_path, monkeypatch):
+    from builder import ask, make, preview
+    planned, looked, state = [], [], {"crash": "b"}
+    monkeypatch.setattr(exam, "cases", lambda only=None: [(n, {"title": n.upper(), "scenes": []}, [1.0]) for n in ("a", "b", "c")])
+    def replanned(script, beat=print):                             # noqa: E306
+        planned.append(script["title"])
+        return {"title": script["title"]}
+    monkeypatch.setattr(exam, "replanned", replanned)
+    monkeypatch.setattr(exam, "shots", lambda script, seconds, planned=None: [{"say": planned["title"], "deed": "waves", "kind": "action"}])
+    monkeypatch.setattr(exam, "unknown", lambda x, walled=True: None)
+    monkeypatch.setattr(exam, "thumb", lambda files: None)
+    monkeypatch.setattr(make, "rehearse", lambda shots, work: (shots, {}))
+    def stills(shots, work, beat):                                 # noqa: E306
+        if shots[0]["say"] == state["crash"].upper():
+            raise KeyError("roof near")
+        return [[work / "s.jpg"]], {}
+    monkeypatch.setattr(preview, "stills", stills)
+    monkeypatch.setattr(ask, "room", lambda n=1: (True, ""))
+    def look(shots, pictures, work, name):                         # noqa: E306
+        looked.append(shots[0]["say"])
+        return {}, None, {}
+    monkeypatch.setattr(preview, "look", look)
+    with pytest.raises(KeyError):
+        exam.run(tmp_path, fresh=True)
+    assert planned == ["A", "B"] and looked == ["A"] and (tmp_path / "exam-part.json").exists() and not (tmp_path / "exam.json").exists()
+    state["crash"] = "none"
+    out = exam.run(tmp_path, fresh=True, resume=True)               # A keeps its result, B keeps its plan, C is new
+    assert planned == ["A", "B", "C"] and looked == ["A", "B", "C"] and out["resumed"] == ["a"] and [r["case"] for r in out["rows"]] == ["a", "b", "c"]
+    assert not (tmp_path / "exam-part.json").exists() and "Taken from the run that stopped" in exam.told(out)
+    exam.run(tmp_path, fresh=True, resume=True)                     # nothing to go on from: a whole new run
+    assert planned == ["A", "B", "C", "A", "B", "C"]

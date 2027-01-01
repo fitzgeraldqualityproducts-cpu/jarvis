@@ -19,6 +19,7 @@ planned before it and says nothing about a new action the planner has to choose:
 time, so only the counts are compared, not shot against shot, and its results are kept apart from the plain exam's (folder exam-fresh).
 
     python -m builder.exam [folder] [--fresh] [--no-look] [--only 33,37] [--twice]
+    python -m builder.exam ... --resume            goes on where a run of the same kind stopped in the last day: finished cartoons keep their results, a plan that was made is used
     python -m builder.exam --fresh --kept          the plans of the last --fresh run, drawn and looked at with today's code
                                                    (a shot whose test pictures came out the same as when it was last looked at keeps that verdict: fewer calls and none of
                                                    the look's own wobble; --look-all looks at every shot again)
@@ -207,7 +208,19 @@ def seen(work):
         return {}
 
 
-def run(folder, only=None, look=True, beat=print, fresh=False, twice=False, kept=False, full=False, all_again=False):
+def _part(folder, key):
+    """What a run that stopped half way had finished, when it was the same kind of run in the last day: {"key", "when", "planned": [cases], "done": {case: {"rows", "again"}}}; else a new, empty one."""
+    import time
+    try:
+        got = json.loads((Path(folder) / "exam-part.json").read_text(encoding="utf-8"))
+        if got.get("key") == key and time.time() - float(got.get("when") or 0) < 86400:
+            return got
+    except (OSError, ValueError):
+        pass
+    return {"key": key, "when": time.time(), "planned": [], "done": {}}
+
+
+def run(folder, only=None, look=True, beat=print, fresh=False, twice=False, kept=False, full=False, all_again=False, resume=False):
     """Takes the exam. Returns {"rows": [...], "counts": {...}, "looked": bool} and writes it to folder/exam.json (the run before becomes exam-before.json)."""
     from builder import ask, make, preview
     folder = Path(folder)
@@ -219,7 +232,17 @@ def run(folder, only=None, look=True, beat=print, fresh=False, twice=False, kept
     except (OSError, ValueError, KeyError):
         last = {}
     reuse = bool(fresh and kept and look and not twice and not full and not all_again)
+    key = [bool(look), bool(fresh), bool(kept), bool(twice), bool(full), sorted(only) if only else None]
+    part = _part(folder, key) if resume else {"key": key, "when": __import__("time").time(), "planned": [], "done": {}}      # every finished cartoon is written down at once: a run that stops keeps what it paid for
+    taken = []
     for name, script, seconds in cases(only):
+        if name in part["done"]:                                    # finished before the run stopped: not planned, drawn or looked at again
+            beat(f"Exam: {script['title']} was finished before the run stopped")
+            rows += part["done"][name]["rows"]
+            again_rows += part["done"][name]["again"]
+            taken.append(name)
+            continue
+        first, first_again = len(rows), len(again_rows)
         beat(f"Exam: {script['title']}")
         work = folder / name
         work.mkdir(parents=True, exist_ok=True)
@@ -230,10 +253,15 @@ def run(folder, only=None, look=True, beat=print, fresh=False, twice=False, kept
             except (OSError, ValueError):
                 raise RuntimeError(f"there is no kept plan for {name} yet: run the exam with --fresh once, without --kept") from None
             beat("Exam: its shots as they were planned last time")
+        elif fresh and name in part["planned"] and (work / "fresh-plan.json").exists():      # planned in the run that stopped: that plan is paid for
+            beat("Exam: its shots as the stopped run planned them")
+            again = json.loads((work / "fresh-plan.json").read_text(encoding="utf-8"))
         elif fresh:
             beat("Exam: planning its shots again")
             again = replanned(script, beat)
             (work / "fresh-plan.json").write_text(json.dumps(again), encoding="utf-8")
+            part["planned"] = [*part["planned"], name]
+            (folder / "exam-part.json").write_text(json.dumps(part), encoding="utf-8")
         planned = shots(script, seconds, planned=again)
         left = {i: why for i, x in enumerate(planned) if (why := unknown(x))}
         here = [i for i in range(len(planned)) if i not in left]
@@ -284,15 +312,18 @@ def run(folder, only=None, look=True, beat=print, fresh=False, twice=False, kept
             rows.append(dict(row, sheet=n, **found, asks=row["asks"] or bool(found["performed"])))
             if look and more:
                 again_rows.append(dict(row, **judge(rich[n - 1], wrong2.get(n, ""), faults2.get(n, ""), failed.get(n, ""))))
+        part["done"][name] = {"rows": rows[first:], "again": again_rows[first_again:]}
+        (folder / "exam-part.json").write_text(json.dumps(part), encoding="utf-8")
     old = [r for r in rows if not r.get("once_left")]
     out = {"rows": rows, "counts": counts(rows), **({"counts_as_before": counts(old)} if len(old) < len(rows) else {}), "looked": bool(look), "fresh": bool(fresh), **({"kept": True} if fresh and kept else {}), "sheets": [str(f) for f in sheets], **({"only": sorted(only)} if only else {}),
-           **({"drawn_again": [sum(1 for r in rows if "left" not in r and not r.get("same")), sum(1 for r in rows if "left" not in r)]} if reuse else {}),
+           **({"drawn_again": [sum(1 for r in rows if "left" not in r and not r.get("same")), sum(1 for r in rows if "left" not in r)]} if reuse else {}), **({"resumed": taken} if taken else {}),
            **({"counts_full": counts(again_rows)} if look and full else {"wobble": flips(rows, again_rows)} if look and twice else {})}
     now, before = folder / "exam.json", folder / "exam-before.json"
     if now.exists():
         now.replace(before)
     now.write_text(json.dumps(out, indent=1), encoding="utf-8")
     keep(folder, out)
+    (folder / "exam-part.json").unlink(missing_ok=True)             # it ended: nothing to go on from
     return out
 
 
@@ -325,6 +356,8 @@ def told(out, before=None):
     lines = [*([] if out.get("looked", True) else ["NOBODY LOOKED AT THE PICTURES: only what the rehearsal measured is counted. The sheets are for you to look at."]), f"PRACTICE EXAM{', planned afresh' if out.get('fresh') else ''}: {c['shots']} shots of {len({r['case'] for r in out['rows']})} past cartoons",
              f"Actions performed: {c['performed'][0]} of {c['performed'][1]}", f"Shots without a glitch: {c['clean'][0]} of {c['clean'][1]}",
              f"Big jokes performed and clean: {c['big'][0]} of {c['big'][1]}", f"Shots with nothing wrong at all: {c['both'][0]} of {c['both'][1]}"]
+    if out.get("resumed"):
+        lines.append(f"Taken from the run that stopped, not done again: {', '.join(out['resumed'])}")
     if out.get("drawn_again"):
         d = out["drawn_again"]
         lines.append(f"Drawn differently from last time: {d[0]} of {d[1]} shots. The other {d[1] - d[0]} have the same pictures and keep what was said about them (--look-all looks at every shot again)")
@@ -366,7 +399,7 @@ def main(argv):
     if db.one("SELECT id FROM videos WHERE state='making' LIMIT 1"):
         print("A cartoon is being made right now. The exam waits until it's done.")
         return 1
-    out = run(folder, only, "--no-look" not in argv, fresh=fresh, twice="--twice" in argv, kept="--kept" in argv, full="--full" in argv, all_again="--look-all" in argv)
+    out = run(folder, only, "--no-look" not in argv, fresh=fresh, twice="--twice" in argv, kept="--kept" in argv, full="--full" in argv, all_again="--look-all" in argv, resume="--resume" in argv)
     before = folder / "exam-before.json"
     was = json.loads(before.read_text(encoding="utf-8")) if before.exists() and not only else None
     text = told(out, was if was and was.get("looked", True) == out["looked"] and bool(was.get("fresh")) == fresh else None)
