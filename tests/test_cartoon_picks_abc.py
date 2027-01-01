@@ -61,6 +61,28 @@ def test_the_one_thing_is_solid():
     assert simple.shape_cost(flood) == 0
 
 
+def test_a_rating_never_ends_without_small_ideas_and_counts_heads_itself(monkeypatch):
+    from builder import write
+    pid = db.insert("projects", name="Gus", blueprint={"subject": "x"})
+    monkeypatch.setattr(write.concept, "text", lambda p: "Gus")
+    monkeypatch.setattr(write.stage, "menu", lambda new=False: "")
+    monkeypatch.setattr(write, "_taken", lambda *a: "")
+    monkeypatch.setattr(write, "not_shown", lambda *a: "")
+    add = lambda title, hook="You pull": db.insert("ideas", project_id=pid, title=title, hook=hook, angle="it gets worse", category="home")      # noqa: E731
+    suitcase, tape, boots, scale, crowd, flood = add("Your Suitcase Is One Pound Over"), add("One Strip of Tape"), add("New Boots"), add("The Scale"), \
+        add("The Whole Office Wants a Hug", "Your boss, the cop and the mailman line up"), add("You Flood the House to Hide a Smell")
+    marks = {suitcase: (8, 5), tape: (7, 5), boots: (7, 5), scale: (6.5, 5), crowd: (9, 8), flood: (8, 5)}
+    monkeypatch.setattr(write.ask, "data", lambda *a, **k: {"ideas": [{"id": i, "repeats": "", "why": "fine", "scores": {"relatable": n, "rule": n, "ending": n, "drawable": d}} for i, (n, d) in marks.items()]})
+    assert write.rate(pid) == 3
+    state = {r["id"]: r["status"] for r in db.q("SELECT id, status FROM ideas")}
+    assert [i for i in state if state[i] == "new"] == [suitcase, tape, boots]                       # three small ones stay though "drawable" was 5; the fourth, the crowd and the flood go
+    saved = db.get("idea_ratings")
+    assert saved[str(crowd)]["dropped"] == "too many people" and saved[str(crowd)]["people"] == ["boss", "cop", "mailman"] and saved[str(tape)]["kept_as_small"] and not saved[str(suitcase)]["kept_as_small"] and saved[str(flood)]["drawable"] == 5
+    lines = [r["msg"] for r in db.q("SELECT msg FROM log ORDER BY id")]
+    assert any("3 stay" in t and "Kept though rated hard to show" in t for t in lines) and any(t.startswith("Dropped:") and "too many people" in t for t in lines)
+    assert "things to be handled" not in simple.rate_note() and "costs nothing" in simple.rate_note()
+
+
 # ---- B: the odds
 def shot(do, what=None, to=None, cast=("gus",), things=()):
     return {"action": [{"who": "gus", "do": do, "what": what, "to": to}], "cast": [{"who": w, "does": "stand"} for w in cast], "things": [{"kind": t} for t in things]}
