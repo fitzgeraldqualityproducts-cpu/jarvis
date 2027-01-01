@@ -1032,7 +1032,7 @@ def seen_jokes(video_id, p, draft, beat=lambda s: None):
                 text = jokes.rewritten(draft["title"], draft["story"], (old["drawable"].get("jokes") or []) + [{"words": h["words"], "state": "open", "wrong": h["why"]} for h in turn.get("hang") or []], HOUSE, int(LONGEST * blueprint.numbers(p["blueprint"])["words"]), MODEL, text, wrong)
                 wrong = problems(text) if text else ["it came back empty"]
                 if wrong and text:                             # what the story it comes from was let through with (two people all the way, idea 211) isn't the rewrite's fault
-                    wrong = [t for t in wrong if _kind(t) not in {_kind(o) for o in problems(draft["story"])}]      # what the story it comes from was let through with (two people all the way, idea 211) isn't the rewrite's fault
+                    wrong = [t for t in wrong if _kind(t) not in {_kind(o) for o in problems(draft["story"])}]
                 if wrong:
                     continue
                 new = _draft(draft["title"], text)
