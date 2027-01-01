@@ -111,14 +111,14 @@ def FLATTENED(kind):
 
 
 def _held_as(k):
-    """A doorbell in the hand is the bell itself, and not the door (cartoon 73, shot 4)."""
+    """The thing an order or a hand means: a doorbell somebody has drawn is the bell itself, and not the door (cartoon 73, shot 4)."""
     return k if k == "doorbell" and can(k) else SAID_AS.get(k, k)
 
 
 def _name(v):
     v = " ".join(str(v or "").lower().replace("_", " ").split())
     v = re.sub(r"^(the|a|an|his|her|your|their) ", "", v)
-    return known(SAID_AS.get(v, v))
+    return known(_held_as(v))
 
 
 def known(v):

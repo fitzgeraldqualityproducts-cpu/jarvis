@@ -1,5 +1,5 @@
 """What the birthday cartoon (68) got wrong: held-up cakes, yells, steps back, piles that tip, memories that changed what came after, and a cake that went back on his head."""
-from builder import acted, action, stage
+from builder import acted, action, perform, stage
 from tests.test_meals import drawn, person, shot, thing
 
 DOOR = {"kind": "door", "spot": "wall", "size": 1.5}
@@ -745,3 +745,19 @@ def test_the_bell_taken_down_comes_off_the_wall_into_his_hand(monkeypatch):
     assert (a["do"], a["to"]) == ("tear off", "door")
     o = drawn(x, "street")
     assert thing(o, "doorbell")["at"][2] > 1 and thing(o, "doorbell")["at"][0] > o["wall"]["x"] + .5
+
+
+def test_flat_on_his_belly_his_head_snaps_up_from_the_floor():
+    a, b = carry(shot("Then you trip flat on your belly,", [person("gus", does="trip")], "trips and hits the floor flat with his belly", "his belly flat on the floor"),
+                 shot("and ding dong.", [person("gus", does="trip")], "snaps his head up", "his belly still on the floor"))
+    look = who(drawn(b, "living_room"), "gus")["beats"]["look"]
+    assert look[0][1] != "camera" and look[-1][1] == "camera" and not perform.lacks(b, "living_room")
+
+
+def test_a_bell_in_his_hand_is_pressed_there_and_one_by_the_door_is_rung_there(monkeypatch):
+    bell = {"about": "a doorbell", "parts": [], "box": [.12, .05, .18], "held": True, "inside": True}
+    monkeypatch.setattr(stage, "learned", lambda kind, real=stage.learned: {**real(kind), "doorbell": bell} if kind == "thing" else real(kind))
+    press = lambda: [{"who": "gus", "do": "press", "to": "doorbell"}]
+    x, = carry(shot("you were putting a new battery in it,", [person("gus", holds="doorbell")], "presses a battery into the doorbell", "his thumb on the doorbell", acts=press()))
+    y, = carry(shot("You ring the bell.", [person("gus")], "presses the doorbell", "his finger on the doorbell", acts=press()))
+    assert x["action"][0]["to"] == "doorbell" and not x["action"][0].get("bell") and y["action"][0].get("bell")

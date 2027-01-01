@@ -777,7 +777,7 @@ def lacks(x, place):
         return []                                                   # the choreography does it by itself (scoreboard 3, cartoon 38, shots 29 and 33)
     if x.get("tried"):
         return []                                                   # somebody looked at this very picture, and it was clear
-    if x.get("prone") and having.ON_BELLY.search(f"{x.get('deed') or ''}. {x.get('touch') or ''}") and having.GOES_DOWN.search(x.get("deed") or "") and not x.get("refused"):
+    if x.get("prone") and having.ON_BELLY.search(f"{x.get('deed') or ''}. {x.get('touch') or ''}") and (having.GOES_DOWN.search(x.get("deed") or "") or having.HEAD_UP.search(x.get("deed") or "")) and not x.get("refused"):
         return []
     if re.search(r"\bout from (?:under|beneath)\b|\bsticks? out\b", f"{x.get('say') or ''} {x.get('deed') or ''}", re.I) and any(a["do"] == "land on" and a.get("kept") and a.get("to") == x.get("doer") for a in x.get("action") or []):
         return []                                                   # only head and arms look out of it: that is how it's drawn (cartoon 73, shot 14)

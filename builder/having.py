@@ -68,7 +68,7 @@ def meant(x, world, before, place):
         elif a["do"] in GENTLE and a.get("to") != who and who == doer and not a.get("with") and not TOUCHES.search(told) and any(perform.told_by(deed, d) for d in (by[who]["does"], (by[who].get("next") or {}).get("does")) if d not in (None, "stand", "hold", "sit")):
             acts.remove(a)                                          # the body does it, and the hand on the box was only there because the plan wants a touch
             changed = True
-        elif a["do"] in (*GENTLE, "hit", "push") and (BELL.search(str(a.get("to") or "")) and "post" not in a["to"] or a.get("to") == "door" and BELL.search(told)) and re.search(r"\b(?:ring|rang|press|push|door)\w*", told, re.I):
+        elif a["do"] in (*GENTLE, "hit", "push") and (BELL.search(str(a.get("to") or "")) and "post" not in a["to"] or a.get("to") == "door" and BELL.search(told)) and re.search(r"\b(?:ring|rang|press|push|door)\w*", told, re.I) and not (a.get("to") == "doorbell" and (by[who].get("holds") == "doorbell" or (world.get("doorbell") or {}).get("held") == who)):
             a.update(do="tap", to="door", bell=True, ends="")
             x = dict(x, things=[t for t in x["things"] if not BELL.search(t["kind"])])
             changed = True
@@ -262,6 +262,9 @@ def out_of_bath(S, shot):
     S.contacts.append({"t": b, "who": shot["bath"], "with": "seat", "what": shot["bath"], "at": None, "own": True})
 
 
+HEAD_UP = re.compile(r"\b(?:snaps?|jerks?|whips?|lifts?|raises?|shoots?) (?:his|her|your|their) head(?: \w+)? up\b|\b(?:snaps?|jerks?|lifts?|raises?) up (?:his|her|your|their) head\b|\bhead (?:snaps?|jerks?|shoots?|whips?|comes) up\b", re.I)
+
+
 def _flat_on_belly(S, shot):
     """Towards us, the head up, both palms on the floor; who goes down in this shot stands for a moment and hits the floor with all of it."""
     for i, (who, falls) in enumerate((shot.get("prone") or {}).items()):
@@ -280,7 +283,8 @@ def _flat_on_belly(S, shot):
         for side, k in (("R", -1), ("L", 1)):
             on = action._w(x + k * .42, y - .62, .05)
             S.hand(who, side, *([(.05, None), (max(.12, t - .1), action._b(k * .5, -.45, 1.5)), (t + .2, on)] if falls else [(0, on)]), (S.n, on))
-        S.look(who, (0, "camera"))
+        up = not falls and HEAD_UP.search(str(shot.get("deed") or ""))
+        S.look(who, *([(0, (x, y - .75, .02)), (.45, (x, y - .75, .02)), (.57, "camera")] if up else [(0, "camera")]))      # "snaps his head up": it was up from the start (cartoon 73, shot 28)
         for o in S.objects.values():                                # nothing in front of the face, and nothing he lies in
             if not any(e["do"] in ("held", "worn", "drive") for e in o["events"]) and o["kind"] not in action.WALLED and abs(o["at"][0] - x) < .8 and o["at"][1] < .9 and action.size(o["kind"])[0] < 1:
                 o["at"] = [round(x + (.95 if o["at"][0] >= x else -.95), 3), round(y - .1, 3), o["at"][2]]
