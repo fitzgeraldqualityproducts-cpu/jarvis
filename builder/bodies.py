@@ -12,17 +12,19 @@ import copy
 import re
 
 STATES = {"shiver": "freezing: shoulders up, arms close to the body, all of them trembles, lips and nose turn blue", "sweat": "drops run down a red face", "wet": "soaked, water drips off them",
-          "tremble": "shakes with fear or strain", "sob": "the shoulders jerk with every sob"}
+          "tremble": "shakes with fear or strain", "sob": "the shoulders jerk with every sob",
+          "fume": "boils with rage: a dark red face, and smoke rises from the top of the head"}
 LATER = .55                     # as strong as this in the shots after the one that tells of it: it's still there, and it isn't the joke any more
 AGAINST = {"shiver": "sweat", "sweat": "shiver"}
-KEPT = ("shiver", "sweat", "wet")                                   # goes on into the next scene; the others end with the moment
+KEPT = ("shiver", "sweat", "wet", "fume")                                   # goes on into the next scene; the others end with the moment
 SAYS = {k: re.compile(v, re.I) for k, v in {
     "shiver": r"\bshiver\w*|\bteeth (?:\w+ )?(?:chatter|rattl|clack)\w*|\bblue (?:\w+ )?lips\b|\blips (?:\w+ ){0,2}blue\b|\bfrostbit\w*|\bfreez(?:ing|es?) (?:to death|your|his|her)\b|"
               r"\b(?:you're|you are|he's|he is|she's|she is|gus is)(?: \w+){0,2} (?:freezing|frozen(?! (?:on|in (?:place|shock|fear|terror|panic|horror)|with|stiff|mid|to the)\b)|cold)\b(?! (?:people|water|rain|bath|air|street|january|snow|pizza|food|fish))",
     "sweat": r"\b(?:sweats|sweating|sweaty|drenched in sweat|overheat\w*|burning up)\b", "wet": r"\b(?:soaked|soaking|drenched|dripping(?: wet)?)\b",
     "tremble": r"\b(?:trembl\w*|quiver\w*|shak(?:es|ing) (?:with|in) (?:fear|rage|terror)|knees (?:\w+ )?(?:knock|buckl|shak)\w*)\b", "sob": r"\b(?:sob|sobs|sobbing|bawl\w*|weep\w*|in tears)\b"}.items()}
 ENDS = {"shiver": re.compile(r"\bwarm(?:s|ed|ing)? (?:\w+ )?(?:up|again)\b|\bfinally warm\b|\bthaw\w*|\bhot (?:bath|shower|chocolate|cocoa)\b|\bby the fire\b", re.I), "sweat": re.compile(r"\bcool(?:s|ed)? (?:down|off)\b", re.I),
-        "wet": re.compile(r"\b(?:dries|dried|dry again|towel\w*)\b", re.I)}
+        "wet": re.compile(r"\b(?:dries|dried|dry again|towel\w*)\b", re.I),
+        "fume": re.compile(r"\b(?:cools?|cooled|calms?|calmed) (?:\w+ )?(?:down|off)\b|\b(?:smoke|steam) (?:stops|is gone|clears)\b", re.I)}
 COLD = re.compile(r"\b(?:cold|freez\w*|froze\w*|ice|icy|snow\w*|frost\w*|chill\w*|winter|january|december|heating|heater|thermostat|fridge|freezer|degrees|blankets?|coat)\b", re.I)
 GETS_UP = re.compile(r"\b(?:stand\w*|stood|gets? up|got up|jump\w*|leap\w*|r[ua]n\w*|walk\w*|ris(?:e|es)|rose|go|goes|went|storm\w*|leav\w*|left|chas\w*)\b", re.I)
 KNEELS = re.compile(r"(?<!bouncing )(?<!bounces )(?<!bounce )(?<!wobbles )(?<!wobbling )(?<!hopping )\b(?:on|to|onto) (?P<whose>your|his|her|their|both) (?:hands and )?knees\b", re.I)
@@ -33,6 +35,49 @@ UPPER = ("wave", "arms up", "panic", "scream", "pour", "hold", "raise", "point",
 STILL = ("stand", "hold", "hips", "look around", "carry", "kneel", "hug", "sit")      # says nothing about the legs: somebody on their knees stays there
 FACES = ("gasp", "give up", "refuse", "wait", "listen", "present", "startle", "disbelief", "double take", "fret", "nod", "hold")      # the same, but only the face of it is left (cartoon 37: he gasped on his knees and was standing for the rest of the story)
 IN_PLACE = ("hide", "scratch", "shake", "drop", "pat", "rub", "wipe", "feel", "poke", "tap", "clutch", "snap", "kiss", "offer", "stroke")      # actions somebody on their knees does without getting up
+
+
+SMOKES = re.compile(r"\b(?P<whose>your|his|her|their|gus's|wife's|[a-z]+'s)(?: (?!head|hair|ears?)[a-z]+){0,2} (?:head|hair|ears?|scalp) (?:(?!on |in |into )\w+ ){0,3}(?:smok|steam|fum)(?:es?|ing|s)\b|"
+                    r"\b(?:smok\w*|steam\w*|fumes) (?:\w+ ){0,3}(?:off|from|out of|of) (?:the )?(?:top of )?(?P<off>your|his|her|their|[a-z]+'s) (?:\w+ )?(?:head|hair|ears?|scalp)\b|"
+                    r"\b(?P<hot>your|his|her|their|[a-z]+'s) (?:\w+ )?(?:smoking|steaming) (?:head|hair|ears)\b", re.I)
+
+
+def fuming(x):
+    """Whose head smokes in this shot: the word before the head says it. "Your wife sets a pan on your smoking head" is his, not hers (cartoon 82, shot 20)."""
+    from builder import openhand
+    here = [c["who"] for c in x["cast"]]
+    for text, doers in ((x.get("say"), False), (x.get("deed"), True), (x.get("touch"), True)):
+        m = SMOKES.search(str(text or ""))
+        if not m:
+            continue
+        whose = (m["whose"] or m["off"] or m["hot"]).lower()
+        if whose == "your":
+            return "gus" if "gus" in here else None
+        if whose.endswith("'s"):
+            return next((w for w in here if re.fullmatch(openhand.NAMES.get(w, re.escape(w)), whose[:-2], re.I)), None)
+        return x["doer"] if doers and x.get("doer") in here else here[0] if len(here) == 1 else next((w for w in here if w != "gus" and (w == "wife") == (whose == "her")), None)
+    return None
+
+
+def heads_smoke(scenes):
+    """The scenes with "fume" on whoever's head smokes, until it ends; the cloud the plan put in the air for it is gone: it hung in the next room too (cartoon 82, shot 8)."""
+    who = None
+    for s in scenes:
+        for x in s["shots"]:
+            if ENDS["fume"].search(x.get("say") or ""):
+                who = None
+            now = fuming(x)
+            who = now or who
+            if not who:
+                continue
+            if now:
+                for c in x["cast"]:
+                    if c["who"] == now:
+                        c["body"] = [*tidy(c.get("body")), "fume"][-2:]
+            x["things"] = [t for t in x["things"] if t["kind"] != "smoke"]
+            if any(a["do"] == "pour" and a.get("to") == who and a.get("what") in ("bucket", "glass", "bottle") for a in x.get("action") or []):
+                who = None                                          # put out (and carry() lets go of it too)
+    return scenes
 
 
 def tidy(v):
@@ -149,6 +194,7 @@ def carry(scenes):
                 cast.append(c)
             for who in _soaked(x):
                 if who:
+                    state.get(who, {}).pop("fume", None)            # that puts it out
                     state.setdefault(who, {})["wet"] = .8
             shots.append(dict(x, cast=cast))
             before = (before + " " + say)[-60:]

@@ -25,6 +25,7 @@ LIES = re.compile(r"\b(?:lies|lying|belly|flat|cheek|face(?:down| down)|face on 
 ON_TOP = re.compile(r"\bon top\b|\bbelly\b|\blies (?:\w+ ){0,2}on\b|\brid\w+ the \w* ?door\b", re.I)
 POINTS_DOWN = re.compile(r"\bfinger (?:\w+ ){0,2}down\b|\bpoints? (?:\w+ )?down\b", re.I)
 GUS_IN_HOLE = re.compile(r"\bGus(?:'s)?\b[^.]*\b(?:through|into|out of|in|inside) the (?:\w+ )?(?:hole|wall)\b", re.I)
+CALLS = re.compile(r"\bcall(?:s|ing)?\b(?= (?:\w+ )?(?:from|toward\w*|to|into|through|down|up|out|back)\b|[,.!?]|$)|\bas (?:s?he|they) calls?\b", re.I)
 YELLS = re.compile(r"\b(?:yell\w*|shout\w*|scream\w*|holler\w*|calls? out|calling out)\b", re.I)
 AT_MOUTH = re.compile(r"\b(?:hands? (?:\w+ ){0,2}(?:around|at|to|by|beside) (?:\w+ )?mouth|cup\w* (?:\w+ ){0,2}hands?|hands? cupped)\b", re.I)
 STEPS_BACK = re.compile(r"\b(?:(?:steps?|walks?|moves?|edges?) (?:\w+ ){0,2}(?:back(?:wards?)?|away)|backs? (?:\w+ )?(?:up|away|off))\b(?! (?:to|in|into|inside|home|and forth|upstairs|out|at|with))", re.I)
@@ -154,6 +155,12 @@ def meant(x, place=""):
     if me and YELLS.search(said) and AT_MOUTH.search(text) and not me.get("holds") and all(a.get("to") == me["who"] for a in mine):      # one fist at the chin looked like a giggle (story 68, shot 8)
         acts, more["cups"] = [a for a in acts if a not in mine], me["who"]
         me.update(does="stand", next=None, mood=me["mood"] if me["mood"] in ("scream", "angry") else "scream")
+    elif me and len(cast) == 1 and not mine and me["does"] in ("call", "lean in") and not me.get("holds") and CALLS.search(said) and not re.search(r"\b(?:phone|number|rings?)\b", said, re.I):      # through the house, not on the phone; and she bent out of the picture (cartoon 82, shots 8 and 11)
+        more["cups"] = me["who"]
+        me.update(does="stand", next=None)
+    elif me and not mine and not me.get("holds") and me["does"] in ("stand", "look around", "gasp", "point", "startle") and LOOKS_UP.search(x.get("deed") or "") and any(t["kind"] in LOOKS_UP.split(x["deed"])[-1].lower() for t in x["things"]):
+        more["gazes_up"] = me["who"]
+        me.update(does="stand", next=None)
     elif me and STEPS_BACK.search(said) and all(a.get("to") not in by and a["do"] in ("push", "lean on", "pull", "try", "feel", "tap", "open", "touch") for a in mine):      # "take ten steps back", and she walked up to the door and pushed it (story 68, shot 29)
         acts, more["backs"] = [a for a in acts if a not in mine], me["who"]
         me.update(does="stand", next=None)
@@ -659,6 +666,7 @@ def _winks(S, shot):
 def after(S, order, shot):
     """Both hands beside the mouth for a yell, and steps back from what is in front of them."""
     from builder import action
+    looks_up(S, order, shot)
     who, m = shot.get("doer"), TOWARD.search(shot.get("deed") or "")
     if m and who in S.cast and not S.cast[who].get("beats") and "present" in (S.cast[who]["does"], (S.cast[who].get("next") or [None])[0]):      # "sweeps his arm toward the boxes", and it went the other way (scoreboard 12, cartoon 38, shot 20)
         words = [w.rstrip("s") for w in m.group(1).lower().split() if len(w) > 2]
@@ -1391,6 +1399,7 @@ def buries(x):
 def crack_seen(S, order, shot):
     """The crack and who stands by it: on one side of it, startled, with the whole run of it in the picture."""
     from builder import action
+    S.see += [(*S.at(w), 2.3 * S.h(w)) for w, c in S.cast.items() if (c.get("body") or {}).get("fume")]      # the smoke over a head that boils is the joke
     how = shot.get("cracks")
     if not how or not S.wall or S.wall["kind"] != "wall":
         return
@@ -1533,6 +1542,83 @@ def puddles(scenes):
         rest = [t for t in x["things"] if t["kind"] != "flood"]
         return dict(x, things=rest if any(t["kind"] == "stain" for t in rest) else [*rest, dict(was, kind="stain", size=2.0, color=was.get("color") or "#6fb7e8")])
     return [dict(s, shots=[dry(x) for x in s["shots"]]) for s in scenes]
+
+
+def one_pan(scenes):
+    """"Sets a pan on your head, with the lasagna inside": the plan had a frying pan in one shot and the lasagna pan in the next, and both ended up on his head (cartoon 82, shots 20 to 23). It is the
+    second one from the start, and it's put there once."""
+    for s in scenes:
+        rows = s["shots"]
+        for x, y in zip(rows, rows[1:]):
+            puts = [[a for a in q.get("action") or [] if a["do"] in ("put", "attach", "land on", "lay") and a.get("what")] for q in (x, y)]
+            pair = next(((a, b) for a in puts[0] for b in puts[1] if a.get("to") == b.get("to") and (b["what"] == a["what"] and a["do"] == b["do"] == "put" or b["what"].endswith(" " + a["what"]))), None)
+            if not pair:
+                continue
+            short, long = pair[0]["what"], pair[1]["what"]
+            for q in rows:
+                for a in q.get("action") or []:
+                    a.update({k: long for k in ("what", "to", "with") if a.get(k) == short})
+                for c in q["cast"]:
+                    if c.get("holds") == short:
+                        c["holds"] = long
+                q["things"] = [dict(t, kind=long) if t["kind"] == short else t for t in q["things"]]
+                if (q.get("must") or {}).get("things"):
+                    q["must"] = dict(q["must"], things=list(dict.fromkeys(long if k == short else k for k in q["must"]["things"])))
+            pair[1].update(do="feel", what=None, to=long)
+    return scenes
+
+
+def on_their_head(S, a, t, end):
+    """A finger or a hand in what somebody else has on the head: from above, with the thing itself in the picture. She poked the air before his face (cartoon 82, shot 23). False when it isn't there."""
+    from builder import action
+    who, kind = a["who"], a.get("to")
+    on = next((e.get("by") for e in reversed((S.objects.get(kind) or {}).get("events") or []) if e["do"] == "worn" and e.get("at") == "head" and e["t"] <= .05), None)
+    if on not in S.cast or on == who or who not in S.cast or {"seat", "ride"} & set((S.cast[who].get("beats") or {})):
+        return False
+    x, y = S.at(on)
+    k = 1 if S.at(who)[0] > x else -1
+    top = round(1.78 * S.h(on) + min(.2, action.size(kind)[2] * S.objects[kind].get("size", 1)), 3)
+    side, at = "L" if k < 0 else "R", round(t + min(.5, (end - t) * .4), 3)
+    b = S.beats(who)
+    for q in ("R", "L", "root", "lean"):
+        b.pop(q, None)
+    S.go(who, [[0, round(x + k * .58, 3), round(y - .3, 3), -k * 66], [S.n, round(x + k * .58, 3), round(y - .3, 3), -k * 66]])
+    S.cast[who]["z"] = .385      # on a stool: no arm is long enough from the floor
+    S.objects["stool"] = {"kind": "stool", "at": [round(x + k * .58, 3), round(y - .3, 3), 0], "rot": [0, 0, 0], "size": .7, "color": "", "text": "", "events": []}
+    over, i = [round(x + k * .16, 3), round(y - .1, 3)], 0
+    rows, v = [(.05, None), (round(at - .15, 3), action._w(*over, top + .22)), (at, action._w(*over, top + .02))], at + .3
+    while v < S.n - .1 and a["do"] in ("poke", "tap", "feel"):      # once more: that's where it is still cold
+        rows.append((round(v, 3), action._w(*over, top + (.15 if i % 2 == 0 else .04))))
+        v, i = v + .28, i + 1
+    S.hand(who, side, *rows, *([(S.n, action._w(*over, top + .02))] if rows[-1][0] < S.n - .05 else []))      # and stays in it
+    S.touch(at, who, side, kind, at=(*over, top))
+    S.look(who, (0, [*over, top]), (round(max(at + .5, S.n * .7), 3), [x, y, 1.45]))
+    S.see += [(x - k * .35, y, top + .3), (x + k * .85, y, 2.15), (x + k * .6, y, .05), (x, y, .8)]
+    return True
+
+
+LOOKS_UP = re.compile(r"\b(?:head back|looks? (?:straight |slowly )?up|looking up|stares? up|gapes? up) (?:\w+ )??(?:to look up )?(?:at|to)\b", re.I)
+
+
+def looks_up(S, order, shot):
+    """Somebody small before something tall: seen from the side, the head tipped back. He faced us with his arms out (cartoon 82, shot 13)."""
+    who = shot.get("gazes_up")
+    c = S.cast.get(who)
+    if not c or not LOOKS_UP.search(shot.get("deed") or "") or c.get("beats") or c.get("shift") or any(a.get("who") == who and not a.get("kept") for a in shot.get("action") or []):
+        return
+    rest = (shot["deed"])[LOOKS_UP.search(shot["deed"]).end():].lower()
+    tall = next((p for p in [*S.objects.values(), *order["props"]] if p["kind"] in rest), None)
+    if not tall:
+        return
+    (x, y), tx = c["at"], tall["at"][0]
+    k = 1 if tx >= x else -1
+    if abs(tx - x) < .9:
+        x = round(tx - k * .95, 3)
+    c.update(at=[x, y], does="stand", turn=k * 62)
+    c.pop("next", None)
+    S.beats(who)["lean"] = [[0, 0], [round(min(.5, S.n * .3), 3), -.2], [round(S.n, 3), -.24]]
+    S.look(who, (0, [tx, tall["at"][1], 1.5]), (round(min(.5, S.n * .3), 3), [tx, tall["at"][1], 3.4]))
+    S.see += [(x - k * .4, y, 1.8), (x, y, .1), (tx + k * .3, tall["at"][1], 2.3)]
 
 
 def out_of_wreck(x, pose):

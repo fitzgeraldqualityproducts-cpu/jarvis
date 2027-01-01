@@ -1098,6 +1098,25 @@ def chews(p, when, n):
             t, i = t + .2, i + 1
 
 
+def fumes(p, n, how, seed=0):
+    """Boiling with rage: red cheeks and forehead, and a plume of smoke that stands on the top of the head and goes along with it. Jarvis couldn't learn it as a drawing of its own (cartoon 82)."""
+    red, r = mat("#d9432f", .6), random.Random(seed + 5)
+    for s in (1, -1):
+        ball((.056, .014, .04), (s * .125, -.161, .135), red, p.head, (0, 0, s * .6))
+    grey = [mat(c, 1) for c in ("#6d6a70", "#85828a", "#a09da5")]
+    for i in range(30):
+        o, off = ball(.1 * (.75 + .25 * how), (0, 0, .42), grey[i % 3], p.head, seg=12), (i + r.uniform(-.3, .3)) / 30
+        way, out, fat = r.uniform(0, 6.283), r.uniform(.2, 1), r.uniform(.85, 1.2)
+        for k in range(int((n + .3) / .3) + 1):
+            t = k * .3
+            u = (off + t / 1.9) % 1
+            if u < .3 / 1.9 and k:                                  # back down at the source, too small to be seen on the way
+                key(o, "scale", max(0, t - .02), (0, 0, 0))
+            w = (.05 + .2 * u) * out
+            key(o, "scale", t, (fat * (.35 + .95 * u),) * 3)
+            key(o, "location", t, (math.cos(way) * w + math.sin(u * 4 + seed) * .06 * u, math.sin(way) * w * .6 + .03, .42 + u * (.55 + .3 * how)))
+
+
 def bodily(p, c, n, seed=0):
     """What can be seen on a body: blue lips and frosty breath, drops down a red face, water that drips off."""
     body, r = c.get("body") or {}, random.Random(seed + 11)
@@ -1136,6 +1155,8 @@ def bodily(p, c, n, seed=0):
                 t += 1.25
     if body.get("sob") and "cry" not in (c.get("does"), (c.get("next") or [None])[0]):      # on their knees, or with something in the hands: it's still seen that they cry (scoreboard 8, cartoon 33, shot 28)
         tears(p.head, n)
+    if body.get("fume"):
+        fumes(p, n, body["fume"], seed)
     if hot:
         red = mat("#ef7d62", .6)
         for s in "LR":

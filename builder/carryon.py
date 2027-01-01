@@ -39,7 +39,10 @@ def displaced(world, held, shot, who):
         world.pop(kind, None)
         return
     held.update(held=None, on=None, spot="floor")
-    if on() and not told:
+    from builder import action, stage
+    if not told and "counter" in stage.places().get(held.get("place") or "", {}).get("spots", {}) and action.size(kind)[0] * held.get("size", 1) < .9:
+        held["spot"] = "counter"                                    # in a kitchen nobody puts the food on the floor (cartoon 82, shot 8)
+    elif on() and not told:
         shot.setdefault("slips", []).append(f"{who} has no hand left for the {kind}, so it lies on the ground though the words never put it down")
 
 
@@ -125,3 +128,37 @@ def problems(script, most=3):
             if o and o.get("text") and t.get("text") and o["text"] != t["text"] and o.get("place") == t.get("place") and not any(a.get("what") == t["kind"] for a in was.get("action") or [] if isinstance(a, dict)):
                 out.append(f"shot {n} (\"{x['say'][:40]}\"): the {t['kind']} said \"{o['text']}\" a shot before and says \"{t['text']}\" now. If it's another sheet, give it another kind (sign, notice, paper, tag); if it's the same, keep its words")
     return list(dict.fromkeys(out))[:most]
+
+
+NEAR = 2                        # shots: this close, a short name and a full one are the same thing
+
+
+def _names(shot):
+    return {str(n) for n in [*(c.get("holds") for c in shot.get("cast") or []), *(t.get("kind") for t in shot.get("things") or []),
+                             *(a.get(k) for a in shot.get("action") or [] for k in ("what", "to", "with"))] if n}
+
+
+def one_name(script):
+    """The plan with one name for one thing. Cartoon 82, shots 20 and 21: the wife "sets a pan on your head, with the other half of your lasagna inside" was planned as a "pan" and then
+    a "lasagna pan", and a frying pan sat on his head where the lasagna should be. A one-word name within two shots of a longer name ending in that word takes the longer name."""
+    if not on():
+        return script
+    shots = [x for s in script.get("scenes") or [] for x in s.get("shots") or []]
+    used = [_names(x) for x in shots]
+    for i, x in enumerate(shots):
+        near = set().union(*used[max(0, i - NEAR):i + NEAR + 1])
+        for short in [n for n in used[i] if " " not in n]:
+            full = sorted(n for n in near if n.endswith(" " + short))
+            if len(full) != 1 or any(f in used[i] for f in full):      # both in one picture are two things
+                continue
+            swap = lambda v: full[0] if v == short else v      # noqa: E731
+            for c in x.get("cast") or []:
+                if c.get("holds"):
+                    c["holds"] = swap(c["holds"])
+            for t in x.get("things") or []:
+                t["kind"] = swap(t.get("kind"))
+            for a in x.get("action") or []:
+                for k in ("what", "to", "with"):
+                    if a.get(k):
+                        a[k] = swap(a[k])
+    return script

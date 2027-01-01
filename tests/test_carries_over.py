@@ -1163,3 +1163,59 @@ def test_who_sat_on_the_floor_sits_there_already_and_is_pointed_at():
     assert sat == [None, True, None]
     o = drawn(b, "basement")
     assert who(o, "wife")["does"] == "sit" and who(o, "wife")["sat"] and who(o, "gus")["beats"]["L"][-1][1]["w"][0] > who(o, "gus")["beats"]["root"][-1][1]
+
+
+# ------------------------------------------------------------------------------------------ cartoon 82
+def test_smoke_comes_off_an_angry_head_until_he_calms_down():
+    from builder import bodies
+    rows = carry(*(shot(say, [person("gus")], "smiles stiffly") for say in ("Your head starts to smoke.", "I'm fine!", "Then you calm down.")))
+    assert [(x["cast"][0].get("body") or {}).get("fume") for x in rows] == [1.0, bodies.LATER, None]
+    o = drawn(rows[0], "living_room")
+    assert who(o, "gus")["body"]["fume"] == 1.0
+    for say in ("You smoke a turkey.", "Smoke comes out of the oven.", "Steam comes off the soup."):
+        assert not carry(shot(say, [person("gus")], "stands there"))[0]["cast"][0].get("body"), say
+    assert "fume" in bodies.menu() and bodies.tidy(["fume"]) == ["fume"]
+
+
+def test_the_head_that_smokes_is_the_one_the_words_name_and_water_puts_it_out():
+    pour = {"who": "gus", "do": "pour", "what": "bucket", "to": "gus", "part": "head"}
+    a, b, c = carry(shot("Your wife sets a pan on your smoking head.", [person("wife", "left"), person("gus")], "stares", things=[{"kind": "smoke", "spot": "air"}]),
+                    shot("You dump a bucket of water over your head,", [person("gus", holds="bucket")], "pours the bucket over his own head", acts=[pour]), shot("and it stops.", [person("gus")], "looks up"))
+    fume = lambda x, w: (next(q for q in x["cast"] if q["who"] == w).get("body") or {}).get("fume")      # noqa: E731
+    assert fume(a, "gus") == 1.0 and not fume(a, "wife") and not [t for t in a["things"] if t["kind"] == "smoke"] and not fume(c, "gus")
+    x, = carry(shot("She's furious.", [person("wife")], "smokes from the top of her head"))
+    assert fume(x, "wife") == 1.0
+
+
+def test_a_pan_that_turns_out_to_hold_the_cake_is_that_one_from_the_start():
+    put = lambda what: {"who": "wife", "do": "put", "what": what, "to": "gus"}      # noqa: E731
+    rows = acted.one_pan([{"shots": [shot("She sets a pan on your head,", [person("wife", holds="pan"), person("gus")], acts=[put("pan")]), shot("with your lasagna inside.", [person("wife"), person("gus")], acts=[put("lasagna pan")])]}])[0]["shots"]
+    assert rows[0]["action"][0]["what"] == rows[0]["cast"][0]["holds"] == "lasagna pan"
+    assert (rows[1]["action"][0]["do"], rows[1]["action"][0]["to"]) == ("feel", "lasagna pan")
+    rows = acted.one_pan([{"shots": [shot(say, [person("wife"), person("gus")], acts=[put("lasagna pan")]) for say in ("a", "b")]}])[0]["shots"]
+    assert [x["action"][0]["do"] for x in rows] == ["put", "feel"]      # put there once, also when the plan says it twice
+
+
+def test_a_hand_in_what_is_on_somebody_elses_head_comes_from_above():
+    a, b = carry(shot("She sets a pan on your head,", [person("wife", "left", holds="pan"), person("gus")], "puts the pan on his head", acts=[{"who": "wife", "do": "put", "what": "pan", "to": "gus"}]),
+                 shot("and pokes it.", [person("wife", "left"), person("gus")], "pokes the pan", acts=[{"who": "wife", "do": "poke", "to": "pan"}]))
+    o = drawn(b, "living_room")
+    assert who(o, "wife")["z"] > .3 and thing(o, "stool") and [r for s in "RL" for r in who(o, "wife")["beats"].get(s, []) if r[1]][-1][1]["w"][2] > 1.75
+
+
+def test_she_calls_through_the_house_and_he_looks_up_at_the_fire():
+    x, = carry(shot("Really sure, she calls,", [person("wife", does="lean in")], "leans forward as she calls"), place="kitchen")
+    assert x["cups"] == "wife" and x["cast"][0]["does"] == "stand"
+    x, = carry(shot("She calls a number.", [person("wife", does="call", holds="phone")], "calls"))
+    assert not x.get("cups")
+    x, = carry(shot("and the fire's taller than you!", [person("gus", "right")], "tips his head back to look up at the fire", things=[{"kind": "fire", "spot": "on couch", "size": 3.0}]))
+    o = drawn(x, "living_room")
+    assert x["gazes_up"] == "gus" and who(o, "gus")["beats"]["look"][-1][1][2] > 3
+
+
+def test_food_nobody_put_down_stands_on_the_counter_in_a_kitchen():
+    from builder import carryon
+    for place, spot in (("kitchen", "counter"), ("living_room", "floor")):
+        held = {"kind": "cake", "place": place, "size": 1.0, "held": "wife"}
+        carryon.displaced({"cake": held}, held, {"say": "She waves."}, "wife")
+        assert held["spot"] == spot
