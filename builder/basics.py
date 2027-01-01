@@ -124,7 +124,7 @@ def judge(shot, order, seen, acts):
             by = str(r.get("by") or r.get("over"))[4:]              # whoever only watches counts too: her brother stood behind her head the whole time (scoreboard 4, cartoon 33, shot 27)
             out.append((f"{by} is in front of {who}'s face", .45, _apart(shot, order, seen, who, by, busy)))
         if r.get("back", 0) > r["in"] * .5 and r["in"] >= FEW and view not in ALONE and len(seen) > 1 and who not in busy and _own_feet(next((q for q in order.get("cast") or [] if q["who"] == who), {})) and next((q.get("facing") for q in shot["cast"] if q["who"] == who), None) != "away" and who != (order.get("camera") or {}).get("past"):
-            out.append((f"{who} has their back to us", .42, {"front": [who]}))      # nearer to us than whoever they talk to, so all there is to see is hair (scoreboard 4, cartoon 38, shot 41)
+            out.append((f"{who} has their back to us", .42, {} if shot.get("buried") else {"front": [who]}))      # nearer to us than whoever they talk to, so all there is to see is hair (scoreboard 4, cartoon 38, shot 41)
     if not any("cut off at the edge" in t or "out of the picture" in t for t, *_ in out) and (fix := _inward(shot, seen, order, busy, must)):
         out.append((f"{shot['doer']} {QUIET}", .42, fix))
     for kind in wants(shot) + ([t["kind"] for t in shot["things"][:1]] if view == "thing" and not does else []):
@@ -170,7 +170,7 @@ def aside(made, shot):
     """What the rehearsal found last: the camera stays where everybody is seen, and moves whoever stood in front of somebody's face, or behind somebody's head, a step to the side for the whole shot."""
     if (shot.get("fix") or {}).get("still") and made["camera"]["move"] in ("push", "crash"):
         made["camera"]["move"] = "still"
-    for who in (shot.get("fix") or {}).get("front") or []:          # side by side with whoever they look at, turned half to us
+    for who in () if shot.get("buried") else (shot.get("fix") or {}).get("front") or []:          # side by side with whoever they look at, turned half to us
         c, others = next((c for c in made["cast"] if c["who"] == who), None), [c for c in made["cast"] if c["who"] != who]
         if c and others and _own_feet(c):
             near = min(others, key=lambda q: abs(q["at"][0] - c["at"][0]))

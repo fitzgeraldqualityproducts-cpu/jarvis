@@ -1114,6 +1114,7 @@ def bodily(p, c, n, seed=0):
     if cold:
         blue, pale = mat("#5f86d6", .5), mat("#a9c4ee", .6)
         ball((.07, .02, .034), (0, -.176, .062), blue, p.head, (.12, 0, 0))
+        ball((1.3, .03, 1.3), (0, .012, 0), blue, p.inner)          # and round the open mouth: wide open it covered them (scoreboard 13, cartoon 33, shot 26)
         ball((.0515, .0635, .0515), (0, -.2165, .167), mat("#86a4e2", .45), p.head)
         for s in "LR":
             ball((.045, .012, .032), (x[s] * .125, -.163, .135), pale, p.head, (0, 0, x[s] * .6))

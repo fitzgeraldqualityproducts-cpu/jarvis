@@ -246,6 +246,19 @@ def after(S, order, shot):
         xs = [o["at"][0] for o in (*S.objects.values(), *S.props) if any(w in o["kind"].lower() for w in words) and abs(o["at"][0] - S.at(who)[0]) > .5]
         if xs:
             S.cast[who]["turn"] = 50 if xs[0] > S.at(who)[0] else -50
+    for w, c in S.cast.items():                                     # on their knees and straight to us the shins are behind them: it looked like standing on short legs (scoreboard 13, cartoon 33, shot 43)
+        rows = (c.get("beats") or {}).get("root") or []
+        if "kneel" in (c["does"], c.get("was")) and len(S.cast) == 1 and not S.wall and all(abs(r[3]) < 20 for r in rows) and abs(c["turn"]) < 20:
+            c["turn"] = 38
+            for r in rows:
+                r[3] = 38
+    at_it = [a["who"] for a in shot.get("action") or [] if a.get("to") == "door" and a["do"] in ("open", "close", "slam") and not a.get("kept")]
+    if at_it and S.wall and S.wall["kind"] == "door":                # guests in front of the door: it shut by itself behind them (scoreboard 13, cartoon 37, shot 26)
+        for p in order["props"]:
+            if p["kind"] == "crowd" and not p.get("ring"):
+                p["at"][0] = round(min(p["at"][0], S.wall["x"] - 3.5), 3)
+    if "pillow" in ((shot.get("must") or {}).get("things") or []) and "pillow" in S.objects and any(e.get("do") == "held" for e in S.objects["pillow"]["events"]):
+        S.objects["pillow"]["size"] = max(S.objects["pillow"]["size"], 1.4)      # the joke is the pillow he brings: it was a white spot behind his hand (scoreboard 13, cartoon 38, shot 40)
     m = LEANS_OVER.search(shot.get("deed") or "")
     there = [(q["kind"].lower(), q["at"]) for q in (*S.objects.values(), *S.props)] if m and not any(not a.get("kept") and a.get("who") == who for a in shot.get("action") or []) else []
     over = next((at for k, at in there if k == m.group(1).lower()), None) or next((at for k, at in there if k.split()[-1] == m.group(1).lower().split()[-1]), None)

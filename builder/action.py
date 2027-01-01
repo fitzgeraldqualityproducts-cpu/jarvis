@@ -2698,7 +2698,7 @@ def by_the_feet(S, a, t, end):
     who, to = a["who"], a["to"]
     c, tall = S.cast[to], .8 * S.h(to)
     x, y = -1.2, min(-.1, S.at(to)[1])
-    far = min(1.2, .8 * (end - t))                                  # far enough to see that it's him who moves (cartoon 59, shot 12)
+    far = min(1.2 if len(S.cast) < 3 else .75, .8 * (end - t))      # three in one picture are small enough already (scoreboard 13, cartoon 33, shot 29); far enough to see that it's him who moves (cartoon 59, shot 12)
     for w in (who, to):                                             # both hands are needed: the parcel hung between his feet
         kind = S.has.pop(w, None)
         if kind in S.objects:
@@ -2732,7 +2732,7 @@ def by_the_feet(S, a, t, end):
             for s, q in (("R", .04), ("L", -.04)):
                 S.beats(w).pop(s, None)
                 S.hand(w, s, (t + plan["grab"][0], None), (at, _w(feet - .04, foot + q, .36)), (stop, _w(feet - .04 + far, foot + q, .36)), (S.n, _w(feet - .04 + far, foot + q, .36)))
-            S.beats(w)["lean"] = [[at, 0], [at + .25, -.12], [stop, -.12]]
+            S.beats(w)["lean"] = [[at - .12, 0], [at, .5], [stop, .42]]      # bent down to it: upright her hands hung in the air beside her hip
             S.look(w, (t, [feet, y, .4]))
             S.see.append((b[0] + far, b[1], 1.75 * S.h(w)))
     for o, q in S.cast.items():                                     # nobody stands in front of it, or on them
@@ -2879,14 +2879,17 @@ def door(S, a, t, end, place):
     z = 1.0 if to == "door" else 1.12                              # low on the window: at 1.35 the hand was in front of her own mouth
     point = lambda d: (x - wide / 2 + math.cos(math.radians(d)) * (wide - .1), y + .05 + math.sin(math.radians(d)) * (wide - .1) - .05, z)      # noqa: E731  (the hinge is on the left)
     plan = fit([("go", .5, .1, True), ("reach", .4, .26, False), ("swing", .5 if do != "slam" else .2, .3 if do != "slam" else .16, False), ("after", .5, .25, False)], end - t, _word(S, a, t, end - .25))
-    stand, turn = (x + .62, y - .36), -122
+    near = "L" if "L" not in (S.cast[who].get("holds") or {}).values() and "L" not in S.beats(who) else "R"
+    s = near if to == "door" else "R"                               # the arm on our side: the other one was behind the body, and the door shut by itself (scoreboard 13, cartoon 37, shot 26)
+    stand, turn = ((x + .62, y - .36), -122) if s == "R" else ((x + 1.0, y - .22), -92)
     _path(S, who, stand, turn, t, t + plan["reach"][0] + .06, .8)
-    s = "R"
     a0, a1 = t + plan["reach"][1], t + plan["swing"][1]
     # the hand goes with the handle as far as an arm reaches
     far = [d for d in range(0, 73, 6) if math.dist(point(d)[:2], stand) < .72]
-    hold = lambda d: _w(*point(min(d, max(far or [0]))))            # noqa: E731
-    S.hand(who, s, (t + plan["reach"][0], None), (a0, hold(was)), (a0 + .05, hold(was)), ((a0 + a1) / 2, hold((was + deg) / 2)), (a1, hold(deg)), *([(S.n, hold(deg))] if to == "window" and do == "open" else [(min(S.n, a1 + .3), None)]))
+    def hold(d):
+        px, py, pz = point(min(d, max(far or [0])))
+        return _w(px + .05, py - .13, 1.14) if s == "L" else _w(px, py, pz)      # on our face of it: the hand was inside the wood
+    S.hand(who, s, (t + plan["reach"][0], None), (a0, hold(was)), (a0 + .05, hold(was)), ((a0 + a1) / 2, hold((was + deg) / 2)), (a1, hold(deg)), *([(S.n, hold(deg))] if to == "window" and do == "open" or do == "close" else [(min(S.n, a1 + .3), None)]))
     if to == "window":                                              # both hands, and they stay on it: it opened by itself and her arms hung down (scoreboard 12, cartoon 33, shot 12)
         sill = _w(x + wide / 2 - .06, WALL_Y - .12, 1.04)
         S.hand(who, "L", (t + plan["reach"][0], None), (a0, sill), (S.n, sill))
@@ -3781,9 +3784,15 @@ def _on_the_face(S, cam, shot, acts):
     who = shot.get("by_face")
     if who not in S.cast or len(S.cast) < 2 or S.wall or who in S.rides or who in S.floor:
         return False
-    if any(not a.get("kept") for a in acts) or len((S.cast[who].get("beats") or {}).get("root") or []) > 1 or ((S.cast[who].get("beats") or {}).get("seat") or {}).get("flat"):
+    if any(not a.get("kept") and who == a.get("who") for a in acts) or len((S.cast[who].get("beats") or {}).get("root") or []) > 1 or ((S.cast[who].get("beats") or {}).get("seat") or {}).get("flat"):
         return False
     (x, y), top = S.at(who), relations.top(S, who)
+    seat = (S.cast[who].get("beats") or {}).get("seat") or {}
+    if seat.get("kind") == "tub":                                   # only the head is over the rim
+        x, y, top = seat["at"][0] + .12, seat["at"][1], seat["at"][2] + 1.12
+    if re.match(r"(?:scream|yell|shout)", str(shot.get("deed") or ""), re.I):
+        S.cast[who]["mood"] = "scream"
+        S.cast[who].pop("then", None)
     near = [S.at(w)[0] - x for w in S.cast if w != who and abs(S.at(w)[0] - x) < 1.25]
     on = x - (.1 if near[0] > 0 else -.1) if len(near) == 1 else x      # a little away from the other one: half a face at the edge is a fault of its own
     cam.update(alone=who, shot="act", on=[round(on, 3), round(y, 3), round(top - .5, 3)], back=2.45, move="shake" if cam["move"] == "shake" else "push", to=None, side=0, past=None, level=0, angle=max(-12, min(12, cam["angle"])))
