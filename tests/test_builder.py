@@ -404,7 +404,8 @@ def test_an_older_blueprint_follows_the_new_voice():
     from builder import blueprint
     old = {"production": {"seconds": 80.0, "words": 253, "pace": 3.3}}
     p = blueprint.numbers(old)
-    assert p["pace"] == blueprint.PACE and p["words"] == round(80 * blueprint.PACE * .96) and old["production"]["words"] == 253
+    from builder import simple
+    assert p["pace"] == blueprint.PACE and p["words"] == round(simple.seconds(80) * blueprint.PACE * .96) and old["production"]["words"] == 253
 
 
 def test_the_claude_limit_can_be_raised_to_400_and_no_further():

@@ -369,7 +369,9 @@ def plan(p, idea, video_id, dropped=()):
     lines = [dict(x, weak=True) if not holds(x) else x for x in lines]
     if not all(simple.crowded(x) for x in lines):                   # too many people to draw well: only when nothing else came back
         lines = [dict(x, weak=True, crowded=True) if simple.crowded(x) else x for x in lines]
-    return {"lines": sorted(lines, key=lambda x: (bool(x.get("weak")), simple.cost(x) - rated(x)))[:3]}
+    from builder import odds
+    lines = [dict(x, risk=c, **({"odds": t} if t else {})) for x, (c, t) in zip(lines, odds.rate(lines))]      # what rarely came out in finished cartoons costs a storyline too (odds.py)
+    return {"lines": sorted(lines, key=lambda x: (bool(x.get("weak")), simple.cost(x) + x["risk"] - rated(x)))[:3]}
 
 
 def replan(video):

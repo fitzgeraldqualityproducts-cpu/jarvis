@@ -103,6 +103,8 @@ dialog::backdrop{background:var(--shade)}
 .dlg .top{display:flex;gap:12px;align-items:flex-start;justify-content:space-between}
 .dlg .sec{margin-top:22px}.dlg .sec>h3{margin-bottom:6px}
 .dlg .sc+.sc{margin-top:12px}
+.mk{margin-top:14px}.mk img{display:block;width:100%;aspect-ratio:27/16;object-fit:cover;border-radius:8px;background:var(--soft)}.mk .row{margin-top:6px;align-items:center}.mk .row span{margin-right:auto}
+.mk button{min-width:84px;min-height:44px}.mk .good[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--on)}.mk .nogood[aria-pressed=true]{background:var(--badbg);border-color:var(--bad);color:var(--bad)}
 .x{width:40px;padding:0;flex:none;font-size:20px;font-weight:400}
 #say{position:fixed;left:50%;bottom:24px;transform:translate(-50%,8px);background:var(--ink);color:var(--bg);border:0;border-radius:12px;padding:12px 18px;width:max-content;max-width:min(560px,92vw);opacity:0;pointer-events:none;transition:.2s;margin:0;inset-block-start:auto}
 #say.on{opacity:1;transform:translate(-50%,0)}
@@ -149,11 +151,11 @@ function say(t) {
   if (s.showPopover) { if (s.matches(":popover-open")) s.hidePopover(); s.showPopover(); }     // on top of an open video too
   requestAnimationFrame(() => s.classList.add("on")); clearTimeout(say.t); say.t = setTimeout(() => s.classList.remove("on"), 5000);
 }
-async function act(action, more = {}) {
+async function act(action, more = {}, quiet) {
   let ok = false;
   try {
     const r = await fetch("/cartoons/action", {method: "POST", headers: {"Content-Type": "application/json", "X-Jarvis-Token": S.token}, body: JSON.stringify({action, ...more})});
-    const a = await r.json(); ok = a.ok; say(a.message);
+    const a = await r.json(); ok = a.ok; if (!quiet || !ok) say(a.message);
   } catch { say("Jarvis isn't answering. Is he running?"); }
   await load(true);
   return ok;
@@ -287,6 +289,13 @@ function drawDialog() {
       v.look || v.judge ? el("div", {cls: "sec"}, el("h3", {}, "Scores"), el("dl", {cls: "num"}, v.judge ? [el("dt", {}, "Script"), el("dd", {}, v.judge.average + "/10")] : null, v.look ? [el("dt", {}, "Finished video"), el("dd", {}, v.look.score + "/10")] : null)) : null,
       v.report ? el("div", {cls: "sec"}, el("h3", {}, "Picture check"), el("p", {cls: "any"}, v.report.told), v.report.shots.length ? el("details", {"data-k": "report"}, el("summary", {}, `What it noticed, shot by shot (${v.report.shots.length})`),
         v.report.shots.map(s => el("div", {cls: "sc"}, el("p", {cls: "any"}, `Shot ${s.shot}: ${s.words}`), el("p", {cls: "sm any " + (s.ok ? "mute" : "warn")}, cap(s.wrong))))) : null) : null,
+      v.marking && v.here ? el("div", {cls: "sec"}, el("h3", {}, "Your marks"), el("p", {cls: "any"}, v.marking.told || "Mark each shot good or bad, the way you see it. I compare it with Jarvis's own check, so we learn whether his count matches your eye."),
+        el("details", {"data-k": "marks"}, el("summary", {}, `Mark the shots (${Object.keys(v.marking.marks).length} of ${v.marking.shots} done)`),
+          Array.from({length: v.marking.shots}, (_, i) => { const n = i + 1, m = v.marking.marks[n]; return el("div", {cls: "mk"},
+            el("img", {src: `/cartoons/shot/${v.id}/${n}`, alt: `Shot ${n}: its start, middle and end`, loading: "lazy"}),
+            el("div", {cls: "row"}, el("span", {cls: "mute sm num"}, `Shot ${n}`),
+              el("button", {cls: "good", "aria-pressed": String(m === true), "aria-label": `Shot ${n} is good`, on: () => act("mark", {video: v.id, shot: n, good: m === true ? null : true}, true)}, "Good"),
+              el("button", {cls: "nogood", "aria-pressed": String(m === false), "aria-label": `Shot ${n} is bad`, on: () => act("mark", {video: v.id, shot: n, good: m === false ? null : false}, true)}, "Bad"))); }))) : null,
       v.script ? [el("div", {cls: "sec"}, el("h3", {}, "Caption"), el("p", {cls: "any"}, v.script.caption)),
         el("div", {cls: "sec"}, el("h3", {}, "Script"), v.script.scenes.map(s => el("div", {cls: "sc"}, el("p", {}, s.say))))] : null))]);
 }
@@ -342,7 +351,7 @@ function blueprint(p) {
     el("button", {on: () => { target = p.id; $("file").click(); }}, "Add another TikTok to learn from")));
 }
 function settings() {
-  const f = {videos_per_day: ["Videos a day, at most", 0, 3], claude_per_day: ["Claude calls a day, at most", 0, 185], min_seconds: ["Shortest video, in seconds", 10, 180], max_seconds: ["Longest video, in seconds", 15, 180]}, box = {};
+  const f = {videos_per_day: ["Videos a day, at most", 0, 3], claude_per_day: ["Claude calls a day, at most", 0, 185], min_seconds: ["Shortest video, in seconds", 10, 180], max_seconds: ["Longest video, in seconds", 15, 180], short_seconds: ["Short cartoons: seconds at most (0 = the usual length)", 0, 90]}, box = {};
   return [el("section", {}, el("h2", {style: "margin-bottom:16px"}, "Settings"), el("div", {cls: "set"},
       Object.entries(f).map(([k, [t, min, max]]) => el("label", {}, t, box[k] = el("input", {type: "number", min, max, value: S.options[k]}))),
       el("button", {cls: "p", on: () => act("options", {options: Object.fromEntries(Object.entries(box).filter(([, e]) => e.value !== "").map(([k, e]) => [k, +e.value]))})}, "Save"))),
