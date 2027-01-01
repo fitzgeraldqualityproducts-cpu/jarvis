@@ -238,6 +238,10 @@ def _roar(S, who, shot):
             q["at"] = [round(x + k * 1.3, 3), *q["at"][1:]]
             other = S.at(w) if other and k * (other[0] - x) > 0 else other
             S.see.append((q["at"][0], q["at"][1], 1.75))
+            for v, o in S.cast.items():                             # and whoever stood behind them makes room too: two of them were inside each other (cartoon 37, shot 13)
+                if v not in (who, w) and not {"root", "seat", "ride"} & set(o.get("beats") or {}) and abs(o["at"][0] - q["at"][0]) < .85 and k * (o["at"][0] - x) > 0:
+                    o["at"] = [round(q["at"][0] + k * .85, 3), *o["at"][1:]]
+                    S.see.append((o["at"][0] + k * .3, o["at"][1], 1.75))
     room = .22 if not other or abs(other[0] - x) > 1.0 else 0
     if other and FACE_TO_FACE.search(deed):                         # nose to nose, as far as the box between them lets them (scoreboard 10, cartoon 37, shot 15)
         room = max(room, round(abs(other[0] - x) - (.86 if c.get("holds") == {} else .62), 3))

@@ -1404,10 +1404,18 @@ def _order(shot, place, night, seconds, out, seed=0):
         angle = max(-18, min(18, shot["view"])) if view == "wide" else shot["view"]
     if fix.get("turn") and view in ("medium", "close", "low", "two", "wide", "face"):      # past whatever stood in between
         angle = fix["turn"]
+    along = None
     move, goer = cam["move"], next((c for c in cast if _goes(c["does"]) and focus == c["who"]), None)
     if goer and view in ("medium", "close", "low", "face", "high"):
         move = "track"                                              # beside them all the way
         goer["far"] = 1
+        for c in cast:                                              # who runs along with them keeps up
+            if c is not goer and _goes(c["does"]):
+                c["far"] = 1
+    elif move == "track" and view in ("wide", "two") and place == "street" and len(cast) > 1 and all(_goes(c["does"]) and c.get("turn", 0) * cast[0].get("turn", 0) > 0 for c in cast):
+        along = next((c["who"] for c in cast if c["who"] == cam.get("on")), cast[0]["who"])      # all of them run down the street: the camera goes along, or the first one is out of the picture after a second (exam, 2026-12-31, cartoon 37, shot 22)
+        for c in cast:
+            c["far"] = 1
     elif move == "track" or move == "slide" and any(_goes(c["does"]) for c in cast):
         move = "still" if any(_goes(c["does"]) for c in cast) else "push"      # or they'd leave the picture
     to = None
@@ -1437,7 +1445,7 @@ def _order(shot, place, night, seconds, out, seed=0):
     level = next((p.get("z", 0) for p in cast if p["who"] == focus), 0) if isinstance(focus, str) else cast[0].get("z", 0) if cast and view in ("two", "wide", "high", "down", "medium") else 0
     back = round(back * fix.get("back", 1), 3)
     out = {**({q: True for q in ("lawn", "door_open") if shot.get(q) and place == "street"}), "set": place, "night": night, "seconds": seconds, "out": str(out), "cast": cast, "props": props, "seed": seed,
-           "camera": {"shot": view, "move": move, "on": focus, "angle": angle, "back": back, "side": round(side + fix.get("slide", 0), 3), "past": past, "to": to, "level": level,
+           "camera": {**({"along": along} if along else {}), "shot": view, "move": move, "on": focus, "angle": angle, "back": back, "side": round(side + fix.get("slide", 0), 3), "past": past, "to": to, "level": level,
                       "hand": .005 if shot.get("feel") in ("panic", "suspense") and move in ("push", "still", "pan") and view in ("medium", "close", "low", "two", "face") else 0,
                       "over": round(.36 * heap + .55, 3) if heap else 0,
                       "up": .5 if view == "high" and isinstance(focus, list) else .45 if view == "wide" and any(p["does"] == "raise" and "sign" in p.get("holds", {}) for p in cast) else 0}}

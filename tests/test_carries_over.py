@@ -278,3 +278,18 @@ def test_gus_in_a_doorway_and_a_hand_on_the_door_stay_as_they_were():
     assert not any(a.get("at_home") for a in x["action"])
     x, _ = _home("she holds the door open", "holds the door open", "The old lady stands in her open doorway.", [person("neighbor", "middle"), person("gus", "left")], "neighbor", touch="her hand on the open door")
     assert not any(a.get("at_home") for a in x["action"])
+
+
+def test_when_all_run_down_the_street_the_camera_runs_along():
+    runs = [person("gus", "right", "run", faces="right"), person("neighbor", "middle", "run", faces="right"), person("mailman", "left", "run", faces="right")]
+    x, = carry(shot("so you run there,", runs, "runs down the street", doer="gus", acts=[]), place="street")
+    o = drawn(dict(x, camera=dict(x["camera"], shot="wide", move="track", on="gus")), "street")
+    assert o["camera"]["move"] == "track" and o["camera"]["along"] == "gus" and all(c.get("far") for c in o["cast"])
+    o = drawn(dict(x, cast=[dict(c, does="stand") if c["who"] == "neighbor" else c for c in x["cast"]], camera=dict(x["camera"], shot="wide", move="track", on="gus")), "street")
+    assert o["camera"]["move"] != "track"                           # she'd be left behind
+
+
+def test_who_gets_screamed_at_isnt_pushed_into_who_stands_behind_him():
+    x, = carry(shot("Tomorrow there's no kitchen,", [person("gus", "right", holds="parcel"), person("mailman", "middle", "startle"), person("neighbor", "left", "fret")], "screams into the mailman's face", doer="gus", acts=[]), place="street")
+    o = drawn(x, "street")
+    assert abs(who(o, "mailman")["at"][0] - who(o, "neighbor")["at"][0]) > .75

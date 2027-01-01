@@ -4439,7 +4439,7 @@ def camera(spec, people, n, W, H):
         end = pos.copy()
     elif move == "slide":
         end = pos + Vector((.35, 0, 0))
-    runner = people.get(on) if isinstance(on, str) else None
+    runner = people.get(spec.get("along") or on) if spec.get("along") or isinstance(on, str) else None
     if move in ("track", "pan", "tilt", "arc") or spec.get("hand"):
         frames, home = max(2, round(n * fps())), getattr(runner, "home", None) or (base.x, base.y)
         to = spec.get("to")
