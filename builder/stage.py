@@ -889,7 +889,7 @@ def _acted_order(shot, place, night, seconds, out, seed=0):
             if not c.get("beats"):
                 c["at"], c["turn"] = [round(x - .82 - .62 * i, 3), -.05], 34
         made["camera"].update(shot="two", on=[round(x - .2 - .3 * (len(made["cast"]) - 1), 3), 0, 1.0], angle=-6, back=.9)
-        _all_of_them(made)
+        all_of_them(made)
     if inside and (made.get("wall") or {}).get("kind") == "door":
         x = made["wall"]["x"]
         made["props"] += [{"kind": "smoke", "at": [round(x + 1.0, 3), .84, 1.5], "size": .8, "seed": 1, "color": "#4a4a4a", "start": 0}]
@@ -897,7 +897,7 @@ def _acted_order(shot, place, night, seconds, out, seed=0):
             if not {"root", "seat"} & set(c.get("beats") or {}):
                 c["at"], c["turn"] = [round(x - .72 - .62 * i, 3), .1], 62
         made["camera"].update(shot="two", on=[round(x - .3 - .3 * (len(made["cast"]) - 1), 3), .1, 1.0], angle=-8, back=.82)
-        _all_of_them(made)
+        all_of_them(made)
     own, kinds = learned("thing"), {o["kind"] for o in made.get("objects") or []}
     mine = {k: own[k] for k in own if k in kinds}
     if mine:                                                        # a learned thing that takes part in an action needs its recipe too
@@ -906,7 +906,7 @@ def _acted_order(shot, place, night, seconds, out, seed=0):
     return _out_of_the_truck(_smoke_behind(_walks_in(_arm_at(made, shot), shot, seconds)), place)
 
 
-def _all_of_them(made):
+def all_of_them(made):
     """Two or more before a window or a door: the camera goes back until all of them are in it. The mailman he screamed at was an arm and a leg at the edge (scoreboard 12, cartoon 37, shot 18)."""
     at = lambda c: (c.get("beats") or {}).get("root") or [[0, *c["at"]]]      # noqa: E731
     xs = [r[1] for c in made["cast"] for r in (at(c)[0], at(c)[-1])]

@@ -439,16 +439,27 @@ SNAP = re.compile(r"\b(?:snap|break|broke|rip|tear|tore)\w*", re.I)
 ON_IT = re.compile(r"\b(?:on|onto|in|into) (?:the|your|his|her|my|gus's) (couch|sofa|bathtub|tub|toilet)\b", re.I)
 
 
-LIES_THERE = re.compile(r"^(?:his|her|the \w+'s|\w+'s) (?:whole |big )?body (?:\w+ ){0,2}on (?:the|his|her|your|gus's) (?:couch|sofa)\b", re.I)
+LIES_THERE = re.compile(r"^(?:his|her|the \w+'s|\w+'s) (?:whole |big )?body (?!(?:\w+ )?(?:sit|seat|slump|perch))(?:\w+ ){0,2}on (?:it|(?:the|his|her|your|gus's) (?:couch|sofa))\b|,? (?:his|her) (?:whole |big )?body lying on (?:it|the couch|the sofa)\b", re.I)      # "his body sitting on the couch" laid him flat for three shots (scoreboard 12, cartoon 33, shots 13 to 15)
+ONTO_IT = re.compile(r"\b(?:fall|flop|drop|throw|plop|lie|lies|lay|let|sink|collaps|crash|jump|climb|take|stretch)\w*\b[^.]{0,20}\b(?:down|onto|into|on|back|over)\b", re.I)
+
+
+TEETH = re.compile(r"\bteeth\b[^.]{0,30}\b(?:chatter|clack|rattl|click)\w*|\b(?:chatter|clack|rattl)\w* (?:his|her|your) teeth\b|\bshiver\w*[^.]{0,40}\bcouch\b", re.I)
 
 
 def _on_the_couch(x, acts, pose, before):
     """The story has them sit on the couch: they sat on the rug, or stood up for every other sentence (cartoon 33, shots 6 to 14). Adds the seat to acts."""
+    if TEETH.search(f"{x.get('say') or ''} {x.get('deed') or ''}"):      # the couch rattles along with who sits on it: he got up and pushed it with both hands (scoreboard 12, cartoon 33, shot 13)
+        for a in [a for a in acts if a["do"] in ("shake", "push", "pull") and a.get("to") == "couch" and not a.get("kept")]:
+            acts.remove(a)
+            for c in x["cast"]:
+                if c["who"] == a["who"]:
+                    c.update(does="shiver", next=None)
+                    x["chatters"] = c["who"]
     text = ". ".join(str(x.get(k) or "") for k in ("say", "deed", "touch", "shows"))      # each on its own: "eyes on Gus" + "she is sitting on the couch" sat Gus down in her lap (cartoon 70, shots 19 to 21)
     for c in x["cast"]:
         who = c["who"]
-        if who == x.get("doer") and LIES_THERE.search(str(x.get("touch") or "")) and not any(a["who"] == who and a.get("own") is None and a["do"] not in bodies.IN_PLACE for a in acts):
-            acts[:] = [a for a in acts if not (a["who"] == who and a.get("kept"))]      # he took her couch and stood beside it a sentence later (scoreboard 11, cartoon 38, shot 45)
+        if who == x.get("doer") and LIES_THERE.search(str(x.get("touch") or "")) and not any(a["who"] == who and a.get("own") is None and a["do"] not in bodies.IN_PLACE and not (a["do"] in ("lie", "fall onto", "sleep") and a.get("to") == "couch" and not ONTO_IT.search(x.get("deed") or "")) for a in acts):
+            acts[:] = [a for a in acts if not (a["who"] == who and (a.get("kept") or a["do"] in ("lie", "fall onto", "sleep")))]      # he took her couch and stood beside it a sentence later (scoreboard 11, cartoon 38, shot 45)
             acts.insert(0, {"who": who, "do": "lie", "what": None, "to": "couch", "with": None, "ends": "", "text": "", "word": "", "kept": True, "by": None})
             pose[who] = {"who": who, "do": "lie", "what": None, "to": "couch", "with": None, "ends": "", "text": "", "word": ""}
             continue
@@ -3773,6 +3784,11 @@ def _camera(S, order, shot, acts, place):
     if not pts:                                                     # only things left from before: the planned camera, on the people
         if S.wall and cam["shot"] in ("wide", "far", "high", "top"):
             cam.update(shot="medium", angle=max(-12, min(12, cam["angle"])))
+        from builder import stage
+        if S.wall and len(S.cast) > 1 and isinstance(cam.get("on"), (list, tuple)) and cam["shot"] in ("medium", "two"):      # all of them, and not two halves of a body (scoreboard 12, cartoon 37, shot 19)
+            cam.update(shot="two", move="push" if cam["move"] == "pan" else cam["move"], to=None, back=.9)
+            cam["on"] = [cam["on"][0], cam["on"][1], 1.0]
+            stage.all_of_them(order)
         return
     for who, c in S.cast.items():                                   # whoever walks into it is seen coming, from just inside the picture's edge
         rows = (c.get("beats") or {}).get("root") or []
