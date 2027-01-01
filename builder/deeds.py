@@ -58,12 +58,17 @@ def lost(x):
     return ""
 
 
+def _there(x):
+    """Is the one who does it in this shot's picture at all? A shot with nobody, or without them, never shows their deed, not even as the second shot of its beat (story 37: "to see the smoke," with an empty cast)."""
+    return any(isinstance(c, dict) and c.get("who") == x.get("doer") for c in x.get("cast") or [])
+
+
 def flagged(script, most=8):
     """{shot number from 1: what its plan lacks} for the shots whose plan can't show their deed, the big ones first. For one more try at just those shots."""
     if not on():
         return {}
     shots = [x for s in script.get("scenes") or [] for x in s.get("shots") or []]
-    rows = [(n, x, why) for n, x in enumerate(shots, 1) if (why := lost(x)) and not (n > 1 and (shots[n - 2].get("deed") or "") == (x.get("deed") or "") and not lost(shots[n - 2]))]
+    rows = [(n, x, why) for n, x in enumerate(shots, 1) if (why := lost(x)) and not (_there(x) and n > 1 and (shots[n - 2].get("deed") or "") == (x.get("deed") or "") and not lost(shots[n - 2]))]
     return {n: f"The plan doesn't perform it. {why}" for n, x, why in sorted(rows, key=lambda r: (not r[1].get("big"), r[0]))[:most]}
 
 
@@ -92,7 +97,7 @@ def of(x, place, before=None):
     have, out, label = _does(x), [], f"shot \"{x['say'][:40]}\" has to show: {deed[:110]}."
     if before is not None and (before.get("deed") or "") == deed and not have and _does(before):
         return [f"{label} The shot before shows the same and has the action; this one has none. Give it the action that is the second half of it or its result, or cut these words as one shot"]
-    if lost(x) and not (before is not None and (before.get("deed") or "") == deed and not lost(before)):      # the second shot of a beat may show what it led to
+    if lost(x) and not (_there(x) and before is not None and (before.get("deed") or "") == deed and not lost(before)):      # the second shot of a beat may show what it led to, with the one who did it
         return [f"shot \"{x['say'][:40]}\": {lost(x)}"]
     plain = STATE.sub(" ", deed)
     try:
