@@ -283,6 +283,8 @@ def notice_big(S, shot):
         return
     if any(e["do"] in ("held", "worn") for e in o["events"]) or any(a.get("to") in ("door", "window") for a in shot.get("action") or []):
         return
+    if S.wall["kind"] == "door":                                    # on a door it never grows wider than the door, and as big as in the shot before (cartoon 77, shots 13 to 19; acted._on_the_door)
+        return
     x = S.wall["x"]
     o["size"], o["at"] = 2.4, [x, o["at"][1], 1.42]
     folk = sorted(S.cast, key=lambda w: S.at(w)[0])

@@ -218,7 +218,7 @@ def _thing(t, spots):
             "color": color if re.fullmatch(r"#[0-9a-fA-F]{6}", color) else "", "enters": _pick(t.get("enters"), ENTERS, "")}
 
 
-BRIDE = re.compile(r"\b(?:brides?|veil|altar|vows|wedding(?! ring| invit| cake| photo| pic))\b", re.I)
+BRIDE = re.compile(r"\b(?:brides?|veil|altar|vows|wedding(?! ring| invit| cake| photo| pic| paper| licen| certificate| form| contract| gift| present| video))\b", re.I)
 
 
 def _still_asleep(x, place, asleep):
@@ -262,14 +262,18 @@ ON_THEM = re.compile(r"\bwear(?:s|ing)?\b|\bon (?:your|his|her|the)(?: \w+)? (?:
 def _evening(scenes):
     """The same scenes, where a home stays dark once night has come, until the words say it's another day. In cartoon 28 the sun shone through the window between two shots of one evening.
     The first scene doesn't count (it can be a look ahead), and work isn't home."""
-    out, dark = [], False
+    from builder import lasting
+    out, dark, up = [], False, False
     for i, s in enumerate(scenes):
         said = " ".join(x.get("say") or "" for x in s["shots"])
         if aside(s):
             out.append(s)
             continue
-        if LATER.search(said):
+        up = not s.get("night") and bool(lasting.SUN_UP.search(said)) or up and not lasting.EVENING.search(said)
+        if LATER.search(said) or up and not s.get("night"):
             dark = bool(s.get("night"))
+        elif up:                                                    # a look back at the night before doesn't put the sun out again (cartoon 77, shots 35 to 42)
+            pass
         elif s.get("night"):
             dark = dark or i > 0 and s["place"] != "basement"     # it's dark down there at noon as well: he came up and it was night (cartoon 73, shot 30)
         elif dark and HOMES.search(s["place"]):
@@ -832,6 +836,13 @@ def order(shot, place, night, seconds, out, seed=0):
         made["without"] = sorted({*(made.get("without") or []), *(k for k in hauling.ROOM_THINGS if k not in kept)})
     if shot.get("gone"):                                            # he carried it away a moment ago
         made["without"] = sorted({*(made.get("without") or []), *shot["gone"]})
+    if shot.get("dawn"):                                            # the sun is coming up outside (lasting.daybreak)
+        made["dawn"] = True
+        c = next((c for c in made["cast"] if c["who"] == shot.get("doer")), None) if shot.get("to_window") and not made.get("wall") else None
+        if c and not c.get("beats"):                                # beside the window, half turned to it
+            c.update(at=[-.8, .1], turn=58, does="stand", looks=[[0, "camera"], [.3, [1.5, 3.0, 1.75]]])
+            made["camera"].update(shot="medium", on=[.15, .9, 1.45], angle=0, back=1.5)
+    _at_the_counter(made, shot)
     if shot.get("road_cone"):
         made["road_cone"] = True
     if shot.get("party") and any(p["kind"] == "crowd" for p in made["props"]):
@@ -845,6 +856,21 @@ def order(shot, place, night, seconds, out, seed=0):
     if place == "living_room" and not made.get("wall"):
         _off_the_furniture(made)
     return made
+
+
+def _at_the_counter(made, shot):
+    """Who yells at the toaster stands right at it: she yelled into the room, and it was a spot behind her (cartoon 77, shot 18)."""
+    if made.get("set") != "kitchen" or made.get("wall") or len(made["cast"]) != 1 or shot.get("action"):
+        return
+    c, deed = made["cast"][0], f"{shot.get('deed') or ''}. {shot.get('shows') or ''}"
+    p = next((p for p in made["props"] if p["at"][1] > 1.2 and .7 < p["at"][2] < 1.3 and re.search(rf"\b(?:at|toward\w*|facing|faces|over) (?:the |his |her )?(?:\w+ )?{re.escape(p['kind'])}\b", deed, re.I)), None)
+    if not p or {"root", "seat", "ride"} & set(c.get("beats") or {}) or c["does"] in (*GOES, *LYING, "fall", "trip"):
+        return
+    p["at"][0] = round(max(-.9, min(.6, p["at"][0])), 3)
+    x, y, z = p["at"]
+    c.update(at=[round(x - .72, 3), 1.0], turn=74, looks=[[0, [x, y, z + .15]]])
+    p["start"] = 0
+    made["camera"].update(shot="medium", on=[round(x - .25, 3), 1.15, 1.2], angle=0, back=1.25, move="still")
 
 
 def _off_the_furniture(made):
@@ -1276,6 +1302,8 @@ def _order(shot, place, night, seconds, out, seed=0):
         if view == "medium" and any(p["who"] == focus for p in up_there):
             cam = dict(cam, tight=True)
     if view == "shoulder" and len(cast) > 1 and any(p["who"] == focus and p["does"] in ("kneel", "beg") for p in cast):      # past somebody who stands, down at somebody on their knees: a back as big as a wall (scoreboard 4, cartoon 37, shot 34)
+        view = "two"
+    if view == "shoulder" and any(p["who"] != focus and {"paper", "notice", "sign"} & set(p.get("holds") or {}) for p in cast):      # the blank back of his page was the biggest thing in the picture (cartoon 77, shot 36)
         view = "two"
     if view == "shoulder":                                          # two people who face each other, or it's just a close look
         b = next((p for p in cast if p["who"] == focus), cast[-1] if cast else None)

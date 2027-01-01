@@ -7,7 +7,7 @@ import re
 
 from builder import acted, action, aimed, perform
 
-POINTS = re.compile(r"\bpoint(?:s|ing)?\b|\b(?:jabs?|jerks?|thrusts?) (?:a|an|his|her|their|your|one) (?:\w+ )?(?:finger|thumb|arm)\b|\bthumb (?:over|toward)|\b(?:sweeps?|flings?|throws?|shoots?|swings?) (?:\w+ ){0,3}arms? (?:\w+ ){0,3}(?:out|at|toward|to)\b|\bpresent(?:s|ing)? (?:the|an?|somebody|someone|nobody)\b", re.I)
+POINTS = re.compile(r"\bpoint(?:s|ing)?\b|\b(?:jabs?|jerks?|thrusts?) (?:a|an|his|her|their|your|one) (?:\w+ )?(?:finger|thumb|arm)\b|\bthumb (?:over|toward)|\b(?!throws? both (?:his |her )?arms up|flings? both (?:his |her )?arms up)(?:sweeps?|flings?|throws?|shoots?|swings?) (?:\w+ ){0,3}arms? (?:\w+ ){0,3}(?:out|at|toward|to)\b|\bpresent(?:s|ing)? (?:the|an?|somebody|someone|nobody)\b", re.I)
 BECKONS = re.compile(r"\bbeckon\w*|\bwav(?:es?|ing) (?:\S+ ){0,3}(?:in|over|closer|inside)\b|\bcalls? (?:\S+ ){1,3}(?:in|over)\b", re.I)
 DOORWAY = re.compile(r"\bdoor(?:way|frame| hole)?\b|\boutside\b", re.I)
 GENTLE = ("tap", "feel", "hit", "push", "poke", "touch", "pat", "slap", "knock on", "lean on", "hug", "shake", "press", "stroke", "rub")      # what the plan writes for a gesture
@@ -136,6 +136,10 @@ def before_it(world, s):
     if not any(x.get("when") == "earlier" for x in s["shots"]):
         return
     used = {("door" if action.BROKEN_DOOR.search(str(k)) else k) for x in s["shots"] for a in x.get("action") or [] for k in (a.get("what"), a.get("to")) if k}
+    for k in [k for k, w in world.items() if w.get("on") == "door" and k in ("paper", "notice") and k not in used]:      # and nobody had taped a note to it yet (cartoon 77, shot 16)
+        world.pop(k)
+    if "door" in world:
+        world["door"].pop("under", None)
     for k in used | {"door"}:                                        # nobody remembers a day on which the door was broken already (story 68, shot 38)
         if (world.get(k) or {}).get("state") in ("broken", "loose", "tipped"):
             world[k].update(state="whole", open=0)

@@ -470,13 +470,19 @@ def _on_the_couch(x, acts, pose, before):
                 if c["who"] == a["who"]:
                     c.update(does="shiver", next=None)
                     x["chatters"] = c["who"]
-    text = ". ".join(str(x.get(k) or "") for k in ("say", "deed", "touch", "shows"))      # each on its own: "eyes on Gus" + "she is sitting on the couch" sat Gus down in her lap (cartoon 70, shots 19 to 21)
+    text = re.sub(r",? who\b(?: (?:is|still|now))? (?=sit|sat)", ". He ", ". ".join(str(x.get(k) or "") for k in ("say", "deed", "touch", "shows")))      # "in front of Gus, who sits on the couch" put her down there too, into him (cartoon 77, shots 6 and 7)
+    # each on its own: "eyes on Gus" + "she is sitting on the couch" sat Gus down in her lap (cartoon 70, shots 19 to 21)
     for c in x["cast"]:
         who = c["who"]
         if who == x.get("doer") and LIES_THERE.search(str(x.get("touch") or "")) and not any(a["who"] == who and a.get("own") is None and a["do"] not in bodies.IN_PLACE and not (a["do"] in ("lie", "fall onto", "sleep") and a.get("to") == "couch" and not ONTO_IT.search(x.get("deed") or "")) for a in acts):
             acts[:] = [a for a in acts if not (a["who"] == who and (a.get("kept") or a["do"] in ("lie", "fall onto", "sleep")))]      # he took her couch and stood beside it a sentence later (scoreboard 11, cartoon 38, shot 45)
             acts.insert(0, {"who": who, "do": "lie", "what": None, "to": "couch", "with": None, "ends": "", "text": "", "word": "", "kept": True, "by": None})
             pose[who] = {"who": who, "do": "lie", "what": None, "to": "couch", "with": None, "ends": "", "text": "", "word": ""}
+            continue
+        if c["does"] == "sleep" and (pose.get(who) or {}).get("to") != "couch" and re.search(rf"\b{who}\b[^.,]{{0,12}}\b(?:sits?|sitting|slumped|sat)\b[^.]{{0,20}}\bon (?:the|his|her|your|gus's) (?:couch|sofa)\b", str(x.get("touch") or ""), re.I) \
+                and not any(a["who"] == who and not a.get("kept") for a in acts):      # dozed off where he sat: laid flat he hung in the air in front of it, for four shots (cartoon 77)
+            acts.insert(0, {"who": who, "do": "sit", "what": None, "to": "couch", "with": None, "ends": "", "text": "", "word": "", "kept": True, "by": None})
+            pose[who] = {"who": who, "do": "sit", "what": None, "to": "couch", "with": None, "ends": "", "text": "", "word": ""}
             continue
         if c["does"] == "sleep" and (pose.get(who) or {}).get("to") != "couch" and not any(a["who"] == who for a in acts) and re.search(rf"\b{who}\b[^.]{{0,20}}\b(?:lies|lying|asleep|sleeps|sprawled|stretched)\b[^.]{{0,20}}\bon (?:the|his|her|your|gus's) (?:couch|sofa)\b|\bon (?:the|his|her|your|gus's) (?:couch|sofa)\b", text, re.I):
             acts.insert(0, {"who": who, "do": "lie", "what": None, "to": "couch", "with": None, "ends": "", "text": "", "word": "", "kept": True, "by": None})      # her grown son lay on the bare floor (scoreboard 4, cartoon 38, shot 6)
@@ -487,6 +493,32 @@ def _on_the_couch(x, acts, pose, before):
         if re.search(rf"\b{who}\b[^.]{{0,40}}?\b(?:sits?|sitting|sat)\b[^.]{{0,30}}\bon the (?:couch|sofa)\b|\b{who} sitting on the (?:couch|sofa)\b", text, re.I) or c["does"] == "sit" and (who in before or not any(a["who"] == who for a in acts)) and not re.search((rf"\b{who}\b[^.,]{{0,40}}" if who in before else "") + r"\b(?:on|in|onto|against|under) (?:the|his|her|your|an?) (?:\w+ )?(?:floor|ground|rug|carpet|chair|armchair|stool|table|box|boxes|toilet|bed|lap)\b", text, re.I) and not any(relations.seat(t["kind"]) for t in x["things"]):
             acts.insert(0, {"who": who, "do": "sit", "what": None, "to": "couch", "with": None, "ends": "", "text": "", "word": "", "kept": True, "by": None})
             pose[who] = {"who": who, "do": "sit", "what": None, "to": "couch", "with": None, "ends": "", "text": "", "word": ""}
+
+
+WHICH_DOOR = re.compile(r"\b(front|back|bedroom|bathroom|kitchen|basement|cellar|closet|garage|office|entrance)(?:'s)? door\b", re.I)
+
+
+def _which_door(world, doors, x, place):
+    """A room has more than one door. "The front door" opens without his notes on it, and they still hang on the bedroom door when that one is the picture again: it was one door for both, so she came in
+    through the bedroom he was talking to (cartoon 77, shots 32 and 35)."""
+    named = {m.lower() for m in WHICH_DOOR.findall(" ".join(str(x.get(k) or "") for k in ("say", "deed", "touch")))}
+    old, new = doors.get(place), next(iter(named)) if len(named) == 1 else None
+    if (new or old) not in (None, "front", "back", "entrance"):
+        x = dict(x, inner_door=True)                                # the red one is the front door, from the street as well
+    if not new or new == old:
+        return x
+    doors[place] = new
+    if old is None:
+        return x
+    here = {k: w for k, w in world.items() if w["place"] == place and (k == "door" or w.get("on") == "door")}
+    doors[place, old] = here
+    for k in here:
+        world.pop(k)
+    back = doors.pop((place, new), None)
+    if back is None and "door" in here:
+        back = {"door": {k: v for k, v in dict(here["door"], state="whole", open=0).items() if k != "under"}}
+    world.update(back or {})
+    return x
 
 
 BLANK = re.compile(r"\b(?:blank|empty|clean|fresh) (?:sheet|page|paper|piece of paper|letter)\b", re.I)
@@ -673,6 +705,7 @@ def carry(scenes):
     from builder import acted, aimed, blocked, carryon, events, gestures, goeson, hauling, having, holdopen, labels, lasting, meals, openhand, stays
     prior = last = None
     world, out, pose, scenes, wears = {}, [], {}, _two_of_them(scenes), {}
+    doors = {}                                                      # which door of a room the last shot was about
     couched = set()                                                 # who has sat on the couch in this story
     packed = {}                                                    # who is in the boxes up to the neck, and where
     bent, snug = {}, set()                                          # who can't stand upright any more, and who is wound up so tight that the arms are in it
@@ -698,6 +731,7 @@ def carry(scenes):
         prior = prior if last == place else None                   # the shot before, when it was in here
         last = place
         for i, x in enumerate(s["shots"]):
+            x = _which_door(world, doors, x, place)
             relations.now_on(world, x.get("tv"))
             labels.back_on(x, world, place)
             x = relations.one_box(relations.one_of_each(relations.dressed(x, wears), world), world)
@@ -813,6 +847,11 @@ def carry(scenes):
                     c["holds"] = None                               # they take it from the other one now
                 elif c["holds"] == "pizza slice" and not w and not any(a.get("what") == "pizza slice" and a["do"] in ("pick up", "give") for a in acts):
                     _entry(world, "pizza slice", place, held=c["who"])
+            if world.get("paper", {}).get("on") == "door" and "paper" not in touched and world.get("door") and any(c["holds"] == "paper" for c in cast):      # another page: the one on the door stays there (cartoon 77, shots 29 to 35)
+                if any(c["holds"] == "paper" and (c.get("text") or "").strip() not in ("", world["paper"].get("text")) for c in cast):
+                    world["door"]["under"] = world.pop("paper").get("text") or ""
+                    c = next(c for c in cast if c["holds"] == "paper")
+                    _entry(world, "paper", place, held=c["who"], text=c.get("text") or "")
             for c in cast:                                         # the page he carried has words now that he shows it
                 w = world.get(c["holds"])
                 if w and c["holds"] in ("paper", "notice") and c.get("text") and (w.get("held") in (None, c["who"]) or w["held"] not in here and labels.words(c["text"]) != labels.words(w.get("text"))):
@@ -933,6 +972,8 @@ def carry(scenes):
                         show.append(w)
             for w in [w for w in show if w.get("on") in WALLED and w["on"] in before and before[w["on"]] not in show]:
                 show.append(before[w["on"]])                       # the door it hangs on
+            if before.get("door") in show:                          # and what hangs on the door is there whenever the door is: his two notes came and went for twenty shots (cartoon 77)
+                show += [w for w in before.values() if w.get("on") == "door" and w["place"] == place and w.get("state") != "broken" and w not in show]
             for w in world.values():
                 w.pop("new", None)
             for kind, (color, state) in (x.get("tint") or {}).items():
@@ -1505,7 +1546,7 @@ def direct(order, shot, seconds, spots, place):
         at_door = any(a["do"] == "push" and not a.get("kept") and a.get("to") in _everybody() for a in acts)
     if at_door and not on_wall:
         on_wall = "door"
-    if not on_wall and shot.get("hugs_wall") and relations.inside(place):
+    if not on_wall and (shot.get("hugs_wall") or shot.get("ear_on")) and relations.inside(place):
         on_wall, names = "wall", names | {"wall"}
     if not on_wall and relations.inside(place) and any(shot.get(k) for k in ("walled", "locked", "banged")):
         on_wall = "door"
@@ -1542,6 +1583,8 @@ def direct(order, shot, seconds, spots, place):
                   **({"down": True} if on_wall == "door" and any(w["kind"] == "door" and w.get("state") == "broken" for w in world) else {"loose": True} if on_wall == "door" and any(w["kind"] == "door" and w.get("state") == "loose" for w in world) else {})}
         if porch:
             S.wall["porch"] = True
+        if on_wall == "door" and shot.get("inner_door") and place != "street":
+            S.wall["inner"] = True
         for c in order["cast"]:
             c["at"] = [round(max(-1.15, min(1.15, c["at"][0])), 3), round(min(.3, c["at"][1]), 3)]
         gone = [a for a in acts if a.get("kept") and a["do"] in ("sit", "lie") and a.get("to") in ("couch", "table") and a["to"] not in S.objects and place == "living_room"]
@@ -1678,6 +1721,9 @@ def direct(order, shot, seconds, spots, place):
             c["does"] = "walk" if _walks(c["was"]) and c["was"] not in ("run", "sneak") else c["was"]
             if c.get("was_next"):
                 c["next"] = c.pop("was_next")
+        elif c.get("was") == "duck down" and c["does"] == "stand" and who not in doing and b and set(b) <= {"R", "L", "look"}:      # a page in the hand doesn't keep him from ducking (cartoon 77, shot 10)
+            c["does"] = "duck down"
+            c.pop("beats")
     for who, c in S.cast.items():                                   # whoever only watches, watches
         if doing and who not in doing and "beats" not in c and "next" not in c and [q for q in S.contacts if not q.get("end")] and c["does"] in ("stand", "sit", "hips", "hold"):
             at = [q for q in S.contacts if not q.get("end")][-1]
@@ -2198,6 +2244,9 @@ def attach(S, a, t, end, place):
     (x, y, z), half = _surface(S, to, None, place)
     if kind != "notice":
         z = max(z, .6)
+    if to == "door" and kind == "paper" and "notice" in S.objects and S.objects["notice"].get("taped"):
+        from builder import acted
+        z = acted.LOW_NOTE                                          # under the one that hangs there
     hand, t = _ready(S, who, kind, t, end, place, x)
     k = _side(S, who, x)
     plan = fit([("go", .6, .2, True), ("lift", .4, .25, False), ("press", .15, .12, False), ("tape", .75, .3, False), ("off", .35, .2, False)], end - t)
@@ -3039,7 +3088,7 @@ def _told_to_lie(shot, who):
 
 POINTS_AT = re.compile(r"\bpoints?\b", re.I)
 SITS_DOWN = re.compile(r"\b(?:sits?|flops?|drops?|plops?|climbs?|gets?|jumps?) (?:\w+ )?(?:down|onto|into|in) ", re.I)
-UPRIGHT = re.compile(r"\b(?:sits?|shoots?|bolts?|jerks?|springs?) (?:\w+ )?(?:bolt )?(?:upright|up)\b|\bwakes?\b", re.I)
+UPRIGHT = re.compile(r"\b(?:sits?|shoots?|bolts?|jolts?|jerks?|springs?) (?:\w+ )?(?:bolt )?(?:upright|up)\b|\bwakes?\b", re.I)
 SINKS = re.compile(r"\b(?:sinks?|sank|slumps?|slumped|slouch\w*|slides?|slid) (?:\w+ ){0,2}(?:down|back|deep\w*|low\w*)\b", re.I)      # in the seat they sit in already
 
 
@@ -3121,6 +3170,13 @@ def sit(S, a, t, end, place):
             c["then"] = ["scream", round(S.n * .3, 2)]
     if do == "lie" and c.get("was") in ("sleep", "stand", "sit") and "sleep" in (S.shot.get("say") or "").lower():
         b["asleep"] = True
+    elif do == "sit" and c.get("was") == "sleep" and (a.get("kept") or not when):      # the chin on the chest, the eyes shut
+        b["asleep"] = True
+        b["lean"] = [[0, .2], [S.n, .24]]
+    elif do == "sit" and to == "couch" and not when and UPRIGHT.search(str(S.shot.get("deed") or "")) and c.get("was") in ("gasp", "stand", "sit", "startle"):      # slumped first, then bolt upright (cartoon 77, shot 2)
+        go = round(max(.3, S.n * .3), 3)
+        b["lean"] = [[0, .5], [go, .5], [round(go + .14, 3), -.14], [round(go + .34, 3), 0]]
+        c["does"], c["then"] = "stand", ["shocked", go]
     elif (c.get("was") in SEATED or c.get("was") in ("sit", "stand", "hold") and "phone" in (c.get("holds") or {})) and (a.get("kept") or not when):
         c["does"] = {"cheer": "arms up", "victory": "arms up", "gasp": "panic"}.get(c["was"], c["was"]) if c["was"] in SEATED else "type"      # who sits there with a phone looks at it (cartoon 55, shot 5)
         if (c.get("was_next") or [None])[0] in SEATED:

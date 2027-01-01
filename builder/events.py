@@ -16,7 +16,7 @@ INVITES = re.compile(r"\b(?:invit\w*|wav\w* (?:\w+ ){1,3}in|calls? (?:\w+ ){1,3}
 SAGS = re.compile(r"\b(?:floor\w*|floorboards?|boards?)\b[^.]*\b(?:sag\w*|bend\w*|crack\w*|creak\w*|groan\w*|give\w*|holding|hold|split\w*|tremble\w*|shak\w*)\b|\bcracks? (?:\w+ ){0,3}(?:in|across|through|around) the (?:floor|boards)\b", re.I)
 ARM_AROUND = re.compile(r"\barms? (?:\w+ ){0,2}(?:around|round|over) (?:\S+ ){1,2}(?:shoulders?|waist)\b|\bone arm (?:around|round)\b|\barm in arm\b|\barms? around (?:the|his|her|each) \w+\b(?! neck)", re.I)
 OUTWARD = re.compile(r"\b(?:out (?:of|into|onto|through|to) (?:the|your|his|her)|outside|onto the (?:street|porch|sidewalk|lawn)|(?:own|your) (?:\w+ )?(?:front )?door)\b", re.I)
-MARKS = ("palms", "prone", "holds_to", "grabs_head", "gives_all", "kneels_up", "sweeps", "by_face", "looks_over", "roars", "overhead", "squeezed", "invited", "sags", "behind", "leans", "down", "bath", "doorstep", "street_clock", "phone_seen", "points_down", "climbs", "nods", "shakes", "eyes_shut", "shrugs", "comes", "walks_off", "flings", "prays", "gasps", "goes_home", "in_mouth", "walled", "locked", "banged", "cups", "backs", "bursts", "lifts", "shows_page", "winks", "hugs_wall", "dusty", "ceiling_sags", "calls", "buried", "chatters")
+MARKS = ("ear_on", "palms", "prone", "holds_to", "grabs_head", "gives_all", "kneels_up", "sweeps", "by_face", "looks_over", "roars", "overhead", "squeezed", "invited", "sags", "behind", "leans", "down", "bath", "doorstep", "street_clock", "phone_seen", "points_down", "climbs", "nods", "shakes", "eyes_shut", "shrugs", "comes", "walks_off", "flings", "prays", "gasps", "goes_home", "in_mouth", "walled", "locked", "banged", "cups", "backs", "bursts", "lifts", "shows_page", "winks", "hugs_wall", "dusty", "ceiling_sags", "calls", "buried", "chatters")
 PRESENTS = re.compile(r"\b(?:presents?|presenting|gestur\w*|shows? off|points? (?:at|to))\b", re.I)
 AT_ONCE = ("stomp", "jump")      # what the words tell by its name comes first in the shot, not after something else
 
@@ -271,7 +271,7 @@ def held_high(S, shot):
         if kind in ("notice", "paper"):                             # all of it, by its lower edge
             held[0]["off_by"] = [0, -.04, .17]
             x, y = S.at(who)
-            S.see += [(x + n * .85, y, 2.1 * S.h(who))]
+            S.see += [(x + n * .85, y, 2.1 * S.h(who)), (x - n * .5, y, .9)]      # and the whole head beside it: the camera slid over to it and cut the page in two (cartoon 77, shot 38)
 
 
 CLOSES_IN = re.compile(r"\b(?:clos(?:e|es|ing) in|step by step|(?:walk|com|mov|press)\w* (?:\w+ ){0,2}closer|walk\w* in on)\b", re.I)      # they're still coming while we look (scoreboard 12, cartoon 37, shot 30)
