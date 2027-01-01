@@ -160,6 +160,8 @@ def meant(x, place=""):
         me.update(does="stand", next=None)
     elif me and not mine and me.get("holds") and me["does"] == "hold" and HOLDS_HIGH.search(deed) and not _two_hands(me["holds"]):      # up beside the face: the page hung at his side (shot 14)
         me.update(does="raise", next=None)
+    if me and mine and GRABS_HEAD.search(deed) and re.search(r"\bboth\b", f"{deed} {x.get('touch') or ''}") and all(a.get("to") == me["who"] and a.get("part") in ("head", "hair", "face") and a["do"] in ("feel", "rub", "touch", "pat", "scratch", "tap") for a in mine):      # one hand rubbed it (cartoon 74, shots 12 and 13)
+        acts, mine = [a for a in acts if a not in mine], []
     if me and not mine and not me.get("holds") and GRABS_HEAD.search(deed) and me["does"] not in ("sit", "sleep", "fall"):
         more["grabs_head"] = me["who"]
         me.update(does="kneel" if me["does"] == "kneel" else "stand", next=None)
@@ -330,6 +332,7 @@ def after(S, order, shot):
     _phone_first(S, order, shot)
     who_ = shot.get("grabs_head")
     if who_ in S.cast and not {"R", "L", "seat"} & set(S.cast[who_].get("beats") or {}):
+        S.cast[who_]["turn"] = max(-22, min(22, S.cast[who_].get("turn") or 0))      # from the side one hand hid the other, like a salute (cartoon 74, shot 12)
         for s, k in (("R", -1), ("L", 1)):
             S.hand(who_, s, (.08, None), (.34, action._b(k * .25, -.13, 1.66)), (S.n, action._b(k * .24, -.13, 1.68)))
     w, kind, to = shot.get("holds_to") or (None, None, None)

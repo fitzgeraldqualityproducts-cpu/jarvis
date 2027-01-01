@@ -645,6 +645,8 @@ def act(p, does, n, room=1.0, stops=False):
         for s in "LR":
             swing(A[s], 1, [(0, -x[s] * .3), (t0 + .2, -x[s] * 2.3), (t0 + .7, -x[s] * (1.9 if s == "R" else 1.2)), (n + 9.7, -x[s] * (1.9 if s == "R" else 1.2))])
             swing(p.leg[s], 0, [(0, 0), (t0 + .3, -.7 * x[s]), (t0 + .7, -.25 * x[s]), (t0 + 1.0, -.4 * x[s]), (n + 9.7, -.3 * x[s])])
+        if p.spec.get("rests"):                                     # the arm comes down too: it stayed up in the air like a hello (cartoon 74, shots 8 and 22)
+            swing(A["L"], 1, [(t0 + .6, -x["L"] * 1.2), (t0 + .8, -x["L"] * .12), (n + 9.7, -x["L"] * .12)])
         swing(H, 1, [(0, 0), (t0 + .45, .3), (t0 + .7, -.12), (n + 9.7, 0)])
         if p.spec.get("laughs"):                                    # rolling on the floor: both hands on the belly, the legs kick
             a = t0 + .75
@@ -4192,7 +4194,7 @@ def act_out(x, people, paths, n, leaf):
                 bite = m.inverted() @ people[e["mouth"]].mouth.matrix_world.translation
         real = any("mouth" in e for e in events if e["do"] == "bite") or "left" in x
         m = m @ Matrix.Diagonal((*[max(.0001, left)] * 3, 1)) if left < 1 and not real else m
-        m = m @ Matrix.Diagonal((1.22, 1.22, .42, 1)) if x.get("flat") else m      # somebody, or a couch, was on it
+        m = m @ Matrix.Diagonal((1.22, 1.22, .42, 1)) if x.get("squashed") else m      # somebody, or a couch, was on it
         gone = next((e["t"] for e in events if e["do"] == "appear"), 0) > t      # a hole that isn't there before the blow
         m = m @ Matrix.Diagonal((.0001, .0001, .0001, 1)) if gone else m
         taped.append(bool(now.get("tape")) or do == "worn" and now.get("at") != "head")

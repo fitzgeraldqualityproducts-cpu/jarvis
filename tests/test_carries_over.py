@@ -732,7 +732,7 @@ def test_in_a_memory_the_cake_is_whole_and_nobody_has_stains():
 
 def test_a_squashed_cake_is_flat_and_stays_flat():
     a, b = carry(shot("with cake on your head,", [dict(person("gus"), wears="cake")], "looks dazed", "the squashed cake on his head"), shot("and you scream.", [dict(person("gus", does="scream"), wears="cake")], "screams"))
-    assert all(thing(drawn(x, "living_room"), "cake").get("flat") for x in (a, b))
+    assert all(thing(drawn(x, "living_room"), "cake").get("squashed") for x in (a, b))
 
 
 def test_the_bell_taken_down_comes_off_the_wall_into_his_hand(monkeypatch):
@@ -761,3 +761,66 @@ def test_a_bell_in_his_hand_is_pressed_there_and_one_by_the_door_is_rung_there(m
     x, = carry(shot("you were putting a new battery in it,", [person("gus", holds="doorbell")], "presses a battery into the doorbell", "his thumb on the doorbell", acts=press()))
     y, = carry(shot("You ring the bell.", [person("gus")], "presses the doorbell", "his finger on the doorbell", acts=press()))
     assert x["action"][0]["to"] == "doorbell" and not x["action"][0].get("bell") and y["action"][0].get("bell")
+
+
+# ------------------------------------------------------------------------------------------ cartoon 74, "You Passed Dave Twice and You're Already Out of Hellos"
+def abed(say, deed, touch="Gus on the bed", acts=None, place="living_room", who_=None, things=(), **k):
+    return shot(say, who_ or [person("gus")], deed, touch, acts=acts or [{"who": "gus", "do": "sit", "to": "bed"}], things=[{"kind": "bed", "spot": "middle"}, *things], **k)
+
+
+def test_a_bed_somebody_sits_on_isnt_squashed():
+    x, = carry(abed("You sit there.", "sits on the bed"))
+    bed = thing(drawn(x, "living_room"), "bed")
+    assert bed.get("flat") and "squashed" not in bed
+
+
+def test_in_the_bed_he_sits_from_the_start_and_nobody_else_stands_in_it():
+    x, = carry(abed("good morning, Dave,", "waves at the boss from the bed", who_=[person("gus"), person("boss", "right")]))
+    o = drawn(x, "living_room")
+    bed, boss = thing(o, "bed")["at"], who(o, "boss")["at"]
+    assert who(o, "gus")["beats"]["seat"]["t"] == 0 and (abs(boss[0] - bed[0]) > 1.2 or abs(boss[1] - bed[1]) > .8)
+
+
+def test_he_wakes_with_a_jolt():
+    x, = carry(abed("because you wake up at five,", "sits bolt upright in the bed"))
+    lean = who(drawn(x, "living_room"), "gus")["beats"]["lean"]
+    assert lean[0][1] < -1 and lean[-1][1] == 0
+
+
+def test_with_a_pillow_in_his_arms_he_sits_up_in_bed():
+    x, = carry(abed("You hug your pillow,", "hugs the pillow with both arms", "both arms around the pillow", acts=[{"who": "gus", "do": "lie", "to": "bed"}, {"who": "gus", "do": "clutch", "what": "pillow"}]))
+    gus = who(drawn(x, "living_room"), "gus")
+    assert gus["beats"]["seat"]["kind"] == "sit" and not gus.get("bed")
+
+
+def test_a_pillow_is_laid_down_when_the_words_need_his_hands():
+    a, b, c = carry(abed("You hug your pillow,", "hugs the pillow with both arms", "both arms around the pillow", acts=[{"who": "gus", "do": "sit", "to": "bed"}, {"who": "gus", "do": "clutch", "what": "pillow"}]),
+                    abed("so you look at it.", "looks at the pillow", "the pillow in his arms"), abed("you idiot!", "smacks his palm onto his forehead", "his palm on his forehead"))
+    held = lambda x: next((w["held"] for w in x["world"] if w["kind"] == "pillow"), None)
+    assert held(b) == "gus" and held(c) is None
+
+
+def test_a_table_breaks_in_two_on_his_head_and_he_sits_between_the_halves_afterwards():
+    table = [{"kind": "table", "spot": "front"}]
+    a, b, c = carry(shot("There's one thing left to try,", [person("gus", "front")], "lifts the table above his head with both arms", "the table above his head", acts=[{"who": "gus", "do": "pick up", "what": "table"}], things=table),
+                    shot("and it cracks in half,", [person("gus", "front")], "breaks the table in half with his head", "his head between the two halves", acts=[{"who": None, "do": "land on", "what": "table", "to": "gus", "ends": "breaks"}], things=table),
+                    shot("and you're sitting in the middle, still awake.", [person("gus", "front", "sit")], "sits on the floor between the two table halves", "Gus on the floor", acts=[{"who": "gus", "do": "rub", "to": "gus", "part": "head"}], things=table))
+    up, hit, after = (drawn(x, "living_room") for x in (a, b, c))
+    assert max(r[1]["b"][2] for r in who(up, "gus")["beats"]["R"] if r[1] and "b" in r[1]) > 1.9
+    assert not any(e["do"] == "held" for e in thing(hit, "table")["events"]) and any(e["do"] == "split" and e["t"] > 0 for e in thing(hit, "table")["events"])
+    assert any(e["do"] == "split" and e["t"] < 0 for e in thing(after, "table")["events"]) and who(after, "gus")["beats"]["seat"]["at"][2] < .1
+
+
+def test_a_finger_held_up_isnt_told_as_a_tap_on_the_chest():
+    told = action.plan({"action": [{"who": "gus", "do": "tap", "to": "gus", "part": "chest", "own": "up", "what": None, "with": None, "ends": ""}]})
+    assert "chest" not in told[0]["action"] and "finger" in told[0]["action"]
+
+
+def test_he_shrugs_when_the_words_say_so():
+    x, = carry(shot("You have run out of ways to greet Dave,", [person("gus"), person("boss", "right")], "shrugs helplessly at the boss with both arms spread", acts=[{"who": "gus", "do": "scratch", "to": "gus", "part": "head"}]))
+    assert x["cast"][0]["does"] == "shrug" and not x["action"] and not perform.lacks(x, "living_room")
+
+
+def test_a_whole_cake_is_eaten_up():
+    x, = carry(shot("so you eat a whole cake,", [person("gus", does="eat", holds="cookie")], "eats the whole cake", "the cake in his hands", things=[{"kind": "cake", "spot": "in front of face"}]))
+    assert any(e["do"] == "bite" and e["left"] == 0 for e in thing(drawn(x, "living_room"), "cake")["events"])

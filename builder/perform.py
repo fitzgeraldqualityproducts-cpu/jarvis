@@ -317,6 +317,7 @@ def clutch(S, a, t, end, place):
     big = h >= .3                                                   # a suitcase, a parcel: up to the chest, both arms around it, rocked like a baby (cartoon 71, shots 8 and 18: he only carried it in front of the belly)
     for s, k in (("R", -1), ("L", 1)):
         z = (max(.9, min(1.2, (1.17 if h > .45 else 1.3) * S.h(who) - h / 2)) if big else 1.2 * S.h(who) if h < .3 and w < .3 else 1.0) + .05 * k      # its top under the chin, the handle of a suitcase too: the face stays free
+        z -= .16 if big and (S.beats(who).get("seat") or {}).get("kind") == "sit" else 0      # the knees are in the way of nothing, and a pillow was before the face (cartoon 74, shot 29)
         grip = wide * .4 if big else wide
         rock = lambda i: .07 * (1 if i % 2 else -1) if big else 0   # noqa: E731
         every = .34 if big else .22
@@ -449,6 +450,8 @@ def eat(S, a, t, end, place):
     o = S.objects[kind]
     if action.size(kind)[0] < .3 and action.size(kind)[2] < .15:
         o["size"] = max(o["size"], 1.5)                             # a cookie can't be seen on a phone otherwise
+    if kind == "glass":
+        o["size"] = max(o["size"], 1.35)
     has = S.has.get(who) or next((k for k in S.cast[who].get("holds") or {} if k in ("notice", "paper", "sign")), None)
     if has in ("notice", "paper", "sign") and to == who and has not in S.objects:
         c = S.cast[who]
@@ -475,7 +478,7 @@ def eat(S, a, t, end, place):
             S.cast[who]["turn"] = max(-12, min(12, S.turn(who)))
         x, y = still(S, who, t + .2)
         h = S.h(who)
-        up = 1.3 if hand != "both" else 1.32 - wide * .5 * .81 if kind == "pizza" else 1.38 - (high - mid) * .8 if kind in FOOD else 1.3      # the edge they bite in is at the mouth, the rest under the chin
+        up = 1.35 - high * .85 if kind in ("glass", "bottle") and hand != "both" else 1.3 if hand != "both" else 1.32 - wide * .5 * .81 if kind == "pizza" else 1.38 - (high - mid) * .8 if kind in FOOD else 1.3      # the edge they bite in is at the mouth, the rest under the chin
         goal = lambda q, out: action._b(q - .02, -.36 - out - (deep / 2 if hand == "both" and kind != "pizza" else .1 if kind == "pizza" else 0), (up - out * .7) * h)      # noqa: E731
         sides = {"R": -min(.2, wide / 2), "L": min(.2, wide / 2)} if hand == "both" else {"R": 0}
         if kind == "pizza slice":                                  # the tip goes in, and each bite brings the crust nearer
@@ -798,6 +801,8 @@ def lacks(x, place):
     first = re.split(r",| and | while ", x["deed"])[0]
     if any(re.search(rf"\b{re.escape(d.split()[0][:4])}", f"{x['say']} {first}", re.I) for d in moving if d in BODY):
         return out                                                  # the act is the body's own, and the cast does it: "you stomp" needs nothing in the hands (cartoon 56, shots 23 and 33)
+    if any(d in ("shrug", "wave", "point", "nod", "shake head", "look around") and told_by(first, d) for c in mine for d in (c["does"], (c.get("next") or {}).get("does"))):
+        return out                                                  # he waves from the bed, and that is the act (cartoon 74, shots 1, 17, 24 and 35 were planned again for nothing)
     if any(d in ALIKE and told_by(first, d) for d in moving) and (not bare or thing in _worn(x)):
         return out                                                  # he sobs, and "cry" is planned: that's it (cartoon 57, shot 32 lost its good picture for a wiped cheek)
     if not moving or x.get("touch") and not held and (bare or not set(moving) & {"hug", "carry", "eat", "type", "call", "cut", "climb", "hang", "sleep", *recorded.MOVES}):

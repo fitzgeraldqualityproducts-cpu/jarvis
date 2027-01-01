@@ -244,6 +244,8 @@ def head_and_finger(S, shot):
     n, does = min(.4, S.n * .25), (c["does"], *(c.get("next") or [])[:1])
     low = "kneel" in does or "sit" in does
     if HEAD_HELD.search(told):
+        if not {"root", "seat"} & set(c.get("beats") or {}):        # from the side one hand hid the other, like a salute (cartoon 74, shot 12)
+            c["turn"] = max(-22, min(22, c.get("turn") or 0))
         for s, k in (("R", -1), ("L", 1)):
             S.hand(who, s, (.05, None), (n, action._b(k * .3, -.12, 1.6)), (S.n, action._b(k * .3, -.12, 1.58)))
         return

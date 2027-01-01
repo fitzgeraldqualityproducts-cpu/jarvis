@@ -72,6 +72,10 @@ def meant(x, world, before, place):
             a.update(do="tap", to="door", bell=True, ends="")
             x = dict(x, things=[t for t in x["things"] if not BELL.search(t["kind"])])
             changed = True
+        if a["do"] in (*GENTLE, "scratch") and who == doer == a.get("to") and re.search(r"\bshrugs?\b", deed, re.I) and a in acts:      # "shrugs with both arms", and one hand scratched his head (cartoon 74, shot 1)
+            acts.remove(a)
+            by[who].update(does="shrug", next=None)
+            changed = True
         if a["do"] in action.JOLTS and a.get("to") in by and a["to"] != who and re.search(r"fall|floor|fl(?:y|ies)|ground", a.get("ends") or "") and by[a["to"]]["does"] in (*FALLEN, "stumble"):
             by[a["to"]].update(does="stand", next=None)             # they go down from it, not before it
             changed = True
@@ -97,6 +101,15 @@ def meant(x, world, before, place):
             a.update(do="tear off", to="door")
             action._entry(world, "doorbell", place, held=None, on="door", spot=None)
             x, changed = dict(x, things=[t for t in x["things"] if t["kind"] != "doorbell"]), True
+    for c in cast:                                                  # "eats a whole cake", and it was a pink disc before his face that never got smaller (cartoon 74, shot 21)
+        food = next((t["kind"] for t in x["things"] if t["kind"] in perform.FOOD and t["kind"] != c.get("holds") and re.search(rf"\beats?\b.*\b{re.escape(t['kind'])}\b", deed, re.I)), None)
+        if food and c["who"] == doer and c["does"] == "eat" and not any(a.get("who") == doer and not a.get("kept") for a in acts):
+            acts.append({"who": doer, "do": "eat", "what": food, "to": None, "with": None, "ends": "", "text": "", "word": ""})
+            c.update(holds=None, does="stand", next=None)
+            for w in world.values():                                # and what they had before is out of the way
+                if w.get("held") == doer and w["kind"] != food:
+                    w.update(held=None, on=None, spot="floor")
+            x, changed = dict(x, things=[t for t in x["things"] if t["kind"] != food]), True
     for k, w in world.items():                                      # squashed once, squashed from then on
         if k in perform.FOOD and action.FLATTENED(k).search(acted.told(x)):
             w["flat"] = True
@@ -313,7 +326,7 @@ def laid(S, shot):
         b = c.get("beats") or {}
         for k in ("root", "seat", "lean", "look"):
             b.pop(k, None)
-        c.update(does="fall", down=True, turn=0, at=[round(max(-.95, min(-.55, c["at"][0])), 3), min(c["at"][1], -.1)])
+        c.update(does="sleep" if shot.get("eyes_shut") and not b.get("R") else "fall", down=True, turn=0, at=[round(max(-.95, min(-.55, c["at"][0])), 3), min(c["at"][1], -.1)])
         c.pop("next", None), c.pop("late", None)
         for o in S.objects.values():                                # before the couch and not in it or behind it (cartoon 70, shot 30)
             w, d, _, _ = (v * o["size"] for v in action.size(o["kind"]))
