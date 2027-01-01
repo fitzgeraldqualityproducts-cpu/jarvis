@@ -80,7 +80,33 @@ def others(text):
     return sum(1 for t in sents if THEM.search(t) or people(t)), len(sents)
 
 
+SHAPELESS = re.compile(r"\b(?:water|flood(?:s|ed|ing)?|leak(?:s|ing)?|puddles?|smell(?:s|y)?|stinks?|stench|odou?rs?|farts?|smoke|fire|flames?|steam|fog|fumes?|noises?|sounds?|music|songs?|"
+                       r"wind|foam|bubbles|slime|feelings?|rumou?rs?)\b", re.I)      # only words that are nothing else: "light", "cold", "glue" and "paint" are also what somebody does
+SHAPELESS_COST = 6              # what a storyline loses when every one of its steps hangs on something without a shape (in proportion when some do); a rating goes to 50
+SOLID = ("The ONE thing is SOLID: something he can hold, push, wear, sit on, carry or break. Not water, a flood, a smell, smoke, fire, steam, a sound, light or a feeling: those have no shape, "
+         "can't be touched and look different in every shot, so a story that hangs on one is lost however simple it is.")      # cartoon 83 (2027-01-01): gus alone in 15 shots, 3 right; the story hung on a smell and on water
+
+
+def shapeless(text):
+    """The words in a text for things without a shape, in the order they turn up."""
+    return list(dict.fromkeys(m.group(0).lower() for m in SHAPELESS.finditer(text or "")))
+
+
+def shape_cost(line):
+    """What a storyline loses for hanging on what has no shape (0 when "simple" is off). Cartoon 82 was gus alone with a lasagna: 13 of his 14 shots right. Cartoon 83 was gus alone with a
+    smell and a flood: 3 of 15."""
+    if not on():
+        return 0
+    units = [t for t in [str(t) for t in line.get("steps") or []] + [str(line.get(k) or "") for k in ("joke", "ending")] if t.strip()]
+    return round(SHAPELESS_COST * sum(1 for t in units if shapeless(t)) / len(units), 1) if units else 0
+
+
 def cost(line):
+    """What a storyline loses in the ranking: for not being gus alone (_solo_cost) and for hanging on what has no shape (shape_cost)."""
+    return _solo_cost(line) + shape_cost(line)
+
+
+def _solo_cost(line):
     """What a storyline loses in the ranking for not being gus alone (0 when "solo" is off): for the people it needs past the first other one, and for the share of its steps
     that somebody else is in. The first "solo" cartoon (72, 2027-01-01) had one other person and so cost nothing, but he was in every step: 27 of its 41 shots had two people."""
     if not solo():
@@ -177,7 +203,8 @@ def _short_note(plan):
                 "and the ending, each step one picture's worth of trouble; five or six moments carry the whole joke. No second problem, no side gag, nobody and nothing that is there for one step only. "
                 "When it doesn't fit, cut a step; never squeeze one in. ONE THING: the whole storyline happens with one thing (two at the very most), and each step makes the same thing worse; it "
                 "doesn't bring a new one. A step is ONE event with that thing, not a chain (\"lifts it, it falls, he slips, it lands on him\" is four). What comes out best is what a body does "
-                "by itself, so of the three steps at most two need hands on the thing at all.\n")
+                "by itself, so of the three steps at most two need hands on the thing at all. " + SOLID + " When the idea is about something solid, the storyline stays with it: it doesn't turn "
+                "a candle into a flood.\n")
     return (f"A SHORT CARTOON (the owner's pick; it beats the shape above where they differ): the length given is all there is, about {secs} seconds. The problem is there in the first sentence, three "
             f"steps at most make it worse, then the ending. Every sentence is something a viewer sees happen; nothing is explained, recalled or said twice. It will be about {shots()} pictures, each "
             f"on screen for two or three seconds, so the story holds about {shots()} things to see and no more: ONE new thing to see in a sentence, told in about {SHOT_WORDS} words or more. Not a "
@@ -185,6 +212,7 @@ def _short_note(plan):
             "Shouts and blurts ride on the picture before them; they don't get one of their own.\n")
 
 
+IDEA_SHAPELESS = 2.0            # and for being about something without a shape (water, a smell, smoke...)
 IDEA_COST = 1.0                 # what an idea loses in the order ideas are made in, for every person past the first other one it names (a rating goes to 10)
 
 
@@ -196,7 +224,7 @@ def idea_note():
     return ("\nWHAT COMES OUT WELL, SO WHAT AN IDEA IS BUILT ON (the owner's rule; it beats \"more people\" anywhere else): gus mostly ALONE with ONE thing that goes wrong: a thing, a machine, an "
             "animal, the house, his own body or his own silly rule. The trouble grows because the same thing gets worse, not because more people or more things arrive. At most ONE other person, "
             "and only where the joke can't work without somebody to see it, cause it or be hit by it. At least eight in ten ideas are like that; none needs more than gus and two others, and none "
-            "is about a group (a meeting, a family dinner, a queue, a party, a class)." +
+            "is about a group (a meeting, a family dinner, a queue, a party, a class). " + SOLID +
             (f" The cartoons are short, about {short()} seconds: an idea that needs a long set-up, a second place or a chain of different accidents doesn't fit.\n" if short() else "\n"))
 
 
@@ -205,14 +233,16 @@ def rate_note():
     if not (on() and solo()):
         return ""
     return ("\nFor \"drawable\", also count heads and things: a story with gus mostly alone and one thing comes out; two people in a picture come out one time in three. An idea that can't be told "
-            "without more than gus and ONE other person, that is about a group, or that needs more than two things to be handled, gets 5 at most for drawable.\n")
+            "without more than gus and ONE other person, that is about a group, that needs more than two things to be handled, or whose main thing has no shape (water, a flood, a smell, smoke, "
+            "fire, a sound, a feeling), gets 5 at most for drawable.\n")
 
 
 def idea_cost(idea):
     """What an idea loses in the order ideas are made in (0 when "solo" is off): IDEA_COST for every person it names past the first other one."""
     if not solo():
         return 0
-    return IDEA_COST * max(0, len(people(" ".join(str(idea[k] or "") for k in ("title", "hook", "angle") if k in idea.keys()))) - 1)
+    text = " ".join(str(idea[k] or "") for k in ("title", "hook", "angle") if k in idea.keys())
+    return IDEA_COST * max(0, len(people(text)) - 1) + (IDEA_SHAPELESS if shapeless(text) else 0)
 
 
 def plan_note():
