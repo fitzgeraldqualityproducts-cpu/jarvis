@@ -252,6 +252,11 @@ def after(S, order, shot):
             c["turn"] = 38
             for r in rows:
                 r[3] = 38
+    at_it = [a["who"] for a in shot.get("action") or [] if a.get("to") == "door" and a["do"] in ("open", "close", "slam") and not a.get("kept")]
+    if at_it and S.wall and S.wall["kind"] == "door":                # guests in front of the door: it shut by itself behind them (scoreboard 13, cartoon 37, shot 26)
+        for p in order["props"]:
+            if p["kind"] == "crowd" and not p.get("ring"):
+                p["at"][0] = round(min(p["at"][0], S.wall["x"] - 3.5), 3)
     m = LEANS_OVER.search(shot.get("deed") or "")
     there = [(q["kind"].lower(), q["at"]) for q in (*S.objects.values(), *S.props)] if m and not any(not a.get("kept") and a.get("who") == who for a in shot.get("action") or []) else []
     over = next((at for k, at in there if k == m.group(1).lower()), None) or next((at for k, at in there if k.split()[-1] == m.group(1).lower().split()[-1]), None)

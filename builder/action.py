@@ -2879,14 +2879,17 @@ def door(S, a, t, end, place):
     z = 1.0 if to == "door" else 1.12                              # low on the window: at 1.35 the hand was in front of her own mouth
     point = lambda d: (x - wide / 2 + math.cos(math.radians(d)) * (wide - .1), y + .05 + math.sin(math.radians(d)) * (wide - .1) - .05, z)      # noqa: E731  (the hinge is on the left)
     plan = fit([("go", .5, .1, True), ("reach", .4, .26, False), ("swing", .5 if do != "slam" else .2, .3 if do != "slam" else .16, False), ("after", .5, .25, False)], end - t, _word(S, a, t, end - .25))
-    stand, turn = (x + .62, y - .36), -122
+    near = "L" if "L" not in (S.cast[who].get("holds") or {}).values() and "L" not in S.beats(who) else "R"
+    s = near if to == "door" else "R"                               # the arm on our side: the other one was behind the body, and the door shut by itself (scoreboard 13, cartoon 37, shot 26)
+    stand, turn = ((x + .62, y - .36), -122) if s == "R" else ((x + 1.0, y - .22), -92)
     _path(S, who, stand, turn, t, t + plan["reach"][0] + .06, .8)
-    s = "R"
     a0, a1 = t + plan["reach"][1], t + plan["swing"][1]
     # the hand goes with the handle as far as an arm reaches
     far = [d for d in range(0, 73, 6) if math.dist(point(d)[:2], stand) < .72]
-    hold = lambda d: _w(*point(min(d, max(far or [0]))))            # noqa: E731
-    S.hand(who, s, (t + plan["reach"][0], None), (a0, hold(was)), (a0 + .05, hold(was)), ((a0 + a1) / 2, hold((was + deg) / 2)), (a1, hold(deg)), *([(S.n, hold(deg))] if to == "window" and do == "open" else [(min(S.n, a1 + .3), None)]))
+    def hold(d):
+        px, py, pz = point(min(d, max(far or [0])))
+        return _w(px + .05, py - .13, 1.14) if s == "L" else _w(px, py, pz)      # on our face of it: the hand was inside the wood
+    S.hand(who, s, (t + plan["reach"][0], None), (a0, hold(was)), (a0 + .05, hold(was)), ((a0 + a1) / 2, hold((was + deg) / 2)), (a1, hold(deg)), *([(S.n, hold(deg))] if to == "window" and do == "open" or do == "close" else [(min(S.n, a1 + .3), None)]))
     if to == "window":                                              # both hands, and they stay on it: it opened by itself and her arms hung down (scoreboard 12, cartoon 33, shot 12)
         sill = _w(x + wide / 2 - .06, WALL_Y - .12, 1.04)
         S.hand(who, "L", (t + plan["reach"][0], None), (a0, sill), (S.n, sill))
