@@ -29,6 +29,15 @@ def test_a_story_is_written_for_45_seconds_until_the_setting_says_otherwise():
     assert options.save({"short_seconds": 500})["short_seconds"] == 90
 
 
+def test_a_short_cartoon_has_five_beats_that_carry_the_joke_and_a_story_told_in_about_eighteen_pictures():
+    from builder import beats
+    comedy = {"problem": 3, "first_joke": 2, "escalation": [6, 12, 13], "biggest_joke": 17, "consequence": 18, "payoff": 24}      # cartoon 81's
+    assert simple.shots() == 17 and simple.big(8) == 5 and beats.important(comedy) == [2, 3, 17, 18, 24]
+    assert "about 17 things to see" in simple.story_note() and "ONE THING" in simple.plan_note()
+    options.save({"short_seconds": 0})
+    assert simple.big(8) == 8 and beats.important(comedy) == [2, 3, 6, 12, 13, 17, 18, 24] and "things to see" not in simple.story_note()
+
+
 # ---- B: the odds
 def shot(do, what=None, to=None, cast=("gus",), things=()):
     return {"action": [{"who": "gus", "do": do, "what": what, "to": to}], "cast": [{"who": w, "does": "stand"} for w in cast], "things": [{"kind": t} for t in things]}

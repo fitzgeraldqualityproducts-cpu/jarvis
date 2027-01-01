@@ -20,6 +20,7 @@ from builder import db, reportcard
 LATEST = 20                     # cartoons that count for a pair
 ENOUGH = 3                      # shots before anything is said about one
 COST = 8                        # what a storyline loses when every one of its steps stands on something that rarely comes out (in proportion when some do); a rating goes to 50
+UNTRIED = .5                    # of that, for a step that needs hands on something nobody has seen come out yet
 SHOWN = 12                      # pairs in a line of the card at most
 SOMEBODY = "somebody"
 PEOPLE = re.compile(r"\b(?:him|her|them|s?he|they|wife|boss|neighbou?r|brother|somebody|someone|everyone)\b")      # a storyline names whoever it is done to like this
@@ -137,6 +138,19 @@ def weak(line, cards=None):
     return [_weak(t, pair_card, word_card) for t in _units(line)]
 
 
+def untried(line, cards=None):
+    """[does this step need hands on something that no finished cartoon has shown to come out] for each step of a storyline, its joke and its ending. Cartoon 81 (2027-01-01, the first
+    short one) was picked with a cost of 0: a bucket balanced on a door, a couch tipped up, a floor stomped through, none of them ever drawn, so nothing was known against them. Over twenty
+    cartoons such a shot came out one time in four, half as often as one without."""
+    pair_card, word_card = cards if cards is not None else (card(), reportcard.card())
+    out = []
+    for t in _units(line):
+        acts = {n for k, n in reportcard._named(t) if k == "action"}
+        well = {a for a in acts for pair, how in pair_card.items() if pair.startswith(a + " ") and how[0] == "well"} | {a for a in acts if (word_card.get(("action", a)) or ("",))[0] == "well"}
+        out.append(bool(acts - well))
+    return out
+
+
 def cost(line, cards=None):
     """What a storyline loses in the ranking (0 when "odds" is off or nothing is known yet): COST times the share of its steps that stand on something that rarely comes out."""
     if cards is None and not on():
@@ -146,7 +160,11 @@ def cost(line, cards=None):
     except Exception as e:                                          # a help for the ranking: a story is planned without it too
         print(f"(cartoon: no odds for a storyline: {e})", flush=True)
         return 0
-    return round(COST * sum(1 for w in found if w) / len(found), 1) if found else 0
+    try:
+        new = untried(line, cards)
+    except Exception:
+        new = [False] * len(found)
+    return round(COST * sum(1 if w else UNTRIED if n else 0 for w, n in zip(found, new)) / len(found), 1) if found else 0
 
 
 def told(line, cards=None):
@@ -156,7 +174,12 @@ def told(line, cards=None):
     except Exception:
         return ""
     names = sorted({w for row in found for w in row})
-    return f"{sum(1 for w in found if w)} of its {len(found)} steps stand on what rarely comes out ({', '.join(names[:6])})" if names else ""
+    try:
+        new = sum(1 for w, n in zip(found, untried(line, cards) if cards is not None or on() else []) if n and not w)
+    except Exception:
+        new = 0
+    out = [f"{sum(1 for w in found if w)} of its {len(found)} steps stand on what rarely comes out ({', '.join(names[:6])})"] if names else []
+    return "; ".join(out + ([f"{new} more need hands on something that hasn't come out yet"] if new else []))
 
 
 def rate(lines):
