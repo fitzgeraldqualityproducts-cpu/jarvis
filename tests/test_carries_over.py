@@ -1219,3 +1219,66 @@ def test_food_nobody_put_down_stands_on_the_counter_in_a_kitchen():
         held = {"kind": "cake", "place": place, "size": 1.0, "held": "wife"}
         carryon.displaced({"cake": held}, held, {"say": "She waves."}, "wife")
         assert held["spot"] == spot
+
+
+# ------------------------------------------------------------------------------------------ cartoon 83
+STINK = {"kind": "smoke", "spot": "right", "size": 1.5, "color": "#8fae3a"}
+WATER = [{"kind": "hole", "spot": "wall", "size": 1.7}, {"kind": "jet", "spot": "wall", "size": 2.0}, {"kind": "flood", "spot": "middle", "size": 1.0}]
+
+
+def test_a_stink_gets_weaker_with_the_words_and_goes_for_good():
+    rows = carry(shot("Your house stinks,", [person("gus")], things=[STINK]), shot("but now it stinks less.", [person("gus")]), shot("It's almost gone!", [person("gus")]),
+                 shot("The stink's almost gone!", [person("gus")]), shot("And you smell nothing!", [person("gus")]), shot("Hell yes.", [person("gus")]))
+    sizes = [next((t["size"] for t in x["things"] if t["kind"] == "smoke"), None) for x in rows]
+    assert sizes[0] == 1.5 and abs(sizes[1] - .9) < .01 and sizes[2] == sizes[1] and abs(sizes[3] - .45) < .01 and sizes[4:] == [None, None]
+    rows = carry(shot("The toaster smokes,", [person("gus")], things=[dict(STINK, color="")]), shot("and you smell nothing.", [person("gus")]))
+    assert any(t["kind"] == "smoke" for t in rows[1]["things"])      # smoke of a fire isn't a stink
+
+
+def test_one_shot_in_the_street_with_the_flood_of_the_living_room_is_the_living_room():
+    scene = lambda place, say, things: {"place": place, "night": False, "shots": [shot(say, [person("gus")], things=things)]}      # noqa: E731
+    for say, place in (("Fine, let it run,", "living_room"), ("You go outside,", "street")):
+        rows = stage.carry([scene("living_room", "It won't stop!", WATER), scene("street", say, WATER), scene("living_room", "Knee-deep.", WATER)])
+        assert rows[1]["place"] == place, say
+
+
+def test_water_comes_out_of_the_hole_and_the_couch_stays_in_the_picture():
+    a, b = carry(shot("You're knee-deep, the couch is soup,", [person("gus")], "shrugs", things=WATER), shot("You're cheering in a lake.", [person("gus")], "cheers", things=WATER))
+    room, wall = drawn(a, "living_room"), drawn(b, "living_room")
+    assert not room.get("wall") and "lamp" in room["without"] and wall["wall"]["kind"] == "wall"
+    for o in (room, wall):
+        jet, hole = (next(p for p in (*o["props"], *(o.get("objects") or [])) if p["kind"] == k) for k in ("jet", "hole"))
+        assert jet["at"][0] == hole["at"][0] and abs(jet["at"][2] - hole["at"][2]) < .01 and jet["to"][2] < .2
+
+
+def test_he_sniffs_with_the_nose_up_and_she_sniffs_who_she_carries():
+    x, = carry(shot("Now it's better,", [person("gus", does="fan", holds="bucket")], "sniffs the air with his nose held high", acts=[{"who": "gus", "do": "put", "what": "bucket", "to": "right"}]))
+    o = drawn(x, "living_room")
+    assert x["sniffs"] == "gus" and not x["action"] and who(o, "gus")["beats"]["look"][0][1][2] > 2 and len(who(o, "gus")["beats"]["lean"]) > 5
+    a, b = carry(shot("She scoops you up.", [person("wife"), person("gus", "right")], "scoops Gus up", acts=[{"who": "wife", "do": "carry", "to": "gus", "ends": "arms"}]),
+                 shot("Oh my god, she says,", [person("wife"), person("gus", "right")], "sniffs his wet hair", doer="wife", acts=[{"who": "wife", "do": "carry", "to": "gus", "ends": "arms"}, {"who": "wife", "do": "kiss", "to": "gus"}]))
+    o = drawn(b, "living_room")
+    assert b["sniffs"] == "wife" and not o.get("hearts") and "ride" in who(o, "gus")["beats"]
+
+
+def test_the_arm_that_points_isnt_the_one_with_the_pillow():
+    x, = carry(shot("next time you sleep outside.", [person("wife", "left", "point", holds="pillow"), person("gus", "right")], "", "the pillow under her other arm"))
+    o = drawn(x, "living_room")
+    b = who(o, "wife")["beats"]
+    assert x["clamped"] == "wife" and thing(o, "pillow")["events"][0]["hand"] == "R" and b["L"][-1][1]["b"][1] < -.55 and b["R"][-1][1]["b"][2] < 1
+
+
+def test_who_was_cheering_still_has_his_fists_up_when_the_door_opens():
+    x, = carry(shot("when your wife walks in,", [person("gus", "left", "raise"), person("wife", "right", "walk")], "walks into the living room through the door", doer="wife"))
+    o = drawn(x, "living_room")
+    assert who(o, "gus")["beats"]["R"][0][1]["b"][2] > 1.8 and who(o, "gus")["beats"]["L"][0][1]["b"][2] > 1.8
+
+
+def test_knuckles_leave_a_mark_on_the_wall_and_a_big_clock_is_pointed_at_from_further_away():
+    x, = carry(shot("There's a pipe in there,", [person("gus")], "knocks on the wall with his fist", acts=[{"who": "gus", "do": "knock on", "to": "wall"}]))
+    assert [p for p in drawn(x, "living_room")["props"] if p["kind"] == "splash"]
+    far = []
+    for size in (1.0, 3.0):
+        x, = carry(shot("home in ten minutes,", [person("gus", does="point")], "points at the clock with his whole arm", things=[{"kind": "clock", "spot": "table", "size": size}]))
+        far.append(who(drawn(x, "living_room"), "gus")["beats"]["root"][-1][1])
+    assert far[1] < far[0] - .2

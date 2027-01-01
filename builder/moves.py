@@ -548,6 +548,19 @@ LEGS = ("knee", "leg", "ankle", "foot", "shin", "thigh")
 
 def play(S, a, t, end, place):
     """One of these actions, from t to end."""
+    had = {id(e) for e in (S.objects.get(a.get("to")) or {}).get("events") or []}
+    _play(S, a, t, end, place)
+    if a["do"] in ("knock on", "bang on") and a.get("to") in S.objects:      # little marks where the knuckles land: on a bare wall it was a hand waving in the air (cartoon 83, shot 10)
+        b = S.beats(a["who"])
+        for e in [e for e in S.objects[a["to"]]["events"] if e["do"] == "hit" and id(e) not in had]:
+            at = min((r for s in ("R", "L") for r in b.get(s) or [] if isinstance(r[1], dict) and "w" in r[1]), key=lambda r: abs(r[0] - e["t"]), default=None)
+            if at:
+                x, y, z = at[1]["w"]
+                S.wet = getattr(S, "wet", []) + [{"kind": "splash", "at": [x, round(y - .05, 3), z], "to": [round(x + u, 3), round(y - .12, 3), round(z + v, 3)], "start": round(e["t"], 3), "last": .22, "n": 6, "up": .05, "color": "#ffd21f"} for u, v in ((.3, .2), (-.25, .3), (.05, -.3))]
+
+
+def _play(S, a, t, end, place):
+    """The movement itself."""
     from builder import action
     r, who, to = get(a["do"]), a["who"], a["to"]
     if to == who:

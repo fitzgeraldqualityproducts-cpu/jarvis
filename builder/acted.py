@@ -149,6 +149,10 @@ def meant(x, place=""):
         then = (c.get("next") or {}).get("does")
         if then in ("fall", "trip") and any(a["do"] == "drop" and a.get("what") for a in own) and THING_FALLS.search(x.get("say") or "") and not HE_FALLS.search(said):      # "and the remote falls out of your hoodie": he flew off (cartoon 33, shot 41)
             c["next"] = None
+    for a in [a for a in acts if SNIFFS.search(x.get("deed") or "") and a["do"] in ("put", "drop") and a.get("to") in (None, "floor", "left", "right", "front") and a.get("what") and a["what"] not in said.lower() and not a.get("kept")]:      # he bent down behind the table with the bucket while he should sniff (cartoon 83, shot 8): it stands there already
+        acts.remove(a)
+        x = dict(x, things=[t for t in x["things"] if t["kind"] != a["what"]] + [{"kind": a["what"], "spot": a["to"] if a.get("to") in ("left", "right", "front") else "right", "size": 1.0, "color": "", "text": "", "enters": ""}])
+        by[a["who"]]["holds"] = None if by.get(a["who"], {}).get("holds") == a["what"] else by[a["who"]].get("holds")
     more = {}
     me = by.get(x.get("doer")) or (cast[0] if len(cast) == 1 else None)
     mine = [a for a in acts if me and a.get("who") == me["who"]]
@@ -161,6 +165,10 @@ def meant(x, place=""):
     elif me and not mine and not me.get("holds") and me["does"] in ("stand", "look around", "gasp", "point", "startle") and LOOKS_UP.search(x.get("deed") or "") and any(t["kind"] in LOOKS_UP.split(x["deed"])[-1].lower() for t in x["things"]):
         more["gazes_up"] = me["who"]
         me.update(does="stand", next=None)
+    elif me and SNIFFS.search(f"{x.get('deed') or ''}. {x.get('say') or ''}") and not me.get("phone") and all(a["do"] in ("put", "drop", "kiss", "sniff", "feel", "rub", "pat", "tap", "lean on", "sit", "carry") for a in mine):      # before anything else: it's what the deed tells (cartoon 83)
+        more["sniffs"] = me["who"]
+        acts = [a for a in acts if a not in mine or a["do"] in ("put", "drop", "sit", "carry")]
+        me.update(does="sit" if "sit" in me["does"] else "stand", next=None)
     elif me and STEPS_BACK.search(said) and all(a.get("to") not in by and a["do"] in ("push", "lean on", "pull", "try", "feel", "tap", "open", "touch") for a in mine):      # "take ten steps back", and she walked up to the door and pushed it (story 68, shot 29)
         acts, more["backs"] = [a for a in acts if a not in mine], me["who"]
         me.update(does="stand", next=None)
@@ -667,6 +675,7 @@ def after(S, order, shot):
     """Both hands beside the mouth for a yell, and steps back from what is in front of them."""
     from builder import action
     looks_up(S, order, shot)
+    sniffs(S, order, shot)
     who, m = shot.get("doer"), TOWARD.search(shot.get("deed") or "")
     if m and who in S.cast and not S.cast[who].get("beats") and "present" in (S.cast[who]["does"], (S.cast[who].get("next") or [None])[0]):      # "sweeps his arm toward the boxes", and it went the other way (scoreboard 12, cartoon 38, shot 20)
         words = [w.rstrip("s") for w in m.group(1).lower().split() if len(w) > 2]
@@ -1595,6 +1604,136 @@ def on_their_head(S, a, t, end):
     S.look(who, (0, [*over, top]), (round(max(at + .5, S.n * .7), 3), [x, y, 1.45]))
     S.see += [(x - k * .35, y, top + .3), (x + k * .85, y, 2.15), (x + k * .6, y, .05), (x, y, .8)]
     return True
+
+
+def on_the_couch(shot, acts):
+    """Is the couch part of this picture? Then the hole is shown in the room, and not in a bare wall without any furniture (cartoon 83, shots 12, 16 and 17)."""
+    return any(a.get("to") == "couch" and not a.get("kept") for a in acts) or bool(re.search(r"\bcouch\b", " ".join(str(shot.get(k) or "") for k in ("say", "deed", "touch")), re.I))
+
+
+def water_out(S, order, shot, place):
+    """Water bursts out of the hole itself, wherever that is drawn, and nothing stands in front of it. It came out of the wall above the hole behind the floor lamp, and in front of the bare wall there
+    was none at all (cartoon 83, shots 12 to 23)."""
+    from builder import relations
+    if not relations.inside(place):
+        return
+    hole = next((o for o in order.get("objects") or [] if o["kind"] == "hole"), None) or next((p for p in order["props"] if p["kind"] == "hole"), None)
+    if not hole or hole["at"][2] < .5:
+        return
+    jets = [p for p in order["props"] if p["kind"] == "jet"]
+    plan = next((t for t in shot.get("things") or [] if t["kind"] == "jet"), None)
+    if not jets and plan:
+        jets = [{"kind": "jet", "size": plan["size"], "seed": 5, "color": plan.get("color") or "#2f9be8", "start": 0}]
+        order["props"] = [*order["props"], *jets]
+    x, y, z = hole["at"]
+    acts = [a for a in shot.get("action") or [] if not a.get("kept") and a.get("who") in S.cast]
+    to = [round(x + (.95 if x < -1 else 0), 3), round(y - (1.0 if x < -1 else .8), 3), .1]
+    if any(a.get("to") == "hole" for a in acts):                    # past whoever presses a hand on it, and not over them
+        to = [round(x - .2, 3), round(y - 1.1, 3), .1]
+    thrown = next((a for a in acts if a["do"] == "fall onto" and re.search(r"\bwater\b", str(shot.get("say") or ""), re.I)), None)
+    if thrown:                                                      # it's what throws him
+        cx, cy = S.cast[thrown["who"]]["at"]
+        to = [round(cx - .3 if x < cx else cx + .3, 3), round(cy - .05, 3), .75]
+    for p in jets:
+        p.update(at=[x, round(y - .05, 3), round(z, 3)], to=to)
+    if x < -1 and place == "living_room":
+        order["without"] = sorted({*(order.get("without") or []), "lamp"})
+
+
+STINKS = re.compile(r"\b(?:stink\w*|stank|stench|smell\w*|reek\w*)\b", re.I)
+STINK_GONE = re.compile(r"\bsmells? (?:absolutely |fucking )?(?:nothing|clean|fresh|like (?:flowers|roses|soap))\b|\b(?:stink|smell|stench)(?:'s| is| has)? (?:finally |all |totally |completely )?gone\b|\bno (?:more )?(?:stink|smell|stench)\b|\b(?:doesn't|don't|stops?|stopped) (?:stink|smell|reek)\w*", re.I)
+STINKS_LESS = re.compile(r"\b(?:stink|smell|reek)\w*(?:'s| is)? (?:a (?:little|bit) )?(?:less|weaker|fading|better)\b", re.I)
+STINKS_BARELY = re.compile(r"\b(?:stink|smell|stench)(?:'s| is| has)? (?:almost|nearly) gone\b|\b(?:almost|nearly|barely|hardly) (?:stinks?|smells?)\b", re.I)
+
+
+def stinks(scenes):
+    """A stink is a green cloud: smaller once it "stinks less", a wisp when it's "almost gone", and away for good when he "smells nothing". It stood there as big as ever until the last shot (cartoon 83)."""
+    size, full, gone, out = 1.0, False, False, []
+    for s in scenes:
+        rows = []
+        for x in s["shots"]:
+            said = str(x.get("say") or "")
+            full = full or any(t["kind"] == "smoke" for t in x["things"]) and bool(STINKS.search(told(x)))
+            if not full or x.get("when", "now") != "now":
+                rows.append(x)
+                continue
+            was = size
+            if STINKS_BARELY.search(said):
+                size = min(size, .3)
+            elif STINK_GONE.search(said):
+                gone = True
+            elif STINKS_LESS.search(said):
+                size = min(size, .6)
+            smoke = [t for t in x["things"] if t["kind"] == "smoke"]
+            rest = [t for t in x["things"] if t["kind"] != "smoke"]
+            if gone:
+                x = dict(x, things=rest, gone=list(dict.fromkeys([*(x.get("gone") or []), "smoke"])))
+            elif smoke:
+                cloud = dict(smoke[0])
+                x = dict(x, things=[*rest, *(dict(t, size=round(t["size"] * size, 3)) for t in smoke)])
+            elif size != was:
+                x = dict(x, stink=size / was)      # the cloud that is there from before
+            rows.append(x)
+        out.append(dict(s, shots=rows))
+    return out
+
+
+def one_place(scenes):
+    """One shot out on the street with the flooded couch, the hole and the water of the living room in it: it is the living room (cartoon 83, shot 15)."""
+    from builder import continuity
+    here = lambda s: {t["kind"] for x in s["shots"] for t in x["things"] if t["kind"] in ("hole", "jet", "flood", "couch", "fire", "papers")}      # noqa: E731
+    out = [dict(s) for s in scenes]
+    for a, s, b in zip(out, out[1:], out[2:]):
+        if a["place"] == b["place"] != s["place"] and len(s["shots"]) == 1 and len(here(s) & (here(a) | here(b))) >= 2 and not continuity.GOES.search(re.sub(r"\b(?:let|keep|leave)\w* (?:it|the water) run\w*", "", s["shots"][0].get("say") or "", flags=re.I)) and s["shots"][0].get("when", "now") == "now":
+            from builder import stage
+            spots = stage.places()[a["place"]]["spots"]
+            s["place"], s["night"] = a["place"], a.get("night")
+            s["shots"] = [dict(x, cast=[dict(c, spot=c["spot"] if c["spot"] in spots else "middle") for c in x["cast"]], action=[q for q in x.get("action") or [] if q.get("to") != "window"],
+                               things=[dict(t, spot="wall" if t["kind"] in ("hole", "jet") else t["spot"] if t["spot"] in spots else "right") for t in x["things"] if t["kind"] != "couch" or a["place"] != "living_room"]) for x in s["shots"]]
+    return out
+
+
+SNIFFS = re.compile(r"\bsniff\w*|\bbreath\w* in (?:\w+ )?(?:through|with) (?:his|her|the) nose\b|\bsmells? (?:the air|nothing)\b|\btakes? (?:a|one) (?:deep |long |big )?(?:sniff|whiff)\b", re.I)
+
+
+def sniffs(S, order, shot):
+    """The nose goes up and forward in little jerks and a hand wafts the air towards it. Somebody who is held or right beside them: the nose goes into their hair. There was no sniff at all, or a kiss
+    with hearts (cartoon 83, shots 8, 13, 17, 23 and 24)."""
+    who = shot.get("sniffs")
+    c = S.cast.get(who)
+    if not c:
+        return
+    b, (x, y) = S.beats(who), S.at(who)
+    rider = next((w for w, q in S.cast.items() if ((q.get("beats") or {}).get("ride") or {}).get("by") == who), None)
+    if rider:
+        rows, t, i = [[0, 0]], .25, 0
+        while t < S.n:
+            rows.append([round(t, 3), .3 if i % 2 == 0 else .2])
+            t, i = t + .2, i + 1
+        b["lean"] = rows
+        S.look(who, (0, [x - .55, y - .25, 1.05]))
+        S.see += [(x - .8, y, 1.0), (x + .7, y, 1.0), (x, y, 1.8), (x, y, .4)]
+        return
+    if "ride" in b:
+        return
+    seat = "seat" in b
+    if not seat and not b.get("root"):
+        c.update(does="stand", turn=46)
+        c.pop("next", None)
+    rows, t, i = [[0, 0]], .15, 0
+    while t < S.n:                                                  # sniff, sniff, sniff, and a long one
+        rows.append([round(t, 3), .1 if i % 2 == 0 else -.03])
+        t, i = t + .16, i + 1
+    if not seat:
+        b["lean"] = rows
+    S.look(who, (0, [x + 1.2, y - 1.0, 2.5]), (round(S.n * .8, 3), [x + 1.0, y - 1.3, 2.2]))
+    if "R" not in b and "R" not in (c.get("holds") or {}).values():
+        from builder import action
+        up, t = [(.03, None)], .25
+        while t < S.n:
+            up += [(round(t, 3), action._b(-.2, -.74, 1.08)), (round(t + .2, 3), action._b(-.14, -.5, 1.2))]
+            t += .42
+        S.hand(who, "R", *up)
 
 
 LOOKS_UP = re.compile(r"\b(?:head back|looks? (?:straight |slowly )?up|looking up|stares? up|gapes? up) (?:\w+ )??(?:to look up )?(?:at|to)\b", re.I)
