@@ -498,7 +498,7 @@ def test_money_leaves_the_hand_or_the_pocket_bill_by_bill():
 def test_an_avalanche_starts_with_single_boxes_and_then_buries():
     x, = _carried("living_room", _shot("now a hundred boxes have buried you up to the neck", action=[{"do": "land on", "what": "boxes", "to": "gus", "word": "buried"}]))
     o = _order(x, seconds=2.8)
-    first = [q["events"][0]["path"][2][0] for q in o["objects"] if q["kind"] == "parcel"]
+    first = [q["events"][0]["path"][2][0] for q in o["objects"] if q["kind"] == "parcel"][:5]      # and then the rest of them on his back
     assert len(first) == 5 and max(first) < o["cast"][0]["beats"]["seat"]["t"] + .1 and max(first) - min(first) > .4
 
 

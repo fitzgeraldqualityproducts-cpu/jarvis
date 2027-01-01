@@ -739,6 +739,7 @@ def carry(scenes):
             relations.whole_again(x, world)
             x = lasting.own_hands(acted.meant(lasting.stoops(x, bent) if not real else x, place))
             before = prior
+            x = acted.buries(acted.cracked(x, before, world, place))
             if before:
                 blocked.all_hauled(before, world)
             prior = x = events.meant(x, prior, s["shots"][i + 1] if i + 1 < len(s["shots"]) else None)
@@ -1560,6 +1561,8 @@ def direct(order, shot, seconds, spots, place):
         on_wall, names = "wall", names | {"wall"}
     if not on_wall and relations.inside(place) and any(shot.get(k) for k in ("walled", "locked", "banged")):
         on_wall = "door"
+    if not on_wall and shot.get("cracks") in ("new", "seen") and not any(a["do"] in ("sit", "lie", "land on") for a in acts):
+        on_wall, names = "wall", names | {"wall"}
     if gap and not on_wall and (re.search(r"\bhole\b", f"{shot.get('say') or ''} {shot.get('joke') or ''}", re.I) or shot.get("at_hole") and shot["camera"]["shot"] not in ("close", "face") and not any(w.get("in_wall") for w in world)):      # it's about the hole: the wall it's in is right behind them, not in a far corner of the room (story 49)
         on_wall, names = "wall", names | {"hole"}
         gap["size"] = max(HOLE * 1.15, gap.get("size") or 1)
@@ -1780,6 +1783,7 @@ def direct(order, shot, seconds, spots, place):
         order["hearts"] = S.hearts
     if S.blasts:
         order["blasts"] = S.blasts
+    acted.crack_seen(S, order, shot)
     if getattr(S, "wet", None):                                    # water that jumps (moves.flush)
         order["props"] = order["props"] + S.wet
     if S.decks:
@@ -3567,7 +3571,9 @@ def land_on(S, a, t, end, place):
     kind, to = a["what"], a["to"]
     o = S.objects[kind]
     wide, deep, high, mid = (v * o["size"] for v in size(kind))
-    big = size(kind)[2] * size(kind)[0] > BURIES
+    from builder import acted
+    flat = bool(not a.get("kept") and acted.ON_BACK.search(f"{S.shot.get('say') or ''}. {S.shot.get('joke') or ''}. {S.shot.get('shows') or ''}") and size(kind)[2] > .2 and size(kind)[1] > .1)
+    big = flat or size(kind)[2] * size(kind)[0] > BURIES           # it lands on his back: he lies under it. It hit him on the head, and he stayed on his feet (dropped story 79)
     x, y = S.at(to)
     x, y = max(-.5, min(.5, x)), min(y, -.35)
     c = S.cast[to]
@@ -3671,6 +3677,8 @@ def land_on(S, a, t, end, place):
         S.shake = True
         S.contacts.append({"t": round(min(S.n - .05, at + .3), 3), "who": to, "with": "seat", "what": kind, "at": None, "own": True})
     relations._rel(S, min(S.n - .05, at + .3), to, kind, "under", .25)
+    if re.search(r"box", kind) and kind != "box wall" and not a.get("arrives") and not a.get("slides"):
+        acted.heaped(S, kind, x, y, at)
     from builder import aimed
     if a.get("arrives"):
         aimed.arrives(S, a)

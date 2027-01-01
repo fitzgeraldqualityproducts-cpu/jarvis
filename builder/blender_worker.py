@@ -1912,6 +1912,27 @@ def beam(at, parent=None, rot=(0, 0, 0), color="#7a4e2c", words="DUCK"):
     return e
 
 
+def wall_crack(x, t=None):
+    """A black jagged crack from the floor to the ceiling, with branches and a light edge of broken plaster. t = when it starts to run up; None = it's there already."""
+    r, dark, edge = random.Random(11), mat("#17131a", 1), mat("#efe4d2", 1)
+    def line(p, top, wide, lean, first, many):
+        for j in range(many):
+            q = (p[0] + (1 if j % 2 else -1) * r.uniform(.07, .16) + lean, p[1] + (top - p[1]) / (many - j))
+            long, turn = math.dist(p, q), math.atan2(q[0] - p[0], q[1] - p[1])
+            w = wide * (1 - .55 * j / many)
+            for m, grow, y in ((edge, .05, .004), (dark, 0, .012)):
+                o = box((w + grow, .012, long + .03 + grow * .4), ((p[0] + q[0]) / 2, WALL_Y - y, (p[1] + q[1]) / 2), m, rot=(0, turn, 0), bevel=0)
+                if t is not None:
+                    at = t + first + j * .07
+                    key(o, "scale", max(0, at - .02), (.0001,) * 3), key(o, "scale", at, (1, 1, 1))
+            if top > 2.9 and j in (2, 4, 6):
+                line(q, q[1] + .42, wide * .5, .17 if j == 4 else -.17, first + j * .07, 3)
+            p = q
+    line((x, 0), 3.0, .15, 0, 0, 9)
+    for i in range(7):                                              # chips of plaster at the foot of it
+        box((r.uniform(.05, .1), r.uniform(.04, .08), .03), (x + r.uniform(-.4, .4), WALL_Y - r.uniform(.12, .4), .02), edge, rot=(0, 0, r.uniform(0, 3)), bevel=.005)
+
+
 def sagging(n, spec):
     """The ceiling hangs down in a big cracked belly over their heads, and crumbs fall out of it."""
     x, y, now = *spec["at"], spec.get("now")
@@ -4710,6 +4731,8 @@ def build(shot, job):
         deck(x, people, {q["kind"]: o for q, o in zip(shot.get("objects") or [], objects)}, rest, n)
     if shot.get("ceiling_sags"):
         sagging(n, shot["ceiling_sags"])
+    if shot.get("wall_crack"):
+        wall_crack(**shot["wall_crack"])
     for x in shot.get("blasts") or []:
         if x.get("dust"):
             dust(x["at"], x["dust"], x["t"])
@@ -4764,7 +4787,7 @@ def build(shot, job):
         elif k == "stain":
             stain(x["at"], x.get("r", .2), mat(x["color"], .25, coat=.6) if x.get("color") else wine, start=x.get("start", 0), rot=tuple(x.get("rot", (0, 0, 0))))
         elif k == "splash":
-            splash(x["at"], x["to"], mat(x["color"], .1, coat=1) if x.get("color") else wine, start=x.get("start", 0), last=x.get("last", .5), n=x.get("n", 26), up=x.get("up", .38), size=(.009, .022) if x.get("fine") else (.012, .04))
+            splash(x["at"], x["to"], mat(x["color"], .1, coat=1) if x.get("color") else wine, start=x.get("start", 0), last=x.get("last", .5), n=x.get("n", 26), up=x.get("up", .38), size=(.009, .022) if x.get("fine") else (.03, .085) if x.get("fat") else (.012, .04))
         elif k == "smoke":
             smoke(x["at"], x.get("size", 1), n, x.get("seed", 1), x.get("color") or "#8b8892")
         elif k == "flood":

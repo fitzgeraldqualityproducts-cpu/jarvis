@@ -903,6 +903,8 @@ def thrown_out(S, a, t, end):
 def beside_hole(S, shot, acts):
     """The hole a shot is about is seen: whoever only watches stands at the side of it, and the camera has it in (cartoon 55, shots 13 and 14)."""
     hole = S.objects.get("hole")
+    if any(a["do"] == "peek out" for a in acts):                    # relations.peek_out has put everybody beside it
+        return
     if not hole or not S.wall or S.wall["kind"] != "wall" or any(e["do"] == "appear" for e in hole["events"]) or any(o.get("in_wall") for o in S.objects.values()) or len(S.cast) < 1:
         return
     x, wide = hole["at"][0], .42 * hole["size"]
@@ -1349,3 +1351,75 @@ def _fists(S, a, t, end):
     S.look(who, (0, [x, y, 1.45]))
     S.see += [(x - k * .45, y, 2.0), (stand[0] + k * .35, stand[1], 1.9), (x, y, .2)]
     return True
+
+
+# ------------------------------------------------------------------------------------------ a wall that cracks, a pile that buries somebody
+CRACK_UP = re.compile(r"\bcracks? (?:\w+ ){0,4}(?:up|down|across|along|through|in|to) (?:\w+ ){0,4}(?:wall|ceiling|plaster)\b|\b(?:wall|plaster) (?:\w+ ){0,2}(?:cracks?|splits?)\b|\bcracked wall\b", re.I)
+THE_CRACK = re.compile(r"\bcrack\b(?! of dawn)", re.I)
+SPITS = re.compile(r"\b(?:spits?|shoots?|blasts?|sprays?|squirts?|gush\w*|bursts?)\b[^.]{0,40}\b(?:out|back|from)\b", re.I)
+WATERY = re.compile(r"\b(?:water|bucket\w*|soak\w*|wet|flood\w*)\b", re.I)
+BURIES_HIM = re.compile(r"\b(?:stack|pile|tower|mountain|wall|boxes)\b (?:\w+ ){0,3}(?:bur(?:y|ies|ied)|falls? (?:right )?on(?:to)?|comes? down on|lands? on|crash\w* down on|collapses on) (?:top of )?(?:you|him|gus)\b", re.I)
+ON_BACK = re.compile(r"\b(?:lands?|falls?|drops?|comes? down|slams?|crash\w*|thumps?) (?:\w+ ){0,3}on(?:to)? (?:your|his|her) back\b", re.I)
+
+
+def cracked(x, before, world, place):
+    """The crack that runs up the wall: drawn in a bare wall, and there as long as the story is at that wall. Learned as a thing it lay on the floor behind the couch, or wasn't to be seen (dropped story 78)."""
+    from builder import relations
+    if not relations.inside(place) or (world.get("hole") or {}).get("place") == place:
+        return x
+    said = " ".join(str(x.get(k) or "") for k in ("say", "joke", "deed", "shows"))
+    was = (before or {}).get("cracks")
+    new = CRACK_UP.search(said) and not re.search(r"\bfloor\b", x.get("say") or "", re.I) and not was
+    if not new and not was:
+        return x
+    wet = bool(was and SPITS.search(said) and WATERY.search(said))
+    x = dict(x, cracks="new" if new else "seen" if wet or THE_CRACK.search(said) else "there", things=[t for t in x["things"] if "crack" not in t["kind"] and not (wet and t["kind"] in ("jet", "flood", "puddle"))])
+    return dict(x, spits=True) if wet else x
+
+
+def buries(x):
+    """"The whole stack buries you", planned as a man who stands in front of a heap: it comes down on him (dropped story 78)."""
+    acts, here = x.get("action") or [], {c["who"] for c in x["cast"]}
+    if "gus" not in here or not BURIES_HIM.search(x.get("say") or "") or any(not a.get("kept") and "gus" in (a.get("who"), a.get("to")) for a in acts):
+        return x
+    from builder import blocked
+    act = {"who": None, "do": "land on", "what": "boxes", "to": "gus", "with": None, "ends": "", "text": "", "word": ""}
+    return dict(x, action=[*acts, act], things=[t for t in x["things"] if not blocked._a_pile(t["kind"])], cast=[dict(c, does="stand", next=None, holds=None) if c["who"] == "gus" else c for c in x["cast"]])
+
+
+def crack_seen(S, order, shot):
+    """The crack and who stands by it: on one side of it, startled, with the whole run of it in the picture."""
+    from builder import action
+    how = shot.get("cracks")
+    if not how or not S.wall or S.wall["kind"] != "wall":
+        return
+    who = shot.get("doer") if shot.get("doer") in S.cast else next(iter(S.cast), None)
+    c = S.cast.get(who) or {"at": [-.6, 0]}
+    k = 1 if c["at"][0] <= 0 else -1
+    x = S.wall["x"] if how == "there" else round(k * .5, 3)
+    order["wall_crack"] = {"x": x, "t": round(min(.35, S.n * .15), 3) if how == "new" else None}
+    if how == "there":
+        return
+    if who in S.cast and not {"root", "seat", "ride"} & set(c.get("beats") or {}) and not c.get("shift"):
+        c["at"] = [round(x - k * 1.0, 3), .1]
+        S.look(who, (0, "camera"), (.3, [x, action.WALL_Y, 1.2]), (round(S.n * .5, 3), [x, action.WALL_Y, 2.2]))
+    S.see += [(x - .3, action.WALL_Y, .1), (x + k * .75, action.WALL_Y, 2.5), (c["at"][0], c["at"][1], 1.8)]
+    if how == "new":
+        S.shake = True
+    if shot.get("spits"):                                           # the water he poured in comes back out, into his face
+        at, (fx, fy) = [x, action.WALL_Y - .06, 1.45], S.at(who)
+        face = [round(fx + k * .12, 3), round(fy - .1, 3), round(1.55 * S.h(who), 3)]
+        S.wet = getattr(S, "wet", []) + [{"kind": "splash", "at": at, "to": face, "start": round(.25 + .07 * i, 3), "last": .4, "n": 46, "up": .1, "fat": True, "color": "#5aa9e6"} for i in range(24) if .25 + .07 * i < S.n - .2]
+
+
+def heaped(S, kind, x, y, at):
+    """The boxes lie on top of whoever they came down on, and around the shoulders. The stack stood upright behind his head, and he seemed to sit in the floor (dropped story 78). at = when they're down; 0 = they lie there already."""
+    low = getattr(S, "heap", None)
+    if low:
+        return
+    S.heap = True
+    for i, (dx, dy, z, turn, big) in enumerate(((-.62, .1, 0, .3, 1.2), (.64, .14, 0, -.25, 1.25), (0, .5, .3, .1, 1.35), (-.5, .55, .42, -.2, 1.15), (.52, .6, .46, .3, 1.2), (-.2, .62, .86, .25, 1.15), (.28, .66, .9, -.15, 1.05), (-1.02, .0, 0, -.5, 1.0), (1.06, -.05, 0, .6, 1.05))):
+        px, py = round(x + dx, 3), round(y + dy, 3)
+        u = round(max(.05, at + .03 * i), 3)
+        path = [[0, px, py, z, 0], [S.n + .1, px, py, z, 0]] if not at else [[0, px, py, 4.4, .4], [round(max(.02, u - .35), 3), px, py, 4.4, .4], [u, px, py, z, .1], [round(u + .1, 3), px, py, z + .07, -.06], [round(u + .2, 3), px, py, z, 0], [round(max(S.n, u + .2) + .1, 3), px, py, z, 0]]
+        S.loose.append({"kind": "parcel", "at": [px, py, z if not at else 4.4], "size": big, "events": [{"t": 0, "do": "drive", "sharp": True, "lean": 0, "yaw": turn, "path": path}]})

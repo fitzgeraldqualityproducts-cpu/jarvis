@@ -1062,3 +1062,41 @@ def test_the_one_who_watches_stands_aside_and_leaves_room():
     x, = carry(shot("The crumbs are all down her sweater.", [person("wife", "middle"), person("gus", "right")], "wipes the crumbs off her sweater", acts=[wipe]))
     o = drawn(x, "living_room")
     assert who(o, "gus")["at"][1] > 0 and who(o, "gus")["at"][0] - who(o, "wife")["at"][0] > 1.1
+
+
+# ------------------------------------------------------------------------------------------ what stories 78 and 79 were dropped for
+def test_a_crack_runs_up_the_wall_and_stays_there_and_spits_the_water_back():
+    a, b, c = carry(shot("and a crack runs up to the goddamn ceiling.", [person("gus", "left", "startle")], "jumps back from the wall"),
+                    shot("You stare at the crack,", [person("gus", "left")], "stares at the crack"),
+                    shot("then it spits the whole bucketful back out.", [person("gus", "left", "startle")], "gets soaked by the water"))
+    assert [x["cracks"] for x in (a, b, c)] == ["new", "seen", "seen"]
+    o = [drawn(x, "living_room") for x in (a, b, c)]
+    assert all(q["wall"]["kind"] == "wall" for q in o) and o[0]["wall_crack"]["t"] and o[1]["wall_crack"]["t"] is None
+    assert abs(who(o[0], "gus")["at"][0] - o[0]["wall_crack"]["x"]) > .8 and [p for p in o[2]["props"] if p.get("fat")]
+
+
+def test_no_crack_for_a_back_or_a_floor():
+    for say in ("Your back cracks.", "A crack runs across the floor.", "You crack up."):
+        x, = carry(shot(say, [person("gus")], "stands there"))
+        assert not x.get("cracks")
+
+
+def test_the_stack_that_buries_him_lies_on_him():
+    a, b = carry(shot("It slaps back so hard the whole stack buries you.", [person("gus")], "stands in front of the boxes", things=[{"kind": "boxes", "spot": "middle"}]),
+                 shot("You lie there.", [person("gus")], "lies there and blinks"))
+    assert [(y["do"], y["to"]) for y in a["action"]] == [("land on", "gus")]
+    for x in (a, b):
+        o = drawn(x, "living_room")
+        assert who(o, "gus")["beats"]["seat"]["tip"] == 1.5 and len([p for p in o["objects"] if p["kind"] == "parcel"]) >= 9
+
+
+def test_what_lands_on_his_back_lies_on_it():
+    land = {"who": None, "do": "land on", "what": "parcel", "to": "gus"}
+    a, b = (carry(shot(say, [person("gus")], "goes down", acts=[land]), place="street")[0] for say in ("and it lands on your back.", "and it lands on your head."))
+    assert who(drawn(a, "street"), "gus")["beats"]["seat"]["tip"] == 1.5 and "seat" not in (who(drawn(b, "street"), "gus").get("beats") or {})
+
+
+def test_nobody_with_a_hammer_stands_before_who_looks_out_of_the_hole():
+    x, = carry(shot("Out comes a head.", [person("gus", holds="hammer"), person("neighbor")], "stares", acts=[{"who": "neighbor", "do": "peek out", "to": "hole"}]))
+    o = drawn(x, "living_room")
+    assert abs(who(o, "gus")["at"][0] - o["wall"]["x"]) > 1.2

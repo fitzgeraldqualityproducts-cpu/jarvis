@@ -906,10 +906,10 @@ def peek_out(S, a, t, end, place):
         c = S.cast[w]
         if w not in S.rides and not (c.get("beats") or {}).get("seat"):
             side = 1 if (i == 0) else -1
-            if "beats" not in c:
-                c["at"], c["turn"] = [round(x + side * (.78 if tiny else 1.05), 3), .3], -side * 48
+            if not (c.get("beats") or {}).get("root"):              # with a hammer in his hand he stood right before her (dropped story 78)
+                c["at"], c["turn"] = [round(x + side * (.78 if tiny else 1.3), 3), .3 if tiny else .5], -side * 48
                 c["looks"] = [[0, [x, wall, z + .1]]]
-            S.see += [(c["at"][0] - side * (.04 if tiny else 0), .3, z + (.42 if tiny else .75)), (c["at"][0], .3, z - .3)]
+            S.see += [(c["at"][0] - side * (.04 if tiny else 0), .3, z + (.42 if tiny else .75)), (c["at"][0] + (0 if tiny else side * .3), .3, z - .3)]
     S.look(who, (0, "camera"))
     mate = next((w for w in others if (S.cast[w].get("beats") or {}).get("seat", {}).get("kind") == "stuck"), None)
     if mate:                                                        # "scoot over": both in the one hole, side by side
