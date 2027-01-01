@@ -15,7 +15,7 @@ import re
 from builder import acting, action, artist, ask, beats, blueprint, carryon, concept, continuity, db, deeds, diagnose, drawable, examples, feel, jokes, learn, listener, noises, options, original, showable, simple, stage
 from studio.jobs import Permanent, Transient
 
-IDEAS = 10
+IDEAS = 14                   # ideas asked for in one call; 10 until 2027-01-01, when a batch kept one idea three times running
 REWRITES = 2
 MENDINGS = 2                    # a passed story with a hole a listener falls into gets a few words, at most this often (2 calls each)
 COACHED = 1                  # one more try, with coaching, for a script that is still stuck (2 calls: write and check)

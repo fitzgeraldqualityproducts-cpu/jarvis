@@ -50,6 +50,17 @@ def test_ideas_are_thought_up_and_rated_for_gus_mostly_alone_and_the_smaller_one
     assert [r["id"] for r in write.waiting(pid)] == [crowd, alone] and simple.idea_note() == "" and simple.rate_note() == ""
 
 
+def test_the_one_thing_is_solid():
+    flood = {"joke": "he hides a smell", "steps": ["Gus opens every tap and the water rises", "Gus paddles through the flood on the couch", "Gus pushes the couch out of the door"], "ending": "the smell is still there"}
+    candle = {"joke": "he can't blow out the candle", "steps": ["Gus blows at the candle", "Gus sits on the candle", "Gus carries the candle out"], "ending": "it is a birthday cake"}
+    assert simple.shapeless("The water rises, it smells, more water") == ["water", "smells"] and simple.shapeless("a candle on the couch") == []
+    assert simple.shape_cost(flood) == round(simple.SHAPELESS_COST * 4 / 5, 1) and simple.shape_cost(candle) == 0 and simple.cost(flood) - simple.cost(candle) == simple.shape_cost(flood)
+    assert "The ONE thing is SOLID" in simple.plan_note() and "The ONE thing is SOLID" in simple.idea_note() and "no shape" in simple.rate_note()
+    assert simple.idea_cost({"title": "You Flood the House to Hide a Smell", "hook": "x", "angle": "y"}) == simple.IDEA_SHAPELESS
+    options.save({"simple": 0})
+    assert simple.shape_cost(flood) == 0
+
+
 # ---- B: the odds
 def shot(do, what=None, to=None, cast=("gus",), things=()):
     return {"action": [{"who": "gus", "do": do, "what": what, "to": to}], "cast": [{"who": w, "does": "stand"} for w in cast], "things": [{"kind": t} for t in things]}
