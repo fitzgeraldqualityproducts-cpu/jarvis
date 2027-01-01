@@ -446,3 +446,44 @@ def test_she_leans_over_the_plate_and_not_across_the_room():
     her = who(o, "neighbor")["beats"]
     plate = next(q for q in (*o["objects"], *o["props"]) if q["kind"] == "pizza")
     assert abs(her["root"][0][1] - plate["at"][0]) < .8 and her["lean"][-1][1] > .4 and x["looks_over"] == "neighbor"
+
+
+def test_who_fans_himself_has_the_hand_beside_the_face():
+    x, = carry(shot("and say, me? I'm boiling!", [person("gus", "middle", "fan")], "fans his face with his hand", doer="gus", acts=[]))
+    rows = [k[1]["b"] for k in who(drawn(x, "living_room"), "gus")["beats"]["R"] if k[1]]
+    assert len(rows) > 4 and max(b[0] for b in rows) < -.2      # before the mouth it was a giggle
+
+
+def test_somebody_alone_on_their_knees_is_turned_so_that_the_shins_are_seen():
+    x, = carry(shot("You can't scream,", [person("gus", "middle", "kneel")], "clamps both hands over his mouth", "both his hands over his mouth", doer="gus", acts=[]))
+    g = who(drawn(x, "street"), "gus")
+    assert abs(g["turn"]) > 30 and all(abs(r[3]) > 30 for r in g["beats"].get("root") or [])
+
+
+def test_two_who_drag_somebody_bend_down_to_the_ankles():
+    x, = carry(shot("and they drag you out by the ankles into the snow.", [person("brother", "right"), person("wife", "far right", "pull"), person("gus", "left")], "drags Gus by the ankles", "both ankles in their hands", doer="brother",
+                    acts=[{"who": "brother", "do": "drag", "to": "gus", "ends": "by the ankles"}]), place="street")
+    o = drawn(x, "street")
+    for w in ("brother", "wife"):
+        b = who(o, w)["beats"]
+        assert max(v for _, v in b["lean"]) >= .4 and {"R", "L"} <= set(b)
+    assert who(o, "gus")["shift"][-1][1] <= .75
+
+
+def test_whoever_shuts_the_door_keeps_a_hand_on_it_on_our_side():
+    door = {"kind": "door", "spot": "wall"}
+    x = carry(shot("He comes out,", [person("boss", "right"), person("gus", "left")], "opens the door", doer="boss", acts=[{"who": "boss", "do": "open", "to": "door"}], things=[door]),
+              shot("and the last one, very politely, shuts it.", [person("boss", "right"), person("gus", "left", "gasp")], "pulls the door gently shut with one hand", doer="boss", acts=[{"who": "boss", "do": "close", "to": "door"}], things=[door, {"kind": "crowd", "spot": "left", "size": 1.5}]), place="street")[1]
+    o = drawn(x, "street")
+    b = who(o, "boss")["beats"]
+    assert b["L"][-1][1] and "R" not in b
+    assert all(p["at"][0] <= o["wall"]["x"] - 3.4 for p in o["props"] if p["kind"] == "crowd")      # the guests don't hide it
+
+
+def test_beside_somebody_buried_nobody_is_moved_into_the_boxes():
+    made = {"cast": [{"who": "neighbor", "at": [1.0, -1.1], "turn": -44, "does": "stand"}, {"who": "gus", "at": [0, -.1], "turn": 0, "does": "stand"}]}
+    from builder import basics
+    for buried, y in (("gus", -1.1), (None, .4)):
+        m = {"camera": {"move": "still"}, "cast": [dict(c, at=[*c["at"]]) for c in made["cast"]]}
+        basics.aside(m, {"fix": {"front": ["neighbor"]}, "buried": buried, "cast": [], "action": []})
+        assert m["cast"][0]["at"][1] == y
