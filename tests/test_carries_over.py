@@ -1283,3 +1283,48 @@ def test_knuckles_leave_a_mark_on_the_wall_and_a_big_clock_is_pointed_at_from_fu
         x, = carry(shot("home in ten minutes,", [person("gus", does="point")], "points at the clock with his whole arm", things=[{"kind": "clock", "spot": "table", "size": size}]))
         far.append(who(drawn(x, "living_room"), "gus")["beats"]["root"][-1][1])
     assert far[1] < far[0] - .2
+
+
+def test_one_more_box_goes_on_the_pile_when_they_are_stacked():
+    x, = carry(shot("You stack them to the ceiling,", [person("gus", "left", holds="parcel")], "puts one more box on top of the tower", acts=[{"who": "gus", "do": "lift", "to": "parcel"}], things=[{"kind": "box wall", "spot": "right", "size": 3}]))
+    o = drawn(x, "living_room")
+    assert x["action"][0]["do"] == "put" and [e for e in thing(o, "parcel")["events"] if e["do"] == "rest"][-1]["at"][2] > 1.5
+
+
+def test_a_couch_shoved_onto_the_lawn_goes_a_good_way():
+    def way(say, deed):
+        x, = carry(shot(say, [person("gus", "left")], deed, acts=[{"who": "gus", "do": "push", "to": "couch", "ends": "shakes"}], things=[{"kind": "couch", "spot": "middle"}]), place="street")
+        o = drawn(x, "street")
+        goes = next((e["t"] for e in thing(o, "couch")["events"] if e["do"] == "with"), None)      # from then on it goes where he goes
+        steps = [r[1] for r in who(o, "gus")["beats"]["root"] if goes is not None and r[0] >= goes - .1]
+        return max(steps) - min(steps) if steps else 0
+    assert way("so you shove the couch onto the lawn.", "shoves the couch onto the lawn with both hands") > .8 > way("You give the couch a push.", "pushes the couch")
+
+
+def test_what_goes_into_the_fridge_lies_in_it_and_not_on_top():
+    put = [{"who": "gus", "do": "put", "what": "pillow", "to": "fridge"}]
+    x, y = (carry(shot(say, [person("gus", holds="pillow")], deed, acts=[dict(put[0])]), place="kitchen")[0] for say, deed in (("So the pillow goes in the fridge,", "stuffs the pillow into the open fridge"), ("The pillow lands up there.", "puts the pillow on top of the fridge")))
+    (a, b) = ([e for e in thing(drawn(q, "kitchen"), "pillow")["events"] if e["do"] == "rest"][-1]["at"][2] for q in (x, y))
+    assert .6 < a < 1.1 and b > 1.7
+
+
+def test_who_climbs_into_the_fridge_sits_in_it_until_he_is_out():
+    climbs, sits, found, out = carry(
+        shot("and then you climb in the fridge yourself.", [person("gus")], "climbs into the fridge"),
+        shot("It's perfect in here.", [person("gus")], "shivers happily"),
+        shot("Your wife opens the fridge,", [person("wife", "left"), person("gus")], "opens the fridge door", doer="wife", acts=[{"who": "wife", "do": "open fridge", "to": "fridge"}]),
+        shot("so you climb out.", [person("gus")], "climbs out of the fridge"), place="kitchen")
+    for x in (climbs, sits, found):
+        o = drawn(x, "kitchen")
+        seat, fridge = who(o, "gus")["beats"]["seat"], thing(o, "fridge")
+        assert seat["at"][0] == fridge["at"][0] and seat["at"][2] < .3 and fridge["bare"] == "all"
+    assert who(drawn(climbs, "kitchen"), "gus")["beats"]["seat"]["t"] > 0 and not any(a.get("ends") == "inside" for a in out.get("action") or [])
+    door = [e for e in thing(drawn(found, "kitchen"), "fridge")["events"] if e["do"] == "swing"]
+    assert len(door) == 1 and door[0]["was"] > 0 and abs(who(drawn(found, "kitchen"), "wife")["at"][0] - seat["at"][0]) > .5
+    assert sits["action"][0].get("kept") and drawn(sits, "kitchen")["camera"]["shot"] == "act"
+
+
+def test_taking_a_cookie_out_of_the_fridge_puts_nobody_in_it():
+    for say, deed in (("You get a cookie in the fridge.", "takes a cookie out of the fridge"), ("You look in the fridge.", "looks into the fridge")):
+        x, = carry(shot(say, [person("gus")], deed, acts=[{"who": "gus", "do": "open fridge", "to": "fridge"}]), place="kitchen")
+        assert not any(a.get("ends") == "inside" for a in x["action"]), say

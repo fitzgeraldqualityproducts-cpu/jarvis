@@ -707,6 +707,88 @@ def fall_past(S, a, t, end, place):
     S.see += [(x - .6, action.WALL_Y, 1.95), (x + .6, action.WALL_Y, .8)]
 
 
+def _fridge(S, place):
+    """The fridge of the kitchen as a thing with its own door, and where it stands."""
+    from builder import action, stage
+    at = action.FURNITURE["kitchen"]["fridge"]
+    if "fridge" not in S.objects:
+        action._add(S, action._entry({}, "fridge", place), stage.places()[place]["spots"], place)
+    S.objects["fridge"]["at"] = list(at)
+    return at[0], at[1] - .36
+
+
+def into_fridge(S, a, t, end, place):
+    """Into the fridge and not on top of it: the door stands open, the thing goes onto the shelf and is seen in there."""
+    from builder import action
+    who, kind = a["who"], a["what"]
+    x, y = _fridge(S, place)
+    wide, deep, high, mid = (v * S.objects[kind]["size"] for v in action.size(kind))
+    hand, t = action._ready(S, who, kind, t, end, place, x)
+    stand = (x - .5, y - .5)
+    plan = action.fit([("go", .5, .2, True), ("in", .5, .3, False), ("off", .5, .3, False)], end - t, action._word(S, a, t, end))
+    action._path(S, who, stand, 50, t, t + plan["in"][0] + .04, .7)
+    S.event("fridge", 0, "swing", was=112, deg=112, secs=.05)
+    down, out = t + plan["in"][1], t + plan["off"][1]
+    z = .74 + (high / 2 if mid == 0 else .01)
+    spot = [round(x - .01, 3), round(y + .2, 3), round(z, 3)]
+    rest = action._grip(S, who, kind, "R")[2]
+    for s in ("R", "L") if hand == "both" else (hand,):
+        p = action._w(x + (.16 if s == "L" else -.2), y + .04, z + mid)
+        S.hand(who, s, (t + plan["in"][0], action._b(*(rest.get(s) or action.HOLD_AT[s]))), (down, p), (down + .08, p), (out, None))
+    S.event(kind, down + .02, "rest", at=spot, rot=[0, 0, 0])
+    S.objects["fridge"]["bare"] = "shelf"                           # room for it
+    S.beats(who)["lean"] = [[t + plan["in"][0], 0], [down, .3], [out, 0]]
+    S.touch(down, who, "both" if hand == "both" else hand, kind, at=(x - .1, y + .1, z + mid))
+    S.go(who, [[round(down + .1, 3), *stand, 50], [round(out, 3), x - .95, y - .5, 20]])
+    S.look(who, (0, [x, y, .9]), (round(out, 3), "camera"))
+    S.keys.append(((x, y, .9), down))
+    S.see += [(x + .35, y, 1.9), (x + .3, y - .5, .1), (x - 1.3, y - .5, 1.75)]
+
+
+def in_fridge(S, a, t, end, place):
+    """Somebody sits in the fridge where the shelves were, the knees and feet out of it."""
+    who = a["who"]
+    x, y = _fridge(S, place)
+    S.objects["fridge"]["bare"] = "all"
+    opener = any(q["do"] == "open fridge" and q.get("who") != who for q in S.shot.get("action") or [])
+    if not opener:
+        S.event("fridge", 0, "swing", was=112, deg=112, secs=.05)
+    b, front = S.beats(who), (x, y - .42)
+    when = 0
+    if a.get("kept") or end - t < .7:
+        b["root"] = [[0, *front, 0]]
+    else:
+        plan = action_fit(S, a, t, end)
+        when = plan
+        b["root"] = [[0, x - .9, y - .55, 70], [round(max(.1, when - .12), 3), *front, 20], [round(when + .2, 3), *front, 0]]
+        S.see.append((x - 1.1, y - .5, 1.72 * S.h(who)))
+        S.touch(when + .4, who, "both", "fridge", at=(x, y, .2))
+    b["seat"] = {"at": [x, round(y + .2, 3), .16], "kind": "sit", "t": round(when, 3)}
+    for w, c in S.cast.items():                                     # nobody else stands before it
+        if w != who and not {"root", "seat", "ride"} & set(c.get("beats") or {}):
+            c["at"] = [round(x - 1.15, 3), round(y - .45, 3)]
+            c["turn"] = 60
+            S.see.append((*c["at"], 1.75 * S.h(w)))
+    S.look(who, (0, "camera"))
+    S.see += [(x - .4, y, 1.95), (x + .4, y, 1.95), (x, y - .9, 0)]
+    S.keys.append(((x, y - .2, .8), round(when + .5, 3) if when else S.n * .5))
+
+
+def fridge_seen(S, order, acts):
+    """Who only sits in there is in the middle of the picture, with the whole fridge around them: the camera looked at the open door."""
+    if any(a.get("to") == "fridge" and a.get("ends") == "inside" for a in acts) and all(a.get("kept") for a in acts) and "fridge" in S.objects:
+        x, y = S.objects["fridge"]["at"][:2]
+        people = [S.at(w)[0] for w in S.cast]
+        left = min([x - .45, *(p - .4 for p in people)])
+        order["camera"] = {**order["camera"], "shot": "act", "move": "still", "on": [round((left + x + .45) / 2, 3), round(y - .5, 3), .95], "angle": -8, "back": round(max(3.3, (x + .45 - left) * 1.9), 3)}
+
+
+def action_fit(S, a, t, end):
+    """When somebody who climbs in sits down."""
+    from builder import action
+    return round(t + action.fit([("go", .5, .2, True), ("down", .5, .45, False), ("rest", .4, .2, False)], end - t, action._word(S, a, t, end - .1))["down"][0], 3)
+
+
 def open_fridge(S, a, t, end, place):
     """The door swings open; whatever is wanted is taken off the shelf and held up to us."""
     from builder import action, stage
@@ -721,7 +803,8 @@ def open_fridge(S, a, t, end, place):
     grab, wide = t + max(.2, min(.7, n * .25)), t + max(.45, min(1.3, n * .45))
     S.go(who, [[0, stand[0] - .5, stand[1] - .1, 70], [round(grab, 3), *stand, 62]] if t < .1 and "root" not in S.beats(who) else [[round(grab, 3), *stand, 62]])
     S.hand(who, "R", (t, None), (grab, action._w(x - .3, y - .06, 1.02)), (grab + .04, action._w(x - .3, y - .06, 1.02)), (round((grab + wide) / 2, 3), action._w(x - .12, y - .5, 1.02)), (wide, None))
-    S.event("fridge", round(grab + .04, 3), "swing", was=0, deg=112, secs=round(wide - grab - .04, 3))
+    ajar = 52 if any(q.get("to") == "fridge" and q.get("ends") == "inside" for q in S.shot.get("action") or []) else 0      # it leans on the knees of who sits in there
+    S.event("fridge", round(grab + .04, 3), "swing", was=ajar, deg=112, secs=round(wide - grab - .04, 3))
     S.touch(grab, who, "R", "fridge", at=(x - .3, y - .06, 1.02))
     S.look(who, (0, [x, y, .9]), (wide, [x, y, .8]))
     if kind:
@@ -764,7 +847,7 @@ MORE that is really acted out: try (to: door or window that stays locked: the ha
   plant (what: sign; text: what it says, like "FOR SALE": its post is pushed into the lawn with both hands and it stands there from then on; only outside) | stroke (to: floor: down on the knees, both palms over the floor) |
   attach (what: tag, to: person; text: the name on it: slapped on their chest, where it stays) |
   hide behind (to: curtain, couch, table, fridge, tree, car, boxes; behind a curtain only the shoes show, and they stay there in every later shot until they come out; when somebody else puts them there: who = that one, what = the person who is hidden) |
-  fall onto (to: table, couch, bed, chair, boxes: they topple over and land on it; a table, chair or boxes breaks under them) | fall past (to: window; seen from INSIDE a room: they drop past outside the glass) | open fridge (only in the kitchen; to TAKE something out, use pick up with the thing at the spot "fridge": the door opens and it comes off the shelf) |
+  fall onto (to: table, couch, bed, chair, boxes: they topple over and land on it; a table, chair or boxes breaks under them) | fall past (to: window; seen from INSIDE a room: they drop past outside the glass) | open fridge (only in the kitchen; to TAKE something out, use pick up with the thing at the spot "fridge": the door opens and it comes off the shelf; to put a small thing INTO it, use put with to: fridge and say "into the fridge"; a person climbing into it and sitting in it is told in the deed: "climbs into the fridge") |
   jump off (who; only in the place rooftop: leaps off the roof and lands flat on the lawn) |
   eat (what: cookie, pizza, cake, toast, bottle or glass; to: person, only when somebody else is fed: it goes into the mouth bite by bite and is gone).
 ONE'S OWN BODY: feel, rub, wipe, scratch, slap, pat, tap, poke, hug, pour and put can be done to oneself: "to": "own forehead" (or own head, cheek, mouth, neck, arm, chest, belly, knee); pour over "own head" soaks them. On somebody else say whose: "to": "gus's forehead".
