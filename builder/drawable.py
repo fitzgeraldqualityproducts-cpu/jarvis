@@ -33,6 +33,8 @@ where people only stand, walk or react. For each one:
 - "place": one of PLACES, where it happens. "also": others who are in the picture. "moods": {{"person": "mood"}}
 - "big": true for the 3 to 8 moments the story stands on: the running main joke each time it grows, every turn that makes it worse, the image on which it ends. These are made as test pictures now, so choose the
   relationship exactly (WHO IS ON, IN OR UNDER WHAT): who is on whose shoulders, who is wound in what, who sits on what rises, who sticks out of where, what lies on whom. "joke": what the picture alone has to tell, under 20 words.
+  A big moment is something that HAPPENS and can be seen happening. Never a thought, a fear, a plan or what somebody says will happen ("she's going to boil you!", "nobody picks you over a house"): nothing is there
+  to see, and a picture made up for it (a bucket nobody mentioned) only confuses. Mark the event that causes it, or the one that follows.
   "shot": only for these, the picture that tells it: {picture}
   {gags}
   When one of those pictures is what the words say, or nearly, give "gag" and leave "shot" and the action out. Never one that shows another event than the words.

@@ -953,6 +953,23 @@ def write(video_id, beat=lambda s: None):
     return script
 
 
+def untouched(note, old, new):
+    """True when a check's note on a rewritten story is only about words the story had before, said after the same sentence as before. The story passed its checks with exactly that,
+    so the rewrite isn't sent back for it: idea 205 (2027-01-01, rated 8.1) lost its joke rewrite to "can't follow: 'I'll have that too, but I still want it'", a line of the story
+    that had passed, and was then dropped. (A note about a line whose lead-up changed still counts: the rewrite may have taken its reason away.)"""
+    said = [q.strip(" .,!?;:") for q in re.findall(r"[\"“]([^\"”]{12,})[\"”]", str(note or ""))]
+    if not said or not all(q in old and q in new for q in said):
+        return False
+    sents = lambda text: [t.strip() for t in re.split(r"(?<=[.!?])\s+", text) if t.strip()]      # noqa: E731
+    was = sents(old)
+    for q in said:
+        now = sents(new)
+        i = next((k for k, t in enumerate(now) if q in t), None)
+        if i is None or now[i] not in was or (i and now[i - 1] not in was):
+            return False
+    return True
+
+
 ENDS = 2                       # sentences at the start and at the end of a story that it stands on
 
 
@@ -1014,7 +1031,7 @@ def seen_jokes(video_id, p, draft, beat=lambda s: None):
                 verdict = judge(p["blueprint"], new, learn.examples(p["id"], video_id), learn.said(p["id"]), meta.get("plan"))
                 if not verdict["fixes"]:
                     verdict = first_listen(new, verdict)
-                wrong = verdict["fixes"]
+                wrong = [t for t in verdict["fixes"] if not untouched(t, draft["story"], text)]      # what it says about lines that passed before, with what leads up to them unchanged, isn't the rewrite's fault
                 learn.keep(video_id, new, wrong, verdict)
                 if not wrong:
                     break

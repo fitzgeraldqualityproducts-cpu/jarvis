@@ -653,3 +653,16 @@ def test_a_story_that_hangs_on_what_cant_be_drawn(tmp_path, monkeypatch):
     assert "A FACE ONLY SHOWS A MOOD" in simple.story_note() and "can't raise an eyebrow" in simple.plan_note()
     monkeypatch.setattr(options, "all", lambda: dict(options.DEFAULTS, hang_rewrite=0))
     assert write.hangs(story) == []
+
+
+def test_a_rewrite_isnt_sent_back_for_lines_that_passed_before():
+    """Idea 205: the joke rewrite failed on a line of the old story that had passed, and the story was dropped."""
+    from builder import write
+    old = "You drag the couch onto the lawn. Lovely, dear, she calls, I'll have that too, but I still want it. Great, no couch. You plant a sold sign on the lawn."
+    new = "You drag the couch onto the lawn. Lovely, dear, she calls, I'll have that too, but I still want it. Great, no couch. You tape a sold notice on your door."
+    note = "somebody who hears it once can't follow it here: \"I'll have that too, but I still want it\" (It was offered as a swap, so why does she get both?)"
+    assert write.untouched(note, old, new)
+    assert not write.untouched("can't follow: \"You tape a sold notice on your door\" (why a notice?)", old, new)      # the new part
+    moved = new.replace("You drag the couch onto the lawn.", "You kick the couch over.")
+    assert not write.untouched(note, old, moved)                                                    # what leads up to it changed
+    assert not write.untouched("the middle step is rushed", old, new)                               # names no words: it counts
