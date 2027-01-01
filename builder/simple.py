@@ -233,15 +233,32 @@ def rate_note():
     if not (on() and solo()):
         return ""
     return ("\nFor \"drawable\", also count heads and things: a story with gus mostly alone and one thing comes out; two people in a picture come out one time in three. An idea that can't be told "
-            "without more than gus and ONE other person, that is about a group, that needs more than two things to be handled, or whose main thing has no shape (water, a flood, a smell, smoke, "
-            "fire, a sound, a feeling), gets 5 at most for drawable.\n")
+            "without more than gus and ONE other person, that is about a group, or whose main thing has no shape (water, a flood, a smell, smoke, fire, a sound, a feeling), gets 5 at most for drawable. One other person who only "
+            "comes in for the ending costs nothing, and neither do two or three solid things.\n")
+
+
+KEEP_SMALL = 3                  # small ideas a rating leaves on the list at least, when there are that many
+
+
+def idea_text(idea):
+    return " ".join(str(idea[k] or "") for k in ("title", "hook", "angle") if k in idea.keys())
+
+
+def small(idea):
+    """An idea of the kind that comes out: gus with at most one other person, and nothing without a shape."""
+    return solo() and idea_cost(idea) == 0
+
+
+def crowd(idea):
+    """An idea that names three or more people besides gus: more than a story may have."""
+    return solo() and len(people(idea_text(idea))) + 1 > PEOPLE
 
 
 def idea_cost(idea):
     """What an idea loses in the order ideas are made in (0 when "solo" is off): IDEA_COST for every person it names past the first other one."""
     if not solo():
         return 0
-    text = " ".join(str(idea[k] or "") for k in ("title", "hook", "angle") if k in idea.keys())
+    text = idea_text(idea)
     return IDEA_COST * max(0, len(people(text)) - 1) + (IDEA_SHAPELESS if shapeless(text) else 0)
 
 
