@@ -222,3 +222,19 @@ def test_a_spot_of_another_place_doesnt_stop_the_cartoon():
     for broken in (dict(x, cast=[], action=[], things=[dict(kind="smoke", spot="roof near", size=2.0, color="", text="", enters="", before=1.0, start=0)], camera=dict(x["camera"], on="roof near")),
                    dict(x, camera=dict(x["camera"], on="roof near"), cast=[dict(x["cast"][0], spot="roof near")])):
         assert drawn(broken, "street")["camera"]
+
+
+def test_a_bill_nobody_speaks_of_isnt_held_up_before_what_happens():
+    bill = [person("wife", "left", holds="notice", text="HEATING BILL"), person("gus", "right")]
+    a, b, c = carry(shot("She has the bill.", bill, "holds up the heating bill", doer="wife"), shot("And you shiver.", [dict(p, holds=None) for p in bill], "shivers all over"), shot("She wants it paid.", [dict(p) for p in bill], "shakes the bill at Gus", doer="wife"))
+    assert [next(p["holds"] for p in x["cast"] if p["who"] == "wife") for x in (a, c)] == ["notice", "notice"]
+    assert not any(p["who"] == "wife" and p["holds"] for p in b["cast"])
+
+
+def test_ripped_paper_stays_in_her_two_hands():
+    rip = [{"who": "wife", "do": "snap", "what": "paper", "ends": "breaks", "text": "HAWAII"}, {"who": "wife", "do": "drop", "what": "paper"}]
+    cast = [person("wife", "middle", holds="paper", text="HAWAII")]
+    x, = carry(shot("so she rips it up,", cast, "rips the paper in two with both hands", acts=rip, doer="wife"))
+    assert [a["do"] for a in x["action"]] == ["snap"]
+    x, = carry(shot("so she rips it up,", cast, "rips the paper in two and lets the halves fall", acts=rip, doer="wife"))
+    assert [a["do"] for a in x["action"]] == ["snap", "drop"]

@@ -195,7 +195,7 @@ def aside(made, shot):
             c["at"] = [round(near["at"][0] + math.copysign(.98, c["at"][0] - near["at"][0]), 3), *c["at"][1:]]
     for who, dx in ((shot.get("fix") or {}).get("aside") or {}).items():
         c = next((c for c in made["cast"] if c["who"] == who), None)
-        if c:
+        if c and not any(p.get("ring") and math.hypot(p["at"][0] - c["at"][0], p["at"][1] - c["at"][1]) < .2 for p in made.get("props") or []):      # not whom the crowd has closed in on: he ended up in it, behind their backs (cartoon 37, "close in on a man in a blanket")
             c["at"] = [round(c["at"][0] + dx, 3), *c["at"][1:]]
             for r in (c.get("beats") or {}).get("root") or []:
                 r[1] = round(r[1] + dx, 3)

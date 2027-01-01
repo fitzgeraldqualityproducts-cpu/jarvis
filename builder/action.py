@@ -806,7 +806,9 @@ def carry(scenes):
                     held.update(held=None, on=None, spot="floor", place=place)
                     held = None
                 if held and not c["holds"]:
-                    if acting or held["kind"] in touched or place == held["place"] and {c["does"], (c.get("next") or {}).get("does")}.isdisjoint(HANDS_ON_FACE):
+                    if (x.get("put_by") or {}).get(c["who"]) == held["kind"] and held["kind"] not in touched:
+                        carryon.displaced(world, held, x, c["who"])
+                    elif acting or held["kind"] in touched or place == held["place"] and {c["does"], (c.get("next") or {}).get("does")}.isdisjoint(HANDS_ON_FACE):
                         c["holds"], c["text"], c["still_has"] = held["kind"], c.get("text") or held.get("text") or "", True
                     else:                                          # both hands are needed: it was put down
                         carryon.displaced(world, held, x, c["who"])      # where they had it last: a plate from the living room doesn't lie in the street (cartoon 38). A letter or money is put away instead (carryon.py)
@@ -1864,8 +1866,8 @@ def _crowd_place(S, order, shot, acts):
         x = S.wall["x"]                                             # the words still have them out there: forty guests were gone when the last one shut the door (scoreboard 11, cartoon 37, shot 29)
         k = -1 if sum(c["at"][0] < x for c in S.cast.values()) <= len(S.cast) / 2 else 1
         for p in crowds:
-            p.update(at=[round(x + k * 2.1, 3), .75, 0], size=min(p["size"], 1.5))
-        S.see.append((x + k * 1.35, .6, 1.5))
+            p.update(at=[round(x + k * 2.5, 3), .75, 0], size=min(p["size"], 1.5))
+        S.see.append((x + k * 1.6, .6, 1.5))
     elif S.wall or seat:
         order["props"] = [p for p in order["props"] if p["kind"] != "crowd"]
 

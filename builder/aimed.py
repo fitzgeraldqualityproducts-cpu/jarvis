@@ -66,8 +66,29 @@ def before_smoke(left, s):
 
 
 # ------------------------------------------------------------------------------------------ one shot, by its words
+A_SHEET = re.compile(r"\b(?:bills?|papers?|letters?|notes?|notices?|signs?|sheets?|pages?|tickets?|invoices?|receipts?|contracts?|envelopes?|cards?|posters?|tags?|forms?|lists?|halves|half)\b", re.I)
+LETS_FALL = re.compile(r"\b(?:drops?|lets? (?:\w+ ){0,4}(?:fall|go)|falls?|flutters?|floor|ground|throws?|tosses|away)\b", re.I)
+
+
+def in_the_way(x, world):
+    """A sheet somebody still has from an earlier shot, that this one says nothing about, isn't held up before what happens: the heating bill hid the bath, the two at his ankles and the ripped paper
+    (exam, 2026-12-31, cartoon 33). And what is ripped in two stays in the two hands unless the words let it fall."""
+    told = " ".join(str(x.get(k) or "") for k in ("say", "deed", "touch", "shows")) + " " + " ".join(str(q) for q in x.get("proof") or [])
+    acts = x.get("action") or []
+    ripped = {(a["who"], a["what"]) for a in acts if a["do"] == "snap"}
+    if ripped and not LETS_FALL.search(str(x.get("deed") or "") + " " + str(x.get("touch") or "") + " " + str(x.get("shows") or "")):
+        acts = [a for a in acts if not (a["do"] == "drop" and (a["who"], a["what"]) in ripped)]
+        x = dict(x, action=acts) if len(acts) != len(x["action"]) else x
+    used = {a.get(k) for a in acts for k in ("what", "with", "to")}
+    idle = {c["who"]: c["holds"] for c in x["cast"] + [{"who": w.get("held"), "holds": k} for k, w in world.items() if w.get("held")] if c.get("holds") in SHEETS and c["holds"] not in used and c["holds"] not in ((x.get("must") or {}).get("things") or [])}
+    if x.get("deed") and idle and not A_SHEET.search(told):
+        x = dict(x, put_by=idle, cast=[dict(c, holds=None) if c["who"] in idle else c for c in x["cast"]])
+    return x
+
+
 def meant(x, world, place):
     from builder import relations
+    x = in_the_way(x, world)
     acts, cast, more = [dict(a) for a in x.get("action") or []], [dict(c) for c in x["cast"]], {}
     by, deed, say = {c["who"]: c for c in cast}, x.get("deed") or "", x.get("say") or ""
     who = x.get("doer") if x.get("doer") in by else cast[0]["who"] if len(cast) == 1 else None
