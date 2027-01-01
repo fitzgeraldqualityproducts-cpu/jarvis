@@ -778,7 +778,7 @@ def _worn(x):
 def lacks(x, place):
     """[why] this shot doesn't act out what the story says happens in it. Only who does it counts: a wife who cheers doesn't put the mother's sign in the lawn (cartoon 38, shot 27)."""
     from builder import action, beats, having, recorded
-    if x.get("buried") or x.get("locked") or x.get("flings") or x.get("prays") or x.get("gasps") or x.get("palms") or x.get("roars") or x.get("chatters") or x.get("gives_all") or x.get("kneels_up") or x.get("looks_over") or x.get("grabs_head") or x.get("holds_to"):
+    if x.get("buried") or x.get("locked") or x.get("flings") or x.get("prays") or x.get("gasps") or x.get("palms") or x.get("roars") or x.get("chatters") or x.get("gives_all") or x.get("kneels_up") or x.get("looks_over") or x.get("grabs_head") or x.get("shows_page") or x.get("hugs_wall") or x.get("holds_to"):
         return []                                                   # the choreography does it by itself (scoreboard 3, cartoon 38, shots 29 and 33)
     if x.get("tried"):
         return []                                                   # somebody looked at this very picture, and it was clear
@@ -787,6 +787,8 @@ def lacks(x, place):
     if re.search(r"\bout from (?:under|beneath)\b|\bsticks? out\b", f"{x.get('say') or ''} {x.get('deed') or ''}", re.I) and any(a["do"] == "land on" and a.get("kept") and a.get("to") == x.get("doer") for a in x.get("action") or []):
         return []                                                   # only head and arms look out of it: that is how it's drawn (cartoon 73, shot 14)
     out = [f"\"{r['do']}\" was planned but can't be drawn like this: {r['why']}" for r in x.get("refused") or []]
+    if x.get("doer") in (x.get("leans") or {}) and re.match(r"(?:leans?|bends?|stoops?)\b", str(x.get("deed") or ""), re.I):
+        return out                                                  # he leans in to read it, and that is the act (cartoon 75, shot 35)
     thing = action._name(x.get("object"))
     if place in ("town", "space") or not x.get("deed") or x.get("kind") not in ("action", "consequence", "problem"):
         return out

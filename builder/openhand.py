@@ -321,6 +321,9 @@ def after(S, order, shot):
     if who in S.cast and any(c["who"] == who and c.get("holds") for c in shot.get("cast") or []):      # what is in the hand goes along
         for side in ("R", "L"):
             S.beats(who).pop(side, None)
+        for e in (S.objects.get("notice") or {}).get("events") or []:      # the page out there with the hand, not before the body
+            if e["do"] == "held" and e.get("by") == who and e.get("off_by"):
+                e["off_by"] = [0, e["off_by"][1], .19]
         for w, c in S.cast.items():
             if w != who and not {"root", "seat", "ride"} & set(c.get("beats") or {}) and abs(S.at(w)[0] - S.at(who)[0]) < 1.45:
                 c["at"] = [round(S.at(who)[0] + (1.45 if S.at(w)[0] >= S.at(who)[0] else -1.45), 3), c["at"][1]]

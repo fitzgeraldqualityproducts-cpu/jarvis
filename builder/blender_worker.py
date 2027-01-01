@@ -1912,6 +1912,29 @@ def beam(at, parent=None, rot=(0, 0, 0), color="#7a4e2c", words="DUCK"):
     return e
 
 
+def sagging(n, spec):
+    """The ceiling hangs down in a big cracked belly over their heads, and crumbs fall out of it."""
+    x, y, now = *spec["at"], spec.get("now")
+    e, dark, r = empty((x, y, 3.0)), mat("#3a332c", .9), random.Random(4)
+    ball((1.45, 1.05, .72), (0, 0, 0), mat("#f2e8d6", .95), e, seg=32)
+    for i in range(7):                                              # cracks that run out from the lowest point
+        a, p = i * 2 * math.pi / 7 + .2, Vector((0, 0, -.725))
+        for j in range(1, 6):
+            b, d = a + r.uniform(-.3, .3), .17 * j
+            q = Vector((math.cos(b) * 1.45 * d, math.sin(b) * 1.05 * d, 0))
+            q.z = -.725 * math.sqrt(max(0, 1 - d * d))
+            box((.032 - .004 * j, .02, (q - p).length), (p + q) / 2, dark, e, rot=(q - p).to_track_quat("Z", "Y").to_euler(), bevel=0)
+            p = q
+    for t, v in (((0, .15), (min(.35, n * .25), .8), (n, 1)) if now else ((0, 1), (n, 1.04))):
+        key(e, "scale", t, (1, 1, v))
+    for i in range(12 if now else 6):
+        t, q = r.uniform(.1, max(.2, n - .4)), (x + r.uniform(-.7, .7), y + r.uniform(-.6, .2))
+        c = box((r.uniform(.03, .08),) * 3, (*q, 2.5), mat("#f2e8d6", .95), None, bevel=.005)
+        for dt, z in ((0, 2.5), (.45, .03)):
+            key(c, "location", t + dt, (*q, z))
+        key(c, "scale", max(0, t - .02), (.0001,) * 3), key(c, "scale", t, (1, 1, 1))
+
+
 def hole(at, parent=None, rot=(0, 0, 0), color="#17131a"):
     """A smashed hole in the wall behind a spot."""
     e, r = empty(at, parent, rot), random.Random(8)
@@ -4059,6 +4082,9 @@ def act_out(x, people, paths, n, leaf):
                     for i, v in enumerate((x["at"][0] + e["to"][0], e["to"][1], .02)):
                         key(leaf, "location", a, leaf.location[i], i), key(leaf, "location", b, v, i)
                     key(leaf, "rotation_euler", a, 0, 2), key(leaf, "rotation_euler", b, e["to"][2], 2)
+                elif e["do"] == "break" and kind == "window":       # the glass flies
+                    for k in (-.3, 0, .3):
+                        splash((x["at"][0] + k, x["at"][1] - .08, 1.5), (x["at"][0] + k * 3.4, x["at"][1] - 1.1, .1), mat("#dff1fb", .1, coat=1), 14, e["t"], .5, 7 + int(k * 10), (.02, .07))
                 elif e["do"] == "hit":
                     if any(o["do"] in ("open", "down", "break", "off") and -.05 <= o["t"] - e["t"] < .3 for o in events):
                         continue                                    # it gives way: the shudder of a door that stays shut closed it again, so no kicked door ever stood open (cartoon 33, shot 3, in every scoring)
@@ -4070,6 +4096,9 @@ def act_out(x, people, paths, n, leaf):
     if x.get("of") in people:
         kw["color"] = people[x["of"]].c["skin"]
     made = _maker(kind)((0, 0, 0), None, (0, 0, 0), **({} if kind == "glass" and not x.get("color") else {"wine": x["color"]} if kind == "glass" else kw))
+    if kind == "tv" and x.get("bare"):                              # the set itself goes, its cupboard stays where it stands
+        for o in [o for o in made.children_recursive if o.parent is made and (o.location.z < .43) == (x["bare"] == "set")]:
+            bpy.data.objects.remove(o)
     if x.get("fill") == "ice":
         r = random.Random(3)
         for i in range(11):
@@ -4595,12 +4624,20 @@ def build(shot, job):
                 deep = -.2 + abs(x) * .55 + max(0, z - .2) * .3 - (.045 if .15 < z < .25 else 0)
                 ball((r.uniform(.035, .055), r.uniform(.02, .035), r.uniform(.025, .04)), (x, deep, z), pink if k % 4 == 3 else white, p.head)
         if c.get("mess"):
-            r, m = random.Random(9), mat("#211e1d" if c.get("soot") else "#fbe3ea" if c.get("cream") else shot.get("tint", "#e8702c"), .5, coat=.2)       # frosting after a cake (cartoon 45 had orange stains), else sauce; dark red looked like blood
+            r, m = random.Random(9), mat("#f7f5ef" if c.get("dusty") else "#211e1d" if c.get("soot") else "#fbe3ea" if c.get("cream") else shot.get("tint", "#e8702c"), .5, coat=.2)       # frosting after a cake (cartoon 45 had orange stains), else sauce; dark red looked like blood
             for _ in range(int(16 * c["mess"])):
                 a, z = r.uniform(-1.1, 1.1), r.uniform(.05, .45)
                 k = .25 - z * .11
                 ball((r.uniform(.015, .05), .008, r.uniform(.015, .055)), (math.sin(a) * k, -math.cos(a) * k, z), m, p.spine, (0, 0, a))
-            if c.get("soot"):                                       # on the face as well, beside the eyes and the mouth
+            if c.get("dusty"):                                      # all over: shoulders, sleeves, hair, and a little cloud where the hand wipes
+                for _ in range(46):
+                    a, z = r.uniform(-1.35, 1.35), r.uniform(.12, .6)
+                    k = .262 - z * .11
+                    ball((r.uniform(.02, .06), .01, r.uniform(.015, .05)), (math.sin(a) * k, -math.cos(a) * k, z), m, p.spine, (0, 0, a))
+                for _ in range(16):
+                    a, b = r.uniform(-1.4, 1.4), r.uniform(.33, .46)
+                    ball((r.uniform(.03, .06), .03, r.uniform(.02, .035)), (math.sin(a) * .2, -math.cos(a) * .19, b), m, p.head)
+            if c.get("soot") or c.get("dusty"):                     # on the face as well, beside the eyes and the mouth
                 for x, z, w in SOOT_AT:
                     ball((w, .012, w * .6), (x, -math.sqrt(max(.01, .047 - x * x - (z - .19) ** 2 * .6)), z), m, p.head, (0, 0, x * 3))
     leave(loose, n, shot.get("throws") or {})
@@ -4636,6 +4673,14 @@ def build(shot, job):
             shut = min(.3, n * .2)
             for i in range(round(shut * fps()), round(n * fps()) + 2):      # every frame: a blink in between would open them
                 key(people[c["who"]].eye[side], "scale", i / fps(), .06, 2)
+        if c.get("winks"):                                          # the eye nearest to us shuts hard, the other one is wide open
+            a, b = (round(v * fps()) for v in c["winks"])
+            near = "R" if (c.get("turn") or 0) >= 0 else "L"
+            for side in "LR":
+                e = people[c["who"]].eye[side]
+                for i in range(a, b + 1):
+                    key(e, "scale", i / fps(), .05 if side == near else 1.05, 2)
+                key(e, "scale", (b + 2) / fps(), .8, 2)
     objects = [_is(act_out(x, people, paths, n, leaf), "thing " + x["kind"]) for x in shot.get("objects") or []]
     for x in shot.get("decks") or []:
         rest = []
@@ -4644,6 +4689,8 @@ def build(shot, job):
             fell = loose_in(x["pit"], [o for o in furniture if o.name in s.objects])
             rest = [pit(shot, x["pit"]), *fell]
         deck(x, people, {q["kind"]: o for q, o in zip(shot.get("objects") or [], objects)}, rest, n)
+    if shot.get("ceiling_sags"):
+        sagging(n, shot["ceiling_sags"])
     for x in shot.get("blasts") or []:
         if x.get("dust"):
             dust(x["at"], x["dust"], x["t"])
