@@ -182,6 +182,12 @@ def packed_in(S, order, shot):
         return
     c, h = S.cast[who], S.h(who)
     x, y = c["at"][0], min(c["at"][1], .1)
+    for w, o in S.cast.items():                                     # who drags something past them isn't in the boxes with them (scoreboard 11, cartoon 38, shot 29)
+        root = (o.get("beats") or {}).get("root") if w != who else None
+        if root and min(abs(r[1] - x) for r in root) < 1.5:
+            ends = [r[1] for r in root]
+            x = round(max(ends) + 1.3 if sum(ends) / len(ends) < 0 else min(ends) - 1.3, 3)
+            break
     for k in ("beats", "shift", "next"):
         c.pop(k, None)
     c.update(at=[x, y], does="shake head" if c["does"] in ("shake head", "look around") else "stand", turn=max(-20, min(20, c["turn"])))
@@ -189,7 +195,7 @@ def packed_in(S, order, shot):
         S.objects.pop(k)
     order["props"] = [p for p in order["props"] if not _a_pile(p["kind"]) and not (p["kind"] == "parcel" and abs(p["at"][0] - x) < 1.2)]
     S.loose += [{"kind": "box wall", "at": [round(x + dx, 3), round(y + dy, 3), 0], "rot": [0, 0, turn], "size": round(size * h, 3), "color": "#c89355", "text": "", "events": []}
-                for dx, dy, size, turn in ((0, -.47, .66, 0), (-.8, -.2, .6, .2), (.82, -.14, .7, -.15), (-.42, .5, .74, 0), (.5, .55, .66, 0), (-1.35, .2, .42, .1), (1.4, .25, .46, 0))]
+                for dx, dy, size, turn in ((0, -.47, .71, 0), (-.8, -.2, .7, .2), (.82, -.14, .77, -.15), (-.42, .5, .8, 0), (.5, .55, .74, 0), (-1.35, .2, .42, .1), (1.4, .25, .46, 0))]
     laid, tossed, sides = None, None, []
     for a in shot.get("action") or []:                              # who comes in with something stands there with it
         o = S.cast.get(a.get("who"))
@@ -214,11 +220,11 @@ def packed_in(S, order, shot):
         if laid and k == laid["what"]:
             continue
         if any(w.get("on") and _a_pile(w["on"]) and w["kind"] == k for w in shot.get("world") or []) and not o["events"]:
-            o["at"] = [round(x + .28, 3), round(y - .5, 3), round(.66 * h * HIGH + .01, 3)]
+            o["at"] = [round(x + .28, 3), round(y - .5, 3), round(.71 * h * HIGH + .01, 3)]
     if laid:                                                        # down on the box in front of his nose
         o, w = S.cast[laid["who"]], laid["who"]
         k = 1 if o["at"][0] >= x else -1
-        u, top = round(S.n * .45, 3), [round(x + k * .3, 3), round(y - .52, 3), round(.66 * h * HIGH + .01, 3)]
+        u, top = round(S.n * .45, 3), [round(x + k * .3, 3), round(y - .52, 3), round(.71 * h * HIGH + .01, 3)]
         o.pop("beats", None), o.pop("next", None)
         o.update(does="stand", at=[round(x + k * .98, 3), round(y - .72, 3)], turn=k * -70)
         S.objects[laid["what"]].update(events=[], size=1.7)

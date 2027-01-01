@@ -185,3 +185,40 @@ def test_a_kicked_door_stays_open():
     src = Path(stage.__file__).with_name("blender_worker.py").read_text(encoding="utf-8")
     hit = src[src.index('elif e["do"] == "hit":'):][:400]
     assert re.search(r'o\["do"\] in \("open"', hit) and "continue" in hit      # the shudder of a door that gives way may not close it again
+
+
+def test_the_pile_stands_behind_him_before_it_comes_down():
+    x, = carry(shot("until the whole damn pile lands on you.", [person("gus", "middle")], "falls flat on the floor under the toppling box pile", acts=[{"who": None, "do": "land on", "what": "boxes", "to": "gus", "ends": "falls"}], things=[{"kind": "boxes", "spot": "middle", "size": 2.5}]))
+    o = drawn(x, "living_room")
+    path = [e for e in thing(o, "boxes")["events"] if e["do"] == "drive"][-1]["path"]
+    assert path[0][3] == 0 and path[0][2] > path[-1][2]             # on the floor, further back than where it ends up
+
+
+def test_guests_who_came_out_are_still_there_when_the_last_one_shuts_the_door():
+    x, = carry(shot("and the last one shuts it.", [person("worker", "middle"), person("gus", "left")], "pushes the front door shut with his hand", doer="worker", acts=[{"who": "worker", "do": "close", "to": "door"}], things=[{"kind": "crowd", "spot": "behind", "size": 3}]), place="street")
+    assert not any(p["kind"] == "crowd" for p in drawn(dict(x, shows="The door is shut."), "street")["props"])
+    assert any(p["kind"] == "crowd" for p in drawn(dict(x, shows="The worker stands behind all the other guests."), "street")["props"])
+
+
+def test_who_took_the_couch_still_lies_on_it():
+    x, = carry(shot("and says, where are the cookies?", [person("brother", "left"), person("gus", "right")], "holds out his open empty hand to Gus", doer="brother", acts=[]) | {"touch": "his body on the couch, his head on the pillow"})
+    assert who(drawn(x, "living_room"), "brother")["beats"]["seat"].get("flat")
+
+
+def test_what_is_dragged_in_goes_into_the_room():
+    x, = carry(shot("so she's moving in with you!", [person("neighbor", "left"), person("gus", "right")], "drags a suitcase in through the doorway", doer="neighbor", acts=[{"who": "neighbor", "do": "drag", "to": "suitcase"}], things=[{"kind": "suitcase", "spot": "left"}]))
+    way = who(drawn(x, "living_room"), "neighbor")["beats"]["root"]
+    assert way[-1][1] > way[-2][1]
+
+
+def test_the_shoulder_goes_against_the_door_again_and_again():
+    x, = carry(shot("and you're locked out on the porch", [person("gus", "middle", holds="parcel")], "pushes his shoulder against his locked front door", acts=[{"who": "gus", "do": "push", "to": "door", "ends": "shakes"}], doer="gus"), place="street")
+    o = drawn(x, "street")
+    assert len({r[2] for r in who(o, "gus")["beats"]["root"][-4:]}) > 1
+
+
+def test_a_spot_of_another_place_doesnt_stop_the_cartoon():
+    x, = carry(shot("to see the smoke,", [person("gus", "middle")], "looks up at the smoke"), place="street")
+    for broken in (dict(x, cast=[], action=[], things=[dict(kind="smoke", spot="roof near", size=2.0, color="", text="", enters="", before=1.0, start=0)], camera=dict(x["camera"], on="roof near")),
+                   dict(x, camera=dict(x["camera"], on="roof near"), cast=[dict(x["cast"][0], spot="roof near")])):
+        assert drawn(broken, "street")["camera"]

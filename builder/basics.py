@@ -172,6 +172,9 @@ def aside(made, shot):
         c, others = next((c for c in made["cast"] if c["who"] == who), None), [c for c in made["cast"] if c["who"] != who]
         if c and others and _own_feet(c):
             near = min(others, key=lambda q: abs(q["at"][0] - c["at"][0]))
+            if ((near.get("beats") or {}).get("seat") or {}).get("flat") and "root" not in (c.get("beats") or {}):      # a step further back would be into the bed the other one lies on
+                c["turn"], c["looks"] = 24 if near["at"][0] > c["at"][0] else -24, [[0, "camera"]]
+                continue
             rows = (c.get("beats") or {}).get("root") or []
             if rows:                                                # leaning in at something they look at: all of it further back
                 more = max(0, near["at"][1] + .5 - rows[-1][2])

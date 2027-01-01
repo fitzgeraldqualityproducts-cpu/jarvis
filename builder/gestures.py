@@ -445,18 +445,24 @@ def ear_to_it(S, order, shot):
         return
     for who, c in S.cast.items():
         kind = next((k for k, o in S.objects.items() if k in ("parcel", "boxes") and any(e.get("do") == "held" and e.get("by") == who for e in o["events"])), None)
-        if not kind or c.get("was") not in ("listen", None) and c["does"] != "listen" or {"root", "seat", "ride"} & set(c.get("beats") or {}):
+        own = any(a.get("who") == who and a["do"] == "clutch" and a.get("what") == kind for a in shot.get("action") or [])      # he only pressed it to the chest (scoreboard 11, cartoon 37, shot 43)
+        if not kind or not own and c.get("was") not in ("listen", None) and c["does"] != "listen" or ({"seat", "ride"} if own else {"root", "seat", "ride"}) & set(c.get("beats") or {}):
             continue
         up, y = min(.45, S.n * .25), S.at(who)[1]
         c.setdefault("beats", {}).pop("R", None), c["beats"].pop("L", None)
+        if own:
+            S.contacts[:] = [q for q in S.contacts if q["who"] != who]
+            c["beats"].pop("root", None), c["beats"].pop("lean", None)
+        low = -.1 if c["does"] == "kneel" else 0
+        S.square = True
         c["turn"], order["camera"]["angle"] = 8, 6                 # seen from the front, the box beside the face and not before it
-        S.hand(who, "R", (0, action._b(-.4, -.4, 1.0)), (up, action._b(-.8, -.14, 1.4)), (S.n, action._b(-.8, -.14, 1.4)))
-        S.hand(who, "L", (0, action._b(.1, -.42, 1.0)), (up, action._b(-.36, -.42, 1.2)), (S.n, action._b(-.36, -.42, 1.2)))
+        S.hand(who, "R", (0, action._b(-.4, -.4, 1.0 + low)), (up, action._b(-.68, -.14, 1.4 + low)), (S.n, action._b(-.68, -.14, 1.4 + low)))
+        S.hand(who, "L", (0, action._b(.1, -.42, 1.0 + low)), (up, action._b(-.24, -.42, 1.2 + low)), (S.n, action._b(-.24, -.42, 1.2 + low)))
         S.objects[kind]["events"] = [dict(e, off_by=[-.06, .08, -.06]) if e.get("do") == "held" and e.get("by") == who else e for e in S.objects[kind]["events"]]      # beside the head, not before the face
         S.look(who, (0, "camera"))
         x = S.at(who)[0]
         S.see += [(x - .7, y, 1.5), (x + .4, y, 1.75), (x, y, .35)]
-        S.touch(up, who, "R", kind, at=(x - .4, y - .3, 1.4))
+        S.contacts.append({"t": round(up, 3), "who": who, "with": "both", "what": kind, "at": None, "own": True})
         near = sorted((w for w, q in S.cast.items() if w != who and not {"root", "seat", "ride"} & set(q.get("beats") or {})), key=lambda w: abs(S.at(w)[0] - x))
         for i, w in enumerate(near):                                # the others lean in on the side that is free
             S.cast[w]["at"] = [round(x + .72 + .5 * i, 3), round(y + .1 + .2 * i, 3)]

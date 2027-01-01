@@ -804,6 +804,18 @@ def _play(cast, props, shot, seconds, spots):
         p["looks"] = see
 
 
+def _known_spots(shot, spots):
+    """A spot that only another place has ("roof near", planned for the town and then shot in the street) is the middle of this one, and a camera aimed at it looks at the people: it stopped the whole cartoon
+    (exam, 2026-12-31, cartoon 37)."""
+    on = shot["camera"].get("on")
+    if on and on not in spots and on not in _people():
+        shot = dict(shot, camera=dict(shot["camera"], on=next((c["who"] for c in shot["cast"]), None)))
+    for k in ("cast", "things"):
+        if any(q.get("spot") and q["spot"] not in spots for q in shot[k]):
+            shot = dict(shot, **{k: [dict(q, spot="middle") if q.get("spot") and q["spot"] not in spots else q for q in shot[k]]})
+    return shot
+
+
 def order(shot, place, night, seconds, out, seed=0):
     from builder import hauling, having, meals, openhand, stays
     made = meals.tables(_acted_order(shot, place, night, seconds, out, seed), shot)
@@ -949,6 +961,7 @@ def _order(shot, place, night, seconds, out, seed=0):
         said = basics.named(shot.get("say") or "", [t["kind"] for t in shot["things"]])
         shot = dict(shot, camera=dict(shot["camera"], on=next((t["spot"] for t in shot["things"] if t["kind"] in said), shot["things"][0]["spot"])))
     spots, own = places()[place]["spots"], {k: learned(k) for k in ("thing", "place", "person", "action")}
+    shot = _known_spots(shot, spots)
     cast, props = [], []
     piles = {}                                                      # two who fall in the same place: one on top of the other, the star at the bottom
     for c in sorted((c for c in shot["cast"] if c["does"] in ("fall", "sleep") and not any(t["kind"] == "bed" for t in shot["things"])), key=lambda c: c["who"] != "gus"):

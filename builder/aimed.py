@@ -146,6 +146,14 @@ def _under(who, world):
     return next((k for k, w in world.items() if w.get("over") == who), None)
 
 
+TIPS = re.compile(r"\b(?:toppl|tip|tilt|collaps|lean|wobbl|sway|buckl|keel|cav(?:e|ing) in)\w*", re.I)
+
+
+def tips(shot, a):
+    """Does the heap stand there before it comes down on them?"""
+    return bool(TIPS.search(" ".join(str(shot.get(k) or "") for k in ("say", "deed", "shows"))) or not (a.get("from") or {}).get(a["what"], {"new": True}).get("new"))
+
+
 def _at_whom(x, who, by, deed):
     """Who the finger is pointed at, when nothing says that it touches them: it was a poke in the mouth (scoreboard 3, cartoon 37, shots 38 and 42)."""
     from builder import openhand

@@ -335,6 +335,7 @@ def after(S, order, shot):
         for side, k in (("R", -1), ("L", 1)):
             S.hand(who, side, (.08, None), (.26, action._b(k * .27, -.24, 1.4)), (S.n, action._b(k * .25, -.24, 1.38)))
         S.beats(who)["lean"] = [[0, 0], [.22, -.2], [round(S.n, 3), -.1]]
+    under_the_arm(S, shot)
     on = shot.get("palms") or {}
     has = set((S.cast.get(on.get("who")) or {}).get("beats") or {})
     if on.get("who") in S.cast and "ride" not in has and not ({"R", "L"} & has if on["hands"] == 2 else {"R", "L"} <= has):
@@ -350,6 +351,26 @@ def after(S, order, shot):
         S.see += [(a[0] + .2, a[1], .05), (a[0], a[1], 1.8), (-.75, 1.9, 1.9), (-.3, 1.9, .1)]
 
 
+UNDER_ARM = re.compile(r"\b(?:under|beneath|in the crook of) (?:his|her|one|the|your|gus's) (?:left |right |big )?arm\b", re.I)
+
+
+def under_the_arm(S, shot):
+    """A pillow or a box "under his arm" is clamped between arm and side and points forwards. It stuck out of a hip like a wing, half out of the picture (scoreboards 10 and 11, cartoon 38, shot 43)."""
+    who = shot.get("doer")
+    c = S.cast.get(who)
+    if not c or not UNDER_ARM.search(" ".join(str(shot.get(k) or "") for k in ("touch", "deed", "shows"))) or {"R", "seat", "ride"} & set(c.get("beats") or {}):
+        return
+    kind = next((k for k in c.get("holds") or {} if k in ("pillow", "parcel", "bag", "cat", "duck", "tv", "clock", "pizza box")), None)
+    if not kind or kind in S.objects:
+        return
+    c["holds"] = {k: v for k, v in c["holds"].items() if k != kind}
+    action._add(S, action._entry({}, kind, S.place), {}, S.place)
+    S.event(kind, 0, "held", by=who, hand="R", mode="up", yaw=1.5, off_by=[.07, .2, -.12])
+    S.hand(who, "R", (0, action._b(-.25, -.3, .93)), (S.n, action._b(-.25, -.3, .93)))
+    x, y = S.at(who)
+    S.see.append((x - .75 * S.h(who), y, 1.0))
+
+
 SPOTS = {"mouth": (.075, -.34, 1.36), "cheek": (.24, -.23, 1.38), "forehead": (.05, -.24, 1.66), "belly": (.1, -.36, .8), "chest": (.06, -.33, 1.08), "ear": (.27, -.06, 1.44)}
 
 
@@ -362,7 +383,7 @@ def _on_their_own(S, on):
     if on["part"] == "fan":                                         # the flat hand flaps beside the face, fast
         rows, t, up = [(.05, None)], .2, True
         while t < S.n:
-            rows.append((round(t, 3), action._b(-.06 if up else -.32, -.46, 1.2 if up else 1.32)))
+            rows.append((round(t, 3), action._b(-.08 if up else -.24, -.36, 1.2 if up else 1.34)))
             t, up = t + .13, not up
         S.hand(who, "R", *rows)
         S.look(who, (0, "camera"))
