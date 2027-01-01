@@ -4041,7 +4041,7 @@ def act_out(x, people, paths, n, leaf):
                 elif e["do"] in ("down", "break") and kind == "door":        # out of its frame, flat on the floor: to our side, or into the room behind
                     side = 1 if e["do"] == "down" else -1
                     key(leaf, "rotation_euler", max(0, e["t"] - .02), 0, 2), key(leaf, "rotation_euler", e["t"], 0, 2)
-                    for dt, v in ((0, 0), (.12, .5), (.24, 1.57), (.32, 1.46), (.4, 1.57)):
+                    for dt, v in ((0, 0), (.12, .5), (.24, 1.57), (.32, 1.46), (.4, 1.57)) if side < 0 else ((0, 0), (.14, .3), (.24, .8), (.36, 1.57), (.44, 1.46), (.52, 1.57)):      # slow enough to be seen coming down
                         key(leaf, "rotation_euler", e["t"] + dt, side * v, 0)
                     key(leaf, "location", e["t"], leaf.location.z, 2), key(leaf, "location", e["t"] + .24, .035, 2)
                     if side > 0:

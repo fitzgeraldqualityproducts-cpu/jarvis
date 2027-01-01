@@ -2295,11 +2295,11 @@ def break_through(S, a, t, end, place):
     full = {s: S.beats(who)[s][-1][1] for s in "RL" if who in S.has and S.beats(who).get(s)}      # what they carry in ends up in front of them again, in both hands
     for i, w in enumerate([who, *behind][:3]):
         go = at + .24 * i
-        S.go(w, [[0, x, WALL_Y + .62 + .1 * i, 0], [max(.02, go - .05), x, WALL_Y + .5, 0], [go + .24, x, WALL_Y - .45, 0], [min(S.n - .02, go + .75), *ends[i], 0]])
+        S.go(w, [[0, x, WALL_Y + .62 + .1 * i, 0], [max(.02, go - .05), x, WALL_Y + .6, 0], [go + .26, x, WALL_Y + .55, 0], [go + .46, x, WALL_Y - .45, 0], [min(S.n - .02, go + .75), *ends[i], 0]])
         if i == 0:                                                  # shoulders first, both arms out in front
             for s, q in (("R", -.2), ("L", .2)):
-                S.hand(w, s, (max(0, at - .1), None), (at + .05, _b(q, -.42, 1.25)), (at + .4, _b(q * 1.6, -.4, 1.5)), (at + .8, full.get(s)))
-            S.beats(w)["lean"] = [[max(0, at - .1), .1], [at + .1, .35], [at + .6, .05]]
+                S.hand(w, s, (max(0, at + .1), None), (at + .3, _b(q, -.42, 1.25)), (at + .5, _b(q * 1.6, -.4, 1.5)), (at + .8, full.get(s)))
+            S.beats(w)["lean"] = [[max(0, at + .1), .1], [at + .35, .35], [at + .7, .05]]
         S.look(w, (0, "camera"))
         S.contacts.append({"t": round(min(S.n - .05, go + .6), 3), "who": w, "with": "seat", "what": "door", "at": None, "own": True})
     for i, (w, c) in enumerate((w, c) for w, c in S.cast.items() if w != who and w not in behind):      # whoever is already in there makes room

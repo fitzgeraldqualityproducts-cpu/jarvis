@@ -642,3 +642,34 @@ def test_the_side_that_shows_the_face_of_whoever_does_it():
         cast = {"brother": {"turn": -78}, "gus": {"turn": 30}}
         rides, floor, turn = {}, {}, staticmethod(lambda w: S.cast[w]["turn"])
     assert action._faces_us(S, {"doer": "brother"}, 32) == -32 and action._faces_us(S, {"doer": "gus"}, 32) == 32 and action._faces_us(S, {"doer": "brother"}, -24) == -24
+
+
+def test_he_sinks_to_his_knees_and_doesnt_stand_up_from_them():
+    from builder import bodies
+    x = dict(shot("You're alone, on your knees, black with soot,", [dict(person("gus"), next={"does": "to the knees", "mood": "sad", "word": "knees"})], "sinks to his knees"), body=None)
+    y = shot("dying of good manners!", [person("gus", does="kneel")], "presses both hands over his mouth")
+    a, b = bodies.carry([{"place": "living_room", "night": False, "shots": [x, y]}])[0]["shots"]
+    assert a["cast"][0]["does"] == "kneel" and a["cast"][0]["next"] is None and not a["cast"][0].get("knelt") and b["cast"][0]["knelt"]
+
+
+def test_what_the_story_has_him_wear_is_on_him_when_the_plan_forgot_it(monkeypatch):
+    from builder import relations
+    monkeypatch.setattr(relations, "worn_on", lambda k: "head" if k == "fire helmet" else None)
+    x = acted.meant(dict(shot("Then the door crashes down,", [person("brother")], "breaks through the front door"), wears={"brother": "fire helmet"}), "living_room")
+    assert x["cast"][0]["wears"] == "fire helmet"
+
+
+def test_the_door_is_down_before_he_comes_through_it():
+    x, = carry(shot("Then the front door crashes down flat,", [person("brother")], "breaks through the front door", acts=[{"who": "brother", "do": "break through", "to": "door"}]))
+    o = drawn(x, "living_room")
+    down = next(e["t"] for e in thing(o, "door")["events"] if e["do"] == "down")
+    assert all(y > action.WALL_Y + .3 for t, _, y, *_ in who(o, "brother")["beats"]["root"] if t <= down + .25)
+
+
+def test_out_of_the_door_with_his_eyes_on_the_phone_he_looks_at_it_first():
+    def go(deed):
+        x, = carry(shot("and runs out staring at his phone.", [person("brother", holds="phone")], deed, acts=[{"who": "brother", "do": "open", "to": "door", "way": "out"}]))
+        x["action"] = [dict(a, way="out") for a in x["action"]]
+        return who(drawn(x, "living_room"), "brother")["beats"]
+    b = go("runs out with the phone before his eyes")
+    assert abs(b["root"][0][3]) < 40 and abs(b["root"][-1][3]) > 90 and {"R", "L"} & set(b)

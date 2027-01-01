@@ -53,6 +53,7 @@ UNNOTICED = re.compile(r"\b(?:hasn't|has not|didn't|doesn't|not) (?:even |yet )?
 SHOVELS = re.compile(r"\b(?:shovel|stuff|cram|shov|inhal|gobbl|wolf)\w*\b[^.]*\bboth hands\b|\bboth hands\b[^.]*\b(?:shovel|stuff|cram|shov)\w*|\bcookie after cookie\b", re.I)
 HOLDS_TO = re.compile(r"\b(?:holds?|stretch\w*|sticks?|reach\w*|keeps?) (?:the|his|her|a|an) (?:\w+ )??{kind} (?:\w+ )?(?:to|toward|towards|at|against|over|near|into|in front of) (?:the|a|an) (?:(?:burning|open|hot|crackling|big|other|whole) )?(\w+)\b".replace("{kind}", r"(\w+)"), re.I)
 HOLDS_HIGH = re.compile(r"\bholds? (?:the|a|an|his|her|up) (?:[\w-]+ ){0,4}?(?:high|up)\b|\bholds? up\b", re.I)
+EYES_ON_PHONE = re.compile(r"\bphone (?:before|in front of|at|close to) (?:his|her) (?:eyes|face)\b|\b(?:staring|stares|looks?|looking|eyes) (?:\w+ )?(?:at|on) (?:his|her) phone\b", re.I)
 GRABS_HEAD = re.compile(r"\b(?:grabs?|clutch\w*|holds?) (?:his|her) (?:own )?head\b|\bhands? (?:\w+ ){0,2}(?:on|to) (?:his|her) (?:own )?head\b", re.I)
 AS_KIND = {"flames": "fire", "flame": "fire"}
 FROM_TABLE = re.compile(r"\b(?:plate|bowl|tray|dish)\b[^.]*\b(?:on (?:the|his|her) (?:\w+ )?table|empt\w+)", re.I)
@@ -70,6 +71,10 @@ def meant(x, place=""):
     text, acts, cast = told(x), [], [dict(c) for c in x["cast"]]
     by = {c["who"]: c for c in cast}
     said = f"{x.get('say') or ''} {x.get('deed') or ''}"
+    from builder import relations
+    for w, k in (x.get("wears") or {}).items():                     # the story has it on him, and the plan forgot it for one shot (cartoon 72, shot 37: a helmet that came from nowhere in the next)
+        if w in by and not by[w].get("wears") and relations.worn_on(k):
+            by[w]["wears"] = k
     lawn = IN_LAWN.search(text) and any(t["kind"] in ("sign", "notice") for t in x["things"]) or IN_LAWN.search(text) and any("notice" in (a.get("what"), a.get("to")) for a in x.get("action") or [])
     if lawn and not any(a["do"] in ("attach", "put") for a in x.get("action") or []):      # a board on its post, and not a sheet that lies in the grass (cartoon 38, shots 29 to 35)
         x = dict(x, things=[dict(t, kind="sign", size=max(1.45, t["size"])) if t["kind"] in ("sign", "notice") else t for t in x["things"]],
@@ -260,6 +265,26 @@ def _up_in_both(S, who, kind, how):
     return True
 
 
+def _phone_first(S, order, shot):
+    """Out of the door with his eyes on the phone: first we see him look at it, then he goes. From behind nobody knew what he held (cartoon 72, shot 34)."""
+    from builder import action
+    out = next((a for a in shot.get("action") or [] if a["do"] == "open" and a.get("way") == "out" and not a.get("kept")), None)
+    who = out and out["who"]
+    c = S.cast.get(who) or {}
+    rows = (c.get("beats") or {}).get("root") or []
+    if "phone" not in (c.get("holds") or {}) or len(rows) < 2 or not EYES_ON_PHONE.search(told(shot)) or {"R", "L"} & set(c["beats"]):
+        return
+    d, x, y = round(min(.65, S.n * .36), 3), *rows[0][1:3]
+    later = lambda t: round(d + t * (S.n - d) / S.n, 3)             # noqa: E731
+    side, k = ("R", -1) if c["holds"]["phone"] == "R" else ("L", 1)
+    c["beats"]["root"] = [[0, x, y, 24], [round(d - .1, 3), x, y, 24], *[[later(r[0]), *r[1:]] for r in rows]]
+    c["beats"]["look"] = [[0, [round(x + .1, 3), round(y - .5, 3), 1.2]], *[[later(r[0]), *r[1:]] for r in c["beats"].get("look") or []]]
+    S.hand(who, side, (0, action._b(k * .2, -.52, 1.14)), (S.n, action._b(k * .2, -.52, 1.14)))
+    for e in (S.objects.get("door") or {}).get("events") or []:
+        e["t"] = later(e["t"])
+    S.see.append((x, y, 1.9 * S.h(who)))
+
+
 def after(S, order, shot):
     """Both hands beside the mouth for a yell, and steps back from what is in front of them."""
     from builder import action
@@ -302,6 +327,7 @@ def after(S, order, shot):
                 S.loose.append(one)
             S.see = [(px - .45, py + .62, 1.85), (px + .45, py + .62, 1.0), (px, py, pz - .25)]
         order["objects"] = [*S.objects.values(), *S.loose]
+    _phone_first(S, order, shot)
     who_ = shot.get("grabs_head")
     if who_ in S.cast and not {"R", "L", "seat"} & set(S.cast[who_].get("beats") or {}):
         for s, k in (("R", -1), ("L", 1)):

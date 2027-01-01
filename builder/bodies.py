@@ -134,9 +134,12 @@ def carry(scenes):
                     knees.add(who)
                 if who in knees and not shown and (GETS_UP.search(say) and who == "gus" or who in busy or c["does"] not in (*STILL, *UPPER, *FACES) or then in ("stand up", *stage.GOES, *stage.FLAT)):
                     knees.discard(who)
+                now_down = not down and c["does"] == "stand" and (then == "to the knees" or DROPS.search(f"{x.get('deed') or ''}"))      # he was down there from the first picture on and stood up at the end: the story had it the other way round (cartoon 72, shot 35)
+                if who in knees and now_down:
+                    c = dict(c, does="kneel", next=None)
                 if who in knees and c["does"] != "kneel":
-                    c = dict(c, does="kneel", next=c.get("next") if then in UPPER else {"does": c["does"], "mood": None, "word": ""} if c["does"] in UPPER else None)
-                if who in knees and (down or not DROPS.search(say)):      # "you drop to your knees" had him down there already (cartoon 37, shot 30)
+                    c = dict(c, does="kneel", next=c.get("next") if then in UPPER and then != "stand" else {"does": c["does"], "mood": None, "word": ""} if c["does"] in UPPER and c["does"] != "stand" else None)
+                if who in knees and not now_down and (down or not DROPS.search(say)):      # "you drop to your knees" had him down there already (cartoon 37, shot 30)
                     c["knelt"] = True
                 if who not in busy and (("kneel" in (c["does"], then) or any(a["do"] == "stroke" and a.get("who") == who for a in x.get("action") or [])) and then not in ("stand up", *stage.GOES, *stage.FLAT)):
                     knees.add(who)
