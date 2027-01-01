@@ -185,6 +185,36 @@ def _short_note(plan):
             "Shouts and blurts ride on the picture before them; they don't get one of their own.\n")
 
 
+IDEA_COST = 1.0                 # what an idea loses in the order ideas are made in, for every person past the first other one it names (a rating goes to 10)
+
+
+def idea_note():
+    """For whoever thinks up ideas. Until 2027-01-01 only the storyline and the story were told to stay small, so a batch of ten ideas kept one, with five people in it, and the three that waited
+    all needed more than three. In the first cartoon written small from the start (82) gus alone came out right in 13 shots of 14, two people in 2 of 7."""
+    if not (on() and solo()):
+        return ""
+    return ("\nWHAT COMES OUT WELL, SO WHAT AN IDEA IS BUILT ON (the owner's rule; it beats \"more people\" anywhere else): gus mostly ALONE with ONE thing that goes wrong: a thing, a machine, an "
+            "animal, the house, his own body or his own silly rule. The trouble grows because the same thing gets worse, not because more people or more things arrive. At most ONE other person, "
+            "and only where the joke can't work without somebody to see it, cause it or be hit by it. At least eight in ten ideas are like that; none needs more than gus and two others, and none "
+            "is about a group (a meeting, a family dinner, a queue, a party, a class)." +
+            (f" The cartoons are short, about {short()} seconds: an idea that needs a long set-up, a second place or a chain of different accidents doesn't fit.\n" if short() else "\n"))
+
+
+def rate_note():
+    """The same for whoever rates them: what can't be drawn well enough yet isn't "drawable", however funny."""
+    if not (on() and solo()):
+        return ""
+    return ("\nFor \"drawable\", also count heads and things: a story with gus mostly alone and one thing comes out; two people in a picture come out one time in three. An idea that can't be told "
+            "without more than gus and ONE other person, that is about a group, or that needs more than two things to be handled, gets 5 at most for drawable.\n")
+
+
+def idea_cost(idea):
+    """What an idea loses in the order ideas are made in (0 when "solo" is off): IDEA_COST for every person it names past the first other one."""
+    if not solo():
+        return 0
+    return IDEA_COST * max(0, len(people(" ".join(str(idea[k] or "") for k in ("title", "hook", "angle") if k in idea.keys()))) - 1)
+
+
 def plan_note():
     return PLAN + FACE + (SOLO_PLAN if solo() else "") + _short_note(True) if on() else ""
 

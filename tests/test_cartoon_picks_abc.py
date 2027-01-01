@@ -38,6 +38,18 @@ def test_a_short_cartoon_has_five_beats_that_carry_the_joke_and_a_story_told_in_
     assert simple.big(8) == 8 and beats.important(comedy) == [2, 3, 6, 12, 13, 17, 18, 24] and "things to see" not in simple.story_note()
 
 
+def test_ideas_are_thought_up_and_rated_for_gus_mostly_alone_and_the_smaller_one_is_made_first():
+    from builder import write
+    assert "gus mostly ALONE with ONE thing" in simple.idea_note() and "about 45 seconds" in simple.idea_note() and "gets 5 at most for drawable" in simple.rate_note()
+    pid = db.insert("projects", name="Gus")
+    crowd = db.insert("ideas", project_id=pid, title="The boss, the cop and the mailman all want a hug", hook="Your boss hugs you", angle="then the cop does", category="work", rating=8.0)
+    alone = db.insert("ideas", project_id=pid, title="Your toaster won't let go of the bread", hook="You pull", angle="it pulls back", category="home", rating=7.0)
+    assert simple.idea_cost(db.one("SELECT * FROM ideas WHERE id=?", crowd)) == 2 * simple.IDEA_COST and simple.idea_cost(db.one("SELECT * FROM ideas WHERE id=?", alone)) == 0
+    assert [r["id"] for r in write.waiting(pid)] == [alone, crowd]
+    options.save({"solo": 0})
+    assert [r["id"] for r in write.waiting(pid)] == [crowd, alone] and simple.idea_note() == "" and simple.rate_note() == ""
+
+
 # ---- B: the odds
 def shot(do, what=None, to=None, cast=("gus",), things=()):
     return {"action": [{"who": "gus", "do": do, "what": what, "to": to}], "cast": [{"who": w, "does": "stand"} for w in cast], "things": [{"kind": t} for t in things]}
