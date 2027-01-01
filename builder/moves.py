@@ -470,6 +470,7 @@ def limp(S, c, k, hit, h, down):
         return
     c["then"] = ["yawning", round(max(0, hit - .05), 2)]                # that face: eyes shut, mouth open
     c["mood"] = "dead inside"
+    c["limp"] = True                                                    # and the arms hang: they were thrown up like for a dive
     c["late"] = round(max(0, hit - .3), 3)
     c["shift"] = [[0, k * 1.1, -.1, 0], [round(max(.02, hit - .45), 3), k * 1.0, -.1, 0], [round(hit - .15, 3), k * .4, 0, h + .05], [round(hit, 3), 0, 0, h], [round(hit + .12, 3), 0, 0, down], [round(S.n + .1, 3), 0, 0, down]]
     S.shake = False

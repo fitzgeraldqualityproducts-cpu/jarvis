@@ -643,9 +643,13 @@ def act(p, does, n, room=1.0, stops=False):
         p.home, p.low = (x0, y0), .55 - p.spec.get("lift", 0)
         t0 = max(0, t0)
         for s in "LR":
+            if p.spec.get("limp"):
+                swing(A[s], 1, [(0, -x[s] * .2), (t0 + .2, -x[s] * .5), (t0 + .5, -x[s] * (.9 if s == "R" else .1)), (n + 9.7, -x[s] * (.9 if s == "R" else .1))])
+                swing(p.leg[s], 0, [(0, 0), (t0 + .3, -.15 * x[s]), (n + 9.7, -.2 * x[s])])
+                continue
             swing(A[s], 1, [(0, -x[s] * .3), (t0 + .2, -x[s] * 2.3), (t0 + .7, -x[s] * (1.9 if s == "R" else 1.2)), (n + 9.7, -x[s] * (1.9 if s == "R" else 1.2))])
             swing(p.leg[s], 0, [(0, 0), (t0 + .3, -.7 * x[s]), (t0 + .7, -.25 * x[s]), (t0 + 1.0, -.4 * x[s]), (n + 9.7, -.3 * x[s])])
-        if p.spec.get("rests"):                                     # the arm comes down too: it stayed up in the air like a hello (cartoon 74, shots 8 and 22)
+        if p.spec.get("rests") and not p.spec.get("limp"):                                     # the arm comes down too: it stayed up in the air like a hello (cartoon 74, shots 8 and 22)
             swing(A["L"], 1, [(t0 + .6, -x["L"] * 1.2), (t0 + .8, -x["L"] * .12), (n + 9.7, -x["L"] * .12)])
         swing(H, 1, [(0, 0), (t0 + .45, .3), (t0 + .7, -.12), (n + 9.7, 0)])
         if p.spec.get("laughs"):                                    # rolling on the floor: both hands on the belly, the legs kick
