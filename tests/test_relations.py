@@ -718,3 +718,17 @@ def test_a_spot_the_place_no_longer_has_is_the_middle():
     x = stage.tidy(_planned(("gus", {})), "street") | {"say": "you stand there"}
     x["cast"][0]["spot"] = "heap"
     assert stage.order(x, "street", False, 2.0, "/tmp")["cast"][0]["who"] == "gus"
+
+
+def test_a_rewrite_isnt_failed_for_what_its_old_story_was_let_through_with(monkeypatch, studio):
+    """Idea 211 (the suitcase): the old story went on with 10 of 16 sentences about somebody else; its joke rewrite was thrown away for 11 of 17."""
+    both = {STORY: ["10 of its 16 sentences are about what somebody else does or says"], "A whole new story.": ["11 of its 17 sentences are about what somebody else does or says"]}
+    def run(problems):      # noqa: E306
+        out = _seen_jokes(monkeypatch, studio, BAD, GOOD)      # sets the checks to "nothing wrong"
+        db.merge_meta(studio, joke_rewrite=None, drawable=None)
+        monkeypatch.setattr(write, "story_problems", lambda p, title, text, *a: problems.get(text, []))
+        seen = []
+        monkeypatch.setattr(jokes, "rewritten", lambda *a: seen.append(1) or "A whole new story.")
+        return write.seen_jokes(studio, db.project(db.video(studio)["project_id"]), write._draft("t", STORY))[0]["story"], len(seen), out
+    assert run(both)[:2] == ("A whole new story.", 1)
+    assert run({"A whole new story.": both["A whole new story."]})[:2] == (STORY, 2)      # a fault only the new one has still counts

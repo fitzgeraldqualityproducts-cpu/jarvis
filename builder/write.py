@@ -997,6 +997,11 @@ def hangs(story, lost=()):
     return out[:3]
 
 
+def _kind(note):
+    """A code check's note without its numbers: the same fault in two versions of a story reads the same."""
+    return re.sub(r"\d+", "#", str(note))
+
+
 def seen_jokes(video_id, p, draft, beat=lambda s: None):
     """(the story checked against the drawings, its moments). When most of its big jokes still can't be seen after every other way to draw or say them, those parts are rewritten, with one more try when the editor sends it back. The new story has to
     pass the same checks as any other and show more of its jokes, or the old one goes on: a video is never lost over this. About 7 calls, 3 more for the second try, only when they're there."""
@@ -1026,6 +1031,8 @@ def seen_jokes(video_id, p, draft, beat=lambda s: None):
                     break
                 text = jokes.rewritten(draft["title"], draft["story"], (old["drawable"].get("jokes") or []) + [{"words": h["words"], "state": "open", "wrong": h["why"]} for h in turn.get("hang") or []], HOUSE, int(LONGEST * blueprint.numbers(p["blueprint"])["words"]), MODEL, text, wrong)
                 wrong = problems(text) if text else ["it came back empty"]
+                if wrong and text:                             # what the story it comes from was let through with (two people all the way, idea 211) isn't the rewrite's fault
+                    wrong = [t for t in wrong if _kind(t) not in {_kind(o) for o in problems(draft["story"])}]
                 if wrong:
                     continue
                 new = _draft(draft["title"], text)
