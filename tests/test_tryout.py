@@ -248,3 +248,29 @@ def test_who_winds_paper_around_themselves_does_it_with_their_own_hands():
         high = [q[1]["b"][2] for q in b[side] if q[1]]
         assert len(high) >= 4 and high == sorted(high) and high[-1] - high[0] > .6       # from the hips up to the head: the paper built up by itself (cartoon 73, shot 18)
 
+
+def test_palms_pushed_down_through_the_air_touch_nothing_and_he_stays_where_he_is():
+    act = {"who": "gus", "do": "push", "to": "window"}
+    shot = {"say": "no, no, go back down!", "deed": "pushes both palms down through the air at the window", "camera": {"shot": "medium", "move": "still", "on": "gus"},
+            "cast": [{"who": "gus", "spot": "middle", "does": "stand"}], "action": [act]}
+    x = stage.tidy(shot, "living_room")
+    x.update(say=shot["say"], deed=shot["deed"])
+    o = stage.order(stage.carry([{"place": "living_room", "night": False, "shots": [x]}])[0]["shots"][0], "living_room", False, 4.0, "out")
+    b = o["cast"][0]["beats"]
+    for side in ("R", "L"):
+        high = [q[1]["b"][2] for q in b[side] if q[1]]
+        assert len(high) >= 4 and max(high) - min(high) > .3 and all("p" not in q[1] and "w" not in q[1] for q in b[side] if q[1])      # down and up again, on nothing: he leaned on the window (cartoon 74, shot 36)
+    assert not b.get("root") or abs(b["root"][-1][1] - b["root"][0][1]) < .05
+    touched = _alone("You push the window.", act)["cast"][0]["beats"]
+    assert touched != b
+
+
+def test_who_collapses_onto_the_bed_out_cold_lies_there_with_the_eyes_shut():
+    def fell(say):
+        shot = {"say": say, "camera": {"shot": "wide", "move": "still", "on": "gus"}, "cast": [{"who": "gus", "spot": "front", "does": "stand"}],
+                "things": [{"kind": "bed", "spot": "middle"}], "action": [{"who": "gus", "do": "fall onto", "to": "bed", "ends": "falls"}]}
+        return _carried(shot, "office")[1]["cast"][0]
+    out, loud = fell("You collapse backwards onto the bed, out cold."), fell("You crash down onto the bed.")
+    assert out["then"][0] == "yawning" and loud["then"][0] == "scream"      # eyes shut, mouth open: he dived screaming with his eyes open (cartoon 74, shot 22)
+    assert max(q[3] for q in out["shift"]) < max(q[3] for q in loud["shift"])
+
