@@ -306,6 +306,9 @@ def clutch(S, a, t, end, place):
     """Presses what they hold to the chest with both arms."""
     from builder import action
     who, kind = a["who"], a["what"]
+    if kind == "boxes" and (S.objects[kind].get("fresh") or ((a.get("from") or {}).get(kind) or {}).get("new")):         # a stack that fits in two arms, there from the start: twice her size it stood in front of her (scoreboard 12, cartoon 38, shot 10)
+        S.objects[kind]["size"] = min(S.objects[kind]["size"], .9)
+        action._has(S, who, kind)
     hand, t = action._ready(S, who, kind, t, end, place, S.at(who)[0])
     x, y = still(S, who, t + .2) if not (S.beats(who).get("root")) else S.at(who)
     w, d, h, mid = (v * S.objects[kind]["size"] for v in action.size(kind))

@@ -397,13 +397,15 @@ def _on_their_own(S, on):
         if not seat:
             S.go(who, [[0, x, y, 138], [S.n, x, y, 138]])               # half from behind, looking back over the shoulder: from the side the hand was behind the hip
         spot, off = (-.16, .25, .74), (-.66, .02, 1.12)                # a big swing: beside the hip nobody saw a slap (scoreboard 9 and 10, cartoon 33)
+        if S.cast[who]["does"] == "kneel":                          # on their knees it sticks out further back: the hand landed on the hip (scoreboard 12, cartoon 33, shot 34)
+            spot, off = (-.1, .36, .72), (-.5, .5, 1.1)
         spots, sides = {"R": (spot, off)}, ("R",)
     else:
         a, b, c = SPOTS[on["part"]]
         if S.cast[who].get("bump") and on["part"] == "belly":
             a, b, c = -.02 if seat else .08, -.3 - S.cast[who]["bump"]["r"], .86      # in front of the lump, not beside it
         if not seat and S.cast[who]["does"] == "kneel":
-            c -= .3
+            c -= 0 if on["part"] in ("mouth", "cheek", "forehead", "ear") else .3
         spots = {s: ((k * a, b, c), (k * (a + .12), b - .2, c + .06)) for s, k in (("R", -1), ("L", 1))}
         if not seat:
             turn = max(-24, min(24, S.turn(who)))

@@ -39,6 +39,11 @@ RIPS = re.compile(r"\b(?:rips?|ripped|ripping|tears?|tore|tearing|shreds?)\b", r
 BACKSIDE = re.compile(r"\b(?:on|slaps|pats|rubs|feels|smacks|grabs) (?:to )?(?:his|her|their|your|gus's) (?:own )?(?:[\w-]+ ){0,2}(?:backside|butt|bottom|ass|rear)\b", re.I)
 
 
+GIVES_ALL = re.compile(r"\b(?:holds?|stretch\w*|offers?|reach\w*|hands?) (?:\w+ ){0,2}?(?:out|over|up)?\b[^.]{0,20}\b(?:money|cash|bills?|savings)\b", re.I)
+CARRIES_STACK = re.compile(r"\b(?:carr(?:y|ies)|lugs?|hauls?|brings?|balances?) [^.]{0,30}\b(?:boxes|parcels?|packages)\b", re.I)
+PLANTS = re.compile(r"\b(?:push|plant|stick|hammer|shov|driv|pound)\w* [^.]{0,30}\b(?:sign|post|board)\b[^.]{0,20}\b(?:lawn|grass|ground|yard)\b", re.I)
+LOOKS_ROUND = re.compile(r"\b(?:turns? (?:her|his|their) head|looks? (?:around|round|from)|scans?|glares? (?:around|round|across)|eyes? (?:sweep|scan|dart)\w*)\b", re.I)
+TO_WINDOW = re.compile(r"\b(?:points?|sweeps?|gestures?|waves?|jabs?|arm|finger)\b[^.]{0,40}\b(?:to|toward|towards|at) the (?:\w+ )?window\b", re.I)
 CARRIES_IN = re.compile(r"\b(?:carr(?:y|ies)|walks?|comes?|marches|brings?|strolls?)\b", re.I)
 SETS_DOWN = re.compile(r"\b(?:puts?|sets?|drops?|places?|lays?|throws?|lets? go)\b", re.I)
 
@@ -47,7 +52,7 @@ def told(x):
     return " ".join(str(x.get(k) or "") for k in ("say", "deed", "touch", "shows", "joke"))
 
 
-def meant(x):
+def meant(x, place=""):
     """The shot with the act its own words tell."""
     text, acts, cast = told(x), [], [dict(c) for c in x["cast"]]
     by = {c["who"]: c for c in cast}
@@ -108,6 +113,25 @@ def meant(x):
     elif me and STEPS_BACK.search(said) and all(a.get("to") not in by and a["do"] in ("push", "lean on", "pull", "try", "feel", "tap", "open", "touch") for a in mine):      # "take ten steps back", and she walked up to the door and pushed it (story 68, shot 29)
         acts, more["backs"] = [a for a in acts if a not in mine], me["who"]
         me.update(does="stand", next=None)
+    loses = next((a for a in mine if a["do"] in ("drop", "throw") and a.get("what") == "money" and not a.get("to")), None)
+    if loses and GIVES_ALL.search(x.get("deed") or "") and not re.search(r"\b(?:fl(?:y|ies)|flutter|drop|fall|lose|blow)\w*", said, re.I):      # she holds it out, it doesn't fly off (scoreboard 12, cartoon 38, shot 27)
+        acts = [a for a in acts if a is not loses]
+        me.update(does="stand", next=None, holds="money")
+        more["gives_all"] = me["who"]
+    if me and LOOKS_ROUND.search(x.get("deed") or "") and not x.get("touch") and any(a["do"] == "search" and not a.get("kept") for a in mine):      # she only looks round: bent over the couch she hid him (scoreboard 12, cartoon 33, shot 4)
+        acts = [a for a in acts if not (a in mine and a["do"] == "search" and not a.get("kept"))]
+        me.update(does="look around", next=None, facing="camera", looks=None)
+    if me and not mine and place == "living_room" and TO_WINDOW.search(x.get("deed") or "") and not any(t["kind"] in ("window", "door") for t in x["things"]):      # the big window is behind the couch: she pointed at the curtain and the camera ran after it (shot 11)
+        me.update(spot="left", facing="right", does=me["does"] if me["does"] in ("present", "point") else "point", looks=None)
+        more["camera"] = {**{k: v for k, v in (x.get("camera") or {}).items() if k != "to"}, "from": "front", "shot": "medium", "move": "still"}
+    board = next((t for t in x["things"] if t["kind"] == "sign"), None)
+    if me and not mine and board and PLANTS.search(x.get("deed") or ""):      # planned as a notice and refused: it stood there, and nobody put it up (shot 26)
+        acts = [*acts, {"who": me["who"], "do": "plant", "what": "sign", "to": None, "with": None, "ends": "", "text": board.get("text") or "", "word": ""}]
+        me.update(does="stand", next=None, holds=None)
+    stack = next((t for t in x["things"] if t["kind"] in ("boxes", "parcel")), None)
+    if me and not mine and stack and CARRIES_STACK.search(x.get("deed") or ""):      # "carries a towering stack of boxes into the room" was a pile beside her and empty arms (scoreboard 12, cartoon 38, shot 10)
+        acts = [*acts, {"who": me["who"], "do": "clutch", "what": stack["kind"], "to": None, "with": None, "ends": "", "text": "", "word": ""}]
+        me.update(does="stand", next=None, holds=None)
     up = next((c for c in cast if "raise" in (c["does"], (c.get("next") or {}).get("does")) and c.get("holds") and _two_hands(c["holds"]) and not any(a.get("who") == c["who"] for a in acts)), None)
     if up:
         more["lifts"] = up["who"]
@@ -205,6 +229,12 @@ def _up_in_both(S, who, kind, how):
 def after(S, order, shot):
     """Both hands beside the mouth for a yell, and steps back from what is in front of them."""
     from builder import action
+    who = shot.get("gives_all")
+    if who in S.cast and not {"R", "L", "seat", "ride"} & set(S.cast[who].get("beats") or {}):
+        S.cast[who]["rich"] = True
+        for side, k in (("R", -1), ("L", 1)):
+            S.hand(who, side, (0, action._b(k * .12, -.34, 1.06)), (S.n * .25, action._b(k * .12, -.34, 1.06)), (S.n * .5, action._b(k * .1, -.66, 1.1)), (S.n, action._b(k * .1, -.66, 1.12)))
+        S.look(who, (0, "camera"))
     who = shot.get("lifts")
     kind = next(iter(S.cast[who].get("holds") or {}), None) if who in S.cast else None
     if kind and _two_hands(kind) and kind not in S.objects:
