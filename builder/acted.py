@@ -257,6 +257,8 @@ def after(S, order, shot):
         for p in order["props"]:
             if p["kind"] == "crowd" and not p.get("ring"):
                 p["at"][0] = round(min(p["at"][0], S.wall["x"] - 3.5), 3)
+    if "pillow" in ((shot.get("must") or {}).get("things") or []) and "pillow" in S.objects and any(e.get("do") == "held" for e in S.objects["pillow"]["events"]):
+        S.objects["pillow"]["size"] = max(S.objects["pillow"]["size"], 1.4)      # the joke is the pillow he brings: it was a white spot behind his hand (scoreboard 13, cartoon 38, shot 40)
     m = LEANS_OVER.search(shot.get("deed") or "")
     there = [(q["kind"].lower(), q["at"]) for q in (*S.objects.values(), *S.props)] if m and not any(not a.get("kept") and a.get("who") == who for a in shot.get("action") or []) else []
     over = next((at for k, at in there if k == m.group(1).lower()), None) or next((at for k, at in there if k.split()[-1] == m.group(1).lower().split()[-1]), None)
