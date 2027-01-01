@@ -2698,7 +2698,7 @@ def by_the_feet(S, a, t, end):
     who, to = a["who"], a["to"]
     c, tall = S.cast[to], .8 * S.h(to)
     x, y = -1.2, min(-.1, S.at(to)[1])
-    far = min(1.2, .8 * (end - t))                                  # far enough to see that it's him who moves (cartoon 59, shot 12)
+    far = min(1.2 if len(S.cast) < 3 else .75, .8 * (end - t))      # three in one picture are small enough already (scoreboard 13, cartoon 33, shot 29); far enough to see that it's him who moves (cartoon 59, shot 12)
     for w in (who, to):                                             # both hands are needed: the parcel hung between his feet
         kind = S.has.pop(w, None)
         if kind in S.objects:
@@ -2732,7 +2732,7 @@ def by_the_feet(S, a, t, end):
             for s, q in (("R", .04), ("L", -.04)):
                 S.beats(w).pop(s, None)
                 S.hand(w, s, (t + plan["grab"][0], None), (at, _w(feet - .04, foot + q, .36)), (stop, _w(feet - .04 + far, foot + q, .36)), (S.n, _w(feet - .04 + far, foot + q, .36)))
-            S.beats(w)["lean"] = [[at, 0], [at + .25, -.12], [stop, -.12]]
+            S.beats(w)["lean"] = [[at - .12, 0], [at, .5], [stop, .42]]      # bent down to it: upright her hands hung in the air beside her hip
             S.look(w, (t, [feet, y, .4]))
             S.see.append((b[0] + far, b[1], 1.75 * S.h(w)))
     for o, q in S.cast.items():                                     # nobody stands in front of it, or on them
@@ -3781,9 +3781,15 @@ def _on_the_face(S, cam, shot, acts):
     who = shot.get("by_face")
     if who not in S.cast or len(S.cast) < 2 or S.wall or who in S.rides or who in S.floor:
         return False
-    if any(not a.get("kept") for a in acts) or len((S.cast[who].get("beats") or {}).get("root") or []) > 1 or ((S.cast[who].get("beats") or {}).get("seat") or {}).get("flat"):
+    if any(not a.get("kept") and who == a.get("who") for a in acts) or len((S.cast[who].get("beats") or {}).get("root") or []) > 1 or ((S.cast[who].get("beats") or {}).get("seat") or {}).get("flat"):
         return False
     (x, y), top = S.at(who), relations.top(S, who)
+    seat = (S.cast[who].get("beats") or {}).get("seat") or {}
+    if seat.get("kind") == "tub":                                   # only the head is over the rim
+        x, y, top = seat["at"][0] + .12, seat["at"][1], seat["at"][2] + 1.12
+    if re.match(r"(?:scream|yell|shout)", str(shot.get("deed") or ""), re.I):
+        S.cast[who]["mood"] = "scream"
+        S.cast[who].pop("then", None)
     near = [S.at(w)[0] - x for w in S.cast if w != who and abs(S.at(w)[0] - x) < 1.25]
     on = x - (.1 if near[0] > 0 else -.1) if len(near) == 1 else x      # a little away from the other one: half a face at the edge is a fault of its own
     cam.update(alone=who, shot="act", on=[round(on, 3), round(y, 3), round(top - .5, 3)], back=2.45, move="shake" if cam["move"] == "shake" else "push", to=None, side=0, past=None, level=0, angle=max(-12, min(12, cam["angle"])))

@@ -388,9 +388,11 @@ def _on_their_own(S, on):
     if on["part"] == "fan":                                         # the flat hand flaps beside the face, fast
         rows, t, up = [(.05, None)], .2, True
         while t < S.n:
-            rows.append((round(t, 3), action._b(-.08 if up else -.24, -.36, 1.2 if up else 1.34)))
-            t, up = t + .13, not up
-        S.hand(who, "R", *rows)
+            rows.append((round(t, 3), (-.27 if up else -.46, -.4, 1.3 if up else 1.36)))      # beside the face and not before it: it looked like a giggle (scoreboard 13, cartoon 33, shot 8)
+            t, up = t + .15, not up
+        S.hand(who, "R", rows[0], *[(t, action._b(*p)) for t, p in rows[1:]])
+        if "L" not in (S.cast[who].get("holds") or {}).values() and "L" not in S.beats(who):      # and the other one pulls the collar away from the neck
+            S.hand(who, "L", (.05, None), *[(round(.3 + .3 * i, 3), action._b(.07, -.27 - .08 * (i % 2), 1.14)) for i in range(int(max(1, (S.n - .3) / .3)))])
         S.look(who, (0, "camera"))
         return
     if on["part"] == "backside":
