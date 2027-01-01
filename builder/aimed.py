@@ -108,6 +108,8 @@ def meant(x, world, place):
     if not who:
         return x
     me, inside = by[who], relations.inside(place)
+    if me["does"] == "eat" and re.match(r"\W*(?:\w+ )?points?\b", deed, re.I) and not re.search(r"\beats?\b", deed, re.I):      # "did you eat all my cookies?", with his finger at her (cartoon 80, shot 40)
+        me.update(does="stand", next=None)
     under = _under(who, world)
     free = [a for a in acts if a["who"] == who and not a.get("kept") and not a.get("aim") and not a.get("own") and not a.get("bell")]
     gentle = all(a["do"] in GENTLE for a in free) and not any(a.get("aim") or a.get("own") for a in acts if a["who"] == who)
@@ -214,6 +216,8 @@ def _at_whom(x, who, by, deed):
     names = {w: openhand.NAMES.get(w, re.escape(w)) for w in by if w != who}
     to = next((w for w, rx in names.items() if re.match(rf"(?:{rx})\b(?!'(?!s (?:big |round |full )?(?:belly|stomach|tummy|chest|face|head|nose|mouth|feet|back)\b))", at.group(1), re.I)), None)
     touch = x.get("touch") or ""
+    if not to:                                                      # "at the crumbs on his wife's sweater" is at her (cartoon 80, shot 40)
+        to = next((w for w, rx in names.items() if re.match(rf"(?:\w+ ){{1,2}}(?:on|down|all over) (?:his |her |the )?(?:{rx})'s (?:\w+ )?(?:sweater|shirt|hoodie|dress|chest|belly|face|mouth|chin|clothes|pants)\b", at.group(1), re.I)), None)
     if not to:                                                      # at what somebody else has in their hands
         to = next((w for w, c in by.items() if w != who and c.get("holds") and re.match(rf"(?:\w+ ){{0,2}}{SHEET if c['holds'] in SHEETS else re.escape(c['holds'])}\b", at.group(1), re.I)), None)
     if not to and len(names) == 1 and re.match(r"(?:him|her)\b(?! \w+(?:$|,))", at.group(1), re.I):
@@ -343,6 +347,15 @@ def _point_at(S, a, t, end, whom):
             S.go(w, [[0, *c["at"], -k * 40]])                       # and stays there
             S.see.append((c["at"][0], c["at"][1], 1.7))
     side, u = "R" if k < 0 else "L", round(t + min(.45, (end - t) * .3), 3)
+    kind = S.has.get(who)
+    if kind in S.objects and action.size(kind)[2] < .6 and action._grip(S, who, kind, side)[0] != "both":      # what he holds goes to the other hand: he pointed with the plate before his face (cartoon 80, shot 40)
+        other = "L" if side == "R" else "R"
+        _, how, rest = action._grip(S, who, kind, other)
+        for e in S.objects[kind]["events"]:
+            if e["do"] == "held" and e.get("by") == who and e.get("hand") == side:
+                e.update(how, hand=other)
+                S.beats(who).pop(other, None)
+                S.hand(who, other, (0, action._b(*(rest.get(other) or action.HOLD_AT[other]))))
     S.go(who, [[0, x, y, k * 30], [max(.05, u - .1), x, y, k * 52], [S.n, x, y, k * 52]])
     S.beats(who).pop(side, None)
     z = .95 if low else 1.3

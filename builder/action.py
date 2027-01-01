@@ -731,6 +731,7 @@ def carry(scenes):
         prior = prior if last == place else None                   # the shot before, when it was in here
         last = place
         for i, x in enumerate(s["shots"]):
+            jammed = {w: p for w, p in pose.items() if p["do"] == "get stuck"}
             x = _which_door(world, doors, x, place)
             relations.now_on(world, x.get("tv"))
             labels.back_on(x, world, place)
@@ -894,6 +895,8 @@ def carry(scenes):
             acts = seats + acts
             relations.base(acts, pose, x, here, place)
             still = relations.kept(pose, dict(x, cast=cast), here, place, acts)
+            for who in [w for w, p in pose.items() if p["do"] == "get stuck" and acted.out_of_window(x, w)]:      # flat on the rug, and for four more shots he was back in the window (cartoon 80, shots 30 to 33)
+                pose.pop(who)
             for who, p in list(pose.items()):                      # who sat down still sits there
                 c = here.get(who)
                 if p["do"] in relations.KEPT:
@@ -924,6 +927,7 @@ def carry(scenes):
                 if chair and c["does"] == "sit" and mine and all(_seated_too(a, {"do": "sit"}) for a in mine):
                     acts.insert(0, {"who": c["who"], "do": "sit", "what": None, "to": chair, "with": None, "ends": "", "text": "", "word": "", "kept": True, "by": None})
             acts = still + acts
+            acts = acted.in_window(acts, pose, x, jammed)
             for a in acts:                                         # what's written on it when it's already in their hands
                 c = next((c for c in cast if a.get("what") and c["who"] == a["who"] and _held_as(c["holds"]) == a["what"]), None)
                 if c and c.get("text") and not a.get("text"):
@@ -986,6 +990,9 @@ def carry(scenes):
             left = before.get("door") if place == "street" else None
             wide_open = {"door_open": True} if left and left.get("open") and left["place"] == place and left.get("state") == "whole" and left not in show else {}      # behind them the house still has its door open (cartoon 67, shot 29)
             shots.append(dict(x, cast=cast, things=things, action=acts, world=show, **wide_open))
+            for a in acts:
+                if a.get("frees"):
+                    pose.pop(a["to"], None)
             for who, p in list(pose.items()):                       # it's lifted off in this shot: from the next one on they're free
                 if p["do"] == "land on" and lasting.LIFTED.search(x.get("say") or "") and not any(a["do"] == "land on" and not a.get("kept") for a in acts):
                     pose.pop(who)
@@ -1320,6 +1327,7 @@ def fit(steps, seconds, word=None):
 
 def _put_there(S, w, spots, place, cast_x):
     """The first position of a thing from its record: (x, y, z), its rotation."""
+    from builder import acted
     kind, (wide, deep, high, mid) = w["kind"], size(w["kind"])
     if kind in WALLED:
         return (S.wall["x"], WALL_Y, 0), (0, 0, 0)
@@ -1328,6 +1336,8 @@ def _put_there(S, w, spots, place, cast_x):
     if w.get("on") in WALLED:
         if kind == "doorbell":                                      # beside the door and not on it
             return (S.wall["x"] + .68, WALL_Y - .06, 1.2), (0, 0, 0)
+        if acted.on_sill(w["on"], kind):
+            return acted.sill(S, kind, w["size"])
         return (S.wall["x"], WALL_Y - (.05 if w["on"] == "door" else .06), 1.36 - mid * w["size"] if kind != "notice" else 1.36), (0, 0, 0)
     if w.get("on") and w["on"] in S.objects:
         o = S.objects[w["on"]]
@@ -1601,9 +1611,15 @@ def direct(order, shot, seconds, spots, place):
         if not any(w["kind"] == on_wall for w in world):
             world.insert(0, _entry({}, on_wall, place))
     if place == "living_room" and not S.wall and acts and not any("table" in (a.get("what"), a.get("to")) for a in acts):      # in front of the coffee table, not in it
+        own = {a["who"] for a in acts} if all(a.get("who") and a.get("to") == a["who"] and not a.get("aim") and not a.get("own") for a in acts) else set()
         for c in order["cast"]:
             if .5 < c["at"][0] < 1.55 and -.5 < c["at"][1] < .55:
                 c["at"][1] = -.62
+                if own and c["who"] not in own and len(order["cast"]) == 2 and all(-1.4 < o["at"][0] < .3 for o in order["cast"] if o is not c) and not any(p["kind"] in ("puddle", "stain") for p in order["props"]):      # she wipes her sweater, and his back stood before the camera (cartoon 80, shot 39)
+                    c["at"] = [.36, .4]
+                    for o in order["cast"]:                         # and a good step between the two
+                        if o is not c:
+                            o["at"] = [min(o["at"][0], -.86), *o["at"][1:]]
     # things of this shot that the choreography takes over
     notes = {w.get("text") for w in world if w["kind"] == "notice"} | {a.get("text") for a in acts if a.get("what") == "notice"}
     board = lambda p: p["kind"] == "sign" and p.get("text") and "sign" not in names and p["text"] not in notes      # noqa: E731    a board in the street isn't the tag on his chest
@@ -1692,6 +1708,7 @@ def direct(order, shot, seconds, spots, place):
     having.aside(S, shot)
     having.at_the_door(S, place)
     folk = _everybody()
+    acts = acted.from_window(S, acts)
     acts = [a for a in acts if not any(a.get(k) in folk and a[k] not in S.cast for k in ("who", "to")) and not (a["do"] == "explode" and a["to"] not in S.objects or a["do"] == "kiss" and not {a["to"]} & {*S.objects, *S.cast})]      # who isn't in the picture can't do anything in it
     share = [1.0 if not a.get("kept") else 0 for a in acts]
     total, t0 = sum(share) or 1, 0.0
@@ -1700,6 +1717,8 @@ def direct(order, shot, seconds, spots, place):
         if "sit" in (c["does"], c.get("was")) and not {"seat", "root"} & set(c.get("beats") or {}) and mine and all(a.get("who") == who and a["do"] in bodies.IN_PLACE and (a.get("to") in (None, who)) for a in mine):
             sit(S, {"who": who, "do": "sit", "to": "floor", "kept": True, "ends": ""}, 0, S.n, place)
     for a, k in zip(acts, share):
+        if acted.by_window(S, a, t0, seconds - .22):
+            continue
         end = seconds - .22 if k and a is [x for x in acts if not x.get("kept")][-1] else t0 + (seconds - .22) * k / total
         if not gestures.acts(S, a, t0, max(t0 + .3, end) if k else 0.0, place) and not events.acts(S, a, t0, max(t0 + .3, end) if k else 0.0, place):
             ACTS.get(a["do"], moves.play)(S, a, t0, max(t0 + .3, end) if k else 0.0, place)
@@ -1769,6 +1788,7 @@ def direct(order, shot, seconds, spots, place):
     _in_doorway(S, shot, acts)
     acted.points_down(S, shot, doing)
     acted.at_the_window(S, order, shot)
+    acted.stuck_there(S, shot)
     _over_head(S, shot)
     acted.beside_hole(S, shot, acts)
     acted.clear_view(S, order, doing)
@@ -2241,6 +2261,9 @@ def attach(S, a, t, end, place):
         S.see += [chest, (*stand, 1.6), (x, y, 1.6)]
         S.has.pop(who, None)
         return
+    from builder import acted
+    if acted.on_sill(to, kind):
+        return acted.put_on_sill(S, a, t, end, place)
     (x, y, z), half = _surface(S, to, None, place)
     if kind != "notice":
         z = max(z, .6)
@@ -3672,14 +3695,22 @@ def land_on(S, a, t, end, place):
 
 
 def get_stuck(S, a, t, end, place):
+    from builder import acted
     who, legs = a["who"], "leg" in (a["ends"] or "")
     x, b = S.wall["x"], S.beats(who)
     turn = 180 if legs else 0
     sill = 1.17
-    hip = (x, WALL_Y + (.02 if not legs else .02), sill)
-    quick = a.get("kept") or legs or end - t < 1.2
-    b["root"] = [[0, x, WALL_Y - .1 if quick else WALL_Y + .35, turn]]
+    hip = (x, WALL_Y + (.02 if not legs else -.12), sill + (.05 if legs else 0))
+    quick = a.get("kept") or end - t < 1.2
+    b["root"] = [[0, x, WALL_Y - .1 if quick else WALL_Y - .42 if legs else WALL_Y + .35, turn]]
     b["seat"] = {"at": [round(v, 3) for v in hip], "kind": "stuck", "tip": 1.28 if not legs else 1.35, "t": 0 if quick else round(min(.5, (end - t) * .3), 3)}
+    S.wall["held"] = True                                           # no wind in the curtains: they blew over whoever stood beside him (cartoon 80, shots 20 to 33)
+    if legs:                                                        # the seat of the pants towards us and both legs down the wall: level they were two soles on a cushion (shots 18, 19 and 23)
+        b["seat"].update(sag=1.2, hangs=True)
+        if acted.KNEES.search(f"{S.shot.get('deed') or ''} {S.shot.get('touch') or ''}"):
+            b["seat"]["clamp"] = True
+        S.wall["legs"] = True
+        S.see.append((x, WALL_Y - .2, .55))
     S.cast[who]["does"] = "panic"
     S.wall["open"] = 95
     S.look(who, (0, "camera"))

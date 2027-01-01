@@ -608,6 +608,17 @@ def hide_behind(S, a, t, end, place):
 def fall_onto(S, a, t, end, place):
     """They topple backwards onto a thing: up off their feet, down on it, and a weak one breaks under them."""
     from builder import action
+    if a["to"] in (None, "floor", "ground") and re.search(r"\b(?:on|onto) (?:his|her|your|their) (?:\w+ )?(?:backside|butt|bottom|ass|rear|bum)\b", str(S.shot.get("deed") or ""), re.I) and S.n > .7:
+        who, hit = a["who"], round(min(S.n * .45, .45), 3)          # he lay on his side (cartoon 80, shot 9)
+        action.sit(S, {"who": who, "do": "sit", "to": "floor", "kept": True, "ends": ""}, 0, S.n, place)
+        seat = S.beats(who).get("seat")
+        if seat:
+            seat["drop"] = [.05, hit, 1.1]
+            S.cast[who]["then"] = ["shocked", hit]
+            S.shake = True
+            S.contacts.append({"t": hit, "who": who, "with": "seat", "what": "floor", "at": None, "own": True})
+            S.see.append((*S.at(who), 2.2))
+            return
     who, to = a["who"], a["to"]
     if to in S.objects:
         o = S.objects[to]
@@ -783,6 +794,11 @@ def lacks(x, place):
     if x.get("tried"):
         return []                                                   # somebody looked at this very picture, and it was clear
     if x.get("prone") and having.ON_BELLY.search(f"{x.get('deed') or ''}. {x.get('touch') or ''}") and (having.GOES_DOWN.search(x.get("deed") or "") or having.HEAD_UP.search(x.get("deed") or "")) and not x.get("refused"):
+        return []
+    from builder import acted
+    if any(a["do"] == "get stuck" and a.get("kept") and a["who"] == x.get("doer") for a in x.get("action") or []) and (acted.KNEES.search(x.get("deed") or "") or acted.REACHES.search(x.get("deed") or "") or re.search(r"\b(?:kick|dangl|wriggl|wiggl|struggl|trembl|scream|yell|stuck)", x.get("deed") or "", re.I)):
+        return []                                                   # legs that kick or arms that reach out of the window: that is how it's drawn (cartoon 80)
+    if acted.RAINS.search(x.get("deed") or "") and action.OVERHEAD.search(f"{x.get('deed') or ''} {x.get('shows') or ''}"):
         return []
     if re.search(r"\bout from (?:under|beneath)\b|\bsticks? out\b", f"{x.get('say') or ''} {x.get('deed') or ''}", re.I) and any(a["do"] == "land on" and a.get("kept") and a.get("to") == x.get("doer") for a in x.get("action") or []):
         return []                                                   # only head and arms look out of it: that is how it's drawn (cartoon 73, shot 14)
