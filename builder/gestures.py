@@ -436,7 +436,7 @@ def holds_door(S, who):
     S.see += [(x - .5, action.WALL_Y, 2.05), (ex + .7, ey, 1.75), (ex + .4, ey, .05)]
 
 
-EAR_ON = re.compile(r"\bears? (?:is |are |lies |pressed |flat |right |still )*(?:up )?(?:on|to|against|at) (?:the |his |her |its |that |a )?(?:\w+ ){0,2}?(?:parcel|package|box|present|gift|envelope|bag)\b", re.I)
+EAR_ON = re.compile(r"\bears? (?:is |are |lies |pressed |flat |right |still )*(?:up )?(?:on|to|against|at) (?:the (?:side|top|lid) of )?(?:the |his |her |its |that |a )?(?:\w+ ){0,2}?(?:parcel|package|box|present|gift|envelope|bag)\b", re.I)
 
 
 def ear_to_it(S, order, shot):
@@ -446,14 +446,14 @@ def ear_to_it(S, order, shot):
     for who, c in S.cast.items():
         kind = next((k for k, o in S.objects.items() if k in ("parcel", "boxes") and any(e.get("do") == "held" and e.get("by") == who for e in o["events"])), None)
         own = any(a.get("who") == who and a["do"] == "clutch" and a.get("what") == kind for a in shot.get("action") or [])      # he only pressed it to the chest (scoreboard 11, cartoon 37, shot 43)
-        if not kind or not own and c.get("was") not in ("listen", None) and c["does"] != "listen" or ({"seat", "ride"} if own else {"root", "seat", "ride"}) & set(c.get("beats") or {}):
+        if not kind or not own and c.get("was") not in ("listen", "kneel", "stand", None) and c["does"] != "listen" or ({"seat", "ride"} if own else {"root", "seat", "ride"}) & set(c.get("beats") or {}):
             continue
         up, y = min(.45, S.n * .25), S.at(who)[1]
         c.setdefault("beats", {}).pop("R", None), c["beats"].pop("L", None)
         if own:
             S.contacts[:] = [q for q in S.contacts if q["who"] != who]
             c["beats"].pop("root", None), c["beats"].pop("lean", None)
-        low = -.1 if c["does"] == "kneel" else 0
+        low = (-.1 if own else .16) if c["does"] == "kneel" else 0
         S.square = True
         c["turn"], order["camera"]["angle"] = 8, 6                 # seen from the front, the box beside the face and not before it
         S.hand(who, "R", (0, action._b(-.4, -.4, 1.0 + low)), (up, action._b(-.68, -.14, 1.4 + low)), (S.n, action._b(-.68, -.14, 1.4 + low)))

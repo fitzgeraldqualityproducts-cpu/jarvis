@@ -1697,6 +1697,7 @@ def direct(order, shot, seconds, spots, place):
     gestures.ear_to_it(S, order, shot)
     events.behind_back(S, shot)
     events.held_high(S, shot)
+    order["objects"] = [*S.objects.values(), *S.loose]
     events.people_around(S, order, shot)
     events.under_hole(S, order, shot)
     aimed.after(S, order, shot, acts)
@@ -2701,14 +2702,15 @@ def by_the_feet(S, a, t, end):
         S.hand(who, s, (t + plan["grab"][0], None), (at, _w(feet - .04, y + q, .36)), (at + .08, _w(feet - .04, y + q, .36)), (stop, _w(feet - .04 + far, y + q, .36)), (S.n, _w(feet - .04 + far, y + q, .36)))
     S.beats(who)["lean"] = [[at, 0], [at + .25, -.12], [stop, -.12]]
     S.contacts.append({"t": round(at, 3), "who": who, "with": "both", "what": to, "at": [round(feet - .04, 3), y, .36], "tool": .1})
-    second = next((w for w, q in S.cast.items() if w not in (who, to) and w != "gus" and "beats" not in q and w not in S.rides), None)
+    second = next((w for w, q in S.cast.items() if w not in (who, to) and w != "gus" and not {"seat", "ride"} & set(q.get("beats") or {}) and ("beats" not in q or "pull" in (q["does"], q.get("was"))) and w not in S.rides), None)
     told = f"{S.shot.get('say') or ''} {S.shot.get('touch') or ''} {S.shot.get('deed') or ''}"
     if second and (re.search(r"\bthey\b|\bboth ankles\b", told, re.I) or re.search(rf"\b{second}\b[^.]{{0,40}}\bankles?\b", S.shot.get("touch") or "", re.I)):      # "they drag you": one at each ankle, the wide one behind (scoreboard 3, cartoon 33, shot 28)
         wide = lambda w: moves.WIDE.get(w, 0) + S.h(w)              # noqa: E731
         front, back = sorted((who, second), key=wide)
-        for w, dy, dx in ((front, -.42, .5), (back, .42, .0)):
+        for w, dy, dx in ((front, -.5, .14), (back, .4, .0)):      # near enough to have the ankle in their hands: half a metre further back she held on to his back (scoreboard 12, cartoon 33, shot 29)
             b = (stand[0] + dx, y + dy)
             S.beats(w).pop("root", None)
+            S.cast[w].update(does="stand", next=None) if S.cast[w]["does"] == "pull" else None
             _path(S, w, b, -78, t, t + plan["grab"][0] + .04, .35)
             S.go(w, [[at + .05, *b, -78], [stop, b[0] + far, b[1], -78]])
             foot = y + (-.1 if dy < 0 else .1)
@@ -3183,11 +3185,12 @@ def drop(S, a, t, end, place):
         low = (.03 if size(kind)[3] else size(kind)[1] / 2 + .01) + _snow(S)
         if size(kind)[2] < .35:                                     # the last joke of cartoon 33 was a speck on the snow
             S.objects[kind]["size"] = round(S.objects[kind].get("size", 1) * 2.1, 3)
-        S.event(kind, 0, "drive", path=[[0, x, y - .1, .8, 0], [round(go, 3), x, y - .16, .8, 0], [round(go + .3, 3), x, y - .36, .62, 0], [round(go + .55, 3), x + .05, y - .55, low, 0], [S.n + .2, x + .05, y - .55, low, 0]],
+        hem = .56 if "kneel" in (S.cast[who]["does"], S.cast[who].get("was")) else .8      # on his knees the hoodie ends lower: it came out before his chin (scoreboard 12, cartoon 33, shot 43)
+        S.event(kind, 0, "drive", path=[[0, x, y - .1, hem, 0], [round(go, 3), x, y - .16, hem, 0], [round(go + .3, 3), x, y - .36, hem - .18, 0], [round(go + .55, 3), x + .05, y - .55, low, 0], [S.n + .2, x + .05, y - .55, low, 0]],
                 sizes=[[0, .0001], [round(go, 3), .0001], [round(go + .12, 3), 1]])
         for s, k in (("R", -1), ("L", 1)):
             S.hand(who, s, (go, None), (go + .3, _b(k * .3, -.42, .8)), (go + .6, _b(k * .5, -.3, 1.05)))
-        S.look(who, (0, "camera"), (go + .2, [x, y - .5, .5]), (go + .6, [x, y - .5, .1]), (min(S.n, go + 1.0), "camera"))
+        S.look(who, (0, "camera"), (go + .2, [x, y - .5, .5]), (go + .6, [x, y - .5, .1]), (max(go + .9, S.n - .3), "camera"))
         S.contacts.append({"t": round(go + .3, 3), "who": who, "with": "R", "what": kind, "at": None, "own": True})
         S.cast[who]["then"] = ["shocked", round(go + .1, 2)]
         S.see += [(x + .05, y - .6, 0), (x - .45, y, 1), (x + .45, y, 1)]

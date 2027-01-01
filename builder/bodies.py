@@ -112,6 +112,8 @@ def carry(scenes):
                 planned = tidy(c.get("body"))
                 now = planned + [k for k in said.get(who, []) if not (AGAINST.get(k) in mine)]      # "that's how you sweat" doesn't warm up somebody who freezes: only the plan does
                 now += ["shiver"] if "shiver" in (c["does"], (c.get("next") or {}).get("does")) and "shiver" not in now else []
+                if len(here) == 1 and "shiver" not in now and SAYS["shiver"].search(x.get("shows") or "") and "sweat" not in mine:      # only the picture's own words say it: he slept snugly on a bed of ice (scoreboard 12, cartoon 33, shot 42)
+                    now.append("shiver")
                 for k in now:
                     mine.pop(AGAINST.get(k), None)
                 body = {**mine, **{k: 1.0 for k in now}}
