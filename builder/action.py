@@ -2816,7 +2816,7 @@ def _comes_to_the_door(S, a, t, end):
     forty guests stayed inside behind the boss (cartoon 37, shots 9 and 26)."""
     who, x = a["who"], S.wall["x"]
     out = COMES_OUT.search(f"{S.shot.get('say') or ''}. {S.shot.get('deed') or ''}") and S.n - t > 1.4
-    at = t + (.25 if out else max(.25, min(end - t - .7, (end - t) * .4)))
+    at = t + (.12 if a.get("at_home") else .25 if out else max(.25, min(end - t - .7, (end - t) * .4)))
     way = [[0, x + .12, WALL_Y + .75, 0], [round(at + .1, 3), x + .12, WALL_Y + .6, 0], [round(min(S.n - .02, at + (.45 if out else .6)), 3), x + .1, WALL_Y - .12, 0]]
     if out:
         there = min(S.n - .1, at + 1.25)
@@ -2824,7 +2824,7 @@ def _comes_to_the_door(S, a, t, end):
         S.see += [(x + .3, -.55, 1.75 * S.h(who)), (x + .3, -.55, .05), (x + .75, -.4, 1.0)]
         S.shot = dict(S.shot, came_out=round(at + .5, 3))
     S.go(who, way)
-    then = (S.cast[who].get("was_next") or [None])[0]
+    then = (S.cast[who].get("was_next") or [None])[0] or S.cast[who].get("was")
     if not out and then in ("yawn", "shrug", "shake head", "nod", "laugh", "gasp", "scream", "cry", "facepalm", "refuse", "cheer", "wave") and way[-1][0] < S.n - .5:
         S.cast[who]["next"] = [then, round(way[-1][0], 3)]          # and does there what the words say: the mailman who yawns only stood in his door (scoreboard 10, cartoon 37, shot 14)
     S.event("door", at, "open", was=0, deg=82, secs=.3)
@@ -2847,7 +2847,7 @@ def door(S, a, t, end, place):
     if to == "door" and (acted.shuts_behind(S, a, t, end) or acted.shut_out(S, a, t, end)):
         return
     x, k = S.wall["x"], 1                                           # from the side of the handle, so the door can be seen
-    if do == "open" and to == "door" and place == "street" and who != "gus" and len(S.cast) > 1 and "beats" not in S.cast[who] and not S.wall["open"]:
+    if do == "open" and to == "door" and place == "street" and who != "gus" and (len(S.cast) > 1 and not S.wall["open"] or a.get("at_home")) and "beats" not in S.cast[who]:
         return _comes_to_the_door(S, a, t, end)
     if "beats" not in S.cast[who]:
         S.cast[who]["at"][0] = round(max(S.cast[who]["at"][0], x + .9), 3)
@@ -3008,6 +3008,9 @@ def sit(S, a, t, end, place):
         S.see += [(at[0] + 1.25 * S.h(who), at[1], .4), (at[0] - .3, at[1], 1.4), (at[0] - .95 * S.h(who), at[1], .9)]
     elif kind == "tub":                                             # arms on the rim
         rim = .6 + (S.objects[to]["at"][2] if to in S.objects else 0)
+        if a.get("kept") and to == "bathtub" and who in ((S.shot.get("must") or {}).get("people") or [who]):      # the others stand past the far end of the tub, not before who is in it
+            for i, (w, o) in enumerate((w, o) for w, o in S.cast.items() if w != who and not {"root", "seat", "ride"} & set(o.get("beats") or {}) and base[0] - 1.1 < o["at"][0] < base[0] + 1.5):
+                o["at"], o["turn"] = [round(base[0] + size(to)[0] / 2 + .2 + .8 * i, 3), round(base[1] - .4, 3)], -46
         from builder import openhand
         wide = a.get("kept") and S.shot.get("doer") == who and openhand.BOTH_ARMS.search(S.shot.get("deed") or "")      # sat there with an arm on the rim and only gaped (scoreboard 11, cartoon 33, shot 25)
         S.hand(who, "R", (when, None), (when + .5, _w(at[0] + .3, at[1] - .44, rim))) if when else S.hand(who, "R", (0, _w(at[0] + .3, at[1] - .44, rim)), (S.n * .3, _w(at[0] + .3, at[1] - .44, rim)), (S.n * .3 + .18, _w(at[0] + .62, at[1] - .55, 1.42)), (S.n, _w(at[0] + .66, at[1] - .55, 1.36))) if wide else S.hand(who, "R", (0, _w(at[0] + .3, at[1] - .44, rim)))

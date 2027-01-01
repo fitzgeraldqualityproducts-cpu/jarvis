@@ -238,3 +238,43 @@ def test_ripped_paper_stays_in_her_two_hands():
     assert [a["do"] for a in x["action"]] == ["snap"]
     x, = carry(shot("so she rips it up,", cast, "rips the paper in two and lets the halves fall", acts=rip, doer="wife"))
     assert [a["do"] for a in x["action"]] == ["snap", "drop"]
+
+
+def test_a_finger_points_down_at_the_paper_on_the_table():
+    x, = carry(shot("and there's the bill.", [person("wife", "left"), person("gus", "right")], "points at the folded paper on the table", doer="wife", acts=[], things=[{"kind": "paper", "spot": "table", "text": "BILL"}]))
+    assert [a["aims_at"] for a in x["action"] if a.get("aims_at")] == ["thing table"]
+    b = who(drawn(x, "living_room"), "wife")["beats"]
+    assert ("R" in b) != ("L" in b)                                 # one arm, all the way down
+
+
+def test_who_sits_there_when_the_picture_begins_doesnt_sit_down_first():
+    seat = [{"who": "gus", "do": "sit", "to": "couch"}]
+    for shows, kept in (("Gus sits on the couch, shaking. Then: his teeth chatter.", True), ("Gus stands by the couch. Then: he sits.", False)):
+        x, = carry(shot("your teeth chatter,", [person("gus", "middle", "shiver")], "shivers on the couch", doer="gus", acts=seat) | {"shows": shows})
+        assert bool(next(a for a in x["action"] if a["do"] == "sit").get("kept")) is kept
+
+
+def _home(say, deed, shows, cast, doer, **more):
+    x, = carry(shot(say, cast, deed, doer=doer, acts=[]) | {"shows": shows} | more, place="street")
+    return x, drawn(x, "street")
+
+
+def test_who_stands_in_their_own_doorway_opened_from_inside():
+    x, o = _home("who yawns,", "yawns with his mouth wide open", "The mailman stands in his open doorway. Then: a long yawn.", [person("mailman", "middle", "yawn")], "mailman")
+    assert [a for a in x["action"] if a.get("at_home")] and not x.get("holds_door")
+    way = who(o, "mailman")["beats"]["root"]
+    assert way[0][2] > action.WALL_Y > way[-1][2]                   # from inside the house to the doorstep
+
+
+def test_who_runs_out_of_her_door_ends_on_the_sidewalk_beside_him():
+    x, o = _home("She runs out to look,", "runs out of her open front door", "The old lady stands in her doorway.", [person("neighbor", "middle", "run"), person("gus", "left")], "neighbor")
+    way = who(o, "neighbor")["beats"]["root"]
+    assert way[0][2] > action.WALL_Y and way[-1][2] < -.4
+    assert abs(way[-1][1] - who(o, "gus")["at"][0]) > .6
+
+
+def test_gus_in_a_doorway_and_a_hand_on_the_door_stay_as_they_were():
+    x, _ = _home("and you wait,", "waits", "Gus stands in his open doorway.", [person("gus", "middle")], "gus")
+    assert not any(a.get("at_home") for a in x["action"])
+    x, _ = _home("she holds the door open", "holds the door open", "The old lady stands in her open doorway.", [person("neighbor", "middle"), person("gus", "left")], "neighbor", touch="her hand on the open door")
+    assert not any(a.get("at_home") for a in x["action"])
