@@ -115,7 +115,7 @@ def meant(x, world, place):
     gentle = all(a["do"] in GENTLE for a in free) and not any(a.get("aim") or a.get("own") for a in acts if a["who"] == who)
     aims = _aims(deed, inside) if POINTS.search(deed) and gentle and not under and me["does"] in (*STANDS, "present", "open arms") and not x.get("down") else None
     whom = _at_whom(x, who, by, deed) if not aims and not any(a["who"] == who and a.get("own") == "at" for a in acts) and POINTS.search(deed) and all(a["do"] in GENTLE for a in acts if a["who"] == who and not a.get("kept")) and not under and me["does"] in (*STANDS, "present") and not x.get("down") else None
-    there = _at_thing(x, who, deed) if not aims and not whom and gentle and not under and (me["does"] in STANDS or me["does"] in ("present", "open arms", "point", "hold")) and not x.get("down") else None
+    there = _at_thing(x, who, deed, {k: w for k, w in world.items() if w.get("place") == place}) if not aims and not whom and gentle and not under and (me["does"] in STANDS or me["does"] in ("present", "open arms", "point", "hold")) and not x.get("down") else None
     if there:                                                       # a thing that lies there, and the plan had nobody do anything to it: she only stood beside it (exam, 2026-12-31, cartoon 33, shots 8 and 9)
         acts = [a for a in acts if a not in free]
         me.update(does="stand", next=None)
@@ -189,13 +189,14 @@ def _under(who, world):
     return next((k for k, w in world.items() if w.get("over") == who), None)
 
 
-def _at_thing(x, who, deed):
+def _at_thing(x, who, deed, world=None):
     """The spot of the thing a finger points at, when it's one that lies or stands in the picture by itself."""
     m = POINTS.search(deed or "")
     at = m and re.search(r"\b(?:at|to|toward\w*) (?:the |his |her |your |a |an )?(.+)", deed[m.start():])
     if not at or who not in {c["who"] for c in x["cast"]} or re.search(r"\b(?:up|upward\w*|overhead|above)\b", deed[m.start():][:at.end()], re.I):      # the clock over their heads
         return None
-    return next((t["spot"] for t in x["things"] if t.get("spot") in ("table", "left", "right", "middle") and re.match(rf"(?:[\w-]+ ){{0,2}}{re.escape(t['kind'])}\b", at.group(1), re.I)), None)
+    things = [*x["things"], *(w for k, w in (world or {}).items() if k not in {t["kind"] for t in x["things"]} and not w.get("held") and not w.get("on"))]
+    return next((t["spot"] for t in things if t.get("spot") in ("table", "left", "right", "middle") and re.match(rf"(?:[\w-]+ ){{0,2}}{re.escape(t['kind'])}\b", at.group(1), re.I)), None)
 
 
 TIPS = re.compile(r"\b(?:toppl|tip|tilt|collaps|lean|wobbl|sway|buckl|keel|cav(?:e|ing) in)\w*", re.I)
@@ -210,7 +211,7 @@ def _at_whom(x, who, by, deed):
     """Who the finger is pointed at, when nothing says that it touches them: it was a poke in the mouth (scoreboard 3, cartoon 37, shots 38 and 42)."""
     from builder import openhand
     m = POINTS.search(deed)
-    at = m and re.search(r"\b(?:at|to|toward\w*) (?:the )?(.+)", re.split(r"\band\b|,", deed[m.start():], maxsplit=1)[0])
+    at = m and re.search(r"\b(?:at|to|toward\w*) (?:the |(?:his|her|your) (?:\w+ing )?(?=wife|husband|brother|neighbou?r|boss|mom|dad))?(.+)", re.split(r"\band\b|,", deed[m.start():], maxsplit=1)[0])
     if not at or len(by) < 2:
         return None
     names = {w: openhand.NAMES.get(w, re.escape(w)) for w in by if w != who}
@@ -316,20 +317,23 @@ def point(S, a, t, end):
 def _point_down_at(S, who, t, end, spot):
     """A straight arm down at what lies there, from right beside it."""
     from builder import stage
-    px, py, pz = stage.places()[S.place]["spots"].get(spot) or (.6, .2, 0)
+    px, py, pz = stage.places()[S.place]["spots"].get(spot) or (.6, .2, 0) if isinstance(spot, str) else spot
     k = 1 if px > .2 or px > -.2 and S.at(who)[0] <= px else -1     # from the middle of the picture outwards
     x, y, side, u = round(px - k * .85, 3), round(py - .05, 3), "R" if k < 0 else "L", round(t + min(.45, (end - t) * .3), 3)
+    up = .9 if any(o["at"][:2] == [px, py] and not o.get("broken") and action.size(o["kind"])[2] > .7 for o in S.objects.values()) else .64      # at the back of a whole chair, not at its wheels
     S.go(who, [[0, x, y, k * 20], [max(.05, u - .1), x, y, k * 38], [S.n, x, y, k * 38]])
     S.beats(who).pop("R", None), S.beats(who).pop("L", None)
-    rows, v, i = [(max(.03, u - .3), None), (u, action._w(px - k * .26, py - .1, pz + .42))], u + .4, 0
+    rows, v, i = [(max(.03, u - .3), None), (u, action._w(px - k * .26, py - .1, pz + up))], u + .4, 0
     while v < S.n - .1:
-        rows.append((round(v, 3), action._w(px - k * (.26 if i % 2 else .32), py - .1, pz + (.42 if i % 2 else .54))))
+        rows.append((round(v, 3), action._w(px - k * (.26 if i % 2 else .32), py - .1, pz + (up if i % 2 else up + .1))))
         v, i = v + .22, i + 1
     S.hand(who, side, *rows)
     S.aims = {**getattr(S, "aims", {}), who: side}
     for w, c in S.cast.items():                                     # nobody else stands there
-        if w != who and not {"root", "seat", "ride"} & set(c.get("beats") or {}) and w not in S.rides and abs(c["at"][0] - x) < .6:
-            c["at"] = [round(x - k * .8, 3), round(y + .25, 3)]
+        if w != who and not {"root", "seat", "ride"} & set(c.get("beats") or {}) and w not in S.rides and (abs(c["at"][0] - x) < .6 or abs(px) < .3 and (c["at"][0] - px) * k < 1.1):
+            c["at"] = [round(px + k * 1.2 if abs(px) < .3 else x - k * (1.1 if c["does"] == "sit" else .8), 3), round(y + (.5 if abs(px) < .3 else .25), 3)]      # across from them, with the thing in between (cartoon 81, shot 3)
+            S.apart = [*getattr(S, "apart", ()), w]
+            S.see.append((c["at"][0], c["at"][1], 1.75 * S.h(w)))
     S.look(who, (0, "camera"), (max(.05, u - .1), [px, py, pz + .1]), (max(u + .7, S.n * .7), "camera"))
     S.see += [(x, y, 1.78 * S.h(who)), (px + k * .35, py, pz + .1), (px, py, max(.1, pz - .2))]
 
@@ -338,7 +342,7 @@ def _point_at(S, a, t, end, whom):
     """A straight arm at somebody, and air between the finger and them: both faces stay free."""
     who = a["who"]
     (x, y), (ox, oy) = S.at(who), S.at(whom)
-    low = "kneel" in (S.cast[whom]["does"],) or S.cast[whom].get("knelt") or (S.cast[whom].get("beats") or {}).get("seat")
+    low = S.cast[whom]["does"] in ("kneel", "sit") or S.cast[whom].get("knelt") or (S.cast[whom].get("beats") or {}).get("seat")
     k = 1 if ox >= x else -1
     x, y = round(ox - k * 1.3, 3), round(oy - .12, 3)
     for w, c in S.cast.items():                                     # nobody between them
@@ -367,7 +371,10 @@ def _point_at(S, a, t, end, whom):
     S.hand(who, side, *rows)
     S.aims = {**getattr(S, "aims", {}), who: side}
     S.look(who, (0, whom))
-    S.look(whom, (0, who if low else "camera"), (round(min(S.n - .1, u + .15), 3), who))
+    if S.cast[whom]["does"] == "sit" and not S.cast[whom].get("beats"):      # stays down there: a look of its own got her on her feet (cartoon 81, shot 22)
+        S.cast[whom]["looks"] = [[0, "camera"], [round(min(S.n - .1, u + .15), 3), [x, y, 1.4]]]
+    else:
+        S.look(whom, (0, who if low else "camera"), (round(min(S.n - .1, u + .15), 3), who))
     S.see += [(x, y, 1.78 * S.h(who)), (x, y, .35), (ox, oy, 1.2 if low else 1.75), (ox + k * .3, oy, .4)]
     S.contacts.append({"t": u, "who": who, "with": "seat", "what": a["to"], "at": None, "own": True})
 
@@ -455,6 +462,8 @@ def framed(S, order, shot):
     """A nod, or a head shaken for no, is what this shot is about: near enough to see the head move. From across the room a hard no was taken for fretting (cartoon 71, shot 4)."""
     who, cam = shot.get("nods") or shot.get("shakes"), order["camera"]
     from builder import stage
+    if shot.get("tipped"):                                          # what he holds up has to be in it (cartoon 81, shot 12)
+        return
     if who not in S.cast or cam["shot"] == "far" and any(p["kind"] in stage.BIG for p in order["props"]):
         return                                                      # from near, the camera stood inside the truck he nods from (cartoon 66, shot 21)
     c = S.cast[who]

@@ -629,6 +629,8 @@ def fall_onto(S, a, t, end, place):
     else:
         (x, y, _), _ = action._surface(S, to, None, place)
         y += size_of(to)[1] / 2
+    if to == "chair" and to in S.objects:
+        return through_chair(S, a, t, end, place)
     h, c = FALLS_ON.get(to, .4), S.cast[who]
     breaks = to in S.objects and to in WEAK
     k = -1 if S.at(who)[0] <= x else 1
@@ -648,6 +650,34 @@ def fall_onto(S, a, t, end, place):
     S.contacts.append({"t": round(min(S.n - .05, hit + .05), 3), "who": who, "with": "seat", "what": to, "at": None, "own": True})
     S.keys.append(((x, y, .4), hit))
     S.see += [(x - 1.0, y, .05), (x + 1.0, y, .05), (x + k * 1.0, y, 1.8 * S.h(who))]
+
+
+def through_chair(S, a, t, end, place):
+    """They sit on it, it gives way, and they're on the floor between its pieces. They leapt at it from the side, and it stood there whole with a star on it (cartoon 81, shot 1)."""
+    from builder import action
+    who, o, c = a["who"], S.objects["chair"], S.cast[a["who"]]
+    x, y = o["at"][0], min(o["at"][1], -.1)
+    o["at"] = [round(x, 3), round(y, 3), 0]
+    hit = round(max(.3, min(S.n - .45, a["at"] if a.get("at") is not None else S.n * .35)), 3)
+    for q in ("beats", "next", "bed", "shift", "late"):
+        c.pop(q, None)
+    b = S.beats(who)
+    b["root"] = [[0, round(x, 3), round(y - .5, 3), 0]]
+    b["seat"] = {"at": [round(x, 3), round(y - .15, 3), .03], "kind": "sit", "t": 0, "drop": [hit, round(hit + .16, 3), round(.47 * o["size"], 3)]}
+    c.update(at=[round(x, 3), round(y - .5, 3)], turn=0, does="stand", mood="shocked", then=["scream", hit])
+    S.look(who, (0, "camera"))
+    for s, k in (("R", -1), ("L", 1)):                              # the arms fly up, and then the hands are beside them on the floor
+        S.hand(who, s, (0, None), (max(.02, hit - .05), None), (hit + .1, action._b(k * .5, -.2, 1.5)), (min(S.n - .05, hit + .5), action._b(k * .46, -.16, .2)))
+    S.event("chair", hit, "break", way=1)
+    for i, q in enumerate(q for w, q in S.cast.items() if w != who and not {"root", "seat", "ride"} & set(q.get("beats") or {})):
+        k = (-1 if q["at"][0] <= x else 1) * (1 if i == 0 else -1)
+        q["at"], q["turn"] = [round(x + k * 1.35, 3), round(y + .15, 3)], -k * 40
+        q["looks"] = [[0, [x, y, 1.1]], [round(hit + .1, 2), [x, y - .2, .7]]]
+        S.see.append((*q["at"], 1.75))
+    S.shake = True
+    S.contacts.append({"t": round(min(S.n - .05, hit + .3), 3), "who": who, "with": "seat", "what": "floor", "at": None, "own": True})
+    S.keys.append(((x, y, .5), hit))
+    S.see += [(x - .95, y, .05), (x + 1.05, y, .05), (x, y, 1.75 * S.h(who))]
 
 
 def size_of(kind):
@@ -789,7 +819,7 @@ def _worn(x):
 def lacks(x, place):
     """[why] this shot doesn't act out what the story says happens in it. Only who does it counts: a wife who cheers doesn't put the mother's sign in the lawn (cartoon 38, shot 27)."""
     from builder import action, beats, having, recorded
-    if x.get("buried") or x.get("locked") or x.get("flings") or x.get("prays") or x.get("gasps") or x.get("palms") or x.get("roars") or x.get("chatters") or x.get("gives_all") or x.get("kneels_up") or x.get("looks_over") or x.get("grabs_head") or x.get("shows_page") or x.get("hugs_wall") or x.get("holds_to"):
+    if x.get("tipped") or x.get("slides_off") or x.get("buried") or x.get("locked") or x.get("flings") or x.get("prays") or x.get("gasps") or x.get("palms") or x.get("roars") or x.get("chatters") or x.get("gives_all") or x.get("kneels_up") or x.get("looks_over") or x.get("grabs_head") or x.get("shows_page") or x.get("hugs_wall") or x.get("holds_to"):
         return []                                                   # the choreography does it by itself (scoreboard 3, cartoon 38, shots 29 and 33)
     if x.get("tried"):
         return []                                                   # somebody looked at this very picture, and it was clear

@@ -1100,3 +1100,66 @@ def test_nobody_with_a_hammer_stands_before_who_looks_out_of_the_hole():
     x, = carry(shot("Out comes a head.", [person("gus", holds="hammer"), person("neighbor")], "stares", acts=[{"who": "neighbor", "do": "peek out", "to": "hole"}]))
     o = drawn(x, "living_room")
     assert abs(who(o, "gus")["at"][0] - o["wall"]["x"]) > 1.2
+
+
+# ------------------------------------------------------------------------------------------ cartoon 81: a broken chair, a bucket, a puddle, a couch on one end
+CHAIR = [{"kind": "chair", "spot": "middle"}]
+
+
+def test_a_chair_gives_way_and_what_is_left_of_it_stays():
+    a, b = carry(shot("the chair gives out under her,", [person("wife")], "crashes through the chair", acts=[{"who": "wife", "do": "fall onto", "to": "chair", "ends": "breaks"}], things=CHAIR, doer="wife"),
+                 dict(shot("You're not forgiven,", [person("wife", does="point"), person("gus", "right")], "points at the broken chair with her stretched arm", things=CHAIR, doer="wife"), shows="The wife stands facing gus, the broken chair between them."))
+    o = drawn(a, "living_room")
+    assert who(o, "wife")["beats"]["seat"]["kind"] == "sit" and [e for e in thing(o, "chair")["events"] if e["do"] == "break"]
+    o = drawn(b, "living_room")
+    assert thing(o, "chair").get("broken") and "seat" not in who(o, "wife")["beats"]
+    assert (who(o, "wife")["beats"]["root"][-1][1] - thing(o, "chair")["at"][0]) * (who(o, "gus")["at"][0] - thing(o, "chair")["at"][0]) < 0      # one on either side of it
+
+
+def test_a_bucket_goes_on_top_of_the_door_then_on_his_head_then_off():
+    a, b, c = carry(shot("She puts a bucket on top of the door.", [person("wife", holds="bucket")], "balances the bucket on top of the door", acts=[{"who": "wife", "do": "attach", "what": "bucket", "to": "door"}], things=[DOOR], doer="wife"),
+                    shot("It lands on your head.", [person("gus")], "gets the bucket upside down on his head", acts=[{"who": None, "do": "land on", "what": "bucket", "to": "gus"}], things=[DOOR]),
+                    shot("You pull it off.", [person("gus")], "pulls the bucket off his head", acts=[{"who": "gus", "do": "tear off", "what": "bucket", "part": "head"}]))
+    o = [drawn(x, "living_room") for x in (a, b, c)]
+    assert thing(o[0], "bucket")["events"][-1]["at"][2] > 2.1
+    assert thing(o[1], "bucket")["events"][-1]["do"] == "worn"
+    assert who(o[2], "gus")["beats"]["R"][-1] and [e for e in thing(o[2], "bucket")["events"] if e["do"] == "held"]
+
+
+def test_one_bucket_is_a_puddle_and_a_flood_stays_a_flood():
+    x = {"say": "", "things": [{"kind": "flood", "spot": "middle", "size": .5}]}
+    made = lambda say: acted.puddles([{"shots": [dict(x, say=say)]}])[0]["shots"][0]["things"][0]["kind"]      # noqa: E731
+    assert made("The bucket spills.") == "stain" and made("The bucket can't stop it, the kitchen floods.") == "flood"
+
+
+def test_a_couch_on_one_end_stays_up_and_one_that_is_dropped_on_him_does_not():
+    lift = {"who": "gus", "do": "pick up", "what": "couch"}
+    a, b = carry(shot("You tip the couch up,", [person("gus")], "tips the couch up on one end", acts=[lift]), shot("and look under it.", [person("gus")], "looks at the floor"))
+    assert a["tipped"] == {"who": "gus", "new": True} and b["tipped"]["new"] is False
+    ends = [thing(drawn(x, "living_room"), "couch")["events"][0]["path"] for x in (a, b)]
+    assert ends[0][0][3] < .1 and ends[0][-1][4] == ends[1][0][4] != 0
+    x, = carry(shot("He lifts the couch up on its side and drops it on you.", [person("gus"), person("neighbor", "left")], "lies under it", acts=[dict(lift, who="neighbor"), {"who": "neighbor", "do": "land on", "what": "couch", "to": "gus"}]))
+    assert not x.get("tipped")
+
+
+def test_who_slips_in_the_puddle_loses_both_feet():
+    x, = carry(shot("You slip in the puddle,", [person("gus")], "slips in the puddle"))
+    assert x["slides_off"] == "gus"
+    for say in ("He slips back into the house.", "You slip your feet into your slippers.", "She slips on her shoes."):
+        assert not carry(shot(say, [person("gus")], "stands there"))[0].get("slides_off"), say
+
+
+def test_who_went_through_the_floor_comes_down_from_the_ceiling():
+    rows = stage.carry([{"place": "living_room", "night": False, "shots": [shot("The floor gives way.", [person("gus")], "falls through the floor", acts=[{"who": "gus", "do": "fall through", "to": "floor"}])]},
+                        {"place": "basement", "night": False, "shots": [shot("You land at her feet,", [person("gus"), person("wife", "right")], "lands flat on his belly")]}])
+    x = rows[1]["shots"][0]
+    assert x["drops_in"] == "gus" and who(drawn(x, "basement"), "gus")["beats"]["seat"]["drop"][2] > 2
+
+
+def test_who_sat_on_the_floor_sits_there_already_and_is_pointed_at():
+    a, b, c = carry(shot("She laughs.", [person("wife", does="sit"), person("gus", "left")], "stares"), shot("Except she laughed first,", [person("wife", does="sit"), person("gus", "left", "point")], "points at his laughing wife with a stretched arm", doer="gus"),
+                    shot("She gets up.", [person("wife", does="stand"), person("gus", "left")], "stares"), place="basement")
+    sat = [next(q for q in x["cast"] if q["who"] == "wife").get("sat") for x in (a, b, c)]
+    assert sat == [None, True, None]
+    o = drawn(b, "basement")
+    assert who(o, "wife")["does"] == "sit" and who(o, "wife")["sat"] and who(o, "gus")["beats"]["L"][-1][1]["w"][0] > who(o, "gus")["beats"]["root"][-1][1]

@@ -427,6 +427,8 @@ def _arm_at(order, shot):
             c["turn"] = 14 if right else -14
             if right:
                 c["mirror"] = True
+            if to["does"] == "sit" and not to.get("beats") and abs(to["at"][0] - c["at"][0]) < 1.15:      # the arm went over her face (cartoon 81, shot 23)
+                c["at"] = [round(to["at"][0] - (1.15 if right else -1.15), 3), c["at"][1]]
     return order
 
 
@@ -581,7 +583,8 @@ def carry(scenes):
     held = {}                                                       # what everybody has in their arms, for when one hand takes a phone
     sooty = set()                                                   # and who is black with soot: it was drawn as orange sauce (cartoon 72, shots 35 to 41)
     dirty = {}                                                      # who is covered in what, until they're washed or it's another day
-    from builder import aimed, blocked, lasting, meals, relations
+    from builder import acted, aimed, blocked, lasting, meals, relations
+    scenes = acted.from_above(acted.puddles(scenes))
     for s in relations.one_tv(relations.sliced(_on_the_lawn(_evening(lasting.settled(_apart(relations.one_height(scenes))))))):
         real, had = (left, dirty, held), aside(s)
         if had:                                                     # a memory or a fear: it changes nothing in what comes after
@@ -1076,6 +1079,8 @@ def _order(shot, place, night, seconds, out, seed=0):
             p["knelt"] = True
         if c.get("down") and c["does"] == "trip":                   # lies there already
             p["down"] = True
+        if c.get("sat"):                                           # and sits there already
+            p["sat"] = True
         if c.get("outfit"):
             p["outfit"] = c["outfit"]
         if c["who"] in piles:

@@ -707,10 +707,11 @@ def act(p, does, n, room=1.0, stops=False):
     elif does == "sit":         # drops onto the floor, legs out in front
         x0, y0, z0 = p.root.location
         low = z0 - (p.hips.location[2] - .13) * p.root.scale[2]
-        for t, z in ((0, z0), (.1, z0 + .03), (.32, low), (.4, low + .03), (.48, low), (n + .7, low)):
+        sat = p.spec.get("sat")                                     # since an earlier shot
+        for t, z in ((0, low), (n + .7, low)) if sat else ((0, z0), (.1, z0 + .03), (.32, low), (.4, low + .03), (.48, low), (n + .7, low)):
             key(p.root, "location", t, (x0, y0, z))
         for s in "LR":
-            swing(p.leg[s], 0, [(0, 0), (.32, -1.5), (n, -1.5)])
+            swing(p.leg[s], 0, [(0, -1.5 if sat else 0), (.32, -1.5), (n, -1.5)])
             p.leg[s].rotation_euler[2] = x[s] * .22
         A["R"].rotation_euler, F["R"].rotation_euler = (-.55, .35, 0), (-1.55, 0, -.35)
         A["L"].rotation_euler, F["L"].rotation_euler = (.1, -.3, 0), (-.6, 0, 0)
@@ -3248,6 +3249,9 @@ def choreograph(p, c, n, paths):
                 p.root.rotation_euler = (a, 0, turn)
                 up = Euler((a, 0, turn)).to_matrix() @ Vector((0, 0, .62 * size))
                 p.root.location = hip - up
+                if seat.get("drop"):                                # down from the ceiling, flat as they are
+                    v = min(1.0, max(0.0, (t - seat["drop"][0]) / max(.05, seat["drop"][1] - seat["drop"][0])))
+                    p.root.location.z += seat["drop"][2] * (1 - v * v)
                 up = .35 if seat.get("calm") else 1.5 if "quick" in seat else 1.0      # the face to us, however far they lean
                 p.head.rotation_euler[0] = p.head.rotation_euler[0] * (1 - u) - .55 * u * up
                 p.neck.rotation_euler[0] = -.35 * u * up
@@ -3767,6 +3771,40 @@ def _bounds(e):
     bpy.context.view_layer.update()
     pts = [o.matrix_world @ Vector(q) for o in e.children_recursive if o.type in ("MESH", "FONT", "CURVE") for q in o.bound_box]
     return (Vector([min(q[i] for q in pts) for i in range(3)]), Vector([max(q[i] for q in pts) for i in range(3)])) if pts else (Vector((-.1,) * 3), Vector((.1,) * 3))
+
+
+def wreck(at, rot, size, t, n):
+    """A swivel chair that gave way: the back flat on the floor, the seat in two halves, the foot tipped over, an arm and stuffing around it. Nobody took a star on a whole chair for a broken one (cartoon 81, shots 1 to 4)."""
+    e, m, steel, soft = empty(at, None, (0, 0, rot[2])), mat("#2b2f3a", .45, coat=.5), mat("#b9bec8", .25, 1.0), mat("#f3ead8", 1)
+    e.scale = (size,) * 3
+    parts = []
+    def part(o, was, now):
+        parts.append((o, was, now))
+    part(box((.66, .15, .95), (0, 0, 0), m, e, bevel=.07), ((0, .3, .95), (-.08, 0, 0)), ((-.2, .62, .2), (-1.32, 0, .35)))
+    part(box((.34, .6, .14), (0, 0, 0), m, e, bevel=.05), ((-.17, 0, .43), (0, 0, 0)), ((-.62, .02, .13), (.1, .5, .3)))
+    part(box((.34, .6, .14), (0, 0, 0), m, e, bevel=.05), ((.17, 0, .43), (0, 0, 0)), ((.6, .06, .15), (.05, -.62, -.25)))
+    foot = empty((0, 0, 0), e)
+    for k in range(5):
+        a = k * 2 * math.pi / 5 + .3
+        tube(.028, .34, (.16 * math.cos(a), .16 * math.sin(a), 0), steel, foot, (0, math.pi / 2, a)), ball((.04, .04, .04), (.32 * math.cos(a), .32 * math.sin(a), 0), mat("#1b1b22", .5), foot, seg=16)
+    tube(.035, .34, (0, 0, .16), steel, foot)
+    part(foot, ((0, 0, .07), (0, 0, 0)), ((.98, .34, .3), (.25, 1.35, .4)))
+    part(box((.09, .46, .07), (0, 0, 0), m, e, bevel=.03), ((-.37, -.02, .72), (0, 0, 0)), ((-.72, -.46, .04), (0, .1, 1.1)))
+    part(box((.09, .46, .07), (0, 0, 0), m, e, bevel=.03), ((.37, -.02, .72), (0, 0, 0)), ((.66, -.5, .04), (0, 0, -.7)))
+    r = random.Random(5)
+    for i in range(8):
+        part(ball((r.uniform(.03, .06),) * 3, (0, 0, 0), soft, e, seg=12), ((r.uniform(-.2, .2), 0, .43), (0, 0, 0)), ((r.uniform(-.8, .8), r.uniform(-.55, .1), .03), (0, 0, 0)))
+    for o, (p, a), (q, b) in parts:
+        if t <= 0:
+            o.location, o.rotation_euler = q, b
+            continue
+        big = tuple(o.scale)
+        key(o, "scale", 0, (.0001,) * 3), key(o, "scale", max(.001, t - .01), (.0001,) * 3), key(o, "scale", t + .01, big)
+        for j in range(7):
+            u = j / 6
+            z = p[2] + (q[2] - p[2]) * u * u + .25 * math.sin(math.pi * u) * (abs(q[0]) > .3)
+            key(o, "location", t + .26 * u, (p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u, z)), key(o, "rotation_euler", t + .26 * u, tuple(v + (w - v) * u for v, w in zip(a, b)))
+    return e
 
 
 def _damage(e, kind, seed):
@@ -4304,16 +4342,21 @@ def act_out(x, people, paths, n, leaf):
         at = rows[min(frames - 1, max(0, round(break_t * f)))]
         made.matrix_basis = at
         _pieces(made, kind, break_t, n, way, seed)
-        hurt = None if kind in FRAGILE else _damage(made, kind, seed)
+        if kind == "chair":
+            ruin = wreck(at.translation, at.to_euler(), size, break_t, n)
+            if break_t <= 0:                                        # what there is to see of it from the start
+                made.scale = (.0001,) * 3
+                return ruin
+        hurt = None if kind in FRAGILE or kind == "chair" else _damage(made, kind, seed)
         k = max(1, 1 + round(break_t * f))
-        for o, before, after in ((made, 1, .0001 if kind in FRAGILE else 1), (hurt, .0001, 1)):
+        for o, before, after in ((made, 1, .0001 if kind in FRAGILE or kind == "chair" else 1), (hurt, .0001, 1)):
             if o is None:
                 continue
             if o is hurt:
                 for frame, v in ((1, after if k <= 1 else before), (max(1, k - 1), after if k <= 1 else before), (k, after)):
                     o.scale = (v,) * 3
                     o.keyframe_insert("scale", frame=frame)
-        if kind in FRAGILE:
+        if kind in FRAGILE or kind == "chair":
             rows = [m if i / f < break_t else Matrix.LocRotScale(m.translation, m.to_quaternion(), Vector((.0001,) * 3)) for i, m in enumerate(rows)]
     for i, m in enumerate(rows):
         made.location, made.rotation_euler, made.scale = m.translation, m.to_euler("XYZ", made.rotation_euler), m.to_scale()

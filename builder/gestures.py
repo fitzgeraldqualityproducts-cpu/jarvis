@@ -193,6 +193,8 @@ def acts(S, a, t, end, place):
         call_over(S, a, t, end)
     elif a.get("aims_at"):
         aimed.point(S, a, t, end)
+    elif a.get("aim") == "point" and S.objects.get(a["to"], {}).get("broken") and a["to"] == "chair":      # what's left of it lies on the floor (cartoon 81, shot 4)
+        aimed._point_down_at(S, who, t, end, S.objects[a["to"]]["at"])
     elif a.get("aim"):
         aim(S, a, t, end, place)
     elif a.get("way") and S.wall:

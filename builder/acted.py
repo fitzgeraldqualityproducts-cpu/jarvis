@@ -93,6 +93,7 @@ def told(x):
 
 def meant(x, place=""):
     """The shot with the act its own words tell."""
+    x = dict(x, action=overhead_things(x))
     text, acts, cast = told(x), [], [dict(c) for c in x["cast"]]
     by = {c["who"]: c for c in cast}
     said = f"{x.get('say') or ''} {x.get('deed') or ''}"
@@ -1423,3 +1424,246 @@ def heaped(S, kind, x, y, at):
         u = round(max(.05, at + .03 * i), 3)
         path = [[0, px, py, z, 0], [S.n + .1, px, py, z, 0]] if not at else [[0, px, py, 4.4, .4], [round(max(.02, u - .35), 3), px, py, 4.4, .4], [u, px, py, z, .1], [round(u + .1, 3), px, py, z + .07, -.06], [round(u + .2, 3), px, py, z, 0], [round(max(S.n, u + .2) + .1, 3), px, py, z, 0]]
         S.loose.append({"kind": "parcel", "at": [px, py, z if not at else 4.4], "size": big, "events": [{"t": 0, "do": "drive", "sharp": True, "lean": 0, "yaw": turn, "path": path}]})
+
+
+# ------------------------------------------------------------------------------------------ a bucket over the door, and on the head
+OVER_DOOR = re.compile(r"\b(?:on top of|atop|above|over|top (?:edge )?of) (?:the|your|her|his|a) (?:\w+ )?(?:door|doorway|door frame)\b", re.I)
+HEAD_ON = re.compile(r"\b(?:on|onto|over|upon) (?:top of )?(?:your|his|her|gus's) (?:\w+ )?head\b|\bupside[- ]down\b", re.I)
+DOOR_TOP = 2.17                                                     # the upper edge of its frame
+
+
+def overhead_things(x):
+    """Marks what stands on top of the door, and what comes down over the head and stays there."""
+    said, out = told(x), []
+    for a in x.get("action") or []:
+        if a["do"] in ("attach", "put") and a.get("to") == "door" and a.get("what") not in ("notice", "paper", "sign", None) and OVER_DOOR.search(f"{said} {a.get('ends') or ''}"):
+            a = dict(a, do="attach", tops=True)
+        elif a["do"] == "land on" and a.get("what") == "bucket" and not a.get("kept") and HEAD_ON.search(said):
+            a = dict(a, caps=True)
+        out.append(a)
+    return out
+
+
+def on_door_top(S, a, t, end, place):
+    """Both arms up, and it stands on top of the door frame. It hung on the front of the door like a note (cartoon 81, shot 6)."""
+    from builder import action
+    who, kind = a["who"], a["what"]
+    x, y, h = S.wall["x"], action.WALL_Y, S.h(who)
+    size = S.objects[kind]["size"]
+    top = [round(x, 3), round(y - .06, 3), round(DOOR_TOP + max(0, action.size(kind)[3] - action.size(kind)[2] / 2) * size, 3)]
+    S.objects[kind]["events"] = []
+    S.cast[who].pop("holds", None), S.cast[who].pop("next", None)
+    k = -1 if S.at(who)[0] <= x else 1
+    at, stand = round(max(t + .5, S.n * .5), 3), (round(x + k * .34, 3), round(y - .44, 3))
+    S.beats(who).clear()
+    S.go(who, [[0, round(x + k * .8, 3), round(y - .95, 3), -k * 150], [round(at * .45, 3), *stand, -k * 150], [round(at + .25, 3), *stand, -k * 150], [round(min(S.n, at + .6), 3), round(x + k * .62, 3), round(y - .6, 3), -k * 20]])
+    S.cast[who].update(does="stand", shift=[[0, 0, 0, 0], [round(at * .6, 3), 0, 0, 0], [round(at - .05, 3), 0, 0, .1], [round(at + .15, 3), 0, 0, .1], [round(at + .35, 3), 0, 0, 0], [round(S.n + .1, 3), 0, 0, 0]])      # on his toes
+    for s, j in (("R", -1), ("L", 1)):
+        S.hand(who, s, (0, action._b(j * .17, -.4, 1.02)), (round(at * .45, 3), action._b(j * .17, -.4, 1.1)), (at, action._w(x - j * .15, y - .2, DOOR_TOP + .08)), (round(at + .1, 3), action._w(x - j * .15, y - .2, DOOR_TOP + .08)), (round(min(S.n, at + .5), 3), None))
+    S.event(kind, 0, "held", by=who, hand="both", mode="up", off_by=[0, 0, round(-action.size(kind)[3] * size, 3)])
+    S.event(kind, at, "rest", at=top, rot=[0, 0, 0], tape=False)
+    S.touch(at, who, "R", kind, at=(top[0], top[1], top[2] + .1))
+    S.look(who, (0, [x, y, 1.8]), (at, [*top]), (round(at + .45, 3), "camera"))
+    S.has.pop(who, None)
+    S.see += [(x, y, DOOR_TOP + .42), (x - .55, y, 1.2), (x + .55, y, 1.2), (*stand, .3)]
+
+
+def over_head(S, a, t, end, place):
+    """The bucket tips off the door and lands upside down on the head, water and all, and there it stays. It bounced off and lay on the floor (cartoon 81, shot 7)."""
+    from builder import action
+    who, kind = a["to"], a["what"]
+    o, c, h = S.objects[kind], S.cast[who], S.h(who)
+    falls = bool(S.wall and S.wall["kind"] == "door" and ((a.get("from") or {}).get(kind) or {}).get("on") == "door")
+    x, y = (S.wall["x"], action.WALL_Y - .62) if falls else S.at(who)
+    hit = round(max(.3, min(S.n - .5, a["at"] if a.get("at") is not None else S.n * .4)), 3)
+    for q in ("beats", "next", "holds", "shift", "late"):
+        c.pop(q, None)
+    c.update(at=[round(x, 3), round(y, 3)], turn=0, does="stand", then=["dead inside", round(hit + .15, 2)], shift=[[0, 0, 0, 0], [hit, 0, 0, 0], [round(hit + .08, 3), 0, 0, -.1], [round(hit + .26, 3), 0, 0, 0], [round(S.n + .1, 3), 0, 0, 0]])
+    o["at"] = [round(x, 3), round(action.WALL_Y - .06, 3), DOOR_TOP] if falls else [round(x, 3), round(y, 3), 3.1]
+    o["events"] = []
+    S.event(kind, round(max(.02, hit - .3), 3), "fly", to=[round(x, 3), round(y - .02, 3), round(1.95 * h, 3)], secs=.28, arc=.12, spin=3.14)
+    S.event(kind, hit, "worn", by=who, at="head")
+    S.look(who, (0, "camera"))
+    for s, j in (("R", -1), ("L", 1)):
+        S.hand(who, s, (0, None), (hit, None), (round(hit + .14, 3), action._b(j * .5, -.3, 1.25)), (round(min(S.n, hit + .6), 3), action._b(j * .4, -.28, .85)))
+    S.wet = getattr(S, "wet", []) + [{"kind": "splash", "at": [round(x + u * .4, 3), round(y - .2, 3), round(1.75 * h, 3)], "to": [round(x + u * 1.5, 3), round(y - .45, 3), .1], "start": round(hit + .03 * i, 3), "last": .45, "n": 30, "up": .15, "fat": True, "color": "#5aa9e6"}
+                                     for i, u in enumerate((-.5, .5, 0, -.3, .35, -.15, .2))]
+    for i, q in enumerate(q for w, q in S.cast.items() if w != who and not {"root", "seat", "ride"} & set(q.get("beats") or {})):
+        j = -1 if q["at"][0] <= x else 1
+        q["at"] = [round(x + j * 1.15, 3), round(y - .1, 3)]
+        S.see.append((*q["at"], 1.7))
+    S.shake = True
+    S.contacts.append({"t": hit, "who": who, "with": "seat", "what": kind, "at": None, "own": True})
+    S.see += [(x, y, 2.35 * h), (x - .55, y, .2), (x + .55, y, .2)] + ([(x, action.WALL_Y, DOOR_TOP + .4)] if falls else [])
+
+
+def off_head(S, a, t, end):
+    """Both hands to the bucket on the own head, up with it, and it's held out beside him (cartoon 81, shot 8)."""
+    from builder import action
+    who, kind = a["who"], a["what"]
+    x, y = S.at(who)
+    grab, up = round(t + max(.25, (end - t) * .3), 3), round(t + max(.5, (end - t) * .55), 3)
+    S.go(who, [[0, x, y, 6]])
+    for s, j in (("R", -1), ("L", 1)):
+        S.hand(who, s, (0, None), (grab, action._b(j * .27, -.06, 1.62)), (round(grab + .05, 3), action._b(j * .27, -.06, 1.62)), (up, action._b(j * .24, -.12, 2.02)), *([(round(min(S.n, up + .35), 3), None)] if j > 0 else [(round(min(S.n, up + .35), 3), action._b(-.36, -.36, 1.0))]))
+    S.event(kind, round(grab + .04, 3), "held", by=who, hand="both", mode="up", off_by=[0, .1, .12])
+    S.event(kind, round(up + .05, 3), "held", by=who, hand="R", **action._grip(S, who, kind, "R")[1])
+    S.touch(round(grab + .04, 3), who, "R", kind, on=who)
+    S.look(who, (0, "camera"))
+    S.see += [(x, y, 2.5 * S.h(who)), (x - .6, y, .9), (x + .4, y, .5)]
+    S.has[who] = kind
+
+
+# ------------------------------------------------------------------------------------------ a puddle, a slip in it, and a couch on one end
+FLOODS = re.compile(r"\b(?:flood\w*|(?:knee|ankle|waist|neck|hip)[- ](?:deep|high)|under water|underwater|swim\w*|float\w*|ris(?:es|ing)|(?:fills?|covers?|across|over|all over) the (?:whole |entire )?(?:\w+ )?(?:floor|room|house|kitchen|hallway)|everywhere|lake|ocean|sea|pool|burst|pipe|sinks?)\b", re.I)
+PUDDLE = re.compile(r"\b(?:puddle|bucket\w*|spill\w*|wet floor)\b", re.I)
+SLIPS = re.compile(r"\bslips?\b(?! (?:into|on (?:his|her|your|a|the) (?:\w+ )?(?:shoe|slipper|sock|jacket|ring)))[^.]{0,50}\b(?:puddle|water|wet|spill|ice|peel|backwards?|on(?:to)? (?:your|his|her) back)\b|\bpuddle (?:\w+ ){0,2}takes? (?:your|his|her) (?:feet|legs)\b|\bfeet (?:\w+ ){0,2}(?:fly|slide|shoot|go) (?:\w+ ){0,2}(?:out|forward)\b", re.I)
+TIPS = re.compile(r"\b(?:tips?|tilts?|leans?|heaves?|props?) (?:the couch|the sofa|the bed|it|one end(?: of \w+ \w+)?) (?:\w+ ){0,2}up\b|\bup on (?:one|its) (?:end|side)\b", re.I)
+
+
+def puddles(scenes):
+    """One bucket of water is a puddle on the floor; it stood from wall to wall, and nobody saw a puddle to slip in (cartoon 81, shots 7 to 18)."""
+    words = " ".join(" ".join(str(x.get(k) or "") for k in ("say", "deed", "joke", "shows")) for s in scenes for x in s["shots"])
+    if not PUDDLE.search(words) or FLOODS.search(words) or not any(t["kind"] == "flood" and (t.get("size") or 1) <= .7 for s in scenes for x in s["shots"] for t in x["things"]):
+        return scenes
+    def dry(x):
+        if not any(t["kind"] == "flood" for t in x["things"]):
+            return x
+        was = next(t for t in x["things"] if t["kind"] == "flood")
+        rest = [t for t in x["things"] if t["kind"] != "flood"]
+        return dict(x, things=rest if any(t["kind"] == "stain" for t in rest) else [*rest, dict(was, kind="stain", size=2.0, color=was.get("color") or "#6fb7e8")])
+    return [dict(s, shots=[dry(x) for x in s["shots"]]) for s in scenes]
+
+
+def out_of_wreck(x, pose):
+    """"The wife stands facing him, the broken chair on the floor between them": she isn't in it any more (cartoon 81, shot 3)."""
+    from builder import openhand
+    for who, p in list(pose.items()):
+        if (p.get("ends") == "in the wreck" or p.get("do") == "sit" and p.get("ends") == "breaks") and re.search(rf"\b(?:{openhand.NAMES.get(who, re.escape(who))}|{re.escape(who)})\b (?:\w+ )?(?:stands?|walks?|gets? up|jumps? up|storms?)\b", f"{x.get('shows') or ''}. {x.get('deed') or ''}", re.I):
+            pose.pop(who)
+
+
+def still_sat(scenes):
+    """Who sat on the floor when the last shot ended sits there from the first picture. She stood up between two shots, only to sit down again (cartoon 81, shots 22 and 24)."""
+    from builder import having
+    for s in scenes:
+        down = set()
+        for x in s["shots"]:
+            fell = {a["who"] for a in x.get("action") or [] if a["do"] == "fall onto" and a.get("to") == "floor"}
+            for c in x["cast"]:
+                end = (c.get("next") or {}).get("does")
+                if c["does"] == "sit" and c["who"] in down and c.get("spot") not in ("couch", "bed"):
+                    c["sat"] = True
+                rests = c["does"] == "sit" and (not end or end in having.SITTING_STILL) or end == "sit"
+                down = down | {c["who"]} if rests or c["who"] in fell or (end or c["does"]) in having.FALLEN else down - {c["who"]}
+    return scenes
+
+
+def falls_clear(S):
+    """Who drops to the floor beside somebody who sits there has the floor to themselves: her legs went through his (cartoon 81, shot 20)."""
+    for c in S.cast.values():
+        if c.get("does") == "fall" and not c.get("z") and not c.get("on"):
+            for w, o in S.cast.items():
+                if o.get("does") == "sit" and not o.get("beats") and abs(o["at"][0] - c["at"][0]) < 1.7 and abs(o["at"][1] - c["at"][1]) < .8:
+                    o["at"] = [round(c["at"][0] + 1.5, 3), o["at"][1]]
+                    S.apart = [*getattr(S, "apart", ()), w]
+                    S.see.append((o["at"][0] + .3, o["at"][1], 1.2))
+
+
+LANDS = re.compile(r"\b(?:lands?|crash\w*|falls?|hits?|slams?|drops?|thuds?)\b", re.I)
+
+
+def from_above(scenes):
+    """Who went through the floor comes down from the ceiling in the next place. He stood there first, and then lay down (cartoon 81, shot 19)."""
+    out, before = [], None
+    for s in scenes:
+        rows = []
+        for x in s["shots"]:
+            hit = before and any(a["do"] == "fall through" and not a.get("kept") for a in before.get("action") or []) and LANDS.search(f"{x.get('say') or ''}. {x.get('deed') or ''}")
+            who = x.get("doer") if hit and x.get("doer") in {c["who"] for c in x["cast"]} & {c["who"] for c in before["cast"]} else None
+            before = x
+            rows.append(dict(x, drops_in=who) if who else x)
+        out.append(dict(s, shots=rows))
+    return out
+
+
+def tilted(x, world, place):
+    """A couch that is tipped up stands on one end, held by whoever did it, until it comes down. It floated level over his hands, and one shot later it was gone (cartoon 81, shots 11 to 13)."""
+    acts = x.get("action") or []
+    here = {c["who"] for c in x["cast"]}
+    said = f"{x.get('say') or ''}. {x.get('deed') or ''}. {x.get('touch') or ''}"
+    lift = next((a for a in acts if a["do"] in ("pick up", "push", "tip", "pull") and not a.get("kept") and "couch" in (a.get("what"), a.get("to")) and a.get("who") in here), None)
+    if lift and place == "living_room" and TIPS.search(said) and not any(a["do"] == "land on" and a.get("what") == "couch" for a in acts):      # one that is dropped on somebody isn't
+        world["couch"] = {**{"kind": "couch", "place": place, "spot": None, "size": 1.0, "color": "", "text": "", "on": None, "held": None, "state": "whole", "open": 0}, "tipped_by": lift["who"]}
+        return dict(x, action=[a for a in acts if a is not lift], tipped={"who": lift["who"], "new": True}, things=[t for t in x["things"] if t["kind"] != "couch"], cast=[dict(c, does="stand", next=None, holds=None) if c["who"] == lift["who"] else c for c in x["cast"]])
+    who = (world.get("couch") or {}).get("tipped_by")
+    if not who:
+        return x
+    if world["couch"]["place"] != place or who not in here or any("couch" in (a.get("what"), a.get("to")) and not a.get("kept") for a in acts):
+        world["couch"].pop("tipped_by", None)
+        return x
+    return dict(x, tipped={"who": who, "new": False}, things=[t for t in x["things"] if t["kind"] != "couch"])
+
+
+def slips(x):
+    """Marks who loses his feet on something wet."""
+    who = x.get("doer")
+    c = next((c for c in x["cast"] if c["who"] == who), None)
+    if not c or not SLIPS.search(f"{x.get('say') or ''}. {x.get('deed') or ''}") or any(a.get("who") == who and not a.get("kept") and a["do"] not in ("fall onto",) for a in x.get("action") or []):
+        return x
+    return dict(x, slides_off=who, action=[a for a in x.get("action") or [] if a.get("who") != who], cast=[dict(c, does="fall", next=None) if c["who"] == who else c for c in x["cast"]])
+
+
+def tipped_seen(S, order, shot):
+    """The couch on one end with somebody under the high side of it, and the slip with both feet in the air."""
+    from builder import action
+    spec, off = shot.get("tipped"), shot.get("slides_off")
+    if spec and spec["who"] in S.cast:
+        who, x0, y = spec["who"], -1.25, .3
+        if "couch" not in S.objects:
+            action._add(S, action._entry({}, "couch", S.place), {}, S.place)
+        o, half, high = S.objects["couch"], 1.0, 1.02
+        order["without"] = sorted({*(order.get("without") or []), "couch", "table"})
+        up = round(min(.9, S.n * .45), 3) if spec["new"] else 0
+        def at(v):
+            return [round(x0 + half * math.cos(v), 3), y, round(half * math.sin(v), 3), round(-v, 3)]
+        end = lambda v: (x0 + 2 * half * math.cos(v), 2 * half * math.sin(v))      # noqa: E731    its high end
+        steps = [(round(up * i / 6, 3), high * (.5 - .5 * math.cos(math.pi * i / 6))) for i in range(7)] if spec["new"] else [(0, high)]
+        o.update(at=at(steps[0][1])[:3], events=[{"t": 0, "do": "drive", "lean": 0, "path": [*[[u, *at(v)] for u, v in steps], [round(S.n + .1, 3), *at(high)]]}])
+        ex, ez = end(high)
+        c = S.cast[who]
+        for q in ("holds", "next", "shift"):
+            c.pop(q, None)
+        b = S.beats(who)
+        for q in ("root", "seat", "R", "L"):
+            b.pop(q, None)
+        if who != off:
+            b["root"] = [[u, round(end(v)[0] + .46, 3), y - .02, -64] for u, v in steps] + [[round(S.n + .1, 3), round(ex + .46, 3), y - .02, -64]]
+            c.update(does="stand", at=b["root"][0][1:3])
+            if spec["new"]:
+                b["lean"] = [[0, .75], [round(up * .5, 3), .45], [up, .08], [round(S.n, 3), .08]]
+            for s, j in (("R", 1), ("L", -1)):
+                S.hand(who, s, *[(u, action._w(end(v)[0] - .02, y - .02 + j * .2, max(.12, end(v)[1] - .02))) for u, v in steps], (S.n, action._w(ex - .02, y - .02 + j * .2, ez - .02)))
+            S.look(who, (0, [x0 + 1, y, .5]), (round(up + .05, 3), "camera"))
+        else:
+            c.update(at=[round(ex + .1, 3), -.45])
+        S.see += [(x0 - .2, y, .1), (ex + .95, y, .1), (x0 + .3, y, 2.0), (ex + .5, y, 1.85)]
+        S.contacts[:] = [q for q in S.contacts if q["who"] != who]
+        if not any(q is o for q in order["objects"]):
+            order["objects"] = [*S.objects.values(), *S.loose]
+    if off in S.cast:                                               # both feet go, he hangs in the air for a blink, and lands on his back
+        c = S.cast[off]
+        x, y = c["at"][0] if spec else max(-.5, min(.3, c["at"][0])), min(c["at"][1], -.35)
+        hit = round(max(.45, min(S.n - .35, S.n * .5)), 3)
+        for q in ("next", "beats"):
+            c.pop(q, None)
+        c.update(at=[round(x, 3), round(y, 3)], turn=8, does="fall", down=False, late=round(max(0, hit - .35), 3), lift=0, then=["scream", round(hit - .3, 2)], rests=True)
+        c["shift"] = [[0, .12, 0, 0], [round(hit - .32, 3), .05, 0, 0], [round(hit - .14, 3), 0, 0, .08], [hit, 0, 0, 0], [round(S.n + .1, 3), 0, 0, 0]]
+        S.wet = getattr(S, "wet", []) + [{"kind": "splash", "at": [round(x + u * .5, 3), round(y - .1, 3), .05], "to": [round(x + u * 1.6, 3), round(y - .4, 3), .05], "start": hit, "last": .4, "n": 22, "up": .5, "fat": True, "color": "#5aa9e6"} for u in (-.5, .1, .6)]
+        S.shake = True
+        for p in order["props"]:
+            if p["kind"] == "stain":
+                p["at"] = [round(x, 3), round(y - .05, 3), p["at"][2]]
+        S.see += [(x - 1.0, y, .05), (x + 1.0, y, .05), (x, y, 1.9)]
+        S.keys.append(((x, y, .5), hit))
+        S.contacts[:] = [q for q in S.contacts if q["who"] != off] + [{"t": round(min(S.n - .05, hit + .05), 3), "who": off, "with": "seat", "what": "floor", "at": None, "own": True}]
