@@ -899,6 +899,10 @@ def _acted_order(shot, place, night, seconds, out, seed=0):
                 c["at"], c["turn"] = [round(x - .72 - .62 * i, 3), .1], 62
         made["camera"].update(shot="two", on=[round(x - .3 - .3 * (len(made["cast"]) - 1), 3), .1, 1.0], angle=-8, back=.82)
         all_of_them(made)
+    burns = next((t for t in shot["things"] if t["spot"] == "window" and t["kind"] == "smoke"), None) if place == "street" and not inside else None
+    if burns and (made.get("wall") or {}).get("kind") == "door" and not any(p["kind"] == "smoke" and abs(p["at"][0] - made["wall"]["x"]) < 1.2 for p in made["props"]):      # locked out of a house that burns: it comes out around the door, the window isn't in the picture (scoreboard 14, cartoon 37, shot 2)
+        x = made["wall"]["x"]
+        made["props"] += [{"kind": "smoke", "at": [round(x + dx, 3), .84, z], "size": .7, "seed": i, "color": "#4a4a4a", "start": 0} for i, (dx, z) in enumerate(((-.62, 1.3), (.1, 2.0)))]
     own, kinds = learned("thing"), {o["kind"] for o in made.get("objects") or []}
     mine = {k: own[k] for k in own if k in kinds}
     if mine:                                                        # a learned thing that takes part in an action needs its recipe too

@@ -2722,18 +2722,20 @@ def by_the_feet(S, a, t, end):
     if second and (re.search(r"\bthey\b|\bboth ankles\b", told, re.I) or re.search(rf"\b{second}\b[^.]{{0,40}}\bankles?\b", S.shot.get("touch") or "", re.I)):      # "they drag you": one at each ankle, the wide one behind (scoreboard 3, cartoon 33, shot 28)
         wide = lambda w: moves.WIDE.get(w, 0) + S.h(w)              # noqa: E731
         front, back = sorted((who, second), key=wide)
-        for w, dy, dx in ((front, -.5, .14), (back, .4, .0)):      # near enough to have the ankle in their hands: half a metre further back she held on to his back (scoreboard 12, cartoon 33, shot 29)
+        for w, dy, dx, face in ((front, -.1, .3, -82), (back, .5, -1.3, 30)):      # one at the feet and one behind the legs, face to us: side by side the one covered the other, and both hid his ankles (scoreboard 15, shot 29); near enough to have the ankle in their hands: half a metre further back she held on to his back (scoreboard 12, cartoon 33, shot 29)
             b = (stand[0] + dx, y + dy)
             S.beats(w).pop("root", None)
             S.cast[w].update(does="stand", next=None) if S.cast[w]["does"] == "pull" else None
-            _path(S, w, b, -78, t, t + plan["grab"][0] + .04, .35)
-            S.go(w, [[at + .05, *b, -78], [stop, b[0] + far, b[1], -78]])
-            foot = y + (-.1 if dy < 0 else .1)
+            _path(S, w, b, face, t, t + plan["grab"][0] + .04, .35)
+            S.go(w, [[at + .05, *b, face], [stop, b[0] + far, b[1], face]])
+            foot, reach = (y - .1, feet - .04) if dy < 0 else (y + .1, feet - .42)
             for s, q in (("R", .04), ("L", -.04)):
                 S.beats(w).pop(s, None)
-                S.hand(w, s, (t + plan["grab"][0], None), (at, _w(feet - .04, foot + q, .36)), (stop, _w(feet - .04 + far, foot + q, .36)), (S.n, _w(feet - .04 + far, foot + q, .36)))
-            S.beats(w)["lean"] = [[at - .12, 0], [at, .5], [stop, .42]]      # bent down to it: upright her hands hung in the air beside her hip
-            S.look(w, (t, [feet, y, .4]))
+                hold = (foot + q, .36) if dy < 0 else (foot, .36)
+                side = 0 if dy < 0 else -q * 2
+                S.hand(w, s, (t + plan["grab"][0], None), (at, _w(reach + side, *hold)), (stop, _w(reach + side + far, *hold)), (S.n, _w(reach + side + far, *hold)))
+            S.beats(w)["lean"] = [[at - .12, 0], [at, .36 if dy < 0 else .3], [stop, .3 if dy < 0 else .24]]      # bent down to it: upright her hands hung in the air beside her hip
+            S.look(w, (t, [feet, y, .4]), *([(stop - .2, "camera")] if dy > 0 else []))
             S.see.append((b[0] + far, b[1], 1.75 * S.h(w)))
     for o, q in S.cast.items():                                     # nobody stands in front of it, or on them
         if o not in (who, to) and "beats" not in q and q["at"][1] < y + .75:
