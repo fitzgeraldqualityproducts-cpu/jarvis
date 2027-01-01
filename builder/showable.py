@@ -33,6 +33,27 @@ def refused():
     return ("\nTRIED, AND IT CAN'T BE DRAWN: " + ", ".join(names) + ". Never build a story on one of these, or on the same thing under another name: not as its main object, not in a big moment, not in the ending.") if names else ""
 
 
+SHOWN_ANYWAY = ("wink",)        # refused as a move to learn, but drawn from the shot's words since 2027-01-01 (the eye nearest to us shuts)
+
+
+def named(text):
+    """[(name, pattern)] of what was tried and can't be drawn and is named in these words ("winked" names "wink")."""
+    import re
+    out = []
+    try:
+        rows = _rows()
+    except Exception:                                               # no library yet
+        rows = []
+    for r in rows:
+        name = str(r["name"] or "").lower().strip()
+        if not name or name in SHOWN_ANYWAY or name in [n for n, _ in out] or any(name in artist._built_in(k) for k in KINDS):
+            continue
+        pat = re.compile(rf"\b{re.escape(name)}(?:s|es|ed|d|ing)?\b", re.I)
+        if pat.search(text or ""):
+            out.append((name, pat))
+    return out
+
+
 def can(name):
     """True when there's a drawing for it, False when it was tried and didn't work, None when nobody tried yet. The last word says what a thing is: a giant drill is a drill."""
     name = artist.bare(name)

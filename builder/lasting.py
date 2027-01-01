@@ -91,6 +91,38 @@ def plain(scenes):
                                 **({"action": [dict(a, what=name(a.get("what")), to=name(a.get("to")), **({"with": name(a["with"])} if a.get("with") else {})) for a in x["action"]]} if x.get("action") else {})) for x in s["shots"]]) for s in scenes]
 
 
+SMASHED = re.compile(r"\b(?:every|all (?:of )?the|each|most|both) (?:\w+ )?walls?\b|\bholes (?:\w+ ){0,2}(?:gape|everywhere|all (?:over|around))|\bfull of holes\b|\b(?:another|next) (?:\w+ )?(?:wall|hole)\b", re.I)
+LAST_WALL = re.compile(r"\b(?:last|only|final|one remaining) (?:\w+ )?wall\b|\b(?:unbroken|untouched|solid|intact) wall\b|\bwall without a hole\b", re.I)
+CEILING = re.compile(r"\bceiling(?:'s| is)?\b[^.,;]{0,24}\b(?:sag|sink|bend|bulg|droop|buckl|com(?:es|ing) down|hang(?:s|ing) low)\w*|\b(?:sagging|sinking|bulging|buckling|drooping) ceiling\b", re.I)
+
+
+def walls(scenes):
+    """The same scenes, where "every wall's smashed but one" shows more than one hole, "the last wall" is one without any, and a ceiling that sags hangs over their heads from then on.
+    There was one wall with one hole, he knocked for the present right beside it, and the ceiling was a beam that fell to the floor (cartoon 75, shots 21 to 28)."""
+    out, had = [], {}
+    for s in scenes:
+        rows, was = [], had.setdefault(s["place"], {"hole": False, "many": False, "whole": False, "low": False})
+        for x in s["shots"] if action.relations.inside(s["place"]) else ():
+            told = f"{x.get('say') or ''} {x.get('deed') or ''}"
+            smash = any(a["do"] in ("smash", "hit", "kick", "break through") and a.get("to") == "wall" for a in x.get("action") or [])
+            hole = any(t["kind"] == "hole" for t in x["things"])
+            was["many"] |= bool((was["hole"] or hole) and SMASHED.search(f"{told} {x.get('shows') or ''}"))
+            was["whole"] = not smash and (was["whole"] or (was["hole"] or hole) and bool(LAST_WALL.search(told)))
+            was["hole"] |= smash or hole
+            if CEILING.search(told):
+                x = dict(x, things=[t for t in x["things"] if t["kind"] != "beam"], ceiling_sags="now" if not was["low"] else "still", **({"must": dict(x["must"], things=[k for k in x["must"].get("things") or [] if k != "beam"])} if x.get("must") else {}))
+                was["low"] = True
+            elif was["low"]:
+                x = dict(x, ceiling_sags="still")
+            if was["whole"]:
+                x = dict(x, whole_wall=True, things=[t for t in x["things"] if t["kind"] != "hole"])
+            elif was["many"]:
+                x = dict(x, many_holes=True)
+            rows.append(x)
+        out.append(dict(s, shots=rows or s["shots"]))
+    return out
+
+
 def at_hole(scenes):
     """The same scenes, where a shot whose own plan has the hole in it is marked: the wall it's in is what we look at there, and only there."""
     return [dict(s, shots=[dict(x, at_hole=True) if any(t["kind"] == "hole" and t.get("start", 1) for t in x["things"]) else x for x in s["shots"]]) for s in scenes]
@@ -189,7 +221,7 @@ def settled(scenes):
     from builder import events, hauling, labels, stays
     party = any(PARTY.search(f"{x.get('say') or ''} {x.get('shows') or ''}") for s in scenes for x in s["shots"])
     scenes = [dict(s, shots=[dict(with_it(in_arms(in_it_already(lies_down(gone_too(burnt(x)))))), **({"party": True} if party else {})) for x in s["shots"]]) for s in snowed(scenes)]
-    return events.fallen(at_hole(one_page(rooms(hauling.settled(plain(stays.settled(labels.settled(aimed.settled(scenes)))))))))
+    return events.fallen(at_hole(walls(one_page(rooms(hauling.settled(plain(stays.settled(labels.settled(aimed.settled(scenes))))))))))
 
 
 def walks_in(x, hole):

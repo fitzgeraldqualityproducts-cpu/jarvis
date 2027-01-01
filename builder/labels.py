@@ -34,10 +34,21 @@ def settled(scenes):
     for s in scenes:
         shots = []
         for x in s["shots"]:
+            main = _turned(x, main) if not worn else main
             x, holder = _shot(x, main, worn, holder)
             shots.append(x)
         out.append(dict(s, shots=shots))
     return out
+
+
+TURNS = re.compile(r"\b(?:turns?|turned|flips?|flipped|spins?) (?:it|(?:the|that|his|her|your) (?:\w+ )?(?:letter|note|notice|paper|page|sheet|sign|label)) (?:around|round|over)\b|\b(?:the )?(?:back|other side) of (?:it|the (?:\w+ )?(?:letter|note|notice|paper|page|sheet|sign|label))\b", re.I)
+
+
+def _turned(x, main):
+    """The same sheet from its other side has other words, and it's still the one sheet: what stands on it from here on."""
+    if not TURNS.search(f"{x.get('say') or ''} {x.get('deed') or ''}"):
+        return main
+    return next((words(q.get("text")) for q in (*x["cast"], *x["things"], *(x.get("action") or [])) if (q.get("holds") or q.get("kind") or q.get("what")) in SHEETS and words(q.get("text")) not in ("", main)), main)
 
 
 IT_SAYS = re.compile(r"\b(?:it|paper|note|letter|sheet|card|page|ticket)(?:'s| is)? (?:just |only |all )?(?:says?|saying|reads?),? ([A-Za-z0-9$'][\w$' ]{1,22}?)[.!?,]?$", re.I)
@@ -57,10 +68,11 @@ def _not_yet(shots):
 def said_on_it(x):
     """"And it says Hawaii": then that is what stands on the sheet, not lines too small to read (scoreboard 3, cartoon 33, shot 36)."""
     from builder import lasting
-    m = IT_SAYS.search((x.get("say") or "").strip())
-    if not m or len(m.group(1).split()) > 3:
+    m = IT_SAYS.search(re.sub(r",? (?=you )", " ", (x.get("say") or "").strip()))
+    there = next((a["text"] for a in x.get("action") or [] if a["do"] == "offer" and a.get("what") in SHEETS and words(a.get("text"))), "")
+    if not m or len(m.group(1).split()) > 3 and not there:          # "it says you owe zero dollars", and YOU OWE $0 is planned for it
         return x
-    text = m.group(1).strip().upper()
+    text = there or m.group(1).strip().upper()
     fill = lambda q, k: dict(q, text=text) if (q.get(k) in SHEETS or lasting.A_NOTE.search(str(q.get(k) or ""))) and not str(q.get("text") or "").strip() else q      # noqa: E731
     who = next((a["who"] for a in x.get("action") or [] if a["do"] == "offer" and (a.get("what") in SHEETS or lasting.A_NOTE.search(str(a.get("what") or "")))), None)
     if who:                                                         # held out to him from the side it was a white wall in front of her face: she shows it to us (scoreboard 4, cartoon 33, shot 36)
@@ -115,8 +127,8 @@ def _shot(x, main, worn, holder):
     for a in acts:
         if a["do"] == "attach" and a.get("what") == "notice" and a.get("to") in _folk() and words(a.get("text")) in (main, ""):
             worn[a["to"]] = main
-        elif a["do"] == "tear off" and a.get("what") == "notice":
-            worn.pop(a["to"] if a.get("to") in worn else a.get("who"), None)
+        elif a["do"] == "tear off" and a.get("what") == "notice":   # she pulls it off him, and the plan doesn't say off whom: it was in her hand and still on his chest (cartoon 75, shots 35 to 40)
+            worn.pop(next((w for w in (a.get("to"), a.get("who")) if w in worn), next(iter(worn), None)), None)
         elif a["do"] in ("pick up", "give", "throw", "drop") and a.get("what") == "notice" and a.get("who") in worn:
             worn.pop(a["who"], None)
     x = dict(x, cast=cast, things=things, **({"action": acts} if acts or "action" in x else {}))

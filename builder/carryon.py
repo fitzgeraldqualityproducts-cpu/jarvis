@@ -51,6 +51,11 @@ def needs_hands(shot, kind):
     from builder import action
     deed = str(shot.get("deed") or "")
     told = f"{shot.get('say') or ''} {deed} {shot.get('touch') or ''}"
+    from builder import acted
+    if acted.GRABS_HEAD.search(deed) and re.search(r"\bboth\b", told) and not re.search(rf"\b{re.escape(kind.split()[-1])}", told, re.I):
+        return True                                                 # "both hands to his head", and the hammer stayed in one of them (cartoon 75, shots 36 and 37)
+    if kind in ("paper", "notice") and acted.PAPERY.search(told):
+        return False                                                # "the letter still in one of her hands"
     return bool(HANDS.search(deed)) and action.can(kind) and not action.relations.material(kind) and action.size(kind)[0] > action.BOTH and not re.search(rf"\b{re.escape(kind.split()[-1])}", told, re.I)
 
 

@@ -824,3 +824,96 @@ def test_he_shrugs_when_the_words_say_so():
 def test_a_whole_cake_is_eaten_up():
     x, = carry(shot("so you eat a whole cake,", [person("gus", does="eat", holds="cookie")], "eats the whole cake", "the cake in his hands", things=[{"kind": "cake", "spot": "in front of face"}]))
     assert any(e["do"] == "bite" and e["left"] == 0 for e in thing(drawn(x, "living_room"), "cake")["events"])
+
+
+def letter(who="wife", text="BANK", do="tear off", **k):
+    return {"who": who, "do": do, "what": "notice", "to": None, "text": text, **k}
+
+
+def the_letter():
+    two = lambda **k: [dict(person("wife", "left"), **k), person("gus", "right")]      # noqa: E731
+    return carry(shot("She sticks a bank letter on your chest,", two(), "sticks the letter onto Gus's chest", "her palm on the letter", acts=[letter(do="attach", to="gus")]),
+                 shot("She pulls the letter off your chest,", two(), "pulls the letter off Gus's chest", "her hand on the letter", acts=[letter()]),
+                 shot("turns it around, and it says, you owe zero dollars.", two(holds="notice", text="YOU OWE $0"), "holds up the letter", "the letter in her hand", acts=[letter(do="offer", to="gus", text="YOU OWE $0")]),
+                 shot("that's what we owe on the house.", two(holds="notice", text="YOU OWE $0"), "points at the letter with her free hand", "the letter in her other hand", acts=[{"who": "wife", "do": "poke", "to": "notice"}]))
+
+
+def test_a_letter_pulled_off_his_chest_is_one_letter_with_its_other_side_in_her_hand():
+    rows = the_letter()
+    for x in rows[2:]:
+        assert not x.get("worn")
+        sheets = [w for w in x["world"] if w["kind"] in ("notice", "paper")]
+        assert [(w["held"], w["on"], w["text"]) for w in sheets] == [("wife", None, "YOU OWE $0")]
+
+
+def test_who_points_at_the_page_in_their_own_hand_shows_it_to_us():
+    x = the_letter()[3]
+    assert x["shows_page"] == "wife" and not x["action"]
+    o = drawn(x, "living_room")
+    wife = who(o, "wife")
+    assert abs(wife["turn"]) < 20 and {"R", "L"} <= set(wife["beats"]) and thing(o, "notice")["events"][0]["yaw"] == 0
+
+
+def test_a_hammer_goes_down_before_both_hands_go_to_the_head():
+    a, b = carry(shot("You hold the hammer,", [dict(person("gus"), holds="hammer")], "holds the hammer", "the hammer in his hand"), shot("Oh, shit,", [person("gus")], "grabs his head with both hands", "both his hands on his head"))
+    assert b["grabs_head"] == "gus" and not any(w.get("held") for w in b.get("world") or [])
+
+
+def test_a_wink_shuts_one_eye():
+    x, = carry(dict(shot("and she says it with a wink,", [person("wife", "left"), person("gus", "right")], "winks at Gus"), doer="wife"))
+    o = drawn(x, "living_room")
+    assert who(o, "wife")["winks"][1] > who(o, "wife")["winks"][0] and not who(o, "gus").get("winks")
+
+
+def smashed():
+    hit = [{"who": "gus", "do": "smash", "to": "wall", "with": "hammer", "ends": "breaks"}]
+    return carry(shot("You hammer a hole in the wall.", [dict(person("gus"), holds="hammer")], "smashes the wall with the hammer", "the hammer in the wall", acts=hit),
+                 shot("Every wall's smashed but one,", [dict(person("gus"), holds="hammer")], "smashes another wall with the hammer", "the hammer in the wall", acts=hit),
+                 shot("and the ceiling's sagging.", [person("gus")], "looks up at the sagging ceiling", things=[{"kind": "beam", "spot": "middle"}]),
+                 shot("Then you knock on the last wall,", [person("gus")], "knocks on the last wall", "his knuckles on the wall", acts=[{"who": "gus", "do": "knock on", "to": "wall"}]),
+                 shot("you beautiful woman,", [person("gus")], "hugs the wall with both arms spread", "his arms on the wall"))
+
+
+def test_every_wall_smashed_is_more_than_one_hole_and_the_last_wall_has_none():
+    first, every, _, last, hug = (drawn(x, "living_room") for x in smashed())
+    holes = lambda o: sum(q["kind"] == "hole" for q in o["objects"])      # noqa: E731
+    assert holes(first) == 1 and holes(every) > 2 and holes(last) == 0 and holes(hug) == 0
+
+
+def test_a_sagging_ceiling_hangs_over_him_and_stays():
+    rows = smashed()
+    low, later = drawn(rows[2], "living_room"), drawn(rows[3], "living_room")
+    assert low["ceiling_sags"]["now"] and not later["ceiling_sags"]["now"] and "ceiling_sags" not in drawn(rows[1], "living_room")
+    assert not any(p["kind"] == "beam" for p in low["props"])
+
+
+def test_who_hugs_the_wall_stands_at_it_with_both_hands_on_it():
+    gus = who(drawn(smashed()[4], "living_room"), "gus")
+    hands = [gus["beats"][s][-1][1]["w"] for s in "RL"]
+    assert gus["beats"]["root"][-1][2] > .5 and all(h[1] > .85 for h in hands) and abs(hands[0][0] - hands[1][0]) > 1
+
+
+def test_just_any_one_wall_keeps_its_hole():
+    a, b = carry(shot("You hammer a hole in the wall.", [dict(person("gus"), holds="hammer")], "smashes the wall", "the hammer in the wall", acts=[{"who": "gus", "do": "smash", "to": "wall", "with": "hammer", "ends": "breaks"}]),
+                 shot("That's one wall down.", [person("gus")], "looks at the hole"))
+    assert not b.get("whole_wall")
+
+
+def test_the_tv_flies_out_of_the_window_and_its_cupboard_stays():
+    a, b = carry(shot("Out goes the TV,", [person("gus")], "throws the TV out of the window", "both his hands on the TV", acts=[{"who": "gus", "do": "throw", "what": "tv", "to": "window", "ends": "flies"}]), shot("and you sit down.", [person("gus")], "looks at the window"))
+    o = drawn(a, "living_room")
+    sets = {q["bare"]: q for q in o["objects"] if q["kind"] == "tv"}
+    fly = next(e for e in sets["set"]["events"] if e["do"] == "fly")
+    assert fly["land"][1] > 3 and not sets["cupboard"]["events"] and any(e["do"] == "break" for e in thing(o, "window")["events"])
+    assert not any(w["kind"] == "tv" for w in b["world"])
+
+
+def test_cushions_fly_when_he_digs_through_the_couch():
+    x, = carry(shot("You dig through the couch,", [person("gus")], "digs through the couch with both hands", "both his hands deep in the couch", acts=[{"who": "gus", "do": "search", "to": "couch"}]))
+    assert sum(q["kind"] == "pillow" for q in drawn(x, "living_room")["objects"]) == 3
+
+
+def test_white_dust_is_on_him_and_not_a_cloud_beside_him():
+    x, = carry(shot("you're wiping white dust off you,", [person("gus")], "wipes the white dust off his chest", "his hand on his chest", acts=[{"who": "gus", "do": "wipe", "to": "gus", "part": "chest"}], things=[{"kind": "smoke", "spot": "left"}]))
+    o = drawn(x, "living_room")
+    assert who(o, "gus")["dusty"] and not any(p["kind"] == "smoke" for p in o["props"])

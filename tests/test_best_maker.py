@@ -630,3 +630,26 @@ def test_a_learned_thing_is_not_swapped_for_its_stand_in(tmp_path, monkeypatch):
     assert beats._thing("the doorbell") == "doorbell" and beats._thing("sofa") == "couch"
     shot = {"things": [{"kind": "doorbell"}], "cast": [{"who": "gus", "holds": None}], "action": []}
     assert "doorbell" in beats._there(shot, "street") and "door" not in beats._there(shot, "street")
+
+
+def test_a_story_that_hangs_on_what_cant_be_drawn(tmp_path, monkeypatch):
+    """Cartoon 75 started from a wink that had just been refused; 73 ended on a battery with no picture."""
+    monkeypatch.setenv("JARVIS_STUDIO_DATA", str(tmp_path))
+    from builder import options, showable, simple, write
+    monkeypatch.setattr(showable, "_rows", lambda: [{"name": "wink", "kind": "action"}, {"name": "smirk", "kind": "action"}, {"name": "drill", "kind": "thing"}])
+    plain = ("You're about to wreck your house over one wink. She says nothing, with a wink and a poke. You dig through the couch. Out goes the couch. "
+             "You hammer a hole in the wall. She comes home. She turns the letter around. So where is the house?")
+    assert write.hangs(plain) == []                                                                 # a wink can be drawn since 2027-01-01, though learning it as a move was refused
+    from builder import drawable
+    assert drawable._brings("and she says it, like that.", "and she says it, with a smirk and a poke.") == ["smirk"] and drawable._brings("with a smirk,", "with a big smirk,") == []
+    assert drawable._brings("like that.", "with a wink and a poke.") == []
+    story = plain.replace("wink", "smirk")
+    got = write.hangs(story)
+    assert [h["name"] for h in got] == ["smirk"] and "one smirk" in got[0]["words"] and "can't be drawn" in got[0]["why"]
+    middle = story.replace("over one smirk", "over nothing").replace("with a smirk and a poke", "with a poke").replace("You hammer a hole in the wall.", "She smirked, so you hammer a hole in the wall.")
+    assert write.hangs(middle) == []                                                                # once, in the middle: the story doesn't stand on it
+    assert [h["name"] for h in write.hangs(middle, ["She turns the letter around"])] == ["She turns the letter around"]      # an ending without a picture
+    assert write.hangs(middle, ["Out goes the couch"]) == []
+    assert "A FACE ONLY SHOWS A MOOD" in simple.story_note() and "can't raise an eyebrow" in simple.plan_note()
+    monkeypatch.setattr(options, "all", lambda: dict(options.DEFAULTS, hang_rewrite=0))
+    assert write.hangs(story) == []

@@ -905,6 +905,8 @@ def carry(scenes):
                         a["falls"] = True
                     elif gestures.comes_off(x, a):
                         a.update(comes_off=True, do="drag", what=None, to="door")
+                    if a["do"] == "throw" and _goes_out(x, a.get("to")):
+                        a["gone_out"] = True
                     _after(a, world, pose, place, here)
                     relations.after(a, pose, place, dict(x, cast=cast))
                 if a["do"] == "rise" and a["to"] in world:
@@ -1106,6 +1108,9 @@ def _after(a, world, pose, place, here):
     elif do == "throw":
         whole = not _shatters(a)
         _entry(world, what, place, held=None, on=None, spot="floor", state="whole" if whole else "broken")
+        if a.get("gone_out"):                                       # out of the window: it isn't in the room any more
+            world.pop(what, None)
+            _entry(world, "window", place, state="broken")
         if to and can(to) and "break" in a["ends"]:
             _entry(world, to, place, state="broken")
     elif do == "fall onto":
@@ -1485,6 +1490,8 @@ def direct(order, shot, seconds, spots, place):
     if not any("thermostat" in (a.get("what"), a.get("to"), a.get("with")) for a in acts) and "thermostat" not in " ".join(str(shot.get(k) or "") for k in ("say", "deed", "touch")).lower():
         world = [w for w in world if w["kind"] != "thermostat"]     # it hangs on the wall behind us: once turned up it had every later shot before a bare wall, 21 of them without the couch he sat on (scoreboard 10, cartoon 33)
     from builder import acted, aimed, blocked, events, gestures, goeson, hauling, having, lasting, meals, openhand, stage, stays
+    if shot.get("whole_wall"):                                      # the last wall is the one without a hole (lasting.walls)
+        world = [w for w in world if w["kind"] != "hole"]
     if not acts and not world and not shot.get("stoop") and not any(shot.get(k) for k in events.MARKS):
         return order
     S = _Scene(order, shot, seconds, place)
@@ -1498,6 +1505,8 @@ def direct(order, shot, seconds, spots, place):
         at_door = any(a["do"] == "push" and not a.get("kept") and a.get("to") in _everybody() for a in acts)
     if at_door and not on_wall:
         on_wall = "door"
+    if not on_wall and shot.get("hugs_wall") and relations.inside(place):
+        on_wall, names = "wall", names | {"wall"}
     if not on_wall and relations.inside(place) and any(shot.get(k) for k in ("walled", "locked", "banged")):
         on_wall = "door"
     if gap and not on_wall and (re.search(r"\bhole\b", f"{shot.get('say') or ''} {shot.get('joke') or ''}", re.I) or shot.get("at_hole") and shot["camera"]["shot"] not in ("close", "face") and not any(w.get("in_wall") for w in world)):      # it's about the hole: the wall it's in is right behind them, not in a far corner of the room (story 49)
@@ -2473,6 +2482,13 @@ def put(S, a, t, end, place):
     S.has.pop(who, None)
 
 
+OUT_OF_WINDOW = re.compile(r"\b(?:out|through)(?: of)? (?:the|his|her|your|an?) (?:\w+ )?window\b", re.I)
+
+
+def _goes_out(shot, to):
+    return to == "window" and bool(OUT_OF_WINDOW.search(f"{shot.get('say') or ''} {shot.get('deed') or ''}"))
+
+
 def throw(S, a, t, end, place):
     who, kind, to = a["who"], a["what"], a["to"]
     if to in S.cast:
@@ -2496,6 +2512,18 @@ def throw(S, a, t, end, place):
     _path(S, who, stand, turn, t, t + plan["wind"][0] + .05, .5)
     go = t + plan["let"][1]
     hit = t + plan["flight"][1]
+    out = _goes_out(S.shot, to)
+    if kind == "tv" and not S.objects[kind].get("bare") and size(kind)[2] > 1:      # the set goes, its cupboard stays: it hung on his back (cartoon 75, shot 14)
+        o = S.objects[kind]
+        stand = (stand[0], min(stand[1], o["at"][1] - .62))         # in front of the cupboard, not in it
+        for r in S.beats(who).get("root") or []:
+            if r[0] >= t:
+                r[2] = round(min(r[2], stand[1]), 3)
+        S.loose.append({"kind": "tv", "at": [*o["at"]], "rot": [*o.get("rot", (0, 0, 0))], "size": o["size"], "color": "", "text": "", "events": [], "bare": "cupboard"})
+        o["bare"] = "set"
+        for e in o["events"]:
+            if e["do"] == "held" and e.get("off_by"):
+                e["off_by"] = [*e["off_by"][:2], round(-.82 * o["size"], 3)]
     for s in ("R", "L") if hand == "both" else (hand,):
         x = -.2 if s == "R" else .2
         S.hand(who, s, (t + plan["wind"][0], _b(*(_grip(S, who, kind, "R")[2].get(s) or HOLD_AT[s]))), (t + plan["wind"][1], _b(x * 1.3, .22, 1.62)), (go, _b(x * .7, -.5, 1.5, swing=1)), (go + .16, _b(x * .4, -.45, .95, swing=1)), (go + .6, None))
@@ -2503,7 +2531,10 @@ def throw(S, a, t, end, place):
     way = -k
     floor = (mark[0] - way * .15, min(mark[1] - .3, .3), .02 if size(kind)[3] else size(kind)[1] / 2 + .01)
     S.event(kind, go, "fly", to=[round(v, 3) for v in mark], secs=round(hit - go, 3), arc=.12, spin=way * 7, land=[round(v, 3) for v in floor], flat=1.57 if kind in ("notice", "paper", "bottle", "remote", "hammer", "knife") else 0)
-    if _shatters(a):
+    if out:                                                         # through the glass and gone: it bounced off and tipped over him in the room (cartoon 75, shot 14)
+        S.objects[kind]["events"][-1].update(to=[round(mark[0], 3), 2.4, 1.75], secs=round(max(.55, hit - go), 3), spin=way * 2.4, land=[round(mark[0], 3), 7.5, -.6])
+        S.event("window", go + .3, "break", way=1)
+    elif _shatters(a):
         S.event(kind, hit, "break", way=way)
     if to in S.cast:
         _react(S, to, a["ends"] or "stumbles", hit, way)
@@ -2650,7 +2681,7 @@ def kick(S, a, t, end, place):
 def push(S, a, t, end, place):
     from builder import acted
     from builder.stage import ARMFUL
-    if acted.thrown_out(S, a, t, end):
+    if acted.thrown_out(S, a, t, end) or moves.through_the_air(S, a, t, end):
         return
     who, to = a["who"], a["to"]
     far = .45

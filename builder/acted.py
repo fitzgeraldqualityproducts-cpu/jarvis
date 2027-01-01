@@ -62,6 +62,13 @@ CARRIES_IN = re.compile(r"\b(?:carr(?:y|ies)|walks?|comes?|marches|brings?|strol
 SETS_DOWN = re.compile(r"\b(?:puts?|sets?|drops?|places?|lays?|throws?|lets? go)\b", re.I)
 
 
+HUGS_WALL = re.compile(r"\b(?:hugs?|hugging|embraces?|kisses|cuddles?|(?:both )?arms? (?:\w+ ){0,3}(?:around|against)|presses? (?:himself|herself|his \w+|her \w+) (?:\w+ )?against) (?:the |a )?(?:\w+ ){0,2}wall\b", re.I)
+DUSTY = re.compile(r"\b(?:covered in|white with|full of|wip\w+|brush\w+) (?:\w+ )?(?:dust|plaster|flour|powder|powdered sugar|snow)\b|\b(?:dusty|dust-covered)\b", re.I)
+AT_PAGE = re.compile(r"\b(?:points?|taps?|jabs?) (?:\w+ ){0,3}(?:at|on|to) (?:the|her|his|that|this) (?:\w+ )?(?:note|letter|paper|sheet|contract|ticket|bill|receipt|lease|photo|notice|page|list|form)\b", re.I)
+WINKS = re.compile(r"\bwink(?:s|ed|ing)?\b", re.I)
+BOTH_WIDE = re.compile(r"\b(?:both|two) (?:\w+ )?arms\b[^.]*\b(?:wide|out|apart)\b|\barms (?:spread|flung|thrown|wide)\b", re.I)
+
+
 def told(x):
     return " ".join(str(x.get(k) or "") for k in ("say", "deed", "touch", "shows", "joke"))
 
@@ -165,6 +172,26 @@ def meant(x, place=""):
     if me and not mine and not me.get("holds") and GRABS_HEAD.search(deed) and me["does"] not in ("sit", "sleep", "fall"):
         more["grabs_head"] = me["who"]
         me.update(does="kneel" if me["does"] == "kneel" else "stand", next=None)
+    page = me and next((k for k in (me.get("holds"), *(a.get(n) for a in mine for n in ("what", "to"))) if k in ("paper", "notice")), None)
+    if page and AT_PAGE.search(deed) and (me.get("holds") == page or any(a["do"] == "offer" for a in mine)) and all(a.get("kept") or page in (a.get("what"), a.get("to")) for a in mine):      # she pokes at the page in her own hand: it was edge-on, and the finger went to somebody's chest (cartoon 75, shots 38 and 39)
+        words = next((a["text"] for a in mine if a.get("text")), "") or me.get("text") or ""
+        acts, mine = [a for a in acts if a not in mine or a.get("kept")], []
+        me.update(does="stand", next=None, holds=page, text=words, facing="camera", looks="camera")
+        more["shows_page"] = me["who"]
+    if me and not mine and me["does"] in ("demand", "stand", "hold", "present") and (me.get("next") or {}).get("does") in (None, "stand", "hold", "demand", "shrug", me["does"]) and BOTH_WIDE.search(deed) and not any(a.get("to") == me["who"] for a in acts) and (not me.get("holds") or me["holds"] in ("paper", "notice")):
+        me.update(does="open arms", next=None)
+        if me.get("holds") or PAPERY.search(f"{deed} {x.get('touch') or ''}"):      # with the page in one of the hands (openhand.py does that)
+            me["does"], more["flings"] = "stand", me["who"]
+    if me and HUGS_WALL.search(deed) and "ear" not in deed.split() and all(a.get("kept") or a.get("to") == "wall" for a in mine):      # he stood in the room with his arms out (cartoon 75, shot 28)
+        acts, mine = [a for a in acts if a not in mine or a.get("kept")], []
+        me.update(does="stand", next=None)
+        more["hugs_wall"] = me["who"]
+    if me and DUSTY.search(said):
+        more["dusty"] = me["who"]
+        more["things"] = [t for t in x["things"] if t["kind"] != "smoke"]
+    winks = next((c for c in cast if c["who"] == x.get("doer") and WINKS.search(f"{x.get('say') or ''} {x.get('shows') or ''}")), None)
+    if winks:
+        more["winks"] = winks["who"]
     board = next((t for t in x["things"] if t["kind"] == "sign"), None)
     if me and not mine and board and PLANTS.search(x.get("deed") or ""):      # planned as a notice and refused: it stood there, and nobody put it up (shot 26)
         acts = [*acts, {"who": me["who"], "do": "plant", "what": "sign", "to": None, "with": None, "ends": "", "text": board.get("text") or "", "word": ""}]
@@ -287,6 +314,114 @@ def _phone_first(S, order, shot):
     S.see.append((x, y, 1.9 * S.h(who)))
 
 
+def _page_shown(S, shot):
+    """A page held up before the chest, words to us, and the other hand taps on it."""
+    from builder import action
+    who = shot.get("shows_page")
+    c = S.cast.get(who)
+    kind = S.has.get(who) if c else None
+    if kind not in ("paper", "notice") or {"seat", "ride"} & set(c.get("beats") or {}):
+        return
+    x, y = S.at(who)
+    other = next((S.at(w)[0] for w in S.cast if w != who), x + 1)
+    k = 1 if other > x else -1                                      # the page is on the side of whoever it's shown to
+    s, free = ("L", "R") if k > 0 else ("R", "L")
+    for w, q in S.cast.items():                                     # nobody stands before the page
+        if w != who and not {"root", "seat", "ride"} & set(q.get("beats") or {}) and abs(S.at(w)[0] - x) < 1.6:
+            q["at"] = [round(x + k * .98, 3), round(y + .12, 3)]
+    c["turn"] = 8 * k
+    S.beats(who).clear()
+    S.objects[kind]["events"] = []
+    S.event(kind, 0, "held", by=who, hand=s, mode="up", yaw=0, off_by=[-k * .24, -.05, .1 if kind == "notice" else 0])
+    S.hand(who, s, (0, action._b(k * .3, -.4, .98)), (S.n, action._b(k * .3, -.4, .98)))
+    rows, t = [(.1, None)], min(.45, S.n * .3)
+    while t < S.n - .1 and len(rows) < 8:
+        rows += [(t, action._b(-k * .3, -.5, 1.1)), (t + .2, action._b(-k * .2, -.52, 1.06))]
+        t += .5
+    S.hand(who, free, *rows, (max(S.n, rows[-1][0] + .1), action._b(-k * .2, -.52, 1.06)))
+    S.look(who, (0, [other, y, 1.4]), (S.n * .45, "camera"))
+    S.see += [(x + k * .3, y - .4, .75), (x + k * .5, y - .4, 1.2)]
+
+
+def _wall_hugged(S, shot):
+    """Chest and cheek on the wall, both arms spread flat on it, the face to our side of it."""
+    from builder import action
+    who = shot.get("hugs_wall")
+    c = S.cast.get(who)
+    if not c or not S.wall or S.wall["kind"] != "wall" or {"seat", "ride"} & set(c.get("beats") or {}):
+        return
+    x, y, h = S.wall["x"], action.WALL_Y, S.h(who)
+    k = -1 if S.at(who)[0] <= x else 1
+    t = min(.5, S.n * .3)
+    c["at"] = [round(x + k * .1, 3), round(y - .85, 3)]
+    S.beats(who).clear()
+    S.beats(who)["root"] = [[0, x + k * .1, round(y - .85, 3), -k * 100], [round(t, 3), x, round(y - .3, 3), -k * 128], [round(S.n, 3), x, round(y - .29, 3), -k * 128]]
+    for s, side in (("R", -1), ("L", 1)):
+        wide = -side * .62                                          # his back is to us, so his right is on our right
+        S.hand(who, s, (t * .4, None), (t, action._w(x + wide, y - .02, 1.42 * h)), (S.n, action._w(x + wide, y - .02, 1.45 * h)))
+    S.beats(who)["lean"] = [[0, 0], [round(t, 3), .08], [round(S.n, 3), .1]]
+    S.look(who, (0, [x, y, 1.4]), (t, [x - k * 1.2, y - .5, 1.45]))
+    c["mood"] = c["mood"] if c["mood"] in ("happy", "smug", "excited") else "happy"
+    S.contacts.append({"t": round(t, 3), "who": who, "with": "both", "what": "wall", "at": None, "own": True})
+    S.see += [(x - .7, y - .1, 1.5), (x + .7, y - .1, 1.5), (x, y - .3, .1), (x, y - .3, 1.85 * h)]
+
+
+def _more_holes(S, order, shot):
+    """Every wall is smashed: more holes beside the one he makes or stands at."""
+    hole = S.objects.get("hole")
+    if not hole or not shot.get("many_holes"):
+        return
+    x, y, _ = hole["at"]
+    size = min(1.5, hole.get("size") or 1.5)
+    if hole["size"] > 2.2:                                          # one among many, not the only one
+        hole["size"] = 1.9
+    for i, (dx, z, k) in enumerate(((-1.28, 1.75, .8), (1.22, 2.05, .7), (1.5, .95, .85), (-1.5, .8, .6))):
+        if abs(x + dx) < 2.9:
+            S.loose.append({"kind": "hole", "at": [round(x + dx, 3), y, z], "rot": [0, 0, 0], "size": round(size * k, 2), "color": "", "text": "", "events": []})
+    S.see += [(x - 1.2, y, 1.9), (x + 1.2, y, 1.9)]
+    order["objects"] = [*S.objects.values(), *S.loose]
+
+
+def _digs(S, order, shot):
+    """Digging through a couch or a bed: the hands go down into it, and the cushions fly (cartoon 75, shot 12: he only bent over in front of it)."""
+    a = next((a for a in shot.get("action") or [] if a["do"] == "search" and a.get("to") in ("couch", "bed") and not a.get("kept") and a.get("who") in S.cast), None)
+    b = a and S.cast[a["who"]].get("beats") or {}
+    rows = [(t, p["w"]) for s in ("R", "L") for t, p in b.get(s) or [] if p and "w" in p]
+    if not rows:
+        return
+    for s in ("R", "L"):
+        for i, (t, p) in enumerate(b.get(s) or []):
+            if p and "w" in p:
+                p["w"] = [p["w"][0], p["w"][1], round(p["w"][2] - .2 if i % 2 == 0 else p["w"][2] + .1, 3)]
+    b["lean"] = [[t, round(v * 1.25, 3)] for t, v in b.get("lean") or []]
+    x, y, _ = rows[0][1]
+    first, (px, _) = min(t for t, _ in rows), S.at(a["who"])
+    for i in range(3):
+        t0, way = round(first + .1 + i * max(.25, (S.n - first - .8) / 3), 3), (-1, 1, -1)[i]
+        end = [x + way * (.75 + .2 * i), y - .95 - .15 * i, .1]
+        mid = [(x + end[0]) / 2, (y + end[1]) / 2, 1.75]
+        path = [[0, x, y, .5, 0], [t0, x, y, .5, 0], [round(t0 + .22, 3), *mid, way * 2.2], [round(t0 + .48, 3), *end, way * 3.14], [round(S.n + 1, 3), *end, way * 3.14]]
+        S.loose.append({"kind": "pillow", "at": [x, y, .5], "rot": [0, 0, 0], "size": .85, "color": ("#f2b84b", "#e2574c", "#5b8def")[i], "text": "", "events": [{"t": 0, "do": "drive", "lean": .3, "yaw": .4 * way, "path": [[round(v, 3) for v in r] for r in path], "sizes": [[0, .0001], [t0, .0001], [round(t0 + .06, 3), 1], [round(S.n + 1, 3), 1]]}]})
+    S.see += [(x - .8, y - .6, .1), (x + .8, y - .6, .1)]
+    order["objects"] = [*S.objects.values(), *S.loose]
+
+
+def _winks(S, shot):
+    """One eye shuts while the other one stays open, with the face to us (cartoon 75, shot 4: the whole story hung on it)."""
+    c = S.cast.get(shot.get("winks"))
+    if not c:
+        return
+    a, b = S.n * .1, S.n * .55
+    c["winks"] = [round(a, 2), round(b, 2)]
+    b_ = c.get("beats")
+    if b_:
+        late = [r for r in b_.get("look") or [] if r[0] > b]
+        b_["look"] = [[0, "camera"], [round(b + .1, 2), "camera"], *late]
+    else:
+        c["looks"] = [[0, "camera"]]
+    c["mood"] = c["mood"] if c["mood"] in ("smug", "happy", "love") else "smug"
+
+
 def after(S, order, shot):
     """Both hands beside the mouth for a yell, and steps back from what is in front of them."""
     from builder import action
@@ -330,6 +465,19 @@ def after(S, order, shot):
             S.see = [(px - .45, py + .62, 1.85), (px + .45, py + .62, 1.0), (px, py, pz - .25)]
         order["objects"] = [*S.objects.values(), *S.loose]
     _phone_first(S, order, shot)
+    busy = {a.get(k) for a in shot.get("action") or [] if not a.get("kept") for k in ("who", "to")} | {shot.get("flings")}
+    for e in (S.objects.get("notice") or {}).get("events") or []:   # who only holds the page has it by its edge: the fist was on the "$0" (cartoon 75, shot 35)
+        if e["do"] == "held" and e.get("by") in S.cast and e["by"] not in busy and e.get("hand") in ("R", "L") and e.get("off_by") == [0, -.05, .1] and abs(S.turn(e["by"])) < 40:
+            e["off_by"] = [.2 if e["hand"] == "R" else -.2, -.05, .1]
+    _page_shown(S, shot), _winks(S, shot), _wall_hugged(S, shot), _more_holes(S, order, shot), _digs(S, order, shot)
+    if shot.get("ceiling_sags") and S.cast:
+        who = shot.get("doer") if shot.get("doer") in S.cast else next(iter(S.cast))
+        x = min(.9, max(-.9, S.at(who)[0]))
+        order["ceiling_sags"] = {"at": [round(x, 3), .15], "now": shot["ceiling_sags"] == "now"}
+        if shot["ceiling_sags"] == "now":
+            S.see += [(x - .5, .1, 2.45), (x + .5, .1, 2.45)]
+    if shot.get("dusty") in S.cast:
+        S.cast[shot["dusty"]].update(mess=1, dusty=True)
     who_ = shot.get("grabs_head")
     if who_ in S.cast and not {"R", "L", "seat"} & set(S.cast[who_].get("beats") or {}):
         S.cast[who_]["turn"] = max(-22, min(22, S.cast[who_].get("turn") or 0))      # from the side one hand hid the other, like a salute (cartoon 74, shot 12)
