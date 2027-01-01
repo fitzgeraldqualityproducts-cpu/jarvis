@@ -52,8 +52,9 @@ def test_all_her_money_is_more_than_one_bill():
 
 def test_an_ear_on_the_box_has_the_box_at_the_ear():
     _, x = carried(shot("you shake that box,", [person("gus", holds="parcel")], acts=[{"who": "gus", "do": "shake", "to": "parcel"}]), shot("and it jingles.", [person("gus", does="listen", holds="parcel"), person("boss", "far right")], touch="his ear against the parcel, both hands on it"), place="street")
-    gus = _who(drawn(x, "street"), "gus")
-    assert gus["beats"]["R"][-1][1]["b"][2] > 1.3 and gus["beats"]["R"][-1][1]["b"][0] < -.6
+    o = drawn(x, "street")
+    gus, box = _who(o, "gus"), next(q for q in o["objects"] if q["kind"] == "parcel")["events"][-1]
+    assert gus["beats"]["R"][-1][1]["b"][2] + box["off_by"][2] >= 1.3 and gus["beats"]["R"][-1][1]["b"][0] < -.6      # the hand is under the box, the box at the ear
 
 
 def test_a_hand_lands_on_the_part_of_the_body_that_was_meant():
