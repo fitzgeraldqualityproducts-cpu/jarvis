@@ -1847,7 +1847,6 @@ def direct(order, shot, seconds, spots, place):
     goeson.framed(S, order, shot)
     openhand.framed(S, order, shot)
     blocked.framed(S, order, shot, acts)
-    from builder import perform
     perform.fridge_seen(S, order, acts)
     return order
 
@@ -2535,7 +2534,6 @@ def put(S, a, t, end, place):
     if to in S.objects and size(kind)[2] < .4 and having.holder(S, who, to) and size(to)[2] < .6:
         return having.into_held(S, a, t, end, place)
     if to == "fridge" and place == "kitchen" and size(kind)[2] < .6 and acted.IN_FRIDGE.search(acted.told(S.shot)):
-        from builder import perform
         return perform.into_fridge(S, a, t, end, place)
     wide, deep, high, mid = (v * S.objects[kind]["size"] for v in size(kind))
     was = (a.get("from") or {}).get(kind) or {}
@@ -3149,7 +3147,6 @@ def sit(S, a, t, end, place):
     if do == "lie" and to == "bed" and to in S.objects:
         return lie_in_bed(S, a, t, end, place)
     if to == "fridge" and a.get("ends") == "inside":
-        from builder import perform
         return perform.in_fridge(S, a, t, end, place)
     if to in VEHICLES and do == "sit" and moves.in_car(S, a, t, end):      # in it, not on its roof
         return
