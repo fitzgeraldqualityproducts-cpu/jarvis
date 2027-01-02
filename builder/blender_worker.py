@@ -3341,13 +3341,16 @@ def choreograph(p, c, n, paths):
                 if seat.get("drop"):                                # down from the ceiling, flat as they are
                     v = min(1.0, max(0.0, (t - seat["drop"][0]) / max(.05, seat["drop"][1] - seat["drop"][0])))
                     p.root.location.z += seat["drop"][2] * (1 - v * v)
-                up = .35 if seat.get("calm") else 1.5 if "quick" in seat else 1.0      # the face to us, however far they lean
+                up = -.5 if seat.get("kicks") else .35 if seat.get("calm") else 1.5 if "quick" in seat else 1.0      # the face to us, however far they lean
                 p.head.rotation_euler[0] = p.head.rotation_euler[0] * (1 - u) - .55 * u * up
                 p.neck.rotation_euler[0] = -.35 * u * up
                 for side, k in (("L", 0), ("R", math.pi)):
                     w = 0 if seat.get("calm") or "quick" in seat else u      # nothing kicks under a couch, or behind a wall
                     p.leg[side].rotation_euler = (-.45 * w * math.sin(t * 13 + k) - .1 * w, 0, 0)
                     p.shin[side].rotation_euler = (.5 * w + .45 * w * math.sin(t * 13 + k + 1), 0, 0)
+                    if seat.get("kicks"):                           # on the back, both legs in the air and kicking
+                        p.leg[side].rotation_euler = ((-1.15 - .5 * math.sin(t * 13 + k)) * u, 0, 0)
+                        p.shin[side].rotation_euler = ((.7 + .5 * math.sin(t * 13 + k + 1)) * u, 0, 0)
                     if seat.get("sag"):                             # hanging down outside, seen from behind
                         p.leg[side].rotation_euler[0] -= seat["sag"] * u
                     if seat.get("clamp"):                           # both knees pressed together, and all of it trembles
@@ -4497,6 +4500,7 @@ def act_out(x, people, paths, n, leaf):
         lo, hi = [min((v[k] for v in corners), default=0) for k in range(3)], [max((v[k] for v in corners), default=0) for k in range(3)]
         tall = hi[2] - lo[2] > .5 and hi[2] - lo[2] > .75 * (hi[0] - lo[0])      # over onto its side, about its bottom edge; what is low and wide only leans
         front = way == "front"                                     # towards us
+        tall = tall or front and .35 < hi[2] - lo[2] > 1.5 * (hi[1] - lo[1])      # a suitcase falls flat on its face
         leans = (lambda v: Euler((v, 0, 0))) if front else (lambda v: Euler((0, way * v, 0)))
         edge = Matrix.Translation((0, lo[1], lo[2]) if front else (hi[0] if way > 0 else lo[0], 0, lo[2]))
         for i in range(frames):
