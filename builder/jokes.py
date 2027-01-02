@@ -38,7 +38,7 @@ For those under {clear} also:
   {picture}
   {gags}
   One of those pictures is the best answer whenever it shows the same event or one that does the same job: "better": {{"gag": {{...}}}}, or "instead": {{"words", "gag": {{...}}}}
-- "instead": when no composition can show it: the same part in other words, the same event, just as wild, still building up to what comes after, the punchline kept, at most 6 words longer: {{"words", "shot": its picture, in the same form as "better"}}
+- "instead": when no composition can show it: the same part in other words, the same event, just as wild, still building up to what comes after, the punchline kept, at most 6 words longer: {{"words", "joke": what the picture of these words has to tell, "shot": its picture, in the same form as "better"}}
 "measured_wrong" is what a computer measured, and it can be mistaken: trust the picture.
 {lost}
 WHAT CAN BE DRAWN, and nothing else:
@@ -406,14 +406,14 @@ def prove(video_id, story, moments, lost, problems=lambda s: [], beat=lambda s: 
             got = drawable.reworded(story, rows[i - 1]["words"], new.get("words"), problems) if m else None
             if not got:
                 continue
-            m = dict(m, words=got[2])
+            m = dict(m, words=got[2], joke=drawable.joke_now(rows[i - 1], dict(m, joke=new.get("joke"))))
             trial = [q for q in (*rows[:i - 1], m) if q.get("do") or q.get("does") or q.get("shot")]      # with what the moments before it leave behind: alone, Gus had lost his blanket and the crowd (story 37)
             pics, bad = tested(trial, folder / f"line{i}", beat, {len(trial)})
             if hard(len(trial), bad) or bad and not pics:
                 continue
             story, rows[i - 1], swaps = got[0], m, swaps - 1
             lines.update({i: f for f in pics.values()})
-            notes[i].update(state="reworded", old=got[1], words=got[2], shows=" ".join(str(m[k]) for k in ("who", "do", "does", "what", "to", "ends") if m.get(k)))
+            notes[i].update(state="reworded", old=got[1], words=got[2], joke=m["joke"], shows=" ".join(str(m[k]) for k in ("who", "do", "does", "what", "to", "ends") if m.get(k)))
         if lines and ask.room(1 + keep)[0]:                          # measured isn't seen: the new lines are looked at like all the others
             beat("Looking at the reworded moments")
             for i, r in look(rows, lines, {}, [], folder, "jokes-3").items():

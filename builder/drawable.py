@@ -41,10 +41,10 @@ where people only stand, walk or react. For each one:
 - "missing": only when the lists don't have what it needs. What to learn: {{"kind": "thing|place|person|action|touch", "name": "1-3 plain lowercase words", "look": "what it is and looks like in one or two sentences; for an action or touch what the body and hands do"}}.
   touch = an action in which hands touch a person or thing. It has to be buildable from simple solid shapes or simple arm and leg movements. Then use that name in "do", "what", "to" or "with" as if it existed.
 - "instead": the same part in other words, for when it can't be drawn or goes by too fast. The same event and the same joke in the teller's voice, just as clear to somebody who only hears it, and never a calmer version, still fitting between the words before and after it, with an
-  action from the lists that EXISTS: {{"words", and the action again, or a "gag"}}. Give one whenever something is missing, for every "big" moment, and whenever the part has too few words to see it: a hand on a thing or person needs at least 5 words, being hit or pushed 5,
+  action from the lists that EXISTS: {{"words", "joke": what the picture of these words has to tell, and the action again, or a "gag"}}. Give one whenever something is missing, for every "big" moment, and whenever the part has too few words to see it: a hand on a thing or person needs at least 5 words, being hit or pushed 5,
   taping something on 7, a car or couch that lands on somebody 6. Longer by at most 6 words, never explaining the joke. Otherwise leave it out.
 
-JSON: {{"moments": [{{"words", "who", "do", "what", "to", "with", "ends", "does", "holds", "place", "also": [], "moods": {{}}, "big": true, "joke": "", "gag": {{}}, "shot": {{}}, "missing": {{}}, "instead": {{"words", "who", "do", "what", "to", "with", "ends"}}}}]}} (leave out what's empty)"""
+JSON: {{"moments": [{{"words", "who", "do", "what", "to", "with", "ends", "does", "holds", "place", "also": [], "moods": {{}}, "big": true, "joke": "", "gag": {{}}, "shot": {{}}, "missing": {{}}, "instead": {{"words", "joke", "who", "do", "what", "to", "with", "ends"}}}}]}} (leave out what's empty)"""
 
 
 def _bare(text):
@@ -161,10 +161,11 @@ def _settle(story, rows, problems):
                 story = got[0]
                 changed.append([got[1], got[2]])
                 if other.get("gag"):
+                    other = dict(other, joke=str(other.get("joke") or ""))
                     moments.append({**{k: v for k, v in _about(r).items() if k in ("sizes",)}, **other, "words": got[2], "big": True})
                     continue
                 there = jokes.onto(r, better) if other.get("place") in (None, "", r.get("place")) else None      # the old words' picture with the new action in it, never that action alone in an empty room
-                moments.append({**{k: v for k, v in {**_about(r), "words": got[2], **better}.items() if k != "shot"}, **({"shot": there} if there else {})})
+                moments.append({**{k: v for k, v in {**_about(r), "words": got[2], **better, "joke": joke_now(r, other)}.items() if k != "shot"}, **({"shot": there} if there else {})})
                 continue
         if now:
             moments.append({**_about(r), "words": r["words"], **now})
@@ -182,6 +183,13 @@ def _brings(old, new):
 def _about(row):
     """What goes along with a moment: where it is, who else is there, and what it has to tell."""
     return {k: row[k] for k in ("place", "also", "moods", "sizes", "big", "joke", "instead", "shot", "gag") if row.get(k)}
+
+
+def joke_now(row, other):
+    """What the picture has to tell once the line has other words: what goes with those, and the old joke only when the same thing still happens. In story 96 "a ball of bandages taller than Gus" became
+    "now you're a mummy", he was drawn as one, and the pictures were still looked at for the ball: four of its five unclear moments."""
+    same = all(str(row.get(k) or "").lower() == str(other.get(k) or "").lower() for k in ("who", "do", "does", "what", "to"))
+    return " ".join(str(other.get("joke") or "").split())[:200] or (row.get("joke") or "" if same else "")
 
 
 def reworded(story, old, new, problems=lambda s: [], longer=False):
@@ -225,7 +233,7 @@ def into_shots(script, moments):
         over = sorted(at, key=lambda r: min(r[1], span[1]) - max(r[0], span[0]), reverse=True)
         mine = [r for r in over if min(r[1], span[1]) > max(r[0], span[0])]
         if m.get("big"):
-            mine[0][3].update(big=True, joke=m.get("joke") or "")
+            mine[0][3].update(big=True, joke=m.get("joke") or mine[0][3].get("joke") or "")
         if m.get("proven") and isinstance(m.get("shot"), dict) and lasting._home(mine[0][2]["place"]) == lasting._home(jokes.place_of(m)):
             new = _pictured(mine[0][2], mine[0][3], m, people)
             _as_tried(mine[0][3], m)
