@@ -2411,16 +2411,23 @@ def put_on(S, a, t, end, place):
     plan = fit([("go", .5, .15, True), ("lift", .45, .3, False), ("on", .2, .14, False), ("after", .8, .4, False)], end - t, _word(S, a, t, end - .5))
     up, at = t + plan["lift"][1], t + plan["on"][1]
     rest = _grip(S, who, kind, "R")[2]
+    both = who != to and hand != "both" and re.search(r"\b(?:both|her|his) hands\b", f"{S.shot.get('deed') or ''} {S.shot.get('touch') or ''}", re.I)
+    if both and place == "living_room" and not S.wall and k > 0 and x > -.75 and not {"root", "seat", "ride"} & set(S.cast[to].get("beats") or {}):      # clear of the coffee table, or she reaches over from in front of it
+        x = S.cast[to]["at"][0] = -.75
+        if not {"root", "seat", "ride"} & set(S.cast[who].get("beats") or {}):
+            S.cast[who]["at"] = [.3, -.5]
     if who != to:
-        stand = (x + k * .62, y - .04)
+        stand = (x + k * (.74 if both else .62), y - .04)
         turn = _yaw(stand, (x, y), 80)
         _path(S, who, stand, turn, t, t + plan["lift"][0] + .04, .7)
-        S.go(who, [[at + .15, *stand, turn], [min(S.n, at + .5), stand[0] + k * .2, stand[1], turn * .6]])
+        S.go(who, [[at + (.4 if both else .15), *stand, turn], [min(S.n, at + (.75 if both else .5)), stand[0] + k * .2, stand[1], turn * .6]])
         S.cast[to]["turn"] = k * 14 if "beats" not in S.cast[to] else S.cast[to]["turn"]
-    for s in ("R", "L") if hand == "both" or who == to else (hand,):
+    for s in ("R", "L") if hand == "both" or who == to or both else (hand,):
         q = {"R": -.2, "L": .2}[s]
         high, on = (_b(q, -.12, 2.0), _b(q, -.1, 1.7)) if who == to else (_w(x + k * .16, y + (q if hand == "both" else -.1), top + .42), _w(x + k * .16, y + (q if hand == "both" else -.1), top + .1))
-        S.hand(who, s, (t + plan["lift"][0], _b(*rest[s]) if s in rest else None), (up, high), (at, on), (at + .12, on), (min(S.n, at + .45), None))
+        if both:                                                    # one on each side of it, and they stay there a moment: it hopped onto his head (cartoon 88, shots 2 and 19)
+            high, on = ({"w": [round(x + k * .24, 3), round(y - .04 - q * 1.5 * k, 3), round(top + z, 3)]} for z in (.3, .06))
+        S.hand(who, s, (t + plan["lift"][0], _b(*rest[s]) if s in rest else None), (up, high), (at, on), (at + (.4 if both else .12), on), (min(S.n, at + (.7 if both else .45)), None))
     S.event(kind, max(.01, at - .1), "worn", by=to, at="head", **relations.fitted(kind))
     if who != to:
         S.touch(at, who, "both" if hand == "both" else hand, to, on=to, tool=.12)
@@ -3908,12 +3915,22 @@ def press(S, a, t, end, place):
 
 
 def explode(S, a, t, end, place):
+    from builder import acted
     to = a["to"]
     o = S.objects[to]
     at = t + min((end - t) * .4, .6) if a.get("at") is None else max(t + .15, min(end - .5, a["at"]))
     w, d, h, m = size(to)
     x, y, z = o["at"]
     S.event(to, at, "break", way=1), S.event(to, at, "tip", way=1)
+    if acted.FALLS_APART.search(S.shot.get("say") or "") and max(w, d, h) < .9:      # it falls to pieces: in a ball of fire nobody saw what it was (cartoon 88, shot 15)
+        S.see += [(x - .5, y, z + h + .35), (x + .5, y, 0)]
+        for who, c in S.cast.items():
+            if not {"root", "seat", "ride"} & set(c.get("beats") or {}):
+                k = 1 if c["at"][0] >= x else -1
+                c["at"], c["turn"] = [round(x + k * .8, 3), round(y + .1, 3)], -k * 40
+                c["then"] = ["shocked", round(at, 2)]
+                S.look(who, (0, [x, y, z + h * .5]), (round(at + .8, 3), "camera"))
+        return
     S.blasts.append({"t": round(at, 3), "at": [round(x, 3), round(y - .1, 3), round(z + h * .5, 3)], **({"wet": True} if to in ("water cooler", "toilet", "bathtub") else {})})
     far = [c["at"][0] - x for c in S.cast.values() if "beats" not in c]
     near = min(far, key=abs) if far else 0

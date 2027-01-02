@@ -85,7 +85,7 @@ def meant(x, was=None, then=None):
             acts.remove(a)                                          # not up the hoodie
             by[a["who"]]["holds"] = by[a["who"]]["holds"] or a["what"]
             more["behind"], more["hides"] = {a["who"]: a["what"]}, True
-        elif a["do"] in ("hug", "support") and a.get("to") in by and ARM_AROUND.search(text) and not re.search(r"\bhugs?\b|\bcan hardly\b|\bwounded\b|\blimp", said, re.I):
+        elif a["do"] in ("hug", "support") and a.get("to") in by and (ARM_AROUND.search(text) or acted.ONE_ARM.search(said)) and not re.search(r"\bhugs?\b(?!.*\bwith one arm\b)|\bcan hardly\b|\bwounded\b|\blimp", said, re.I):
             acts[acts.index(a)] = dict(a, do="hug", beside=True)
         elif a["do"] == "break through" and a.get("who") in by and _was_inside(a["who"], x, was, then):
             acts[acts.index(a)] = dict(a, out=True)
@@ -129,6 +129,8 @@ def acts(S, a, t, end, place):
         look_down(S, a, t, end)
     elif a.get("beside") and a.get("to") in S.cast and a["who"] in S.cast:
         arm_around(S, a, t, end)
+    elif a["do"] in ("break through", "drive through") and not a.get("what") and S.shot.get("rams") == a["who"] and a["who"] in S.cast and S.wall:
+        acted.rams(S, a, t, end, place)
     elif a.get("out") and a["who"] in S.cast and S.wall:
         break_out(S, a, t, end)
     else:

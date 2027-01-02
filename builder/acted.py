@@ -1984,6 +1984,191 @@ def in_the_shower(x, place):
     return dict(x, showers=who, cast=[dict(q, spot="bathtub", **({"does": "stand", "next": None} if q["does"] in ("walk", "sit", "sleep") else {})) if q is c else q for q in x["cast"]])
 
 
+HEAD_FIRST = re.compile(r"\bhead[- ]?first\b|\bheadbutt\w*|\bwith (?:his|her|your) (?:own )?(?:head|skull|forehead)\b|\bhead down\b|\blike a (?:\w+ )?(?:bull|ram)\b", re.I)
+BY_CAR = re.compile(r"\b(?:car|truck|van|driv\w*|drove|wheel|engine|bus|taxi)\b", re.I)
+LIFTED = re.compile(r"\b(?:chair|seat|spring|screw\w*|crank\w*|stool|rises?|rising|lift\w*)\b", re.I)
+ONE_ARM = re.compile(r"\bhugs? (?:\w+ ){1,3}with one arm\b", re.I)
+FALLS_APART = re.compile(r"\b(?:fell|falls?|falling|breaks?|broke|cracks?|comes?|came) (?:\w+ ){0,2}(?:to (?:\w+ )?pieces|apart|into pieces|in (?:two|half))\b", re.I)
+ANOTHER = re.compile(r"\b(?:second|another|new|spare|one more|made two|made (?:\w+ )?more)\b", re.I)
+GRIPS = re.compile(r"\b(?:shak|pull|tug|yank|grab|grip|feel|hold|clutch|twist)\w*\b", re.I)
+COMES_DOWN = re.compile(r"\b(?:house|roof|building|ceiling|upstairs|home)\b(?: \w+){0,3} (?:lands?|falls?|collaps\w*|comes? down|crash\w*|drops?|caves? in)\b", re.I)
+IN_RUINS = re.compile(r"\b(?:ruin\w*|rubble|collapsed|destroyed|wreck\w*)\b", re.I)
+
+
+def head_first(x, place):
+    """Somebody who goes at a door, a wall or the ceiling with the head does it with the head: a car nobody spoke of came through the living room, and a chair took him up to the ceiling he was to headbutt
+    (cartoon 88, shots 7, 9 and 12)."""
+    say, deed = x.get("say") or "", x.get("deed") or ""
+    who = x.get("doer") or (x["cast"][0]["who"] if len(x["cast"]) == 1 else None)
+    c = next((c for c in x["cast"] if c["who"] == who), None)
+    if not c or not HEAD_FIRST.search(f"{say} {deed}"):
+        return x
+    acts = [dict(a) for a in x.get("action") or []]
+    mine = [a for a in acts if a.get("who") == who and not a.get("kept")]
+    up = next((a for a in mine if a["do"] in ("rise", "hit", "smash", "tap", "push", "poke", "touch") and re.search(r"\bceiling", f"{say} {deed}", re.I)), None)
+    if up and not LIFTED.search(f"{say} {deed}"):
+        seat = up.get("to") if up["do"] == "rise" else None
+        new = seat and any(w["kind"] == seat and w.get("new") for w in x.get("world") or [])
+        return dict(x, butts=who, action=[a for a in acts if a is not up and not (a.get("who") == who and a["do"] == "sit")], cast=[dict(q, does="stand", next=None) if q is c else q for q in x["cast"]],
+                    **({"things": [t for t in x["things"] if t["kind"] != seat], "world": [w for w in x["world"] if w["kind"] != seat]} if new else {}))
+    through = next((a for a in mine if a["do"] in ("break through", "drive through") and a.get("to") in ("door", "wall")), None)
+    if not through or through.get("what") and BY_CAR.search(say) or relations_inside(place) is False:
+        return x
+    ride = through.get("what")
+    through["what"] = None
+    return dict(x, rams=who, action=acts, things=[t for t in x["things"] if t["kind"] != ride or not ride], noises=[n for n in x.get("noises") or [] if not (ride and n[0] in ("engine", "car horn", "tires"))])
+
+
+def relations_inside(place):
+    from builder import relations
+    return bool(relations.inside(place))
+
+
+def rams(S, a, t, end, place):
+    """Head down, arms back, straight into the door or the wall with the top of the head, seen from the side so that it's seen."""
+    from builder import action
+    who, x, far, door = a["who"], S.wall["x"], action.WALL_Y, a["to"] == "door"
+    at = round(t + max(.6, min(end - t - .5, (end - t) * .5)), 3)
+    k = -1 if S.at(who)[0] <= x else 1
+    b = S.beats(who)
+    for q in ("R", "L", "root", "lean", "look"):
+        b.pop(q, None)
+    S.go(who, [[0, x + k * .5, -.95, 180 + k * 20], [max(.05, at - .42), x + k * .45, -.9, 180 + k * 20], [at, x, far - .62, 180], [round(at + .1, 3), x, far - .5, 180], [min(S.n - .02, at + .42), x, far + .55, 180], [S.n, x, far + .7, 180]])
+    b["lean"] = [[0, .1], [max(.04, round(at - .5, 3)), .25], [round(at - .2, 3), 1.05], [round(at + .2, 3), 1.05], [round(at + .5, 3), .3]]
+    for s, q in (("R", -.34), ("L", .34)):                          # back along the sides, like wings
+        S.hand(who, s, (max(0, at - .5), None), (round(at - .2, 3), action._b(q * 1.35, .3, .98)), (round(at + .2, 3), action._b(q * 1.35, .3, .98)), (S.n, None))
+    S.look(who, (0, [x, far, 1.3]))
+    S.cast[who].pop("next", None)
+    if door:
+        S.event("door", max(.02, at - .03), "hit", way=1)
+        S.event("door", at, "break", way=-1)
+    else:
+        o = action._add(S, action._entry({}, "hole", place, spot="wall", size=action.HOLE * 1.15), {}, place)
+        o["at"], o["rot"] = [round(x, 3), round(far - .056, 3), 1.0], [0, 0, 0]
+        S.event("hole", at, "appear", way=1)
+    S.wall["bright"] = True
+    S.contacts.append({"t": at, "who": who, "with": "seat", "what": a["to"], "at": None, "own": True})
+    S.shake, S.aslant = True, True
+    for i, (w, c) in enumerate((w, c) for w, c in S.cast.items() if w != who):
+        if "beats" not in c:
+            c["at"], c["turn"], c["next"] = [round(x - k * (1.2 + .3 * i), 3), .1], k * 40, ["gasp", at]
+            S.aslant = False
+    S.see += [(x + k * 1.15, -.95, 2.1), (x + k * .5, -.95, .05), (x - k * .8, far, 2.1), (x, far, .05)]
+
+
+def butts_ceiling(S, shot):
+    """He jumps and hits the ceiling with the top of his head, again and again."""
+    from builder import action, relations
+    who = shot.get("butts")
+    if who not in S.cast or not relations.inside(S.place) or {"seat", "ride"} & set(S.cast[who].get("beats") or {}):
+        return
+    x, y = S.at(who)
+    b, n = S.beats(who), S.n
+    hat = max([action.size(k)[2] * o.get("size", 1) + .06 for k, o in S.objects.items() if any(e["do"] == "worn" and e.get("by") == who and e.get("at") == "head" for e in o["events"])] or [0])
+    high = round(max(.3, relations.CEILING - .02 - 1.76 * S.h(who) - hat), 3)
+    for q in ("R", "L", "root", "lean", "look"):
+        b.pop(q, None)
+    S.go(who, [[0, x, y, 8], [n, x, y, 8]])
+    rows, hits, t = [[0, 0, 0]], [], .3
+    while t + .3 < n:
+        rows += [[round(t, 3), 0, 0], [round(t + .2, 3), 0, high], [round(t + .27, 3), 0, high - .03], [round(t + .47, 3), 0, 0]]
+        hits.append(round(t + .2, 3))
+        t += .68
+    b["dive"] = [*rows, [round(max(n, rows[-1][0]) + .1, 3), 0, 0]]
+    for s, q in (("R", -1), ("L", 1)):                              # the fists down at the sides
+        S.hand(who, s, (0, action._b(q * .36, -.06, .82)), (n, action._b(q * .36, -.06, .82)))
+    for h in hits:
+        S.stars.append({"t": h, "who": who})
+        S.contacts.append({"t": h, "who": who, "with": "seat", "what": "wall", "at": None, "own": True})
+    S.look(who, (0, [x, y - .8, 2.6]))
+    S.cast[who]["does"], S.shake = "stand", True
+    S.cast[who].pop("next", None)
+    S.see = [*S.see, (x - .55, y, 3.3), (x + .55, y, 3.3), (x, y, .05)]
+
+
+def grips_hat(S, shot):
+    """Both hands on what sits on the own head, and it is shaken: he stood there with one hand at his ear (cartoon 88, shots 8 and 11)."""
+    from builder import action
+    who = shot.get("doer")
+    deed = f"{shot.get('deed') or ''}"
+    kind = next((k for k, o in S.objects.items() if any(e["do"] == "worn" and e.get("by") == who and e.get("at") == "head" and e["t"] <= .05 for e in o["events"])), None)
+    if who not in S.cast or not kind or not GRIPS.search(deed) or kind not in deed.lower() and not re.search(r"\b(?:hat|helmet)\b", deed, re.I) or not re.search(r"\bboth (?:\w+ )?hands\b", f"{deed} {shot.get('touch') or ''}", re.I):      # not one hand that grabs the other (cartoon 57)
+        return
+    if any(a.get("who") == who and not a.get("kept") and a.get("to") not in (who, kind, None) or a.get("who") == who and a["do"] in ("tear off", "wrap") for a in shot.get("action") or []):
+        return
+    b, n = S.beats(who), S.n
+    wide, high = action.size(kind)[0] * S.objects[kind].get("size", 1) / 2, action.size(kind)[2] * S.objects[kind].get("size", 1)
+    z = 1.72 * S.h(who) + min(.22, high * .45)
+    hard = bool(re.search(r"\b(?:shak|yank|tug|pull|twist)\w*", deed, re.I))
+    for s, q in (("R", -1), ("L", 1)):
+        b.pop(s, None)
+        rows, t, i = [(.02, None), (.3, action._b(q * (wide + .05), -.17, z))], .45, 0
+        while t < n:
+            rows.append((round(t, 3), action._b(q * (wide + .05) + (.07 if i % 2 else -.07) * hard, -.17, z + (0 if hard else .05 * (i % 2)))))
+            t, i = t + (.13 if hard else .35), i + 1
+        S.hand(who, s, *rows)
+    if hard:
+        S.cast[who]["reel"] = [[0, 0], [.4, 0], *([round(.45 + .13 * i, 3), .11 if i % 2 else -.11] for i in range(max(1, int((n - .45) / .13))))]
+    S.see.append((S.at(who)[0], S.at(who)[1], z + high * .7))
+
+
+def held_shown(S, order, shot):
+    """The thing somebody points at is held up towards the finger."""
+    from builder import action
+    who, by = shot.get("at_held"), shot.get("doer")
+    if who not in S.cast or by not in S.cast or {"seat", "ride"} & set(S.cast[who].get("beats") or {}):
+        return
+    k, c = (1 if S.at(by)[0] > S.at(who)[0] else -1), S.cast[who]
+    side = "L" if k > 0 else "R"
+    kind = next(iter(c.get("holds") or {}), None) or S.has.get(who)
+    if not kind:
+        return
+    if kind in (c.get("holds") or {}):
+        c["holds"][kind] = side
+    for e in (S.objects.get(kind) or {}).get("events") or []:
+        if e["do"] == "held" and e.get("by") == who and e.get("hand") in ("R", "L"):
+            e["hand"] = side
+    S.beats(who).pop("R", None), S.beats(who).pop("L", None)
+    S.hand(who, side, (0, action._b(k * .42, -.3, 1.42)), (S.n, action._b(k * .42, -.3, 1.42)))
+    for s in "RL":
+        for r in S.beats(by).get(s) or []:
+            if r[1] and "w" in r[1]:
+                r[1]["w"][2] = 1.2
+
+
+def clear_of_heap(S, order, shot):
+    """Outside, a heap as big as a house stands behind the people and the small things, not around them: the hat lay inside the rubble, and she came out of it (cartoon 88, shots 15 and 19). And a second one
+    of something is whole."""
+    from builder import action, relations
+    for a in shot.get("action") or []:
+        if a["do"] in ("put", "give", "offer", "pick up") and not a.get("kept") and ANOTHER.search(f"{shot.get('deed') or ''} {shot.get('say') or ''}") and (S.objects.get(a.get("what")) or {}).get("broken"):
+            S.objects[a["what"]].pop("broken")
+    if S.wall or relations.inside(S.place):
+        return
+    for k, o in S.objects.items():
+        wide, deep, high, _ = (v * (o.get("size") or 1) for v in action.size(k))
+        if o["events"] or k in action.VEHICLES or relations.seat(k) or high < 1 or deep < 1 or any(k in (a.get("what"), a.get("to")) for a in shot.get("action") or []) or re.search(rf"\b{re.escape(k.split()[-1])}\b", f"{shot.get('deed') or ''} {shot.get('touch') or ''}", re.I) and not re.search(rf"\b(?:on|before|in front of) the (?:\w+ )?{re.escape(k.split()[-1])}\b", f"{shot.get('touch') or ''}", re.I):
+            continue
+        spots = [r[1:3] for c in S.cast.values() for r in ((c.get("beats") or {}).get("root") or [[0, *c["at"]]])] + [q["at"][:2] for n, q in S.objects.items() if n != k and action.size(n)[2] * (q.get("size") or 1) < high]
+        inside = [y for x, y in spots if abs(x - o["at"][0]) < wide / 2 + .15 and y > o["at"][1] - deep / 2 - .1]
+        if inside:
+            o["at"] = [o["at"][0], round(max(inside) + deep / 2 + .3, 3), o["at"][2]]
+
+
+def comes_down_here(scenes):
+    """The house falls on him where he is, and the ruins are the next picture: it lay there in ruins already before it fell (cartoon 88, shot 13)."""
+    out = [dict(s, shots=list(s["shots"])) for s in scenes]
+    for a, s in zip(out, out[1:]):
+        x = s["shots"][0] if s["shots"] else None
+        if x and len(s["shots"]) > 1 and a["shots"] and IN_RUINS.search(s["place"]) and not IN_RUINS.search(a["place"]) and relations_inside(a["place"]) and any(q["do"] == "land on" for q in x.get("action") or []) and COMES_DOWN.search(f"{x.get('say') or ''}. {x.get('deed') or ''}"):
+            from builder import stage
+            spots = stage.places()[a["place"]]["spots"]
+            fits = lambda q: dict(q, spot=q["spot"] if q.get("spot") in spots else "middle")      # noqa: E731
+            a["shots"].append(dict(x, cast=[fits(c) for c in x["cast"]], things=[fits(t) for t in x["things"]]))
+            s["shots"] = s["shots"][1:]
+    return out
+
+
 STAGGERS = re.compile(r"\b(?:stagger|sway|wobbl|reel|totter)\w*", re.I)
 TURNS_OVER = re.compile(r"\b(?:turns?|flips?) (?:it|(?:the|his|her|your) (?:\w+ )?(\w+)) (?:\w+ side up|over|upside down|(?:on)?to (?:the|its) other side)\b", re.I)
 
@@ -1994,6 +2179,10 @@ def small_moves(S, order, shot):
     from builder import action, aimed
     hand_from_hole(S, order, shot)
     stays_in_it(S, order, shot)
+    clear_of_heap(S, order, shot)
+    held_shown(S, order, shot)
+    grips_hat(S, shot)
+    butts_ceiling(S, shot)
     if shot.get("sags"):                                            # the floor moves under him: the arms out to the sides, and he rocks. He stood there (cartoon 87, shot 12)
         w = "gus" if "gus" in S.cast else next(iter(S.cast), None)
         if w and w not in S.rides and not any(a.get("who") == w and not a.get("kept") for a in shot.get("action") or []):
