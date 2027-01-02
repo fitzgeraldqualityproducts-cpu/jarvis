@@ -572,6 +572,9 @@ def _play(S, a, t, end, place):
         return action.rattle(S, a, t, end, place)
     if a["do"] in IN_HAND and to in S.objects and S.has.get(who) == to and to not in action.WALLED:
         return _in_hand(S, a, r, t, end)
+    from builder import acted
+    if to in S.objects and acted.handles_big(S, a, t, end):
+        return
     holder = next((w for w, k in S.has.items() if k == to and w != who and w in S.cast), None) if to in S.objects else None
     if holder:                                                      # it's in somebody's hands: there, not on the floor where it once lay (cartoon 48, shots 5, 10 and 33)
         hx, hy = S.at(holder)

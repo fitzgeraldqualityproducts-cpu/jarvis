@@ -25,13 +25,22 @@ AT_ONCE = ("stomp", "jump")      # what the words tell by its name comes first i
 def fallen(scenes):
     """The same scenes, where whoever fell into the basement is there from the next shot on, with the hole they came through in the ceiling. The plan went on in the room upstairs, sunny window and all."""
     from builder import lasting
-    out, down = [], None                                            # down = the room they fell out of, as long as they're under it
+    out, down, gone = [], None, set()                                            # down = the room they fell out of, as long as they're under it
+
+    def below(s, rows):
+        for x in rows:                                              # she looks at the smashed wall of the room upstairs: that's up there (cartoon 87, shot 18: she sat in the ceiling again)
+            up = s["place"] != "basement" and _up_there(x, gone)
+            if out and out[-1].get("split") is s and (out[-1]["place"] == "basement") != up:
+                out[-1]["shots"].append(x if up else _below(x))
+            else:
+                out.append(dict(s, split=s, **({} if up else {"place": "basement"}), shots=[x if up else _below(x)]))
+
     for i, s in enumerate(scenes):
         home, rows = lasting._home(s["place"]), s["shots"]
         if down and UP_AGAIN.search(" ".join(str(x.get("say") or "") for x in rows)) or s["place"] != "basement" and home != down:
             down = None
         if down:
-            out.append(dict(s, place="basement", shots=[_below(x) for x in rows]))
+            below(s, rows)
             continue
         k = next((k for k, x in enumerate(rows) if any(a["do"] == "fall through" for a in x.get("action") or [])), None)
         if k is None:
@@ -41,11 +50,16 @@ def fallen(scenes):
         if not any(DOWN_THERE.search(f"{x.get('say') or ''} {x.get('shows') or ''}") for x in [rows[k], *after]):
             out.append(s)
             continue
-        down = home
+        down, gone = home, {c["who"] for c in rows[k]["cast"]} - set(rows[k].get("stay_up") or [])
         out.append(dict(s, shots=rows[:k + 1]))
         if rows[k + 1:]:
-            out.append(dict(s, place="basement", shots=[_below(x) for x in rows[k + 1:]]))
-    return out
+            below(s, rows[k + 1:])
+    return [{k: v for k, v in s.items() if k != "split"} for s in out]
+
+
+def _up_there(x, gone):
+    """Is it only about who stayed upstairs, at the wall up there?"""
+    return bool(x["cast"]) and not gone & {c["who"] for c in x["cast"]} and bool(re.search(r"\b(?:her|his|the|your|their) (?:\w+ )?wall\b", f"{x.get('say') or ''} {x.get('deed') or ''}", re.I)) and not re.search(r"\bthrough the (?:\w+ )?(?:hole|floor|ceiling)\b|\bdown\b", str(x.get("deed") or ""), re.I)
 
 
 def _below(x):

@@ -1,5 +1,5 @@
 """What the birthday cartoon (68) got wrong: held-up cakes, yells, steps back, piles that tip, memories that changed what came after, and a cake that went back on his head."""
-from builder import acted, action, perform, stage
+from builder import acted, action, basics, perform, stage
 from tests.test_meals import drawn, person, shot, thing
 
 DOOR = {"kind": "door", "spot": "wall", "size": 1.5}
@@ -1390,3 +1390,91 @@ def test_one_shot_in_another_room_without_anything_of_it_stays_where_they_are():
         rows = acted.one_place([at_bed("So you buy 480 pillows,"), scene("kitchen", say, []), at_bed("The boxes come.")])
         assert rows[1]["place"] == place, say
         assert place == "kitchen" or rows[1]["night"] and [t["kind"] for t in rows[1]["shots"][0]["things"]] == ["bed"]
+
+
+def test_who_sleeps_where_the_bed_stands_lies_in_it():
+    _, x = carry(shot("You drop your pillow on the bed,", [person("gus", "back", holds="pillow")], "drops the pillow on the bed", acts=[{"who": "gus", "do": "put", "what": "pillow", "to": "bed"}], things=[BED]),
+                 shot("and it's heaven,", [person("gus", "back", "sleep")], "lies down on the bed with closed eyes", things=[BED]))
+    o = drawn(x, "living_room")
+    g = who(o, "gus")
+    assert g["bed"] and not g.get("awake") and next(p for p in o["objects"] if p["kind"] == "pillow")["at"][0] < next(p for p in o["objects"] if p["kind"] == "bed")["at"][0] - .6 and o["camera"]["back"] < 4
+
+
+def test_half_a_step_back_is_taken_with_the_face_to_them():
+    assert action._faces((0, 0), (-.3, 0), 62) == 62
+    assert action._faces((0, 0), (-1.5, 0), 62) != 62 and action._faces((0, 0), (.3, 0), 62) == action._yaw((0, 0), (.3, 0))
+
+
+def test_wobbly_legs_are_no_zombie_arms():
+    for deed, does in (("staggers forward on wobbly legs", False), ("staggers with his arms out like a zombie", True)):
+        x, = carry(shot("you've slept zero seconds,", [person("gus", "middle", "zombie walk")], deed))
+        assert (who(drawn(x, "living_room"), "gus")["does"] == "zombie walk") == does, deed
+
+
+def test_the_pillow_is_turned_over_before_it_is_handed_back():
+    x, = carry(shot("turns it cold side up, hands it back to you.", [person("wife", "left", holds="pillow"), person("gus")], "turns the pillow over and hands it to him", acts=[{"who": "wife", "do": "give", "what": "pillow", "to": "gus"}], doer="wife"))
+    p = next(p for p in drawn(x, "living_room")["objects"] if p["kind"] == "pillow")
+    over = next(e for e in p["events"] if e["do"] == "over")
+    assert over["t"] + over["secs"] < next(e["t"] for e in p["events"] if e["do"] == "held" and e["by"] == "gus")
+
+
+def test_who_walks_through_the_bed_is_sent_around_it():
+    x = shot("when your wife walks in,", [person("wife", "right", "strut"), person("gus")], "walks into the room", things=[BED])
+    o = drawn(x, "living_room")
+    seen = {w: {"in": 1, "free": 1, "moves": 1, "size": .5, "held": 0, "cut": 0, "shut": 0, "back": 0, "over": "", "by": "", "span": None, "half": 1} for w in ("wife", "gus")}
+    seen["wife"]["stuck"] = {"bed": [.4, .7]}
+    text, bad, fix = next(r for r in basics.judge(x, o, dict(seen), []) if "through the bed" in r[0])
+    assert bad > .6 and fix == {"around": {"wife": [0, -.7]}}
+    was, now = who(o, "wife"), who(drawn(dict(x, fix=fix), "living_room"), "wife")
+    assert abs(was["at"][1] - now["at"][1] - .7) < .01
+    down = dict(x, cast=[dict(c, does="fall") for c in x["cast"]])
+    assert not any("through the bed" in r[0] for r in basics.judge(down, drawn(down, "living_room"), dict(seen), []))
+
+
+def test_an_arm_yanked_back_goes_to_it_and_away_again():
+    x, = carry(shot("One sleeve could scratch it,", [person("gus", "middle")], "yanks his arm back from the fridge", acts=[{"who": "gus", "do": "tap", "to": "fridge"}], things=[{"kind": "fridge", "spot": "middle"}], doer="gus"))
+    o = drawn(x, "living_room")
+    g, p = who(o, "gus"), next(q for q in o["objects"] if q["kind"] == "fridge")
+    rows = [r for s in "LR" for r in g["beats"].get(s) or [] if r[1] and "w" in r[1]]
+    assert min(abs(r[1]["w"][0] - p["at"][0]) for r in rows) + .5 < abs(rows[-1][1]["w"][0] - p["at"][0])
+
+
+def test_what_doesnt_fit_through_the_door_is_jammed_in_an_open_one():
+    x, = carry(shot("and you and the fridge won't fit through the door.", [person("gus", "middle")], "pushes the fridge against the door frame", acts=[{"who": "gus", "do": "push", "to": "fridge"}], things=[{"kind": "fridge", "spot": "middle"}, {"kind": "door", "spot": "left"}]))
+    o = drawn(x, "living_room")
+    p = next(q for q in o["objects"] if q["kind"] == "fridge")
+    assert o["wall"]["kind"] == "door" and o["wall"]["open"] > 80 and p["at"][0] == o["wall"]["x"] and sum(e["do"] == "hit" for e in p["events"]) >= 2 and not any(e["do"] == "with" for e in p["events"])
+
+
+def test_a_big_thing_in_his_arms_goes_along_with_him_right_at_it():
+    x, = carry(shot("You walk it over,", [person("gus", "middle")], "shuffles along with the cardboard box in his arms", acts=[{"who": "gus", "do": "drag", "to": "fridge"}], things=[{"kind": "fridge", "spot": "middle"}]))
+    o = drawn(x, "living_room")
+    g, p = who(o, "gus"), next(q for q in o["objects"] if q["kind"] == "fridge")
+    root = g["beats"]["root"]
+    assert abs(root[0][1] - p["at"][0]) < .5 and abs(root[-1][1] - root[0][1]) > .4 and any(e["do"] == "with" for e in p["events"])
+
+
+def test_the_hole_goes_into_the_bare_wall_and_not_through_the_door():
+    rows = carry(shot("He shuts the door.", [person("gus")], things=[{"kind": "door", "spot": "left"}]),
+                 shot("so you hammer a hole in the wall.", [person("gus")], "smashes a hole in the wall with a hammer", acts=[{"who": "gus", "do": "smash", "to": "wall", "with": "hammer"}], things=[{"kind": "door", "spot": "left"}]))
+    assert drawn(rows[1], "living_room")["wall"]["kind"] == "wall"
+
+
+def test_padded_as_wide_as_a_fridge_he_is_wide_from_then_on():
+    a, b, c = carry(shot("so you wind yourself in toilet paper,", [person("gus")], acts=[{"who": "gus", "do": "wrap", "what": "toilet paper", "to": "gus"}]),
+                    shot("except now you're wide as a fridge,", [person("gus")]), shot("and you wait.", [person("gus")]))
+    assert not a["cast"][0].get("fat") and b["cast"][0]["fat"] and who(drawn(c, "living_room"), "gus")["wraps"][0]["fat"]
+
+
+def test_who_fell_is_seen_before_the_floor_goes():
+    x, = carry(shot("You crash through the floor,", [person("gus")], acts=[{"who": None, "do": "fall through", "to": "floor", "word": "You"}]))
+    o = drawn(x, "living_room")
+    assert next(r[0] for r in o["decks"][0]["path"] if r[3] < -.04) > .8
+
+
+def test_her_wall_is_up_there_while_he_is_down_in_the_basement():
+    from builder import events
+    scene = lambda *rows: {"place": "living_room", "night": False, "shots": list(rows)}      # noqa: E731
+    got = events.fallen([scene(shot("You crash into the basement!", [person("gus")], acts=[{"who": None, "do": "fall through", "to": "floor"}]),
+                               shot("she says,", [person("wife"), person("gus")]), shot("Then she sees her wall,", [person("wife")], "turns her head to the hole in the wall"), shot("and points at you.", [person("wife"), person("gus")]))])
+    assert [s["place"] for s in got] == ["living_room", "basement", "living_room", "basement"] and not any("split" in s for s in got)

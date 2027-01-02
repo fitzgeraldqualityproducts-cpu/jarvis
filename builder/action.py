@@ -708,7 +708,7 @@ def carry(scenes):
     doors = {}                                                      # which door of a room the last shot was about
     couched = set()                                                 # who has sat on the couch in this story
     packed = {}                                                    # who is in the boxes up to the neck, and where
-    bent, snug = {}, set()                                          # who can't stand upright any more, and who is wound up so tight that the arms are in it
+    bent, snug, fat = {}, set(), set()                              # who can't stand upright any more, and who is wound up so tight that the arms are in it
     crashed, lying = {}, {}                                         # place: what sticks in its wall; who: (place, what they lie under), for when the story comes back to them
     said = " ".join(x.get("say") or "" for s in scenes for x in s["shots"])
     if re.search(r"\bwater\b", said, re.I) and not re.search(r"\bwine\b", said, re.I):      # what is in a glass
@@ -736,6 +736,13 @@ def carry(scenes):
             relations.now_on(world, x.get("tv"))
             labels.back_on(x, world, place)
             x = relations.one_box(relations.one_of_each(relations.dressed(x, wears), world), world)
+            wound = {*wears, *(a["to"] for a in x.get("action") or [] if a["do"] == "wrap")}
+            if (x.get("doer") or "gus") in wound and acted.PADDED.search(f"{x.get('say') or ''} {x.get('shows') or ''}"):
+                fat.add(x.get("doer") or "gus")
+            fat &= wound
+            for c in x["cast"]:                                     # "wide as a fridge" in all that wrap, and he was as slim as ever (cartoon 87, shot 8)
+                if c["who"] in fat:
+                    c["fat"] = True
             relations.whole_again(x, world)
             x = lasting.own_hands(acted.meant(lasting.stoops(x, bent) if not real else x, place))
             before = prior
@@ -763,6 +770,7 @@ def carry(scenes):
                 c = next((c for c in x["cast"] if c["does"] in ("sleep", "sit") and pose.get(c["who"], {}).get("to") != on and not any(c["who"] in (a.get("who"), a.get("to")) for a in acts)), None)
                 if c:
                     acts.append({"who": c["who"], "do": "lie" if on == "bathtub" and c["does"] == "sleep" else "sit", "what": None, "to": on, "with": None, "ends": "", "text": "", "word": ""})
+            acted.in_the_bed(x, acts, world, pose, place)
             if place == "living_room":
                 _on_the_couch(x, acts, pose, couched)
                 couched |= {who for who, p in pose.items() if p.get("to") == "couch"}
@@ -1480,6 +1488,12 @@ def _side(S, who, x):
     return -1 if S.at(who)[0] <= x else 1
 
 
+def _faces(a, to, turn):
+    """Where they face on the way: half a step back is taken backwards, with the face to what they do. She held the pillow out to the lamp first and turned her back to him (cartoon 86, shots 19 and 20)."""
+    yaw = _yaw(a, to)
+    return turn if math.hypot(a[0] - to[0], a[1] - to[1]) < .45 and abs((yaw - turn + 180) % 360 - 180) > 110 else yaw
+
+
 def _path(S, who, to, turn, t0, t1, far=.8):
     """Walks somebody to a place. On their first action they come from the side they're on, never from further than `far`."""
     c = S.cast[who]
@@ -1489,10 +1503,10 @@ def _path(S, who, to, turn, t0, t1, far=.8):
         d = math.hypot(dx, dy)
         k = min(1.0, far / d) if d > 0 else 0
         start = (to[0] + dx * k, to[1] + dy * k) if t1 - t0 > .15 else to
-        S.go(who, [[0, *start, _yaw(start, to) if math.hypot(start[0] - to[0], start[1] - to[1]) > .2 else turn]])
+        S.go(who, [[0, *start, _faces(start, to, turn) if math.hypot(start[0] - to[0], start[1] - to[1]) > .2 else turn]])
     a = S.at(who)
     if math.hypot(a[0] - to[0], a[1] - to[1]) > .12 and t1 > t0 + .05:
-        S.go(who, [[t0, *a, S.turn(who)], [t0 + min(.18, (t1 - t0) * .35), *[p + (q - p) * .08 for p, q in zip(a, to)], _yaw(a, to)], [t1, *to, turn]])
+        S.go(who, [[t0, *a, S.turn(who)], [t0 + min(.18, (t1 - t0) * .35), *[p + (q - p) * .08 for p, q in zip(a, to)], _faces(a, to, turn)], [t1, *to, turn]])
     else:
         S.go(who, [[max(t0, .01), *to, S.turn(who)], [max(t1, t0 + .1), *to, turn]])
 
@@ -1577,6 +1591,8 @@ def direct(order, shot, seconds, spots, place):
         gap["size"] = max(HOLE * 1.15, gap.get("size") or 1)
     if any(a["do"] == "peek out" for a in acts) and not shot.get("overhead"):
         on_wall = "wall"
+    if on_wall == "door" and any(a["do"] in ("smash", "hit", "kick") and a.get("to") == "wall" and not a.get("kept") for a in acts) and not any("door" in (a.get("what"), a.get("to")) for a in acts):      # the hole broke open half across the door (cartoon 87, shot 10)
+        on_wall, world = "wall", [w for w in world if w["kind"] != "door"]
     stuck = next((w for w in world if w.get("in_wall")), None) if gap else None
     shows = []
     if stuck and any(a["do"] == "land on" and a.get("kept") for a in acts):      # somebody lies there under a couch: the others don't walk off to the truck in another part of the room, they point at it
@@ -2782,6 +2798,8 @@ def kick(S, a, t, end, place):
 
 def push(S, a, t, end, place):
     from builder import acted
+    if acted.handles_big(S, a, t, end):
+        return
     from builder.stage import ARMFUL
     if acted.thrown_out(S, a, t, end) or moves.through_the_air(S, a, t, end):
         return
@@ -2907,6 +2925,9 @@ DRAGGED_IN = re.compile(r"\b(?:drag|pull|haul|lug|tow|heav)\w* [^.]{0,40}?\b(?:i
 
 
 def drag(S, a, t, end, place):
+    from builder import acted
+    if acted.handles_big(S, a, t, end):
+        return
     who, to = a["who"], a["to"]
     if to in S.cast and re.search(r"ankle|feet|foot|leg|fall|floor|lie", a["ends"] + " " + (" ".join(re.findall(r"\bby (?:the|your|his|her) \w+", S.shot.get("say") or "")))):
         return by_the_feet(S, a, t, end)
@@ -3084,6 +3105,8 @@ def lie_in_bed(S, a, t, end, place):
     c.update(does="sleep", at=[round(base[0] - .06 * n, 3), round(base[1] + .3 * n, 3)], turn=0, bed=round(.42 + .36 * n, 2) if n else True)
     if not re.search(r"\b(?:asleep|sleep\w*|snor\w*|naps?|napping|dream\w*)\b", say) or re.search(r"\bbed\b.* for naps\b", say):
         c["awake"] = True
+    if re.search(r"\b(?:closed eyes|eyes (?:\w+ )?closed|eyes shut|shut eyes)\b", f"{S.shot.get('shows') or ''} {S.shot.get('deed') or ''}", re.I):
+        c.pop("awake", None)
     relations._rel(S, S.n * .6, who, "bed", "on", .5)
     x, y, z = base
     S.keys.append(((x - .8, y - .1, z + .68), S.n * .5))            # the face, never under the caption
