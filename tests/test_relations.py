@@ -357,6 +357,18 @@ def test_a_reworded_joke_is_looked_at_again_before_it_counts_as_seen(monkeypatch
         story, moments, notes = jokes.prove(studio, STORY, MOMENTS, [])
         assert not looks and "stuck under the office ceiling" in story and notes[1]["state"] == state and notes[1]["old"]
         assert bool(moments[1].get("proven")) == (state == "reworded") and "changed" in jokes.told(notes)
+        assert notes[1]["joke"] == moments[1]["joke"] == ""            # the old joke went with the old words
+
+
+def test_reworded_lines_are_judged_by_what_they_say_now():
+    """Story 96: the ball of bandages became "now you're a mummy", he was drawn as one, and the picture failed because there was no ball."""
+    old = {"words": "and now it's a ball", "who": "gus", "do": "wrap", "to": "parcel", "big": True, "joke": "The bandage ball is taller than Gus."}
+    new = {"words": "and now you're a mummy", "who": "gus", "do": "wrap", "to": "gus"}
+    assert drawable.joke_now(old, new) == "" and drawable.joke_now(old, dict(new, joke="Gus is wound up  like a mummy.")) == "Gus is wound up like a mummy."
+    assert drawable.joke_now(old, dict(new, to="parcel")) == old["joke"]      # only more words for the same thing
+    rows = [{"words": "you hug your neighbor", "who": "gus", "do": "juggle", "to": "neighbor", "big": True, "joke": "Gus juggles him.", "instead": {"words": "you poke your poor neighbor", "who": "gus", "do": "poke", "to": "neighbor"}}]
+    story, moments, changed, lost = drawable._settle("You walk in, you hug your neighbor, and he screams.", rows, lambda s: [])
+    assert changed and moments[0]["big"] and not moments[0].get("joke")
 
 
 def _note(words, state):
