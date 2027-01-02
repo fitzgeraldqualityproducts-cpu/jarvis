@@ -13,7 +13,7 @@ import math
 
 import numpy as np
 
-from builder import action, artist, ask, audit, beats, continuity, db, diagnose, export, quality, stage, video_dir
+from builder import action, artist, ask, audit, beats, continuity, db, diagnose, export, eye, quality, stage, video_dir
 
 PASS = 6
 KIND_SAID = {"missing action": "the action isn't shown", "incorrect action": "another action is shown than the words tell", "incomplete action": "the action isn't shown to its end", "incorrect character": "the wrong character does it", "incorrect physical interaction": "they don't really touch or move it"}
@@ -41,8 +41,8 @@ When a shot failed because it needed a thing, place, person or action that isn't
 badly placed prop isn't that: then the list stays empty. Something from this list of its own newer drawings that came out wrong itself also belongs there, by its name, with "wrong": {own}.
 
 {marks}
-
-JSON: {{{audit}"problems": [{{"shot": number, "weight": "critical|failure|minor|style|alternative", "what": "what is seen instead, under 25 words", "fault": "{faults}"}}], "relevance": [{{"shot": number, "fits": 1-10}} for the shots under 7 only],
+{eye}
+JSON: {{{audit}{glitches}"problems": [{{"shot": number, "weight": "critical|failure|minor|style|alternative", "what": "what is seen instead, under 25 words", "fault": "{faults}"}}], "relevance": [{{"shot": number, "fits": 1-10}} for the shots under 7 only],
 "actions": [{{"shot": number, "no": [question numbers], "what": "what is seen instead, under 25 words"}}], "missing": [{{"shot": number, "kind": "thing|place|person|action|touch", "name": "1-3 plain words", "look": "what it is and looks like, one or two
 sentences; for an action or touch what the body and hands do", "wrong": "only for a drawing that exists"}}]}}"""
 
@@ -68,8 +68,8 @@ What counts is whether the central action, the right person and the right thing 
 {weight}
 "fault" of what is wrong: {faults}
 {marks}
-
-JSON: {{"pairs": [{{"shot": number, "A": {{"seen": "", "marks": [ten numbers], "proof": [true|false for each checkpoint], "wrong": "what is wrong with it, under 20 words, or empty", "weight": "none|critical|failure|minor|style|alternative", "fault": ""}}, "B": {{the same}},
+{eye}
+JSON: {{"pairs": [{{"shot": number, "A": {{"seen": "", "marks": [ten numbers], "proof": [true|false for each checkpoint], "wrong": "what is wrong with it, under 20 words, or empty", "weight": "none|critical|failure|minor|style|alternative", "fault": ""{glitch}}}, "B": {{the same}},
 "better": "A|B|same", "why": "the one difference that decides it, under 20 words"}}]}}"""
 
 
@@ -236,9 +236,9 @@ def judged(shot, problems, row=None):
     lost = audit.unproven(row, points) if row else []
     for p in problems:
         weight = _weight(p)
-        if weight in audit.BROKEN and row and audit.works(row, points) and p.get("fault") not in ("continuity", "place", "character"):
+        if weight in audit.BROKEN and row and audit.works(row, points) and p.get("fault") not in ("continuity", "place", "character") and not p.get("glitch"):
             weight = "minor"                                        # everything that counts is there: no reason to throw the picture away
-        out.append({"level": audit.level(weight), "weight": weight, "what": str(p.get("what") or "")[:240], **({"fault": p["fault"]} if p.get("fault") in diagnose.KINDS else {})})
+        out.append({"level": audit.level(weight), "weight": weight, "what": str(p.get("what") or "")[:240], **({"fault": p["fault"]} if p.get("fault") in diagnose.KINDS else {}), **({"glitch": True} if p.get("glitch") else {})})
     if row and not any(p["level"] == "major" for p in out):
         low = audit.failed(row, big, deed=_does(shot))
         if low or lost and (big or len(lost) == len(points)):
@@ -247,10 +247,11 @@ def judged(shot, problems, row=None):
     return out
 
 
-def _part(shots, numbers, folder):
-    """{shot number: what was seen}: one call about these shots of the finished video."""
+def _part(shots, numbers, folder, measured=None):
+    """{shot number: what was seen}: one call about these shots of the finished video. measured = what the rehearsal couldn't put right, by shot (eye.found)."""
     which = "all of them" if len(numbers) == len(shots) else "only the shots in the pictures: " + ", ".join(map(str, numbers)) + "; the others are listed so you know the story"
-    ans = ask.data(PROMPT.format(shots=json.dumps([_told(i, s) for i, s in enumerate(shots, 1)]), which=which, weight=audit.WEIGHT, faults=diagnose.LISTED,
+    look, listed = eye.ask()
+    ans = ask.data(PROMPT.format(shots=json.dumps([_told(i, s) for i, s in enumerate(shots, 1)]), which=which, weight=audit.WEIGHT, faults=diagnose.LISTED, eye=look, glitches=listed,
                                  questions="\n".join(f"{n}. {q}" for n, q in enumerate(action.QUESTIONS, 1)), marks=audit.prompt(), audit=audit.JSON, names=stage.names(), own=", ".join(n for k in artist.KINDS for n in artist.ready(k)) or "none yet"),
                    "video check", images=sheets(folder / "video.mp4", shots, folder, numbers))
     ans = ans if isinstance(ans, dict) else {}
@@ -274,7 +275,9 @@ def _part(shots, numbers, folder):
         failed[n] = no
         if set(no) & set(action.MUST) and not broken(n):        # it doesn't show the action: drawn again
             probs[n].append({"weight": "failure", "what": (KIND_SAID.get(action.kind_of(no), "the action isn't shown") + ": " + (str(r.get("what") or "") or action.QUESTIONS[no[0] - 1]))[:240]})
-    fault = lambda n: next((p.get("fault") for p in probs[n] if _weight(p) in audit.BROKEN), "")      # noqa: E731
+    for n, texts in eye.found(ans, numbers, measured).items():      # the picture itself is broken, whatever its marks: what a viewer sees first (Connor's marks on 86, shots 16 to 20)
+        probs[n] += eye.problems(texts)
+    fault = lambda n: next((p.get("fault") for p in probs[n] if _weight(p) in audit.BROKEN and not p.get("glitch")), "")      # noqa: E731
     kinds = {n: k for n in numbers if _does(shots[n - 1]) and (k := action.kind_of(failed.get(n), fault(n)))}
     return {n: {"problems": judged(shots[n - 1], probs[n], marks.get(n)), **({"audit": marks[n]} if n in marks else {}), **({"fits": fits[n]} if n in fits else {}), **({"no": failed[n]} if n in failed else {}), **({"kind": kinds[n]} if n in kinds else {}),
                 "missing": of("missing")} for n in numbers}
@@ -301,15 +304,15 @@ def look(video_id, whole=True, beat=lambda s: None):
     whole = also the row of all of them, when it changed since (it's made the first time in any case)."""
     v = db.video(video_id)
     folder, shots = video_dir(video_id), v["meta"]["shots"]
-    now, store = export.stamps(folder, shots), _store(folder)
+    now, store, measured = export.stamps(folder, shots), _store(folder), (v["meta"].get("rehearsal") or {}).get("actions")
     todo = [n for n, s in now.items() if s not in store["shots"]]
     parts = [todo] if len(todo) <= PART else [todo[k:k + PART] for k in range(0, len(todo), PART)]
     for part in [p for p in parts if p]:
         beat(f"Looking at the finished pictures, shot {part[0]} to {part[-1]}")
-        got = _part(shots, part, folder)
+        got = _part(shots, part, folder, measured)
         blank = [n for n in part if "audit" not in got[n]]
         if blank and len(blank) < len(part):                    # some shots were passed over: nothing goes out that nobody looked at
-            got.update(_part(shots, blank, folder))
+            got.update(_part(shots, blank, folder, measured))
         store["shots"].update({now[n]: r for n, r in got.items()})
         _store(folder, store)
     row, key = store["whole"], list(now.values())
@@ -345,7 +348,7 @@ def compare(video_id, old, turn):
     now, store = export.stamps(folder, shots), _store(folder)
     key = hashlib.sha1(json.dumps([turn, {n: now[n] for n in sorted(old)}], sort_keys=True).encode()).hexdigest()[:16]
     if key not in store["pairs"]:
-        ans = ask.data(COMPARE.format(shots="\n".join(json.dumps(_told(n, shots[n - 1])) for n in sorted(old)), weight=audit.WEIGHT, faults=diagnose.LISTED, marks=audit.prompt()),
+        ans = ask.data(COMPARE.format(shots="\n".join(json.dumps(_told(n, shots[n - 1])) for n in sorted(old)), weight=audit.WEIGHT, faults=diagnose.LISTED, marks=audit.prompt(), eye=eye.ask()[0].replace('"glitches":', '"glitch", for A and for B each:', 1), glitch=', "glitch": "what is broken in the picture itself, or empty"' if eye.on() else ""),
                        "old and new pictures", images=pairs(folder, {n: old[n] for n in sorted(old)}, turn))
         store["pairs"][key], fresh = {}, {}
         for r in ans.get("pairs") or [] if isinstance(ans, dict) and isinstance(ans.get("pairs"), list) else []:
@@ -357,6 +360,7 @@ def compare(video_id, old, turn):
                 x = r[letter]
                 row = audit.tidy({"audit": [dict(x, shot=n, why=x.get("wrong"))]}, len(shots)).get(n)
                 said = [{"weight": _weight(x), "what": x.get("wrong"), "fault": x.get("fault")}] if x.get("wrong") and x.get("weight") != "none" else []
+                said += eye.problems([t for t in [eye._line(x.get("glitch"))] if t and eye.on()])      # a new picture that is broken in itself is no repair
                 got[which] = {"audit": row, "problems": judged(shots[n - 1], said, row)}
             if not (got["old"]["audit"] and got["new"]["audit"]):
                 continue
