@@ -110,8 +110,8 @@ def test_a_lost_story_moment_gets_a_second_round_and_never_the_same_picture(monk
     vid = None
     real = check._part
 
-    def big(shots, numbers, folder):
-        got = real(shots, numbers, folder)
+    def big(shots, numbers, folder, *more):
+        got = real(shots, numbers, folder, *more)
         for r in got.values():
             for p in r["problems"]:
                 p["weight"] = "critical" if p["level"] == "major" else p["weight"]

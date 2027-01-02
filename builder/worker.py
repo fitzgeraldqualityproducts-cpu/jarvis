@@ -11,7 +11,7 @@ import threading
 import time
 import uuid
 
-from builder import artist, ask, blender, check, clock, compose, concept, cover, db, diagnose, export, learn, make, options, quality, showable, stage, statusfile, verdict, video_dir, write
+from builder import artist, ask, blender, check, clock, compose, concept, cover, db, diagnose, export, eye, learn, make, options, quality, showable, stage, statusfile, verdict, video_dir, write
 
 TRIES = 4
 WAITS = (60, 600, 3600)
@@ -398,8 +398,9 @@ def _first(script, seen, turn):
     empty = {n for n, t in wrong.items() if EMPTY.search(t)}       # nothing at all to see: before everything else (cartoon 66, shot 21, wasn't even among the eight)
     critical |= empty
     count = sum(len(s["shots"]) for s in script.get("scenes") or [])
-    order = sorted(wrong, key=lambda n: (n not in empty, n not in critical, not (n <= count and _big(script, n)), n))
-    mine = [n for n in order if not turn or n in critical or n <= count and _big(script, n) or n not in seen.get("had", ())][:MOST_REPAIRS]
+    broken = eye.glitched(seen)                                    # the picture itself looks broken: what Connor sees first, so it gets a turn before a story detail (eye.py)
+    order = sorted(wrong, key=lambda n: (n not in empty, n not in broken, n not in critical, not (n <= count and _big(script, n)), n))
+    mine = [n for n in order if not turn or n in critical or n in broken or n <= count and _big(script, n) or n not in seen.get("had", ())][:MOST_REPAIRS]
     return {n: wrong[n] for n in sorted(mine)}, sorted(set(order) - set(mine))
 
 
