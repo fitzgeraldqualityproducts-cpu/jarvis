@@ -207,3 +207,10 @@ def test_the_page_shows_every_shot_and_takes_the_marks(tmp_path, monkeypatch):
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_ideas_are_asked_for_big_body_actions_not_talk():
+    from builder import simple
+    note, rate = simple.idea_note(), simple.rate_note()
+    assert "WHOLE BODY DOES" in note and "knocking" in note and "can't be the one that acts" in note
+    assert "SAID" in rate and "at most" not in rate.split("An idea whose funny moments")[1], "no new cap on a score: a cap is a hard rule where the code has a pass mark"
