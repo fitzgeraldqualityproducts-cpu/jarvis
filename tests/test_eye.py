@@ -15,10 +15,10 @@ def row(n=9, **low):
 
 def test_his_marks_are_kept_with_the_check_of_that_day():
     rows = eye.kept()
-    assert sorted(rows) == [82, 86] and rows[82]["bad"] == [7, 8, 9, 11] and rows[86]["bad"] == [1, 2, *range(10, 21)]
+    assert sorted(rows) == [82, 86, 88] and rows[82]["bad"] == [7, 8, 9, 11] and rows[86]["bad"] == [1, 2, *range(10, 21)]
     assert all(len(r["check"]) == r["shots"] and all(x[1] is None or len(x[1]) == len(audit.MARKS) for x in r["check"].values()) for r in rows.values())
     told = eye.board(looks={})
-    assert "Together: 23 of 45 the same (51%)" in told, told
+    assert "Together: 36 of 64 the same (56%)" in told, told
     assert "Cartoon 86, the check as it was: 8 of 22 shots the same (he 9 good, the check 11)" in told and "16, 17, 18, 19, 20" in told
 
 
