@@ -2540,6 +2540,24 @@ def drapes(x, opens, n):
                 t += .12
 
 
+def beyond(x, inner, night):
+    """What is behind a door that isn't there any more: the next room, or the street. A flat blue or black board was all there was (Connor on cartoon 88, shot 7)."""
+    y = WALL_Y + .1
+    if inner:
+        box((4, .04, 3.1), (x, y + .72, 1.55), mat("#e9c9a0", .9, glow=.3), bevel=0), box((4, .05, .13), (x, y + .69, .065), mat("#f4efe4", .7), bevel=.01)
+        box((.42, .03, .34), (x - .18, y + .69, 1.62), mat("#2c2a2a", .5), bevel=.01), box((.34, .035, .26), (x - .18, y + .687, 1.62), mat("#5fa3a3", .8), bevel=0)
+        box((.5, .26, .62), (x + .2, y + .55, .31), mat("#8a5a34", .6), bevel=.02), ball(.14, (x + .2, y + .55, .8), mat("#4f8f4a", .8))
+        light("AREA", (x + .1, y + .35, 2.7), 22, "#fff0d8", .6, (x + .1, y + .6, .4))
+        return
+    sky, grass = mat("#1d2a55" if night else "#9fd4ef", .9, glow=.25 if night else .6), mat("#3f6b3c" if night else "#7cba55", .9)
+    box((5, .04, 3.4), (x, y + .74, 1.7), sky, bevel=0), box((5, .72, .02), (x, y + .37, .012), grass, bevel=0), box((.62, .72, .012), (x, y + .37, .024), mat("#c9c2b4", .8), bevel=0)
+    for k, wall, roof in ((-.42, "#d9705c", "#6d4a80"), (.44, "#e8b65a", "#4f6d8f")):
+        box((.52, .03, .62), (x + k, y + .7, .62), mat(wall, .8), bevel=.01), box((.4, .03, .4), (x + k, y + .705, .93), mat(roof, .8), rot=(0, math.pi / 4, 0), bevel=.01)
+        box((.13, .02, .15), (x + k, y + .68, .62), mat("#ffe9a8", .5, glow=1 if night else .3), bevel=.004)
+    for k in (-.5, .5):
+        ball(.15, (x + k, y + .5, .12), mat("#4f8f4a", .8))
+
+
 def hallway(shot, spec):
     """The place seen straight at one of its walls: the floor and light it always has, without its furniture. Returns the part that opens."""
     place, recipe = shot["set"], ((shot.get("learned") or {}).get("place") or {}).get(shot["set"])
@@ -2554,6 +2572,8 @@ def hallway(shot, spec):
     if spec["kind"] != "wall" and floor:                            # a picture, so it isn't a bare wall
         side = -1 if spec.get("x", 0) > .2 else 1
         box((.4, .03, .5), (spec.get("x", 0) + side * 1.02, WALL_Y - .02, 1.75), mat("#2c2a2a", .5), bevel=.01), box((.32, .035, .42), (spec.get("x", 0) + side * 1.02, WALL_Y - .022, 1.75), mat("#ef7f5a", .8), bevel=0)
+    if spec["kind"] == "door" and floor and not spec.get("room") and (spec.get("down") or any(e["do"] in ("down", "break", "off") for o in shot.get("objects") or [] if o["kind"] == "door" for e in o.get("events") or [])):
+        beyond(spec.get("x", 0), spec.get("inner"), shot.get("night"))
     if spec["kind"] == "window" and floor:
         drapes(spec.get("x", 0), next((e["t"] for o in shot.get("objects") or [] if o["kind"] == "window" for e in o.get("events") or [] if e["do"] == "open" and e["deg"] > e["was"]), 0 if spec.get("open") else None) if not spec.get("held") else None, shot.get("seconds", 2))
     if not floor:
@@ -3882,6 +3902,75 @@ def wreck(at, rot, size, t, n):
     return e
 
 
+CRACKS = ("tv", "screen", "clock", "thermostat", "car", "police car", "truck", "door", "window", "couch", "bed", "fridge", "hole", "box wall", "crowd")      # a cracked face suits them, or somebody is in or on them
+
+
+def shatter(made, rows, t, n, seed):
+    """A thing breaks: it bursts into six or eight real pieces of itself, and those lie on the floor from then on. A black star with white lines on a bucket was the cracked screen of a TV (Connor on cartoon 88,
+    shot 19). t < 0: the pieces lie there already."""
+    import bmesh
+    f, r = fps(), random.Random(seed)
+    at = rows[min(len(rows) - 1, max(0, round(t * f)))]
+    made.matrix_basis = at
+    bpy.context.view_layer.update()
+    lo, hi = _bounds(made)
+    mid, size = (lo + hi) / 2, hi - lo
+    floor = lo.z if .05 < lo.z < .9 and t < 0 else 0.0
+    planes = [(mid + Vector([r.uniform(-.1, .1) * size[k] for k in range(3)]), v.normalized()) for v in (Vector((1, r.uniform(-.3, .3), r.uniform(-.5, .5))), Vector((r.uniform(-.4, .4), r.uniform(-.3, .3), 1)), Vector((r.uniform(-.5, .5), 1, r.uniform(-.3, .3))))]
+    graph, parts = bpy.context.evaluated_depsgraph_get(), []
+    for o in made.children_recursive:
+        if o.type in ("MESH", "FONT", "CURVE"):
+            me = bpy.data.meshes.new_from_object(o.evaluated_get(graph))
+            me.transform(o.matrix_world)
+            parts.append(me)
+    shards = []
+    for c in range(8):
+        root, pts = empty((0, 0, 0)), []
+        for me in parts:
+            b = bmesh.new()
+            b.from_mesh(me)
+            for j, (co, no) in enumerate(planes):
+                if not b.verts:
+                    break
+                near = bool(c >> j & 1)
+                cut = bmesh.ops.bisect_plane(b, geom=b.verts[:] + b.edges[:] + b.faces[:], plane_co=co, plane_no=no, clear_outer=near, clear_inner=not near)
+                edges = [g for g in cut["geom_cut"] if isinstance(g, bmesh.types.BMEdge)]
+                if edges and len(b.faces) > 12:                     # a solid gets a cut face; a thin shell stays open
+                    bmesh.ops.holes_fill(b, edges=edges)
+            if b.verts:
+                new = me.copy()
+                b.to_mesh(new)
+                pts += [v.co.copy() for v in new.vertices]
+                q = bpy.data.objects.new("shard", new)
+                bpy.context.collection.objects.link(q)
+                q.parent = root
+            b.free()
+        if pts:
+            shards.append((root, pts))
+    for root, pts in shards:
+        a, b = [Vector([g(p[k] for p in pts) for k in range(3)]) for g in (min, max)]
+        c = (a + b) / 2
+        out = Vector((c.x - mid.x, min(-.01, c.y - mid.y), 0))
+        out = (out.normalized() if out.length > .001 else Vector((1, 0, 0))) * r.uniform(.5, .95) * max(.28, min(.8, max(size.x, size.z)))
+        some = pts[::max(1, len(pts) // 60)]
+        turn = min((Euler((r.uniform(-1.9, 1.9), r.uniform(-1.6, 1.6), r.uniform(-2, 2))).to_matrix() for _ in range(14)), key=lambda q: max((q @ (p - c)).z for p in some) - min((q @ (p - c)).z for p in some))      # it comes to lie flat, it doesn't stand on its edge
+        low = min((turn @ (p - c)).z for p in pts)
+        end, last = Vector((c.x + out.x, c.y + out.y, floor - low + .004)), r.uniform(.38, .62)
+        if t < 0 and made.get("jv") and pts is min((q for _, q in shards if len(q) * 4 >= max(len(z) for _, z in shards)), key=lambda q: abs(sum(p.x for p in q) / len(q))):      # this is the thing now, for what looks whether it's in the picture
+            root["jv"] = made["jv"]
+            del made["jv"]
+        for i in range(len(rows)):
+            s = (i / f - t) / last if t >= 0 else 1.0
+            u = max(0.0, min(1.0, s))
+            p = c.lerp(end, u)
+            p.z = c.z + (end.z - c.z) * u * u + .7 * u * (1 - u)
+            m = Matrix.Translation(p) @ Euler().to_matrix().lerp(turn, u).to_quaternion().to_matrix().to_4x4() @ Matrix.Translation(-c)
+            root.location, root.rotation_euler, root.scale = m.translation, m.to_euler("XYZ", root.rotation_euler), (1 if s >= 0 else .0001,) * 3
+            for w in ("location", "rotation_euler", "scale"):
+                root.keyframe_insert(w, frame=1 + i)
+    return shards[0][0] if shards else made
+
+
 def _damage(e, kind, seed):
     """A hole with cracks on the front of a thing, hidden until it breaks."""
     lo, hi = _bounds(e)
@@ -4427,16 +4516,20 @@ def act_out(x, people, paths, n, leaf):
             if break_t <= 0:                                        # what there is to see of it from the start
                 made.scale = (.0001,) * 3
                 return ruin
-        hurt = None if kind in FRAGILE or kind == "chair" else _damage(made, kind, seed)
+        gone = kind in FRAGILE or kind == "chair"
+        if not gone and kind not in CRACKS and not any(e["do"] in ("held", "worn", "with", "drive", "fly") and e["t"] >= break_t for e in events):
+            shatter(made, rows, break_t, n, seed)
+            gone = True
+        hurt = None if gone else _damage(made, kind, seed)
         k = max(1, 1 + round(break_t * f))
-        for o, before, after in ((made, 1, .0001 if kind in FRAGILE or kind == "chair" else 1), (hurt, .0001, 1)):
+        for o, before, after in ((made, 1, .0001 if gone else 1), (hurt, .0001, 1)):
             if o is None:
                 continue
             if o is hurt:
                 for frame, v in ((1, after if k <= 1 else before), (max(1, k - 1), after if k <= 1 else before), (k, after)):
                     o.scale = (v,) * 3
                     o.keyframe_insert("scale", frame=frame)
-        if kind in FRAGILE or kind == "chair":
+        if gone:
             rows = [m if i / f < break_t else Matrix.LocRotScale(m.translation, m.to_quaternion(), Vector((.0001,) * 3)) for i, m in enumerate(rows)]
     for i, m in enumerate(rows):
         made.location, made.rotation_euler, made.scale = m.translation, m.to_euler("XYZ", made.rotation_euler), m.to_scale()

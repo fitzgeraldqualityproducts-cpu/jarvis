@@ -126,6 +126,8 @@ def meant(x, world, place):
         if me.get("holds") in LUGGAGE or me.get("holds") in SHEETS and not str(me.get("text") or "").strip():
             me["holds"] = None
         acts.append({"who": who, "do": "tap", "what": None, "to": who, "with": None, "ends": "", "text": "", "word": "", "aim": "point", "aims_at": "at " + whom})
+        if by[whom].get("holds") and by[whom]["holds"] not in SHEETS and re.search(rf"\bat (?:\w+ ){{0,3}}{re.escape(by[whom]['holds'])}\b", deed, re.I):
+            more["at_held"] = whom                                  # the finger goes to the thing and not to the face (cartoon 88, shot 1)
         if by[whom].get("holds") in ("paper", "notice") and re.search(rf"\bat (?:\w+ ){{0,2}}{SHEET}\b", deed, re.I):
             more["at_page"] = whom                                  # the finger goes to the page, and the page is turned to us (cartoon 77, shot 39)
     elif aims:
@@ -278,6 +280,8 @@ def point(S, a, t, end):
     """A straight arm at something nobody can touch from there: the ceiling, the wall at the back, the house over there."""
     who, how = a["who"], a["aims_at"]
     from builder import gestures
+    if how.startswith("at ") and how[3:] not in S.cast:             # they aren't in this picture: over there (cartoon 88, shot 1, stopped three times)
+        how = "there"
     if how.startswith("at "):
         return _point_at(S, a, t, end, how[3:])
     if how.startswith("thing "):

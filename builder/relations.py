@@ -849,7 +849,7 @@ def rise(S, a, t, end, place):
             S.hand(who, s, (0, _b(k * .34, -.16, .72)))
     path = [[0, 0, 0, 0]] if low == level else [[0, 0, 0, 0], [round(t + .1, 3), 0, 0, 0], [round(end - .15, 3), 0, 0, round(level - low, 3)]]
     thread = "screw" in to or "screw" in str((_recipe(to) or {}).get("about"))
-    S.decks.append({"path": path + [[S.n + .1, *path[-1][1:]]], "who": [who], "things": [to], **({} if thread else {"screw": [x + dx, y + dy + .02, low - .12]})})
+    S.decks.append({"path": path + [[S.n + .1, *path[-1][1:]]], "who": [who], "things": [to, *(k for k, q in S.objects.items() if k != to and any(e["do"] == "worn" and e.get("by") == who for e in q["events"]))], **({} if thread else {"screw": [x + dx, y + dy + .02, low - .12]})})
     S.floor[who] = level - .62 * S.h(who)
     if level >= most - .01 and low != level:
         S.shake, S.cast[who]["then"] = True, ["scared", round(end - .3, 2)]

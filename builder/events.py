@@ -16,7 +16,7 @@ INVITES = re.compile(r"\b(?:invit\w*|wav\w* (?:\w+ ){1,3}in|calls? (?:\w+ ){1,3}
 SAGS = re.compile(r"\b(?:floor\w*|floorboards?|boards?)\b[^.]*\b(?:sag\w*|bend\w*|crack\w*|creak\w*|groan\w*|give\w*|holding|hold|split\w*|tremble\w*|shak\w*)\b|\bcracks? (?:\w+ ){0,3}(?:in|across|through|around) the (?:floor|boards)\b", re.I)
 ARM_AROUND = re.compile(r"\barms? (?:\w+ ){0,2}(?:around|round|over) (?:\S+ ){1,2}(?:shoulders?|waist)\b|\bone arm (?:around|round)\b|\barm in arm\b|\barms? around (?:the|his|her|each) \w+\b(?! neck)", re.I)
 OUTWARD = re.compile(r"\b(?:out (?:of|into|onto|through|to) (?:the|your|his|her)|outside|onto the (?:street|porch|sidewalk|lawn)|(?:own|your) (?:\w+ )?(?:front )?door)\b", re.I)
-MARKS = ("small", "cracks", "clamped", "sniffs", "gazes_up", "tipped", "slides_off", "ear_on", "palms", "prone", "holds_to", "grabs_head", "gives_all", "kneels_up", "sweeps", "by_face", "looks_over", "roars", "overhead", "squeezed", "invited", "sags", "behind", "leans", "down", "bath", "doorstep", "street_clock", "phone_seen", "points_down", "climbs", "nods", "shakes", "eyes_shut", "shrugs", "comes", "walks_off", "flings", "prays", "gasps", "goes_home", "in_mouth", "walled", "locked", "banged", "cups", "backs", "bursts", "lifts", "shows_page", "winks", "hugs_wall", "dusty", "ceiling_sags", "calls", "buried", "chatters")
+MARKS = ("butts", "rams", "at_held", "small", "cracks", "clamped", "sniffs", "gazes_up", "tipped", "slides_off", "ear_on", "palms", "prone", "holds_to", "grabs_head", "gives_all", "kneels_up", "sweeps", "by_face", "looks_over", "roars", "overhead", "squeezed", "invited", "sags", "behind", "leans", "down", "bath", "doorstep", "street_clock", "phone_seen", "points_down", "climbs", "nods", "shakes", "eyes_shut", "shrugs", "comes", "walks_off", "flings", "prays", "gasps", "goes_home", "in_mouth", "walled", "locked", "banged", "cups", "backs", "bursts", "lifts", "shows_page", "winks", "hugs_wall", "dusty", "ceiling_sags", "calls", "buried", "chatters")
 PRESENTS = re.compile(r"\b(?:presents?|presenting|gestur\w*|shows? off|points? (?:at|to))\b", re.I)
 AT_ONCE = ("stomp", "jump")      # what the words tell by its name comes first in the shot, not after something else
 
@@ -85,7 +85,7 @@ def meant(x, was=None, then=None):
             acts.remove(a)                                          # not up the hoodie
             by[a["who"]]["holds"] = by[a["who"]]["holds"] or a["what"]
             more["behind"], more["hides"] = {a["who"]: a["what"]}, True
-        elif a["do"] in ("hug", "support") and a.get("to") in by and ARM_AROUND.search(text) and not re.search(r"\bhugs?\b|\bcan hardly\b|\bwounded\b|\blimp", said, re.I):
+        elif a["do"] in ("hug", "support") and a.get("to") in by and (ARM_AROUND.search(text) or acted.ONE_ARM.search(said)) and not re.search(r"\bhugs?\b(?!.*\bwith one arm\b)|\bcan hardly\b|\bwounded\b|\blimp", said, re.I):
             acts[acts.index(a)] = dict(a, do="hug", beside=True)
         elif a["do"] == "break through" and a.get("who") in by and _was_inside(a["who"], x, was, then):
             acts[acts.index(a)] = dict(a, out=True)
@@ -129,6 +129,8 @@ def acts(S, a, t, end, place):
         look_down(S, a, t, end)
     elif a.get("beside") and a.get("to") in S.cast and a["who"] in S.cast:
         arm_around(S, a, t, end)
+    elif a["do"] in ("break through", "drive through") and not a.get("what") and S.shot.get("rams") == a["who"] and a["who"] in S.cast and S.wall:
+        acted.rams(S, a, t, end, place)
     elif a.get("out") and a["who"] in S.cast and S.wall:
         break_out(S, a, t, end)
     else:
@@ -178,7 +180,7 @@ def arm_around(S, a, t, end):
     who, to = a["who"], a["to"]
     (x0, y0), (x1, _) = S.at(to), S.at(who)
     k = 1 if x1 >= x0 else -1                                       # which side the one with the arm stands on
-    y, gap = min(.1, y0), .5 * max(S.h(who), S.h(to), .9)
+    y, gap = min(.1, y0), .57 * max(S.h(who), S.h(to), .9)
     mid = max(-.55, min(.55, x0 + k * gap / 2))
     at, was = round(t + min(.55, (end - t) * .4), 3), mid + k * (gap / 2 + .3)
     S.go(to, [[0, mid - k * gap / 2, y, k * 12], [S.n, mid - k * gap / 2, y, k * 12]])

@@ -1494,3 +1494,56 @@ def test_who_showers_stands_in_the_tub_under_the_water():
     dry, = carry(shot("You won't shower,", [person("gus")], "shakes his head"), place="bathroom")
     o = drawn(x, "bathroom")
     assert o["shower"] == who(o, "gus")["at"][:2] and "shower" not in drawn(dry, "bathroom") and "shower" not in drawn(x, "living_room")
+
+
+def test_head_first_is_done_with_the_head_and_not_by_car():
+    hat = [shot("so you put it on,", [person("gus", "middle", holds="bucket")], "puts the bucket on his own head", acts=[{"who": "gus", "do": "put", "what": "bucket", "to": "gus"}])]
+    _, wall, top = carry(*hat, shot("Now you charge the wall like a bull,", [person("gus")], "drives the car through the wall", acts=[{"who": "gus", "do": "drive through", "what": "car", "to": "wall"}]),
+                         shot("so you headbutt the ceiling.", [person("gus", does="sit")], "headbutts the ceiling", acts=[{"who": "gus", "do": "rise", "to": "chair"}], things=[{"kind": "chair", "spot": "middle"}]))
+    o = drawn(wall, "living_room")
+    assert not any(q["kind"] == "car" for q in o["objects"]) and any(q["kind"] == "hole" for q in o["objects"]) and max(r[1] for r in who(o, "gus")["beats"]["lean"]) > 1
+    o = drawn(top, "living_room")
+    assert max(r[2] for r in who(o, "gus")["beats"]["dive"]) > .6 and not o.get("decks")
+
+
+def test_who_is_lifted_on_a_chair_keeps_the_hat_on():
+    _, up = carry(shot("so you put it on,", [person("gus", "middle", holds="bucket")], "puts the bucket on his own head", acts=[{"who": "gus", "do": "put", "what": "bucket", "to": "gus"}]),
+                  shot("and the chair rises to the ceiling.", [person("gus", does="sit")], "sits on the rising chair", acts=[{"who": "gus", "do": "rise", "to": "chair"}]))
+    assert "bucket" in drawn(up, "living_room")["decks"][0]["things"]
+
+
+def test_both_hands_put_it_on_and_shake_it():
+    a, b = carry(shot("your neighbor made it for you,", [person("gus", "left"), person("neighbor", "right", holds="bucket")], "puts the bucket on Gus's head with both hands", doer="neighbor", acts=[{"who": "neighbor", "do": "put", "what": "bucket", "to": "gus"}]),
+                 shot("you goddamn hat!", [person("gus")], "shakes the bucket on his head with both hands", acts=[{"who": "gus", "do": "rub", "to": "gus", "part": "head"}]))
+    n, g = who(drawn(a, "living_room"), "neighbor")["beats"], who(drawn(b, "living_room"), "gus")
+    assert all(any(r[1] and "w" in r[1] and r[1]["w"][2] > 1.6 for r in n[s]) for s in "RL") and len(g["beats"]["R"]) > 5 and len(g["beats"]["L"]) > 5 and g["reel"]
+
+
+def test_the_finger_goes_to_the_thing_that_is_held_up():
+    x, = carry(shot("That's a bucket,", [person("gus", "left"), person("neighbor", "middle", holds="bucket")], "points at the bucket with his outstretched arm"))
+    o = drawn(x, "living_room")
+    assert x["at_held"] == "neighbor" and any(r[1] and r[1].get("b", [0, 0, 0])[2] > 1.3 for s in "RL" for r in who(o, "neighbor")["beats"].get(s) or [])
+    alone = dict(x, cast=[c for c in x["cast"] if c["who"] == "gus"])
+    assert who(drawn(alone, "living_room"), "gus")["beats"]      # the other one isn't in this picture: no stop
+
+
+def test_the_house_falls_on_him_where_he_is():
+    from builder import acted
+    s = lambda place, *rows: {"place": place, "night": False, "shots": list(rows)}      # noqa: E731
+    fall = shot("and the whole house lands on you.", [person("gus")], "gets buried under the falling house", acts=[{"who": None, "do": "land on", "what": "boxes", "to": "gus"}])
+    got = acted.comes_down_here([s("living_room", shot("You run.", [person("gus")])), s("ruined house", fall, shot("You crawl out.", [person("gus")]))])
+    assert [len(q["shots"]) for q in got] == [2, 1]
+    assert [len(q["shots"]) for q in acted.comes_down_here([s("living_room", shot("You run.", [person("gus")])), s("street", fall, shot("You crawl out.", [person("gus")]))])] == [1, 2]
+
+
+def test_what_is_left_in_the_room_stands_clear_of_the_couch():
+    rows = carry(shot("The chair shoots you up,", [person("gus", does="sit")], acts=[{"who": "gus", "do": "rise", "to": "chair"}], things=[{"kind": "chair", "spot": "middle"}]), shot("and you wait.", [person("gus")]))
+    at = next(o for o in drawn(rows[1], "living_room")["objects"] if o["kind"] == "chair")["at"]
+    assert abs(at[0] + .15) > 1.2 or at[1] < .3
+
+
+def test_bareheaded_is_without_the_hat_from_the_start():
+    _, x = carry(shot("so you put it on,", [person("gus", "middle", holds="bucket")], "puts the bucket on his own head", acts=[{"who": "gus", "do": "put", "what": "bucket", "to": "gus"}]),
+                 shot("You crawl out bareheaded,", [person("gus", does="crawl")], "crawls out", acts=[{"who": "gus", "do": "tear off", "what": "bucket", "to": "gus"}]))
+    o = next((o for o in drawn(x, "living_room")["objects"] if o["kind"] == "bucket"), {"events": []})
+    assert not any(e["do"] in ("worn", "held") for e in o["events"])

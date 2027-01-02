@@ -138,6 +138,8 @@ def judge(shot, order, seen, acts):
         got = _best(things, kind)
         if kind == "pillow" and any(c.get("bed") for c in cast.values()):      # under his head
             continue
+        if any(o.get("broken") and o["kind"] == kind for o in order.get("objects") or []):      # it lies there in pieces
+            continue
         if got is None and (kind in _planned(order) or kind in action.FURNITURE.get(order.get("set"), {})):
             continue                                                # painted on, or part of the room: not measured. The couch he lay on "couldn't be seen" (scoreboard 5, cartoon 38, shots 38, 46 and 47)
         if got is None or got < .2:
