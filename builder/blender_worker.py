@@ -2608,12 +2608,12 @@ def living_room(shot):
             tube(.052, 2.25, (x - .22 + i * .088, 1.83, 1.45), mat("#f6d9c0", .9), bevel=0, seg=20)
     tube(.02, 4.7, (.5, 1.83, 2.6), mat("#c79a4a", .3, .9), rot=(0, math.pi / 2, 0), bevel=0)
     if "couch" not in (shot.get("without") or []):
-        couch((-.15, 1.1, 0))
+        couch((-.15, 1.1, 0))["solid"] = "couch"
     gone = shot.get("without") or []
     if "rug" not in gone:
         lathe([(.001, 0), (1.45, 0), (1.5, .012), (1.45, .024), (.001, .024)], (0, -.35, 0), mat("#f3dcc4", .95), smooth=0, seg=64)
     if "table" not in (shot.get("without") or []):
-        coffee_table((1.02, -.07, 0))
+        coffee_table((1.02, -.07, 0))["solid"] = "table"
     if "lamp" not in gone:
         lamp((-1.55, 1.0, 0), falls=shot.get("lamp_falls"))
     if "plant" not in gone:
@@ -4331,6 +4331,8 @@ def act_out(x, people, paths, n, leaf):
                     was = m.to_quaternion()
                     now_turn = was.slerp(turn, w)
                     m = Matrix.LocRotScale(q.hand[side].matrix_world.translation + now_turn @ (was.inverted() @ hold), now_turn, m.to_scale())
+                if e["do"] == "over" and e["t"] < t:                # turned round in the hands: the other side up
+                    m = m @ Matrix.Translation(core) @ Euler((math.pi * _smooth(min(1, (t - e["t"]) / e["secs"])), 0, 0)).to_matrix().to_4x4() @ Matrix.Translation(-core)
                 if e["do"] == "unfold":                             # a folded sheet comes open
                     m = m @ Matrix.Diagonal((.5 + .5 * _smooth(max(0, min(1, (t - e["t"]) / e["secs"]))), 1, .34 + .66 * _smooth(max(0, min(1, (t - e["t"]) / e["secs"]))), 1))
                 if e["do"] == "pour" and e["t"] <= t:
@@ -4965,6 +4967,18 @@ def leave(loose, n, throws):
     s.frame_set(1)
 
 
+SOLID = ("bed", "couch", "table", "dresser", "desk", "fridge", "nightstand")      # nobody walks or stands in these
+
+
+def _stuck_in(p, stands):
+    """{"bed": how far to come forward}: the big things whoever is on their feet has a foot in right now, seen from above."""
+    feet = [p.shin[k].matrix_world @ Vector((0, 0, -.3)) for k in ("L", "R")]
+    up = p.hips.matrix_world.translation.z
+    if min(q.z for q in feet) > .25 or up < .42 * p.root.matrix_world.to_scale().z or p.head.matrix_world.translation.z < up + .3:      # on top of it, lying or kneeling
+        return {}
+    return {kind: max(q.y for q in feet) - lo.y + .2 for kind, lo, hi in stands for q in feet if lo.x + .1 < q.x < hi.x - .1 and lo.y + .1 < q.y < hi.y - .1}
+
+
 def measure(shot, people):
     """What the camera really sees, without drawing anything: for everybody, how often the face is in the picture and free, and how
     much moves, how often what they hold is in front of the face ("held") and what hides it most ("over"), how often somebody else is in front of the mouth ("shut") and who ("by"), how often they have their back to us ("back"). "cut" = how often the edge of the
@@ -4977,12 +4991,18 @@ def measure(shot, people):
     spans = {who: [] for who in people}
     rows, faces = {}, {who: [] for who in people}                   # how far down the picture things and faces are (0 = top): the caption's line is chosen by them (words.py)
     last, over, front = {}, {who: [] for who in people}, {who: [] for who in people}
+    sitting = {c["who"] for c in shot.get("cast") or [] if {"seat", "ride"} & set(c.get("beats") or {}) or c.get("on") or c.get("lift") or c.get("bed")}
+    solid, stuck = [(o, o.get("solid") or str(o["jv"]).split(" ", 1)[-1]) for o in s.objects if o.get("solid") or str(o.get("jv", "")).startswith(("prop ", "thing ")) and str(o["jv"]).split(" ", 1)[-1] in SOLID], {}
     named = [o for o in s.objects if "jv" in o and not o["jv"].startswith("who ")]
     things = {o["jv"]: {"in": 0, "free": 0, "size": 0.0} for o in named}
     for k in marks:
         s.frame_set(k)
         dep, eye = bpy.context.evaluated_depsgraph_get(), cam.matrix_world.translation
+        stands = [(kind, *_bounds(o)) for o, kind in solid]
         for who, p in people.items():
+            for kind, far in (_stuck_in(p, stands) if who not in sitting else {}).items():
+                was = stuck.setdefault(who, {}).get(kind, (0, 0))
+                stuck[who][kind] = was[0] + 1 / len(marks), max(was[1], far)
             face, got = p.head.matrix_world @ Vector((0, -.2, .2)), seen[who]
             q = view(s, cam, face)
             inside = q.z > 0 and .04 < q.x < .96 and .1 < q.y < .97
@@ -5044,7 +5064,7 @@ def measure(shot, people):
             things[name]["free"] += free / len(marks)
     out = {who: {**{a: round(v, 3) for a, v in got.items()}, "span": [round(min(a for a, _, _ in spans[who]), 3), round(max(b for _, b, _ in spans[who]), 3)] if spans[who] else None,
                  "half": round(sum(h for _, _, h in spans[who]) / len(spans[who]), 3) if spans[who] else 0, "over": max(set(over[who]), key=over[who].count) if over[who] else "", "by": max(set(front[who]), key=front[who].count) if front[who] else "",
-                 **({"rows": [round(max(0, min(faces[who])), 3), round(min(1, max(faces[who])), 3)]} if faces[who] else {})} for who, got in seen.items()}
+                 **({"rows": [round(max(0, min(faces[who])), 3), round(min(1, max(faces[who])), 3)]} if faces[who] else {}), **({"stuck": {k: [round(a, 3), round(b, 3)] for k, (a, b) in stuck[who].items()}} if who in stuck else {})} for who, got in seen.items()}
     return {**out, "": {k: {**{a: round(v, 3) for a, v in r.items()}, **({"rows": [round(max(0, min(rows[k])), 3), round(min(1, max(rows[k])), 3)]} if rows.get(k) else {})} for k, r in things.items()}}
 
 

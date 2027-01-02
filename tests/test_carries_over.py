@@ -1,5 +1,5 @@
 """What the birthday cartoon (68) got wrong: held-up cakes, yells, steps back, piles that tip, memories that changed what came after, and a cake that went back on his head."""
-from builder import acted, action, perform, stage
+from builder import acted, action, basics, perform, stage
 from tests.test_meals import drawn, person, shot, thing
 
 DOOR = {"kind": "door", "spot": "wall", "size": 1.5}
@@ -1390,3 +1390,42 @@ def test_one_shot_in_another_room_without_anything_of_it_stays_where_they_are():
         rows = acted.one_place([at_bed("So you buy 480 pillows,"), scene("kitchen", say, []), at_bed("The boxes come.")])
         assert rows[1]["place"] == place, say
         assert place == "kitchen" or rows[1]["night"] and [t["kind"] for t in rows[1]["shots"][0]["things"]] == ["bed"]
+
+
+def test_who_sleeps_where_the_bed_stands_lies_in_it():
+    _, x = carry(shot("You drop your pillow on the bed,", [person("gus", "back", holds="pillow")], "drops the pillow on the bed", acts=[{"who": "gus", "do": "put", "what": "pillow", "to": "bed"}], things=[BED]),
+                 shot("and it's heaven,", [person("gus", "back", "sleep")], "lies down on the bed with closed eyes", things=[BED]))
+    o = drawn(x, "living_room")
+    g = who(o, "gus")
+    assert g["bed"] and not g.get("awake") and next(p for p in o["objects"] if p["kind"] == "pillow")["at"][0] < next(p for p in o["objects"] if p["kind"] == "bed")["at"][0] - .6 and o["camera"]["back"] < 4
+
+
+def test_half_a_step_back_is_taken_with_the_face_to_them():
+    assert action._faces((0, 0), (-.3, 0), 62) == 62
+    assert action._faces((0, 0), (-1.5, 0), 62) != 62 and action._faces((0, 0), (.3, 0), 62) == action._yaw((0, 0), (.3, 0))
+
+
+def test_wobbly_legs_are_no_zombie_arms():
+    for deed, does in (("staggers forward on wobbly legs", False), ("staggers with his arms out like a zombie", True)):
+        x, = carry(shot("you've slept zero seconds,", [person("gus", "middle", "zombie walk")], deed))
+        assert (who(drawn(x, "living_room"), "gus")["does"] == "zombie walk") == does, deed
+
+
+def test_the_pillow_is_turned_over_before_it_is_handed_back():
+    x, = carry(shot("turns it cold side up, hands it back to you.", [person("wife", "left", holds="pillow"), person("gus")], "turns the pillow over and hands it to him", acts=[{"who": "wife", "do": "give", "what": "pillow", "to": "gus"}], doer="wife"))
+    p = next(p for p in drawn(x, "living_room")["objects"] if p["kind"] == "pillow")
+    over = next(e for e in p["events"] if e["do"] == "over")
+    assert over["t"] + over["secs"] < next(e["t"] for e in p["events"] if e["do"] == "held" and e["by"] == "gus")
+
+
+def test_who_walks_through_the_bed_is_sent_around_it():
+    x = shot("when your wife walks in,", [person("wife", "right", "strut"), person("gus")], "walks into the room", things=[BED])
+    o = drawn(x, "living_room")
+    seen = {w: {"in": 1, "free": 1, "moves": 1, "size": .5, "held": 0, "cut": 0, "shut": 0, "back": 0, "over": "", "by": "", "span": None, "half": 1} for w in ("wife", "gus")}
+    seen["wife"]["stuck"] = {"bed": [.4, .7]}
+    text, bad, fix = next(r for r in basics.judge(x, o, dict(seen), []) if "through the bed" in r[0])
+    assert bad > .6 and fix == {"around": {"wife": [0, -.7]}}
+    was, now = who(o, "wife"), who(drawn(dict(x, fix=fix), "living_room"), "wife")
+    assert abs(was["at"][1] - now["at"][1] - .7) < .01
+    down = dict(x, cast=[dict(c, does="fall") for c in x["cast"]])
+    assert not any("through the bed" in r[0] for r in basics.judge(down, drawn(down, "living_room"), dict(seen), []))

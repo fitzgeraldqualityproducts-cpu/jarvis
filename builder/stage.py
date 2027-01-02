@@ -862,7 +862,7 @@ def order(shot, place, night, seconds, out, seed=0):
     acted.bedroom(made)
     if place == "living_room" and not made.get("wall"):
         _off_the_furniture(made)
-    return made
+    return basics.around(made, shot)
 
 
 def _at_the_counter(made, shot):

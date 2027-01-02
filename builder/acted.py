@@ -213,7 +213,10 @@ def meant(x, place=""):
         if body == "arms up":
             body = "cheer" if CHEERS.search(told(x)) else "arms up"
         me.update(does=body, next=None)
-    if me and (TO_KNEES.search(deed) and me["does"] == "kneel" or DOWN_AT.search(deed)):
+    if me and not mine and me["does"] == "zombie walk" and STAGGERS.search(deed) and not re.search(r"\b(?:zombie|arms? (?:\w+ )?out)", f"{deed} {x.get('say') or ''}", re.I):      # wobbly legs, and not the arms stretched out (cartoon 86, shot 16)
+        from builder import recorded
+        me.update(does="stagger" if recorded.on() else "stumble", next=None)
+    if me and (TO_KNEES.search(deed) and me["does"] == "kneel" or DOWN_AT.search(deed) or TURNS_OVER.search(f"{x.get('say') or ''}. {deed}")):
         more["small"] = me["who"]
     from builder import action
     m = HOLDS_TO.search(deed)
@@ -1812,13 +1815,27 @@ DOWN_AT = re.compile(r"\b(?:head (?:\w+ )?down|(?:stares?|looks?|gapes?|glares?|
 TO_KNEES = re.compile(r"\b(?:drops?|falls?|sinks?|collapses?|goes|slumps?|crashes) (?:down )?(?:to|on|onto) (?:his|her|both|your) (?:\w+ )?knees\b", re.I)
 
 
+STAGGERS = re.compile(r"\b(?:stagger|sway|wobbl|reel|totter)\w*", re.I)
+TURNS_OVER = re.compile(r"\b(?:turns?|flips?) (?:it|(?:the|his|her|your) (?:\w+ )?(\w+)) (?:\w+ side up|over|upside down|(?:on)?to (?:the|its) other side)\b", re.I)
+
+
 def small_moves(S, order, shot):
     """The small moves a shot is about, done big enough to be seen: down on the knees after a moment on the feet, the head down at what is in the hands, a finger from the bed at the clock with the clock in
     the picture, a head shaken at a thing and not at us (cartoon 86, shots 3, 4, 5, 13 and 22)."""
     from builder import action, aimed
+    bed, pillow, abed = S.objects.get("bed"), S.objects.get("pillow"), [c for c in S.cast.values() if c.get("bed")]
+    if bed and pillow and abed and not pillow["events"] and math.hypot(pillow["at"][0] - bed["at"][0], pillow["at"][1] - bed["at"][1]) < 1.1:      # at the head of the bed: his own stood on his belly (cartoon 86, shot 2)
+        pillow["at"], pillow["size"] = [round(bed["at"][0] - .74, 3), round(bed["at"][1] + .12, 3), .56], max(1.35, pillow.get("size") or 1)
+    if bed and len(S.cast) == 1 and abed and not S.cast[next(iter(S.cast))].get("awake") and [a["do"] for a in shot.get("action") or [] if not a.get("kept")] == ["lie"]:      # asleep: his face and the blanket, not the whole bed far away
+        x, y = bed["at"][:2]
+        S.see = [(x - 1.1, y, .5), (x + .25, y, .5), (x - .6, y, 1.35)]
     who = shot.get("doer") if shot.get("doer") in S.cast else next(iter(S.cast), None) if len(S.cast) == 1 else None
     if not who:
         return
+    m = TURNS_OVER.search(f"{shot.get('say') or ''}. {shot.get('deed') or ''}")
+    mine = next((o for o in S.objects.values() if m and o["kind"] not in ("paper", "notice") and (not m.group(1) or m.group(1).lower() in o["kind"]) and any(e["do"] == "held" and e.get("by") == who and e["t"] <= .05 for e in o["events"])), None)
+    if mine:                                                        # seen before it's handed on (cartoon 86, shot 20: the turned pillow is the joke, and nobody turned it)
+        mine["events"].append({"t": .12, "do": "over", "secs": round(max(.3, min(.6, S.n * .25)), 3)})
     c, deed, n = S.cast[who], str(shot.get("deed") or ""), S.n
     b = c.get("beats") or {}
     busy = any(a.get("who") == who and not a.get("kept") and a["do"] not in ("sit", "lie") for a in shot.get("action") or [])
@@ -1870,6 +1887,17 @@ def small_moves(S, order, shot):
         S.look(who, (0, [at["at"][0], at["at"][1] - .2, at["at"][2]]), (t, [sx + k * .7, sy - 1.3, .9]))
         S.beats(who)["lean"] = [[0, 0], [round(t * .6, 3), -.16], [round(n, 3), -.16]]
         S.see += [(at["at"][0] + k * .3, at["at"][1], at["at"][2] + .2)]
+
+
+def in_the_bed(x, acts, world, pose, place):
+    """Who sleeps where the bed stands lies in it, under the blanket with the face to us. He lay on his stomach halfway into the mattress with a hand out under the bed (cartoon 86, shot 2: Connor marked it)."""
+    bed = next((t for t in x["things"] if t["kind"] == "bed"), None) or (world.get("bed") if (world.get("bed") or {}).get("place") == place else None)
+    if not bed:
+        return
+    for c in x["cast"]:
+        who = c["who"]
+        if c["does"] == "sleep" and c["spot"] == bed["spot"] and not (c.get("next") or {}).get("does") and not any(who in (a.get("who"), a.get("to")) for a in acts) and (pose.get(who) or {}).get("to") in (None, "bed"):
+            acts.append({"who": who, "do": "lie", "what": None, "to": "bed", "with": None, "ends": "", "text": "", "word": ""})
 
 
 def bedroom(made):

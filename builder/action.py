@@ -763,6 +763,7 @@ def carry(scenes):
                 c = next((c for c in x["cast"] if c["does"] in ("sleep", "sit") and pose.get(c["who"], {}).get("to") != on and not any(c["who"] in (a.get("who"), a.get("to")) for a in acts)), None)
                 if c:
                     acts.append({"who": c["who"], "do": "lie" if on == "bathtub" and c["does"] == "sleep" else "sit", "what": None, "to": on, "with": None, "ends": "", "text": "", "word": ""})
+            acted.in_the_bed(x, acts, world, pose, place)
             if place == "living_room":
                 _on_the_couch(x, acts, pose, couched)
                 couched |= {who for who, p in pose.items() if p.get("to") == "couch"}
@@ -1480,6 +1481,12 @@ def _side(S, who, x):
     return -1 if S.at(who)[0] <= x else 1
 
 
+def _faces(a, to, turn):
+    """Where they face on the way: half a step back is taken backwards, with the face to what they do. She held the pillow out to the lamp first and turned her back to him (cartoon 86, shots 19 and 20)."""
+    yaw = _yaw(a, to)
+    return turn if math.hypot(a[0] - to[0], a[1] - to[1]) < .45 and abs((yaw - turn + 180) % 360 - 180) > 110 else yaw
+
+
 def _path(S, who, to, turn, t0, t1, far=.8):
     """Walks somebody to a place. On their first action they come from the side they're on, never from further than `far`."""
     c = S.cast[who]
@@ -1489,10 +1496,10 @@ def _path(S, who, to, turn, t0, t1, far=.8):
         d = math.hypot(dx, dy)
         k = min(1.0, far / d) if d > 0 else 0
         start = (to[0] + dx * k, to[1] + dy * k) if t1 - t0 > .15 else to
-        S.go(who, [[0, *start, _yaw(start, to) if math.hypot(start[0] - to[0], start[1] - to[1]) > .2 else turn]])
+        S.go(who, [[0, *start, _faces(start, to, turn) if math.hypot(start[0] - to[0], start[1] - to[1]) > .2 else turn]])
     a = S.at(who)
     if math.hypot(a[0] - to[0], a[1] - to[1]) > .12 and t1 > t0 + .05:
-        S.go(who, [[t0, *a, S.turn(who)], [t0 + min(.18, (t1 - t0) * .35), *[p + (q - p) * .08 for p, q in zip(a, to)], _yaw(a, to)], [t1, *to, turn]])
+        S.go(who, [[t0, *a, S.turn(who)], [t0 + min(.18, (t1 - t0) * .35), *[p + (q - p) * .08 for p, q in zip(a, to)], _faces(a, to, turn)], [t1, *to, turn]])
     else:
         S.go(who, [[max(t0, .01), *to, S.turn(who)], [max(t1, t0 + .1), *to, turn]])
 
@@ -3084,6 +3091,8 @@ def lie_in_bed(S, a, t, end, place):
     c.update(does="sleep", at=[round(base[0] - .06 * n, 3), round(base[1] + .3 * n, 3)], turn=0, bed=round(.42 + .36 * n, 2) if n else True)
     if not re.search(r"\b(?:asleep|sleep\w*|snor\w*|naps?|napping|dream\w*)\b", say) or re.search(r"\bbed\b.* for naps\b", say):
         c["awake"] = True
+    if re.search(r"\b(?:closed eyes|eyes (?:\w+ )?closed|eyes shut|shut eyes)\b", f"{S.shot.get('shows') or ''} {S.shot.get('deed') or ''}", re.I):
+        c.pop("awake", None)
     relations._rel(S, S.n * .6, who, "bed", "on", .5)
     x, y, z = base
     S.keys.append(((x - .8, y - .1, z + .68), S.n * .5))            # the face, never under the caption

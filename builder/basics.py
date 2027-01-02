@@ -18,7 +18,7 @@ import re
 
 from builder import action, stage
 
-FIXES = ("away", "bring", "gather", "lower", "near", "step", "lift", "slide", "back", "aside", "still", "front")
+FIXES = ("away", "bring", "gather", "lower", "near", "step", "lift", "slide", "back", "aside", "still", "front", "around")
 RIM, INNER = .58, .34           # whoever does it has their head further out than this (1 = the picture's edge), and where it is brought to
 SOMEBODYS_DOOR = re.compile(r"\b(?:(?:the|his|her) )?(?:old )?\w+'s (?=(?:\w+ )?(?:door|house|lawn|porch)\b)", re.I)      # she isn't there because it's her door
 NOT_ALONE = re.compile(r"\b(?:they (?:all|both)|them|both of|all (?:two|three|four)|each other|everybody|everyone|the others?|the two|together|(?:at|to|towards?|into|with|over|beside|behind|before|front of|facing) (?:him|her)|family|mom|mother|old lady|guests?|last guest)\b", re.I)
@@ -108,6 +108,11 @@ def judge(shot, order, seen, acts):
         if r["in"] < FEW and who in must and view not in ALONE:       # an action used to be allowed to leave the others out
             out.append((f"{who} has to be seen here and is out of the picture", .5, {"gather": True}))
             continue
+        # the wife came into the room right through the bed, and every check passed it (cartoon 86, shot 18: Connor saw it)
+        for kind, (long, far) in (r.get("stuck") or {}).items() if not {c.get("does"), (c.get("next") or [None])[0]} & {*stage.LYING, *stage.FLAT, "sit"} else ():      # who falls onto it isn't in the way of it
+            if any(who == a.get("who") and kind in (a.get("what"), a.get("to"), a.get("with")) for a in shot.get("action") or []):      # his hands are on it
+                continue
+            out.append((f"{who} goes right through the {kind}", .6 + .3 * long, {"around": {who: [0, -round(min(1.2, far), 3)]}}))
         gestures = {c.get("does"), (c.get("next") or [None])[0]}
         held = r.get("held", 0)
         if held > .5 and who not in on_face and gestures.isdisjoint(AT_FACE) and r["in"] >= FEW:
@@ -131,6 +136,8 @@ def judge(shot, order, seen, acts):
     burning = {t["kind"] for t in shot["things"] if t["kind"] != "fire" and t["spot"] in fires}      # brought nearer it was in his hands, and the flames stayed behind him (cartoon 72, shots 1 and 10)
     for kind in wants(shot) + ([t["kind"] for t in shot["things"][:1]] if view == "thing" and not does else []):
         got = _best(things, kind)
+        if kind == "pillow" and any(c.get("bed") for c in cast.values()):      # under his head
+            continue
         if got is None and (kind in _planned(order) or kind in action.FURNITURE.get(order.get("set"), {})):
             continue                                                # painted on, or part of the room: not measured. The couch he lay on "couldn't be seen" (scoreboard 5, cartoon 38, shots 38, 46 and 47)
         if got is None or got < .2:
@@ -307,6 +314,17 @@ def beside(props, cast, shot):
             p["beside_who"] = near["who"]
         elif small:
             p["size"] = max(1.7, p.get("size", 1))
+
+
+def around(made, shot):
+    """Whoever went through a bed or a couch goes the whole way in front of it."""
+    for who, (dx, dy) in ((shot.get("fix") or {}).get("around") or {}).items():
+        for c in made.get("cast") or []:
+            if c["who"] == who:
+                c["at"] = [round(c["at"][0] + dx, 3), round(c["at"][1] + dy, 3), *c["at"][2:]]
+                for r in (c.get("beats") or {}).get("root") or []:
+                    r[1], r[2] = round(r[1] + dx, 3), round(r[2] + dy, 3)
+    return made
 
 
 def stepped(cast, fix):
