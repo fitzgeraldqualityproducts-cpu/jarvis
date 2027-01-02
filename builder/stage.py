@@ -834,7 +834,7 @@ def _known_spots(shot, spots):
 
 
 def order(shot, place, night, seconds, out, seed=0):
-    from builder import hauling, having, meals, openhand, stays
+    from builder import acted, hauling, having, meals, openhand, stays
     made = meals.tables(_acted_order(shot, place, night, seconds, out, seed), shot)
     if shot.get("emptied"):                                         # everything was carried out of it (cartoon 60, shots 30 to 35)
         kept = {*((shot.get("must") or {}).get("things") or []), *(a.get("to") for a in shot.get("action") or [])}      # only what this picture is about still stands there (scoreboard 4, cartoon 38, shot 6: "will not leave her couch")
@@ -845,8 +845,9 @@ def order(shot, place, night, seconds, out, seed=0):
         made["dawn"] = True
         c = next((c for c in made["cast"] if c["who"] == shot.get("doer")), None) if shot.get("to_window") and not made.get("wall") else None
         if c and not c.get("beats"):                                # beside the window, half turned to it
-            c.update(at=[-.8, .1], turn=58, does="stand", looks=[[0, "camera"], [.3, [1.5, 3.0, 1.75]]])
-            made["camera"].update(shot="medium", on=[.15, .9, 1.45], angle=0, back=1.5)
+            low = bool(c.get("knelt") or "kneel" in (c["does"], c.get("was")))      # on his knees all night, and he stood up for it with his back to us (cartoon 86, shot 15)
+            c.update(at=[-.8, .1], turn=50, does="kneel" if low else "stand", looks=[[0, "camera"], [.3, [2.2, 1.3, 1.9]]])
+            made["camera"].update(shot="medium", on=[.15, .9, 1.25 if low else 1.45], angle=0, back=1.8 if low else 1.5)
     _at_the_counter(made, shot)
     if shot.get("road_cone"):
         made["road_cone"] = True
@@ -858,6 +859,7 @@ def order(shot, place, night, seconds, out, seed=0):
     having.framed(made, shot)
     openhand.calls(made, shot)
     basics.aside(made, shot)
+    acted.bedroom(made)
     if place == "living_room" and not made.get("wall"):
         _off_the_furniture(made)
     return made

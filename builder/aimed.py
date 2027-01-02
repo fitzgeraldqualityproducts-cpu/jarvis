@@ -167,9 +167,9 @@ def meant(x, world, place):
         me["eyes_shut"] = more["eyes_shut"] = True
     if NODS.search(f"{say} {deed}") and "nod" in (me["does"], (me.get("next") or {}).get("does")) and all((a.get("kept") or a["do"] == "peek out") and a.get("who") != who for a in acts) and not any(c["does"] in ("walk", "run") for c in cast):
         more["nods"] = who
-    if SHAKES.search(deed) and me["does"] in ("shake head", "refuse") and not re.search(r"\barms\b", deed, re.I) and all(a.get("kept") for a in acts) and not any(c["does"] in ("walk", "run") for c in cast):
+    if SHAKES.search(deed) and ("shake head" in (me["does"], (me.get("next") or {}).get("does")) or "refuse" in (me["does"], (me.get("next") or {}).get("does"))) and not re.search(r"\barms\b", deed, re.I) and all(a.get("kept") or a["do"] in ("sit", "lie") for a in acts) and not any(c["does"] in ("walk", "run") for c in cast):
         more["shakes"] = who
-        me["does"] = "shake head"                                   # both palms say no as well, and nothing is told about crossed arms
+        me.update(does="shake head", next=None)                     # both palms say no as well, and nothing is told about crossed arms
     if not more and cast == x["cast"] and acts == (x.get("action") or []):
         return x
     return dict(x, cast=cast, **more, **({"action": acts} if acts or "action" in x else {}))
