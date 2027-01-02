@@ -2630,6 +2630,131 @@ def runs_to_the_door(S, order, shot):
         S.see += [(x + k * 1.6, .1, 1.75 * S.h(who)), (x + k * 1.3, .1, .05)]
 
 
+# ------------------------------------------------------------------------------------------ one thing in another, and one look of it at a time
+SHUTS = r"(?:shut|clos|lock|trap|stuff|cram|slam|zip|seal|jam)\w*"
+STAYS_PUT = {"table", "couch", "bed", "door", "window", "wall", "fridge", "tree", "house", "tv", "stool", "chair", "sign", "box", "parcel", "car", "truck"}      # those have rules of their own
+
+
+def one_look(x, world, place):
+    """The suitcase that hops is the suitcase he shut: learned as a drawing of its own, it stood next to the plain one for the rest of cartoon 97. Whichever this shot is planned with takes the other's place."""
+    from builder import relations, stage
+    if re.search(r"\b(?:another|other|second|two|new|both) (?:\w+ )?\w+\b", str(x.get("say") or ""), re.I):
+        return x
+    used = {n for n in (*(t["kind"] for t in x["things"]), *(a.get(k) for a in x.get("action") or [] for k in ("what", "to"))) if n}
+    for look in [k for k in {*used, *world} if " " in str(k) and k in stage.learned("thing")]:
+        plain = look.split()[-1]
+        if plain in STAYS_PUT or relations.worn_on(look) or relations.worn_on(plain):
+            continue
+        if look in used and plain in used:                          # both in one shot: the special one is meant
+            x = dict(x, things=[t for t in x["things"] if t["kind"] != plain or not any(q["kind"] == look for q in x["things"])],
+                     **({"action": [{**a, **{k: look for k in ("what", "to") if a.get(k) == plain}} for a in x["action"]]} if x.get("action") else {}))
+            x["things"] = [dict(t, kind=look) if t["kind"] == plain else t for t in x["things"]]
+        here, other = (look, plain) if look in used else (plain, look) if plain in used else (look, plain)
+        was = world.get(other)
+        if was and was["place"] == place:
+            world.pop(other)
+            if here not in world:
+                world[here] = dict(was, kind=here, size=1.0 if here == look else was["size"])
+    return x
+
+
+def shut_in(x, world, place, shut):
+    """What is shut up in something is seen going in, and is out of the room from then on. "You trap it under the lid of a big old suitcase": the clock stood on the table till the end, beside "what clock?" (cartoon 97,
+    shots 8 to 19). shut = {thing: what it's in}, kept from shot to shot."""
+    text = f"{x.get('full') or x.get('deed') or ''}. {x.get('shows') or ''}. {x.get('deed') or ''}"
+    acts = x.get("action") or []
+    for k in [k for k in shut if k in world]:
+        world.pop(k)
+    for k in list(shut):
+        name = re.escape(k.split()[-1])
+        if any(k in (a.get("what"), a.get("to")) for a in acts) or any(c.get("holds") == k for c in x["cast"]) or re.search(rf"\b(?:tak|pull|lift|get|jump|fall|roll|fl)\w* (?:\w+ ){{0,4}}{name}\b.{{0,20}}\bout\b|\b{name} (?:\w+ ){{0,3}}(?:out of|falls out|jumps out)", text, re.I):
+            shut.pop(k)
+        elif any(t["kind"] == k for t in x["things"]):
+            x = dict(x, things=[t for t in x["things"] if t["kind"] != k])
+    going = {}
+    for k, w in world.items():
+        name = re.escape(k.split()[-1])
+        if k in shut or k in STAYS_PUT or w["place"] != place or not re.search(rf"\b{SHUTS} (?:the |a |his |her |your |that )?(?:\w+ ){{0,2}}{name} (?:up |away )?(?:inside|in|into|under)\b|\b{name} (?:is )?(?:already |still |now |safely )*(?:shut |locked |trapped )?inside\b", text, re.I):
+            continue
+        to = next((a.get("to") for a in acts if a.get("to") not in (None, k, *stage_people()) and a["to"] not in ("table", "couch", "bed", "door")), None)
+        if to:
+            going[k] = to
+    if going:
+        shut.update(going)
+        x = dict(x, goes_in={k: to for k, to in going.items()}, things=[t for t in x["things"] if t["kind"] not in going])
+    return x
+
+
+def stage_people():
+    from builder import stage
+    return stage._people()
+
+
+def goes_in(S, shot):
+    """It is in the hand at first, and the hand that comes down on the lid takes it in."""
+    from builder import action
+    for kind, to in (shot.get("goes_in") or {}).items():
+        o, c = S.objects.get(kind), S.objects.get(to)
+        who = next((a["who"] for a in shot.get("action") or [] if a.get("to") == to and a.get("who") in S.cast and not a.get("kept")), None)
+        if not o or not c:
+            continue
+        high, mine = action.size(to)[2] * c["size"], action.size(kind)
+        spot = [c["at"][0], c["at"][1] + .02, round(c["at"][2] + max(.02, (high - mine[2] * o["size"]) / 2) + (mine[2] * o["size"] / 2 if mine[3] == 0 else 0), 3)]
+        b = S.beats(who) if who else {}
+        row = [r for r in b.get("R") or [] if r[1] and "w" in r[1]]
+        if not row:
+            o["events"], o["at"] = [], spot
+            continue
+        o["size"] = round(min(o["size"], .8 * high / mine[2], .9 * action.size(to)[0] * c["size"] / mine[0]), 3)
+        t, rest = row[0][0], action._grip(S, who, kind, "R")
+        extra = dict(rest[1])
+        start = next((r[0] for r in b["R"] if r[1] is None), 0)
+        top, late = c["at"][2] + high, round(min(t + .35, (t + S.n) / 2), 3)
+        over = lambda z: {"w": [round(c["at"][0] - .08, 3), round(c["at"][1] - .12, 3), round(top + z, 3)]}      # held up over it, and down      # noqa: E731
+        tall = mine[2] * o["size"]
+        b["R"] = [[0, action._b(*rest[2]["R"])], [start, action._b(*rest[2]["R"])], [t, over(.1 + tall)], [round(t + .15, 3), over(.1 + tall)], [late, over(.0)], *(r for r in b["R"] if r[0] > late)]
+        o["events"] = []
+        S.event(kind, 0, "held", by=who, hand="R", **extra)
+        above = [spot[0], spot[1], round(top + .06 + (tall / 2 if mine[3] == 0 else 0), 3)]      # its face to us while it goes in
+        for i in range(9):
+            q = i / 8
+            S.event(kind, t if not i else t + .15 + (late - t - .15) * q, "rest", at=[spot[0], spot[1], round(above[2] + (spot[2] - above[2]) * q, 3)], rot=[0, 0, 0])
+        S.see += [(c["at"][0] + k * action.size(to)[0] * c["size"] / 2, c["at"][1], .05) for k in (-1, 1)]
+
+
+WALKS_TO = re.compile(r"\b(?:sleepwalk|walk|shuffl|creep|march|stomp|stagger|stumbl|tiptoe|sneak)\w* (?:\w+ ){0,2}towards? (?:the|his|her|your|that) (?:\w+ ){0,3}?(\w+)", re.I)
+
+
+def minded(S):
+    """What nobody touches and this shot is still about: looked at on purpose, or walked up to. The suitcase that hops at him was moved out of the way, half out of the picture (cartoon 97, shots 9 to 13)."""
+    m = WALKS_TO.search(S.shot.get("deed") or "")
+    return {c["at_thing"] for c in S.shot.get("cast") or [] if c.get("at_thing")} | {k for k in S.objects if m and k.split()[-1] == m.group(1).lower()}
+
+
+def walks_up_to(S, order, shot):
+    """Towards the thing it says, and not past the camera: he sleepwalked away from the suitcase he was about to fall on (cartoon 97, shot 13)."""
+    m = WALKS_TO.search(shot.get("deed") or "")
+    who = shot.get("doer") if shot.get("doer") in S.cast else next(iter(S.cast), None)
+    c = S.cast.get(who)
+    if not m or not c or not ("walk" in c["does"] or c["does"] in ("sneak", "shuffle", "strut")) or {"root", "seat", "ride"} & set(c.get("beats") or {}) or c.get("shift") or any(a.get("who") == who and not a.get("kept") for a in shot.get("action") or []):
+        return
+    o = next((o for o in [*S.objects.values(), *order["props"]] if o["kind"].split()[-1] == m.group(1).lower() and o["at"][2] < .2 and o["at"][1] < .9), None)
+    if not o:
+        return
+    from builder import action
+    (ox, oy), wide = o["at"][:2], action.size(o["kind"])[0] * o.get("size", 1) / 2
+    k = -1 if S.at(who)[0] <= ox + .2 else 1                         # the side he comes from
+    ox = o["at"][0] = -k * .45
+    far, near, y = ox + k * (wide + 1.5), ox + k * (wide + .55), round(oy + .05, 3)
+    zombie = "zombie" in c["does"] or re.search(r"\bsleepwalk|arms? (?:\w+ )?(?:stretched )?out\b", f"{shot.get('deed') or ''} {shot.get('say') or ''}", re.I)
+    S.go(who, [[0, far, y, -k * 62], [round(S.n * .8, 3), near, y, -k * 62], [S.n, near, y, -k * 62]])
+    if zombie and not c.get("holds"):
+        for s, q in (("R", -1), ("L", 1)):
+            S.hand(who, s, *((t, action._b(q * .17, -.62, z)) for t, z in ((0, 1.36), (S.n * .25, 1.3), (S.n * .5, 1.38), (S.n * .75, 1.3), (S.n, 1.36))))
+    S.look(who, (0, [ox, oy, .8]))
+    S.see += [(far, y, 1.8 * S.h(who)), (ox - k * wide, oy, .05), (ox - k * wide, oy, action.size(o["kind"])[2] * o.get("size", 1))]
+
+
 BED_SIZE = 1.15
 
 

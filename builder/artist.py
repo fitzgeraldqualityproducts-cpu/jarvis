@@ -16,6 +16,7 @@ import json
 import math
 import re
 import time
+import unicodedata
 from contextlib import contextmanager
 
 from builder import ask, blender, data_dir, db, moves, options, stock
@@ -134,7 +135,7 @@ def on():
 
 
 def bare(name):
-    return " ".join(re.sub(r"[^a-z0-9 ]", " ", str(name or "").lower()).split())[:24].strip()
+    return " ".join(re.sub(r"[^a-z0-9 ]", " ", "".join(q for q in unicodedata.normalize("NFKD", str(name or "").lower()) if not unicodedata.combining(q))).split())[:24].strip()
 
 
 def _rows(kind, states):

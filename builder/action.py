@@ -709,6 +709,7 @@ def carry(scenes):
     couched = set()                                                 # who has sat on the couch in this story
     packed = {}                                                    # who is in the boxes up to the neck, and where
     bent, snug, fat = {}, set(), set()                              # who can't stand upright any more, and who is wound up so tight that the arms are in it
+    shut = {}                                                       # what was shut up in something: it isn't in the room any more
     crashed, lying = {}, {}                                         # place: what sticks in its wall; who: (place, what they lie under), for when the story comes back to them
     said = " ".join(x.get("say") or "" for s in scenes for x in s["shots"])
     if re.search(r"\bwater\b", said, re.I) and not re.search(r"\bwine\b", said, re.I):      # what is in a glass
@@ -735,7 +736,7 @@ def carry(scenes):
             x = _which_door(world, doors, x, place)
             relations.now_on(world, x.get("tv"))
             labels.back_on(x, world, place)
-            x = relations.one_box(relations.one_of_each(relations.dressed(x, wears), world), world)
+            x = acted.shut_in(acted.one_look(relations.one_box(relations.one_of_each(relations.dressed(x, wears), world), world), world, place), world, place, shut)
             wound = {*wears, *(a["to"] for a in x.get("action") or [] if a["do"] == "wrap")}
             if (x.get("doer") or "gus") in wound and acted.PADDED.search(f"{x.get('say') or ''} {x.get('shows') or ''}"):
                 fat.add(x.get("doer") or "gus")
@@ -1850,6 +1851,9 @@ def direct(order, shot, seconds, spots, place):
     having.out_of_bath(S, shot)
     gestures.door_falls(S, acts)
     gestures.lean_close(S, shot)
+    acted.goes_in(S, shot)
+    acted.walks_up_to(S, order, shot)
+    gestures.looked_at(S, order, shot)
     gestures.ear_to_it(S, order, shot)
     events.behind_back(S, shot)
     events.held_high(S, shot)
@@ -2034,12 +2038,14 @@ def _crowd_place(S, order, shot, acts):
 
 def _apart(S, doing):
     """Nobody else stands where the action is."""
+    from builder import acted
     used = {n for a in S.shot.get("action") or [] for n in (a.get("what"), a.get("to"), a.get("with"))}
     table = S.objects.get("table")
     if table and "table" not in used and not table["events"] and table["at"][1] < .6 and any(abs(c["at"][0] - table["at"][0]) < .75 and abs(c["at"][1] - table["at"][1]) < .6 for c in S.cast.values()):
         _back(S, table, .85)                                        # nobody stands in a table, and nobody is pushed onto somebody else because of it (cartoon 48, shots 9 and 40)
+    minded = acted.minded(S)
     for o in S.objects.values():                                    # a big thing nobody uses now is further back
-        if o["kind"] not in WALLED and not o["events"] and not o.get("taped") and o["at"][2] < .1 and size(o["kind"])[2] > .5 and o["kind"] != "stool" and o["kind"] not in {n for a in S.shot.get("action") or [] for n in (a.get("what"), a.get("to"), a.get("with"))}:
+        if o["kind"] not in WALLED and o["kind"] not in minded and not o["events"] and not o.get("taped") and o["at"][2] < .1 and size(o["kind"])[2] > .5 and o["kind"] != "stool" and o["kind"] not in {n for a in S.shot.get("action") or [] for n in (a.get("what"), a.get("to"), a.get("with"))}:
             _back(S, o, .85)
     for o in S.objects.values():                                    # a learned heap is as deep as it is high, whatever its default size says: they stood in it up to the hips (scoreboard 3, cartoon 38, shots 23 and 25)
         if o["kind"].endswith((" pile", " heap", " mountain")) and not o["events"] and not o.get("over") and o["at"][2] < .1 and not any(a["do"] == "land on" and a.get("what") == o["kind"] for a in S.shot.get("action") or []):
@@ -2069,6 +2075,10 @@ def _apart(S, doing):
 def _back(S, o, y):
     """A thing goes further back, and what stands on it goes with it: a stack of boxes hung in the air and in Gus's hips (cartoon 48, shot 12)."""
     was, half = o["at"][1], [v * o["size"] / 2 for v in size(o["kind"])[:2]]
+    couch = FURNITURE["living_room"]["couch"] if S.place == "living_room" and not (S.wall or {}).get("kind") in ("door", "wall") else None
+    sat = "couch" in S.objects or any("couch" in (a.get("to"), a.get("what")) for a in S.shot.get("action") or []) or any((c.get("beats") or {}).get("seat") for c in S.cast.values())
+    if couch and not sat and y > .6 and o["kind"] != "table" and size(o["kind"])[2] * o["size"] <= 1 and half[0] <= .55 and abs(o["at"][0] - couch[0]) < size("couch")[0] / 2 + half[0]:      # before the couch, and not in it: the suitcase he shut the clock in was gone for the last four shots (cartoon 97)
+        y = min(y, round(couch[1] - size("couch")[1] / 2 - half[1] - .02, 3))
     o["at"][1] = round(max(was, y), 3)
     for q in S.objects.values():
         if q is not o and q["at"][2] > .1 and not q["events"] and abs(q["at"][0] - o["at"][0]) < half[0] and abs(q["at"][1] - was) < half[1]:

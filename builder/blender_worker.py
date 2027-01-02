@@ -2568,7 +2568,7 @@ def hallway(shot, spec):
     else:
         (OWN_PLACES.get(place) or SETS[place])(shot)
         light("AREA", (.4, -3.2, 2.9), 120 if shot.get("night", True) else 40, "#fff0d8", 1.8, (0, .9, 1.1))
-    leaf = front_wall(spec["kind"], spec.get("x", 0), color, inner=spec.get("inner"), room=spec.get("room"), behind="#9fd4ef" if spec.get("bright") else "#3a3348" if spec["kind"] != "window" or not floor else "#1d2a55" if shot.get("night") else "#a9d8f2")
+    leaf = front_wall(spec["kind"], spec.get("x", 0), color, inner=spec.get("inner"), room=spec.get("room"), behind=("#31467f" if shot.get("night") else "#9fd4ef") if spec.get("bright") else "#3a3348" if spec["kind"] != "window" or not floor else "#1d2a55" if shot.get("night") else "#a9d8f2")
     if spec["kind"] != "wall" and floor:                            # a picture, so it isn't a bare wall
         side = -1 if spec.get("x", 0) > .2 else 1
         box((.4, .03, .5), (spec.get("x", 0) + side * 1.02, WALL_Y - .02, 1.75), mat("#2c2a2a", .5), bevel=.01), box((.32, .035, .42), (spec.get("x", 0) + side * 1.02, WALL_Y - .022, 1.75), mat("#ef7f5a", .8), bevel=0)
