@@ -1755,3 +1755,59 @@ def test_a_night_in_the_words_is_dark_in_the_test_picture():
     got = jokes.shots([m("You walk over,", "living_room"), m("out into the freezing night!", "street"), m("You say good night,", "living_room")])
     assert [got[i]["night"] for i in (1, 2)] == [False, True]
     assert not jokes.NIGHT.search("You say good night, and hit the night stand") and jokes.NIGHT.search("You sneak out at midnight")
+
+
+def in_the_suitcase():
+    """Cartoon 97: the clock on the table is shut in the suitcase, which then hops about."""
+    with_, clock = [person("gus", "left"), person("wife", "right")], a_thing("clock", "table")
+    return night("living_room", shot("She puts a clock on the table", with_, "puts the clock on the table", acts=[{"who": "wife", "do": "put", "what": "clock", "to": "table"}], things=[clock]),
+                 dict(shot("you trap it under the lid of a big old suitcase", [person("gus", "left")], "leans on the suitcase lid with both hands", "both his hands on top of the suitcase lid", acts=[{"who": "gus", "do": "lean on", "to": "suitcase"}], things=[a_thing("suitcase", "front", 1.3)]),
+                      full="Gus leans on the lid of the big old suitcase with his whole weight, shutting the ringing clock inside"),
+                 shot("so you sleepwalk, arms out", [person("gus", "left", "zombie walk")], "sleepwalks towards the suitcase with both arms stretched out in front"),
+                 shot("What clock?", with_, "shrugs", things=[clock]))
+
+
+def test_what_is_shut_up_in_something_goes_in_and_is_gone_from_the_room():
+    got = in_the_suitcase()
+    assert got[1]["goes_in"] == {"clock": "suitcase"}
+    o = drawn(got[1], "living_room")
+    clock, case = (next(q for q in o["objects"] if q["kind"] == k) for k in ("clock", "suitcase"))
+    first, last = clock["events"][0], clock["events"][-1]
+    assert first["do"] == "held" and last["do"] == "rest" and last["at"][0] == case["at"][0] and last["at"][2] < action.size("suitcase")[2] * case["size"]
+    for x in got[2:]:
+        o = drawn(x, "living_room")
+        assert "clock" not in [q["kind"] for q in [*o["objects"], *o["props"]]]
+    assert next(q for q in o["objects"] if q["kind"] == "suitcase")["at"][1] < .6      # before the couch, not in it
+
+
+def test_it_is_back_when_somebody_takes_it_out():
+    world, shut = {}, {"clock": "suitcase"}
+    x = shot("you pull the clock out of it", [person("gus", holds="clock")], "pulls the clock out of the suitcase", things=[a_thing("clock")])
+    assert acted.shut_in(x, world, "living_room", shut)["things"] and not shut
+
+
+def test_who_walks_up_to_a_thing_ends_beside_it_and_it_is_in_the_picture():
+    o = drawn(in_the_suitcase()[2], "living_room")
+    case, g = next(q for q in o["objects"] if q["kind"] == "suitcase"), who(o, "gus")["beats"]
+    way = [abs(r[1] - case["at"][0]) for r in g["root"]]
+    assert way[0] > way[-1] + .5 and .3 < way[-1] < 1.1 and abs(case["at"][0]) < .6
+    assert all(r[1]["b"][1] < -.5 for s in "RL" for r in g[s])       # both arms out in front
+
+
+def test_a_learned_look_of_a_thing_takes_its_place(monkeypatch):
+    known = {"hopping suitcase": {"box": (1, .3, .9)}}
+    monkeypatch.setattr(stage, "learned", lambda kind: known if kind == "thing" else {})
+    was = {"kind": "suitcase", "place": "living_room", "spot": "front", "size": 1.3, "state": "whole"}
+    world = {"suitcase": dict(was)}
+    x = acted.one_look(shot("it hops at you", [person("gus")], "backs off", things=[a_thing("hopping suitcase", "front"), a_thing("suitcase", "front")]), world, "living_room")
+    assert list(world) == ["hopping suitcase"] and {t["kind"] for t in x["things"]} == {"hopping suitcase"}
+    acted.one_look(shot("you fall on it", [person("gus")], "falls", acts=[{"who": "gus", "do": "push", "to": "suitcase"}]), world, "living_room")
+    assert list(world) == ["suitcase"] and world["suitcase"]["spot"] == "front"
+    world = {"suitcase": dict(was)}
+    acted.one_look(shot("there's another suitcase", [person("gus")], "looks", things=[a_thing("hopping suitcase")]), world, "living_room")
+    assert list(world) == ["suitcase"]
+
+
+def test_letters_with_marks_keep_their_letter():
+    from builder import artist
+    assert artist.bare("Giant Pi\u00f1ata!") == "giant pinata"

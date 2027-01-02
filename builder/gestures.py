@@ -489,6 +489,15 @@ def ear_to_it(S, order, shot):
         return
 
 
+def looked_at(S, order, shot):
+    """What somebody looks at on purpose is in the picture: the suitcase that boomed like a drum was a corner at its edge (cartoon 97, shots 9 and 10)."""
+    for c in shot.get("cast") or []:
+        o = next((o for o in [*S.objects.values(), *order["props"]] if o["kind"] == c.get("at_thing")), None)
+        if o and not o.get("events") and abs(o["at"][0]) < 1.2 and -1.2 < o["at"][1] < .7:
+            w = .5 * action.size(o["kind"])[0] * (o.get("size") or 1)
+            S.see += [(o["at"][0] + k * w, o["at"][1], .05) for k in (-1, 1)]
+
+
 def lean_close(S, shot):
     """Bent forward to the other's ear, a hand beside the mouth when it's a whisper."""
     for who, whispers in (shot.get("leans") or {}).items():
