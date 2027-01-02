@@ -50,6 +50,8 @@ For each beat:
 - "does": out of "full", the ONE act that has to be seen for the words to be true, with one verb: the body part, the movement and the thing ("turns the dial of the thermostat up with his hand"; "shivers with hunched shoulders"; "drags the mailman
   outside by the sleeve"). No second act joined on with "and", "then" or "while": getting there, bending down and what the other arm holds belong to "start" or "others", and the face belongs to "feels" and "end". Never a state ("is cold"), a topic or a place.
   When the words themselves say what this person does ("who yawns", "kicks the door"), "does" is that very act with that verb, not another gesture you find fitting.
+  When the words only think or complain about a thing ("now it's warm, and you don't sleep on warm"), "does" is what the body does WITH that thing for that reason (shoves the pillow away with one hand), never only a head or a look
+  (shakes his head, tips his head back, looks around, turns his head): such a beat shows nothing, and two of them in a row are the same picture twice. A look is right only where the words are about seeing something.
   Only what the words say really happens, and never the opposite: "nobody shut the door" isn't somebody shutting it. For talk: what the speaker visibly does while the words are said, never just standing
   Somebody with both arms around a thing (hugging a suitcase, carrying a box) has no hand free: an act of theirs that needs a hand is told with the thing put down in "start", or is an act of the head, the face or the feet
 - "object": the thing it's done with or to, or empty. "place": where it is, one of the places. "feels": {{"person": "one mood"}}
@@ -254,22 +256,23 @@ def _split():
     return "A beat with more than about nine words, or in which something changes that one picture can't show, gets two shots"
 
 
-ONE_SHOT = 12                   # words: in a short cartoon a beat up to this long is one picture
+ONE_SHOT = 15                   # words: in a short cartoon a beat up to this long is one picture (twelve at first; in cartoon 86 two beats of 14 and 15 words then showed the same head move in two shots)
 
 
 def fewer(script, sheet):
-    """The script of a SHORT cartoon with one shot for a beat of up to twelve words (it has to be beats.into()'s already). Cartoon 83: the beat sheet kept to its 21 beats, and the planner cut three of
+    """The script of a SHORT cartoon with one shot for a beat of up to ONE_SHOT words (it has to be beats.into()'s already). Cartoon 83: the beat sheet kept to its 21 beats, and the planner cut three of
     them into two and three shots of 3 to 7 words with the same deed: 24 shots, the same shrug three times. Of two such shots the one with the action stays, and says both lines."""
     from builder import simple
     if not sheet or not simple.short():
         return script
     words = lambda x: len(x["say"].split())      # noqa: E731
     acts = lambda x: any(not a.get("kept") for a in x.get("action") or [])      # noqa: E731
+    did = lambda x: sorted((a.get("who"), a.get("do"), a.get("what"), a.get("to")) for a in x.get("action") or [] if not a.get("kept"))      # noqa: E731
     for s in script["scenes"]:
         out = []
         for x in s["shots"]:
             last = out[-1] if out else None
-            if last and x.get("beat") and last.get("beat") == x.get("beat") and words(last) + words(x) <= ONE_SHOT and not (acts(last) and acts(x)):
+            if last and x.get("beat") and last.get("beat") == x.get("beat") and words(last) + words(x) <= ONE_SHOT and not (acts(last) and acts(x) and did(last) != did(x)):      # the same act going on (still sitting on the bed) is one
                 keep = x if acts(x) or not acts(last) and words(x) > words(last) else last
                 out[-1] = dict(keep, say=f"{last['say']} {x['say']}", sounds=[*(last.get("sounds") or []), *(x.get("sounds") or [])])
             else:
