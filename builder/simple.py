@@ -206,7 +206,7 @@ def _short_note(plan):
                 "by itself, so of the three steps at most two need hands on the thing at all. " + SOLID + " When the idea is about something solid, the storyline stays with it: it doesn't turn "
                 "a candle into a flood.\n")
     return (f"A SHORT CARTOON (the owner's pick; it beats the shape above where they differ): the length given is all there is, about {secs} seconds. The problem is there in the first sentence, three "
-            f"steps at most make it worse, then the ending. Every sentence is something a viewer sees happen; nothing is explained, recalled or said twice. It will be about {shots()} pictures, each "
+            f"steps at most make it worse, then the ending. Every sentence is something a viewer sees happen; nothing is explained, recalled or said twice. One clause, one thing done: never a run of quick acts in one breath (\"your alarm rings, you swap, lie down, it rings again\" is four pictures in three seconds, and none is seen). It will be about {shots()} pictures, each "
             f"on screen for two or three seconds, so the story holds about {shots()} things to see and no more: ONE new thing to see in a sentence, told in about {SHOT_WORDS} words or more. Not a "
             "new action every three or four words (\"you tip it up, the puddle takes your feet, the couch flattens you\" is three pictures in fourteen words; tell one of them, and how it feels). "
             "Shouts and blurts ride on the picture before them; they don't get one of their own.\n")
