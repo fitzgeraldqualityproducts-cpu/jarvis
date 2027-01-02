@@ -1043,6 +1043,7 @@ def haul_up(S, a, t, end, place):
 def fall_through(S, a, t, end, place):
     """A round piece of the floor gives way and takes everybody on it along, furniture and all."""
     at = round(t + max(.25, min(end - t - .55, a["at"] - t if a.get("at") is not None else (end - t) * .4)), 3)
+    at = max(at, round(min(S.n * .42, S.n - .95), 3))               # he was gone before anybody had seen him stand there (cartoon 87, shot 13)
     base = [w for w in S.cast if w not in S.rides]
     x = sum(S.at(w)[0] for w in base) / max(1, len(base)) if base else 0
     y, r = -.15, 1.35

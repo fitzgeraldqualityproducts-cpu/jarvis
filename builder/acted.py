@@ -1724,7 +1724,7 @@ def stinks(scenes):
     return out
 
 
-ROOM_WORDS = re.compile(r"\b(?:kitchen|fridge|stove|oven|counter|toaster|sink|bath\w*|toilet|shower|tub|mirror|office|desk|boss|work|printer|store|shop|basement|cellar|garage|attic|room|downstairs|upstairs|next door|hallway|restaurant|school|later|then you|goes?|runs?|walks?)\b", re.I)
+ROOM_WORDS = re.compile(r"\b(?:kitchen|fridge|stove|oven|counter|toaster|sink|bath\w*|toilet|shower|tub|mirror|office|desk|boss|work|printer|(?:her|his|your|the) (?:\w+ )?wall|hole in the|store|shop|basement|cellar|garage|attic|room|downstairs|upstairs|next door|hallway|restaurant|school|later|then you|goes?|runs?|walks?)\b", re.I)
 
 
 def _could_be_here(a, s):
@@ -1815,6 +1815,163 @@ DOWN_AT = re.compile(r"\b(?:head (?:\w+ )?down|(?:stares?|looks?|gapes?|glares?|
 TO_KNEES = re.compile(r"\b(?:drops?|falls?|sinks?|collapses?|goes|slumps?|crashes) (?:down )?(?:to|on|onto) (?:his|her|both|your) (?:\w+ )?knees\b", re.I)
 
 
+PADDED = re.compile(r"\b(?:wide|big|huge|fat|thick|round) as (?:a|an|the)\b|\b(?:hugely|enormously|ridiculously|absurdly|far too|way too|twice as) (?:wide|thick|fat|big|round)\b|\bwider than\b", re.I)
+IN_ARMS = re.compile(r"\bin (?:his|her|your|both|both his|both her|both your) arms\b|\barms (?:wrapped |tight )?(?:around|round) (?:the|it|his|her)\b|\bhugg?(?:s|ing)\b", re.I)
+WONT_FIT = re.compile(r"\b(?:won't|doesn't|don't|can't|cannot|will not|never) (?:\w+ ){0,2}(?:fit|go|get|squeeze) through\b|\btoo (?:wide|big|fat|large) for the (?:\w+ )?(?:door|doorway)\b|\b(?:stuck|jammed|wedged) in the (?:\w+ )?(?:door|doorway)\b|\bagainst the door ?(?:frame|way)\b", re.I)
+PULLS_BACK = re.compile(r"\b(?:yank|jerk|snatch|whip|pull)(?:s|es)? (?:his|her|your) (?:\w+ )?(?:arm|hand|sleeve|finger|elbow)s? (?:back|away)\b", re.I)
+
+
+def handles_big(S, a, t, end):
+    """What is done to a big thing, by the sentence: the arm jerked back from it, the thing carried along in both arms, or pushed at a door it's too wide for (cartoon 87, shots 5, 8 and 9: he tapped
+    the tree, dragged it with a gap between them, and pushed it past a shut door). True when it was one of these."""
+    from builder import action
+    who, to = a.get("who"), a.get("to")
+    o, told_ = S.objects.get(to), told(S.shot)
+    if not o or who not in S.cast or who in S.rides or to in action.WALLED or o["events"] or a.get("kept"):
+        return False
+    wide, tall = action.size(to)[0] * o["size"], action.size(to)[2] * o["size"]
+    (x, y), n = o["at"][:2], end - t
+    if PULLS_BACK.search(str(S.shot.get("deed") or "")) and tall > .5:
+        k = action._side(S, who, x)
+        near, turn = (x + k * (wide / 2 + .34), y - .12), action._yaw((x + k, y), (x, y), 62)
+        action._path(S, who, near, turn, t, t + min(.3, n * .15), .2)
+        at, off, z = t + n * .34, t + n * .34 + .16, min(1.15, tall * .5)
+        hand = "L" if k > 0 else "R"                                # the one on our side
+        edge = x + k * wide * .36
+        S.hand(who, hand, (t + .05, action._b(.2 if hand == "L" else -.2, -.35, 1.0)), (at - .05, action._w(edge + k * .1, y - .16, z)), (at, action._w(edge + k * .08, y - .16, z)), (off, dict(action._w(near[0] + k * .62, near[1] - .4, 1.62), swing=1)), (S.n, action._w(near[0] + k * .62, near[1] - .4, 1.58)))
+        S.beats(who)["lean"] = [[t, 0], [at, .2], [off, -.3], [S.n, -.2]]
+        S.go(who, [[at, *near, turn], [off + .1, near[0] + k * .3, near[1], turn], [S.n, near[0] + k * .3, near[1], turn]])
+        S.cast[who]["then"] = ["shocked", round(at, 3)]
+        S.look(who, (0, [edge, y, z]), (off + .4, "camera"))
+        S.touch(at - .02, who, hand, to, at=(edge + k * .08, y - .16, z))
+        S.see += [(x - k * wide / 2, y, .1), (x, y, tall), (near[0] + k * .9, near[1], 1.6)]
+        return True
+    if S.wall and S.wall["kind"] == "door" and a["do"] in ("push", "drag", "pull", "put", "hug", "carry") and wide > .5 and WONT_FIT.search(told_):
+        S.wall["open"] = 95
+        x, y = S.wall["x"], action.WALL_Y - .12 - min(.5, wide * .36)
+        k = -1 if S.wall["x"] >= 0 else 1
+        o["at"] = [x, round(y, 3), 0]
+        near, turn = (x + k * (wide / 2 + .3), y - .42), action._yaw((x + k * .9, y - .42), (x, y), 112)
+        S.beats(who).pop("root", None)
+        rows, lean, u, hands = [[0, *near, turn]], [[0, .1]], t + .25, {"L": [], "R": []}
+        while u < S.n - .25:                                        # again and again, and it only shakes
+            rows += [[round(u, 3), near[0] + k * .14, near[1] - .05, turn], [round(u + .14, 3), near[0] - k * .06, near[1] + .05, turn], [round(u + .34, 3), near[0], near[1], turn]]
+            lean += [[round(u, 3), -.05], [round(u + .14, 3), .4], [round(u + .34, 3), .15]]
+            S.event(to, round(u + .14, 3), "hit", way=-k)
+            u += .6
+        S.go(who, rows)
+        S.beats(who)["lean"] = lean
+        z = min(1.15, tall * .5)
+        for s, dz in (("R", .12), ("L", -.1)):
+            S.hand(who, s, (0, action._w(x + k * wide * .33, y - .3 + (.1 if s == "L" else -.05), z + dz)), (S.n, action._w(x + k * wide * .33, y - .3 + (.1 if s == "L" else -.05), z + dz)))
+        S.touch(min(S.n - .05, t + .4), who, "R", to, at=(x + k * wide * .33, y - .35, z + .12))
+        S.look(who, (0, [x, y, 1.3]), (S.n * .6, "camera"))
+        S.shake = True
+        S.see += [(x - .75, action.WALL_Y, 2.1), (x + .75, action.WALL_Y, .1), (near[0] + k * .35, near[1], 1.7)]
+        return True
+    if a["do"] in ("drag", "pull", "push", "carry") and .7 < tall and wide < 1.6 and IN_ARMS.search(f"{S.shot.get('deed') or ''} {S.shot.get('touch') or ''}"):
+        k = -1 if (S.wall or {"x": 1})["x"] < x else 1              # to the door, or across the picture
+        go = min(.85, .45 * n)
+        x0 = x - k * go / 2
+        y = min(y, .1)
+        o["at"] = [round(x0, 3), round(y, 3), o["at"][2]]
+        gap = min(wide * .3, .36) + (.1 if S.cast[who].get("wraps") else 0)
+        here, turn = (x0 - k * gap, y - .1), k * 52
+        S.beats(who).pop("root", None)
+        rows, lean, steps = [[0, *here, turn]], [], max(2, int((S.n - .15) / .32))
+        for i in range(steps + 1):                                  # tiny steps, rocking from foot to foot
+            u = .1 + (S.n - .15) * i / steps
+            rows.append([round(u, 3), round(here[0] + k * go * i / steps, 3), here[1], turn + (7 if i % 2 else -7)])
+            lean.append([round(u, 3), -.14 if i % 2 else -.06])
+        S.go(who, rows)
+        S.beats(who)["lean"] = lean
+        for s, dy, z in (("R", -.26, .82), ("L", .22, 1.05)) if k > 0 else (("L", -.26, .82), ("R", .22, 1.05)):      # one arm round the front of it, one behind
+            S.hand(who, s, *((0 if i == 0 else S.n, action._w(x0 + k * (.1 + go * i), y + dy, z)) for i in (0, 1)))
+        S.event(to, .1, "with", by=who)
+        S.touch(S.n * .5, who, "both", to, on=None, at=(x0 + k * (.1 + go * .5), y - .2, .9))
+        S.look(who, (0, "camera"))
+        S.see += [(x0 + k * (go + wide / 2), y, tall), (here[0] - k * .45, y, .05)]
+        return True
+    return False
+
+
+def hand_from_hole(S, order, shot):
+    """Up in the hole with something in one hand, the other one free: she points down at what the sentence says, or holds the thing out over it. She sat there with both arms round the suitcase three times
+    (cartoon 87, shots 16, 17 and 19). And the basement gets no second hole in its floor."""
+    from builder import action, aimed, events
+    up = [w for w in getattr(S, "up", []) if w in S.cast]
+    if not shot.get("overhead") or not up:
+        return
+    hole = S.objects.get("hole")
+    if hole:
+        del S.objects["hole"]
+        order["objects"] = [o for o in order.get("objects") or [] if o is not hole]
+    who, deed = shot.get("doer") if shot.get("doer") in up else up[0], str(shot.get("deed") or "")
+    held = next((o for o in S.objects.values() if any(e["do"] == "held" and e.get("by") == who for e in o["events"])), None)
+    points = aimed.POINTS.search(deed) or re.search(r"\bjabs? (?:his|her|a) finger\b", deed, re.I)
+    gives = held and re.search(rf"\b(?:holds?|stretch\w*|dangles?|swings?|lowers?) (?:out )?(?:the |her |his )?(?:\w+ )?{re.escape(held['kind'])}\b.*\b(?:out|over|above|down)\b", deed, re.I)
+    if not (points or gives):
+        return
+    x, y = S.cast[who]["beats"]["root"][0][1], events.HOLE_UP[0]
+    spots = [(p["kind"], [*p["at"][:2], action.size(p["kind"])[2] * p.get("size", 1) * .7]) for p in [*S.objects.values(), *order["props"]] if p is not held]
+    folk = [(w, [*S.at(w)[:2], 1.3]) for w in S.cast if w not in up]
+    goal = next((at for k, at in [*folk, *spots] if re.search(rf"\b{re.escape(k)}\b", deed, re.I)), None) or (folk[0][1] if folk else [x, -.3, 1.0])
+    side = -1 if goal[0] < x - .05 else 1                           # the free hand is the one on its side
+    free, full = ("R", "L") if side < 0 else ("L", "R")
+    c, n = S.cast[who], S.n
+    for s in "LR":
+        S.beats(who).pop(s, None)
+    c["does"], c["legs_up"] = "stand", True
+    seat = S.beats(who)["seat"]
+    seat["at"] = [seat["at"][0], round(seat["at"][1] - .04, 3), round(seat["at"][2] - .14, 3)]      # further out, so that the arm is seen
+    if held:
+        for e in held["events"]:
+            if e["do"] == "held" and e.get("by") == who:
+                e.update(hand=full if points else free, mode="up", off_by=[0, 0, -.34])
+    if points:
+        top = (x + side * .26, y - .05, 2.62)
+        d = [g - p for g, p in zip(goal, top)]
+        far = math.sqrt(sum(v * v for v in d)) or 1
+        out = [round(p + v / far * .6, 3) for p, v in zip(top, d)]
+        back = [round(p + v / far * .3, 3) for p, v in zip(top, d)]
+        rows, u = [(0, action._w(*back)), (min(.35, n * .25), dict(action._w(*out), swing=1))], min(.35, n * .25) + .3
+        while u < n - .3 and re.search(r"\bjabs?\b", deed, re.I):
+            rows += [(u, action._w(*back)), (u + .14, dict(action._w(*out), swing=1))]
+            u += .5
+        S.hand(who, free, *rows, (n, action._w(*out)))
+        if held:
+            S.hand(who, full, (0, action._w(x - side * .5, y - .12, 2.5)), (n, action._w(x - side * .5, y - .12, 2.5)))
+    else:                                                           # from close to her, out and down over it
+        S.hand(who, free, (0, action._w(x + side * .2, y - .1, 2.68)), (min(.6, n * .4), action._w(x + side * .5, y - .3, 2.42)), (n, action._w(x + side * .5, y - .3, 2.42)))
+        S.see.append((x + side * .8, y - .3, 1.9))
+    S.beats(who).pop("look", None)
+    S.look(who, (0, goal))
+
+
+def stays_in_it(S, order, shot):
+    """A big thing that stood in this room a moment ago and that this picture needs is still there when the camera is on the wall. The christmas tree was gone as soon as the wall broke (cartoon 87, shots 10 to 12)."""
+    from builder import action
+    must = (shot.get("must") or {}).get("things") or []
+    if not S.wall or shot.get("overhead"):
+        return
+    for w in shot.get("world") or []:
+        k = w["kind"]
+        if k not in must or k in S.objects or k in action.WALLED or k in action.VEHICLES or k == "hole" or w.get("held") or w.get("on") or action.size(k)[2] < .6 or any(p["kind"] == k for p in order["props"]):
+            continue
+        wide = action.size(k)[0] * (w.get("size") or 1)
+        hole = S.objects.get("hole")
+        taken = [S.wall["x"], *([hole["at"][0]] if hole else []), *(r[1] for c in S.cast.values() for r in ((c.get("beats") or {}).get("root") or [[0, *c["at"]]]))]
+        left, right = min(taken) - .5 - wide / 2, max(taken) + .5 + wide / 2
+        if S.wall["kind"] == "wall" and hole:
+            left, right = min(left, hole["at"][0] - .42 * hole["size"] - wide * .4), max(right, hole["at"][0] + .42 * hole["size"] + wide * .4)
+        mid = sum(taken) / len(taken)
+        x = left if abs(left - mid) <= abs(right - mid) else right
+        o = S.objects[k] = {"kind": k, "at": [round(max(-2.3, min(2.3, x)), 3), .3, 0], "rot": [0, 0, 0], "size": w.get("size") or 1.0, "color": w.get("color") or "", "text": "", "events": []}
+        order["objects"] = [*(order.get("objects") or []), o]
+        S.see += [(x + (wide * .35 if x > mid else -wide * .35), .3, 1.0)]
+
+
+AT_HOLE = re.compile(r"\b(?:turns?|snaps?|looks?|stares?|gapes?|spins?|whips?|glares?)\b.* (?:at|to|towards?) (?:the|her|his|your) (?:\w+ )?(?:hole|wall)\b", re.I)
 STAGGERS = re.compile(r"\b(?:stagger|sway|wobbl|reel|totter)\w*", re.I)
 TURNS_OVER = re.compile(r"\b(?:turns?|flips?) (?:it|(?:the|his|her|your) (?:\w+ )?(\w+)) (?:\w+ side up|over|upside down|(?:on)?to (?:the|its) other side)\b", re.I)
 
@@ -1823,6 +1980,25 @@ def small_moves(S, order, shot):
     """The small moves a shot is about, done big enough to be seen: down on the knees after a moment on the feet, the head down at what is in the hands, a finger from the bed at the clock with the clock in
     the picture, a head shaken at a thing and not at us (cartoon 86, shots 3, 4, 5, 13 and 22)."""
     from builder import action, aimed
+    hand_from_hole(S, order, shot)
+    stays_in_it(S, order, shot)
+    if shot.get("sags"):                                            # the floor moves under him: the arms out to the sides, and he rocks. He stood there (cartoon 87, shot 12)
+        w = "gus" if "gus" in S.cast else next(iter(S.cast), None)
+        if w and w not in S.rides and not any(a.get("who") == w and not a.get("kept") for a in shot.get("action") or []):
+            for s, k in (("R", -1), ("L", 1)):
+                S.beats(w).pop(s, None)
+                S.hand(w, s, *((round(i * .22, 3), dict(action._b(k * .78, -.12, 1.12 + (.2 if (i % 2) == (k > 0) else -.14)), swing=1)) for i in range(int(S.n / .22) + 2)))
+            S.cast[w]["turn"] = 8
+            S.beats(w)["lean"] = [[round(i * .3, 3), .2 if i % 2 else -.2] for i in range(int(S.n / .3) + 2)]
+    hole = S.objects.get("hole")
+    for w, c in S.cast.items() if hole and S.wall and AT_HOLE.search(str(shot.get("deed") or "")) else ():      # turned to it, and the eyes get there while we watch: she stood with her back to it (cartoon 87, shot 18)
+        if w == (shot.get("doer") or w) and w not in S.rides and not {"root", "seat"} & set(c.get("beats") or {}) and not c.get("shift"):
+            k, t = (1 if hole["at"][0] > S.at(w)[0] else -1), round(min(.6, S.n * .35), 3)
+            c["turn"] = k * 58
+            S.beats(w).pop("look", None)
+            S.look(w, (0, "camera"), (t, [hole["at"][0], hole["at"][1], 1.45]))
+            if c["does"] in ("head snap", "look around", "turn", "walk"):
+                c["does"] = "stand"
     bed, pillow, abed = S.objects.get("bed"), S.objects.get("pillow"), [c for c in S.cast.values() if c.get("bed")]
     if bed and pillow and abed and not pillow["events"] and math.hypot(pillow["at"][0] - bed["at"][0], pillow["at"][1] - bed["at"][1]) < 1.1:      # at the head of the bed: his own stood on his belly (cartoon 86, shot 2)
         pillow["at"], pillow["size"] = [round(bed["at"][0] - .74, 3), round(bed["at"][1] + .12, 3), .56], max(1.35, pillow.get("size") or 1)

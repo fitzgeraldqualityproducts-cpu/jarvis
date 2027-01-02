@@ -1056,7 +1056,7 @@ def _order(shot, place, night, seconds, out, seed=0):
             p["scale"] = relations.TINY[c["size"]]
         if c.get("dressed"):                                        # wound in toilet paper since an earlier shot
             color, shade = relations.MATERIALS[c["dressed"]]
-            p["wraps"] = [{"kind": c["dressed"], "color": color, "shade": shade, **({"tight": True} if c.get("snug") else {})}]
+            p["wraps"] = [{"kind": c["dressed"], "color": color, "shade": shade, **({"tight": True} if c.get("snug") else {}), **({"fat": True} if c.get("fat") else {})}]
         if c["spot"] == "water cooler" and not c.get("on"):         # beside it and not inside it: he hid the thing he came for (cartoon 74, shots 7 and 19)
             p["at"] = [round(x + .5, 3), round(y - .88, 3)]
             p["turn"] = -40

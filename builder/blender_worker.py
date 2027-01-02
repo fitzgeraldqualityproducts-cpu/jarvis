@@ -334,6 +334,8 @@ class Person:
             cook(spec.get("wears") or {}, joint, only=part)
         for x in spec.get("wraps") or []:
             wrap(self, x, b)
+        for s in "LR" if spec.get("legs_up") else ():               # they lie on the floor above: no shoes through the ceiling
+            self.leg[s].scale = (.001,) * 3
         self.rest()
         self.joints = [self.root, self.hips, self.spine, self.neck, self.head] + [d[s] for d in (self.arm, self.fore, self.hand, self.leg, self.shin) for s in "LR"]
 
@@ -3631,12 +3633,18 @@ def wrap(p, x, belly):
     if made:
         parts = ()
 
+    fat = {p.spine: 1.75, p.hips: 1.7, p.head: 1.0} if x.get("fat") else {}      # padded until he's as wide as a fridge
+
     def band(joint, z, rx, ry, thick, y=0.0, i=0):
+        k = fat.get(joint, 1.45 if fat else 1)
+        rx, ry, thick = rx * k, ry * (1 + (k - 1) * .75), thick * (1 + (k - 1) * .5)
         o = ring((0, y, z), 1, .5, shade if i % 3 == 2 else m, joint, (r.uniform(-.16, .16), r.uniform(-.16, .16), r.uniform(0, 3)))
         for v in o.data.vertices:                                   # a flat, wide strip, not a tyre
             a, d = math.atan2(v.co.y, v.co.x), math.hypot(v.co.x, v.co.y) - 1
             v.co.x, v.co.y, v.co.z = math.cos(a) * (rx + d * .034), math.sin(a) * (ry + d * .034), v.co.z * thick
         made.append((z + {p.head: 1.28, p.spine: .72, p.hips: .62}.get(joint, .4), o))
+    if fat and "body" in parts:                                     # what the bands lie on
+        made += [(.7, ball((.29 * belly * 1.72, .29 * belly * 1.5, .36), (0, 0, .25), m, p.spine)), (.6, ball((.25 * belly * 1.68, .25 * belly * 1.48, .2), (0, 0, .02), m, p.hips))]
     if "legs" in parts:
         for s in "LR":
             for i in range(4):
@@ -3656,8 +3664,8 @@ def wrap(p, x, belly):
             for i in range(4):
                 band(p.fore[s], -.02 - i * .062, .06 - i * .003, .06 - i * .003, .074, 0, i)
     if "head" in parts:                                             # round the forehead, over the top and under the chin: the face stays free
-        for i, (z, k) in enumerate(((.415, .243), (.485, .2), (.005, .165))):
-            band(p.head, z, k, k * .98, .1, .02, i)
+        for i, (z, k) in enumerate(((.415, .25), (.485, .2), (.005, .165))):      # thick enough in front for the eyebrows: one lay on it like a stick (cartoon 87, shot 7)
+            band(p.head, z, k, k * (1.14 if i == 0 else .98), .1, .02, i)
         for i, (y, k) in enumerate(((.0, .272), (.075, .27), (.15, .235))):
             o = ring((0, y, .215), 1, .5, shade if i == 1 else m, p.head, (math.pi / 2, 0, 0))
             for v in o.data.vertices:
