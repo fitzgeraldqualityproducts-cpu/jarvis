@@ -928,6 +928,11 @@ def _acted_order(shot, place, night, seconds, out, seed=0):
     else:
         inside = []
     made = _order(shot, place, night, seconds, out, seed)
+    only = shot["cast"][0] if len(shot["cast"]) == 1 else {}
+    if only.get("at_thing") and only["does"] in ("walk", "shuffle", "strut"):      # the camera goes along with him, and what he's on his way to was half over the edge (story 95)
+        for p in made["props"]:
+            if p["kind"] == only["at_thing"] and p["at"][1] < .7:
+                p["at"] = [max(-.4, min(.4, p["at"][0])), *p["at"][1:]]
     if RICH.search(" ".join(str(shot.get(k) or "") for k in ("say", "deed", "shows"))):
         for c in made["cast"]:
             if "money" in (c.get("holds") or {}):

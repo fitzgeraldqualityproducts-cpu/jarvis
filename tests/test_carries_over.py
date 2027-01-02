@@ -1737,3 +1737,21 @@ def test_who_runs_to_the_door_stops_at_it():
     o = drawn(x, "living_room")
     w = who(o, "wife")
     assert w["does"] == "stand" and abs(w["beats"]["root"][-1][1] - o["wall"]["x"]) < .7 and w["beats"]["root"][-1][2] < .6
+
+
+def test_first_the_cheer_and_then_down_to_the_little_chair():
+    c = person("gus", "left", "cheer")
+    c.update(next={"does": "lean in", "mood": "disbelief"}, looks="middle", at_thing="chair")
+    x = night("living_room", shot("until you look down and it's up to your ankle", [c], "", things=[a_thing("chair", size=.5)]), shot("You poke her", [person("gus", "left"), person("wife", "right")], "pokes her", acts=[{"who": "gus", "do": "poke", "to": "wife"}]))[0]
+    o = drawn(x, "living_room")
+    g, chair = who(o, "gus")["beats"], next(q for q in o["props"] if q["kind"] == "chair")
+    assert g["R"][0][1]["b"][2] > 1.8 and g["lean"][1][1] == 0 and g["lean"][-1][1] > .6
+    assert abs(g["root"][-1][3]) < 80 and abs(g["root"][-1][1] - chair["at"][0]) > .5      # beside it, and his face still seen
+
+
+def test_a_night_in_the_words_is_dark_in_the_test_picture():
+    from builder import jokes
+    m = lambda words, place: {"words": words, "who": "gus", "does": "walk", "place": place, "moods": {}}      # noqa: E731
+    got = jokes.shots([m("You walk over,", "living_room"), m("out into the freezing night!", "street"), m("You say good night,", "living_room")])
+    assert [got[i]["night"] for i in (1, 2)] == [False, True]
+    assert not jokes.NIGHT.search("You say good night, and hit the night stand") and jokes.NIGHT.search("You sneak out at midnight")

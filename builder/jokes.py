@@ -213,13 +213,17 @@ def composed(m):
     return dict(t, say=m["words"], feel=None, sounds=[], big=True, joke=str(m.get("joke") or "")[:200])
 
 
+NIGHT = re.compile(r"\b(?<!good )(?:tonight|midnight|night)\b(?! (?:stand|light|shirt|table|gown|cream))", re.I)
+
+
 def shots(moments):
     """{number of the moment: its shot, ready to be drawn}, with everything carried from one to the next as in the video."""
     rows, scenes = [(i, composed(m), place_of(m)) for i, m in enumerate(moments, 1)], []
     for i, x, place in rows:
         if x:
-            if not scenes or scenes[-1]["place"] != place:
-                scenes.append({"place": place, "night": False, "shots": []})
+            dark = bool(NIGHT.search(f"{moments[i - 1].get('words') or ''} {(x.get('deed') or '')}"))      # "out into the freezing night", and the sun shone (story 95)
+            if not scenes or scenes[-1]["place"] != place or dark and not scenes[-1]["night"]:
+                scenes.append({"place": place, "night": dark, "shots": []})
             scenes[-1]["shots"].append(dict(x, moment=i))
     out = {}
     for s in stage.carry(scenes) if scenes else []:
