@@ -17,8 +17,8 @@ BY_CAR = re.compile(r"\b(?:cars?|trucks?|vans?|driv\w*|drove|crash\w*|smash\w*|f
 ELSEWHERE = re.compile(r"\b(?:rest|nursing|retirement|care|old folks'?) home\b|\b(?:hospital|hotel|motel|prison|jail|cell|cabin|shelter|(?:new|other|own|someone else's|neighbou?r's) (?:flat|apartment|house|home|place))\b", re.I)
 SET_DOWN = re.compile(r"\b(?:is |gets? |climbs? |jumps? |slides? |hops? |steps? |has (?:got|climbed|jumped) )?(?:down|off) (?:from |of )?(?:\w+'s |his |her |their |your )?(?:shoulders|back|arms)\b|\b(?:sets?|puts?|has set|has put|lowers?|drops?) (?:\w+ ){1,2}(?:back )?(?:down\b|on (?:his|her|their|your) (?:own )?feet)|\bback on (?:his|her|their) (?:own )?feet\b", re.I)
 RIDES_ON = ("stand", "walk", "run", "sneak", "stagger", "stumble", "carry", "hold", "hips", "carried", "sit", "scream", "gasp", "startle", "cry", "laugh")
-BENT = re.compile(r"\bbent (?:in half|over|double|in two)\b|\bhunch(?:ed|es|ing)?\b(?! (?:that|is|was))|\bdoubled over\b|\bback (?:goes|went|just went) (?:crack|pop|out|snap)\b|\b(?:crack|pop|snap) (?:goes|went) (?:your|his|her) back\b|\b(?:throws?|threw|puts?) (?:your|his|her) back out\b", re.I)
-CRACKS = re.compile(r"\b(?:crack|pop|snap|throws?|threw|goes|went)\b", re.I)
+BENT = re.compile(r"\bbent (?:in half|over|double|in two)\b|\bhunch(?:ed|es|ing)?\b(?! (?:that|is|was))|\bdoubled over\b|\bback (?:goes|went|just went) (?:crack|pop|out|snap)\b|\b(?:crack|pop|snap) (?:goes|went) (?:your|his|her) back\b|\b(?:throws?|threw|puts?) (?:your|his|her) back out\b|\b(?:your|his|her) (?:\w+ )?back (?:goes|gives(?: out| way)?|went|gave(?: out| way))(?= *(?:[.,!?;]|$))", re.I)
+CRACKS = re.compile(r"\b(?:crack|pop|snap|throws?|threw|goes|went|gives|gave)\b", re.I)
 UPRIGHT = re.compile(r"\b(?:straight(?:en\w*|s? up)|stands? (?:up )?(?:straight|tall)|good as new|fix(?:es|ed) (?:your|his|her) back|cracks? (?:it|you|him|her|(?:your|his|her) back) back|later|tomorrow|next (?:day|morning|week|month|year))\b", re.I)
 SWADDLED = re.compile(r"\b(?:tight\w*|tuck\w*|swaddl\w*|bundl\w*|burrito|cocoon|pinn?ed|like a baby|rolled up)\b", re.I)
 

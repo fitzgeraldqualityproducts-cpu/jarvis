@@ -1547,3 +1547,71 @@ def test_bareheaded_is_without_the_hat_from_the_start():
                  shot("You crawl out bareheaded,", [person("gus", does="crawl")], "crawls out", acts=[{"who": "gus", "do": "tear off", "what": "bucket", "to": "gus"}]))
     o = next((o for o in drawn(x, "living_room")["objects"] if o["kind"] == "bucket"), {"events": []})
     assert not any(e["do"] in ("worn", "held") for e in o["events"])
+
+
+def _up(say="You hold it over your head,"):
+    return shot(say, [person("gus", does="raise", holds="parcel")], "holds the parcel over his head with both arms", touch="both his hands on the parcel, the parcel above his head")
+
+
+def test_what_stays_on_the_floor_stays_there_while_he_heaves():
+    _, x = carry(_up(), shot("so now this thing weighs a ton.", [person("gus", "left")], "pulls at the parcel handle with both hands", things=[{"kind": "parcel", "spot": "middle"}],
+                             acts=[{"who": "gus", "do": "shake", "to": "parcel", "ends": "stays on the floor"}]))
+    o = drawn(x, "living_room")
+    case, g = next(q for q in o["objects"] if q["kind"] == "parcel"), who(o, "gus")
+    assert not case["events"] and case["at"][2] == 0 and min(v for _, v in g["beats"]["lean"]) < -.2 and all(g["beats"][s][0][1]["w"][2] > .3 for s in "RL")
+
+
+def test_it_falls_on_him_once_and_he_stays_on_his_back_under_it():
+    falls = {"who": None, "do": "land on", "what": "parcel", "to": "gus", "ends": "falls"}
+    _, a, b, c = carry(_up(), shot("so you drop on your back and let it.", [person("gus", does="fall")], "falls on his back under the parcel", acts=[falls]),
+                       shot("You're kicking and screaming!", [person("gus", does="kick")], "kicks his legs in the air under the parcel", touch="the parcel on his chest, his back on the floor", acts=[falls]),
+                       shot("so you go for the greatest lift.", [person("gus")], "heaves the parcel up from the floor with both arms", acts=[{"who": "gus", "do": "pick up", "what": "parcel"}]))
+    first, then = drawn(a, "living_room"), drawn(b, "living_room")
+    assert who(first, "gus")["beats"]["R"][0][1]["b"][2] > 1.8      # it was over his head till then
+    seats = [who(o, "gus")["beats"]["seat"] for o in (first, then)]
+    assert all(s["kicks"] and s["tip"] < 0 for s in seats) and seats[0]["t"] > 0 and seats[1]["t"] == 0
+    path = next(o for o in then["objects"] if o["kind"] == "parcel")["events"][0]["path"]
+    assert max(r[3] for r in path) < .7                             # no second fall
+    assert "seat" not in who(drawn(c, "living_room"), "gus")["beats"]
+
+
+def test_his_back_goes_and_what_he_held_falls_then():
+    _, x = carry(_up(), shot("One big roar, and your goddamn back goes.", [person("gus", facing="right")], "folds forward at the waist as his back cracks", things=[{"kind": "parcel", "spot": "right"}],
+                             touch="the parcel slipping out of his hands to the floor"))
+    o = drawn(x, "living_room")
+    does = [e["do"] for e in next(q for q in o["objects"] if q["kind"] == "parcel")["events"]]
+    assert x["stoop"] == {"gus": "now"} and does == ["held", "fly"] and max(v for _, v in who(o, "gus")["beats"]["lean"]) > 1
+
+
+def test_a_bent_back_stays_bent_whatever_he_does():
+    bent = shot("Now you're bent in half,", [person("gus")])
+    _, pokes, flexes = carry(bent, shot("beaten by a bag of air!", [person("gus", "left")], "pokes the parcel over with one finger", things=[{"kind": "parcel", "spot": "middle"}],
+                                        acts=[{"who": "gus", "do": "poke", "to": "parcel", "ends": "tips over"}]),
+                             shot("and you're finally strong,", [person("gus", then="victory")], "flexes both arms while bent in half"))
+    o = drawn(pokes, "living_room")
+    assert min(v for _, v in who(o, "gus")["beats"]["lean"]) > .6 and any(e["do"] == "tip" for e in next(q for q in o["objects"] if q["kind"] == "parcel")["events"])
+    b = who(drawn(flexes, "living_room"), "gus")["beats"]
+    assert b["lean"][-1][1] > .8 and all(b[s][-1][1]["b"][2] > 1.5 for s in "RL")
+
+
+def test_he_shuffles_behind_her_and_the_wall_of_boxes_is_in_the_picture():
+    boxes = [{"kind": "box wall", "spot": "left", "size": 3.0}]
+    _, a, b, c, d = carry(shot("Now you're bent in half,", [person("gus")]),
+                          shot("So you shuffle out after her,", [person("gus", "left", does="shuffle"), person("neighbor", "middle", does="walk")], "shuffles after the neighbor bent in half"),
+                          shot("to a wall of moving boxes.", [person("gus", "right")], "cranes his head up at the wall of boxes", things=boxes),
+                          shot("You're so strong, dear.", [person("neighbor", "far right"), person("gus", "right")], "pats his shoulder with her hand", things=boxes, doer="neighbor", acts=[{"who": "neighbor", "do": "pat", "to": "gus", "part": "shoulder"}]),
+                          shot("I just sent the movers home.", [person("neighbor", "far right", then="point"), person("gus", "right")], "points at the wall of boxes with her whole arm", things=boxes, doer="neighbor"), place="street")
+    o = drawn(a, "street")
+    g, n = (who(o, w)["beats"]["root"] for w in ("gus", "neighbor"))
+    assert n[0][1] - g[0][1] > 1 and g[-1][1] > g[0][1] and n[-1][1] > n[0][1] and g[0][3] * n[0][3] > 0
+    o = drawn(b, "street")
+    r = who(o, "gus")["beats"]["root"][-1]
+    wall = next(p for p in [*o["objects"], *o["props"]] if p["kind"] == "box wall")
+    assert (wall["at"][0] - r[1]) * r[3] > 0 and any(isinstance(q[1], list) and q[1][2] > 2.5 for q in who(o, "gus")["beats"]["look"])
+    o = drawn(c, "street")
+    r = who(o, "gus")["beats"]["root"][-1]
+    assert (who(o, "neighbor")["beats"]["root"][-1][1] - r[1]) * r[3] < 0      # his back to the hand, not his face in hers
+    o = drawn(d, "street")
+    n = who(o, "neighbor")
+    k = -1 if n["at"][0] > 0 else 1
+    assert any(q[1] and "w" in q[1] and (q[1]["w"][0] - n["at"][0]) * k > .7 for s in "RL" for q in n["beats"].get(s) or [])

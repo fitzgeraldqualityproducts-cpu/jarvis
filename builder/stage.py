@@ -924,7 +924,7 @@ def _acted_order(shot, place, night, seconds, out, seed=0):
         for c in made["cast"]:
             if "money" in (c.get("holds") or {}):
                 c["rich"] = True
-    if not (shot.get("action") or shot.get("world") or any(shot.get(k) for k in events.MARKS)):
+    if not (shot.get("action") or shot.get("world") or shot.get("stoop") or any(shot.get(k) for k in events.MARKS)):
         from builder import acted
         acted.water_out(None, made, shot, place)
         return _smoke_behind(_walks_in(_arm_at(_passes_behind(_run_together(_nearer_than_the_crowd(_face_side(_together(made, shot)), shot), shot)), shot), shot, seconds))

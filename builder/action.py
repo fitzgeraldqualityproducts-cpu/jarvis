@@ -759,8 +759,11 @@ def carry(scenes):
             for who in [w for w, when in (x.get("stoop") or {}).items() if when == "now"]:      # what they had falls down: both hands go to the back
                 for w in world.values():
                     if w.get("held") == who:
+                        if size(w["kind"])[2] > .25:                # seen in the arms till then: the back went with nothing in them (cartoon 89, shot 12)
+                            x = dict(x, lets_go={who: w["kind"]}, things=[t for t in x["things"] if t["kind"] != w["kind"]])
                         w.update(held=None, on=None, spot="floor")
-                x = dict(x, cast=[dict(c, holds=None) if c["who"] == who else c for c in x["cast"]])
+                drops = next((t["kind"] for t in x["things"] if not x.get("lets_go") and can(t["kind"]) and size(t["kind"])[2] > .25 and acted.DROPS_IT.search(f"{x.get('touch') or ''}. {x.get('shows') or ''}")), None)
+                x = dict(x, cast=[dict(c, holds=None) if c["who"] == who else c for c in x["cast"]], **({"lets_go": {who: drops}} if drops else {}))
             acts = relations.off_the_head(relations.on_top([dict(a) for a in x.get("action") or []], x), world, x["cast"])
             if any(a["do"] == "eat" for a in acts):                # what he eats goes to his mouth: not a cookie there as well (cartoon 62, shot 3)
                 x = dict(x, things=[t for t in x["things"] if t["spot"] != "in front of face"])
@@ -919,7 +922,7 @@ def carry(scenes):
                 if under and c and aimed.still_under(x, who) and c["does"] in ("run", "walk", "jump", "sneak"):      # "run over by dessert" isn't running (scoreboard 3, cartoon 38, shot 21)
                     for q in (c, next(q for q in cast if q["who"] == who)):
                         q.update(does="stand", next=None)
-                if under and aimed.up_again(x, who):               # the plan has them on their feet: the couch has let go of them
+                if under and (aimed.up_again(x, who) or any(a["who"] == who and a["do"] == "pick up" and a.get("what") == p["what"] for a in acts)):               # the plan has them on their feet: the couch has let go of them
                     world.get(p["what"], {}).pop("over", None)
                 if under and world.get(p["what"], {}).get("over") != who:
                     pose.pop(who)
@@ -1142,12 +1145,12 @@ def _after(a, world, pose, place, here):
         _entry(world, what, place, held=None, on=None, spot=None, in_wall=False)
     elif do == "land on":
         _entry(world, what, place, held=None, **({"on": to, "spot": "head"} if a.get("caps") else {"on": None, "spot": "floor"}))
-        if size(what)[2] * size(what)[0] > BURIES or IN_TWO.search(a.get("ends") or ""):
+        if size(what)[2] * size(what)[0] > BURIES or a.get("flat") or IN_TWO.search(a.get("ends") or ""):
             for w in world.values():                                # thrown out of their hands, unless it split in two around them
                 if w.get("held") == to and not IN_TWO.search(a.get("ends") or ""):
                     w.update(held=None, spot="right")
             world[what]["over"] = to
-            pose[to] = {k: a.get(k) for k in ("who", "do", "to", "ends", "what", "with", "text", "word")}
+            pose[to] = {**{k: a.get(k) for k in ("who", "do", "to", "ends", "what", "with", "text", "word")}, **({"flat": True} if a.get("flat") else {})}
     elif do == "attach":
         _entry(world, what, place, held=None, on=to, spot="top" if a.get("tops") else None)
         if to in WALLED:
@@ -1183,7 +1186,7 @@ def _after(a, world, pose, place, here):
         if to == "wall":
             world.pop("wall", None)      # from then on it's the hole in the room, not a wall to look at
             _entry(world, "hole", place, spot="wall", on=None, size=1.7)
-    elif do in ("hit", "kick", "push") and to and can(to) and (do != "push" or to not in here and "tip" in a["ends"]):
+    elif (do in ("hit", "kick", "push") or do in ("poke", "tap", "touch") and "tip" in str(a.get("ends"))) and to and can(to) and (do != "push" or to not in here and "tip" in a["ends"]):
         if "break" in a["ends"]:
             _entry(world, to, place, state="broken")
         elif "tip" in a["ends"]:
@@ -3644,7 +3647,7 @@ def land_on(S, a, t, end, place):
     from builder import acted
     if a.get("caps") and to in S.cast:
         return acted.over_head(S, a, t, end, place)
-    flat = bool(not a.get("kept") and acted.ON_BACK.search(f"{S.shot.get('say') or ''}. {S.shot.get('joke') or ''}. {S.shot.get('shows') or ''}") and size(kind)[2] > .2 and size(kind)[1] > .1)
+    flat = a.get("flat") or bool(not a.get("kept") and acted.ON_BACK.search(f"{S.shot.get('say') or ''}. {S.shot.get('joke') or ''}. {S.shot.get('shows') or ''}") and size(kind)[2] > .2 and size(kind)[1] > .1)
     big = flat or size(kind)[2] * size(kind)[0] > BURIES           # it lands on his back: he lies under it. It hit him on the head, and he stayed on his feet (dropped story 79)
     x, y = S.at(to)
     x, y = max(-.5, min(.5, x)), min(y, -.35)
