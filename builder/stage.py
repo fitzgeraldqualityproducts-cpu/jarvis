@@ -166,6 +166,10 @@ def tidy(x, place):
     if place == "town":
         cast = []
     things = [_thing(t, spots) for t in x.get("things") or [] if isinstance(t, dict) and (t.get("kind") in THINGS or t.get("kind") in own or t.get("kind") in action.WALLED and place not in ("town", "space", "rooftop"))][:5]
+    for c, raw in ((c, next(q for q in x["cast"] if isinstance(q, dict) and q.get("who") == c["who"])) for c in cast):      # eyes, finger or body at a thing: "looks": "dog" was thrown away, and he pointed at his wife over the dog's head (story 93)
+        at = next((t for t in things if t["kind"] == raw.get("looks") and t["spot"] not in ("wall", "air", "in front of face")), None)
+        if at and not c["looks"]:
+            c.update(looks=at["spot"], at_thing=at["kind"])
     refused = []                                                    # what the plan wants done and nobody can draw: told, never dropped in silence
     acts = action.tidy(x.get("action"), cast, things, place, spots, people, refused)
     if not cast and not things and not acts:
@@ -924,6 +928,11 @@ def _acted_order(shot, place, night, seconds, out, seed=0):
     else:
         inside = []
     made = _order(shot, place, night, seconds, out, seed)
+    only = shot["cast"][0] if len(shot["cast"]) == 1 else {}
+    if only.get("at_thing") and only["does"] in ("walk", "shuffle", "strut"):      # the camera goes along with him, and what he's on his way to was half over the edge (story 95)
+        for p in made["props"]:
+            if p["kind"] == only["at_thing"] and p["at"][1] < .7:
+                p["at"] = [max(-.4, min(.4, p["at"][0])), *p["at"][1:]]
     if RICH.search(" ".join(str(shot.get(k) or "") for k in ("say", "deed", "shows"))):
         for c in made["cast"]:
             if "money" in (c.get("holds") or {}):

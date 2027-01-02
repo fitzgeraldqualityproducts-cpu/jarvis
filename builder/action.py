@@ -2695,6 +2695,15 @@ def smash(S, a, t, end, place):
         x, y = S.at(to)
         mark, half = (x, y - .05, (1.42 if tool else 1.3) * S.h(to)), 0.0
     else:
+        o = S.objects.get(to)
+        if o and to not in WALLED and .5 < o["at"][2] < 1.1 and o["at"][1] > 1:      # on the worktop, and he hits it from before that: he stood in the cupboards up to the chest (story 93)
+            o["at"][1] = 1.16
+            if who not in S.rides:
+                S.cast[who]["at"] = [S.at(who)[0], min(.5, S.at(who)[1])]
+            for p in S.props:                                       # and whoever is told off for it sits beside him, not with its nose at the camera
+                if p["kind"] in ("dog", "cat") and p["at"][2] < .1:
+                    p["at"][:2] = [round(o["at"][0] + .75, 3), .5]
+                    S.see += [(p["at"][0] + .3, .5, .05), (p["at"][0], .5, .6)]
         mark, half = _surface(S, to, None, place)
     if to in ("phone", "remote", "glass") and to in S.objects:      # big enough to see it break
         S.objects[to].update(size=1.8 if to != "glass" else 1.4, text="")      # with a name on it a phone is as tall as a person's legs
@@ -2732,6 +2741,9 @@ def smash(S, a, t, end, place):
         elif not flat:
             stand = (aim[0] + k * .6, aim[1] + .06)
             turn = _yaw(stand, aim, 112)
+    if to in S.objects and .5 < S.objects[to]["at"][2] < 1.1 and S.objects[to]["at"][1] == 1.16:
+        stand = (aim[0] + k * .36, .66)
+        turn = _yaw(stand, aim, 150)
     breaks = a["do"] == "smash" or "break" in a["ends"]
     plan = fit([("go", .45, .12, True), ("wind", .4, .26, False), ("strike", .12, .1, False), ("after", .75, .4, False)], end - t, _word(S, a, t, end - .4))
     _path(S, who, stand, turn, t, t + plan["wind"][0] + .06, .7)

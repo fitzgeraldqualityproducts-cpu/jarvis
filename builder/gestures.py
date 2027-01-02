@@ -113,7 +113,11 @@ def _more_to_do(me, said):
 def _leans(x, cast, acts, more):
     """"Leans in" is towards somebody; the drawing bent over sideways, away from the one it was meant for."""
     from builder import openhand
-    if len(cast) > 1:
+    alone = len(cast) == 1 and "lean in" in (cast[0]["does"], (cast[0].get("next") or {}).get("does")) and cast[0].get("at_thing") and not any(not a.get("kept") for a in acts)
+    if alone and cast[0]["does"] != "lean in":                      # first the cheer, then down to the little chair; bent over he had his back to it, and to us (story 95)
+        more["leans"] = {cast[0]["who"]: "then"}
+        cast[0]["next"] = dict(cast[0]["next"], does="stand")
+    elif len(cast) > 1 or alone:
         lean = {c["who"]: bool(WHISPERS.search(acted.told(x))) for c in cast if "lean in" in (c["does"], (c.get("next") or {}).get("does")) and not any(a["who"] == c["who"] and not a.get("kept") for a in acts)}
         doer, deed = x.get("doer"), x.get("deed") or ""
         me = next((c for c in cast if c["who"] == doer), None)
@@ -493,6 +497,22 @@ def lean_close(S, shot):
             continue
         x, y = S.at(who)
         at = next((q.get("looks") for q in shot.get("cast") or [] if q["who"] == who), None)
+        thing = next((c.get("at_thing") for c in shot.get("cast") or [] if c["who"] == who), None)
+        prop = S.objects.get(thing) or next((p for p in S.props if p["kind"] == thing), None) if thing else None
+        if prop and prop["at"][2] < .6:                             # down to the dog, with its face still to be seen: she bent over to Gus and stood in the dog (story 93)
+            (ox, oy), wide = prop["at"][:2], action.size(thing)[0] * (prop.get("size") or 1) / 2
+            k, u = 1 if x >= ox else -1, min(.6, S.n * .3)
+            nx = round(ox + k * (wide + .62), 3)
+            from_ = (c.get("next") or [0, 0])[1] if whispers == "then" else 0
+            u = min(S.n - .05, from_ + u)
+            if from_ > .5 and c["does"] == "cheer" and not c.get("holds"):      # both fists up till then
+                for s, k_ in (("R", -1), ("L", 1)):
+                    S.hand(who, s, (0, action._b(k_ * .42, -.2, 1.9)), (from_ * .3, action._b(k_ * .46, -.2, 2.12)), (from_ * .6, action._b(k_ * .42, -.2, 1.92)), (from_ * .9, action._b(k_ * .46, -.2, 2.1)), (u, None))
+            S.go(who, [[0, nx + k * (0 if from_ else .1), oy + .12, -k * (20 if from_ else 62)], [from_, nx, oy + .12, -k * (20 if from_ else 62)], [u, nx, oy + .12, -k * 62], [S.n, nx, oy + .12, -k * 62]][1 if not from_ else 0:] if from_ else [[0, nx + k * .1, oy + .12, -k * 62], [u, nx, oy + .12, -k * 62], [S.n, nx, oy + .12, -k * 62]])
+            S.beats(who)["lean"] = [[0, 0], [from_, 0], [u, .72], [S.n, .78]] if from_ else [[0, 0], [u, .72], [S.n, .78]]
+            S.look(who, *([(0, "camera")] if from_ else []), (from_, [ox, oy, prop["at"][2] + .3]))
+            S.see += [(nx + k * .3, oy, 1.75), (ox - k * (wide + .1), oy, .1), (ox, oy, .6)]
+            continue
         other = at if at in S.cast and at != who else min((w for w in S.cast if w != who), key=lambda w: abs(S.at(w)[0] - x), default=None)      # to the one they look at: the brother bent down to the wife, right in front of Gus's belly (cartoon 33, shot 20)
         if not other:
             continue

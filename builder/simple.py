@@ -83,6 +83,9 @@ def others(text):
 SHAPELESS = re.compile(r"\b(?:water|flood(?:s|ed|ing)?|leak(?:s|ing)?|puddles?|smell(?:s|y)?|stinks?|stench|odou?rs?|farts?|smoke|fire|flames?|steam|fog|fumes?|noises?|sounds?|music|songs?|"
                        r"wind|foam|bubbles|slime|feelings?|rumou?rs?)\b", re.I)      # only words that are nothing else: "light", "cold", "glue" and "paint" are also what somebody does
 SHAPELESS_COST = 6              # what a storyline loses when every one of its steps hangs on something without a shape (in proportion when some do); a rating goes to 50
+DONE = ("Every turn of the trouble is something his WHOLE BODY DOES with that thing, which somebody without sound would see: he lifts it, drags it, wears it, climbs on it, falls over it, gets stuck in "
+        "it, gets hit by it. Not something he says (blaming, promising, lying, arguing), and not a small move of one hand (knocking, tapping, pointing, pressing a button): four of five such ideas "
+        "were dropped before drawing because their big moments couldn't be seen (2027-01-02). An animal can be there and be carried or run from; it can't be the one that acts.")
 SOLID = ("The ONE thing is SOLID: something he can hold, push, wear, sit on, carry or break. Not water, a flood, a smell, smoke, fire, steam, a sound, light or a feeling: those have no shape, "
          "can't be touched and look different in every shot, so a story that hangs on one is lost however simple it is.")      # cartoon 83 (2027-01-01): gus alone in 15 shots, 3 right; the story hung on a smell and on water
 
@@ -224,7 +227,7 @@ def idea_note():
     return ("\nWHAT COMES OUT WELL, SO WHAT AN IDEA IS BUILT ON (the owner's rule; it beats \"more people\" anywhere else): gus mostly ALONE with ONE thing that goes wrong: a thing, a machine, an "
             "animal, the house, his own body or his own silly rule. The trouble grows because the same thing gets worse, not because more people or more things arrive. At most ONE other person, "
             "and only where the joke can't work without somebody to see it, cause it or be hit by it. At least eight in ten ideas are like that; none needs more than gus and two others, and none "
-            "is about a group (a meeting, a family dinner, a queue, a party, a class). " + SOLID +
+            "is about a group (a meeting, a family dinner, a queue, a party, a class). " + SOLID + " " + DONE +
             (f" The cartoons are short, about {short()} seconds: an idea that needs a long set-up, a second place or a chain of different accidents doesn't fit.\n" if short() else "\n"))
 
 
@@ -234,7 +237,8 @@ def rate_note():
         return ""
     return ("\nFor \"drawable\", also count heads and things: a story with gus mostly alone and one thing comes out; two people in a picture come out one time in three. An idea that can't be told "
             "without more than gus and ONE other person, that is about a group, or whose main thing has no shape (water, a flood, a smell, smoke, fire, a sound, a feeling), gets 5 at most for drawable. One other person who only "
-            "comes in for the ending costs nothing, and neither do two or three solid things.\n")
+            "comes in for the ending costs nothing, and neither do two or three solid things. An idea whose funny moments are SAID (blaming, promising, lying, arguing) or hang on a small move of one hand "
+            "is less drawable than one where his whole body does something to the thing each time.\n")
 
 
 KEEP_SMALL = 3                  # small ideas a rating leaves on the list at least, when there are that many

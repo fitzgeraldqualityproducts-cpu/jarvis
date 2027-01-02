@@ -2463,6 +2463,7 @@ def small_moves(S, order, shot):
     the picture, a head shaken at a thing and not at us (cartoon 86, shots 3, 4, 5, 13 and 22)."""
     from builder import action, aimed
     bed_by_the_door(S, order, shot)
+    runs_to_the_door(S, order, shot)
     hand_from_hole(S, order, shot)
     stays_in_it(S, order, shot)
     clear_of_heap(S, order, shot)
@@ -2565,6 +2566,68 @@ def in_the_bed(x, acts, world, pose, place):
         who = c["who"]
         if c["does"] == "sleep" and c["spot"] == bed["spot"] and not (c.get("next") or {}).get("does") and not any(who in (a.get("who"), a.get("to")) for a in acts) and (pose.get(who) or {}).get("to") in (None, "bed"):
             acts.append({"who": who, "do": "lie", "what": None, "to": "bed", "with": None, "ends": "", "text": "", "word": ""})
+
+
+def knocks_on_top(S, a, t, end):
+    """What is no higher than the hip is knocked on from above, on the knees behind it with the face to us: bent over a stool with yellow sparks under his chin he was being sick (story 94). True when it drew it."""
+    from builder import action
+    who, to = a["who"], a["to"]
+    o = S.objects.get(to)
+    if not o or to in action.WALLED or who in S.rides or S.has.get(who) or a.get("with") or o["at"][2] > .1 or o.get("broken") or "seat" in (S.cast[who].get("beats") or {}):
+        return False
+    w, d, h, _ = (v * (o.get("size") or 1) for v in action.size(to))
+    if not .25 < h < 1.0 or w > 1.5:
+        return False
+    x, y = o["at"][:2]
+    low, both, b = h < .62, a["do"] == "bang on", S.beats(who)
+    for q in ("root", "R", "L", "lean", "look"):
+        b.pop(q, None)
+    at = [round(x, 3), round(y + d / 2 + .3, 3)]
+    S.cast[who].update(at=at, turn=0, **({"does": "kneel", "knelt": True} if low else {"does": "stand"}))
+    S.go(who, [[0, *at, 0], [S.n, *at, 0]])
+    top, step, u, i = h + .05, .22 if both else .26, t + .2, 0
+    rows = {"R": [(0, action._b(-.24, -.38, 1.3))], "L": [(0, action._b(.24, -.38, 1.3) if both else action._w(x + min(.3, w * .4), y + d * .3, top))]}
+    while u < S.n - .05 and i < 24:
+        s, q = ("R", -1) if i % 2 == 0 or not both else ("L", 1)
+        up = action._w(x + q * min(.14, w * .25), y + .04, top + (.36 if both else .26))
+        down = action._w(x + q * min(.14, w * .25), y, top)
+        rows[s] += [(round(u - .09, 3), up), (round(u, 3), dict(down, swing=1)), (round(u + .05, 3), down), (round(u + .13, 3), up)]
+        if i == 0:
+            S.touch(u, who, s, to, at=down["w"])
+        S.event(to, round(u, 3), "hit", way=1 if i % 2 else -1)
+        u, i = u + step, i + 1
+    if not both:
+        rows["L"].append((S.n, rows["L"][0][1]))
+    for s, r in rows.items():
+        S.hand(who, s, *r)
+    b["lean"] = [[0, .12], [S.n, .18]]
+    S.look(who, (0, [x, y, h]), (round(S.n * .55, 3), "camera"))
+    S.see += [(x - w / 2 - .2, y, .05), (x + w / 2 + .2, y, .05), (*at, (1.35 if low else 1.8) * S.h(who)), (x - .45, at[1], 1.4)]
+    S.shake = S.shake or both
+    return True
+
+
+TO_THE_DOOR = re.compile(r"\b(?:to|at|toward\w*|for) (?:the|her|his|your) (?:\w+ )?door\b", re.I)
+
+
+def runs_to_the_door(S, order, shot):
+    """Who runs to the door gets there and stops at it. She ran past it and out of the picture (story 94)."""
+    door = S.objects.get("door")
+    if not door or not S.wall or S.wall["kind"] != "door" or not TO_THE_DOOR.search(f"{shot.get('say') or ''}. {shot.get('deed') or ''}"):
+        return
+    for who, c in S.cast.items():
+        if c["does"] not in ("run", "walk") or {"root", "seat", "ride"} & set(c.get("beats") or {}) or c.get("shift") or who in S.rides or any(a.get("who") == who and not a.get("kept") for a in shot.get("action") or []):
+            continue
+        x, busy = S.wall["x"], [S.at(w)[0] for w in S.cast if w != who]
+        k = 1 if not busy or min(busy) < x else -1                  # from the side where nobody is
+        at = round(min(S.n * .6, .9 if c["does"] == "run" else 1.3), 3)
+        c["does"] = "stand"
+        c["at"] = [round(x + k * 1.35, 3), .1]
+        S.go(who, [[0, x + k * 1.35, .1, -k * 72], [at, x + k * .5, .3, -k * 72], [round(at + .35, 3), x + k * .5, .3, -k * 40], [S.n, x + k * .5, .3, -k * 40]])      # nobody there, and back to us
+        if isinstance(c.get("holds"), dict):                        # on our side of her
+            c["holds"] = {q: ("L" if k > 0 else "R") if h in ("L", "R") else h for q, h in c["holds"].items()}
+        S.look(who, (0, [x, .6, 1.3]), (round(at + .3, 3), "camera"))
+        S.see += [(x + k * 1.6, .1, 1.75 * S.h(who)), (x + k * 1.3, .1, .05)]
 
 
 BED_SIZE = 1.15

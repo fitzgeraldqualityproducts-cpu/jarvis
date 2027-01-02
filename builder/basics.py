@@ -212,6 +212,8 @@ def aside(made, shot):
             rows = (c.get("beats") or {}).get("root") or []
             if rows:                                                # leaning in at something they look at: all of it further back
                 more = max(0, near["at"][1] + .5 - rows[-1][2])
+                if made.get("wall"):                                # not into the wall the door is in (story 94)
+                    more = min(more, max(0, .45 - max(r[2] for r in rows)))
                 for r in rows:
                     r[2], r[3] = round(r[2] + more, 3), max(-52, min(52, r[3]))
             c["at"] = [c["at"][0], round(max(c["at"][1], near["at"][1] + .5), 3), *c["at"][2:]]          # a bit further from us, so that looking at the other one still shows us the face
