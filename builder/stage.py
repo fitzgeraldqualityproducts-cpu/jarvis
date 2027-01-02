@@ -67,7 +67,7 @@ STAYS = ("stain", "fire", "smoke", "hole", "flood", "boxes", "pizza boxes", "lad
 ENTERS = ("drops", "drives", "pops", "escapes")
 LOW_HEAP = .12                                                       # of loose sheets, where somebody is down on the floor
 SOOT = re.compile(r"\b(?:black|dark|covered|smeared|grey|gray) (?:\w+ )?(?:with|in|from) (?:\w+ )?(?:soot|smoke|ash(?:es)?)\b|\bsooty\b|\bsoot (?:all over|on) (?:his|her|their|your) \w+", re.I)
-WHOLE = ("flood", "papers", "ducks", "beam", "printer", "bed")          # one of each in a place, whatever spot it's given
+WHOLE = ("flood", "papers", "ducks", "beam", "printer")          # one of each in a place, whatever spot it's given
 PHONE = .45                                                        # a phone with a message on it, next to people: a third of a metre
 SMALL = ("phone", "glass", "bottle", "money", "toast", "cookie", "knife", "slipper", "hammer")
 BIG = ("truck", "car", "police car")                  # on the road, between the camera and the people: only in far shots; else at the curb behind them
@@ -623,7 +623,8 @@ def carry(scenes):
             planned = len(things)
             things += [dict(t, before=t["size"], start=0, enters="") for key, t in was["things"].items() if key not in seen]
             if s["place"] == "street" and not any("bed" in (a.get("to"), a.get("what")) for a in x.get("action") or []):      # out there nobody is in it because the plan calls both spots the middle
-                things = [dict(t, spot="right") if t["kind"] == "bed" else t for t in things]
+                one = next((t for t in things if t["kind"] == "bed"), None)
+                things = [dict(t, spot="right") if t is one else t for t in things if t["kind"] != "bed" or t is one]
             things = lasting.hush(lasting.one_crowd(things, planned), before, was, f"{x.get('deed') or ''}. {x.get('shows') or ''}")
             if any(t["kind"] in ("crowd", "line") for t in things[:planned]):      # they stand somewhere else now
                 was["things"] = {key: t for key, t in was["things"].items() if key[0] != "crowd"}
