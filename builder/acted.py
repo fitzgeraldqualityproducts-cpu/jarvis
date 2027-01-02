@@ -1972,6 +1972,18 @@ def stays_in_it(S, order, shot):
 
 
 AT_HOLE = re.compile(r"\b(?:turns?|snaps?|looks?|stares?|gapes?|spins?|whips?|glares?)\b.* (?:at|to|towards?) (?:the|her|his|your) (?:\w+ )?(?:hole|wall)\b", re.I)
+SHOWERS = re.compile(r"\bshower(?:s|ing|ed)?\b(?! (?:curtain|cap|head|rod|door))", re.I)
+
+
+def in_the_shower(x, place):
+    """Who showers stands in the tub with the water coming down on them: he stood on the bath mat in the dry."""
+    who = x.get("doer") or next((c["who"] for c in x["cast"]), None)
+    c = next((c for c in x["cast"] if c["who"] == who), None)
+    if place != "bathroom" or not c or not SHOWERS.search(told(x)) or any(a.get("who") == who and a["do"] in ("sit", "lie") for a in x.get("action") or []) or re.search(r"\b(?:after|out of|before) (?:the |a |his |her |your )?shower|\bwon't shower|\bno shower", told(x), re.I):
+        return x
+    return dict(x, showers=who, cast=[dict(q, spot="bathtub", **({"does": "stand", "next": None} if q["does"] in ("walk", "sit", "sleep") else {})) if q is c else q for q in x["cast"]])
+
+
 STAGGERS = re.compile(r"\b(?:stagger|sway|wobbl|reel|totter)\w*", re.I)
 TURNS_OVER = re.compile(r"\b(?:turns?|flips?) (?:it|(?:the|his|her|your) (?:\w+ )?(\w+)) (?:\w+ side up|over|upside down|(?:on)?to (?:the|its) other side)\b", re.I)
 
