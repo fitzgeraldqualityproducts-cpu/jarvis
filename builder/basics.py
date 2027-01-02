@@ -18,7 +18,7 @@ import re
 
 from builder import action, stage
 
-FIXES = ("away", "bring", "gather", "lower", "near", "step", "lift", "slide", "back", "aside", "still", "front", "around")
+FIXES = ("away", "bring", "gather", "lower", "near", "step", "lift", "slide", "back", "aside", "still", "front", "around", "clear")
 RIM, INNER = .58, .34           # whoever does it has their head further out than this (1 = the picture's edge), and where it is brought to
 SOMEBODYS_DOOR = re.compile(r"\b(?:(?:the|his|her) )?(?:old )?\w+'s (?=(?:\w+ )?(?:door|house|lawn|porch)\b)", re.I)      # she isn't there because it's her door
 NOT_ALONE = re.compile(r"\b(?:they (?:all|both)|them|both of|all (?:two|three|four)|each other|everybody|everyone|the others?|the two|together|(?:at|to|towards?|into|with|over|beside|behind|before|front of|facing) (?:him|her)|family|mom|mother|old lady|guests?|last guest)\b", re.I)
@@ -72,7 +72,7 @@ def wants(shot):
 def judge(shot, order, seen, acts):
     """[(what's wrong, how bad, {fix})] for one rehearsed shot."""
     seen = dict(seen)
-    things, out = seen.pop("", {}), []
+    things, out, packed = seen.pop("", {}), [], seen.pop("*", {})
     cast = {c["who"]: c for c in order.get("cast") or []}
     does = action.moments(shot) is not None
     for text, bad in action.judge(acts):
@@ -87,6 +87,20 @@ def judge(shot, order, seen, acts):
     if strip:                                                       # up or down, whichever way is out of the caption sooner
         a, z = action.STRIP
         out = [(t, b, {"lift": round(strip - a + .02 if strip < (a + z) / 2 else strip - z - .02, 3)} if "caption covers" in t else f) for t, b, f in out]
+    ruins = {o["kind"] for o in order.get("objects") or [] if o.get("broken") or any(e["do"] in ("break", "split") for e in o.get("events") or [])}
+    used = {n for a in shot.get("action") or [] for n in (a.get("what"), a.get("to"), a.get("with"))}
+    for pair, (long, far, near, room) in packed.items():            # furniture inside furniture: what the plan put there goes beside it
+        kind, other = pair.split("|")
+        if long < .3 or kind == other or {kind, other} <= used or {kind, other} & ruins:
+            continue
+        was = ((shot.get("fix") or {}).get("clear") or {}).get(kind) or [0, 0]
+        if room and other in ("table", "dresser", "nightstand") and other not in used and not named(shot["say"], [other]):      # the small piece that belongs to the room isn't there
+            way = {other: None}
+        elif abs(near) < abs(far):
+            way = {kind: [was[0], round(max(-1.6, was[1] + near - .08), 3)]}
+        else:
+            way = {kind: [round(max(-2.2, min(2.2, was[0] + far + (.1 if far > 0 else -.1))), 3), was[1]]}
+        out.append((f"the {kind} goes right through the {other}", .6 + .2 * long, {"clear": way}))
     about, view = _who(shot), shot["camera"]["shot"]
     focus = (order.get("camera") or {}).get("on")
     focus = focus if isinstance(focus, str) else None
@@ -113,6 +127,13 @@ def judge(shot, order, seen, acts):
             if any(who == a.get("who") and kind in (a.get("what"), a.get("to"), a.get("with")) for a in shot.get("action") or []):      # his hands are on it
                 continue
             out.append((f"{who} goes right through the {kind}", .6 + .3 * long, {"around": {who: [0, -round(min(1.2, far), 3)]}}))
+        for other, long in (r.get("one") or {}).items():            # nobody is inside somebody else (Connor on cartoon 88, shot 18)
+            if long < .25 or any({who, other} <= {q.get(k) for k in ("who", "to")} and q["do"] in TOGETHER for q in shot.get("action") or []) or {"seat", "ride"} & (set(c.get("beats") or {}) | set((cast.get(other) or {}).get("beats") or {})):
+                continue
+            free = next((w for w in (who, other) if w in cast and w not in busy), None) or who
+            k = 1 if cast[free]["at"][0] >= cast[other if free == who else who]["at"][0] else -1
+            was = ((shot.get("fix") or {}).get("around") or {}).get(free) or [0, 0]
+            out.append((f"{who} goes right through {other}", .6 + .3 * long, {"around": {free: [round(was[0] + k * .35, 3), was[1]]}}))
         gestures = {c.get("does"), (c.get("next") or [None])[0]}
         held = r.get("held", 0)
         if held > .5 and who not in on_face and gestures.isdisjoint(AT_FACE) and r["in"] >= FEW:
@@ -318,8 +339,19 @@ def beside(props, cast, shot):
             p["size"] = max(1.7, p.get("size", 1))
 
 
+TOGETHER = ("carry", "get on", "pile on", "kiss", "land on", "wrap", "lay")      # one on top of the other, as it should be
+
+
 def around(made, shot):
-    """Whoever went through a bed or a couch goes the whole way in front of it."""
+    """Whoever went through a bed or a couch goes the whole way in front of it, and a big thing that stood in another one stands beside it."""
+    for kind, way in ((shot.get("fix") or {}).get("clear") or {}).items():
+        if way is None:
+            made["without"] = [*(made.get("without") or []), kind]
+            continue
+        dx, dy = way
+        for p in [*(made.get("objects") or []), *(made.get("props") or [])]:
+            if p["kind"] == kind and len(p.get("at") or ()) > 2 and not p.get("events"):
+                p["at"] = [round(p["at"][0] + dx, 3), round(p["at"][1] + dy, 3), *p["at"][2:]]
     for who, (dx, dy) in ((shot.get("fix") or {}).get("around") or {}).items():
         for c in made.get("cast") or []:
             if c["who"] == who:

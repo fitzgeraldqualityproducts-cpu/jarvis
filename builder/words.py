@@ -32,6 +32,7 @@ def matter(shot, seen, acts=()):
     (beats.py, "must"), what carries writing, and where hands touch."""
     seen = dict(seen or {})
     things = seen.pop("", {}) or {}
+    seen.pop("*", None)
     must = [str(t).lower() for t in ((shot.get("must") or {}).get("things") or [])]
     held = [str(c["holds"]).lower() for c in shot.get("cast") or [] if c.get("holds")]
     written = [str(t.get("kind")).lower() for t in shot.get("things") or [] if t.get("text")]
