@@ -5107,6 +5107,26 @@ def _stuck_in(p, stands):
     return {kind: max(q.y for q in feet) - lo.y + .2 for kind, lo, hi in stands for q in feet if lo.x + .1 < q.x < hi.x - .1 and lo.y + .1 < q.y < hi.y - .1}
 
 
+BLOCKS = (*SOLID, "chair", "toilet", "bathtub", "box wall", "water cooler")      # two of these can't be in one place
+
+
+def _through(a, b):
+    """(sideways, towards us): how far the first of two boxes [lo, hi] has to go to be clear of the other, None when it is."""
+    deep = [min(a[1][i], b[1][i]) - max(a[0][i], b[0][i]) for i in range(3)]
+    small = [min(a[1][i] - a[0][i], b[1][i] - b[0][i]) for i in range(2)]
+    if deep[2] < .2 or any(deep[i] < max(.14, .3 * small[i]) for i in range(2)):
+        return None
+    return (b[1].x - a[0].x if a[0].x + a[1].x >= b[0].x + b[1].x else b[0].x - a[1].x), b[0].y - a[1].y
+
+
+def _one_body(p, q):
+    """Are these two inside each other right now? The middle of one's head or chest is inside the other's."""
+    size = (p.head.matrix_world.to_scale().x + q.head.matrix_world.to_scale().x) / 2
+    spots = [(r.head.matrix_world @ Vector((0, 0, .2)), r.hips.matrix_world.translation.lerp(r.head.matrix_world.translation, .55)) for r in (p, q)]
+    near = lambda i, k: (spots[0][i] - spots[1][k]).length / size      # noqa: E731
+    return near(0, 0) < .3 or near(1, 1) < .26 or min(near(0, 1), near(1, 0)) < .27
+
+
 def measure(shot, people):
     """What the camera really sees, without drawing anything: for everybody, how often the face is in the picture and free, and how
     much moves, how often what they hold is in front of the face ("held") and what hides it most ("over"), how often somebody else is in front of the mouth ("shut") and who ("by"), how often they have their back to us ("back"). "cut" = how often the edge of the
@@ -5121,12 +5141,26 @@ def measure(shot, people):
     last, over, front = {}, {who: [] for who in people}, {who: [] for who in people}
     sitting = {c["who"] for c in shot.get("cast") or [] if {"seat", "ride"} & set(c.get("beats") or {}) or c.get("on") or c.get("lift") or c.get("bed")}
     solid, stuck = [(o, o.get("solid") or str(o["jv"]).split(" ", 1)[-1]) for o in s.objects if o.get("solid") or str(o.get("jv", "")).startswith(("prop ", "thing ")) and str(o["jv"]).split(" ", 1)[-1] in SOLID], {}
+    blocks = [(o, o.get("solid") or str(o["jv"]).split(" ", 1)[-1], not o.get("solid")) for o in s.objects if o.get("solid") or str(o.get("jv", "")).startswith(("prop ", "thing ")) and str(o["jv"]).split(" ", 1)[-1] in BLOCKS]
+    inside_of, one = {}, {}
     named = [o for o in s.objects if "jv" in o and not o["jv"].startswith("who ")]
     things = {o["jv"]: {"in": 0, "free": 0, "size": 0.0} for o in named}
     for k in marks:
         s.frame_set(k)
         dep, eye = bpy.context.evaluated_depsgraph_get(), cam.matrix_world.translation
         stands = [(kind, *_bounds(o)) for o, kind in solid]
+        boxes = [(kind, mine, _bounds(o)) for o, kind, mine in blocks] if len(blocks) > 1 else []
+        for i, (kind, mine, a) in enumerate(boxes):                 # the bed inside the couch, and no look at the pictures found it (cartoon 86, Connor)
+            for other, his, b in boxes[:i]:
+                (x, a2), (y, b2) = ((kind, a), (other, b)) if mine else ((other, b), (kind, a))
+                far = _through(a2, b2) if mine or his else None
+                if far:
+                    inside_of[x, y] = inside_of.get((x, y), (0,))[0] + 1 / len(marks), far, not (mine and his)
+        folk = list(people.items())
+        for i, (who, p) in enumerate(folk):
+            for other, q in folk[:i]:
+                if _one_body(p, q):
+                    one[who, other] = one.get((who, other), 0) + 1 / len(marks)
         for who, p in people.items():
             for kind, far in (_stuck_in(p, stands) if who not in sitting else {}).items():
                 was = stuck.setdefault(who, {}).get(kind, (0, 0))
@@ -5193,7 +5227,9 @@ def measure(shot, people):
     out = {who: {**{a: round(v, 3) for a, v in got.items()}, "span": [round(min(a for a, _, _ in spans[who]), 3), round(max(b for _, b, _ in spans[who]), 3)] if spans[who] else None,
                  "half": round(sum(h for _, _, h in spans[who]) / len(spans[who]), 3) if spans[who] else 0, "over": max(set(over[who]), key=over[who].count) if over[who] else "", "by": max(set(front[who]), key=front[who].count) if front[who] else "",
                  **({"rows": [round(max(0, min(faces[who])), 3), round(min(1, max(faces[who])), 3)]} if faces[who] else {}), **({"stuck": {k: [round(a, 3), round(b, 3)] for k, (a, b) in stuck[who].items()}} if who in stuck else {})} for who, got in seen.items()}
-    return {**out, "": {k: {**{a: round(v, 3) for a, v in r.items()}, **({"rows": [round(max(0, min(rows[k])), 3), round(min(1, max(rows[k])), 3)]} if rows.get(k) else {})} for k, r in things.items()}}
+    for (who, other), v in one.items():
+        out[who].setdefault("one", {})[other] = round(v, 3)
+    return {**out, **({"*": {f"{x}|{y}": [round(v, 3), round(far[0], 3), round(far[1], 3), room] for (x, y), (v, far, room) in inside_of.items()}} if inside_of else {}), "": {k: {**{a: round(v, 3) for a, v in r.items()}, **({"rows": [round(max(0, min(rows[k])), 3), round(min(1, max(rows[k])), 3)]} if rows.get(k) else {})} for k, r in things.items()}}
 
 
 def render(shot, job):

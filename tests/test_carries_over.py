@@ -1615,3 +1615,21 @@ def test_he_shuffles_behind_her_and_the_wall_of_boxes_is_in_the_picture():
     n = who(o, "neighbor")
     k = -1 if n["at"][0] > 0 else 1
     assert any(q[1] and "w" in q[1] and (q[1]["w"][0] - n["at"][0]) * k > .7 for s in "RL" for q in n["beats"].get(s) or [])
+
+
+def test_nothing_stands_inside_something_else():
+    from builder import basics
+    x = shot("and you wait.", [person("gus", "left"), person("wife", "left")])
+    o = drawn(x, "living_room")
+    o["objects"] = [{"kind": "couch", "at": [0, 0, 0], "events": [{"t": 0, "do": "drive", "path": []}]}, {"kind": "bed", "at": [.4, .9, 0], "events": []}]
+    free = {"in": 1, "free": 1, "size": .3, "cut": 0, "back": 0, "held": 0, "shut": 0, "span": [-.2, .2], "half": .5, "over": "", "by": "", "moves": 1}
+    look = lambda **more: {"gus": dict(free), "wife": dict(free, **more)}      # noqa: E731
+    got = {t: fix for t, _, fix in basics.judge(x, o, {**look(one={"gus": .9}), "*": {"couch|table": [1, -.5, -1, True], "bed|couch": [1, 1.5, -.4, True], "bed|fridge": [.1, 1, 1, False]}}, [])}
+    assert got["the couch goes right through the table"] == {"clear": {"table": None}} and got["the bed goes right through the couch"] == {"clear": {"bed": [0, -.48]}} and "the bed goes right through the fridge" not in got
+    assert abs(next(iter(got["wife goes right through gus"]["around"].values()))[0]) == .35
+    made = basics.around(o, {"fix": {"clear": {"table": None, "bed": [0, -.48]}}})
+    assert made["without"] == ["table"] and made["objects"][1]["at"] == [.4, .42, 0]
+    held = dict(x, action=[{"who": "gus", "do": "carry", "to": "wife"}])
+    assert not any("through gus" in t for t, *_ in basics.judge(held, o, look(one={"gus": .9}), []))
+    o["objects"][1]["broken"] = True                                # a wreck lies all over the floor
+    assert not any("the bed goes" in t for t, *_ in basics.judge(x, o, {**look(), "*": {"bed|couch": [1, 1.5, -.4, True]}}, []))
