@@ -1640,7 +1640,7 @@ def direct(order, shot, seconds, spots, place):
                     c["at"] = [(-1.0 - .55 * i) if S.wall["x"] > 0 else (1.0 + .55 * i), .1]
             S.shot = dict(S.shot, action=acts)
         comes_in = on_wall == "door" and any(a["do"] in ("open", "slam", "kick") and a.get("to") == "door" and not a.get("kept") for a in acts)
-        order["props"] = [p for p in order["props"] if p["at"][1] < .7 or p.get("face") or p["kind"] == "crowd" and (comes_in or not relations.inside(place) and _crowd_named(shot))]      # the staff he lets in stands out there (cartoon 55, shot 17)
+        order["props"] = [p for p in order["props"] if p["at"][1] < .7 or p.get("face") or p.get("behind") or p["kind"] == "crowd" and (comes_in or not relations.inside(place) and _crowd_named(shot))]      # the staff he lets in stands out there (cartoon 55, shot 17)
         if not any(w["kind"] == on_wall for w in world):
             world.insert(0, _entry({}, on_wall, place))
     if place == "living_room" and not S.wall and acts and not any("table" in (a.get("what"), a.get("to")) for a in acts):      # in front of the coffee table, not in it
@@ -2682,7 +2682,7 @@ def throw(S, a, t, end, place):
 
 def smash(S, a, t, end, place):
     from builder import acted
-    if acted.pounds(S, a, t, end, place):
+    if acted.pounds(S, a, t, end, place) or acted.bangs_head(S, a, t, end):
         return
     who, to, tool = a["who"], a["to"], a.get("with")
     if a["do"] == "kick":
@@ -2835,7 +2835,7 @@ def push(S, a, t, end, place):
     stop = max(at + .35, min(end, at + 1.6)) if slow else min(S.n, at + .35)
     far = min(.85, .5 * (stop - at)) + .16 if slow else far
     if slow and to in S.objects and (acted.SHOVES_IN.search(acted.told(S.shot)) or size(to)[2] <= 1.2):      # in from outside the picture, and not half a step
-        far = min(1.45, .95 * (stop - at)) + .16
+        far = min(1.45 if to != "bed" else .75, .95 * (stop - at)) + .16      # a bed that goes as far has left the picture
         x = x + k * far * .6
         S.objects[to]["at"][0] = round(x, 3)
         stand = (x + k * (half + .62), y)
@@ -2857,8 +2857,9 @@ def push(S, a, t, end, place):
         S.go(who, rows)
         S.beats(who)["lean"] = [[0, 0], [round(load, 3), .12], [S.n, .12]]
         S.aslant = len(S.cast) == 1
+    on_end = .8 if to != "bed" else 1.08                            # against the headboard, not through it (cartoon 92, shot 10)
     for s, q in (("R", -.13), ("L", .13)) if not full else ():      # both hands flat against them
-        p = (x + k * half * .8, y + (q if way > 0 else -q), z)
+        p = (x + k * half * on_end, y + (q if way > 0 else -q), z)
         if slow:
             S.hand(who, s, (t + plan["load"][0], None), (load, _b(q * 1.3, -.2, 1.12)), (at, dict(_w(*p), swing=1)), (stop, _w(p[0] + way * (far - .16), p[1], p[2])))
             continue
@@ -2870,14 +2871,14 @@ def push(S, a, t, end, place):
         S.touch(at, who, "both", to, on=to)
     elif to in S.objects and to not in WALLED and "tip" in a["ends"]:      # over it goes, and they stop there
         S.event(to, round(at + .02, 3), "tip", way=way)
-        S.touch(at, who, "both", to, at=(x + k * half * .8, y, z))
+        S.touch(at, who, "both", to, at=(x + k * half * on_end, y, z))
         S.see += [(x + way * (half + size(to)[2] * S.objects[to]["size"] * .8), y, .3)]
         S.shake = True
     elif to in S.objects and to not in WALLED:
         S.event(to, at, "with", by=who)
-        S.touch(at, who, "both", to, at=(x + k * half * .8, y, z))
+        S.touch(at, who, "both", to, at=(x + k * half * on_end, y, z))
     elif not full:
-        S.touch(at, who, "both", to, at=(x + k * half * .8, y, z))
+        S.touch(at, who, "both", to, at=(x + k * half * on_end, y, z))
     S.look(who, (t, [x, y, 1.3]))
     S.see += [(x + way * .55, y, 1.5), (*stand, 1.6), (x, y, .3)]
 
@@ -3184,12 +3185,17 @@ def sit(S, a, t, end, place):
     who, to, do = a["who"], a["to"], a["do"]
     if do == "lie" and to == "bed" and any(q["do"] in ("clutch", "offer") and q.get("who") == who and not q.get("kept") for q in S.shot.get("action") or []):
         do = "sit"                                                  # both arms round something: sat up in it, he stood through the mattress (cartoon 74, shots 15 and 29)
-    if do == "lie" and to == "bed" and to in S.objects:
+    from builder import acted
+    on_top = do == "lie" and to == "bed" and to in S.objects and acted.on_top_of_bed(S, a)
+    if do == "lie" and to == "bed" and to in S.objects and not on_top:
         return lie_in_bed(S, a, t, end, place)
     if to == "fridge" and a.get("ends") == "inside":
         return perform.in_fridge(S, a, t, end, place)
     if to in VEHICLES and do == "sit" and moves.in_car(S, a, t, end):      # in it, not on its roof
         return
+    if on_top and not S.beats(who).get("root"):                     # the plan had him in the middle of it before he lay down
+        x, y = S.objects["bed"]["at"][:2]
+        S.cast[who]["at"] = [round(x + .3, 3), round(y - .5 * S.objects["bed"].get("size", 1) - .42, 3)]
     b = S.beats(who)
     wreck = S.objects.get("chair") if to in FLOOR and a.get("ends") == "in the wreck" else None
     if to == "chair" and to in S.objects and S.objects[to].get("broken"):      # nobody sits on that any more
@@ -3214,7 +3220,7 @@ def sit(S, a, t, end, place):
         if to == "bed" and _abed(S):                                 # at the foot end, not on whoever lies there
             dx = .8
         at, kind = (base[0] + dx, base[1] + dy, base[2] + z), "tub" if to == "bathtub" else "sit"
-    flat = do == "lie" and to == "couch" or _abed_kind(to) and (do == "lie" or _told_to_lie(S.shot, who))      # stretched out along it, the legs up on the seat
+    flat = on_top or do == "lie" and to == "couch" or _abed_kind(to) and (do == "lie" or _told_to_lie(S.shot, who))      # stretched out along it, the legs up on the seat
     if flat:
         at, kind = (at[0] - .32 * S.h(who), at[1] - .06, at[2]) if to == "couch" else (base[0] + .12, base[1] - .1, at[2]), "tub"
     turn = 0 if kind != "tub" else 80
@@ -3287,6 +3293,8 @@ def sit(S, a, t, end, place):
         c["next"] = c.pop("was_next")
     S.look(who, (0, "camera"))
     S.see += [(at[0], at[1], at[2] + max(1.2, 1.2 * S.h(who)) + (.4 if c["does"] in ("arms up", "raise") else 0)), (at[0], at[1], max(.05, at[2] - .3))] + ([(at[0] - .5, at[1], .3), (at[0] + .75, at[1], .4)] if kind == "tub" else [(at[0] - .35, at[1], .5), (at[0] + .35, at[1], .5)])
+    if on_top:
+        acted.on_headboard(S, a, t, end)
 
 
 LIES_DOWN = re.compile(r"\b(?:lies?|lays?|lying|sinks?|flops?|drops?|falls?|throws?|climbs?|crawls?|jumps?|gets?|collapses?|plops?|settles?) (?:\w+ ){0,3}(?:down|onto|into|in|on)\b", re.I)
@@ -4216,7 +4224,7 @@ def _camera(S, order, shot, acts, place):
         on[2] = round(on[2] - max(-.14, min(.14, fix["lift"])) * dist * 2 * HIGH, 3)
     order["camera"] = {"shot": "act", "move": move, "on": on, "angle": angle, "back": round(min(6.2, dist * (1.07 if move == "push" else 1)), 3), "side": fix.get("slide", 0), "past": None, "to": None, "level": 0, "hand": 0, "over": cam.get("over", 0), "up": 0, **({"above": S.above} if S.above else {})}
     x, shown = on[0], set((shot.get("must") or {}).get("things") or [])      # what stands between the camera and the action goes, but not the note on the coffee table that the words are about (scoreboard 5, cartoon 33, shot 9)
-    order["props"] = [p for p in order["props"] if p["kind"] in shown and p["kind"] in SIZES and .3 < p["at"][2] < .9 and size(p["kind"])[2] < .6 or p.get("face") or p.get("wear") or p["kind"] in ("flood", "papers", "ducks", "smoke", "fire", "stain", "splash", "jet", "hole", "mosquito") or p.get("ring") or p.get("comes") or p["kind"] in SIZES and p["at"][2] < .6 and size(p["kind"])[2] * p.get("size", 1) < .6 or not (p["at"][1] < y0 - .1 and abs(p["at"][0] - x) < (x1 - x0) / 2 + .3)]
+    order["props"] = [p for p in order["props"] if p.get("behind") or p["kind"] in shown and p["kind"] in SIZES and .3 < p["at"][2] < .9 and size(p["kind"])[2] < .6 or p.get("face") or p.get("wear") or p["kind"] in ("flood", "papers", "ducks", "smoke", "fire", "stain", "splash", "jet", "hole", "mosquito") or p.get("ring") or p.get("comes") or p["kind"] in SIZES and p["at"][2] < .6 and size(p["kind"])[2] * p.get("size", 1) < .6 or not (p["at"][1] < y0 - .1 and abs(p["at"][0] - x) < (x1 - x0) / 2 + .3)]
 
 
 # ------------------------------------------------------------------------------------------ in words, and checked

@@ -3131,8 +3131,28 @@ def learned_place(recipe):
                 light("AREA", (2.5, -4, 5), 330, "#9db4ff", 4, (0, .5, .8)), light("AREA", (-3, -3.5, 3), 230, "#ffd9b0", 2.5, (0, .5, .8))
             else:
                 light("SUN", (4, -5, 8), 4.2, "#fff1d6", .06, (0, .5, 0))
-        cook(recipe, empty())
+        cook(after_dark(recipe) if night and recipe["inside"] else recipe, empty())
     return make
+
+
+def after_dark(recipe):
+    """A room he learned has the bright sky painted in its window: at night it's dark out there, and so is what stands or floats before it. He lay in bed at midnight with the sun outside (cartoon 92, shots 8 to 17)."""
+    def rgb(x):
+        c = str(x.get("color") or "#cccccc").lstrip("#")
+        return tuple(int(c[i:i + 2], 16) for i in (0, 2, 4)) if len(c) == 6 else (204, 204, 204)
+    parts = recipe.get("parts") or []
+    sky_ = [x for x in parts if x["shape"] == "box" and min(x["size"][1], x["size"][0]) < .12 and x["size"][2] > .4 and x["at"][2] > 1 and (lambda c: c[2] > 170 and c[2] >= c[0] + 25 and sum(c) > 420)(rgb(x))]
+    if not sky_:
+        return recipe
+    out = []
+    for x in parts:
+        c = rgb(x)
+        if x in sky_:
+            x = dict(x, color="#1b2a63", finish="matte")
+        elif any(abs(x["at"][0] - w["at"][0]) <= w["size"][0] / 2 and abs(x["at"][2] - w["at"][2]) <= w["size"][2] / 2 and abs(x["at"][1] - w["at"][1]) < .1 for w in sky_) and (x["shape"] == "ball" or c[1] > max(c[0], c[2]) + 15):
+            x = dict(x, color="#%02x%02x%02x" % (int(c[0] * .28), int(c[1] * .34), int(c[2] * .5)), finish="matte")
+        out.append(x)
+    return dict(recipe, parts=out)
 
 
 def mirrored(recipe):

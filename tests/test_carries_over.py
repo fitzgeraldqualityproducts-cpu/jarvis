@@ -1633,3 +1633,59 @@ def test_nothing_stands_inside_something_else():
     assert not any("through gus" in t for t, *_ in basics.judge(held, o, look(one={"gus": .9}), []))
     o["objects"][1]["broken"] = True                                # a wreck lies all over the floor
     assert not any("the bed goes" in t for t, *_ in basics.judge(x, o, {**look(), "*": {"bed|couch": [1, 1.5, -.4, True]}}, []))
+
+
+def a_bed(spot="middle", size=1.5):
+    return {"kind": "bed", "spot": spot, "size": size, "text": "", "color": "", "enters": ""}
+
+
+def night(place, *shots):
+    return stage.carry([{"place": place, "night": True, "shots": list(shots)}])[0]["shots"]
+
+
+def test_a_bed_out_on_the_lawn_stands_beside_them():
+    got = night("street", shot("You shove the bed onto the lawn", [person("gus", "left")], "shoves the bed across the lawn", acts=[{"who": "gus", "do": "push", "to": "bed"}], things=[a_bed()]),
+                shot("You did say anything", [person("gus", "middle", "kneel"), person("wife", "left")], "kneels on the grass", things=[a_bed("right", 1.0)]))
+    assert len([t for t in got[1]["things"] if t["kind"] == "bed"]) <= 1
+    o = drawn(got[1], "street")
+    bed, g = next(p for p in [*o["props"], *(o.get("objects") or [])] if p["kind"] == "bed"), who(o, "gus")
+    assert not g.get("bed") and g["does"] == "kneel" and bed["at"][1] > g["at"][1] + .8
+    o = drawn(got[0], "street")
+    assert o["objects"][0]["size"] == 1.15
+    hands = [r[1]["w"][0] for r in who(o, "gus")["beats"]["R"] if r[1] and "w" in r[1]]
+    assert abs(hands[0] - o["objects"][0]["at"][0]) > 1.03 * o["objects"][0]["size"]      # against the headboard, not through it
+
+
+def test_a_head_goes_against_things():
+    assert acted.BANGS_HEAD.search("bangs the back of his head into the door") and not acted.BANGS_HEAD.search("hits his wife on the head")
+    fridge = {"kind": "fridge", "spot": "right", "size": 1.0, "text": "", "color": "", "enters": ""}
+    x, = night("living_room", shot("You crack your head on the fridge and drop flat", [person("gus", "right")], "cracks his head against the fridge", acts=[{"who": "gus", "do": "hit", "to": "fridge"}], things=[fridge]))
+    o = drawn(x, "living_room")
+    b = who(o, "gus")["beats"]
+    at = next(e["t"] for p in o["objects"] for e in p["events"] if e["do"] == "hit")
+    assert b["lean"][0][1] > .8 and b["seat"]["flat"] and b["seat"]["t"] > at
+
+    def lies(say, deed, does="stand"):
+        x, = night("living_room", shot(say, [person("gus", "middle", does)], deed, acts=[{"who": "gus", "do": "lie", "to": "bed"}], things=[a_bed(size=1.0)]))
+        o = drawn(x, "living_room")
+        return who(o, "gus"), next(p for p in o["objects"] if p["kind"] == "bed")
+    g, bed = lies("and your own headboard gets you", "bangs the back of his head against the headboard", "sleep")
+    assert g["beats"]["seat"]["flat"] and not g.get("bed") and [e["do"] for e in bed["events"]] == ["hit"]
+    g, _ = lies("so you lie down", "lies down on the bed")
+    assert g["beats"]["seat"]["t"] > .2 and not g.get("bed")        # on his feet first
+    g, _ = lies("and you sleep", "lies down asleep under the blanket", "sleep")
+    assert g["bed"]
+
+
+def test_it_is_dark_outside_a_learned_window_at_night():
+    import ast
+    from pathlib import Path
+    src = (Path(stage.__file__).parent / "blender_worker.py").read_text(encoding="utf-8")
+    at = next(n for n in ast.parse(src).body if getattr(n, "name", "") == "after_dark")
+    space = {}
+    exec(ast.get_source_segment(src, at), space)
+    sky = {"shape": "box", "at": [.8, 1.94, 1.6], "color": "#9fdcf7", "finish": "glow", "size": [1.1, .04, 1.3]}
+    frame, cloud = dict(sky, color="#fbf3e2", finish="matte", size=[.06, .09, 1.3]), {"shape": "ball", "at": [.6, 1.92, 1.9], "color": "#ffffff", "size": [.17, .01, .07]}
+    lamp = {"shape": "tube", "at": [2, 1, 2], "color": "#ffe9b0", "finish": "glow", "r": .2, "h": .2}
+    got = space["after_dark"]({"parts": [sky, frame, cloud, lamp]})["parts"]
+    assert got[0]["color"] == "#1b2a63" and got[0]["finish"] == "matte" and got[2]["color"] != "#ffffff" and got[1] == frame and got[3] == lamp

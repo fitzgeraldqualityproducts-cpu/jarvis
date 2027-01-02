@@ -67,7 +67,7 @@ STAYS = ("stain", "fire", "smoke", "hole", "flood", "boxes", "pizza boxes", "lad
 ENTERS = ("drops", "drives", "pops", "escapes")
 LOW_HEAP = .12                                                       # of loose sheets, where somebody is down on the floor
 SOOT = re.compile(r"\b(?:black|dark|covered|smeared|grey|gray) (?:\w+ )?(?:with|in|from) (?:\w+ )?(?:soot|smoke|ash(?:es)?)\b|\bsooty\b|\bsoot (?:all over|on) (?:his|her|their|your) \w+", re.I)
-WHOLE = ("flood", "papers", "ducks", "beam", "printer")          # one of each in a place, whatever spot it's given
+WHOLE = ("flood", "papers", "ducks", "beam", "printer", "bed")          # one of each in a place, whatever spot it's given
 PHONE = .45                                                        # a phone with a message on it, next to people: a third of a metre
 SMALL = ("phone", "glass", "bottle", "money", "toast", "cookie", "knife", "slipper", "hammer")
 BIG = ("truck", "car", "police car")                  # on the road, between the camera and the people: only in far shots; else at the curb behind them
@@ -584,6 +584,7 @@ def carry(scenes):
     sooty = set()                                                   # and who is black with soot: it was drawn as orange sauce (cartoon 72, shots 35 to 41)
     dirty = {}                                                      # who is covered in what, until they're washed or it's another day
     from builder import acted, aimed, blocked, lasting, meals, relations
+    scenes = acted.one_bed(scenes)
     scenes = acted.from_above(acted.comes_down_here(acted.stinks(acted.one_place(acted.puddles(acted.in_the_fridge(acted.one_pan(bodies.heads_smoke(copy.deepcopy(scenes)))))))))
     for s in relations.one_tv(relations.sliced(_on_the_lawn(_evening(lasting.settled(_apart(relations.one_height(scenes))))))):
         real, had = (left, dirty, held), aside(s)
@@ -621,6 +622,8 @@ def carry(scenes):
                 seen.add(key)
             planned = len(things)
             things += [dict(t, before=t["size"], start=0, enters="") for key, t in was["things"].items() if key not in seen]
+            if s["place"] == "street" and not any("bed" in (a.get("to"), a.get("what")) for a in x.get("action") or []):      # out there nobody is in it because the plan calls both spots the middle
+                things = [dict(t, spot="right") if t["kind"] == "bed" else t for t in things]
             things = lasting.hush(lasting.one_crowd(things, planned), before, was, f"{x.get('deed') or ''}. {x.get('shows') or ''}")
             if any(t["kind"] in ("crowd", "line") for t in things[:planned]):      # they stand somewhere else now
                 was["things"] = {key: t for key, t in was["things"].items() if key[0] != "crowd"}
@@ -1257,6 +1260,9 @@ def _order(shot, place, night, seconds, out, seed=0):
     lies = next((p for p in props if p["kind"] == "bed"), None)
     if lies and not any(p.get("bed") for p in cast):                # nobody under the blanket: it lies flat
         lies["flat"] = True
+        if place == "street" and cast:                              # out on the lawn it stands behind whoever the shot is about: he lay across it, and she walked out of the door into it (cartoon 92, shots 18 to 20)
+            lies["at"] = [round(.35 + sum(p["at"][0] for p in cast) / len(cast), 3), round(max(p["at"][1] for p in cast) + .55 + .5 * lies["size"], 3), 0]
+            lies["behind"] = True
     moved = {}
     for p, t in zip(props, shot["things"]):                         # what would be inside the bed is on it, in front
         if lies and p is not lies and t["kind"] in OBJECTS and p["at"][2] < .4 and not p.get("face") and abs(p["at"][0] - lies["at"][0]) < 1.15 and abs(p["at"][1] - lies["at"][1]) < .6:

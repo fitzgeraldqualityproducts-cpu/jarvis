@@ -217,7 +217,7 @@ def _at_whom(x, who, by, deed):
     if not at or len(by) < 2:
         return None
     names = {w: openhand.NAMES.get(w, re.escape(w)) for w in by if w != who}
-    to = next((w for w, rx in names.items() if re.match(rf"(?:{rx})\b(?!'(?!s (?:big |round |full )?(?:belly|stomach|tummy|chest|face|head|nose|mouth|feet|back)\b))", at.group(1), re.I)), None)
+    to = next((w for w, rx in names.items() if re.match(rf"(?:{rx})\b(?!'(?!s (?:big |round |full )?(?:belly|stomach|tummy|chest|face|head|forehead|hand|nose|mouth|feet|back)\b))", at.group(1), re.I)), None)
     touch = x.get("touch") or ""
     if not to:                                                      # "at the crumbs on his wife's sweater" is at her (cartoon 80, shot 40)
         to = next((w for w, rx in names.items() if re.match(rf"(?:\w+ ){{1,2}}(?:on|down|all over) (?:his |her |the )?(?:{rx})'s (?:\w+ )?(?:sweater|shirt|hoodie|dress|chest|belly|face|mouth|chin|clothes|pants)\b", at.group(1), re.I)), None)

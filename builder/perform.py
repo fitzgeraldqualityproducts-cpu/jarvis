@@ -911,6 +911,8 @@ def lacks(x, place):
     from builder import acted
     if any(a["do"] == "get stuck" and a.get("kept") and a["who"] == x.get("doer") for a in x.get("action") or []) and (acted.KNEES.search(x.get("deed") or "") or acted.REACHES.search(x.get("deed") or "") or re.search(r"\b(?:kick|dangl|wriggl|wiggl|struggl|trembl|scream|yell|stuck)", x.get("deed") or "", re.I)):
         return []                                                   # legs that kick or arms that reach out of the window: that is how it's drawn (cartoon 80)
+    if acted.HEADBOARD.search(x.get("deed") or "") and any(a["do"] == "lie" and a.get("to") == "bed" and a["who"] == x.get("doer") for a in x.get("action") or []):
+        return []                                                   # acted.on_headboard plays it
     if acted.RAINS.search(x.get("deed") or "") and action.OVERHEAD.search(f"{x.get('deed') or ''} {x.get('shows') or ''}"):
         return []
     if re.search(r"\bout from (?:under|beneath)\b|\bsticks? out\b", f"{x.get('say') or ''} {x.get('deed') or ''}", re.I) and any(a["do"] == "land on" and a.get("kept") and a.get("to") == x.get("doer") for a in x.get("action") or []):

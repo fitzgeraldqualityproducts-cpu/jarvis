@@ -2462,6 +2462,7 @@ def small_moves(S, order, shot):
     """The small moves a shot is about, done big enough to be seen: down on the knees after a moment on the feet, the head down at what is in the hands, a finger from the bed at the clock with the clock in
     the picture, a head shaken at a thing and not at us (cartoon 86, shots 3, 4, 5, 13 and 22)."""
     from builder import action, aimed
+    bed_by_the_door(S, order, shot)
     hand_from_hole(S, order, shot)
     stays_in_it(S, order, shot)
     clear_of_heap(S, order, shot)
@@ -2564,6 +2565,103 @@ def in_the_bed(x, acts, world, pose, place):
         who = c["who"]
         if c["does"] == "sleep" and c["spot"] == bed["spot"] and not (c.get("next") or {}).get("does") and not any(who in (a.get("who"), a.get("to")) for a in acts) and (pose.get(who) or {}).get("to") in (None, "bed"):
             acts.append({"who": who, "do": "lie", "what": None, "to": "bed", "with": None, "ends": "", "text": "", "word": ""})
+
+
+BED_SIZE = 1.15
+
+
+def one_bed(scenes):
+    """A place has one bed, where it was the last time and no longer than a person and a bit: it was shoved out three metres long, and then there were two of them on the lawn (cartoon 92, shots 10 to 20)."""
+    spots = {}
+    for s in scenes:
+        for x in s["shots"]:
+            beds = [t for t in x["things"] if t["kind"] == "bed"]
+            if not beds:
+                continue
+            moved = any("bed" in (a.get("to"), a.get("what")) and a["do"] in ("push", "drag", "pull", "put", "throw", "carry", "pick up") for a in x.get("action") or [])
+            lies = any(c["spot"] == beds[0]["spot"] and c["does"] in ("sleep", "sit") for c in x["cast"])
+            if s["place"] not in spots or moved or lies or relations_inside(s["place"]):      # in a room the plan says where: kept at the back wall it was gone as soon as the shot had a door (cartoon 86, shots 10 to 15)
+                spots[s["place"]] = beds[0]["spot"]
+            one = dict(beds[0], spot=spots[s["place"]], size=min(BED_SIZE, beds[0].get("size") or 1))
+            x["things"] = [t if t["kind"] != "bed" else one for t in x["things"] if t["kind"] != "bed" or t is beds[0]]
+    return scenes
+
+
+def bed_by_the_door(S, order, shot):
+    """Who is thrown out of the door lands beside the bed on the lawn: it stands clear of the way, and the picture has the near end of it in."""
+    bed = next((p for p in [*S.objects.values(), *order["props"]] if p["kind"] == "bed"), None)
+    if not bed or S.place != "street" or any("bed" in (a.get("to"), a.get("what")) for a in shot.get("action") or []):
+        return
+    bed["behind"] = True
+    if not S.wall or S.wall["kind"] != "door":
+        size = bed.get("size") or 1
+        bed["at"] = [round(.35 + sum(S.at(w)[0] for w in S.cast) / max(1, len(S.cast)), 3), round(max([S.at(w)[1] for w in S.cast], default=0) + .55 + .5 * size, 3), 0]
+        S.see += [(bed["at"][0] - .8, bed["at"][1], .9), (bed["at"][0] + .8, bed["at"][1], .5)]
+        return
+    bed["at"] = [round(S.wall["x"] + 1.3 + 1.03 * (bed.get("size") or 1), 3), .2, 0]
+    S.see.append((S.wall["x"] + 1.75, .2, .5))
+
+
+HEADBOARD = re.compile(r"\b(?:bang|knock|hit|crack|smack|bump|slam|drop)\w* (?:\w+ ){0,8}headboard\b", re.I)
+BANGS_HEAD = re.compile(r"\b(?:crack|hit|bang|bump|knock|smack|whack|slam)\w* (?:the (?:top|back|side) of )?(?:his|her|your) (?:own )?(?:head|skull|forehead) (?:right |hard |straight )?(?:on|against|into|at)\b", re.I)
+DROPS_FLAT = re.compile(r"\b(?:drops?|falls?|goes|went|lands?|knocked) (?:\w+ ){0,2}(?:flat|down|over|out cold|backwards?)\b|\blies flat\b", re.I)
+UNDER_IT = re.compile(r"\b(?:asleep|sleep\w*|snor\w*|naps?|blankets?|covers|tucks?|tucked|(?:closed|shut) eyes|eyes (?:\w+ )?(?:closed|shut))\b", re.I)
+
+
+def on_top_of_bed(S, a):
+    """Somebody who lies down while we watch stands first and lies on it then, and whose head hits the headboard lies on it too: he was under the blanket from the first picture (cartoon 92, shots 8 and 9)."""
+    from builder import action
+    who, deed = a["who"], str(S.shot.get("deed") or "")
+    if S.shot.get("doer") != who or UNDER_IT.search(f"{S.shot.get('say') or ''} {deed}") or action._abed(S):
+        return False
+    return bool(HEADBOARD.search(deed) or not any(c["who"] == who and c["does"] == "sleep" for c in S.shot["cast"]) and not a.get("kept") and S.n > 1.2 and re.search(r"\b(?:lies?|lays?|lowers?|flops?|drops?|collapses?|sinks?) (?:\w+ ){0,2}(?:down|back|on|onto)\b", deed, re.I))
+
+
+def on_headboard(S, a, t, end):
+    """Lies there with the head up, lets it drop back, and it knocks against the headboard, which shakes."""
+    from builder import action
+    who, bed = a["who"], S.objects["bed"]
+    if not HEADBOARD.search(str(S.shot.get("deed") or "")):
+        return
+    b, s, (x, y) = S.beats(who), bed.get("size", 1), bed["at"][:2]
+    b["seat"]["at"][0], b["seat"]["t"] = round(x - .98 * s + 1.02 * S.h(who), 3), 0
+    at = round(max(.45, min(S.n - .5, action._word(S, a, t, end - .4) or S.n * .45)), 3)
+    b["lean"] = [[0, .5], [round(at - .22, 3), .62], [at, -.02], [round(at + .12, 3), .12], [round(at + .26, 3), 0], [S.n, 0]]
+    S.event("bed", at, "hit", way=-1)
+    S.cast[who]["then"] = ["angry" if "angry" in str(S.cast[who].get("then")) else "shocked", at]
+    S.contacts.append({"t": at, "who": who, "with": "seat", "what": "bed", "at": None, "own": True})
+    S.shake = True
+    S.see[:] = [(x - 1.1 * s, y, .1), (x - 1.1 * s, y, 1.35), (b["seat"]["at"][0] + .5, y, .4)]
+
+
+def bangs_head(S, a, t, end):
+    """Comes up from underneath, and the head goes against it; then down flat on the back if the words say so. He only leaned at the cupboard with a fist (cartoon 92, shot 1)."""
+    from builder import action
+    who, to = a["who"], a["to"]
+    if to not in S.objects or to in action.WALLED or who in S.rides or not BANGS_HEAD.search(str(S.shot.get("deed") or "")) or action.size(to)[2] * S.objects[to].get("size", 1) < 1.1:
+        return False
+    mark, half = action._surface(S, to, None, S.place)
+    k = action._side(S, who, mark[0])
+    at = round(max(.45, min(S.n * .5, action._word(S, a, t, end - .9) or S.n * .3)), 3)
+    x, y = round(mark[0] + k * (half * .5 + .3), 3), round(mark[1] - .2, 3)
+    turn, b = -k * 72, S.beats(who)
+    for q in ("R", "L", "lean", "look", "root", "seat"):
+        b.pop(q, None)
+    S.cast[who].pop("next", None)
+    b["root"] = [[0, round(x + k * .12, 3), y, turn], [round(at - .2, 3), round(x + k * .12, 3), y, turn], [at, x, y, turn], [round(at + .12, 3), round(x + k * .1, 3), y, turn], [S.n, round(x + k * .1, 3), y, turn]]
+    b["lean"] = [[0, .95], [round(at - .22, 3), 1.02], [at, .3], [round(at + .12, 3), -.1], [round(at + .5, 3), -.2], [S.n, -.2]]
+    S.event(to, at, "hit", way=-k)
+    S.contacts.append({"t": at, "who": who, "with": "seat", "what": to, "at": None, "own": True})
+    S.cast[who]["then"] = ["shocked", at]
+    S.shake = True
+    if DROPS_FLAT.search(f"{S.shot.get('say') or ''}. {S.shot.get('full') or ''}. {S.shot.get('shows') or ''}") and S.n - at > .7:
+        b["seat"] = {"at": [round(x + k * .5, 3), y - .1, .1], "kind": "tub", "flat": True, "t": round(at + .22, 3), "quick": .4}
+        S.see += [(x + k * 1.5, y, .1)]
+    for s, q in (("R", -1), ("L", 1)):                              # both hands up at the skull
+        S.hand(who, s, (round(at + .05, 3), None), (round(at + .25, 3), action._b(q * .2, -.1, 1.5)), (S.n, action._b(q * .2, -.1, 1.5)))
+    S.look(who, (0, [mark[0], mark[1], .8]), (at, "camera"))
+    S.see += [(x, y, 1.8 * S.h(who)), (x, y, .05), (mark[0], mark[1], 1.8)]
+    return True
 
 
 def bedroom(made):
