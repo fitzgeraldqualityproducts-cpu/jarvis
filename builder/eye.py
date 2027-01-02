@@ -4,7 +4,10 @@ He marked cartoons 82 and 86 shot by shot. The check and he each found about the
 the bed drawn inside a couch, and his wife walking through it (86, shots 16 to 20, every mark an 8 or a 9). The ten marks (audit.py) hold a picture against its story; none of them asks
 whether the picture itself is broken, and that is what a viewer sees first.
 
-ask()       one more list in the last look, "glitches": what somebody who knows nothing of the story sees as broken
+look()      a look of its own at the finished pictures, five bigger stills a shot, for one thing only: what somebody who knows nothing of the story sees as broken (one call for
+            the shots the story's look is looking at). As one more list inside the story's look it found too little and too much: on Connor's three cartoons it still passed the bed
+            inside the couch (86, shots 16, 18, 20) and failed 19 shots he liked instead of 15 (2027-01-02)
+ask()       the same question about each of two versions of a repaired shot
 found()     that list from the answer, with what the rehearsal measured and couldn't put right (basics.judge: "goes right through the bed")
 problems()  each of them a failure, whatever the marks say; worker._first gives them the first repair turns
 kept()      Connor's marks with the check's verdict of that day (eye_marks.json), the fixed test
@@ -22,12 +25,25 @@ from pathlib import Path
 from builder import db, options, video_dir
 
 FILE = Path(__file__).with_name("eye_marks.json")
-ASK = """"glitches": a second, separate pass. Forget the words and the instructions for it and look at the pictures as a viewer who knows nothing of the story: in which shots is the picture itself broken, in a way no real room or body could be?
-somebody standing, walking or reaching THROUGH a bed, couch, table, counter, wall, shut door or another person | a body part inside a thing, or feet sunk into the floor or a seat | somebody or something hanging in the air that nothing holds or throws |
-one piece of furniture inside another, doubled, in pieces nobody broke, or with parts that don't belong to it sticking out | a thing that changes its shape, size or place between the stills of one shot though nobody touched it | a head, arm or leg bent or placed
-as no body can be. It counts however well the shot tells its words and however high its marks are: the marks are about the story, this list is about the picture. No glitches: the simple clay style, something thrown, falling or broken that the words tell of,
-a pose caught halfway, the caption. Say exactly what goes through or into what. An empty list when there is none: never make one up."""
-JSON = '"glitches": [{"shot": number, "what": "what is broken in the picture, under 20 words"}], '
+WHAT = """somebody standing, walking or reaching THROUGH a bed, couch, table, counter, wall, shut door or another person | a body part inside a thing, or feet sunk into the floor or a seat | two people inside each other |
+one piece of furniture standing inside another, doubled, or with parts that don't belong to it sticking out | a hand or arm that goes through what it holds | a thing that jumps to another place, or changes its shape or size, between the stills of one shot though nobody touched it |
+something hanging in the air with nothing under it, in nobody's hand and not thrown | a head, arm or leg bent or placed as no body can be"""
+NOT = """No glitches: the simple clay style | smoke, steam, fire, water, dust, sweat drops, stars and lines round somebody (they are drawn on purpose) | what somebody wears or carries on the head | something thrown, falling or flying that the words tell of |
+something broken, tipped over or in pieces that the words tell of | a pose caught halfway | somebody small, cut off or badly framed | the caption"""
+LOOK = """These sheets show a finished 3D cartoon TikTok shot by shot: one row for each shot, with its number on the left and five stills from its start to its end. The big words on them are a caption.
+You are not judging the story. Somebody else does that. You look for one thing only: pictures that are BROKEN IN THEMSELVES, in a way no real room or body could be, and that a viewer would notice while it plays:
+{what}
+{no}
+What is said in each shot, only so you know what is meant to be odd in it:
+{shots}
+Go through the rows one by one and follow each person and each big thing from still to still: where are the feet, what is in front of what, does anybody pass through something. Look at the furniture in the background too: does each piece stand on its own?
+Say exactly what goes through or into what, and in which still (1 to 5). "sure": true only when you can point at it in the picture and a viewer would see it; when it may as well be how the camera stands, false. Most shots of a cartoon have none: never make one up.
+
+JSON: {{"glitches": [{{"shot": number, "what": "what is broken in the picture, under 20 words", "sure": true|false}}]}}"""
+ASK = """"glitch", for A and for B each: is the picture broken in itself, in a way no real room or body could be? """ + WHAT + """
+""" + NOT + """. Say exactly what goes through or into what; empty when there is none, never make one up."""
+STILLS = (.08, .3, .5, .7, .92)  # where in a shot the five pictures of the glitch look are taken: she walked through the bed between the three of the other look
+WIDE, ROWS = 256, 3             # pixels of one still, and shots on one sheet of it: a sheet over some 1500 pixels is shrunk before Claude sees it, and the gain is gone
 THROUGH = re.compile(r"\bgoes right through\b", re.I)
 SAID = "the picture itself looks broken: "
 PER_SHEET = 5                   # shots on one sheet for the phone
@@ -39,19 +55,62 @@ def on():
 
 
 def ask():
-    """(the text for the last look, the piece for its JSON), or two empty strings when it's switched off."""
-    return (ASK + "\n", JSON) if on() else ("", "")
+    """(the text, the piece for the JSON) a comparison of two versions of a shot asks of each of them, or two empty strings when it's switched off."""
+    return (ASK + "\n", ', "glitch": "what is broken in the picture itself, or empty"') if on() else ("", "")
 
 
 def _line(v, most=160):
     return " ".join(str(v or "").split())[:most]
 
 
+def _sheets(video, shots, numbers, folder):
+    """The sheets of the glitch look: a row of five bigger stills for each of these shots."""
+    import cv2
+    import numpy as np
+    from builder import check
+    cap, rows = cv2.VideoCapture(str(video)), []
+    try:
+        for n in numbers:
+            s = shots[n - 1]
+            pics = [cv2.resize(f, (WIDE, WIDE * 16 // 9), interpolation=cv2.INTER_AREA) if f is not None else np.zeros((WIDE * 16 // 9, WIDE, 3), np.uint8) for f in check._stills(cap, [s["from"] + s["seconds"] * u for u in STILLS])]
+            tag = np.full((WIDE * 16 // 9, 110, 3), 25, np.uint8)
+            cv2.putText(tag, str(n), (12, 80), cv2.FONT_HERSHEY_SIMPLEX, 2.0, (255, 255, 255), 4, cv2.LINE_AA)
+            rows.append(cv2.hconcat([tag, *pics]))
+    finally:
+        cap.release()
+    files = []
+    for k in range(0, len(rows), ROWS):
+        files.append(folder / f"eye_{k // ROWS + 1}.jpg")
+        cv2.imencode(".jpg", cv2.vconcat(rows[k:k + ROWS]), [cv2.IMWRITE_JPEG_QUALITY, 88])[1].tofile(str(files[-1]))
+    return files
+
+
+def look(shots, numbers, folder):
+    """Claude's own look for glitches at these shots of the finished video: one call, with bigger pictures and more of them than the story's look has, and nothing else to judge.
+    It is an extra: with no call left for it, or when it fails, the cartoon goes on without it and the log says so."""
+    from builder import ask as claude
+    if not on() or not numbers:
+        return {}
+    if not claude.room(2)[0]:                                       # the story's look comes first
+        db.log("No Claude call left to look for glitches in the finished pictures.")
+        return {}
+    try:
+        told = "\n".join(json.dumps({"shot": n, "words": shots[n - 1]["say"]}) for n in numbers)
+        ans = claude.data(LOOK.format(what=WHAT, no=NOT, shots=told), "glitch check", images=_sheets(folder / "video.mp4", shots, numbers, folder))
+    except Exception as e:      # noqa: BLE001 - an extra look never stops a cartoon
+        from studio.jobs import QuotaWait
+        if isinstance(e, QuotaWait):
+            raise
+        db.log(f"The look for glitches didn't work ({type(e).__name__}); the cartoon goes on without it.")
+        return {}
+    return ans if isinstance(ans, dict) else {}
+
+
 def found(ans, numbers, measured=None):
-    """{shot: [what looks broken]} for these shots: what was seen, and what the rehearsal measured. measured = {"shot": its trouble} (meta "rehearsal" "actions")."""
+    """{shot: [what looks broken]} for these shots: what was seen for sure, and what the rehearsal measured. measured = {"shot": its trouble} (meta "rehearsal" "actions")."""
     out = {}
     for r in ans.get("glitches") or [] if on() and isinstance(ans, dict) and isinstance(ans.get("glitches"), list) else []:
-        if isinstance(r, dict) and r.get("shot") in numbers and not isinstance(r["shot"], bool) and _line(r.get("what")):
+        if isinstance(r, dict) and r.get("shot") in numbers and not isinstance(r["shot"], bool) and _line(r.get("what")) and r.get("sure", True) is True:
             out.setdefault(r["shot"], []).append(_line(r["what"]))
     for n in numbers if on() else ():
         for t in str((measured or {}).get(str(n)) or "").split(";"):
@@ -105,15 +164,21 @@ def _told(name, c):
 
 def board(rows=None, looks=None):
     """The fixed test in words: the check of the day against him, and each later look that was kept (again())."""
-    rows, out, both = kept() if rows is None else rows, [], [0, 0]
+    rows, out, both, now, was = kept() if rows is None else rows, [], [0, 0], [0, 0, 0, 0], [0, 0, 0, 0]
     for vid, r in sorted(rows.items()):
         mine = {n: n not in r["bad"] for n in range(1, r["shots"] + 1)}
         c = agreed(mine, {int(n) for n, x in r["check"].items() if not x[0]})
         out.append(_told(f"Cartoon {vid}, the check as it was", c))
         both = [both[0] + c["agree"], both[1] + c["shots"]]
+        if (looks or {}).get(vid):
+            last = agreed(mine, set(looks[vid][-1]["failed"]))
+            now = [now[0] + last["agree"], now[1] + last["shots"], now[2] + len(last["strict"]), now[3] + len(last["mild"])]
+            was = [0, 0, was[2] + len(c["strict"]), was[3] + len(c["mild"])]
         for x in (looks or {}).get(vid) or []:
             out.append("  " + _told(f"looked at again {x.get('at', '')}".strip(), agreed(mine, set(x["failed"]))) + (f" Glitches it named: {', '.join(map(str, x['glitches']))}." if x.get("glitches") else " It named no glitch."))
-    return "\n".join(out + [f"Together: {both[0]} of {both[1]} the same ({both[0] / both[1]:.0%}). A coin would get half."] if both[1] else ["No marks are kept."])
+    if both[1] and now[1]:
+        out.append(f"Looked at again, the newest look of each: {now[0]} of {now[1]} the same ({now[0] / now[1]:.0%}); it failed {now[2]} he liked and passed {now[3]} he didn't (the check as it was: {was[2]} and {was[3]}).")
+    return "\n".join(out + [f"Together, the check as it was: {both[0]} of {both[1]} the same ({both[0] / both[1]:.0%}). A coin would get half."] if both[1] else ["No marks are kept."])
 
 
 def _looks(vid, add=None):

@@ -42,7 +42,7 @@ DEFAULTS = {
     "deed_again": 1,                # the shots whose plan can't show what their beat says is done (nobody there, the doer missing or only standing) are planned once more, alone: one call (write.again)
     "closeup": 1,                   # a broken shot no new plan mends gets a close look at what can be shown (the note, or the face of whoever it happens to), kept only when it tells the words better (closeup.py; no calls)
     "odds": 1,                      # a storyline standing on what rarely came out in finished cartoons ranks lower, and the report card also counts an action by what it is done to (odds.py; no calls; Connor's pick B, 2027-01-01)
-    "eye": 1,                       # the last look also lists what looks broken in a picture whatever its story (somebody through a bed, furniture inside furniture): a failure, repaired first (eye.py; no calls of its own; Connor's pick A, 2027-01-02)
+    "eye": 1,                       # the finished pictures get a look of their own for what is broken in itself whatever the story (somebody through a bed, furniture inside furniture): a failure, repaired first (eye.py; one more call for each look at the finished video; Connor's pick A, 2027-01-02)
     "caption_moves": 1,             # a caption that would cover what its shot is about stands a little lower or higher for that shot (words.py; no calls)
     "caption_words": 3,             # words on screen at once; 3 = phrases that turn yellow (Connor picked them, 2026-12-22)
 }
