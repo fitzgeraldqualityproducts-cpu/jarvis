@@ -1478,3 +1478,19 @@ def test_her_wall_is_up_there_while_he_is_down_in_the_basement():
     got = events.fallen([scene(shot("You crash into the basement!", [person("gus")], acts=[{"who": None, "do": "fall through", "to": "floor"}]),
                                shot("she says,", [person("wife"), person("gus")]), shot("Then she sees her wall,", [person("wife")], "turns her head to the hole in the wall"), shot("and points at you.", [person("wife"), person("gus")]))])
     assert [s["place"] for s in got] == ["living_room", "basement", "living_room", "basement"] and not any("split" in s for s in got)
+
+
+def test_the_hat_comes_off_his_own_head_and_stays_on_till_then():
+    for act in ([], [{"who": "gus", "do": "tear off", "what": "cone", "to": "gus"}]):
+        on, still, off = carry(shot("so you put it on,", [person("gus", "middle", holds="cone")], "puts the cone on his own head", acts=[{"who": "gus", "do": "put", "what": "cone", "to": "gus"}]),
+                               shot("and you wait.", [person("gus")]), shot("At night you sneak it off,", [person("gus")], "pulls the cone off his head with both hands", acts=act))
+        assert not any(a["do"] == "tear off" for a in still.get("action") or [])
+        a, = [a for a in off["action"] if not a.get("kept")]
+        assert a["do"] == "tear off" and a["what"] == "cone" and not a["to"]
+
+
+def test_who_showers_stands_in_the_tub_under_the_water():
+    x, = carry(shot("You shower in it,", [person("gus")], "stands under the shower"), place="bathroom")
+    dry, = carry(shot("You won't shower,", [person("gus")], "shakes his head"), place="bathroom")
+    o = drawn(x, "bathroom")
+    assert o["shower"] == who(o, "gus")["at"][:2] and "shower" not in drawn(dry, "bathroom") and "shower" not in drawn(x, "living_room")

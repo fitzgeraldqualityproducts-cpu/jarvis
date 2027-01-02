@@ -41,6 +41,9 @@ def _in_hands(x, cast, acts, world):
     return kind
 
 
+HAT_OFF = re.compile(r"\b(?:pull|take|rip|yank|tear|lift|sneak|slip|whip|peel|tug|snatch)s? (?:\w+ ){1,4}?off (?:of )?(?:his|her|your)(?: own)? (?:\w+ )?head\b|\b(?:takes?|pulls?|rips?|yanks?|whips?) off (?:the|his|her|your) (?:\w+ )?(?:hat|cap|helmet|wig|mask|beanie)\b", re.I)
+
+
 def meant(x, world, before, place):
     """The shot with its actions as they can be, by what everybody has at that moment. before = the shot before this one, in the same place."""
     acts, cast = [dict(a) for a in x.get("action") or []], [dict(c) for c in x["cast"]]
@@ -51,6 +54,11 @@ def meant(x, world, before, place):
     changed = bool(kind)
     if kind:
         x = dict(x, things=[t for t in x["things"] if t["kind"] != kind], in_hands=next(c["who"] for c in cast if c.get("holds") == kind))
+    hat = next((w["kind"] for w in world.values() if doer and w.get("on") == doer and w.get("spot") == "head"), None)
+    if hat and HAT_OFF.search(deed) and not any(a.get("who") == doer and not a.get("kept") for a in acts):      # "pulls the hat off his head": nobody was told to do it, and it stayed on
+        acts.append({"who": doer, "do": "tear off", "what": hat, "to": None, "with": None, "ends": "", "text": "", "word": "off" if re.search(r"\boff\b", str(x.get("say") or ""), re.I) else ""})
+        by[doer].update(does="stand", next=None)
+        changed = True
     for a in list(acts):
         who, what = a.get("who"), a.get("what")
         if a.get("kept") or who not in by:

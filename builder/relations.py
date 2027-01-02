@@ -305,6 +305,8 @@ def dressed(x, wears, touched=()):
             stuff = costume(a.get(k)) if a.get(k) else None
             if stuff and stuff in wears.values() and a["do"] not in ("wrap", "tear off"):
                 a = dict(a, **{k: next(w for w, s in wears.items() if s == stuff)})
+        if a.get("who") and a.get("who") == a.get("to") and a["do"] in ("tear off", "pull", "lift", "pick up") and a.get("what") and not material(a["what"]) and not material(costume(a["what"])):
+            a = dict(a, do="tear off", to=None)                     # the hat off his own head
         if a.get("who") and a.get("who") == a.get("to") and a["do"] not in ("wrap", *perform.ON_ONESELF) or a["do"] not in VERBS and a.get("what") in wears:
             continue                                                # nobody does it to themselves, and a person isn't a thing to drop
         acts.append(dict(a))

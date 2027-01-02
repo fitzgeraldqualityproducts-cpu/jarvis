@@ -835,7 +835,13 @@ def _known_spots(shot, spots):
 
 def order(shot, place, night, seconds, out, seed=0):
     from builder import acted, hauling, having, meals, openhand, stays
+    shot = acted.in_the_shower(shot, place)
     made = meals.tables(_acted_order(shot, place, night, seconds, out, seed), shot)
+    c = next((c for c in made.get("cast") or [] if c["who"] == shot.get("showers")), None)
+    if c:
+        made["shower"] = [round(v, 3) for v in c["at"][:2]]
+        if len(made["cast"]) == 1 and made["camera"]["shot"] in ("close", "face", "medium", "wide"):      # with the shower head in it
+            made["camera"].update(shot="medium", on=[*made["shower"], 1.5], back=1.5, angle=0)
     if shot.get("emptied"):                                         # everything was carried out of it (cartoon 60, shots 30 to 35)
         kept = {*((shot.get("must") or {}).get("things") or []), *(a.get("to") for a in shot.get("action") or [])}      # only what this picture is about still stands there (scoreboard 4, cartoon 38, shot 6: "will not leave her couch")
         made["without"] = sorted({*(made.get("without") or []), *(k for k in hauling.ROOM_THINGS if k not in kept)})

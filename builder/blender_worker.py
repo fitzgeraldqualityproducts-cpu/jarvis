@@ -2086,6 +2086,27 @@ def gush(at, to, color, n, size=1.0, seed=5):
             key(o, "location", k * .1, (to[0] + math.cos(a) * far * (.3 + u), to[1] + math.sin(a) * far * (.3 + u), to[2] + .5 * u * (1 - u) * 4 * .6)), key(o, "scale", k * .1, (1 - .7 * u,) * 3)
 
 
+def shower(at, n):
+    """Water coming down on whoever stands there, out of a shower head on a bent pipe."""
+    x, y = at
+    r, steel, m = random.Random(8), mat("#c9ced6", .2, 1.0), mat("#8fd0f2", .1, coat=1)
+    tube(.022, 1.0, (x + .55, y + .3, 1.95), steel), tube(.022, .55, (x + .28, y + .15, 2.42), steel, rot=(0, math.pi / 2, .5))
+    tube(.17, .05, (x, y, 2.37), steel)
+    low, high, fall = .55, 2.33, .42
+    for i in range(150):
+        a, far, off = r.uniform(0, 6.283), .17 * math.sqrt(r.random()), r.random()
+        o = ball((.014, .014, .09), (x, y, high), m, seg=8)
+        for k in range(int((n + .2) / fall) + 2):                   # down, and up there again in no time
+            t = (k - off) * fall
+            out = far * 2.3
+            for dt, u in ((0, 0), (fall - .012, 1)):
+                if t + dt >= 0:
+                    key(o, "location", t + dt, (x + math.cos(a) * (far + (out - far) * u), y + math.sin(a) * (far + (out - far) * u), high + (low - high) * u))
+                elif u == 0 and t + fall > 0:
+                    w = -t / fall
+                    key(o, "location", 0, (x + math.cos(a) * (far + (out - far) * w), y + math.sin(a) * (far + (out - far) * w), high + (low - high) * w))
+
+
 def flood(level, color, n, before=0.0, z=0.0, wide=(14, 18)):
     """Liquid rising over the whole floor, from `before` to `level` metres deep."""
     before = max(before, .03)                                       # never level with the floor: the two would flicker black
@@ -4831,6 +4852,8 @@ def build(shot, job):
             fell = loose_in(x["pit"], [o for o in furniture if o.name in s.objects])
             rest = [pit(shot, x["pit"]), *fell]
         deck(x, people, {q["kind"]: o for q, o in zip(shot.get("objects") or [], objects)}, rest, n)
+    if shot.get("shower"):
+        shower(shot["shower"], n)
     if shot.get("ceiling_sags"):
         sagging(n, shot["ceiling_sags"])
     if shot.get("wall_crack"):
