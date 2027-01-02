@@ -104,6 +104,12 @@ def meant(x, world, place):
     x = in_the_way(x, world)
     acts, cast, more = [dict(a) for a in x.get("action") or []], [dict(c) for c in x["cast"]], {}
     by, deed, say = {c["who"]: c for c in cast}, x.get("deed") or "", x.get("say") or ""
+    for c in cast:                                                  # the plan says at which thing in so many words
+        t = next((t for t in x["things"] if t["kind"] == c.get("at_thing")), None)
+        if t and "point" in (c["does"], (c.get("next") or {}).get("does")) and t["spot"] in ("table", "left", "right", "middle") and not any(a["who"] == c["who"] and not a.get("kept") for a in acts) and not x.get("down"):
+            c.update(does="stand", next=None)
+            x = dict(x, cast=cast, action=acts)
+            acts.append({"who": c["who"], "do": "tap", "what": None, "to": c["who"], "with": None, "ends": "", "text": "", "word": "", "aim": "point", "aims_at": "thing " + t["spot"]})
     who = x.get("doer") if x.get("doer") in by else cast[0]["who"] if len(cast) == 1 else None
     if not who:
         return x

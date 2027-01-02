@@ -493,6 +493,17 @@ def lean_close(S, shot):
             continue
         x, y = S.at(who)
         at = next((q.get("looks") for q in shot.get("cast") or [] if q["who"] == who), None)
+        thing = next((c.get("at_thing") for c in shot.get("cast") or [] if c["who"] == who), None)
+        prop = S.objects.get(thing) or next((p for p in S.props if p["kind"] == thing), None) if thing else None
+        if prop and prop["at"][2] < .6:                             # down to the dog, with its face still to be seen: she bent over to Gus and stood in the dog (story 93)
+            (ox, oy), wide = prop["at"][:2], action.size(thing)[0] * (prop.get("size") or 1) / 2
+            k, u = 1 if x >= ox else -1, min(.6, S.n * .3)
+            nx = round(ox + k * (wide + .62), 3)
+            S.go(who, [[0, nx + k * .1, oy + .12, -k * 62], [u, nx, oy + .12, -k * 62], [S.n, nx, oy + .12, -k * 62]])
+            S.beats(who)["lean"] = [[0, 0], [u, .72], [S.n, .78]]
+            S.look(who, (0, [ox, oy, prop["at"][2] + .3]))
+            S.see += [(nx + k * .3, oy, 1.75), (ox - k * (wide + .1), oy, .1), (ox, oy, .6)]
+            continue
         other = at if at in S.cast and at != who else min((w for w in S.cast if w != who), key=lambda w: abs(S.at(w)[0] - x), default=None)      # to the one they look at: the brother bent down to the wife, right in front of Gus's belly (cartoon 33, shot 20)
         if not other:
             continue

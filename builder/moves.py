@@ -548,6 +548,9 @@ LEGS = ("knee", "leg", "ankle", "foot", "shin", "thigh")
 
 def play(S, a, t, end, place):
     """One of these actions, from t to end."""
+    from builder import acted
+    if a["do"] in ("knock on", "bang on") and acted.knocks_on_top(S, a, t, end):
+        return
     had = {id(e) for e in (S.objects.get(a.get("to")) or {}).get("events") or []}
     _play(S, a, t, end, place)
     if a["do"] in ("knock on", "bang on") and a.get("to") in S.objects:      # little marks where the knuckles land: on a bare wall it was a hand waving in the air (cartoon 83, shot 10)

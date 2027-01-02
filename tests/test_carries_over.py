@@ -1689,3 +1689,51 @@ def test_it_is_dark_outside_a_learned_window_at_night():
     lamp = {"shape": "tube", "at": [2, 1, 2], "color": "#ffe9b0", "finish": "glow", "r": .2, "h": .2}
     got = space["after_dark"]({"parts": [sky, frame, cloud, lamp]})["parts"]
     assert got[0]["color"] == "#1b2a63" and got[0]["finish"] == "matte" and got[2]["color"] != "#ffffff" and got[1] == frame and got[3] == lamp
+
+
+def a_thing(kind, spot="middle", size=1.0):
+    return {"kind": kind, "spot": spot, "size": size, "text": "", "color": "", "enters": ""}
+
+
+def test_finger_and_body_go_to_the_thing_they_look_at():
+    plan = lambda does, **more: {"camera": {"shot": "medium", "move": "still", "on": "gus"}, "cast": [{"who": "gus", "spot": "left", "does": "stand", "mood": "scared"}, {"who": "wife", "spot": "right", "does": "wait", "mood": "angry"}],      # noqa: E731
+                                 "things": [{"kind": "dog", "spot": "middle", "size": .8}], **more}
+    p = plan("point")
+    p["cast"][0].update(does="point", looks="dog")
+    x = stage.tidy(p, "kitchen")
+    assert x["cast"][0]["looks"] == "middle" and x["cast"][0]["at_thing"] == "dog"
+    x = stage.carry([{"place": "kitchen", "night": False, "shots": [dict(x, say="so you point and yell,")]}])[0]["shots"][0]
+    o = drawn(x, "kitchen")
+    hands = [r[1]["w"] for s in "RL" for r in who(o, "gus")["beats"].get(s) or [] if r[1] and "w" in r[1]]
+    assert hands and max(h[2] for h in hands) < .9                  # down at the dog, and not at her
+    p = plan("lean in")
+    p["cast"][1].update(does="lean in", looks="dog")
+    t = stage.tidy(p, "kitchen")
+    t["cast"][1]["does"] = "lean in"                                # a move the cartoon computer learned by itself
+    x = stage.carry([{"place": "kitchen", "night": False, "shots": [dict(t, say="She looks at his tiny legs"), shot("You poke her", [person("gus", "left"), person("wife", "right")], "pokes her", acts=[{"who": "gus", "do": "poke", "to": "wife"}])]}])[0]["shots"][0]
+    o = drawn(x, "kitchen")
+    dog, w = next(q for q in o["props"] if q["kind"] == "dog"), who(o, "wife")["beats"]
+    assert abs(w["root"][-1][1] - dog["at"][0]) > .6 and w["lean"][-1][1] > .6
+
+
+def test_a_low_thing_is_knocked_on_from_above():
+    for do in ("knock on", "bang on"):
+        x, = night("living_room", shot("You knock on it", [person("gus", "left")], f"{do} the stool", acts=[{"who": "gus", "do": do, "to": "stool"}], things=[a_thing("stool", size=1.5)]))
+        o = drawn(x, "living_room")
+        stool, g = next(q for q in o["objects"] if q["kind"] == "stool"), who(o, "gus")
+        down = [r[1]["w"] for r in g["beats"]["R"] if r[1] and r[1].get("swing")]
+        assert down and all(abs(h[0] - stool["at"][0]) < .4 and h[2] >= .55 * stool["size"] for h in down)
+        assert g["beats"]["root"][0][2] > stool["at"][1] and g["beats"]["root"][0][3] == 0 and not [q for q in o["props"] if q["kind"] == "splash"]
+
+
+def test_nobody_stands_in_the_kitchen_cupboards():
+    x, = night("kitchen", shot("You just broke your wife's vase", [person("gus", "counter")], "smashes the vase", acts=[{"who": "gus", "do": "smash", "to": "parcel", "ends": "breaks"}], things=[a_thing("parcel", "counter"), a_thing("dog", "middle")]))
+    o = drawn(x, "kitchen")
+    assert max(r[2] for r in who(o, "gus")["beats"]["root"]) < .8 and next(q for q in o["props"] if q["kind"] == "dog")["at"][1] == .5
+
+
+def test_who_runs_to_the_door_stops_at_it():
+    x, = night("living_room", shot("so your wife keeps running to the door", [person("gus", "left"), person("wife", "right", "run")], "knocks on the stool", acts=[{"who": "gus", "do": "knock on", "to": "stool"}], things=[a_thing("stool", "left"), a_thing("door", "right")]))
+    o = drawn(x, "living_room")
+    w = who(o, "wife")
+    assert w["does"] == "stand" and abs(w["beats"]["root"][-1][1] - o["wall"]["x"]) < .7 and w["beats"]["root"][-1][2] < .6
