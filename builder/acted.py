@@ -1985,6 +1985,7 @@ def in_the_shower(x, place):
 
 
 HEAD_FIRST = re.compile(r"\bhead[- ]?first\b|\bheadbutt\w*|\bwith (?:his|her|your) (?:own )?(?:head|skull|forehead)\b|\bhead down\b|\blike a (?:\w+ )?(?:bull|ram)\b", re.I)
+BAREHEADED = re.compile(r"\bbare[- ]?headed\b|\bhatless\b|\bwith no hat\b|\bwithout (?:the|a|his|her|your) (?:hat|helmet|bucket)\b|\bhat(?:'s| is) (?:gone|off)\b", re.I)
 BY_CAR = re.compile(r"\b(?:car|truck|van|driv\w*|drove|wheel|engine|bus|taxi)\b", re.I)
 LIFTED = re.compile(r"\b(?:chair|seat|spring|screw\w*|crank\w*|stool|rises?|rising|lift\w*)\b", re.I)
 ONE_ARM = re.compile(r"\bhugs? (?:\w+ ){1,3}with one arm\b", re.I)
@@ -2001,6 +2002,9 @@ def head_first(x, place):
     say, deed = x.get("say") or "", x.get("deed") or ""
     who = x.get("doer") or (x["cast"][0]["who"] if len(x["cast"]) == 1 else None)
     c = next((c for c in x["cast"] if c["who"] == who), None)
+    hat = BAREHEADED.search(f"{say} {deed}") and next((w["kind"] for w in x.get("world") or [] if w.get("on") == who and w["kind"] != "notice"), None)
+    if c and hat:                                                   # it is off already, and lies beside them: he had it on, and then in his hand (Connor on cartoon 88, shot 14)
+        return dict(x, action=[a for a in x.get("action") or [] if not (a["do"] == "tear off" and a.get("what") == hat)], world=[dict(w, on=None, spot="floor") if w["kind"] == hat else w for w in x["world"]])
     if not c or not HEAD_FIRST.search(f"{say} {deed}"):
         return x
     acts = [dict(a) for a in x.get("action") or []]
@@ -2008,9 +2012,9 @@ def head_first(x, place):
     up = next((a for a in mine if a["do"] in ("rise", "hit", "smash", "tap", "push", "poke", "touch") and re.search(r"\bceiling", f"{say} {deed}", re.I)), None)
     if up and not LIFTED.search(f"{say} {deed}"):
         seat = up.get("to") if up["do"] == "rise" else None
-        new = seat and any(w["kind"] == seat and w.get("new") for w in x.get("world") or [])
+        new = seat and (any(w["kind"] == seat and w.get("new") for w in x["world"]) if x.get("world") is not None else True)
         return dict(x, butts=who, action=[a for a in acts if a is not up and not (a.get("who") == who and a["do"] == "sit")], cast=[dict(q, does="stand", next=None) if q is c else q for q in x["cast"]],
-                    **({"things": [t for t in x["things"] if t["kind"] != seat], "world": [w for w in x["world"] if w["kind"] != seat]} if new else {}))
+                    **({"things": [t for t in x["things"] if t["kind"] != seat], **({"world": [w for w in x["world"] if w["kind"] != seat]} if x.get("world") is not None else {})} if new else {}))
     through = next((a for a in mine if a["do"] in ("break through", "drive through") and a.get("to") in ("door", "wall")), None)
     if not through or through.get("what") and BY_CAR.search(say) or relations_inside(place) is False:
         return x
@@ -2155,9 +2159,30 @@ def clear_of_heap(S, order, shot):
             o["at"] = [o["at"][0], round(max(inside) + deep / 2 + .3, 3), o["at"][2]]
 
 
+def off_the_couch(S, shot):
+    """What was left standing in the room stands on free floor and not inside the couch or the coffee table (Connor on cartoon 88, shots 10 and 11: the chair in the couch)."""
+    from builder import action
+    if S.wall:
+        return
+    rooms = {k: (at, action.size(k)) for k, at in action.FURNITURE.get(S.place, {}).items() if k in ("couch", "table", "bed") and k not in S.objects}
+    used = {a.get(k) for a in shot.get("action") or [] for k in ("what", "to")}
+    hits = lambda x, y, w, d, at, s: abs(x - at[0]) < (w + s[0]) / 2 - .06 and abs(y - at[1]) < (d + s[1]) / 2 - .06      # noqa: E731
+    for k, o in S.objects.items():
+        wide, deep, high, _ = (v * (o.get("size") or 1) for v in action.size(k))
+        if o["events"] or k in used or k in action.WALLED or high < .6 or (o.get("size") or 1) >= 2 or o.get("broken") and wide < 1 or o["at"][2] > .1 or o.get("taped") or o.get("over") or not any(hits(*o["at"][:2], wide, deep, *r) for r in rooms.values()):
+            continue
+        folk = [S.at(w) for w in S.cast]
+        rest = [(q["at"], [v * (q.get("size") or 1) for v in action.size(n)]) for n, q in S.objects.items() if n != k and n not in action.WALLED and not any(e["do"] in ("held", "worn") for e in q["events"])]
+        free = [(x, y) for x, y in ((-1.5, .1), (-1.45, -.5), (-1.75, -.9), (1.85, -.8), (1.5, -1.0)) if not any(hits(x, y, wide, deep, *r) for r in [*rooms.values(), *rest]) and not any(abs(x - a) < wide / 2 + .25 and abs(y - b) < deep / 2 + .25 for a, b in folk)]
+        if free:
+            o["at"] = [*free[0], o["at"][2]]
+            if _called(k, shot.get("say") or ""):                   # the words are about it: in the picture, all the same
+                S.see += [(free[0][0] - wide * .3, free[0][1], .1), (free[0][0] + wide / 2, free[0][1], high)]
+
+
 def comes_down_here(scenes):
     """The house falls on him where he is, and the ruins are the next picture: it lay there in ruins already before it fell (cartoon 88, shot 13)."""
-    out = [dict(s, shots=list(s["shots"])) for s in scenes]
+    out = [dict(s, shots=[head_first(x, s["place"]) for x in s["shots"]]) for s in scenes]
     for a, s in zip(out, out[1:]):
         x = s["shots"][0] if s["shots"] else None
         if x and len(s["shots"]) > 1 and a["shots"] and IN_RUINS.search(s["place"]) and not IN_RUINS.search(a["place"]) and relations_inside(a["place"]) and any(q["do"] == "land on" for q in x.get("action") or []) and COMES_DOWN.search(f"{x.get('say') or ''}. {x.get('deed') or ''}"):
@@ -2181,6 +2206,7 @@ def small_moves(S, order, shot):
     stays_in_it(S, order, shot)
     clear_of_heap(S, order, shot)
     held_shown(S, order, shot)
+    off_the_couch(S, shot)
     grips_hat(S, shot)
     butts_ceiling(S, shot)
     if shot.get("sags"):                                            # the floor moves under him: the arms out to the sides, and he rocks. He stood there (cartoon 87, shot 12)

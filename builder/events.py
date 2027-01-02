@@ -16,7 +16,7 @@ INVITES = re.compile(r"\b(?:invit\w*|wav\w* (?:\w+ ){1,3}in|calls? (?:\w+ ){1,3}
 SAGS = re.compile(r"\b(?:floor\w*|floorboards?|boards?)\b[^.]*\b(?:sag\w*|bend\w*|crack\w*|creak\w*|groan\w*|give\w*|holding|hold|split\w*|tremble\w*|shak\w*)\b|\bcracks? (?:\w+ ){0,3}(?:in|across|through|around) the (?:floor|boards)\b", re.I)
 ARM_AROUND = re.compile(r"\barms? (?:\w+ ){0,2}(?:around|round|over) (?:\S+ ){1,2}(?:shoulders?|waist)\b|\bone arm (?:around|round)\b|\barm in arm\b|\barms? around (?:the|his|her|each) \w+\b(?! neck)", re.I)
 OUTWARD = re.compile(r"\b(?:out (?:of|into|onto|through|to) (?:the|your|his|her)|outside|onto the (?:street|porch|sidewalk|lawn)|(?:own|your) (?:\w+ )?(?:front )?door)\b", re.I)
-MARKS = ("small", "cracks", "clamped", "sniffs", "gazes_up", "tipped", "slides_off", "ear_on", "palms", "prone", "holds_to", "grabs_head", "gives_all", "kneels_up", "sweeps", "by_face", "looks_over", "roars", "overhead", "squeezed", "invited", "sags", "behind", "leans", "down", "bath", "doorstep", "street_clock", "phone_seen", "points_down", "climbs", "nods", "shakes", "eyes_shut", "shrugs", "comes", "walks_off", "flings", "prays", "gasps", "goes_home", "in_mouth", "walled", "locked", "banged", "cups", "backs", "bursts", "lifts", "shows_page", "winks", "hugs_wall", "dusty", "ceiling_sags", "calls", "buried", "chatters")
+MARKS = ("butts", "rams", "at_held", "small", "cracks", "clamped", "sniffs", "gazes_up", "tipped", "slides_off", "ear_on", "palms", "prone", "holds_to", "grabs_head", "gives_all", "kneels_up", "sweeps", "by_face", "looks_over", "roars", "overhead", "squeezed", "invited", "sags", "behind", "leans", "down", "bath", "doorstep", "street_clock", "phone_seen", "points_down", "climbs", "nods", "shakes", "eyes_shut", "shrugs", "comes", "walks_off", "flings", "prays", "gasps", "goes_home", "in_mouth", "walled", "locked", "banged", "cups", "backs", "bursts", "lifts", "shows_page", "winks", "hugs_wall", "dusty", "ceiling_sags", "calls", "buried", "chatters")
 PRESENTS = re.compile(r"\b(?:presents?|presenting|gestur\w*|shows? off|points? (?:at|to))\b", re.I)
 AT_ONCE = ("stomp", "jump")      # what the words tell by its name comes first in the shot, not after something else
 
@@ -180,7 +180,7 @@ def arm_around(S, a, t, end):
     who, to = a["who"], a["to"]
     (x0, y0), (x1, _) = S.at(to), S.at(who)
     k = 1 if x1 >= x0 else -1                                       # which side the one with the arm stands on
-    y, gap = min(.1, y0), .5 * max(S.h(who), S.h(to), .9)
+    y, gap = min(.1, y0), .57 * max(S.h(who), S.h(to), .9)
     mid = max(-.55, min(.55, x0 + k * gap / 2))
     at, was = round(t + min(.55, (end - t) * .4), 3), mid + k * (gap / 2 + .3)
     S.go(to, [[0, mid - k * gap / 2, y, k * 12], [S.n, mid - k * gap / 2, y, k * 12]])

@@ -1534,3 +1534,16 @@ def test_the_house_falls_on_him_where_he_is():
     got = acted.comes_down_here([s("living_room", shot("You run.", [person("gus")])), s("ruined house", fall, shot("You crawl out.", [person("gus")]))])
     assert [len(q["shots"]) for q in got] == [2, 1]
     assert [len(q["shots"]) for q in acted.comes_down_here([s("living_room", shot("You run.", [person("gus")])), s("street", fall, shot("You crawl out.", [person("gus")]))])] == [1, 2]
+
+
+def test_what_is_left_in_the_room_stands_clear_of_the_couch():
+    rows = carry(shot("The chair shoots you up,", [person("gus", does="sit")], acts=[{"who": "gus", "do": "rise", "to": "chair"}], things=[{"kind": "chair", "spot": "middle"}]), shot("and you wait.", [person("gus")]))
+    at = next(o for o in drawn(rows[1], "living_room")["objects"] if o["kind"] == "chair")["at"]
+    assert abs(at[0] + .15) > 1.2 or at[1] < .3
+
+
+def test_bareheaded_is_without_the_hat_from_the_start():
+    _, x = carry(shot("so you put it on,", [person("gus", "middle", holds="bucket")], "puts the bucket on his own head", acts=[{"who": "gus", "do": "put", "what": "bucket", "to": "gus"}]),
+                 shot("You crawl out bareheaded,", [person("gus", does="crawl")], "crawls out", acts=[{"who": "gus", "do": "tear off", "what": "bucket", "to": "gus"}]))
+    o = next((o for o in drawn(x, "living_room")["objects"] if o["kind"] == "bucket"), {"events": []})
+    assert not any(e["do"] in ("worn", "held") for e in o["events"])

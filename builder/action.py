@@ -966,6 +966,8 @@ def carry(scenes):
                     world[a["to"]]["up"] = a["who"]                 # it's still up there with them
                 elif a["do"] == "land on" and a.get("what") in world:
                     world[a["what"]].pop("up", None)
+                    if _splits(x, a):                               # in two when it lands, and not whole again a moment later (cartoon 88, shot 11)
+                        world[a["what"]]["state"] = "broken"
             for c in cast:                                         # still up their hoodie since an earlier shot
                 c["belly"] = next((k for k, w in before.items() if w.get("hidden") == c["who"]), None)
             said, show, asks = x["say"].lower(), [], {t["kind"] for t in x["things"]}
