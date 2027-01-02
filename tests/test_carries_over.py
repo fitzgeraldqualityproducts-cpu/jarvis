@@ -1328,3 +1328,65 @@ def test_taking_a_cookie_out_of_the_fridge_puts_nobody_in_it():
     for say, deed in (("You get a cookie in the fridge.", "takes a cookie out of the fridge"), ("You look in the fridge.", "looks into the fridge")):
         x, = carry(shot(say, [person("gus")], deed, acts=[{"who": "gus", "do": "open fridge", "to": "fridge"}]), place="kitchen")
         assert not any(a.get("ends") == "inside" for a in x["action"]), say
+
+
+BED = {"kind": "bed", "spot": "back"}
+
+
+def test_a_head_shaken_at_the_pillow_goes_to_the_pillow_with_the_hands_still():
+    x = shot("Now it's warm,", [person("gus", "back", "sit")], "shakes his head at the pillow in disgust", acts=[{"who": "gus", "do": "sit", "to": "bed"}], things=[BED, {"kind": "pillow", "spot": "back"}])
+    x["cast"][0].update(next={"does": "refuse", "mood": None, "word": ""})
+    x, = carry(x)
+    o = drawn(x, "living_room")
+    g, pillow = who(o, "gus"), next(p for p in [*o["props"], *(o.get("objects") or [])] if p["kind"] == "pillow")
+    assert g["does"] == "shake head" and g["hands_down"] and g["beats"]["look"][0][1][0] == pillow["at"][0] and abs(pillow["at"][0] - g["beats"]["seat"]["at"][0]) > .5
+
+
+def test_a_finger_from_the_bed_at_the_clock_has_the_clock_in_the_picture():
+    x, = carry(shot("Eight hours is 480 minutes,", [person("gus", "back", "think")], "points at the clock with his outstretched arm", acts=[{"who": "gus", "do": "sit", "to": "bed"}], things=[BED, {"kind": "clock", "spot": "right", "size": 1.5}]))
+    o = drawn(x, "living_room")
+    clock = next(p for p in o["props"] if p["kind"] == "clock")
+    hand = who(o, "gus")["beats"]["L"][-1][1]["w"]
+    assert clock["at"][2] > .3 and hand[0] > who(o, "gus")["beats"]["seat"]["at"][0] + .4 and o["camera"]["on"][0] > .3 and "table" not in o["without"]
+
+
+def test_he_looks_up_at_the_wall_of_boxes_before_he_cheers():
+    x, = carry(shot("The boxes block the front door, stacked over your head,", [person("gus", "middle", "cheer")], "tips his head back to look up at the wall of boxes", things=[{"kind": "box wall", "spot": "wall", "size": 3}]))
+    look = who(drawn(x, "living_room"), "gus")["beats"]["look"]
+    assert x["gazes_up"] == "gus" and look[-1][1][2] > 3
+
+
+def test_who_looks_around_for_somebody_doesnt_pick_the_pillow_up():
+    x, = carry(shot("Except somebody has to swap the pillow,", [person("gus")], "looks around the room for somebody else", acts=[{"who": "gus", "do": "pick up", "what": "pillow"}], things=[dict(BED, spot="right"), {"kind": "pillow", "spot": "right"}]))
+    assert not x["action"] and x["cast"][0]["does"] == "look around"
+
+
+def test_he_is_on_his_feet_before_he_drops_to_his_knees():
+    x, = carry(shot("you're on your knees, sobbing,", [person("gus", "middle", "kneel", holds="pillow")], "drops to his knees in front of the pillow", things=[BED]))
+    y, = carry(shot("you're on your knees, sobbing,", [person("gus", "middle", "kneel", holds="pillow")], "begs on his knees", things=[BED]))
+    assert who(drawn(x, "living_room"), "gus")["kneels_at"] > .3 and not who(drawn(y, "living_room"), "gus").get("kneels_at")
+
+
+def test_his_head_goes_down_to_the_pillow_in_his_hands():
+    x, = carry(shot("doesn't the other one get cold?", [person("gus", "right", holds="pillow"), person("wife", "middle")], "snaps his head down to stare at the pillow"))
+    assert who(drawn(x, "living_room"), "gus")["beats"]["look"][-1][1][2] < .8
+
+
+def test_a_room_with_a_bed_has_one_bed_no_couch_and_nobody_in_the_mattress():
+    a, b = carry(shot("You're in bed.", [person("gus", "back", "sit")], "sits on the bed", acts=[{"who": "gus", "do": "sit", "to": "bed"}], things=[BED]),
+                 shot("And then you stand there.", [person("gus", "back")], "stands beside the bed", things=[dict(BED, spot="right")]))
+    for x in (a, b):
+        o = drawn(x, "living_room")
+        beds = [p for p in [*o["props"], *(o.get("objects") or [])] if p["kind"] == "bed"]
+        assert len(beds) == 1 and "couch" in o["without"]
+    c = who(o, "gus")
+    assert abs(c["at"][0] - beds[0]["at"][0]) > 1.0 or abs(c["at"][1] - beds[0]["at"][1]) > .5
+
+
+def test_one_shot_in_another_room_without_anything_of_it_stays_where_they_are():
+    scene = lambda place, say, things: {"place": place, "night": False, "shots": [shot(say, [person("gus")], things=things)]}      # noqa: E731
+    at_bed = lambda say: dict(scene("living_room", say, [BED]), night=True)      # noqa: E731
+    for say, place in (("and the bill says $9,000.", "living_room"), ("and the kitchen bill says $9,000.", "kitchen")):
+        rows = acted.one_place([at_bed("So you buy 480 pillows,"), scene("kitchen", say, []), at_bed("The boxes come.")])
+        assert rows[1]["place"] == place, say
+        assert place == "kitchen" or rows[1]["night"] and [t["kind"] for t in rows[1]["shots"][0]["things"]] == ["bed"]

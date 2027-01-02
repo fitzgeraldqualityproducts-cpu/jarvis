@@ -187,7 +187,7 @@ def carry(scenes):
                     c = dict(c, does="kneel", next=None)
                 if who in knees and c["does"] != "kneel":
                     c = dict(c, does="kneel", next=c.get("next") if then in UPPER and then != "stand" else {"does": c["does"], "mood": None, "word": ""} if c["does"] in UPPER and c["does"] != "stand" else None)
-                if who in knees and not now_down and (down or not DROPS.search(say)):      # "you drop to your knees" had him down there already (cartoon 37, shot 30)
+                if who in knees and not now_down and (down or not DROPS.search(f"{say} {x.get('deed') or ''}")):      # "you drop to your knees" had him down there already (cartoon 37, shot 30)
                     c["knelt"] = True
                 if who not in busy and (("kneel" in (c["does"], then) or any(a["do"] == "stroke" and a.get("who") == who for a in x.get("action") or [])) and then not in ("stand up", *stage.GOES, *stage.FLAT)):
                     knees.add(who)

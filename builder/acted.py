@@ -77,7 +77,8 @@ BOTH_UP = re.compile(r"\bboth (?:his |her )?(?:hands|arms)\b|\blike a (?:\w+ )?(
 RAINS = re.compile(r"\b(crumbs|dust|flour|sugar|glitter|sand|cereal) (?:rains?|falls?|pours?|trickles?|sprinkles?|drops?)\b|\bfalling (crumbs|dust|flour|sugar|glitter|sand|cereal)\b", re.I)
 KNEES = re.compile(r"\bknees (?:\w+ ){0,2}(?:together|against each other|locked)\b|\b(?:squeez|clamp|press)\w* (?:\w+ ){0,3}(?:legs|knees)\b", re.I)
 BODY_ALONE = (("duck down", re.compile(r"(?:ducks?|crouch\w*|cowers?)\b(?! tape)", re.I)), ("arms up", re.compile(r"(?:throws?|flings?|shoots?|raises?) (?:both |his |her |both his |both her )arms (?:up|high|in the air|into the air)\b", re.I)),
-              ("shrug", re.compile(r"shrugs?\b", re.I)), ("cry", re.compile(r"(?:sobs?|cries|weeps?|bawls?)\b", re.I)), ("nod", re.compile(r"nods?\b", re.I)), ("shake head", re.compile(r"shakes? (?:his|her) head\b", re.I)))
+              ("shrug", re.compile(r"shrugs?\b", re.I)), ("cry", re.compile(r"(?:sobs?|cries|weeps?|bawls?)\b", re.I)), ("nod", re.compile(r"nods?\b", re.I)), ("shake head", re.compile(r"shakes? (?:his|her) head\b", re.I)),
+              ("look around", re.compile(r"looks? (?:all )?(?:around|round)\b(?! at\b)", re.I)))
 MORE_TO_DO = re.compile(r"\b(?:and|then|while|before|until)\b (?!(?:his|her|the|both|up|down)\b)", re.I)      # "flings his arms up and drops flat on his back"
 CHEERS = re.compile(r"\b(?:cheer\w*|joy\w*|happy|happily|triumph\w*|victor\w*|beams?|celebrat\w*|free)\b", re.I)
 
@@ -163,7 +164,7 @@ def meant(x, place=""):
     elif me and len(cast) == 1 and not mine and me["does"] in ("call", "lean in") and not me.get("holds") and CALLS.search(said) and not re.search(r"\b(?:phone|number|rings?)\b", said, re.I):      # through the house, not on the phone; and she bent out of the picture (cartoon 82, shots 8 and 11)
         more["cups"] = me["who"]
         me.update(does="stand", next=None)
-    elif me and not mine and not me.get("holds") and me["does"] in ("stand", "look around", "gasp", "point", "startle") and LOOKS_UP.search(x.get("deed") or "") and any(t["kind"] in LOOKS_UP.split(x["deed"])[-1].lower() for t in x["things"]):
+    elif me and not mine and not me.get("holds") and me["does"] in ("stand", "look around", "gasp", "point", "startle", "cheer", "victory", "arms up") and LOOKS_UP.search(x.get("deed") or "") and any(_called(t["kind"], LOOKS_UP.split(x["deed"])[-1]) for t in x["things"]):      # he cheered at us before the boxes he should look up at (cartoon 86, shot 8)
         more["gazes_up"] = me["who"]
         me.update(does="stand", next=None)
     elif me and SNIFFS.search(f"{x.get('deed') or ''}. {x.get('say') or ''}") and not me.get("phone") and all(a["do"] in ("put", "drop", "kiss", "sniff", "feel", "rub", "pat", "tap", "lean on", "sit", "carry") for a in mine):      # before anything else: it's what the deed tells (cartoon 83)
@@ -205,12 +206,15 @@ def meant(x, place=""):
         me.update(does="stand", next=None)
     body = me and next((d for d, rx in BODY_ALONE if rx.match(deed)), None)
     if body and not MORE_TO_DO.search(deed) and [a for a in mine if not a.get("kept")] and not any(a["do"] in aimed.GENTLE or _told_act(a, f"{deed} {x.get('shows') or ''}") for a in mine if not a.get("kept")):      # "ducks down", and the plan had him throw the page at the wall; "throws both arms up in a cheer", and he clutched it (cartoon 77, shots 10 and 38)
-        acts, mine = [a for a in acts if a not in mine or a.get("kept")], [a for a in mine if a.get("kept")]
+        seated = [a for a in mine if body not in ("duck down", "arms up") and a["do"] in ("sit", "lie")]      # that goes on while the head shakes
+        acts, mine = [a for a in acts if a not in mine or a.get("kept") or a in seated], [a for a in mine if a.get("kept") or a in seated]
         if aimed.sets_down(x, me.get("holds") or " "):      # it stands beside him already
             me["holds"] = None
         if body == "arms up":
             body = "cheer" if CHEERS.search(told(x)) else "arms up"
         me.update(does=body, next=None)
+    if me and (TO_KNEES.search(deed) and me["does"] == "kneel" or DOWN_AT.search(deed)):
+        more["small"] = me["who"]
     from builder import action
     m = HOLDS_TO.search(deed)
     if me and m and me.get("holds") and m.group(1).lower() in me["holds"] and AS_KIND.get(m.group(2).lower(), m.group(2).lower()) in {t["kind"] for t in x["things"]} | set(action.FURNITURE.get(place, {})) - {me["holds"]} and all(a.get("kept") or a["do"] in ("feel", "touch", "tap", "reach") for a in mine):      # "holds the phone out to the flames" was a hand on the couch (cartoon 72, shots 30 and 31)
@@ -1717,13 +1721,33 @@ def stinks(scenes):
     return out
 
 
+ROOM_WORDS = re.compile(r"\b(?:kitchen|fridge|stove|oven|counter|toaster|sink|bath\w*|toilet|shower|tub|mirror|office|desk|boss|work|printer|store|shop|basement|cellar|garage|attic|room|downstairs|upstairs|next door|hallway|restaurant|school|later|then you|goes?|runs?|walks?)\b", re.I)
+
+
+def _could_be_here(a, s):
+    """One shot in another room of the house that has nothing of that room in it: no word, no thing, nobody new."""
+    from builder import action, continuity, relations
+    x = s["shots"][0]
+    if not (relations.inside(a["place"]) and relations.inside(s["place"]) and {a["place"], s["place"]} <= {"living_room", "kitchen", "bathroom"}) or x.get("when") not in (None, "", "now"):
+        return False
+    words = f"{x.get('say') or ''} {x.get('deed') or ''} {x.get('shows') or ''} {x.get('touch') or ''}"
+    own = set(action.FURNITURE.get(s["place"], {}))
+    used = {t["kind"] for t in x["things"]} | {q.get(k) for q in x.get("action") or [] for k in ("what", "to", "with")}
+    return not ROOM_WORDS.search(words) and not continuity.GOES.search(str(x.get("say") or "")) and not used & own and {c["who"] for c in x["cast"]} <= {c["who"] for q in a["shots"] for c in q["cast"]}
+
+
 def one_place(scenes):
     """One shot out on the street with the flooded couch, the hole and the water of the living room in it: it is the living room (cartoon 83, shot 15)."""
     from builder import continuity
     here = lambda s: {t["kind"] for x in s["shots"] for t in x["things"] if t["kind"] in ("hole", "jet", "flood", "couch", "fire", "papers")}      # noqa: E731
     out = [dict(s) for s in scenes]
     for a, s, b in zip(out, out[1:], out[2:]):
-        if a["place"] == b["place"] != s["place"] and len(s["shots"]) == 1 and len(here(s) & (here(a) | here(b))) >= 2 and not continuity.GOES.search(re.sub(r"\b(?:let|keep|leave)\w* (?:it|the water) run\w*", "", s["shots"][0].get("say") or "", flags=re.I)) and s["shots"][0].get("when", "now") == "now":
+        if a["place"] == b["place"] != s["place"] and len(s["shots"]) == 1 and _could_be_here(a, s):      # "and the bill says $9,000", read in the kitchen between two shots beside the bed (cartoon 86, shot 7)
+            from builder import stage
+            spots = stage.places()[a["place"]]["spots"]
+            s["place"], s["night"] = a["place"], a.get("night")
+            s["shots"] = [dict(x, cast=[dict(c, spot=c["spot"] if c["spot"] in spots else "middle") for c in x["cast"]], things=[dict(t, spot=t["spot"] if t["spot"] in spots else "right") for t in x["things"]] + [dict(t, spot="back") for t in a["shots"][-1]["things"] if t["kind"] == "bed"][:1]) for x in s["shots"]]
+        elif a["place"] == b["place"] != s["place"] and len(s["shots"]) == 1 and len(here(s) & (here(a) | here(b))) >= 2 and not continuity.GOES.search(re.sub(r"\b(?:let|keep|leave)\w* (?:it|the water) run\w*", "", s["shots"][0].get("say") or "", flags=re.I)) and s["shots"][0].get("when", "now") == "now":
             from builder import stage
             spots = stage.places()[a["place"]]["spots"]
             s["place"], s["night"] = a["place"], a.get("night")
@@ -1778,6 +1802,101 @@ def sniffs(S, order, shot):
 LOOKS_UP = re.compile(r"\b(?:head back|looks? (?:straight |slowly )?up|looking up|stares? up|gapes? up) (?:\w+ )??(?:to look up )?(?:at|to)\b", re.I)
 
 
+def _called(kind, words):
+    """Do the words name this thing? "The wall of boxes" is the box wall."""
+    words = words.lower()
+    return kind in words or kind == "box wall" and bool(re.search(r"\bbox(?:es)?\b", words))
+
+
+DOWN_AT = re.compile(r"\b(?:head (?:\w+ )?down|(?:stares?|looks?|gapes?|glares?|gazes?) (?:\w+ )?down)\b(?: to (?:stare|look))?(?: \w+)? at (?:the |his |her |a )?([\w ]+)", re.I)
+TO_KNEES = re.compile(r"\b(?:drops?|falls?|sinks?|collapses?|goes|slumps?|crashes) (?:down )?(?:to|on|onto) (?:his|her|both|your) (?:\w+ )?knees\b", re.I)
+
+
+def small_moves(S, order, shot):
+    """The small moves a shot is about, done big enough to be seen: down on the knees after a moment on the feet, the head down at what is in the hands, a finger from the bed at the clock with the clock in
+    the picture, a head shaken at a thing and not at us (cartoon 86, shots 3, 4, 5, 13 and 22)."""
+    from builder import action, aimed
+    who = shot.get("doer") if shot.get("doer") in S.cast else next(iter(S.cast), None) if len(S.cast) == 1 else None
+    if not who:
+        return
+    c, deed, n = S.cast[who], str(shot.get("deed") or ""), S.n
+    b = c.get("beats") or {}
+    busy = any(a.get("who") == who and not a.get("kept") and a["do"] not in ("sit", "lie") for a in shot.get("action") or [])
+    if c["does"] == "kneel" and not c.get("knelt") and not c.get("shift") and not busy and "root" not in b and TO_KNEES.search(deed):
+        c["kneels_at"] = round(min(.9, n * .32), 3)
+    spots = [*S.objects.values(), *order["props"]]
+    m = DOWN_AT.search(deed)
+    thing = m and (next((p for p in spots if _called(p["kind"], m.group(1))), None) or next(({"kind": k, "events": [{"do": "held", "by": who}]} for k in c.get("holds") or {} if _called(k, m.group(1))), None))
+    if thing and not busy and who not in S.rides and not c.get("bed"):
+        x, y = S.at(who)
+        k = math.radians(c.get("turn") or 0)
+        held = any(e["do"] == "held" and e.get("by") == who for e in thing.get("events") or [])
+        low = [round(x + math.sin(k) * .5, 3), round(y - math.cos(k) * .5, 3), .75] if held else [*thing["at"][:2], thing["at"][2] + .1]
+        t = round(min(.5, n * .25), 3)
+        S.beats(who).pop("look", None)
+        S.look(who, (0, "camera"), (t, low))
+        S.beats(who)["lean"] = [[0, 0], [t, 0], [round(t + .16, 3), .16], [round(n, 3), .14]]
+    if not (b.get("seat") and not busy):
+        return
+    at = aimed.POINTS.search(deed) and next((p for p in spots if p["kind"] not in ("bed", "couch", "chair") and not p.get("text") and re.search(rf"\bat (?:\w+ ){{0,2}}{re.escape(p['kind'])}\b", deed, re.I)), None)
+    if at and not any(e["do"] == "held" for e in at.get("events") or []):
+        if S.place == "living_room" and not S.wall and abs(at["at"][0] - 1.02) < .6 and abs(at["at"][1] + .07) < .45 and at["at"][2] < .1 and action.size(at["kind"])[2] * at.get("size", 1) < .9:      # on the table, not in it
+            at["at"] = [.95, -.07, .39]
+        x, y, z = *b["seat"]["at"][:2], b["seat"]["at"][2] + .72 * S.h(who)
+        hi = action.size(at["kind"])[2] * at.get("size", 1) * .5
+        d = [at["at"][0] - x, at["at"][1] - y, at["at"][2] + hi - z]
+        far, side, t = math.sqrt(sum(v * v for v in d)) or 1, "L" if d[0] >= 0 else "R", round(min(.6, n * .3), 3)
+        end = action._w(*(round(p + v / far * .66, 3) for p, v in zip((x + (.2 if side == "L" else -.2), y, z), d)))
+        S.beats(who).pop(side, None)
+        c["does"] = "stand"
+        c.pop("next", None)
+        S.hand(who, side, (round(t * .5, 3), None), (t, end), (n, end))
+        S.beats(who).pop("look", None)
+        S.look(who, (0, "camera"), (round(t * .6, 3), [at["at"][0], at["at"][1], at["at"][2] + hi]), (round(max(t + .5, n * .65), 3), "camera"))
+        w = action.size(at["kind"])[0] * at.get("size", 1) / 2
+        S.see += [(at["at"][0] - w, at["at"][1], at["at"][2]), (at["at"][0] + w, at["at"][1], at["at"][2] + hi * 2)]
+    on = aimed.SHAKES.search(deed) and "shake head" in (c["does"], (c.get("next") or [None])[0], (c.get("was_next") or [None])[0], c.get("was")) or shot.get("shakes") == who
+    at = on and next((p for p in spots if re.search(rf"\bhead (?:\w+ )?at (?:\w+ ){{0,2}}{re.escape(p['kind'])}\b", deed, re.I)), None)
+    if at:                                                          # down at it first, and then no, no, no, with the hands on the bed
+        sx, sy, sz = b["seat"]["at"]
+        k = 1 if at["at"][0] >= sx else -1
+        if abs(at["at"][0] - sx) < .5 and at["kind"] not in ("bed", "couch", "chair", "table") and not any(e["do"] == "held" for e in at.get("events") or []):      # beside them and not behind their back
+            at["at"] = [round(sx + k * .62, 3), round(sy - .02, 3), at["at"][2]]
+        c.update(does="shake head", hands_down=True)
+        for q in ("next", "then"):
+            c.pop(q, None)
+        t = round(n * .36, 3)
+        S.beats(who).pop("look", None)
+        S.look(who, (0, [at["at"][0], at["at"][1] - .2, at["at"][2]]), (t, [sx + k * .7, sy - 1.3, .9]))
+        S.beats(who)["lean"] = [[0, 0], [round(t * .6, 3), -.16], [round(n, 3), -.16]]
+        S.see += [(at["at"][0] + k * .3, at["at"][1], at["at"][2] + .2)]
+
+
+def bedroom(made):
+    """Where a bed stands it's a bedroom: one bed, nobody in the mattress, and no couch and coffee table right up against it (cartoon 86: two beds in shots 15 and 16, he stood in one in shot 22, and the sofa
+    behind it was taken for another room)."""
+    drawn = [p for p in made.get("objects") or [] if p["kind"] == "bed"]
+    beds = [*drawn, *(p for p in made.get("props") or [] if p["kind"] == "bed")]
+    if not beds:
+        return
+    one = beds[0]
+    made["props"] = [p for p in made["props"] if p["kind"] != "bed" or p is one]
+    s = one.get("size", 1)
+    (x, y), wide, deep = one["at"][:2], 2.05 * s / 2, 1.0 * s / 2
+    for c in made.get("cast") or []:
+        if {"root", "seat", "ride"} & set(c.get("beats") or {}) or c["does"] in ("sleep", "fall", "carried", "fly", "sit") or any(c.get(k) for k in ("bed", "z", "on", "lift", "seat")) or len(c["at"]) > 2 and c["at"][2] > .1:
+            continue
+        if abs(c["at"][0] - x) < wide + .1 and abs(c["at"][1] - y) < deep + .12 and y - deep > -1.0:
+            c["at"] = [c["at"][0], round(y - deep - .24, 3), *c["at"][2:]]
+    if made.get("set") != "living_room" or made.get("wall"):
+        return
+    used = {p["kind"] for p in made.get("objects") or []} | {p["kind"] for p in made["props"]}
+    sat = any(((c.get("beats") or {}).get("seat") or {}).get("at", [0, -9])[1] > .85 for c in made.get("cast") or [])
+    on_table = any(.3 < p["at"][2] < .6 and math.hypot(p["at"][0] - 1.02, p["at"][1] + .07) < .6 for p in [*(made.get("objects") or []), *made["props"]] if len(p.get("at") or []) > 2 and not any(e["do"] == "held" for e in p.get("events") or []))
+    gone = {k for k in ("couch", "table") if k not in used and not (k == "couch" and sat) and not (k == "table" and on_table)}
+    made["without"] = sorted({*(made.get("without") or []), *gone})
+
+
 def looks_up(S, order, shot):
     """Somebody small before something tall: seen from the side, the head tipped back. He faced us with his arms out (cartoon 82, shot 13)."""
     who = shot.get("gazes_up")
@@ -1785,7 +1904,7 @@ def looks_up(S, order, shot):
     if not c or not LOOKS_UP.search(shot.get("deed") or "") or c.get("beats") or c.get("shift") or any(a.get("who") == who and not a.get("kept") for a in shot.get("action") or []):
         return
     rest = (shot["deed"])[LOOKS_UP.search(shot["deed"]).end():].lower()
-    tall = next((p for p in [*S.objects.values(), *order["props"]] if p["kind"] in rest), None)
+    tall = next((p for p in [*S.objects.values(), *order["props"]] if _called(p["kind"], rest)), None)
     if not tall:
         return
     (x, y), tx = c["at"], tall["at"][0]

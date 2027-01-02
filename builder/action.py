@@ -1354,6 +1354,10 @@ def _put_there(S, w, spots, place, cast_x):
     if w.get("on") in S.cast:
         x, y = S.at(w["on"])
         return (x, y, 1.75 * S.h(w["on"])), (0, 0, 0)
+    if w.get("on") == "bed" and kind != "notice" and "bed" in {t["kind"] for t in S.shot.get("things") or []}:      # the bed only stands there: the pillow on it lay on the floor in front of it (cartoon 86, shot 10)
+        bed = next(t for t in S.shot["things"] if t["kind"] == "bed")
+        x, y, z = spots.get(bed["spot"], (0, 0, 0))
+        return (x + .1, y - .08, z + .5), (0, 0, 0)
     home = FURNITURE.get(place, {}).get(w.get("on") or kind)
     if home:
         fw, fd, fh, _ = size(w["on"] or kind)
@@ -1837,6 +1841,7 @@ def direct(order, shot, seconds, spots, place):
     meals.after(S, order, shot)
     blocked.after(S, order, shot)
     acted.after(S, order, shot)
+    acted.small_moves(S, order, shot)
     acted.falls_clear(S)
     if S.decks:
         order["decks"] = S.decks

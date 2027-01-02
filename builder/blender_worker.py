@@ -880,10 +880,11 @@ def act(p, does, n, room=1.0, stops=False):
             deep = range(int(n / .26) + 2)
             swing(H, 0, [(i * .26, .52 if i % 2 else -.12) for i in deep]), swing(S, 0, [(i * .26, .13 if i % 2 else -.02) for i in deep])
         else:
-            swing(H, 2, [(i * .17, .42 if i % 2 else -.42) for i in k])
+            wide = .6 if p.spec.get("hands_down") else .42
+            swing(H, 2, [(i * .17, wide if i % 2 else -wide) for i in k])
         for s in "LR":
             A[s].rotation_euler = (-.05, -x[s] * .28, 0)
-        if does == "shake head":                                    # and waves it off
+        if does == "shake head" and not p.spec.get("hands_down"):   # and waves it off
             for s in "LR":
                 A[s].rotation_euler = (-.75, -x[s] * .1, 0)
                 swing(F[s], 2, [(i * .17, x[s] * (.45 if i % 2 else -.4)) for i in k])
@@ -897,7 +898,8 @@ def act(p, does, n, room=1.0, stops=False):
     elif does == "kneel":       # on their knees, hands together, begging
         z0 = p.root.location[2]
         low = .42 if any(w.get("kind") == "blankets" for w in p.spec.get("wraps") or []) else .21      # a long blanket hides the legs: right down on the heels, or it looks like standing (cartoon 37, shots 30 to 42)
-        for t, u in ((0, 0), (.28, 1), (.36, .93), (.44, 1), (n + .5, 1)) if not p.spec.get("knelt") else ((0, 1), (n + .5, 1)):
+        late = p.spec.get("kneels_at") or 0                         # on the feet first, and then down: in the first quarter of a second nobody saw it happen
+        for t, u in ((0, 0), (late, 0), (late + .28, 1), (late + .36, .93), (late + .44, 1), (n + late + .5, 1)) if not p.spec.get("knelt") else ((0, 1), (n + .5, 1)):
             key(p.root, "location", t, z0 - low * u * p.root.scale[2], 2)
             for s in "LR":
                 swing(p.shin[s], 0, [(t, 1.5 * u)]), swing(p.leg[s], 0, [(t, .06 * u)])
